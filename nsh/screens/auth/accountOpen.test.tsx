@@ -1,0 +1,256 @@
+// A3a's account-open page side: a relaunch or sign-in waits behind Opening/Moving until the host's commit,
+// a blocked move offers Try again, and the migration pages really sign the account out. The host calls are
+// AuthDemo's deterministic fakes; no network.
+import { type App, expect, open, test } from "nsh/test";
+
+const ENTRY = "../../AuthDemo.tsx";
+const WIDE = { width: 1440, height: 900, platform: "macos" as const, clock: {} };
+const BASE = { demo: true, years: true, mode: "solo", firstRun: false, gate: true, readout: true };
+
+async function run(app: App, ms: number): Promise<void> {
+  await (app.clock as unknown as { runFor(ms: number): Promise<void> }).runFor(ms);
+}
+
+async function toCode(app: App): Promise<void> {
+  await app.waitFor("id:gate-start");
+  await app.press("id:gate-start-continue");
+  await app.waitFor("id:gate-email-page");
+  await app.type("id:gate-email", "juana@example.com");
+  await app.press("id:gate-continue");
+  await app.waitFor("id:gate-code-page", { timeout: 15000 });
+}
+
+for (const kind of ["opening", "moving"] as const) {
+  test(`desktop: a relaunch stored sign-in waits on ${kind}; the sign-in page is never shown`, async () => {
+    const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: kind, commitAfter: 3 } } });
+    await run(app, 100);
+    expect(app.shows("id:gate-start")).toBe(false);
+    await run(app, 3200);
+    expect(app.shows("id:frame")).toBe(true);
+    expect(app.shows("id:gate-start")).toBe(false);
+  }, 30_000);
+}
+
+test("desktop: a sign-in waits on Moving and Home loads the kept values only after commit", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, signInClaim: "moving", commitAfter: 3 } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:migration-moving", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  await run(app, 3200);
+  expect(app.shows("id:frame")).toBe(true);
+  expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");
+}, 30_000);
+
+
+test("desktop: the first account sign-in sets the device PIN before Home", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  await app.type("id:set-pin-first", "1234");
+  await app.type("id:set-pin-again", "1234");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: Lock app after a first sign-in locks the room it opened, not the account gate", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoomAfterSignIn: true, ownerPinSet: false } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.type("id:set-pin-first", "1234");
+  await app.type("id:set-pin-again", "1234");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:gate-start")).toBe(false);
+}, 30_000);
+
+test("desktop: a locked account names only the masked account, refuses a wrong PIN and opens on its PIN", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  expect(app.texts()).toContain("ju•••@example.com");
+  expect(app.texts()).not.toContain("juana@example.com");
+  await app.type("id:owner-lock-pin", "0000");
+  await app.waitFor("id:owner-lock-error", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: Lock app locks the account room; Forgot PIN says to try again later", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  await app.press("id:lock-forgot");
+  await app.waitFor("text:PIN reset is not available yet. Try again later.", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: Not you? Sign out asks first with the waiting count, then returns to the account gate", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, signOut: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerWaiting: 2 } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-sign-out");
+  await app.waitFor("id:lock-sign-out-ask", { timeout: 5000 });
+  expect(app.texts()).toContain("2 returns are still waiting to be sent.");
+  await app.press("id:lock-sign-out-confirm");
+  await app.waitFor("id:gate-start", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+
+test("phone: going to the background locks and the switcher cover is the logo alone", async () => {
+  const app = await open(ENTRY, { host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.setLifecycle("background");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.waitFor("id:app-switcher-cover", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+test("desktop: wake locks; minimising alone is not a lock event in the decision table", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.wake();
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+test("desktop: a blocked move shows its page and Try again starts the polling again", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, migrationBlocked: "transient", commitAfter: 3 } } });
+  await run(app, 100);
+  expect(app.shows("id:migration-transient")).toBe(true);
+  expect(app.shows("id:gate-start")).toBe(false);
+  const before = app.texts().find((t) => t.startsWith("migration reads:")) ?? "migration reads: 0";
+  await app.press("id:migration-try-again");
+  await run(app, 100);
+  const after = app.texts().find((t) => t.startsWith("migration reads:")) ?? "migration reads: 0";
+  expect(after).not.toBe(before);
+  await run(app, 3200);
+  expect(app.shows("id:frame")).toBe(true);
+}, 30_000);
+
+test("desktop: permanent is a Home note, never a blocking migration page", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, migrationBlocked: "permanent", unlocked: true } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.shows("id:migration-permanent")).toBe(false);
+  expect(app.shows("id:migration-moving")).toBe(false);
+  await app.waitFor("id:home-migration-note", { timeout: 5000 });
+  expect(app.texts().some((t) => t.includes("Tax profiles from an earlier version of eBIRForms could not be moved"))).toBe(true);
+}, 30_000);
+
+test("desktop: opening and moving do not flash between their two sentences when the host flips once", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: "opening", flip: "moving", commitAfter: 6 } } });
+  await run(app, 1200);
+  expect(app.texts()).toContain("Opening your account…");
+  await run(app, 1200);
+  expect(app.texts()).toContain("Opening your account…");
+  expect(app.texts()).not.toContain("Moving your returns…");
+}, 30_000);
+
+for (const [kind, page, control] of [
+  ["transient", "migration-transient", "migration-transient-sign-out"],
+  ["offered", "migration-offer", "migration-offer-not-now"],
+] as const) {
+  test(`desktop: moving becomes ${kind} only after commit${kind === "offered" ? "; dismissing it shows the committed room" : ""}`, async () => {
+    const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: "moving", flip: kind, commitAfter: 3, gateProbe: true } } });
+    await app.waitFor("id:migration-moving", { timeout: 5000 });
+    await run(app, 3200);
+    await app.waitFor(`id:${page}`, { timeout: 5000 });
+    expect(app.shows("id:migration-moving")).toBe(false);
+    expect(app.shows(`id:${control}`)).toBe(true);
+    expect(app.texts()).toContain(kind === "transient" ? "gate: locked" : "gate: unlocked");
+    if (kind === "offered") {
+      await app.press("id:migration-offer-not-now");
+      await app.waitFor("id:frame", { timeout: 5000 });
+      expect(app.shows("id:migration-offer")).toBe(false);
+      expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");
+    }
+  }, 30_000);
+}
+
+for (const [kind, page, button] of [
+  ["transient", "migration-transient", "migration-transient-sign-out"],
+  ["moved_not_opened", "migration-moved-not-opened", "migration-moved-sign-out"],
+] as const) {
+  test(`desktop: ${kind} Sign out really signs out before the gate locks`, async () => {
+    const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, migrationBlocked: kind, signOut: true } } });
+    await run(app, 100);
+    expect(app.shows(`id:${page}`)).toBe(true);
+    await app.press(`id:${button}`);
+    await app.waitFor("id:gate-start", { timeout: 5000 });
+    expect(app.shows("id:frame")).toBe(false);
+    const calls = app.texts().find((t) => t.startsWith("calls:")) ?? "";
+    const signOutAt = calls.indexOf("cloud_account_sign_out");
+    const closeAt = calls.indexOf("cloud_account_session_closed");
+    expect(signOutAt >= 0).toBe(true);
+    expect(closeAt > signOutAt).toBe(true);
+    // The relaunch shape the successful sign-out leaves: no stored sign-in, no migration page, the gate's first page.
+    const relaunch = await open(ENTRY, { ...WIDE, host: { params: { ...BASE } } });
+    await run(relaunch, 100);
+    expect(relaunch.shows("id:gate-start")).toBe(true);
+    expect(relaunch.shows("id:frame")).toBe(false);
+  }, 30_000);
+}
+
+test("desktop: a refused migration Sign out shows the host sentence and keeps the sign-in", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, migrationBlocked: "transient", signOutError: "The account could not be signed out." } } });
+  await run(app, 100);
+  expect(app.shows("id:migration-transient")).toBe(true);
+  await app.press("id:migration-transient-sign-out");
+  await app.waitFor("text:The account could not be signed out.", { timeout: 5000 });
+  expect(app.shows("id:migration-transient")).toBe(true);
+  expect(app.shows("id:gate-start")).toBe(false);
+  const calls = app.texts().find((t) => t.startsWith("calls:")) ?? "";
+  expect(calls).toContain("cloud_account_sign_out");
+  expect(calls).not.toContain("cloud_account_session_closed");
+}, 30_000);
+
+// #798 A: a throw inside loadKept before the admin-lock read must leave the frame locked: the finally
+// used to clear the lock anyway, skipping the admin PIN or authenticator screen for the session.
+test("desktop: a throw inside loadKept leaves the frame locked and the gate up", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: "moving", commitAfter: 3, keptThrow: true } } });
+  await run(app, 100);
+  expect(app.shows("id:frame")).toBe(false);
+  await run(app, 4200);
+  // The commit came, loadKept threw: the frame never opens and the gate is still up.
+  expect(app.shows("id:frame")).toBe(false);
+  expect(app.shows("id:home-migration-note")).toBe(false);
+}, 30_000);
+
+// #798 E: a start route after a delayed sign-in runs only once the frame is unlocked: before the fix
+// the route ran first, and openPalette refused while the frame was hidden.
+test("desktop: a start route after a delayed sign-in opens the palette", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, signInClaim: "moving", commitAfter: 3, start: "palette=calendar" } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:migration-moving", { timeout: 5000 });
+  await run(app, 3200);
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.waitFor("id:palette-input", { timeout: 5000 });
+  expect(app.value("id:palette-input")).toBe("calendar");
+}, 30_000);
+
+// #798 B: the commit lands between the locked gate read and the migration read. The migration read
+// answers permanent or offered; the gate must be re-read before polling stops, or it stays over the open account.
+test("desktop: a commit between the reads with a permanent note still opens the frame", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, migrationBlocked: "permanent", lateCommit: true } } });
+  await run(app, 200);
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.shows("id:gate-start")).toBe(false);
+}, 30_000);
+
+test("desktop: a commit between the reads with the offer: Not now shows the room, not the gate", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, migrationBlocked: "offered", lateCommit: true } } });
+  await run(app, 200);
+  await app.waitFor("id:migration-offer", { timeout: 5000 });
+  await app.press("id:migration-offer-not-now");
+  await run(app, 300);
+  expect(app.shows("id:frame")).toBe(true);
+  expect(app.shows("id:gate-start")).toBe(false);
+}, 30_000);

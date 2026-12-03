@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "description": "No-bypass sign-in and Buwiz-account sign-out against the local mock account server. Mock mode pins every account call to loopback and removes the sign-in bypass only for that pinned mock; the legacy fixture is seeded into this run's scratch database.",
+ "plant": "legacy-fixture",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "sign-out-mock",
+   "desktop": "sign-out-mock-desktop.wants",
+   "phone": "sign-out-mock-phone.wants"
+  }
+ ]
+}

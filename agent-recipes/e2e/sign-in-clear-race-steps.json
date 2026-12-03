@@ -1,0 +1,16 @@
+{
+ "v": 1,
+ "name": "sign-in-clear-race",
+ "params": ["account_a", "code_1", "code_2"],
+ "steps": [
+  {"id": "s1", "op": "click", "target": "gate-start-continue"},
+  {"id": "s2", "op": "wait_until", "target": "gate-email", "timeout_ms": 5000},
+  {"id": "s3", "op": "type", "target": "gate-email", "text": "$account_a", "key_delay_ms": 80},
+  {"id": "s4", "op": "click", "target": "gate-continue"},
+  {"id": "s5", "op": "wait_until", "target": "gate-code-boxes", "timeout_ms": 20000},
+  {"id": "s6", "op": "type", "target": "gate-code-boxes", "text": "$code_2", "key_delay_ms": 120},
+  {"id": "s7", "op": "wait_until", "target": "gate-code-said", "name": "That code is not right. 4 tries left.", "timeout_ms": 20000, "screenshot": true},
+  {"id": "s8", "op": "type", "target": "gate-code-boxes", "text": "$code_1", "key_delay_ms": 120},
+  {"id": "s9", "op": "assert", "target": "gate-code-boxes", "value": "$code_1", "screenshot": true}
+ ]
+}

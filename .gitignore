@@ -1,0 +1,174 @@
+# Rust build artifacts
+/target/
+**/target/
+
+# Cargo lock is committed for applications
+# Cargo.lock  # Keep committed — we are an application, not a library
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+*~
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# Database files (contain sensitive taxpayer data)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# User data directory
+/data/
+/profiles/
+
+# Test artifacts
+/test-output/
+
+# Calibration scratch and test artifacts — large, machine-local, never evidence.
+# `tmp/` holds built app binaries and release zips; committing either would put
+# hundreds of megabytes of non-reproducible output into the corpus history.
+/tmp/
+/test-results/
+
+# Generated PDF files
+*.pdf
+
+*.lock
+!/Cargo.lock
+
+# AI Agent Artifacts & Scratchpads
+.scratch/
+.agents/
+.antigravitycli/
+
+# Runtime logs — never commit these
+*.log
+crash.log
+debug.log
+dispatch.log
+error.log
+
+# CI/dev generated artifacts — use justfile targets, not committed files
+clippy_errors.txt
+test_errors.txt
+
+# Local interpreter and frontend build output
+**/__pycache__/
+*.py[cod]
+/.ruff_cache/
+
+# Validation codegen transaction leftovers
+/crates/bir-rules/src/generated.bir-rules-codegen-backup-*/
+/crates/bir-rules/src/generated.bir-rules-codegen-staging-*/
+
+# One-off scratch files
+scratch*.js
+scratch*.rs
+fix_formtypes*.js
+test_objc.rs
+test_windows.rs
+
+# Node JS
+node_modules/
+/assets/form-renderer/
+/assets/form-renderer-build-identity.json
+/test-results/form-renderer/
+
+# Stow directory (managed separately)
+.stow/
+
+# Stowed & Experimental Ideation Files
+.windsurfrules
+.agent/
+
+# Internal documentation and exploratory scripts
+.docs/
+.scripts/
+.impl/
+.formfields/
+
+# Private agent configuration and internal research: stowed, not published.
+# These stay on disk so local tooling keeps working; they are tracked in the
+# stow repository instead. Build-critical files formerly under docs/ and
+# .codex/ now live in schemas/validation-rules/, scripts/reference/ and
+# rules/agent-boundaries/ (see .stow-README.md).
+#
+# Published on purpose: the root AGENTS.md and CLAUDE.md, the crew's skill and
+# its generated agent files (.claude/agents, .claude/skills, .devin/agents),
+# and everything under crew/. `crew lint` keeps private details out of them.
+# A person's own additions go in AGENTS.local.md / CLAUDE.local.md (both agent
+# CLIs read those), the crew's live state in .crew/, their settings in
+# crew.local.ini: none of these is ever committed here.
+/.claude/*
+!/.claude/agents/
+/.claude/agents/*
+!/.claude/agents/crew-*.md
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/crew/
+/.devin/agents/*
+!/.devin/agents/crew-*.md
+/.codex/
+/.crew/
+/crew.local.ini
+/AGENT.md
+/AGENTS.local.md
+/CLAUDE.local.md
+/FORM_BUILD_PRIORITY.md
+/HANDOVER_HTML_ONLY_EBIRFORMS_2026-07-19.md
+/api_integration_plan.md
+/form_scaffold.md
+/handoff.md
+/macos-handoff.md
+/prioritized_form.md
+/steps.md
+/.stow-README.md
+
+.keys/
+*.p8
+.archives
+
+# Regenerable intermediates from a local formgen run. Generated/corrected HTML
+# and tools/formgen live in hexuria/buwiz-forms-html. This product repo keeps
+# only html-frozen/ for fill/print.
+/build/
+/forms/
+/forms-corrected/
+/forms-corrected.manifest.json
+.ci-html/
+/assets/form-renderer-build-identity.json
+
+# NSH app (nsh/): its own cargo workspace keeps its lockfile; generated files stay out.
+!/nsh/Cargo.lock
+/nsh/.nsh/
+/nsh/target/
+# Real-window screenshots go to ~/BuwizNsh/evidence/, never into the worktree (nsh test --target writes PNGs into the current directory).
+/nsh/*.png
+
+# The iOS App Store provisioning profile: kept outside the repository and copied in at build time (docs/platforms/ios.md).
+assets/ios/embedded.mobileprovision
+
+# mshta capture driver scratch folders
+tools/mshta-capture/driver/.work/
+**/.work/

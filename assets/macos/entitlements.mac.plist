@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Hardened Runtime entitlements for the Developer ID (direct download)
+         build of the NSH app. QuickJS interprets bytecode and the app loads
+         no third-party libraries, so no JIT, unsigned-memory or
+         library-validation exception is needed. Keep in step with
+         nsh/nsh.json macos.entitlements. -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+</dict>
+</plist>
