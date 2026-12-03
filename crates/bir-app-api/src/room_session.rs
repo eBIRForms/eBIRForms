@@ -283,7 +283,29 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
         });
-        return claim_outcome_result(ready.claim(&claim));
+        let outcome = ready.claim(&claim);
+        drop(_room);
+        if matches!(outcome, bir_core::legacy_claim::Outcome::Done { .. }) {
+            // The successful legacy credential is itself the owner's proof for this move. End the
+            // migration note and unlock the already-open room in the same answer, so this launch
+            // continues into the frame instead of returning to the legacy or owner-lock page.
+            crate::session::clear_offer_note();
+            let generation = crate::account_gate::room_lock_generation();
+            match crate::account_gate::unlock_room(
+                generation,
+                crate::account_gate::UnlockSubject::Owner,
+            ) {
+                Ok(true) => {}
+                Ok(false) => {
+                    tracing::warn!("legacy unlock moved the room but its owner unlock did not bind")
+                }
+                Err(error) => tracing::warn!(
+                    "legacy unlock moved the room but its owner unlock failed: {error}"
+                ),
+            }
+            crate::session::post_menu_notice();
+        }
+        return claim_outcome_result(outcome);
     }
     let locked = locked_offer_now(&claim, &claimant)?;
     let offer = match locked.unlock(&claim, credential) {
@@ -875,6 +897,10 @@ mod tests {
             practice: false,
         })
         .unwrap();
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
         let legacy_db = Database::open(layout.legacy_database()).unwrap();
         add_taxpayer(&legacy_db, "723456788", "Offered Profile");
         legacy_db.close().unwrap();
@@ -885,6 +911,27 @@ mod tests {
             practice: false,
         };
         let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
+        let room_path = layout.room_database(&room_id);
+        let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::LegacyUnlock,
+                count_opened: false,
+            },
+            Some((room_handle, room_path)),
+        );
+        assert!(
+            matches!(
+                crate::session::migration_state(),
+                Some(crate::session::MigrationState::LegacyUnlock)
+            ),
+            "the page starts on legacy unlock"
+        );
 
         assert!(
             bir_core::cloud_account::load_stored_account()
@@ -932,6 +979,14 @@ mod tests {
         assert!(
             layout.room_database(&room_id).is_file(),
             "the old data moved into the room"
+        );
+        assert!(
+            crate::session::migration_state().is_none(),
+            "the same launch leaves the legacy-unlock page after the move"
+        );
+        assert!(
+            crate::account_gate::room_unlocked(),
+            "the successful legacy credential unlocks the owner room in the same launch"
         );
         assert!(
             !layout.legacy_database().exists(),
