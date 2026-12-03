@@ -135,7 +135,7 @@ class NoProcessWideStateTests(unittest.TestCase):
         findings = []
         for path in rust_files():
             rel = str(path.relative_to(ROOT))
-            for number, line in enumerate(path.read_text().splitlines(), 1):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 if line.lstrip().startswith("//"):
                     continue
                 if not pattern.search(line):
@@ -180,7 +180,7 @@ class NoProcessWideStateTests(unittest.TestCase):
         findings = []
         for path in rust_files():
             rel = str(path.relative_to(ROOT))
-            txt = path.read_text()
+            txt = path.read_text(encoding="utf-8")
             for m in _re.finditer(r"(?:test_env::)?(?:with_var|with_vars|async_with_vars)\s*(?:<[^>]*>)?\s*\(", txt):
                 if "scoped" in txt[max(0, m.start() - 30):m.end()]:
                     continue
@@ -227,7 +227,7 @@ class NoProcessWideStateTests(unittest.TestCase):
         used = set()
         for path in rust_files():
             rel = str(path.relative_to(ROOT))
-            lines = path.read_text().splitlines()
+            lines = path.read_text(encoding="utf-8").splitlines()
             for number, line in enumerate(lines, 1):
                 if not SCOPED.search(line):
                     continue
@@ -252,10 +252,10 @@ class NoProcessWideStateTests(unittest.TestCase):
         )
 
     def test_the_lock_implementation_exists_and_serialises_readers(self):
-        source = (ROOT / "crates/bir-core/src/test_env.rs").read_text()
+        source = (ROOT / "crates/bir-core/src/test_env.rs").read_text(encoding="utf-8")
         self.assertIn("static KEY_LOCKS", source)
         self.assertIn("pub fn read_guard", source)
-        config = (ROOT / "crates/bir-core/src/config.rs").read_text()
+        config = (ROOT / "crates/bir-core/src/config.rs").read_text(encoding="utf-8")
         self.assertIn(
             "crate::test_env::read_guard(name)",
             config,
