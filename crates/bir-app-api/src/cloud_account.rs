@@ -820,6 +820,9 @@ mod tests {
     /// started for an account call works under the name of the thread that started it.
     #[test]
     fn an_account_thread_works_under_the_database_name_of_the_thread_that_started_it() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let folder = tempfile::tempdir().expect("scratch folder");
         let named = folder.path().join("bir_data.db");
         bir_core::db::set_database_path_override(Some(named.clone()));
@@ -838,6 +841,9 @@ mod tests {
 
     #[test]
     fn the_page_cannot_set_a_server_url_and_a_saved_one_is_ignored() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         assert!(
             !DECLARATIONS.contains("cloud_account_set_server_url"),
             "the host must not offer a server-url setter"
@@ -870,6 +876,9 @@ mod tests {
     /// (`BIR_DATABASE_PATH`), `EBIR_TEST_ENV=1`, and `BIR_SFTP_DRY_RUN=1`.
     #[test]
     fn prepare_launch_deletes_a_saved_server_url() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_FORGET_SERVER_URL_SCRATCH";
         if std::env::var_os(SCRATCH).is_some() {
             delete_saved_server_url_on_startup();
@@ -969,6 +978,9 @@ mod tests {
 
         #[test]
         fn a_logout_error_is_masked_before_it_is_logged() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let error = CloudError::Network(
                 "logout for TIN 1234567890000; write payroll.team@example.com".into(),
             );
@@ -1157,6 +1169,9 @@ mod tests {
         /// epoch instead, this unscripted token call errors and the test is red.
         #[test]
         fn a_stale_verb_refresh_never_reaches_the_token_server() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             crate::session::reset_for_tests();
             signed_in(|_file| {
@@ -1189,6 +1204,9 @@ mod tests {
         /// Online on the rotated sign-in.
         #[test]
         fn row4_a_rejected_access_token_forces_the_rotation_and_stays_online() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let current = stored("access-r1", "refresh-r1");
@@ -1237,6 +1255,9 @@ mod tests {
         /// or an empty disk.
         #[test]
         fn a_cas_miss_with_a_newer_same_owner_token_is_not_gone() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let current = stored("access-r2", "refresh-r2");
@@ -1277,6 +1298,9 @@ mod tests {
         /// sign-in). It re-loads and answers Gone.
         #[test]
         fn b_an_invalid_grant_after_another_owner_signed_in_is_gone_not_ended() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let mut expired = stored("access-r1", "refresh-r1");
@@ -1311,6 +1335,9 @@ mod tests {
         /// is empty already — the answer is Ended, never Gone.
         #[test]
         fn b_an_invalid_grant_with_an_empty_disk_is_ended() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             crate::session::reset_for_tests();
             signed_in(|_file| {
@@ -1347,6 +1374,9 @@ mod tests {
         /// answers Online for the valid sign-in, never Ended.
         #[test]
         fn b_an_invalid_grant_with_a_newer_same_owner_token_is_online() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             crate::session::reset_for_tests();
             signed_in(|_file| {
@@ -1389,6 +1419,9 @@ mod tests {
         /// rotation still happens.
         #[test]
         fn row4_a_rejected_access_token_rotates_inside_the_recency_window() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let mut current = stored("access-r1", "refresh-r1");
@@ -1428,6 +1461,9 @@ mod tests {
         /// matched on the ROTATED credential, so the stored sign-in really is cleared.
         #[test]
         fn row6_a_rejected_new_token_signs_out_on_the_rotated_credential() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let current = stored("access-r1", "refresh-r1");
@@ -1473,6 +1509,9 @@ mod tests {
         /// everything. The flight's hook runs the credential-matched ending.
         #[test]
         fn row5_an_invalid_grant_of_the_rotation_clears_and_closes() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let mut expired = stored("access-r1", "refresh-r1");
@@ -1507,6 +1546,9 @@ mod tests {
         /// R1, the disk holds R2, and NOTHING is cleared: the newer sign-in stays whole.
         #[test]
         fn the_flight_composition_a_verb_holding_the_spent_token_ends_nothing() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let mut expired = stored("access-r1", "refresh-r1");
@@ -1579,6 +1621,9 @@ mod tests {
         /// call, and this arm must produce none — while the disk is cleared.
         #[test]
         fn row2_the_changed_server_ending_sends_no_logout() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let mut moved = stored("old-access", "old-refresh");
@@ -1607,6 +1652,9 @@ mod tests {
         /// Row 7: a network error keeps the sign-in, offline — nothing is cleared or closed.
         #[test]
         fn row7_a_network_error_keeps_the_sign_in() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let current = stored("access-valid", "refresh-r1");
@@ -1640,6 +1688,9 @@ mod tests {
         /// UNTOUCHED — the gate stays closed and the sign-in stays, as main does.
         #[test]
         fn row8_the_restore_with_a_changed_server_leaves_the_disk_untouched() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let mut moved = stored("old-access", "old-refresh");
@@ -1669,6 +1720,9 @@ mod tests {
         /// access_token_with_credential path a send takes — clears and closes everything.
         #[test]
         fn row9_the_token_fetchs_invalid_grant_clears_and_closes() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let mut expired = stored("access-r1", "refresh-r1");
@@ -1717,6 +1771,9 @@ mod tests {
         /// peeks, and the peek never constructs the relay client under SESSION.
         #[test]
         fn n3_a_sign_out_with_no_submitter_built_constructs_none() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 // The cache names an owner — the owner-ending branch really runs — and the
@@ -1767,6 +1824,9 @@ mod tests {
         /// key; a same-owner re-sign-in reopens through begin_open.
         #[test]
         fn real_sign_out_closes_the_room_and_a_same_owner_re_sign_in_reopens_it() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             crate::session::reset_for_tests();
             let device = tempfile::tempdir().unwrap();
@@ -1847,6 +1907,9 @@ mod tests {
         /// signed in elsewhere. Driven through the production refresh_account.
         #[test]
         fn an_ended_on_an_empty_disk_closes_the_open_session() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             crate::session::reset_for_tests();
             let device = tempfile::tempdir().unwrap();
@@ -1935,6 +1998,9 @@ mod tests {
         /// safety only, and what stands at the end is the gate's truth.
         #[test]
         fn a_second_engines_boot_does_not_pause_sending() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             crate::session::reset_for_tests();
             let device = tempfile::tempdir().unwrap();
@@ -1990,6 +2056,9 @@ mod tests {
         /// the machine deliberately does not (the close kind makes no page exception).
         #[test]
         fn row12_the_pages_close_leaves_the_room_open() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             crate::session::reset_for_tests();
             let device = tempfile::tempdir().unwrap();
@@ -2031,6 +2100,9 @@ mod tests {
         /// the cache clears, B's sign-in is never touched.
         #[test]
         fn bir_mcps_sign_in_of_another_owner_closes_the_apps_session() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             crate::session::reset_for_tests();
             let device = tempfile::tempdir().unwrap();
@@ -2106,6 +2178,9 @@ mod tests {
         /// send context — logs only: NOTHING ends, as main does.
         #[test]
         fn row11_a_non_sends_401_ends_nothing() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let current = stored("access-a", "refresh-a");
@@ -2137,6 +2212,9 @@ mod tests {
         /// closed — the re-check under SESSION sees the cache already matches the disk.
         #[test]
         fn row3_a_signed_in_landing_before_the_close_is_not_closed() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 // bir-mcp's write of B, as row 3 — then a signed_in of B lands BEFORE the
@@ -2170,6 +2248,9 @@ mod tests {
         /// network refresh — the two restores share the credential's keyed flight.
         #[test]
         fn row13_a_second_engines_restore_shares_one_network_refresh() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let mut expired = stored("access-r1", "refresh-r1");
@@ -2211,6 +2292,9 @@ mod tests {
         /// verb joins the credential's keyed flight rather than burning the rotation again.
         #[test]
         fn a_verb_refresh_concurrent_with_a_sends_flight_is_one_network_refresh() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 // The access token is expired, so both callers must rotate.
@@ -2265,6 +2349,9 @@ mod tests {
         /// it loaded) and never writes tokens — a rotation in the network window survives whole.
         #[test]
         fn the_profile_only_arms_merge_never_writes_tokens_back() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 // The access token is valid: the profile-only arm, no rotation of the verb's own.
@@ -2312,6 +2399,9 @@ mod tests {
         /// deadlock the verb never returns, and the margin is what fails.
         #[test]
         fn refresh_account_with_a_changed_server_signs_out_without_deadlock() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 // The stored sign-in belongs to another deployment than the build resolves.
@@ -2392,6 +2482,9 @@ mod tests {
         #[test]
         fn the_saved_sign_in_is_gone_before_the_logout_request_and_the_request_carries_the_old_token()
          {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             signed_in(|file| {
                 let (fake, heard) = logout(&file, answered);
                 let status = sign_out_on_a_thread(fake)
@@ -2418,6 +2511,9 @@ mod tests {
         /// scan a screen made on the engine thread is forgotten there too — the scan state is process-wide.
         #[test]
         fn sign_out_on_the_account_thread_forgets_the_engines_scan() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|file| {
                 let legacy_folder = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -2439,6 +2535,9 @@ mod tests {
         /// nothing left on this device, while the request still hangs.
         #[test]
         fn sign_out_returns_signed_out_while_the_logout_request_still_hangs() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|file| {
                 let (mut fake, heard) = logout(&file, answered);
@@ -2465,6 +2564,9 @@ mod tests {
         /// sign-in was gone before the request, and stays gone.
         #[test]
         fn a_refused_or_unreachable_logout_leaves_the_device_signed_out() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             for answer in [refused, unreachable] {
                 signed_in(|file| {
@@ -2489,6 +2591,9 @@ mod tests {
         /// free), and survives it: the old logout carries only the old token.
         #[test]
         fn a_new_sign_in_while_the_old_logout_hangs_is_saved_and_kept() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|file| {
                 let (mut fake, heard) = logout(&file, answered);
@@ -2524,6 +2629,9 @@ mod tests {
         #[cfg(unix)]
         #[test]
         fn a_sign_in_that_cannot_be_removed_is_an_error_and_the_gate_stays_locked() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             use std::os::unix::fs::PermissionsExt;
             let mode = |path: &std::path::Path, mode: u32| {
@@ -2591,6 +2699,9 @@ mod tests {
         /// rotated pair is saved, and the gate opens.
         #[test]
         fn a_launch_restore_with_an_expired_token_saves_the_rotated_pair_and_opens_the_gate() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
             let _turn = crate::open_room::room_test_turn();
             signed_in(|_file| {
                 let mut expired = stored("old-access", "old-refresh");
