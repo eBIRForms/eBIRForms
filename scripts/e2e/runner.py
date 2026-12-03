@@ -800,7 +800,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
             continue
         if mock_pin:
             continue
-        if mock_owner_pin and item in ("set-pin-first", "set-pin-again"):
+        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "owner-lock-pin"):
             continue
         return True
     return False
