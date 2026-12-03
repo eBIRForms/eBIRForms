@@ -12,14 +12,15 @@ test("typing across the server-ending notice saves every digit in the room when 
     width: 1440,
     height: 900,
     platform: "macos",
-    host: { params: { formCode: "2551Q", year: 2025, period: 3, probeKey: KEY, observeLeave: true, serverEndingSave: true, serverNoticeMs: 700 } },
+    host: { params: { formCode: "2551Q", year: 2025, period: 3, probeKey: KEY, observeLeave: true, serverEndingSave: true, serverNoticeMs: 1500 } },
   });
   await page.waitFor("text:BIR Form 2551Q");
   await page.press("id:fp-nav-2");
   await page.waitFor(BOX, { timeout: 15_000 });
   await page.press(BOX);
-  // Arm the server's end without moving the keys, then type the number across it in one input burst: slow key-by-key
-  // IPC would let the ordinary validation debounce rewrite the box before the notice tick and test the wrong race.
+  await page.clear(BOX);
+  // Arm the server's end without moving the keys, then type the number before its next notice tick. The fixture
+  // starts that tick only when the end is armed, so the test does not race the poll phase from page setup.
   await page.keyboard.press("cmd+shift+f12");
   await page.type(BOX, "1234567.89");
   await page.waitUntil(() => page.value(BOX) === "1234567.89", { timeout: 3000 });

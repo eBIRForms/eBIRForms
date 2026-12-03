@@ -1374,6 +1374,9 @@ export function startAccountValidationWatch(tickMs = ACCOUNT_VALIDATE_TICK_MS): 
   );
 }
 
+/** The most the server-ending poll waits for the focused edit's save before it acknowledges and reads "ended". */
+const SERVER_ENDING_SAVE_CAP_MS = 2500;
+
 /** The server-ending and server-ended generations, consumed by the shared shell on every platform. */
 export function startServerEndedNoticeWatch(tickMs = 250): () => void {
   let endingSeen = 0;
@@ -1388,7 +1391,17 @@ export function startServerEndedNoticeWatch(tickMs = 250): () => void {
         if (ending !== endingSeen) {
           endingSeen = ending;
           try {
-            if (chromeVisible() && !cloudLocked() && !appLocked()) await saveNowDetailed();
+            if (chromeVisible() && !cloudLocked() && !appLocked()) {
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              const cap = new Promise<"capped">((done) => {
+                timer = setTimeout(() => done("capped"), SERVER_ENDING_SAVE_CAP_MS);
+              });
+              const finished = saveNowDetailed().then(() => "finished" as const);
+              if ((await Promise.race([finished, cap])) === "capped") {
+                store.logScreen("warn", `server-ending save: still running after ${SERVER_ENDING_SAVE_CAP_MS / 1000} seconds; the close moved on`);
+              }
+              clearTimeout(timer);
+            }
           } catch (error) {
             store.logScreen("warn", `server-ending save: ${errorText(error)}`);
           } finally {

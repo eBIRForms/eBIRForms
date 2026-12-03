@@ -64,6 +64,8 @@ interface Params {
   serverEndingSave?: boolean;
   /** The fixture watcher's tick (long enough for the test to type across the armed notice). */
   serverNoticeMs?: number;
+  /** Make the form session's pre-close save never answer, as a wedged ready/idle save would. */
+  serverEndingSaveHang?: boolean;
 }
 
 async function seedParity(tin: string) {
@@ -116,22 +118,28 @@ function Fixture() {
     fake.cloud_account_server_ending_notice = () => fixtureServerEnding;
     fake.cloud_account_server_ended_notice = () => fixtureServerEnded;
     fake.cloud_account_server_ending_save_done = (generation: number) => {
-      serverSaveAck.set(generation);
       // A skipped pre-close save cannot hide behind the page's memory: read the room through the host on this same
-      // engine once the acknowledgement says the save turn is over. The read is asynchronous so the host's sync
-      // acknowledgement call is never re-entered.
+      // engine once the save turn is over. The probe must finish before the fixture publishes the acknowledgement,
+      // because that acknowledgement releases the server-ended close in the real host. The read is asynchronous so
+      // the host's sync acknowledgement call is never re-entered.
       setTimeout(() => {
         void bir.screen_form_open(tin, p.formCode ?? "2551Q", p.year ?? 2025, p.period ?? 1)
           .then((host) => serverRoomProbe.set(p.probeKey ? (host.values[p.probeKey] ?? "") : ""))
-          .catch((error) => serverRoomProbe.set(`error ${error instanceof Error ? error.message : String(error)}`));
+          .catch((error) => serverRoomProbe.set(`error ${error instanceof Error ? error.message : String(error)}`))
+          .finally(() => serverSaveAck.set(generation));
       }, 0);
       return null;
     };
     void boot(undefined, { firstRun: false });
-    cleanup(startServerEndedNoticeWatch(p.serverNoticeMs ?? 1000));
+    // The watch starts when the fixture arms the end, not when the page mounts: otherwise the test races the
+    // arbitrary phase of a poll that has been ticking through navigation, focus and clearing.
+    let stopNoticeWatch: (() => void) | undefined;
+    cleanup(() => stopNoticeWatch?.());
     keymap.bind("cmd+shift+f12", () => {
-      if (fixtureServerEnding === 0) fixtureServerEnding = 1;
-      else fixtureServerEnded = 1;
+      if (fixtureServerEnding === 0) {
+        fixtureServerEnding = 1;
+        stopNoticeWatch = startServerEndedNoticeWatch(p.serverNoticeMs ?? 1000);
+      } else fixtureServerEnded = 1;
       serverEndingReadout.set(fixtureServerEnding);
       serverEndedReadout.set(fixtureServerEnded);
     }, { when: "always" });
@@ -183,6 +191,12 @@ function Fixture() {
                       }
                     : read,
                 );
+              };
+            }
+            if (p.serverEndingSaveHang) {
+              s.savePendingNow = () => {
+                saveCalls.set(saveCalls() + 1);
+                return new Promise<boolean>(() => {});
               };
             }
             if (p.reopenOnTinsRead || p.swapFiledOriginalOnTinsRead || p.swapTargetOnTinsRead || p.pickOnTinsRead || p.typeOnTinsRead) {

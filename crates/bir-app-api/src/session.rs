@@ -1154,6 +1154,12 @@ pub fn server_ended(
     // on the real runtime path.
     let mut outcome = {
         let mut session = locked();
+        if session.phase.kind() == PhaseKind::Quitting {
+            // The save wait is outside SESSION, so a quit can land inside it. Quitting is terminal here too:
+            // acknowledging the save must never let this close overwrite it with SignedOut.
+            tracing::info!("server_ended close refused: the session quit during the save wait");
+            return false;
+        }
         let now = bir_core::account_session::cache_owner_with_generation();
         if now != at_clear {
             // F1: a signed_in won the gap — closing now would end the new sign-in's listeners,
@@ -3276,6 +3282,57 @@ mod tests {
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
         assert_eq!(server_ended_notice(), ended_before + 1);
+        assert_invariants();
+    }
+
+    /// #1057: Quitting is terminal even when the quit lands inside the bounded pre-close save wait:
+    /// the wait's acknowledgement must never let the server-ended close overwrite Quitting.
+    #[test]
+    fn a_quit_during_the_server_ending_save_wait_stays_quitting() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        open_hand(&scratch, &owner_a, epoch, "a-room.db");
+        let ending_before = server_ending_notice();
+        let key_a = bir_core::account_session::OwnerKey {
+            origin: owner_a.origin.clone(),
+            user_id: owner_a.user_id.clone(),
+        };
+        let credential = format!("refresh-{}", owner_a.user_id);
+        let device = bir_core::platform::capture_device_dir_override();
+        let database = bir_core::db::capture_database_path_override();
+        let (done, finished) = std::sync::mpsc::channel();
+        let ender = std::thread::spawn(move || {
+            let result =
+                database.run(move || device.run(move || server_ended(key_a, epoch, credential)));
+            let _ = done.send(result);
+        });
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while server_ending_notice() <= ending_before {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the server-ending generation never posted before the close"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        quit();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Quitting);
+        server_ending_save_done(ending_before + 1);
+        let closed = finished
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the server-ending close never finished");
+        ender.join().unwrap();
+        assert!(
+            !closed,
+            "the server-ended close ran after Quitting began during its save wait"
+        );
+        assert_eq!(snapshot().phase_kind, PhaseKind::Quitting);
         assert_invariants();
     }
 
