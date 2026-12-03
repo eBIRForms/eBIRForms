@@ -43,7 +43,8 @@
         }
       },
       "linux": "sign-up-linux.wants",
-      "macos": "sign-up-macos.wants"
+      "macos": "sign-up-macos.wants",
+      "windows": "sign-up-windows.wants"
     },
     {
       "name": "client-second-profile",
@@ -55,13 +56,15 @@
       "name": "linux-enable-client-handoff",
       "required": true,
       "linux": "linux-enable-client-handoff.json",
-      "macos": "macos-enable-client-handoff.json"
+      "macos": "macos-enable-client-handoff.json",
+      "windows": "windows-enable-client-handoff.json"
     },
     {
       "name": "linux-client-sign-in-open",
       "required": true,
       "linux": "linux-client-sign-in-open.json",
-      "macos": "macos-client-sign-in-open.json"
+      "macos": "macos-client-sign-in-open.json",
+      "windows": "windows-client-sign-in-open.json"
     },
     {
       "name": "linux-client-sign-in-submit",
@@ -78,7 +81,8 @@
       "name": "linux-owner-return",
       "required": true,
       "linux": "linux-owner-return.json",
-      "macos": "macos-owner-return.json"
+      "macos": "macos-owner-return.json",
+      "windows": "windows-owner-return.json"
     }
   ]
 }
