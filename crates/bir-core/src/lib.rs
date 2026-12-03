@@ -87,6 +87,7 @@ pub mod platform;
 mod private_temp;
 pub mod profile;
 pub mod receipt;
+pub mod receipt_auth;
 pub mod reference;
 pub mod relay;
 pub mod restore_guard;
