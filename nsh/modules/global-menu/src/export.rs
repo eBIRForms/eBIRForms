@@ -208,6 +208,10 @@ thread_local! {
     /// The application menu as last posted, for re-placement when the
     /// registrar comes.
     static MENU: RefCell<Vec<MenuItem>> = const { RefCell::new(Vec::new()) };
+    /// The presenting window seen while a surface-marked main-thread task ran.
+    /// The registrar watch is delivered outside such a task, so a late
+    /// registrar ties this remembered window.
+    static PRESENTING: RefCell<Option<glib::WeakRef<gtk4::Window>>> = const { RefCell::new(None) };
     /// The asynchronous session-bus connection's state.
     static BUS: RefCell<Bus> = const { RefCell::new(Bus::New) };
 }
@@ -438,6 +442,9 @@ fn set_menu(items: Vec<MenuItem>) {
     // thread; the menu data crosses inside the closure, never through a
     // shared cell either side could read half-written.
     nsh_core::prelude::run_on_main_thread(move || {
+        if let Some(window) = nsh_platform_linux::presenting_window() {
+            PRESENTING.with(|p| *p.borrow_mut() = Some(window.downgrade()));
+        }
         MENU.with(|m| *m.borrow_mut() = items);
         main_replace();
     });
@@ -566,9 +573,12 @@ fn active_on_main() -> bool {
 }
 
 /// Ties the presenting window to the export, unless it already is.
-/// Already on the main thread: `presenting_window` answers here.
+/// A menu post is a surface-marked task and answers `presenting_window`;
+/// a late registrar watch is not, so it uses the window that task remembered.
 fn tie_window() {
-    let Some(window) = nsh_platform_linux::presenting_window() else {
+    let window = nsh_platform_linux::presenting_window()
+        .or_else(|| PRESENTING.with(|p| p.borrow().as_ref().and_then(|window| window.upgrade())));
+    let Some(window) = window else {
         return;
     };
     let Some(gdk_surface) = window.surface() else {
