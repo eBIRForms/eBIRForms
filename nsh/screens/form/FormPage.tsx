@@ -336,9 +336,7 @@ export function FormPage(props: FormPageProps) {
                 <Text tone="danger">{s.header().error}</Text>
               </View>
             </If>
-            <If when={narrow()}>
-              <View testID="fp-pager-clearance" class="shrink-0" style={{ height: NARROW_PILL_HEIGHT + 16 + 16 }} />
-            </If>
+            <View testID="fp-pager-clearance" class="shrink-0" style={{ height: NARROW_PILL_HEIGHT + 16 + 16 }} />
           </View>
         </Scroll>
         <If when={schema && !s.header().error && !s.header().loading}>

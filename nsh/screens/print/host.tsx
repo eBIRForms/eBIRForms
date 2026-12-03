@@ -11,7 +11,7 @@
 // sign-in screen): a preview shows a taxpayer's TIN and amounts, and Print and Save as PDF still work in it. The user closing the window
 // tells the Rust side, which forgets the preview.
 import { effect, signal, untracked } from "nsh";
-import { displays, isAvailable, Window } from "nsh/desktop";
+import { isAvailable, Window } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { frequencyOf, type Frequency, periodLabel } from "../../lib/periods";
 import { app, store, toast } from "../../shell";
@@ -36,10 +36,9 @@ function periodNow(): string | null {
   return periodLabel(frequencyOf(index, target.formCode), target.year, target.period, true);
 }
 
-/** A window that fits the display: the sheet is 794 wide, a page of it about 1100 tall. */
+/** A desktop-sized preview window: the sheet has room, and a whole-window capture is an accepted store size. */
 function startSize(): { width: number; height: number } {
-  const area = untracked(() => displays())[0]?.visibleBounds;
-  return { width: 940, height: Math.max(520, Math.min(1100, area ? area.size.height - 60 : 900)) };
+  return { width: 1440, height: 900 };
 }
 
 const host = createPreviewHost({

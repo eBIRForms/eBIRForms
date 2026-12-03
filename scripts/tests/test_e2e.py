@@ -2600,6 +2600,26 @@ class SignInBoundaryParserTests(unittest.TestCase):
                 self.assertIn("sign_in recipes may use only",
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
 
+    def test_an_explicit_screenshot_result_is_copied_into_the_recipe_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "scratch" / "print-preview.png"
+            source.parent.mkdir()
+            source.write_bytes(b"\x89PNG\r\n\x1a\n" + b"png")
+            evidence = root / "evidence"
+            evidence.mkdir()
+            receipt_path = evidence / "receipt.json"
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(source)}}]}
+            out = E2E.materialize_explicit_screenshots(receipt, receipt_path, evidence)
+            copied = evidence / "shot-print-explicit.png"
+            self.assertEqual(out["steps"][0]["result"]["path"], str(copied))
+            self.assertEqual(copied.read_bytes(), source.read_bytes())
+
+    def test_sign_in_viewport_is_an_observation_only_step(self):
+        steps = [{"op": "viewport", "width": 1440, "height": 900},
+                 {"op": "wait_until", "target": "gate-root", "screenshot": True}]
+        self.assertEqual(E2E.step_problems(steps, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock"), [])
+
     def test_sign_in_observation_screenshots_are_allowed_only_before_secret_entry(self):
         before = [{"op": "wait_until", "target": "gate-root", "screenshot": True},
                   {"op": "type", "target": "gate-code-boxes", "text": "$code_1"}]
