@@ -134,7 +134,7 @@ class NoProcessWideStateTests(unittest.TestCase):
     def scan(self, pattern, allowlist, label):
         findings = []
         for path in rust_files():
-            rel = str(path.relative_to(ROOT))
+            rel = path.relative_to(ROOT).as_posix()
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 if line.lstrip().startswith("//"):
                     continue
@@ -179,7 +179,7 @@ class NoProcessWideStateTests(unittest.TestCase):
         import re as _re
         findings = []
         for path in rust_files():
-            rel = str(path.relative_to(ROOT))
+            rel = path.relative_to(ROOT).as_posix()
             txt = path.read_text(encoding="utf-8")
             for m in _re.finditer(r"(?:test_env::)?(?:with_var|with_vars|async_with_vars)\s*(?:<[^>]*>)?\s*\(", txt):
                 if "scoped" in txt[max(0, m.start() - 30):m.end()]:
@@ -226,7 +226,7 @@ class NoProcessWideStateTests(unittest.TestCase):
         findings = []
         used = set()
         for path in rust_files():
-            rel = str(path.relative_to(ROOT))
+            rel = path.relative_to(ROOT).as_posix()
             lines = path.read_text(encoding="utf-8").splitlines()
             for number, line in enumerate(lines, 1):
                 if not SCOPED.search(line):
