@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "plant": "legacy-fixture",
+  "recipes": [
+    {
+      "name": "sign-in-a",
+      "file": "sign-in-mock.wants",
+      "sign_in": true,
+      "required": true
+    },
+    {
+      "name": "lock-a",
+      "file": "nsh530-lock-a.json",
+      "required": true
+    }
+  ]
+}

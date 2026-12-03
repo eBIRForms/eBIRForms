@@ -1,0 +1,62 @@
+{
+  "name": "nsh530-lock-a",
+  "steps": [
+    {
+      "id": "la1",
+      "op": "click",
+      "target": "account-row"
+    },
+    {
+      "id": "la2",
+      "op": "wait_until",
+      "target": "menu-lock",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "la3",
+      "op": "click",
+      "target": "menu-lock"
+    },
+    {
+      "id": "la4",
+      "op": "wait_until",
+      "target": "owner-lock-page",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "la5",
+      "op": "assert",
+      "target": "owner-lock-account",
+      "name": "ac\u2022\u2022\u2022a@example.com",
+      "screenshot": true
+    },
+    {
+      "id": "la6",
+      "op": "click",
+      "target": "lock-forgot"
+    },
+    {
+      "id": "la7",
+      "op": "wait_until",
+      "target": "lock-forgot-note",
+      "timeout_ms": 5000,
+      "screenshot": true
+    },
+    {
+      "id": "out",
+      "op": "click",
+      "target": "lock-sign-out"
+    },
+    {
+      "id": "gate",
+      "op": "wait_until",
+      "target": "gate-start",
+      "timeout_ms": 20000
+    },
+    {
+      "id": "settle",
+      "op": "wait",
+      "timeout_ms": 2500
+    }
+  ]
+}

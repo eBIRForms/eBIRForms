@@ -46,12 +46,14 @@ export interface LockInterface {
   clientSignIn(): void;
 }
 
-/** The only account rendering the lock page may use: two letters, bullets, and the domain. */
+/** The only account rendering the lock page may use: two letters, bullets, the local part's last letter, and the domain. */
 export function maskAccount(account: string): string {
   const at = account.lastIndexOf("@");
   if (at < 1) return "•••";
   const local = account.slice(0, at);
   const domain = account.slice(at + 1);
-  const firstTwo = Array.from(local).slice(0, 2).join("");
-  return `${firstTwo}•••@${domain}`;
+  const letters = Array.from(local);
+  const firstTwo = letters.slice(0, 2).join("");
+  const last = letters.length > 2 ? letters[letters.length - 1] : "";
+  return `${firstTwo}•••${last}@${domain}`;
 }
