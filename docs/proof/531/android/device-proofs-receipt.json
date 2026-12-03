@@ -1,6 +1,6 @@
 {
  "v": 1,
- "app_commit": "b146efc8ad5ec90990cf99c4010daf6649fdd63c",
+ "app_commit": "7106ce8fb38326da86fbba99b2cbb089d2aa56b3",
  "emulator_image": "android-36 google_apis x86_64",
  "gpui_agent": "gpui-agent-cli 0.5.0",
  "steps": [
@@ -14,7 +14,7 @@
    "name": "filing data visible before background",
    "ok": true,
    "file": "owner-filing-data-visible.png",
-   "receipt": "home/receipt.json"
+   "receipt": "data-visible/receipt.json"
   },
   {
    "name": "client handoff switch on",
@@ -24,6 +24,16 @@
    "client_pin_row_present": false
   },
   {
+   "name": "Recents thumbnail cover",
+   "ok": false,
+   "file": "recents-thumbnail.png",
+   "cover_in_tree": false,
+   "lock_page_in_tree": false,
+   "flag_secure": false,
+   "thumbnail_dark_ratio": 0.0141,
+   "thumbnail_shows_data": true
+  },
+  {
    "name": "Home/background return locks",
    "ok": true,
    "file": "home-return-owner-lock.png",
@@ -31,14 +41,6 @@
    "cover_in_background": true,
    "mp4": "android-home-lock.mp4",
    "gif": "android-home-lock.gif"
-  },
-  {
-   "name": "Recents thumbnail cover",
-   "ok": true,
-   "file": "recents-thumbnail.png",
-   "cover_in_tree": false,
-   "lock_page_in_tree": true,
-   "flag_secure": false
   },
   {
    "name": "Android lock offers no biometric",
@@ -57,11 +59,9 @@
   },
   {
    "name": "owner PIN returns",
-   "ok": false,
-   "file": "owner-pin-return-missing.png",
-   "receipt": "owner-return/receipt.json",
-   "reason": "android-owner-return.json failed: error: wait_until timed out: node `owner-lock-pin` not found\n",
-   "issue": "https://github.com/eBIRForms/eBIRForms/issues/897"
+   "ok": true,
+   "file": "owner-pin-return-home.png",
+   "receipt": "owner-return/receipt.json"
   },
   {
    "name": "screen off/on locks",
@@ -79,8 +79,10 @@
    "name": "back on lock never reveals app",
    "ok": true,
    "file": "back-from-lock-result.png",
-   "today_behavior": "Back returns inside the auth flow to the PIN setup page today; no filing chrome or filing data appears",
-   "revealed": false
+   "today_behavior": "Back leaves eBIRForms for the launcher today; no filing chrome or filing data appears",
+   "revealed": false,
+   "foreground": false,
+   "focus": ""
   }
  ],
  "ok": false

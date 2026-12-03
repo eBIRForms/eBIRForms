@@ -8,85 +8,85 @@
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 48
+      "elapsed_ms": 137
     },
     {
       "id": "s2",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1116
+      "elapsed_ms": 874
     },
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 56
+      "elapsed_ms": 142
     },
     {
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 729
+      "elapsed_ms": 711
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 152
+      "elapsed_ms": 79
     },
     {
       "id": "s6",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 457
+      "elapsed_ms": 469
     },
     {
       "id": "s7",
       "ok": true,
-      "elapsed_ms": 42
+      "elapsed_ms": 44
     },
     {
       "id": "s7h",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 176
+      "elapsed_ms": 109
     },
     {
       "id": "s8",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1774
+      "elapsed_ms": 1421
     },
     {
       "id": "s9",
       "ok": true,
-      "elapsed_ms": 103
+      "elapsed_ms": 55
     },
     {
       "id": "s10",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1658
+      "elapsed_ms": 1084
     },
     {
       "id": "s10h",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 140
+      "elapsed_ms": 167
     },
     {
       "id": "s11",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 702
+      "elapsed_ms": 977
     },
     {
       "id": "s12",
       "ok": true,
-      "elapsed_ms": 48
+      "elapsed_ms": 47
     },
     {
       "id": "s13",
       "ok": true,
-      "elapsed_ms": 323,
+      "elapsed_ms": 282,
       "screenshot": {
         "path": "<proof>/docs/proof/531/android/handoff/015-s13.png",
         "ok": true
@@ -99,5 +99,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 7530
+  "elapsed_ms": 6605
 }

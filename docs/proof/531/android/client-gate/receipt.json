@@ -8,12 +8,12 @@
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 56
+      "elapsed_ms": 50
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 354,
+      "elapsed_ms": 276,
       "screenshot": {
         "path": "<proof>/docs/proof/531/android/client-gate/002-s2.png",
         "ok": true
@@ -22,7 +22,7 @@
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 40
+      "elapsed_ms": 83
     }
   ],
   "screenshots": [
@@ -31,5 +31,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 451
+  "elapsed_ms": 410
 }

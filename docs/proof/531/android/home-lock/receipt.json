@@ -8,17 +8,17 @@
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 227
+      "elapsed_ms": 91
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 47
+      "elapsed_ms": 39
     },
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 427,
+      "elapsed_ms": 662,
       "screenshot": {
         "path": "<proof>/docs/proof/531/android/home-lock/003-s3.png",
         "ok": true
@@ -31,5 +31,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 702
+  "elapsed_ms": 794
 }

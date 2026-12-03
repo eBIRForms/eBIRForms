@@ -1,22 +1,25 @@
 # Android device proof for #531
-App commit `b146efc8ad5ec90990cf99c4010daf6649fdd63c`; emulator Android 36 google_apis x86_64; `gpui-agent-cli 0.5.0`; mock accounts only.
+App commit `7106ce8fb38326da86fbba99b2cbb089d2aa56b3`; emulator Android 36 google_apis x86_64; `gpui-agent-cli 0.5.0`; mock accounts only.
 
 
 - [ ] On macOS and Windows, close, hide, quit, screen lock and wake each lead to the lock page: NOT SHOWN — Android job only; those platform boxes belong to their platform proofs.
-- [x] On iPhone, iPad and Android, going to the background locks, and the app switcher shows the logo cover: MET — Android Home/background `home-return-owner-lock.png`, Recents `recents-thumbnail.png`, screen `screen-off-on-owner-lock.png`, process death `process-death-relaunch-owner-lock.png`; iPhone/iPad not shown here.
+- [ ] On iPhone, iPad and Android, going to the background locks, and the app switcher shows the logo cover: NOT SHOWN — Android Home/background `home-return-owner-lock.png`, Recents `recents-thumbnail.png`, screen `screen-off-on-owner-lock.png`, process death `process-death-relaunch-owner-lock.png`; iPhone/iPad not shown here.
 - [ ] On Linux it locks on screen lock where the system reports it, and the limit is written down where it does not: NOT SHOWN — Linux is outside this Android device job.
 - [ ] Minimising alone does not lock: NOT SHOWN — Android has no desktop minimise equivalent in this matrix; the desktop box is not shown here.
+
+Privacy gap: `recents-thumbnail.png` shows unlocked filing data in the Android Recents thumbnail. This needs a real cover that is part of the switcher snapshot or FLAG_SECURE; the proof does not hide it.
+
 
 ## Android rows
 
 - PASS: mock sign-in and owner PIN, `owner-after-setup.png`
 - PASS: filing data visible before background, `owner-filing-data-visible.png`
 - PASS: client handoff switch on, `client-handoff-settings.png`
+- FAIL: Recents thumbnail cover, `recents-thumbnail.png`
 - PASS: Home/background return locks, `home-return-owner-lock.png`
-- PASS: Recents thumbnail cover, `recents-thumbnail.png`
 - PASS: Android lock offers no biometric, `../535/android/android-lock-no-biometric.png`
 - PASS: client sign-in scopes the client profile, `client-signin-gate.png`
-- FAIL: owner PIN returns, `owner-pin-return-missing.png` — filed as <https://github.com/eBIRForms/eBIRForms/issues/897>
+- PASS: owner PIN returns, `owner-pin-return-home.png`
 - PASS: screen off/on locks, `screen-off-on-owner-lock.png`
 - PASS: process death relaunch locks, `process-death-relaunch-owner-lock.png`
 - PASS: back on lock never reveals app, `back-from-lock-result.png`

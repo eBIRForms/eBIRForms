@@ -1,0 +1,50 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "android-data-visible-proof",
+  "fingerprint": "fnv1a64:fdae48e735f27e3f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 2223
+    },
+    {
+      "id": "s1h",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 189
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2483,
+      "result": {
+        "scrolled": 1
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 128
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 397,
+      "screenshot": {
+        "path": "<proof>/docs/proof/531/android/data-visible/005-s4.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<proof>/docs/proof/531/android/data-visible/005-s4.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5421
+}

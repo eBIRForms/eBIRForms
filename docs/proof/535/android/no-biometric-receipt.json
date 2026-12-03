@@ -8,12 +8,12 @@
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 389
+      "elapsed_ms": 11
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 358,
+      "elapsed_ms": 199,
       "screenshot": {
         "path": "<proof>/docs/proof/535/android/002-s2.png",
         "ok": true
@@ -26,5 +26,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 747
+  "elapsed_ms": 211
 }
