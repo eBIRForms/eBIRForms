@@ -2583,12 +2583,26 @@ class SignInBoundaryParserTests(unittest.TestCase):
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
 
     def test_json_sign_in_assertions_refuse_unmodeled_assertion_fields(self):
-        for field in ("screenshot", "value", "role", "checked", "exists", "visible", "in_viewport", "absent", "state",
+        for field in ("value", "role", "checked", "exists", "visible", "in_viewport", "absent", "state",
                       "states", "fp", "key_delay_ms"):
             step = {"op": "assert", "target": "gate-root", field: True}
             with self.subTest(field=field):
                 self.assertIn("sign_in recipes may use only",
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
+
+    def test_sign_in_observation_screenshots_are_allowed_only_before_secret_entry(self):
+        before = [{"op": "wait_until", "target": "gate-root", "screenshot": True},
+                  {"op": "type", "target": "gate-code-boxes", "text": "$code_1"}]
+        self.assertEqual(E2E.step_problems(before, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock"), [])
+        after = [{"op": "type", "target": "gate-code-boxes", "text": "$code_1"},
+                 {"op": "wait_until", "target": "gate-root", "screenshot": True}]
+        problems = E2E.step_problems(after, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock")
+        self.assertIn("flag 'screenshot'", "\n".join(problems))
+        pin_after = [{"op": "type", "target": "set-pin-first", "text": "$owner_pin"},
+                     {"op": "assert", "target": "set-pin-page", "screenshot": True}]
+        problems = E2E.step_problems(pin_after, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock")
+        self.assertIn("flag 'screenshot'", "\n".join(problems))
+
 
     def test_the_setup_ids_are_exactly_the_ids_in_the_tsx(self):
         text = (E2E.ROOT / "nsh" / "screens" / "auth" / "Setup.tsx").read_text(encoding="utf-8")
@@ -2853,6 +2867,23 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(queue["send_variants"]["desktop"], "queue-after-send-desktop.json")
         self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
         self.assertEqual(queue["send_variants"]["phone"], "queue-after-send-phone.json")
+
+    def test_the_store_screenshot_suites_keep_their_store_names(self):
+        microsoft = E2E.load_suite("store-shots")
+        apple = E2E.load_suite("store-shots-apple")
+        self.assertEqual(E2E.check_suite(microsoft), [])
+        self.assertEqual(E2E.check_suite(apple), [])
+        microsoft_names = [entry["name"] for entry in microsoft["recipes"]]
+        apple_names = [entry["name"] for entry in apple["recipes"]]
+        self.assertIn("store-02-main", microsoft_names)
+        self.assertNotIn("store-capture", microsoft_names)
+        self.assertIn("store-capture", apple_names)
+        self.assertNotIn("store-02-main", apple_names)
+        body = (ROOT / "justfile").read_text(encoding="utf-8")
+        self.assertIn('store-shots target="windows"', body)
+        self.assertIn('{{quote(target)}} store-shots --accounts mock', body)
+        self.assertIn('store-shots-apple target="ios"', body)
+        self.assertIn('{{quote(target)}} store-shots-apple --accounts mock', body)
 
     def test_phone_queue_send_scrolls_the_tax_rate_choice_into_view_then_proves_it_checked(self):
         steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "queue-send-phone.json")
