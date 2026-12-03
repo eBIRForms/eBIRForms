@@ -4085,45 +4085,53 @@ mod tests {
     /// of A's claim; nothing of B's is moving.
     #[test]
     fn a_second_account_never_reads_moving_while_the_firsts_move_finishes() {
-        let _turn = test_turn();
-        let scratch = scratch();
-        let owner_a = owner("user-a");
-        let (_room_a, room_file) =
-            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
-        std::fs::hard_link(&room_file, scratch.layout.legacy_database()).unwrap();
-        // Park the finish before its unlink: the legacy file is still there, so a moving read
-        // would show. The hook is keyed by this install's device dir.
-        let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
-        let release = std::sync::Arc::new(std::sync::Barrier::new(2));
-        let _pause_reset = bir_core::legacy_claim::LinkFinishPauseReset;
-        *bir_core::legacy_claim::LINK_FINISH_PAUSE_FOR_TEST
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
-            scratch.layout.device_dir().to_path_buf(),
-            parked.clone(),
-            release.clone(),
-        ));
-        let owner_b = seed_stored("user-b", false);
-        permit_claim_threads();
-        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-        // The finish is parked mid-link-window: B's boot is inside it now.
-        parked.wait();
-        let observed = migration_state();
-        release.wait();
-        join_claim_threads();
-        assert!(
-            !matches!(observed, Some(MigrationState::Moving)),
-            "B read the moving page while A's move finished: {observed:?}"
-        );
-        assert!(
-            matches!(observed, Some(MigrationState::Opening)),
-            "B reads plain opening instead: {observed:?}"
-        );
-        assert_eq!(
-            snapshot().phase_kind,
-            PhaseKind::Open,
-            "B still opens: {:?}",
-            snapshot().phase_kind
+        crate::test_isolation::run_in_child(
+            "session::tests::a_second_account_never_reads_moving_while_the_firsts_move_finishes",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner_a = owner("user-a");
+                let (_room_a, room_file) = write_moved_claim_image(
+                    &scratch,
+                    &owner_a,
+                    bir_core::legacy_claim::Step::Moved,
+                );
+                std::fs::hard_link(&room_file, scratch.layout.legacy_database()).unwrap();
+                // Park the finish before its unlink: the legacy file is still there, so a moving read
+                // would show. The hook is keyed by this install's device dir.
+                let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let release = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let _pause_reset = bir_core::legacy_claim::LinkFinishPauseReset;
+                *bir_core::legacy_claim::LINK_FINISH_PAUSE_FOR_TEST
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+                    scratch.layout.device_dir().to_path_buf(),
+                    parked.clone(),
+                    release.clone(),
+                ));
+                let owner_b = seed_stored("user-b", false);
+                permit_claim_threads();
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                // The finish is parked mid-link-window: B's boot is inside it now.
+                parked.wait();
+                let observed = migration_state();
+                release.wait();
+                join_claim_threads();
+                assert!(
+                    !matches!(observed, Some(MigrationState::Moving)),
+                    "B read the moving page while A's move finished: {observed:?}"
+                );
+                assert!(
+                    matches!(observed, Some(MigrationState::Opening)),
+                    "B reads plain opening instead: {observed:?}"
+                );
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Open,
+                    "B still opens: {:?}",
+                    snapshot().phase_kind
+                );
+            },
         );
     }
 
@@ -4132,36 +4140,44 @@ mod tests {
     /// its words are the FIRST account's to see — the second opens its own room and never reads them.
     #[test]
     fn a_second_account_never_reads_moved_not_opened_for_the_firsts_move() {
-        let _turn = test_turn();
-        let scratch = scratch();
-        let owner_a = owner("user-a");
-        let (_room_a, room_file) =
-            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
-        // The moved file is damaged since the record's hash: finishing it here ends in
-        // moved-not-opened — for A, never as B's page.
-        let mut bytes = std::fs::read(&room_file).unwrap();
-        let page = 4096.min(bytes.len() / 2);
-        for byte in &mut bytes[page..] {
-            *byte = 0xA5;
-        }
-        std::fs::write(&room_file, &bytes).unwrap();
-        let owner_b = seed_stored("user-b", false);
-        permit_claim_threads();
-        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-        join_claim_threads();
-        assert_eq!(
-            snapshot().phase_kind,
-            PhaseKind::Open,
-            "B opens its own room, not the moved-not-opened page: {:?}",
-            snapshot().phase_kind
-        );
-        assert!(
-            !matches!(
-                migration_state(),
-                Some(MigrationState::MovedNotOpened { .. })
-            ),
-            "B read the moved-not-opened page for A's move: {:?}",
-            migration_state()
+        crate::test_isolation::run_in_child(
+            "session::tests::a_second_account_never_reads_moved_not_opened_for_the_firsts_move",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner_a = owner("user-a");
+                let (_room_a, room_file) = write_moved_claim_image(
+                    &scratch,
+                    &owner_a,
+                    bir_core::legacy_claim::Step::Moved,
+                );
+                // The moved file is damaged since the record's hash: finishing it here ends in
+                // moved-not-opened — for A, never as B's page.
+                let mut bytes = std::fs::read(&room_file).unwrap();
+                let page = 4096.min(bytes.len() / 2);
+                for byte in &mut bytes[page..] {
+                    *byte = 0xA5;
+                }
+                std::fs::write(&room_file, &bytes).unwrap();
+                let owner_b = seed_stored("user-b", false);
+                permit_claim_threads();
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                join_claim_threads();
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Open,
+                    "B opens its own room, not the moved-not-opened page: {:?}",
+                    snapshot().phase_kind
+                );
+                assert!(
+                    !matches!(
+                        migration_state(),
+                        Some(MigrationState::MovedNotOpened { .. })
+                    ),
+                    "B read the moved-not-opened page for A's move: {:?}",
+                    migration_state()
+                );
+            },
         );
     }
 
@@ -4170,26 +4186,31 @@ mod tests {
     /// is finished and it was never the second account's: its boot never reads moving.
     #[test]
     fn a_second_account_never_reads_moving_for_the_firsts_finished_move() {
-        let _turn = test_turn();
-        let scratch = scratch();
-        let owner_a = owner("user-a");
-        let (_room_a, room_file) =
-            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Done);
-        // The residue: the move is done, but the legacy file is still present.
-        std::fs::copy(&room_file, scratch.layout.legacy_database()).unwrap();
-        let owner_b = seed_stored("user-b", false);
-        permit_claim_threads();
-        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-        // Read while the boot is in flight, then after it settles: moving never appears.
-        let during = migration_state();
-        join_claim_threads();
-        let after = migration_state();
-        for (when, observed) in [("during", during), ("after", after)] {
-            assert!(
-                !matches!(observed, Some(MigrationState::Moving)),
-                "B read the moving page for A's finished move ({when}): {observed:?}"
-            );
-        }
+        crate::test_isolation::run_in_child(
+            "session::tests::a_second_account_never_reads_moving_for_the_firsts_finished_move",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner_a = owner("user-a");
+                let (_room_a, room_file) =
+                    write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Done);
+                // The residue: the move is done, but the legacy file is still present.
+                std::fs::copy(&room_file, scratch.layout.legacy_database()).unwrap();
+                let owner_b = seed_stored("user-b", false);
+                permit_claim_threads();
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                // Read while the boot is in flight, then after it settles: moving never appears.
+                let during = migration_state();
+                join_claim_threads();
+                let after = migration_state();
+                for (when, observed) in [("during", during), ("after", after)] {
+                    assert!(
+                        !matches!(observed, Some(MigrationState::Moving)),
+                        "B read the moving page for A's finished move ({when}): {observed:?}"
+                    );
+                }
+            },
+        );
     }
 
     /// The every-build invariant at the open path: even if a decision-layer regression forces A's
