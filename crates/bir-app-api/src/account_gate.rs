@@ -91,7 +91,10 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
     }
     // The client truth is the persisted sign-in record, never process memory. In a client
     // session an owner proof may end that session, but it never unlocks the owner's room.
-    let client_session = crate::client_session::client_session_active_here();
+    // A read failure is not a client session for this proof. The successful owner
+    // credential itself is the proof being bound; treating an unreadable or still
+    // locked room as a client makes the first correct PIN answer false forever.
+    let client_session = matches!(crate::account_gate::client_scope(), Ok(Some(_)));
     if client_session && matches!(subject, UnlockSubject::Owner) {
         crate::bir_module::with_account_database(|db| {
             crate::client_session::clear_taxpayer_sign_in(db)
