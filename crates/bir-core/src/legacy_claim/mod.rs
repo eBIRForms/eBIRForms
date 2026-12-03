@@ -1429,7 +1429,11 @@ impl LegacyClaim {
         // a rename, never a delete.
         let legacy = self.layout.legacy_database();
         if files::exists(&legacy).unwrap_or(false) {
-            match files::rename_legacy_aside(&legacy, self.layout.device_dir()) {
+            match files::rename_legacy_aside(
+                &legacy,
+                self.layout.device_dir(),
+                &self.layout.room_dir(&room.room_id),
+            ) {
                 Ok(aside) => {
                     if record.legacy_aside_file.is_none() {
                         record.legacy_aside_file = Some(aside);
