@@ -11,7 +11,10 @@
     {
       "name": "lock-a",
       "file": "nsh530-lock-a.json",
-      "required": true
+      "required": true,
+      "macos": "nsh530-lock-a-owner-proof.json",
+      "windows": "nsh530-lock-a-owner-proof.json",
+      "ios": "nsh530-lock-a-owner-proof.json"
     }
   ]
 }

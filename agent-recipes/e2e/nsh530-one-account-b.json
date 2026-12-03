@@ -11,7 +11,10 @@
     {
       "name": "lock-b",
       "file": "nsh530-lock-b.json",
-      "required": true
+      "required": true,
+      "macos": "nsh530-lock-b-owner-proof.json",
+      "windows": "nsh530-lock-b-owner-proof.json",
+      "ios": "nsh530-lock-b-owner-proof.json"
     }
   ]
 }
