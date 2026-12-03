@@ -36,7 +36,19 @@ def passthrough():
 
 PASS, PREFIXES = passthrough()
 
-TEST_RECIPES = ("test", "headless-agent-test", "core-plain-test", "nsh-test", "nsh-agent-handoff-test")
+def derive_test_recipes():
+    """Every justfile recipe whose body sources the shared test prologue IS a test recipe (#751: derive, never
+    hard-code, so a new test recipe joins the shape proofs the day it is written)."""
+    names = set()
+    recipe = re.compile(r"(?m)^(?:\[(?:unix|windows|macos|linux)\]\n)?([a-z][a-z0-9-]*)[^\n]*\n((?:    .*\n|\n)+)")
+    for match in recipe.finditer(JUSTFILE):
+        if "test-env-prologue" in match.group(2):
+            names.add(match.group(1))
+    return tuple(sorted(names))
+
+
+TEST_RECIPES = derive_test_recipes()
+KNOWN_TEST_RECIPES = ("test", "headless-agent-test", "core-plain-test", "nsh-test", "nsh-agent-handoff-test")
 
 
 def variant_bodies(name):
@@ -89,6 +101,11 @@ class PassThroughTests(unittest.TestCase):
 
 
 class RecipeShapeTests(unittest.TestCase):
+    def test_the_derivation_finds_every_known_test_recipe(self):
+        for name in KNOWN_TEST_RECIPES:
+            with self.subTest(recipe=name):
+                self.assertIn(name, TEST_RECIPES, f"{name}: the justfile derivation lost a test recipe")
+
     def test_every_test_recipe_sources_the_shared_prologue_first(self):
         for name in TEST_RECIPES:
             bodies = variant_bodies(name)
