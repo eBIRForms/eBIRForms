@@ -1011,6 +1011,16 @@ fn set_dock_icon(shown: bool) {
 #[cfg(not(target_os = "macos"))]
 fn set_dock_icon(_shown: bool) {}
 
+fn poll_with_screen_locks(screen_locks: u64) -> DesktopPoll {
+    mailbox(|mailbox| DesktopPoll {
+        activate: ACTIVATE.swap(false, Ordering::SeqCst),
+        update_commands: mailbox.take_commands(),
+        menu_revision: mailbox.menu_revision,
+        chrome_open: mailbox.chrome_open,
+        screen_locks,
+    })
+}
+
 /// The desktop shell's door to Rust: what the menu, tray and updater of `nsh/shell/desktop` need and TSX cannot know.
 /// Only that folder imports it.
 #[module]
@@ -1052,13 +1062,7 @@ impl Desktop {
 
     /// What changed since the last call: a second launch asking for the window, updater requests, menu refreshes.
     pub fn poll() -> DesktopPoll {
-        mailbox(|mailbox| DesktopPoll {
-            activate: ACTIVATE.swap(false, Ordering::SeqCst),
-            update_commands: mailbox.take_commands(),
-            menu_revision: mailbox.menu_revision,
-            chrome_open: mailbox.chrome_open,
-            screen_locks: screen_lock_count(),
-        })
+        poll_with_screen_locks(screen_lock_count())
     }
 
     /// Says what the updater is doing: `bir.update_status()` answers it. Throws for a phase the page does not know.
@@ -1354,14 +1358,16 @@ mod tests {
                     crate::door::call("dismiss_update", vec![]).expect("dismiss");
                     crate::door::call("shell_set_chrome", vec![json!(true)]).expect("chrome");
 
-                    let seen = Desktop::poll();
+                    // Desktop::poll also reads the platform screen-lock watcher, which needs the engine's
+                    // main-thread queue; the mailbox half this test proves does not.
+                    let seen = poll_with_screen_locks(0);
                     assert_eq!(seen.update_commands, ["check", "install", "dismiss"]);
                     assert!(seen.chrome_open);
                     assert!(
                         seen.menu_revision >= 1,
                         "the chrome switch and the refresh were counted"
                     );
-                    let again = Desktop::poll();
+                    let again = poll_with_screen_locks(0);
                     assert!(again.update_commands.is_empty(), "each command comes once");
                     assert_eq!(again.menu_revision, seen.menu_revision);
 
