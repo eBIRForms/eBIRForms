@@ -1632,6 +1632,12 @@ class AccountsMockTests(unittest.TestCase):
                          "node 'set-pin-page'")
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-done", "text": "$owner_pin"}),
                          "node 'set-pin-done'")
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "owner-lock-page"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "owner-lock-pin", "text": "$owner_pin"}))
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-page"}),
+                         "node 'owner-lock-page'")
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-pin"}),
+                         "node 'owner-lock-pin'")
 
     def test_the_returning_owner_lock_boundary_is_explicit(self):
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "owner-lock-page"}))

@@ -105,8 +105,10 @@ SIGN_IN_COMPLETION_IDS = ("frame",)
 # Account sign-in may ask for this device's owner PIN before setup or migration, and a returning account may meet
 # the owner lock after the email code. Mock mode supplies one invented run-only fixture; the real press path stays
 # inside the sign-in boundary, and no person's PIN is used.
-SIGN_IN_OWNER_PIN_IDS = ("set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done",
-                         "owner-lock-page", "owner-lock-pin")
+SIGN_IN_OWNER_PIN_IDS = (
+    "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done",
+    "owner-lock-page", "owner-lock-pin",
+)
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.

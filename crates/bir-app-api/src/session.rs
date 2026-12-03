@@ -415,6 +415,11 @@ pub fn join_device_forget_threads() {
 fn finish_close(outcome: &CloseOutcome, mode: ForgetMode) {
     if outcome.owner_ended {
         bir_core::notification::withdraw_delivered_notifications();
+        // The worker is process-wide only for the life of the owner. Stopping it here — outside
+        // SESSION but before the next owner's claim can commit — is the handoff between accounts
+        // in one process; queued work that was mid-flight keeps its database claim for its own
+        // owner's later return, and nothing of it can run under the next account.
+        crate::bir_module::stop_submission_worker();
     }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
@@ -4899,6 +4904,69 @@ mod tests {
             "B's sign-in is intact"
         );
         assert_invariants();
+    }
+
+    /// #927: one process, A out then B in. A's owner-ending close stops the account worker;
+    /// B's room commit starts a fresh one. A child process: the worker slot is process-wide.
+    #[test]
+    fn second_account_sign_in_starts_a_fresh_worker() {
+        const CHILD: &str = "BIR_SESSION_SECOND_ACCOUNT_WORKER_CHILD";
+        fn body() {
+            let _turn = test_turn();
+            let _scratch = scratch();
+            permit_claim_threads();
+            let owner_a = seed_stored("user-a", false);
+            begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "A's commit started the worker"
+            );
+
+            sign_out();
+            join_device_forget_threads();
+            assert!(
+                !crate::bir_module::submission_worker_started(),
+                "A's owner-ending close left the account worker running"
+            );
+
+            let owner_b = seed_stored("user-b", false);
+            begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "B opens");
+            let (_, _, room_id, _) = snapshot().room.expect("B's room");
+            assert_eq!(
+                room_id,
+                Some(bir_core::rooms::room_id_for(
+                    &owner_b.origin,
+                    &owner_b.user_id
+                )),
+                "B's room is B's own"
+            );
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "B's commit started a fresh worker"
+            );
+        }
+        if std::env::var_os(CHILD).is_some() {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "session::tests::second_account_sign_in_starts_a_fresh_worker",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("EBIR_TEST_ENV", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the same-process A→B child failed");
     }
 
     /// stored_b: a late 401 of A's send, arriving after B signed in, touches nothing of B's —
