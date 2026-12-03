@@ -10,14 +10,14 @@
       "ok": true,
       "elapsed_ms": 217,
       "screenshot": {
-        "path": "/home/ubuntu/e2e-restore-hold-evidence-final14/06-restore-hold-after/001-s1.png",
+        "path": "$HOME/e2e-restore-hold-evidence-final14/06-restore-hold-after/001-s1.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/home/ubuntu/e2e-restore-hold-evidence-final14/06-restore-hold-after/001-s1.png",
+      "path": "$HOME/e2e-restore-hold-evidence-final14/06-restore-hold-after/001-s1.png",
       "ok": true
     }
   ],

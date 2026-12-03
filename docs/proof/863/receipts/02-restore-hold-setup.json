@@ -22,8 +22,8 @@
       "result": {
         "app": "bir-shell",
         "database": "test",
-        "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2/rooms/19758972e1e1419e4cc9a309a7423c8f/bir_data.db",
-        "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2",
+        "database_path": "$HOME/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2/rooms/19758972e1e1419e4cc9a309a7423c8f/bir_data.db",
+        "device_dir": "$HOME/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2",
         "env_guard": {
           "present": [
             "BIR_AUTH_BYPASS",

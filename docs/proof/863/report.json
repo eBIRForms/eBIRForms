@@ -2,7 +2,7 @@
  "suite": "restore-hold",
  "target": "linux",
  "started": "20261203-010757",
- "out": "/home/ubuntu/e2e-restore-hold-evidence-final14",
+ "out": "$HOME/e2e-restore-hold-evidence-final14",
  "cli_version": "0.5.0",
  "app_commit": "7b426ced",
  "platform": "desktop",
@@ -25,8 +25,8 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2",
- "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2/rooms/19758972e1e1419e4cc9a309a7423c8f/bir_data.db",
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2/rooms/19758972e1e1419e4cc9a309a7423c8f/bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock",
