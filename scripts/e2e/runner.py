@@ -39,6 +39,7 @@ Safety, enforced here (on every word of a step, camelCase split, and again on id
 import argparse
 import datetime as dt
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 import re
@@ -47,6 +48,7 @@ import shlex
 import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -104,7 +106,10 @@ SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_
 SIGN_IN_COMPLETION_IDS = ("frame",)
 # The first account sign-in may ask for this device's owner PIN before setup or migration. Mock mode supplies one
 # invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
-SIGN_IN_OWNER_PIN_IDS = ("set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done")
+SIGN_IN_OWNER_PIN_IDS = (
+    "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done",
+    "owner-lock-page", "owner-lock-pin",
+)
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
@@ -142,6 +147,10 @@ MOCK_ACCOUNT_URL = f"http://{MOCK_ACCOUNT_ADDR}"
 MOCK_ACCOUNT_LISTENING = f"[mock-account] listening on {MOCK_ACCOUNT_URL}"
 MOCK_ACCOUNT_FIRST_CODE = 246810
 MOCK_ACCOUNT_CODE_COUNT = 8
+# The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
+# list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
+MOCK_REVIEW_ACCOUNT = "account-review@example.com"
+MOCK_TRUST_KEY = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
 ACCOUNTS_ENV = "E2E_ACCOUNTS"
 MOCK_ACCOUNT_URL_ENV = "E2E_MOCK_ACCOUNT_URL"
 TEST_ACCOUNT_EMAIL = "jane@buwiz.com"
@@ -153,12 +162,15 @@ TEST_RUNNER_FILE_ENV = "E2E_ACCOUNTS_TEST_RUNNER_FILE"
 TEST_RUNNER_TOKEN_ENV = "E2E_ACCOUNTS_TEST_RUNNER_TOKEN"
 TEST_RUNNER_ENVS = (TEST_RUN_DIR_ENV, TEST_RUNNER_FILE_ENV, TEST_RUNNER_TOKEN_ENV)
 TEST_RUNNER_MARKER_NAME = ".e2e-accounts-test-runner"
+GOOGLE_CLIENT_ENV_VARS = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
 
 
 def child_env(env=None):
-    """A child-process environment with the sign-in code removed, whether the caller passed a mapping or not."""
+    """A child-process environment with sign-in and Google OAuth secrets removed, whether the caller passed a mapping or not."""
     child = dict(os.environ if env is None else env)
     child.pop(VERIFICATION_CODE_ENV, None)
+    for name in GOOGLE_CLIENT_ENV_VARS:
+        child.pop(name, None)
     return child
 
 
@@ -761,8 +773,9 @@ def code_fixture_spilled(step):
 
 def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     """A step that would type or key into a password, PIN, passcode, secret, token or code box, or press a key of the
-    software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has one exception: a
-    `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box."""
+    software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has two exceptions: a
+    `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box, and the
+    runner's invented owner-PIN fixture may set or unlock the owner PIN. No person's PIN is ever typed."""
     op = step.get("op", "")
     found = selectors(step, params)
     if op in PRESS_OPS | TYPING_OPS and any(item.startswith("system-keyboard") for item in found):
@@ -886,6 +899,10 @@ def sign_in_recipe_problem(step, params=None):
             allowed = False
         if item == "set-pin-done" and op not in ("assert", "click", "press", "wait_until"):
             allowed = False
+        if item == "owner-lock-page" and op not in ("assert", "wait_until"):
+            allowed = False
+        if item == "owner-lock-pin" and op not in ("assert", "type", "wait_until"):
+            allowed = False
         if not allowed:
             return f"node {item!r}"
     return None
@@ -929,7 +946,7 @@ def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_C
     """The invented sign-in fixtures a mock run exposes to recipes: two example.com accounts and the mock's first
     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
     params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com",
-              "owner_pin": "1357"}
+              "owner_pin": "1357", "account_review": MOCK_REVIEW_ACCOUNT}
     for number in range(1, count + 1):
         params[f"code_{number}"] = f"{first + number - 1:06d}"
     return params
@@ -999,7 +1016,7 @@ def write_test_runner_marker(out):
 
 
 def launch_env(environ, token, addr, accounts="bypass", device_dir=None, database_path=None, test_marker=None,
-              test_run_dir=None):
+              test_run_dir=None, mock_relay=False):
     """The environment the app is launched with: the dry-run test settings, the agent's address and token, none of
     the live SFTP or relay variables, and no account server that is not on this machine. `mock` leaves the account
     gate on, pins both account URLs to this run's loopback mock, names its device folder, and names the run's
@@ -1057,7 +1074,14 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         env[MOCK_ACCOUNT_URL_ENV] = MOCK_ACCOUNT_URL
         for name in ACCOUNT_VARS:
             env[name] = MOCK_ACCOUNT_URL
-        guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV))
+        if mock_relay:
+            # This suite's one controlled exception: the runner itself, not the caller, selects the loopback mock's
+            # Buwiz-send path and the test trust key. Inherited live relay variables are still removed above.
+            env["BUWIZ_RELAY_SEND"] = "1"
+            env["BUWIZ_TRUST_KEYS"] = MOCK_TRUST_KEY
+        else:
+            env.pop("BUWIZ_TRUST_KEYS", None)
+        guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV, "BUWIZ_TRUST_KEYS"))
     elif accounts == "test":
         if test_marker is None or test_run_dir is None:
             raise SuiteError("--accounts test needs the runner's per-run launch marker")
@@ -1190,8 +1214,19 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     if plant is not None:
         if accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
-        elif plant != "legacy-fixture":
-            problems.append('suite "plant" may name only "legacy-fixture"')
+        elif plant not in ("legacy-fixture", "solo-fixture", "room-fixture"):
+            problems.append('suite "plant" may name only "legacy-fixture", "solo-fixture" or "room-fixture"')
+    if "mock_relay" in suite and suite.get("mock_relay") is not True:
+        problems.append('suite "mock_relay" may only be true')
+    if suite.get("mock_relay") is True and accounts != "mock":
+        problems.append('suite "mock_relay" needs --accounts mock')
+    counts = suite.get("mock_counts")
+    if counts is not None:
+        if suite.get("mock_relay") is not True:
+            problems.append('suite "mock_counts" needs "mock_relay": true')
+        if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
+                any(not isinstance(value, int) or value < 0 for value in counts.values()):
+            problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -1942,7 +1977,23 @@ def mock_account_listening_line(path):
     return any(line.startswith(MOCK_ACCOUNT_LISTENING) for line in text.splitlines())
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None):
+def mock_count_problems(path, expected):
+    """Mismatches between the loopback mock's POST counts and the suite's declared proof counts."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ["mock-account.log is missing"]
+    routes = {"ticket_posts": "POST /api/tickets", "submission_posts": "POST /api/v2/submissions"}
+    problems = []
+    for key, route in routes.items():
+        actual = len(re.findall(rf"^\[mock-account\] {re.escape(route)}$", text, flags=re.MULTILINE))
+        wanted = expected[key]
+        if actual != wanted:
+            problems.append(f"{route}: {actual} POST(s), expected {wanted}")
+    return problems
+
+
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, practice=None):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -1956,6 +2007,8 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         raise SuiteError(f"--accounts mock: {MOCK_ACCOUNT_ADDR} already listens, and mock_account has no health or "
                          "version route by which the listener can be identified; stop it and rerun")
     command = [just, "mock-account", "--auto-approve", "--bind", "127.0.0.1", "--port", str(MOCK_ACCOUNT_PORT)]
+    if practice:
+        command += ["--practice", practice]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -2534,8 +2587,11 @@ def run(args):
     try:
         if args.accounts == "test":
             test_marker = write_test_runner_marker(out)
+        mock_relay = suite.get("mock_relay") is True
+        if mock_relay and not args.allow_send:
+            raise SuiteError('suite "mock_relay" makes the loopback mock answer a real relay send; pass --allow-send')
         env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
-                         database_path=mock_db, test_marker=test_marker, test_run_dir=out)
+                         database_path=mock_db, test_marker=test_marker, test_run_dir=out, mock_relay=mock_relay)
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
@@ -2545,7 +2601,8 @@ def run(args):
             if args.target == "android":
                 env["E2E_ANDROID_DEVICE_DIR"] = str(mock_device_dir)
         if args.accounts == "mock":
-            mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout)
+            mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout,
+                                           practice=MOCK_REVIEW_ACCOUNT if mock_relay else None)
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if not args.no_launch:
@@ -2563,12 +2620,23 @@ def run(args):
                 if not remove_files(account_state, log):
                     raise SuiteError("--accounts mock: stale sign-in state could not be removed")
                 if suite.get("plant"):
-                    plant_legacy_fixture(args.just, mock_db_folder, log)
+                    plant = suite.get("plant")
+                    review_user = mock_practice_user_id(MOCK_REVIEW_ACCOUNT) if plant == "room-fixture" else None
+                    plant_legacy_fixture(args.just, mock_db_folder, log,
+                                         solo=plant in ("solo-fixture", "room-fixture"),
+                                         room_user_id=review_user)
+                    if review_user:
+                        seed_mock_room_store(mock_db_folder, review_user, MOCK_REVIEW_ACCOUNT)
             if args.target == "android":
                 if args.accounts != "mock":
                     assert_android_dev_env_not_mock(env, log)
                 if not args.keep_data:
-                    dev_env = android_mock_dev_env(addr, mock_device_dir) if args.accounts == "mock" else None
+                    if args.accounts == "mock":
+                        dev_env = android_mock_dev_env(addr, mock_device_dir)
+                    elif args.accounts == "bypass":
+                        dev_env = android_bypass_dev_env(addr)
+                    else:
+                        dev_env = None
                     if dev_env is not None:
                         env["E2E_ANDROID_DEV_ENV"] = dev_env
                     fresh_android(env, log, dev_env=dev_env, dev_env_state=android_dev_env_state)
@@ -2589,6 +2657,7 @@ def run(args):
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
         launched_desktop = not args.no_launch and args.target in ("macos", "linux", "windows")
         probe_reply = None
+        probe_error = None
         if args.accounts in ("mock", "test"):
             header["data_plane"] = False
             header["database"] = None
@@ -2656,9 +2725,10 @@ def run(args):
         # Mock mode's data plane is still locked here; test mode is probed immediately after its sign-in opens it.
         if launched_desktop and args.accounts != "mock":
             if args.accounts == "test":
-                probe_reply, _ = env_guard_probe(data)
+                probe_reply, probe_error = env_guard_probe(data)
             if not probe_reply:
-                raise SuiteError("the app's data plane never admitted the app.env_guard probe")
+                detail = f": {probe_error}" if probe_error else ""
+                raise SuiteError(f"the app's data plane never admitted the app.env_guard probe{detail}")
             removed = LIVE_SEND_VARS + (VERIFICATION_CODE_ENV,) + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
             problems = env_guard_problems(probe_reply, removed)
             if problems:
@@ -2699,6 +2769,11 @@ def run(args):
             results.append(result)
             if entry.get("required") and result["status"] not in SUCCESS_STATUSES:
                 stopped = entry["name"]
+        if mock_relay and suite.get("mock_counts"):
+            count_problems = mock_count_problems(out / "mock-account.log", suite["mock_counts"])
+            if count_problems:
+                raise SuiteError("the loopback mock counts do not prove the suite's relay path: " +
+                                 "; ".join(count_problems))
     except SuiteError as error:
         raise SuiteError(log.redact(str(error))) from None
     finally:
@@ -3084,13 +3159,70 @@ def just_has_recipe(name, justfile=None):
     return bool(re.search(rf"(?m)^{re.escape(name)}(?:\s|:)", text))
 
 
-def plant_legacy_fixture(just, folder, log, run=run_child):
-    """Generate the pre-rooms database at exactly <run>/bir_data.db with the app-side debug fixture generator."""
+def mock_practice_user_id(email):
+    """mock_account's deterministic practice user id (crates/bir-core/src/mock_account.rs), loopback test support."""
+    digest = hashlib.sha256(email.lower().encode()).hexdigest()
+    return "practice-user-" + digest[:16]
+
+
+def mock_room_id(user_id):
+    """The rooms.rs id of the fixed loopback mock origin and user id."""
+    origin = MOCK_ACCOUNT_URL
+    material = b"buwiz-room-v1\0" + origin.encode() + b"\0" + user_id.encode()
+    return hashlib.sha256(material).hexdigest()[:32]
+
+
+def seed_mock_room_store(folder, user_id, email):
+    """The device.db row of the runner's planted mock room, matching rooms.rs's fixed schema (device schema v1)."""
+    path = Path(folder) / "device.db"
+    if path.exists():
+        return
+    room = mock_room_id(user_id)
+    connection = sqlite3.connect(path)
+    try:
+        connection.executescript("""
+CREATE TABLE device_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE rooms (
+    room_id TEXT PRIMARY KEY, origin TEXT NOT NULL, user_id TEXT NOT NULL,
+    email TEXT, created_at TEXT NOT NULL, from_legacy INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (origin, user_id));
+CREATE TABLE owner_lock (
+    room_id TEXT PRIMARY KEY REFERENCES rooms(room_id),
+    pin_phc TEXT,
+    set_at TEXT,
+    biometrics_on INTEGER NOT NULL DEFAULT 0,
+    apple_domain_state BLOB);
+CREATE TABLE pin_attempts (
+    room_id TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    failures INTEGER NOT NULL DEFAULT 0,
+    wait_secs INTEGER NOT NULL DEFAULT 0,
+    started_unix INTEGER NOT NULL DEFAULT 0,
+    started_boot_secs INTEGER NOT NULL DEFAULT 0,
+    started_boot_id TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (room_id, subject));
+CREATE TABLE migration (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+""")
+        connection.execute(
+            "INSERT INTO rooms (room_id, origin, user_id, email, created_at, from_legacy) VALUES (?, ?, ?, ?, ?, 0)",
+            (room, MOCK_ACCOUNT_URL, user_id, email, dt.datetime.now(dt.timezone.utc).isoformat()))
+        connection.execute("PRAGMA user_version = 1")
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=run_child):
+    """Generate the pre-rooms database at exactly <run>/bir_data.db, or an existing room database for room_user_id."""
     if not just_has_recipe("legacy-fixture"):
         raise SuiteError('suite "plant" needs the app-side just recipe "legacy-fixture", which this checkout '
                          "does not have")
-    path = Path(folder) / "bir_data.db"
-    command = [str(just), "legacy-fixture", str(path)]
+    if room_user_id:
+        path = Path(folder) / "rooms" / mock_room_id(room_user_id) / "bir_data.db"
+        path.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        path = Path(folder) / "bir_data.db"
+    command = [str(just), "legacy-fixture", str(path)] + (["solo"] if solo else [])
     try:
         done = run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, env=launch_env(os.environ, "", ""))
     except subprocess.TimeoutExpired:
@@ -3228,6 +3360,20 @@ def remove_scratch(db, log):
     paths = (db, Path(f"{db}-wal"), Path(f"{db}-shm"), Path(f"{db}-journal"))
     if remove_files(paths, log):
         log.line("clean", db, "scratch database removed", 0)
+
+
+def android_bypass_dev_env(addr):
+    """The private Android dev.env of a bypass run: the same pinned settings the bake in nsh-run-agent
+    already carries (BIR_AUTH_BYPASS included, justfile's android_dev_env), so the write is a harmless
+    restatement that keeps the bypass run independent of the bake's timing (#751)."""
+    return "\n".join((
+        "EBIR_TEST_ENV=1",
+        "BIR_AUTH_BYPASS=1",
+        "BUWIZ_NO_KEYCHAIN=1",
+        "BIR_SFTP_DRY_RUN=1",
+        "GPUI_AGENT=1",
+        f"GPUI_AGENT_ADDR={addr}",
+    )) + "\n"
 
 
 def android_mock_dev_env(addr, device_dir=None):

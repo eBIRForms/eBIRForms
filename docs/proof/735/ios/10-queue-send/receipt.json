@@ -1,0 +1,310 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-queue-send-phone",
+  "fingerprint": "fnv1a64:1615b94ba7e17584",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2829
+    },
+    {
+      "id": "s0b",
+      "ok": true,
+      "elapsed_ms": 18
+    },
+    {
+      "id": "s0c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 446
+    },
+    {
+      "id": "s0d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 710
+    },
+    {
+      "id": "s0e",
+      "ok": true,
+      "elapsed_ms": 22
+    },
+    {
+      "id": "s0f",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 660
+    },
+    {
+      "id": "s0g",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 954
+    },
+    {
+      "id": "s0h",
+      "ok": true,
+      "elapsed_ms": 179,
+      "screenshot": {
+        "path": "docs/proof/735/ios/10-queue-send/008-s0h.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 18
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 742
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 834,
+      "screenshot": {
+        "path": "docs/proof/735/ios/10-queue-send/011-s16.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 840
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 933
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 984
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1638
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 490
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2131
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 678,
+      "screenshot": {
+        "path": "docs/proof/735/ios/10-queue-send/018-s23.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s24",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 780,
+      "screenshot": {
+        "path": "docs/proof/735/ios/10-queue-send/019-s24.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "i15w",
+      "ok": true,
+      "elapsed_ms": 24
+    },
+    {
+      "id": "i15s",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 710
+    },
+    {
+      "id": "i15a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1879
+    },
+    {
+      "id": "i15t",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 842
+    },
+    {
+      "id": "i15b",
+      "ok": true,
+      "elapsed_ms": 24
+    },
+    {
+      "id": "i15c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 990
+    },
+    {
+      "id": "i15d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 464
+    },
+    {
+      "id": "i15u",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 827
+    },
+    {
+      "id": "eopt1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 944
+    },
+    {
+      "id": "eoptr0",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1155
+    },
+    {
+      "id": "eoptb",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2373
+    },
+    {
+      "id": "eoptf",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 962
+    },
+    {
+      "id": "eopte",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 944
+    },
+    {
+      "id": "eopts",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1686
+    },
+    {
+      "id": "eoptn-scroll",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 793
+    },
+    {
+      "id": "eoptn",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2826
+    },
+    {
+      "id": "eoptv",
+      "ok": true,
+      "elapsed_ms": 21
+    },
+    {
+      "id": "eoptr",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2591
+    },
+    {
+      "id": "eoptc",
+      "ok": true,
+      "elapsed_ms": 16
+    },
+    {
+      "id": "s26",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1816,
+      "screenshot": {
+        "path": "docs/proof/735/ios/10-queue-send/039-s26.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s27a",
+      "ok": true,
+      "elapsed_ms": 21
+    },
+    {
+      "id": "s30",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2498,
+      "screenshot": {
+        "path": "docs/proof/735/ios/10-queue-send/041-s30.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s33",
+      "ok": true,
+      "elapsed_ms": 182,
+      "screenshot": {
+        "path": "docs/proof/735/ios/10-queue-send/042-s33.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "docs/proof/735/ios/10-queue-send/008-s0h.png",
+      "ok": true
+    },
+    {
+      "path": "docs/proof/735/ios/10-queue-send/011-s16.png",
+      "ok": true
+    },
+    {
+      "path": "docs/proof/735/ios/10-queue-send/018-s23.png",
+      "ok": true
+    },
+    {
+      "path": "docs/proof/735/ios/10-queue-send/019-s24.png",
+      "ok": true
+    },
+    {
+      "path": "docs/proof/735/ios/10-queue-send/039-s26.png",
+      "ok": true
+    },
+    {
+      "path": "docs/proof/735/ios/10-queue-send/041-s30.png",
+      "ok": true
+    },
+    {
+      "path": "docs/proof/735/ios/10-queue-send/042-s33.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 40495
+}

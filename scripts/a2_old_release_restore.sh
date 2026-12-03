@@ -68,14 +68,28 @@ fn this_release_restores_each_a2_safety_zip() {
             .unwrap();
             std::fs::copy(&live, pair.join("restored.db")).unwrap();
         }
-        let db = bir_core::db::Database::open(&live).unwrap();
-        println!(
-            "A2 restore: {} by bir-core {}: raw SHA-256 equal ({}), opens with {} profiles",
-            zip.file_name().unwrap().to_string_lossy(),
-            env!("CARGO_PKG_VERSION"),
-            &restored[..12],
-            db.list_profiles().unwrap().len()
-        );
+        match bir_core::db::Database::open(&live) {
+            Ok(db) => println!(
+                "A2 restore: {} by bir-core {}: raw SHA-256 equal ({}), opens with {} profiles",
+                zip.file_name().unwrap().to_string_lossy(),
+                env!("CARGO_PKG_VERSION"),
+                &restored[..12],
+                db.list_profiles().unwrap().len()
+            ),
+            Err(error) if error.to_string().contains("newer version") => {
+                assert!(
+                    error.to_string().contains("Update the app"),
+                    "the newer-database refusal is not clear: {error}"
+                );
+                println!(
+                    "A2 restore: {} by bir-core {}: raw SHA-256 equal ({}), refused clearly as newer",
+                    zip.file_name().unwrap().to_string_lossy(),
+                    env!("CARGO_PKG_VERSION"),
+                    &restored[..12]
+                );
+            }
+            Err(error) => panic!("{}: {error}", zip.display()),
+        }
     }
 }
 RS
