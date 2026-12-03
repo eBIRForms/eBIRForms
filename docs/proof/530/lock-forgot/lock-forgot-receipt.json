@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock-forgot-mock",
+  "fingerprint": "fnv1a64:81ea5dc04c77efd0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 65
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 518
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 85,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-180417/02-lock-forgot-mock/003-s3.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 385
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 87,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-180417/02-lock-forgot-mock/008-s8.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-180417/02-lock-forgot-mock/003-s3.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-180417/02-lock-forgot-mock/008-s8.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1171
+}
