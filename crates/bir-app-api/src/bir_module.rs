@@ -859,8 +859,9 @@ fn launch_on(handle: std::sync::Arc<std::sync::Mutex<Database>>) {
 /// Take the process's submission worker for an owner-ending close. Rooms mode keeps one worker
 /// across room opens while a session lives, but that worker's queued sends, polls and scheduled
 /// jobs are account work: when the owner ends they must not run into the next account's sign-in.
-/// The close takes it inside SESSION so a sign-in committing in the outside-SESSION finish still
-/// finds the slot empty and starts its own worker through [`ensure_worker`].
+/// The close takes it inside SESSION so the worker slot is empty before the sign-in machine
+/// releases its lock; the session's close handoff then keeps the next claim and worker start
+/// ordered after this worker's finish.
 pub(crate) fn take_submission_worker_for_close() -> TakenWorker {
     take_worker(None)
 }
