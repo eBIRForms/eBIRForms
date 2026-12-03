@@ -1,0 +1,97 @@
+{
+ "suite": "527-server-ended-positive",
+ "target": "macos",
+ "started": "20261203-152438",
+ "out": "/private/tmp/1044-positive-macos",
+ "cli_version": "0.5.0",
+ "app_commit": "eeca48cd",
+ "mock_relay_url": "http://127.0.0.1:52321",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-152438-139dcf27",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-152438-139dcf27/rooms/5514f92e58f78b424e4dbbbcc19d5081/bir_data.db",
+ "mock_relay_submissions": 1,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4575,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 623,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7750,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6490,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 84,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 1873,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q.wants"
+  },
+  {
+   "name": "prepare-queue",
+   "status": "pass",
+   "ms": 16435,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-desktop.json"
+  },
+  {
+   "name": "queue-return",
+   "status": "pass",
+   "ms": 1532,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-positive-527.wants"
+  },
+  {
+   "name": "positive-send-arrives",
+   "status": "pass",
+   "ms": 0,
+   "note": null,
+   "file": null
+  }
+ ]
+}

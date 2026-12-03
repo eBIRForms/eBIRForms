@@ -1,0 +1,108 @@
+{
+ "suite": "527-server-ended-positive",
+ "target": "ios",
+ "started": "20261203-153637",
+ "out": "/private/tmp/1044-positive-ios",
+ "cli_version": "0.5.0",
+ "app_commit": "eeca48cd",
+ "mock_relay_url": "http://127.0.0.1:50416",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-153637-19a729fd",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-153637-19a729fd/rooms/95b125253b2e3c16a3d0591c5a3821bb/bir_data.db",
+ "mock_relay_submissions": 1,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 11406,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "/private/tmp/1044-positive-ios/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1793,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "/private/tmp/1044-positive-ios/02-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 24532,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "/private/tmp/1044-positive-ios/03-sign-up/recording.mp4"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 13316,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants",
+   "video": "/private/tmp/1044-positive-ios/04-tax-year/recording.mp4"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 1075,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants",
+   "video": "/private/tmp/1044-positive-ios/05-profile-facts/recording.mp4"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 3634,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants",
+   "video": "/private/tmp/1044-positive-ios/06-open-2551q/recording.mp4"
+  },
+  {
+   "name": "prepare-queue",
+   "status": "pass",
+   "ms": 27272,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-phone.json",
+   "video": "/private/tmp/1044-positive-ios/07-prepare-queue/recording.mp4"
+  },
+  {
+   "name": "queue-return",
+   "status": "pass",
+   "ms": 2528,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-positive-527.wants",
+   "video": "/private/tmp/1044-positive-ios/08-queue-return/recording.mp4"
+  },
+  {
+   "name": "positive-send-arrives",
+   "status": "pass",
+   "ms": 0,
+   "note": null,
+   "file": null
+  }
+ ]
+}

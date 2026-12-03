@@ -1,0 +1,23 @@
+2026-12-03T23:24:38.832Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-03T23:24:39.844Z	mock-account	127.0.0.1:3008	listening	1011ms
+2026-12-03T23:24:39.846Z	mock-relay	mock-relay --bind 127.0.0.1 --port 52321 --dir /private/tmp/1044-positive-macos/mock-relay --no-forward --fail none	started	0ms
+2026-12-03T23:24:40.852Z	mock-relay	http://127.0.0.1:52321	listening	1006ms
+2026-12-03T23:24:40.854Z	launch	nsh-run-agent macos /Users/devin/BuwizNsh/agents/e2e-macos-20261203-152438-139dcf27/bir_data.db	started	0ms
+2026-12-03T23:27:16.945Z	wait	window plane	ready	156088ms
+2026-12-03T23:27:16.947Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-macos-20261203-152438-139dcf27/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-03T23:27:21.575Z	recipe	sign-in-mock-fresh	pass	4575ms
+2026-12-03T23:27:21.636Z	app.info	info	answered	60ms
+2026-12-03T23:27:22.261Z	recipe	setup-start	pass	623ms
+2026-12-03T23:27:23.218Z	resolve	$tin_field	new-tp-tin	63ms
+2026-12-03T23:27:30.011Z	recipe	sign-up	pass	7750ms
+2026-12-03T23:27:36.501Z	recipe	tax-year	pass	6490ms
+2026-12-03T23:27:36.586Z	recipe	profile-facts	pass	84ms
+2026-12-03T23:27:38.459Z	recipe	open-2551q	pass	1873ms
+2026-12-03T23:27:54.894Z	recipe	prepare-queue	pass	16435ms
+2026-12-03T23:27:56.427Z	recipe	queue-return	pass	1532ms
+2026-12-03T23:27:56.427Z	runner	await-mock-relay-submission	mock relay accepted 1 submission(s)	0ms
+2026-12-03T23:27:56.427Z	recipe	positive-send-arrives	pass	0ms
+2026-12-03T23:27:56.451Z	stop	app	stopped	23ms
+2026-12-03T23:27:56.456Z	stop	mock-account	stopped	4ms
+2026-12-03T23:27:56.461Z	stop	mock-relay	stopped	4ms
+2026-12-03T23:27:56.466Z	clean	/Users/devin/BuwizNsh/agents/e2e-macos-20261203-152438-139dcf27	mock device store and scratch database removed	0ms
