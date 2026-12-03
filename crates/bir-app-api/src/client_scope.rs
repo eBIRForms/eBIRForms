@@ -289,6 +289,13 @@ fn cloud_sign_in_verb(name: &str) -> bool {
     )
 }
 
+fn cloud_sign_out_verb(name: &str) -> bool {
+    matches!(
+        name,
+        "cloud_account_sign_out" | "cloud_account_session_closed"
+    )
+}
+
 pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostError> {
     // Account sign-in is the way back from every signed-out state, even one whose closed room still
     // holds a client record. Inside an open client session it is not a way out: only an owner proof is.
@@ -300,6 +307,11 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
             Some(_) => Err(HostError::new(CLIENT_WRITE_REFUSED)),
             None => Ok(()),
         };
+    }
+    // The sign-out verbs close the room themselves. Once they have, no client session is open;
+    // re-reading the closed room cannot answer who started the call and must not undo it.
+    if cloud_sign_out_verb(name) && !crate::bir_module::room_is_open() {
+        return Ok(());
     }
     let rule = RULES
         .iter()
@@ -347,6 +359,7 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
     // claimed. Its answer is account data, never taxpayer rows, and `before` has already refused
     // it inside an open client session; do not re-read the roomless client scope afterwards.
     if cloud_sign_in_verb(name)
+        || (cloud_sign_out_verb(name) && !crate::bir_module::room_is_open())
         || (!crate::bir_module::room_is_open()
             && matches!(
                 name,
@@ -586,6 +599,73 @@ mod tests {
         assert!(
             lock_state.is_ok(),
             "the first-run lock read was refused as a client before its room opened: {lock_state:?}"
+        );
+    }
+
+    #[test]
+    fn an_owner_sign_out_is_not_refused_after_it_closes_the_room() {
+        let _turn = crate::open_room::room_test_turn();
+        let scratch = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(scratch.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(scratch.path());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let origin = "https://api.buwiz.test";
+        let room_id = bir_core::rooms::room_id_for(origin, "owner-sign-out");
+        let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
+        store
+            .add_room(&bir_core::rooms::RoomRecord {
+                room_id: room_id.clone(),
+                origin: origin.into(),
+                user_id: "owner-sign-out".into(),
+                email: None,
+                created_at: "2026-12-03T00:00:00+00:00".into(),
+                from_legacy: false,
+            })
+            .unwrap();
+        drop(store);
+        let claim = bir_core::legacy_claim::LegacyClaim::at(layout.clone()).unwrap();
+        let started = claim.start(&bir_core::legacy_claim::Claimant {
+            server_url: origin.into(),
+            user_id: "owner-sign-out".into(),
+            email: None,
+            practice: false,
+        });
+        assert!(
+            matches!(started, bir_core::legacy_claim::Start::Nothing),
+            "the scratch device has nothing to claim: {started:?}"
+        );
+        let (_handle, _generation) = crate::session::open_room_in_place_for_test(
+            &layout,
+            room_id,
+            "owner-sign-out".into(),
+            origin.into(),
+        )
+        .unwrap();
+        assert!(
+            before("cloud_account_sign_out", &HostArguments::new(vec![])).is_ok(),
+            "the owner may start the sign-out"
+        );
+
+        crate::session::close(crate::session::Reason::SignOut);
+        let second_before = before("cloud_account_sign_out", &HostArguments::new(vec![]));
+        let closed_before = before("cloud_account_session_closed", &HostArguments::new(vec![]));
+        let answer = after(
+            "cloud_account_sign_out",
+            &HostArguments::new(vec![]),
+            Ok(HostValue::Null),
+        );
+        bir_core::platform::set_device_dir_override(None);
+        assert!(
+            second_before.is_ok(),
+            "the async guard re-entered after the room closed and refused the owner: {second_before:?}"
+        );
+        assert!(
+            closed_before.is_ok(),
+            "the synchronous close hook was refused after it closed the room: {closed_before:?}"
+        );
+        assert!(
+            answer.is_ok(),
+            "the successful sign-out became the client refusal after the room closed: {answer:?}"
         );
     }
 
