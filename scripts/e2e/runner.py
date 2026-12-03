@@ -94,6 +94,8 @@ SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "
 # run before sign-in has opened the account room (the post-sign-in database proof still precedes every writing recipe).
 OBSERVE_RECIPE_OPS = {"assert", "wait_until", "viewport"}
 SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
+# The local sign-in TIN is not a code or password; a sign_in recipe may drive it with invented digits only.
+SIGN_IN_RECIPE_PUBLIC_IDS = ("auth-tin",)
 # The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
 # long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
 # and wait_until may only observe them. The leaf ids here do not write. `setup-solo` is the one setup-writing control
@@ -900,6 +902,8 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
             if "=" in token and not token.startswith("-"):
                 key, value = token.split("=", 1)
                 key = key.replace("-", "_")
+                if key == "value" and step.get("target") in SIGN_IN_RECIPE_PUBLIC_IDS:
+                    continue
                 visible_wait = op == "wait_until" and key == "visible" and value.lower() in ("true", "false")
                 if (key not in {"id", "target", "name"} and not visible_wait
                         and not (op == "wait_until" and key == "timeout_ms")):
@@ -909,6 +913,8 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
         if not mock_shot:
             unmodeled.add("screenshot")
         for field in unmodeled & set(step):
+            if field == "value" and step.get("target") in SIGN_IN_RECIPE_PUBLIC_IDS:
+                continue
             visible_wait_field = op == "wait_until" and field in ("visible", "absent") and isinstance(step.get(field), bool)
             if field in step and step.get(field) is not None and not visible_wait_field:
                 return f"flag {field.replace('_', '-')!r}"
@@ -932,8 +938,8 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
         item = bind(item, params or {})
         if placeholders_in_text(item):
             continue
-        allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS or
-                   item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS)
+        allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_RECIPE_PUBLIC_IDS or
+                   item in SIGN_IN_SETUP_IDS or item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS)
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
             allowed = False
         if item == SIGN_IN_SETUP_SOLO and op not in ("assert", "click", "press", "wait_until"):
@@ -1272,8 +1278,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     if plant is not None:
         if accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
-        elif plant not in ("legacy-fixture", "solo-fixture", "room-fixture"):
-            problems.append('suite "plant" may name only "legacy-fixture", "solo-fixture" or "room-fixture"')
+        elif plant not in ("legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture"):
+            problems.append('suite "plant" may name only "legacy-fixture", "legacy-fixture-locked", "solo-fixture" or "room-fixture"')
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
     if suite.get("mock_relay") is True and accounts != "mock":
@@ -3055,7 +3061,7 @@ def run(args):
                 if suite.get("plant"):
                     plant = suite.get("plant")
                     review_user = mock_practice_user_id(MOCK_REVIEW_ACCOUNT) if plant == "room-fixture" else None
-                    plant_legacy_fixture(args.just, mock_db_folder, log,
+                    plant_legacy_fixture(args.just, mock_db_folder, log, plant,
                                          solo=plant in ("solo-fixture", "room-fixture"),
                                          room_user_id=review_user)
                     if review_user:
@@ -3677,17 +3683,20 @@ CREATE TABLE migration (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         connection.close()
 
 
-def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=run_child):
+def plant_legacy_fixture(just, folder, log, plant="legacy-fixture", solo=False, room_user_id=None, run=run_child):
     """Generate the pre-rooms database at exactly <run>/bir_data.db, or an existing room database for room_user_id."""
-    if not just_has_recipe("legacy-fixture"):
-        raise SuiteError('suite "plant" needs the app-side just recipe "legacy-fixture", which this checkout '
+    if plant not in ("legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture"):
+        raise SuiteError(f'unknown suite "plant" {plant!r}')
+    recipe = "legacy-fixture-locked" if plant == "legacy-fixture-locked" else "legacy-fixture"
+    if not just_has_recipe(recipe):
+        raise SuiteError(f'suite "plant" needs the app-side just recipe "{recipe}", which this checkout '
                          "does not have")
     if room_user_id:
         path = Path(folder) / "rooms" / mock_room_id(room_user_id) / "bir_data.db"
         path.parent.mkdir(parents=True, exist_ok=True)
     else:
         path = Path(folder) / "bir_data.db"
-    command = [str(just), "legacy-fixture", str(path)] + (["solo"] if solo else [])
+    command = [str(just), recipe, str(path)] + (["solo"] if solo and recipe == "legacy-fixture" else [])
     try:
         done = run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, env=launch_env(os.environ, "", ""))
     except subprocess.TimeoutExpired:
@@ -3695,7 +3704,7 @@ def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=r
     if done.returncode:
         raise SuiteError("just legacy-fixture failed: " +
                          log.redact((done.stderr or done.stdout).strip() or "no error text"))
-    log.line("plant", path, "legacy fixture generated", 0)
+    log.line("plant", path, f"{plant} generated", 0)
     return path
 
 

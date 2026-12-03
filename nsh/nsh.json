@@ -97,5 +97,13 @@
       "partnav": 760,
       "docked": 860
     }
+  },
+  "dependencies": {
+    "nsh-global-menu": {
+      "path": "modules/global-menu",
+      "targets": [
+        "linux"
+      ]
+    }
   }
 }

@@ -151,6 +151,11 @@
    "text": "09170000000"
   },
   {
+   "id": "s20h",
+   "op": "system",
+   "action": "keyboard_hide"
+  },
+  {
    "id": "s21",
    "op": "click",
    "target": "fp-txtEmail#occurrence-1"

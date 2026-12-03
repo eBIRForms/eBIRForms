@@ -22,14 +22,16 @@ endlocal & set "manifest=%hit%"
 if not defined manifest goto pass
 rem The plug's crates name hexuria/nsh as Git dependencies. The generated workspace is its own workspace root, so it
 rem has to redirect them to the app's checkout itself, or the host links a second NSH and the window's listener never
-rem starts (no error). nsh writes that table since the pinned commit: it carries the app's own [patch] tables over.
-rem An older nsh does not, so stop here instead of building that.
-findstr /L /C:"patch.\"https://github.com/hexuria/nsh\"" "%manifest%" >nul 2>&1
+rem starts (no error). Upstream 0.8 does not carry the app crate's own [patch] tables over; mirror the generated
+rem crates-io patch under the plug's Git source, as cargo-with-agent.sh does.
+findstr /L /C:"github.com/hexuria/nsh" "%manifest%" >nul 2>&1
 if not errorlevel 1 goto build
-echo cargo-with-agent: "%manifest%" has no [patch."https://github.com/hexuria/nsh"] table. 1>&2
-echo   This nsh is older than the app's NSH pin (NSH_PINNED_REF in .github\workflows\nsh.yml). 1>&2
-echo   Rebuild it from the sibling checkout at that commit: 1>&2
-echo   cargo install --locked --path ..\nsh\crates\nsh-cli --root %%USERPROFILE%%\BuwizNsh\tools 1>&2
+set "NSH_AGENT_MANIFEST=%manifest%"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$m=$env:NSH_AGENT_MANIFEST; $lines=Get-Content -LiteralPath $m; $in=$false; $out=@('', ('[patch.'+[char]34+'https://github.com/hexuria/nsh'+[char]34+']')); $seen=$false; foreach ($line in $lines) { if ($line -match '^\[patch\.crates-io\]') { $in=$true; $seen=$true; continue }; if ($in -and $line -match '^\[') { break }; if ($in -and $line -match '^nsh-') { $out += $line } }; if (-not $seen) { exit 2 }; Add-Content -LiteralPath $m -Value $out"
+if errorlevel 1 goto nopatch
+goto build
+:nopatch
+echo cargo-with-agent: "%manifest%" has no [patch.crates-io] NSH table to mirror. 1>&2
 exit /b 1
 :build
 "%real%" %* --features app_nsh_app_ebirforms/agent

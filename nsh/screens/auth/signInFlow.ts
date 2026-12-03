@@ -90,7 +90,7 @@ let email: EmailPath = hostEmailPath;
 let held: { request: CodeRequest; tooMany: boolean } | null = null;
 let ticker: ReturnType<typeof setInterval> | null = null;
 /** Change email was pressed: the email page, when it shows, takes the focus with its whole address selected (once). */
-let reselect = false;
+const reselect = signal(false);
 const approvedHooks: ((status: CloudAccountStatus) => void)[] = [];
 
 /** The state, with the code page's clock running only while it shows. */
@@ -303,7 +303,7 @@ async function newCode(): Promise<void> {
 function changeEmail(): void {
   run++;
   codeText.set("");
-  reselect = true;
+  reselect.set(true);
   emailOpen.set(true);
   setState({ kind: "email", said: null });
 }
@@ -382,11 +382,11 @@ export const signInFlow = {
     if (current.kind === "email" && current.said) setState({ kind: "email", said: null });
   },
   codeText: (): string => codeText(),
-  /** Whether the email page now showing comes after Change email (its field then selects the address); true once. */
-  takeReselect: (): boolean => {
-    const was = reselect;
-    reselect = false;
-    return was;
+  /** Whether the email page now showing comes after Change email (its field selects the address when it takes the focus). */
+  reselecting: (): boolean => reselect(),
+  /** The focus is the user's again after the programmatic re-edit focus ran (or a tap beat it). */
+  clearReselect: (): void => {
+    reselect.set(false);
   },
   now: (): number => now(),
   sendCode,
@@ -408,7 +408,7 @@ export const signInFlow = {
   /** Back to the email page before anything happened, forgetting the code page kept for Change email (sign-out, a test). */
   reset: (): void => {
     run++;
-    reselect = false;
+    reselect.set(false);
     batch(() => {
       emailText.set("");
       codeText.set("");

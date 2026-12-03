@@ -13,6 +13,7 @@
 import type { JSX } from "nsh";
 import { cleanup, computed, effect, keymap, signal, untracked, View } from "nsh";
 import { currentWindow, GlobalShortcut, Menu, type MenuItem, Tray } from "nsh/desktop";
+import { GlobalMenu } from "nsh-global-menu";
 import { menuOs } from "../chrome";
 import { screenLockPoll } from "../lockEvents";
 import { store } from "../store";
@@ -127,7 +128,7 @@ function CloseDialog() {
             else={
               <>
                 <AppButton testID="close-ask-cancel" label="Cancel" onPress={() => answer(null)} />
-                <AppButton testID="close-ask-quit" variant="primary" label="Quit" onPress={() => answer("quit")} />
+                <AppButton testID="close-ask-quit" variant="primary" label="Quit" focusRef={(ref) => ref.focus()} onPress={() => answer("quit")} />
               </>
             }
           >
@@ -198,6 +199,10 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   win.on("closePress", (event) => closePressed(os, event.reason));
   // The platform's own quits (the Dock's Quit, a logout on macOS, Ctrl+Q) run the same check as the menu's Quit (actions.ts).
   cleanup(listenToQuitRequests());
+
+  // KDE's Global Menu follows the application menu on Linux (nsh-global-menu): started from the shell's mount,
+  // where a reactive runtime exists — a call at module evaluation has none, and the follower installs lazily there.
+  GlobalMenu.follow();
 
   // The application menu follows the state it depends on.
   const refreshes = signal(0);
