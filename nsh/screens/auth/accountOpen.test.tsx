@@ -123,14 +123,29 @@ test("desktop: a locked account names only the masked account, refuses a wrong P
 }, 30_000);
 
 test("desktop: Lock app locks the account room; Forgot PIN says to try again later", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  const app = await open(ENTRY, { ...WIDE, platform: "linux" as const, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
   await app.waitFor("id:frame", { timeout: 5000 });
   await app.keyboard.press("mod+l");
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
   await app.press("id:lock-forgot");
   await app.waitFor("text:PIN reset is not available yet. Try again later.", { timeout: 5000 });
+  await app.wait(300);
+  expect(app.shows("id:owner-lock-page")).toBe(true);
+  expect(app.shows("id:set-pin-page")).toBe(false);
 }, 30_000);
+
+for (const os of ["macos", "windows", "ios"] as const) {
+  test(`desktop: Forgot PIN uses the owner-proof reset path on ${os}, without the unavailable note`, async () => {
+    const app = await open(ENTRY, { ...WIDE, platform: os, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+    await app.waitFor("id:frame", { timeout: 5000 });
+    await app.keyboard.press("mod+l");
+    await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+    await app.press("id:lock-forgot");
+    await app.waitFor("id:set-pin-page", { timeout: 5000 });
+    expect(app.texts()).not.toContain("PIN reset is not available yet. Try again later.");
+  }, 30_000);
+}
 
 test("desktop: Not you? Sign out asks first with the waiting count, then returns to the account gate", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, signOut: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerWaiting: 2 } } });

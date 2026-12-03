@@ -404,6 +404,10 @@ function fakeAccount(p: Params): void {
       if (p.ownerBiometricStateMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricStateMs));
       return { kind: p.ownerBiometric ? biometricKind : ("none" as const), enabled: p.ownerBiometric === true };
     };
+    h.prove_device_owner = async () => {
+      called("prove_device_owner");
+      return { proof: "verified" as const };
+    };
     h.unlock_owner_biometric = async () => {
       called("unlock_owner_biometric");
       if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
