@@ -951,6 +951,9 @@ fn copy_back_pending_settings(open: &Database) {
     let mut remaining: Vec<&str> = Vec::new();
     for key in pending.split(',').filter(|key| !key.is_empty()) {
         let done = match open.get_setting(key) {
+            // A store that already has the key holds a write that landed after it recovered — newer than
+            // anything still pending — so the pending value never overwrites it; the mark is done with.
+            Ok(Some(_)) if device_setting(key).is_some() => true,
             Ok(Some(value)) => set_device_setting(key, &value).is_ok(),
             Ok(None) => true,
             Err(_) => false,
@@ -963,6 +966,33 @@ fn copy_back_pending_settings(open: &Database) {
         let _ = open.delete_setting(PENDING_COPY_KEY);
     } else {
         let _ = open.set_setting(PENDING_COPY_KEY, &remaining.join(","));
+    }
+}
+
+/// Drop `key` from the pending-copy mark in `db` after its write reached the device store itself:
+/// the fallback value must never overwrite it later, in this room or another. Best-effort: a mark
+/// that cannot be rewritten stays and is tried again, which is safe — the drain never overwrites
+/// a store that has the key.
+fn unmark_pending_copy(db: &Database, key: &str) {
+    let Ok(Some(pending)) = db.get_setting(PENDING_COPY_KEY) else {
+        return;
+    };
+    let kept: Vec<&str> = pending
+        .split(',')
+        .filter(|marked| !marked.is_empty() && *marked != key)
+        .collect();
+    if kept.len()
+        == pending
+            .split(',')
+            .filter(|marked| !marked.is_empty())
+            .count()
+    {
+        return;
+    }
+    if kept.is_empty() {
+        let _ = db.delete_setting(PENDING_COPY_KEY);
+    } else {
+        let _ = db.set_setting(PENDING_COPY_KEY, &kept.join(","));
     }
 }
 
@@ -1036,7 +1066,12 @@ pub fn set_device_setting_or(
         copy_back_pending_settings(db);
     }
     match set_device_setting(key, value) {
-        Ok(()) => Ok(SettingWritten::DeviceStore),
+        Ok(()) => {
+            if let Some(db) = open {
+                unmark_pending_copy(db, key);
+            }
+            Ok(SettingWritten::DeviceStore)
+        }
         Err(error) if error.is_unusable() => {
             let Some(db) = open else {
                 return Err(error);
@@ -1925,6 +1960,67 @@ mod tests {
                 .unwrap(),
             None,
             "a pre-rooms value is not a pending write"
+        );
+
+        HELD_STORES.lock().unwrap().clear();
+        crate::db::set_database_path_override(None);
+    }
+
+    /// #521 (3): a value pending in one room's database never overwrites a newer write made under another
+    /// room. The drain copies only into a store that does not have the key; a store that has it means a
+    /// write landed after the store recovered, which is newer than anything still pending.
+    #[test]
+    fn a_pending_write_never_overwrites_what_another_room_set_later() {
+        let folder = tempfile::tempdir().unwrap();
+        let legacy_path = folder.path().join("bir_data.db");
+        crate::db::set_database_path_override(Some(legacy_path.clone()));
+        forget_ephemeral_device_store();
+        let layout = Layout::here();
+        let room_a = Database::open_ephemeral().unwrap();
+        let room_b = Database::open_ephemeral().unwrap();
+        let garbage = b"this is not a SQLite file, and it is long enough to be read".to_vec();
+
+        // Room A is open while the store is unreadable: Light falls back and is marked pending in A.
+        drop(DeviceStore::open(&layout).unwrap());
+        let valid = std::fs::read(layout.device_db()).unwrap();
+        let room = room_id_for("https://api.buwiz.com", "user-1");
+        layout.create_room_dir(&room).unwrap();
+        std::fs::write(layout.device_db(), &garbage).unwrap();
+        HELD_STORES.lock().unwrap().clear();
+        assert_eq!(
+            set_device_setting_or("theme_preference", "Light", Some(&room_a)).unwrap(),
+            SettingWritten::OpenDatabase
+        );
+
+        // The store reads again; under room B the person picks Dark.
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(folder.path().join(format!("device.db{suffix}")));
+        }
+        HELD_STORES.lock().unwrap().clear();
+        std::fs::write(layout.device_db(), &valid).unwrap();
+        assert_eq!(
+            set_device_setting_or("theme_preference", "Dark", Some(&room_b)).unwrap(),
+            SettingWritten::DeviceStore
+        );
+
+        // Room A opens again and its drain runs: the store keeps Dark, and A's stale mark is cleared.
+        assert_eq!(
+            device_setting_or("theme_preference", Some(&room_a)).as_deref(),
+            Some("Dark")
+        );
+        assert_eq!(
+            DeviceStore::open(&layout)
+                .unwrap()
+                .setting("theme_preference")
+                .unwrap()
+                .as_deref(),
+            Some("Dark"),
+            "room A's stale pending value overwrote what was set under room B"
+        );
+        assert_eq!(
+            room_a.get_setting(PENDING_COPY_KEY).unwrap(),
+            None,
+            "the stale mark is cleared once the store has the key"
         );
 
         HELD_STORES.lock().unwrap().clear();
