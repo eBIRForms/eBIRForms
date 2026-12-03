@@ -5538,6 +5538,9 @@ mod tests {
     /// drop off that task. Inside the task the old shape waits out the shutdown timeout.
     #[test]
     fn finishing_a_worker_inside_its_own_runtime_does_not_wait_for_the_drop() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let runtime = submission_worker_runtime_builder().build().unwrap();
         let stop = bir_core::background_cron::CronStop::new();
         let (finished_tx, finished) = std::sync::mpsc::channel();
