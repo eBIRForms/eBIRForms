@@ -38,11 +38,10 @@
   {
    "id": "close-ipad",
    "op": "press",
-   "x": 205,
-   "y": 42,
    "needs": [
     "settle"
-   ]
+   ],
+   "target": "Close"
   },
   {
    "id": "closed",
