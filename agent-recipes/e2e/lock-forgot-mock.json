@@ -7,12 +7,15 @@
    "name": "sign-in-mock",
    "file": "sign-in-mock.wants",
    "sign_in": true,
-   "required": true
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "lock-forgot-mock",
    "file": "lock-forgot-mock.wants",
-   "required": true
+   "required": true,
+   "macos": "lock-forgot-macos.wants",
+   "accounts": "mock"
   }
  ]
 }
