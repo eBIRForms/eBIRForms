@@ -75,7 +75,7 @@
    "id": "refusal",
    "op": "wait_until",
    "target": "fp-send-notice-text",
-   "name": "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)",
+   "name": "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR.",
    "timeout_ms": 90000,
    "screenshot": true,
    "needs": [
