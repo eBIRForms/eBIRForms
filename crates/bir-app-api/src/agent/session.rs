@@ -2764,16 +2764,16 @@ mod tests {
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
-                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                    Some("BIR_SFTP_HOST,BIR_SFTP_LIVE"),
                 ),
-                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_HOST", None),
                 ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
             ],
             || {
                 let info = call(&mut session, "app.env_guard", json!({})).unwrap();
                 assert_eq!(
                     info["env_guard"]["skip"],
-                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_HOST", "BIR_SFTP_LIVE"])
                 );
                 assert_eq!(
                     info["env_guard"]["present"],
@@ -2791,16 +2791,16 @@ mod tests {
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
-                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                    Some("BIR_SFTP_HOST,BIR_SFTP_LIVE"),
                 ),
-                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_HOST", None),
                 ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
             ],
             || {
                 let info = call(&mut session, "app.info", json!({})).unwrap();
                 assert_eq!(
                     info["env_guard"]["skip"],
-                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_HOST", "BIR_SFTP_LIVE"])
                 );
                 assert_eq!(
                     info["env_guard"]["present"],

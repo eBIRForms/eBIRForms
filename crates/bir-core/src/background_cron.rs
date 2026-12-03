@@ -1,12 +1,13 @@
-/// F9: a notice raised by a job of one session must never show after the session moved —
-/// the banner would tell B about A's filing. The job's captured epoch rides its SEND_CONTEXT
-/// (scoped at the spawn); a mismatch posts NOTHING. The alert row is not here — it is the
-/// filing record the same code writes into the job's own room either way. Outside a job's
-/// context (the interactive paths) there is no gate.
+/// A notice raised by a job of one account must never show under another — the banner would
+/// tell B about A's filing. The job's captured owner rides its SEND_CONTEXT (scoped at the
+/// spawn); only the same stored owner may see it, however often the epoch moved through a
+/// sign-out and the same account's re-sign-in. The alert row is not here — it is the filing
+/// record the same code writes into the job's own room either way. No known owner is no notice:
+/// the gate fails closed.
 pub(crate) fn send_notice(kind: crate::notification::NotificationKind) {
     let stale = crate::account_session::SEND_CONTEXT
-        .try_with(|context| context.epoch != crate::session_epoch::current())
-        .unwrap_or(false);
+        .try_with(|context| crate::account_session::stored_owner().as_ref() != Some(&context.owner))
+        .unwrap_or(true);
     if stale {
         tracing::info!(
             ?kind,
@@ -3583,134 +3584,163 @@ async fn process_generic_jobs_until(
             active_jobs: active_jobs.clone(),
         };
 
+        let mail_context = job
+            .command
+            .as_deref()
+            .is_some_and(|cmd| cmd.starts_with("bir_poll_email "))
+            .then(|| {
+                tick_owner
+                    .clone()
+                    .map(|owner| crate::account_session::SendContext::new(owner, tick_epoch))
+            })
+            .flatten();
         let owner_at_spawn = tick_owner.clone();
         let epoch_at_spawn = tick_epoch;
-        spawn_job(cleanup, async move {
-            // #527: registered under one account, the job fires only while that account's
-            // session is still the live one — never after a sign-out or another account's
-            // sign-in, however the job's writes are room-safe.
-            if crate::account_session::stored_owner() != owner_at_spawn
-                || crate::session_epoch::current() != epoch_at_spawn
-            {
-                #[cfg(test)]
-                GENERIC_JOB_SESSION_REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                warn!(
-                    "Cron: the session changed since job '{}' was registered; it stays queued for its own account's next tick",
-                    job.name
-                );
-                // Back to Queued in its own room: the registration's "Running" was this
-                // session's, and the job never ran.
-                let mut waiting = job.clone();
-                waiting.status = "Queued".to_string();
-                if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                    let _ = db_guard.save_job(waiting);
-                }
-                return;
-            }
-            info!("Cron: Executing job '{}'", job.name);
-            let mut success = true;
 
-            if let Some(ref cmd) = job.command
-                && !cmd.trim().is_empty()
-            {
-                if cmd.starts_with("bir_poll_email ") {
-                    let email = cmd.trim_start_matches("bir_poll_email ").trim();
-                    let (poll_success, still_pending, err_msg) =
-                        crate::email::fetch_and_process_emails_for_address_until(
-                            email,
-                            db_clone.clone(),
-                            &|| job_stop.is_stopped(),
-                        );
-                    if poll_success {
-                        // Stopped early (the worker is ending), the poll read only part of the inbox; what is still
-                        // waiting for its email keeps the job queued (`still_pending` is read back from the database).
-                        let log = if job_stop.is_stopped() {
-                            "Email polling stopped early: the queue worker is ending.".to_string()
+        spawn_job(cleanup, async move {
+            let job_work = async move {
+                // #527: registered under one account, the job fires only while that account's
+                // session is still the live one — never after a sign-out or another account's
+                // sign-in, however the job's writes are room-safe.
+                if crate::account_session::stored_owner() != owner_at_spawn
+                    || crate::session_epoch::current() != epoch_at_spawn
+                {
+                    #[cfg(test)]
+                    GENERIC_JOB_SESSION_REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    warn!(
+                        "Cron: the session changed since job '{}' was registered; it stays queued for its own account's next tick",
+                        job.name
+                    );
+                    // Back to Queued in its own room: the registration's "Running" was this
+                    // session's, and the job never ran.
+                    let mut waiting = job.clone();
+                    waiting.status = "Queued".to_string();
+                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                        let _ = db_guard.save_job(waiting);
+                    }
+                    return;
+                }
+                info!("Cron: Executing job '{}'", job.name);
+                let mut success = true;
+
+                if let Some(ref cmd) = job.command
+                    && !cmd.trim().is_empty()
+                {
+                    if cmd.starts_with("bir_poll_email ") {
+                        let email = cmd.trim_start_matches("bir_poll_email ").trim();
+                        let (poll_success, still_pending, err_msg) =
+                            crate::email::fetch_and_process_emails_for_address_until(
+                                email,
+                                db_clone.clone(),
+                                &|| job_stop.is_stopped(),
+                            );
+                        if poll_success {
+                            // Stopped early (the worker is ending), the poll read only part of the inbox; what is still
+                            // waiting for its email keeps the job queued (`still_pending` is read back from the database).
+                            let log = if job_stop.is_stopped() {
+                                "Email polling stopped early: the queue worker is ending."
+                                    .to_string()
+                            } else {
+                                "Email polling completed successfully.".to_string()
+                            };
+                            info!("Cron: Email polling job '{}': {}", job.name, log);
+                            success = true;
+                            job.output_log = Some(log);
+                            if !still_pending {
+                                job.status = "Archived".to_string(); // Completed processing for this email
+                            }
                         } else {
-                            "Email polling completed successfully.".to_string()
-                        };
-                        info!("Cron: Email polling job '{}': {}", job.name, log);
-                        success = true;
-                        job.output_log = Some(log);
-                        if !still_pending {
-                            job.status = "Archived".to_string(); // Completed processing for this email
+                            let log = err_msg.unwrap_or_else(|| {
+                                "Email polling failed (unknown error).".to_string()
+                            });
+                            let log = email_poll_failure_for_log(&log);
+                            warn!("Cron: Email polling job '{}' failed: {}", job.name, log);
+                            success = false;
+                            job.output_log = Some(log);
+                            // A failure that leaves nothing pending (a Google grant this build cannot renew, an address
+                            // with no profile) ends the job rather than failing the same way every interval.
+                            if !still_pending {
+                                job.status = "Archived".to_string();
+                            }
                         }
                     } else {
-                        let log = err_msg
-                            .unwrap_or_else(|| "Email polling failed (unknown error).".to_string());
-                        let log = email_poll_failure_for_log(&log);
-                        warn!("Cron: Email polling job '{}' failed: {}", job.name, log);
-                        success = false;
-                        job.output_log = Some(log);
-                        // A failure that leaves nothing pending (a Google grant this build cannot renew, an address
-                        // with no profile) ends the job rather than failing the same way every interval.
-                        if !still_pending {
-                            job.status = "Archived".to_string();
+                        // Unreachable in the App Store build (such jobs are
+                        // skipped above); kept so the runner is compiled out.
+                        #[cfg(feature = "mas_build")]
+                        {
+                            job.output_log = Some(SHELL_JOB_UNAVAILABLE_LOG.to_string());
+                            success = false;
                         }
-                    }
-                } else {
-                    // Unreachable in the App Store build (such jobs are
-                    // skipped above); kept so the runner is compiled out.
-                    #[cfg(feature = "mas_build")]
-                    {
-                        job.output_log = Some(SHELL_JOB_UNAVAILABLE_LOG.to_string());
-                        success = false;
-                    }
-                    #[cfg(not(feature = "mas_build"))]
-                    // One byte past the cap, so the redaction below can still tell a
-                    // truncated capture apart from one that fit exactly.
-                    match crate::platform::run_shell_command(cmd, SHELL_CAPTURE_CAP + 1).await {
-                        Ok(output) => {
-                            // Another program's output is external text: a TIN
-                            // written as 13 solid digits there must not ride the
-                            // timestamp exception of the general log masking.
-                            let stdout_str = redact_shell_output_for_log(&output.stdout);
-                            let stderr_str = redact_shell_output_for_log(&output.stderr);
-                            let log = format!("STDOUT:\n{}\n\nSTDERR:\n{}", stdout_str, stderr_str);
-                            job.output_log = Some(log);
-                            if output.status.success() {
-                                info!("Cron: Job '{}' completed successfully.", job.name);
-                            } else {
-                                warn!(
-                                    "Cron: Job '{}' failed with code: {:?} stderr: {}",
-                                    job.name, output.status, stderr_str
-                                );
+                        #[cfg(not(feature = "mas_build"))]
+                        // One byte past the cap, so the redaction below can still tell a
+                        // truncated capture apart from one that fit exactly.
+                        match crate::platform::run_shell_command(cmd, SHELL_CAPTURE_CAP + 1).await {
+                            Ok(output) => {
+                                // Another program's output is external text: a TIN
+                                // written as 13 solid digits there must not ride the
+                                // timestamp exception of the general log masking.
+                                let stdout_str = redact_shell_output_for_log(&output.stdout);
+                                let stderr_str = redact_shell_output_for_log(&output.stderr);
+                                let log =
+                                    format!("STDOUT:\n{}\n\nSTDERR:\n{}", stdout_str, stderr_str);
+                                job.output_log = Some(log);
+                                if output.status.success() {
+                                    info!("Cron: Job '{}' completed successfully.", job.name);
+                                } else {
+                                    warn!(
+                                        "Cron: Job '{}' failed with code: {:?} stderr: {}",
+                                        job.name, output.status, stderr_str
+                                    );
+                                    success = false;
+                                }
+                            }
+                            Err(e) => {
+                                let err_msg = format!("Failed to start job: {}", e);
+                                warn!("Cron: Job '{}' failed to start: {}", job.name, e);
+                                job.output_log = Some(err_msg);
                                 success = false;
                             }
                         }
-                        Err(e) => {
-                            let err_msg = format!("Failed to start job: {}", e);
-                            warn!("Cron: Job '{}' failed to start: {}", job.name, e);
-                            job.output_log = Some(err_msg);
-                            success = false;
-                        }
                     }
                 }
-            }
 
-            job.last_run_at = Some(now.to_rfc3339());
+                job.last_run_at = Some(now.to_rfc3339());
 
-            if let Some(ref cron_expr) = job.cron_expr {
-                if !cron_expr.trim().is_empty() {
-                    if let Ok(schedule) = cron::Schedule::from_str(cron_expr) {
-                        if let Some(next_run) = schedule.upcoming(Utc).next() {
-                            job.next_run_at = Some(next_run.to_rfc3339());
-                            if job.status != "Archived" && job.status != "Done" {
-                                job.status = "Queued".to_string();
+                if let Some(ref cron_expr) = job.cron_expr {
+                    if !cron_expr.trim().is_empty() {
+                        if let Ok(schedule) = cron::Schedule::from_str(cron_expr) {
+                            if let Some(next_run) = schedule.upcoming(Utc).next() {
+                                job.next_run_at = Some(next_run.to_rfc3339());
+                                if job.status != "Archived" && job.status != "Done" {
+                                    job.status = "Queued".to_string();
+                                }
+                                job.retries = if success { 0 } else { job.retries + 1 };
+                            } else {
+                                job.status = "Done".to_string(); // cron will never run again
                             }
-                            job.retries = if success { 0 } else { job.retries + 1 };
                         } else {
-                            job.status = "Done".to_string(); // cron will never run again
+                            warn!("Cron: Invalid cron expression for job '{}'", job.name);
+                            job.status = "Failed".to_string();
+                        }
+                        if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                            let _ = db_guard.save_job(job.clone());
                         }
                     } else {
-                        warn!("Cron: Invalid cron expression for job '{}'", job.name);
-                        job.status = "Failed".to_string();
-                    }
-                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                        let _ = db_guard.save_job(job.clone());
+                        // Treated as one-off if empty string
+                        if success {
+                            if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                                let _ = db_guard.delete_job(job.id.unwrap());
+                            }
+                        } else {
+                            job.retries += 1;
+                            job.status = "Failed".to_string();
+                            if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                                let _ = db_guard.save_job(job.clone());
+                            }
+                        }
                     }
                 } else {
-                    // Treated as one-off if empty string
+                    // One-off job
                     if success {
                         if let Ok(db_guard) = lock_timing::lock(&db_clone) {
                             let _ = db_guard.delete_job(job.id.unwrap());
@@ -3723,22 +3753,16 @@ async fn process_generic_jobs_until(
                         }
                     }
                 }
-            } else {
-                // One-off job
-                if success {
-                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                        let _ = db_guard.delete_job(job.id.unwrap());
-                    }
-                } else {
-                    job.retries += 1;
-                    job.status = "Failed".to_string();
-                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                        let _ = db_guard.save_job(job.clone());
-                    }
-                }
-            }
 
-            crate::ipc::post_db_changed();
+                crate::ipc::post_db_changed();
+            };
+            if let Some(context) = mail_context {
+                crate::account_session::SEND_CONTEXT
+                    .scope(context, job_work)
+                    .await;
+            } else {
+                job_work.await;
+            }
         });
     }
 }
@@ -4052,7 +4076,9 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_notice_of_the_old_epoch_posts_nothing_after_the_switch() {
         use crate::account_session::{OwnerKey, SEND_CONTEXT, SendContext};
+        let _queue_turn = queue_transport_test_turn().await;
         let _turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
         crate::notification::POSTED_KINDS
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -4063,6 +4089,7 @@ mod tests {
         };
         let epoch = crate::session_epoch::current() + 1;
         crate::session_epoch::set(epoch);
+        crate::account_session::cache_owner(Some(owner.clone()));
         SEND_CONTEXT
             .scope(SendContext::new(owner.clone(), epoch), async {
                 // positive control: the same job BEFORE the switch posts
@@ -4078,7 +4105,11 @@ mod tests {
                         }),
                     "positive control: before the switch the notice posts"
                 );
-                // the switch: the epoch moves, the job's context does not
+                // the switch: another account owns the stored sign-in now
+                crate::account_session::cache_owner(Some(OwnerKey {
+                    origin: owner.origin.clone(),
+                    user_id: "user-b".into(),
+                }));
                 crate::session_epoch::set(epoch + 1);
                 crate::background_cron::send_notice(
                     crate::notification::NotificationKind::ConfirmationArrived,
@@ -4093,6 +4124,293 @@ mod tests {
             })
             .await;
         crate::session_epoch::set(epoch);
+    }
+
+    /// Box 22 fails closed: when the queue cannot know which account started the work, the
+    /// notice posts nothing rather than guessing at the account signed in now.
+    #[test]
+    fn a_notice_with_no_known_owner_posts_nothing() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let _turn = crate::session_epoch::test_turn();
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        crate::background_cron::send_notice(crate::notification::NotificationKind::Attention);
+        assert!(
+            crate::notification::POSTED_KINDS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "no owner known: no notice"
+        );
+    }
+
+    /// Box 21: a send's notice is withheld only while the account changed or no account is
+    /// signed in. Signing the SAME account out and back in before the send finishes moves the
+    /// epoch, but it does not make the notice another account's.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_notice_of_the_same_account_posts_after_a_re_sign_in() {
+        use crate::account_session::{OwnerKey, SEND_CONTEXT, SendContext};
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let owner = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        let other = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-b".into(),
+        };
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        crate::account_session::cache_owner(Some(owner.clone()));
+        SEND_CONTEXT
+            .scope(SendContext::new(owner.clone(), epoch), async {
+                // Sign out: nobody may see it now.
+                crate::account_session::cache_owner(None);
+                crate::session_epoch::set(epoch + 1);
+                crate::background_cron::send_notice(
+                    crate::notification::NotificationKind::ReturnSent { dry_run: true },
+                );
+                assert!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .is_empty(),
+                    "signed out: the notice is withheld"
+                );
+                // The same account back: the epoch changed, the owner did not, so it posts.
+                crate::account_session::cache_owner(Some(owner.clone()));
+                crate::session_epoch::set(epoch + 2);
+                crate::background_cron::send_notice(
+                    crate::notification::NotificationKind::ReturnSent { dry_run: true },
+                );
+                assert_eq!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .as_slice(),
+                    &[crate::notification::NotificationKind::ReturnSent { dry_run: true }],
+                    "the same account's re-sign-in does not withhold its own notice"
+                );
+                // Another account: still nothing more.
+                crate::account_session::cache_owner(Some(other));
+                crate::session_epoch::set(epoch + 3);
+                crate::background_cron::send_notice(
+                    crate::notification::NotificationKind::ConfirmationArrived,
+                );
+                assert_eq!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .as_slice(),
+                    &[crate::notification::NotificationKind::ReturnSent { dry_run: true }],
+                    "another account never sees it"
+                );
+            })
+            .await;
+    }
+
+    /// Box 22 through the queue's real job runner: a `bir_poll_email` job starts inside the
+    /// owner context of the tick that spawned it, so notices it raises can be judged by owner.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_background_mail_check_runs_in_its_own_accounts_context() {
+        use std::sync::{Arc, Mutex};
+        let _queue_turn = queue_transport_test_turn().await;
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+        let mut job = shell_job("bir_poll_email nobody@example.test");
+        job.cron_expr = None;
+        job.next_run_at = None;
+        db.save_job(job).expect("save");
+        let db = Arc::new(Mutex::new(db));
+        let owner = crate::account_session::OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        crate::email::fetcher::background_poll_contexts_for_tests().clear();
+        super::process_generic_jobs_until(
+            db,
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            Some(owner.clone()),
+            41,
+        )
+        .await;
+        wait_for_no_active_jobs().await;
+        assert_eq!(
+            crate::email::fetcher::background_poll_contexts_for_tests().as_slice(),
+            &[Some(owner)],
+            "the mail check inherited the tick owner"
+        );
+    }
+
+    /// Box 22 fails closed end to end: a mail-check job the tick could not tie to an owner runs
+    /// without an owner context, and its real notice entry point posts nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_background_mail_check_with_no_known_owner_posts_no_notice() {
+        use std::sync::{Arc, Mutex};
+        fn raise_attention() {
+            crate::notification::notify_alert_if_newly_active(
+                crate::db::AlertRecordOutcome::Created,
+            );
+        }
+
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+        let mut job = shell_job("bir_poll_email nobody@example.test");
+        job.cron_expr = None;
+        job.next_run_at = None;
+        db.save_job(job).expect("save");
+        let db = Arc::new(Mutex::new(db));
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        crate::email::fetcher::background_poll_contexts_for_tests().clear();
+        crate::email::fetcher::set_background_poll_hook_for_tests(Some(raise_attention));
+        super::process_generic_jobs_until(
+            db,
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            None,
+            41,
+        )
+        .await;
+        wait_for_no_active_jobs().await;
+        crate::email::fetcher::set_background_poll_hook_for_tests(None);
+        assert_eq!(
+            crate::email::fetcher::background_poll_contexts_for_tests().as_slice(),
+            &[None],
+            "the poll really ran without an owner context"
+        );
+        assert!(
+            crate::notification::POSTED_KINDS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "no owner known: no notice"
+        );
+    }
+
+    /// Box 22 end to end: the queue starts the poll for A, the account becomes B inside the
+    /// poll, and the poll's real notice entry point still posts nothing under B.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_background_mail_checks_notice_is_suppressed_end_to_end_after_a_switch() {
+        use std::sync::{Arc, Mutex};
+        fn switch_to_b_and_raise_attention() {
+            crate::account_session::cache_owner(Some(crate::account_session::OwnerKey {
+                origin: "localhost:3008".into(),
+                user_id: "user-b".into(),
+            }));
+            crate::notification::notify_alert_if_newly_active(
+                crate::db::AlertRecordOutcome::Created,
+            );
+        }
+
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+        let mut job = shell_job("bir_poll_email nobody@example.test");
+        job.cron_expr = None;
+        job.next_run_at = None;
+        db.save_job(job).expect("save");
+        let db = Arc::new(Mutex::new(db));
+        let owner = crate::account_session::OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        crate::account_session::cache_owner(Some(owner.clone()));
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        crate::email::fetcher::background_poll_contexts_for_tests().clear();
+        crate::email::fetcher::set_background_poll_hook_for_tests(Some(
+            switch_to_b_and_raise_attention,
+        ));
+        super::process_generic_jobs_until(
+            db,
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            Some(owner.clone()),
+            41,
+        )
+        .await;
+        wait_for_no_active_jobs().await;
+        crate::email::fetcher::set_background_poll_hook_for_tests(None);
+        assert_eq!(
+            crate::email::fetcher::background_poll_contexts_for_tests().as_slice(),
+            &[Some(owner)],
+            "the poll really ran in A's context"
+        );
+        assert!(
+            crate::notification::POSTED_KINDS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "B never sees A's mail-check banner"
+        );
+    }
+
+    /// Box 22: a background mail check's attention banner follows the same owner rule as a
+    /// send's banner. This exercises the real mail-check notice entry point, not a source scan.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_mail_checks_attention_notice_posts_only_for_its_own_account() {
+        use crate::account_session::{OwnerKey, SEND_CONTEXT, SendContext};
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let owner = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        crate::account_session::cache_owner(Some(owner.clone()));
+        SEND_CONTEXT
+            .scope(SendContext::new(owner.clone(), epoch), async {
+                crate::notification::notify_alert_if_newly_active(
+                    crate::db::AlertRecordOutcome::Created,
+                );
+                assert_eq!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .as_slice(),
+                    &[crate::notification::NotificationKind::Attention],
+                    "the mail check's own account sees the attention notice"
+                );
+                crate::account_session::cache_owner(Some(OwnerKey {
+                    origin: owner.origin.clone(),
+                    user_id: "user-b".into(),
+                }));
+                crate::session_epoch::set(epoch + 1);
+                crate::notification::notify_alert_if_newly_active(
+                    crate::db::AlertRecordOutcome::Reactivated,
+                );
+                assert_eq!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .as_slice(),
+                    &[crate::notification::NotificationKind::Attention],
+                    "the same mail check posts nothing under another account"
+                );
+            })
+            .await;
     }
 
     #[tokio::test(flavor = "current_thread")]
