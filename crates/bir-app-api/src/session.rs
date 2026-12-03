@@ -2539,7 +2539,7 @@ pub(crate) mod hooks {
 /// the account gate and the claim state are process-wide, so no two tests may hold them at once.
 /// The turn is bir-core's room test turn, so bir-core's room tests serialise with these.
 #[cfg(test)]
-pub fn test_turn() -> std::sync::MutexGuard<'static, ()> {
+pub fn test_turn() -> bir_core::db::RoomPathTestTurn {
     bir_core::db::room_path_test_turn()
 }
 
@@ -5275,7 +5275,6 @@ mod tests {
         if crate::test_isolation::isolate() {
             return;
         }
-        const CHILD: &str = "BIR_SESSION_SECOND_ACCOUNT_WORKER_CHILD";
         fn body() {
             let _turn = test_turn();
             let _scratch = scratch();
@@ -5314,24 +5313,7 @@ mod tests {
                 "B's commit started a fresh worker"
             );
         }
-        if std::env::var_os(CHILD).is_some() {
-            body();
-            return;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "session::tests::second_account_sign_in_starts_a_fresh_worker",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env("EBIR_TEST_ENV", "1")
-            .env("BUWIZ_NO_KEYCHAIN", "1")
-            .env("BIR_SFTP_DRY_RUN", "1")
-            .env_remove("BIR_SFTP_LIVE")
-            .status()
-            .unwrap();
-        assert!(status.success(), "the same-process A→B child failed");
+        body();
     }
 
     /// #961: B's claim is ordered after A's worker finish. Pausing the close before the
@@ -5403,7 +5385,6 @@ mod tests {
         if crate::test_isolation::isolate() {
             return;
         }
-        const CHILD: &str = "BIR_SESSION_CLOSE_GAP_WORKER_CHILD";
         fn body() {
             let _turn = test_turn();
             let _scratch = scratch();
@@ -5447,24 +5428,7 @@ mod tests {
                 "B's commit after the owner-close gap started a worker"
             );
         }
-        if std::env::var_os(CHILD).is_some() {
-            body();
-            return;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "session::tests::a_sign_in_in_the_owner_close_gap_still_gets_a_worker",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env("EBIR_TEST_ENV", "1")
-            .env("BUWIZ_NO_KEYCHAIN", "1")
-            .env("BIR_SFTP_DRY_RUN", "1")
-            .env_remove("BIR_SFTP_LIVE")
-            .status()
-            .unwrap();
-        assert!(status.success(), "the close-gap worker child failed");
+        body();
     }
 
     /// stored_b: a late 401 of A's send, arriving after B signed in, touches nothing of B's —

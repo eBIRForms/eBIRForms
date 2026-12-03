@@ -866,7 +866,7 @@ mod tests {
     struct Room {
         _folder: tempfile::TempDir,
         id: RoomId,
-        _turn: std::sync::MutexGuard<'static, ()>,
+        _turn: bir_core::db::RoomPathTestTurn,
     }
 
     impl Room {

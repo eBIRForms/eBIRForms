@@ -730,16 +730,49 @@ pub fn single_room_database() -> Option<PathBuf> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-static ROOM_PATH_TEST_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static ROOM_PATH_TEST_TURN: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
 /// One turn for every test touching the process-wide open-room path: the tests run in parallel in
 /// one process, and the path is process-wide in production now — never per-thread — so a test that
 /// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
 /// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
 #[cfg(any(test, feature = "test-support"))]
-pub fn room_path_test_turn() -> std::sync::MutexGuard<'static, ()> {
+thread_local! {
+    static ROOM_PATH_TEST_WRITE_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The write side of the test turn. Its drop releases the thread's write-depth marker.
+#[cfg(any(test, feature = "test-support"))]
+pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+
+#[cfg(any(test, feature = "test-support"))]
+impl Drop for RoomPathTestTurn {
+    fn drop(&mut self) {
+        ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.set(depth.get() - 1));
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn room_path_test_write_held() -> bool {
+    ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.get() > 0)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn room_path_test_turn() -> RoomPathTestTurn {
+    let guard = ROOM_PATH_TEST_TURN
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.set(depth.get() + 1));
+    RoomPathTestTurn(guard)
+}
+
+/// A victim test's read turn: process-global account and room writers wait while an
+/// ephemeral-database test is mid-check. This is the other half of the test turn; production
+/// code never takes it.
+#[cfg(any(test, feature = "test-support"))]
+pub fn room_path_test_read() -> std::sync::RwLockReadGuard<'static, ()> {
     ROOM_PATH_TEST_TURN
-        .lock()
+        .read()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
