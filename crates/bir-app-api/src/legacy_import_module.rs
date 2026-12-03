@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn legacy_import_in_a_client_session_merges_what_is_already_here() {
-        let _turn = crate::open_room::room_test_turn();
+        let _turn = scan_turn();
         use_ephemeral_database();
         crate::bir_module::with_database(|db| {
             db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
@@ -580,7 +580,7 @@ mod tests {
 
     /// The scan under review is process-wide (X3): parallel tests in this
     /// module share it, so they take turns.
-    fn scan_turn() -> std::sync::MutexGuard<'static, ()> {
+    fn scan_turn() -> bir_core::db::RoomPathTestTurn {
         // The session tests scan too (cloud_account's sign-out ends the
         // review), so the turn is the machine's one turn, not a local one.
         crate::session::test_turn()

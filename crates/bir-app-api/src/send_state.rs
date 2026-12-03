@@ -338,15 +338,102 @@ pub fn send_of_stored(summary: &FormDraftSummary, json: &str) -> Option<SendStat
     }
 }
 
+fn unverified_receipt_send(
+    db: &Database,
+    status: &FilingStatus,
+    submission_filename: Option<&str>,
+) -> Result<Option<SendState>, bir_core::db::DbError> {
+    if !matches!(status, FilingStatus::Submitted) {
+        return Ok(None);
+    }
+    let Some(filename) = submission_filename else {
+        return Ok(None);
+    };
+    let Some(receipt) = db
+        .get_submission_receipts_by_filename(filename)?
+        .into_iter()
+        .next()
+    else {
+        return Ok(None);
+    };
+    let Some(verdict) = receipt.authentication.clone() else {
+        return Ok(None);
+    };
+    if bir_core::receipt_auth::receipt_is_authenticated(&verdict)
+        == bir_core::receipt_auth::Authenticity::Verified
+    {
+        return Ok(None);
+    }
+    let reason = bir_core::receipt_auth::receipt_authentication_reason(&verdict);
+    Ok(Some(SendState::new(
+        "receipt_unverified",
+        format!("Receipt email received, not verified: {reason}."),
+    )))
+}
+
+fn send_of_stored_with_receipts(
+    db: &Database,
+    summary: &FormDraftSummary,
+    json: &str,
+) -> Result<Option<SendState>, bir_core::db::DbError> {
+    if matches!(summary.status, FilingStatus::Confirmed | FilingStatus::Paid) {
+        return Ok(None);
+    }
+    let flying = in_flight(summary);
+    match summary.form_code.as_str() {
+        "2551Q" => crate::screen_form_module::out_of_line(|| {
+            let Ok(draft) = serde_json::from_str::<Form2551QDraft>(json) else {
+                return Ok(None);
+            };
+            if let Some(state) =
+                unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
+            {
+                return Ok(Some(state));
+            }
+            Ok(send_state(&facts_of_2551q(&draft, flying)))
+        }),
+        "1601C" => crate::screen_form_module::out_of_line(|| {
+            let Ok(draft) = serde_json::from_str::<Form1601CDraft>(json) else {
+                return Ok(None);
+            };
+            if let Some(state) =
+                unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
+            {
+                return Ok(Some(state));
+            }
+            Ok(send_state(&facts_of_1601c(&draft, flying)))
+        }),
+        code => {
+            let Some(kind) = QueueableKind::from_form_code(code) else {
+                return Ok(None);
+            };
+            let _ = kind;
+            let Ok(lifecycle) = serde_json::from_str::<SubmissionLifecycle>(json) else {
+                return Ok(None);
+            };
+            if let Some(state) = unverified_receipt_send(
+                db,
+                &lifecycle.status,
+                lifecycle.submission_filename.as_deref(),
+            )? {
+                return Ok(Some(state));
+            }
+            Ok(send_state(&facts_of_lifecycle(&lifecycle, flying)))
+        }
+    }
+}
+
 /// `send` of the stored return `draft_id`: the JSON of its [`SendState`], or
 /// null.
 pub fn stored_send(db: &Database, draft_id: i64) -> Result<Value, bir_core::db::DbError> {
-    Ok(db
-        .draft_summary_and_json(draft_id)?
-        .and_then(|(summary, json)| send_of_stored(&summary, &json))
-        .map_or(Value::Null, |state| {
+    let Some((summary, json)) = db.draft_summary_and_json(draft_id)? else {
+        return Ok(Value::Null);
+    };
+    Ok(
+        send_of_stored_with_receipts(db, &summary, &json)?.map_or(Value::Null, |state| {
             serde_json::to_value(state).unwrap_or(Value::Null)
-        }))
+        }),
+    )
 }
 
 #[cfg(test)]
@@ -386,6 +473,85 @@ mod tests {
             next_try_at: next.map(str::to_string),
             can_resolve: resolve,
         })
+    }
+
+    fn lifecycle_summary() -> FormDraftSummary {
+        FormDraftSummary {
+            id: 1,
+            tin: "00012345300000".to_string(),
+            form_code: "1701Q".to_string(),
+            taxable_year: 2026,
+            quarter: Some(1),
+            month: None,
+            status: FilingStatus::Submitted,
+            updated_at: "2026-11-13T07:05:00Z".to_string(),
+        }
+    }
+
+    fn receipt_confirmation(filename: &str) -> bir_core::receipt::BirReceiptConfirmation {
+        bir_core::receipt::BirReceiptConfirmation {
+            filename: filename.to_string(),
+            date_received: chrono::NaiveDate::from_ymd_opt(2026, 11, 13).unwrap(),
+            time_received: chrono::NaiveTime::from_hms_opt(15, 13, 0).unwrap(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: "receipt".to_string(),
+            raw_html: None,
+        }
+    }
+
+    #[test]
+    fn an_unverified_receipt_is_shown_on_the_submitted_return() {
+        let db = Database::open_ephemeral().unwrap();
+        let filename = "00012345300000-1701Qv2018-122026Q1.xml";
+        db.save_submission_receipt_with_email_date_and_authentication(
+            &receipt_confirmation(filename),
+            None,
+            Some(&bir_core::receipt_auth::ReceiptAuthenticationVerdict::default()),
+        )
+        .unwrap();
+        let lifecycle = SubmissionLifecycle {
+            status: FilingStatus::Submitted,
+            relay_receipt: Some("relay-receipt".to_string()),
+            submission_filename: Some(filename.to_string()),
+            ..SubmissionLifecycle::default()
+        };
+        let json = serde_json::to_string(&lifecycle).unwrap();
+        let state = super::send_of_stored_with_receipts(&db, &lifecycle_summary(), &json)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state.stage, "receipt_unverified");
+        assert!(
+            state
+                .line
+                .starts_with("Receipt email received, not verified: "),
+            "{}",
+            state.line
+        );
+        assert!(
+            state.line.contains("did not leave usable"),
+            "{}",
+            state.line
+        );
+    }
+
+    #[test]
+    fn null_receipt_evidence_means_not_checked_and_has_no_unverified_stage() {
+        let db = Database::open_ephemeral().unwrap();
+        let filename = "00012345300000-1701Qv2018-122026Q1.xml";
+        db.save_submission_receipt_with_email_date(&receipt_confirmation(filename), None)
+            .unwrap();
+        let lifecycle = SubmissionLifecycle {
+            status: FilingStatus::Submitted,
+            relay_receipt: Some("relay-receipt".to_string()),
+            submission_filename: Some(filename.to_string()),
+            ..SubmissionLifecycle::default()
+        };
+        let json = serde_json::to_string(&lifecycle).unwrap();
+        assert!(
+            super::send_of_stored_with_receipts(&db, &lifecycle_summary(), &json)
+                .unwrap()
+                .is_none_or(|state| state.stage != "receipt_unverified")
+        );
     }
 
     #[test]

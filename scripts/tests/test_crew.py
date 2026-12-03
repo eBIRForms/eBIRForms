@@ -1613,10 +1613,13 @@ class RunTests(unittest.TestCase):
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             deadline = time.time() + 10
-            while time.time() < deadline and not record_path.exists():
-                time.sleep(0.05)
-            self.assertTrue(record_path.exists(), "the fake engine did not start")
-            record = json.loads(record_path.read_text(encoding="utf-8"))
+            record = None
+            while time.time() < deadline and record is None:
+                try:
+                    record = json.loads(record_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    time.sleep(0.05)
+            self.assertIsNotNone(record, "the fake engine did not start")
             process.send_signal(signal.SIGTERM)
             process.wait(timeout=10)
         finally:
