@@ -1,0 +1,188 @@
+{
+  "v": 1,
+  "name": "apple-proof-create-taxpayer-phone",
+  "steps": [
+    {
+      "id": "s1",
+      "op": "click",
+      "target": "new-tp-tin"
+    },
+    {
+      "id": "s2",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s3",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s4",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s5",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s6",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s7",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s8",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s9",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s10",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s11",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s12",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s13",
+      "op": "key",
+      "target": "new-tp-tin",
+      "key": "Backspace"
+    },
+    {
+      "id": "s14",
+      "op": "type",
+      "target": "new-tp-tin",
+      "text": "111111114"
+    },
+    {
+      "id": "s15",
+      "op": "set_value",
+      "target": "new-tp-name",
+      "value": "E2E SMOKE TAXPAYER"
+    },
+    {
+      "id": "s16",
+      "op": "set_value",
+      "target": "new-tp-registered_address",
+      "value": "1 TEST ST"
+    },
+    {
+      "id": "s17",
+      "op": "press",
+      "target": "new-tp-zip_code-trigger"
+    },
+    {
+      "id": "s18",
+      "op": "wait_until",
+      "target": "new-tp-zip_code-search",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s19",
+      "op": "type",
+      "target": "new-tp-zip_code-search",
+      "text": "1000"
+    },
+    {
+      "id": "s20",
+      "op": "wait_until",
+      "target": "new-tp-zip_code-opt-1000",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s21",
+      "op": "click",
+      "target": "new-tp-zip_code-opt-1000"
+    },
+    {
+      "id": "s22",
+      "op": "wait_until",
+      "target": "new-tp-zip_code-search",
+      "timeout_ms": 5000,
+      "exists": false
+    },
+    {
+      "id": "s23",
+      "op": "press",
+      "target": "new-tp-rdo_code-trigger"
+    },
+    {
+      "id": "s24",
+      "op": "wait_until",
+      "target": "new-tp-rdo_code-search",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s25",
+      "op": "type",
+      "target": "new-tp-rdo_code-search",
+      "text": "040"
+    },
+    {
+      "id": "s26",
+      "op": "wait_until",
+      "target": "new-tp-rdo_code-opt-040",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s27",
+      "op": "click",
+      "target": "new-tp-rdo_code-opt-040"
+    },
+    {
+      "id": "s28",
+      "op": "wait_until",
+      "target": "new-tp-rdo_code-search",
+      "timeout_ms": 5000,
+      "exists": false
+    },
+    {
+      "id": "s29",
+      "op": "press",
+      "target": "new-tp-save"
+    },
+    {
+      "id": "s30",
+      "op": "wait_until",
+      "target": "tp-page-forms",
+      "timeout_ms": 10000,
+      "screenshot": true
+    },
+    {
+      "id": "s31",
+      "op": "assert",
+      "target": "tp-tabs"
+    }
+  ]
+}

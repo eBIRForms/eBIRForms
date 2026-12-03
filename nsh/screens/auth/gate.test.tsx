@@ -599,6 +599,22 @@ for (const { name, size, device } of SIZES) {
     await app.waitFor("id:frame", { timeout: 15000 });
   }, 60_000);
 
+  test(`${name}: a connection error keeps the code; rejected and repeated keys do not check it again`, async () => {
+    const app = await at({ blocked: "html" });
+    await toCode(app);
+    await app.type("id:gate-code-boxes", "2");
+    await typeKeys(app, "46810");
+    await app.waitFor("text:Sign-in is not available right now. Try again in a few minutes.", { timeout: 10000 });
+    expect(app.value("id:gate-code-boxes")).toBe("246810");
+    expect(calls(app).split(",").filter((c) => c.startsWith("cloud_account_email_verify")).length).toBe(1);
+    // Full boxes draw no empty-cell caret, so these rejected keys need no caret wait.
+    await app.keyboard.press("7");
+    await app.keyboard.press("6");
+    await app.wait(300);
+    expect(app.value("id:gate-code-boxes")).toBe("246810");
+    expect(calls(app).split(",").filter((c) => c.startsWith("cloud_account_email_verify")).length).toBe(1);
+  }, 60_000);
+
   test(`${name}: the network's limit on code checks and a busy server are said with no try spent, and the same request signs in after`, async () => {
     const app = await at({ demo: true, mode: "solo", firstRun: false });
     await toCode(app);

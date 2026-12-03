@@ -1,0 +1,64 @@
+{
+ "ready": true,
+ "nodes": [
+  {
+   "id": "n1",
+   "role": "generic",
+   "name": "",
+   "children": [
+    {
+     "id": "n2",
+     "role": "generic",
+     "name": "",
+     "children": [
+      {
+       "id": "shell",
+       "role": "generic",
+       "name": "shell",
+       "children": [
+        {
+         "id": "locked-frame",
+         "role": "generic",
+         "name": "locked-frame",
+         "children": [
+          {
+           "id": "title-bar",
+           "role": "generic",
+           "name": "title-bar",
+           "children": []
+          },
+          {
+           "id": "locked-screen",
+           "role": "generic",
+           "name": "locked-screen",
+           "children": []
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "n16",
+       "role": "generic",
+       "name": "",
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "toaster",
+     "role": "generic",
+     "name": "toaster",
+     "children": [
+      {
+       "id": "n14",
+       "role": "generic",
+       "name": "",
+       "children": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

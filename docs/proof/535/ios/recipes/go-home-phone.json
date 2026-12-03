@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "name": "apple-proof-go-home-phone",
+  "steps": [
+    {
+      "id": "s1",
+      "op": "press",
+      "target": "tab-home"
+    },
+    {
+      "id": "s2",
+      "op": "wait_until",
+      "target": "frame",
+      "timeout_ms": 5000
+    }
+  ]
+}
