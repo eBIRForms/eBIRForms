@@ -377,6 +377,34 @@ fn restore_held_send_json(data_json: &str) -> Option<String> {
     serde_json::to_string(&value).ok()
 }
 
+/// Whether any Queued row still carries restore/send evidence. The restore
+/// rewrite marks those rows durably; the direct check also catches a row
+/// written before that rewrite ran.
+pub fn queued_send_evidence_pending(db: &Database) -> Result<bool, DbError> {
+    let mut statement = db
+        .conn
+        .prepare("SELECT data_json FROM form_drafts WHERE lower(status) = 'queued'")?;
+    let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+    for row in rows {
+        let data_json = row?;
+        if json_has_restore_send_evidence(&data_json) {
+            return Ok(true);
+        }
+        if serde_json::from_str::<serde_json::Value>(&data_json)
+            .ok()
+            .and_then(|value| {
+                value
+                    .get("restored_send_hold")
+                    .and_then(serde_json::Value::as_bool)
+            })
+            .unwrap_or(false)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Merge exact duplicate return rows older imports left behind. Rows are the
 /// same return only when their form, year, normalized quarter and effective
 /// period key agree; keyless open-ended rows are never merged because their
@@ -491,6 +519,9 @@ pub struct ImportCounts {
     /// Rows the device kept because its status is further along, or its
     /// timestamp is strictly newer than a further-along file row.
     pub kept_further_along: u32,
+    /// Rows kept because the backup row has no readable date against a dated
+    /// device row: nothing about the device being further along is known.
+    pub kept_file_undated: u32,
     /// Device rows left untouched because a send of theirs is in flight.
     pub kept_device_mid_send: u32,
     /// File rows without a timestamp: the summary names them separately.
@@ -1209,6 +1240,11 @@ fn import_profile_data_with_creation_policy(
                                         },
                                         _ => false,
                                     };
+                                let device_dated_file_time_unreadable = trusted_stored_time(
+                                    existing_updated_at.as_deref().unwrap_or(""),
+                                )
+                                .is_some()
+                                    && incoming_updated_at.and_then(trusted_stored_time).is_none();
                                 let may = !mid_send
                                     && if cross_amendment {
                                         incoming_rank >= existing_rank && newer
@@ -1216,6 +1252,7 @@ fn import_profile_data_with_creation_policy(
                                         false
                                     } else if incoming_rank > existing_rank {
                                         !device_dated_strictly_newer
+                                            && !device_dated_file_time_unreadable
                                     } else {
                                         newer
                                     };
@@ -1255,6 +1292,8 @@ fn import_profile_data_with_creation_policy(
                                     counts.kept_newer += 1;
                                     if mid_send {
                                         counts.kept_device_mid_send += 1;
+                                    } else if device_dated_file_time_unreadable {
+                                        counts.kept_file_undated += 1;
                                     } else if incoming_rank < existing_rank
                                         || device_dated_strictly_newer
                                     {
@@ -1271,8 +1310,14 @@ fn import_profile_data_with_creation_policy(
                 }
             }
 
-            // 4. Read receipts
-            let receipts_read = read_from_zip("receipts_manifest.json");
+            // 4. Read receipts. Prefer `receipts_manifest_v2.json`: archives written by a
+            // build with the one-row-per-mail receipts table keep `receipts_manifest.json`
+            // a legacy string list the previous version can still restore, and carry the
+            // full object entries (every receipt of an amended filing) beside it. Archives
+            // from the window in between carry the object entries in `receipts_manifest.json`
+            // itself; older archives carry plain strings. All three are read here.
+            let receipts_read = read_from_zip("receipts_manifest_v2.json")
+                .or_else(|_| read_from_zip("receipts_manifest.json"));
             if receipts_read.is_err()
                 && entry_names.contains(&format!("{}receipts_manifest.json", base_dir))
             {
@@ -4181,6 +4226,77 @@ mod tests {
         assert_eq!(counts.kept_newer, 1);
     }
 
+    /// Keyed rows are independent within one archive too: the second row for
+    /// the same key must never treat the row this import just inserted as its
+    /// device candidate and overwrite it.
+    #[test]
+    fn import_keyed_row_inserted_this_import_is_not_a_match_candidate() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Draft",
+                    serde_json::json!({"status": "Draft", "which": "first"}),
+                    Some("2024-06-01T00:00:00Z"),
+                    Some("Q1"),
+                ),
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Draft",
+                    serde_json::json!({"status": "Draft", "which": "second"}),
+                    Some("2024-06-02T00:00:00Z"),
+                    Some("Q1"),
+                ),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 1, "the second row never overwrote the first");
+        assert!(rows[0].4.contains("\"which\":\"first\""), "{rows:?}");
+        assert_eq!(counts.restored, 1);
+        assert_eq!(counts.unmatched, 1);
+    }
+
+    /// The replacement comparator's rank rule is direct: a lower rank never
+    /// replaces, a higher rank may, and equal ranks fall through to time.
+    #[test]
+    fn import_may_replace_ranks() {
+        assert!(!import_may_replace(
+            "Submitted",
+            Some("2024-01-01T00:00:00Z"),
+            "Draft",
+            Some("2024-06-01T00:00:00Z")
+        ));
+        assert!(import_may_replace(
+            "Draft",
+            Some("2024-01-01T00:00:00Z"),
+            "Submitted",
+            Some("2024-01-01T00:00:00Z")
+        ));
+        assert!(!import_may_replace(
+            "Draft",
+            Some("2024-06-01T00:00:00Z"),
+            "Submitted",
+            Some("2024-01-01T00:00:00Z")
+        ));
+        assert!(!import_may_replace(
+            "Draft",
+            Some("2024-06-01T00:00:00Z"),
+            "Draft",
+            Some("2024-01-01T00:00:00Z")
+        ));
+    }
+
     /// A repeat import keeps the draft it restored the first time: the
     /// backup copy did not newly "come in as a draft" on the second pass.
     #[test]
@@ -4213,7 +4329,7 @@ mod tests {
     /// Rank with dry runs: a newer dry-run Submitted never displaces the
     /// device's real submission.
     #[test]
-    fn import_dry_run_never_displaces_real_submission() {
+    fn import_submissions_dry_run_never_displaces_real_submission() {
         let dir = tempdir().unwrap();
         let db = Database::open_ephemeral().unwrap();
         db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
@@ -4670,18 +4786,17 @@ mod tests {
         );
     }
 
-    /// D1: a higher-rank FILED row replaces unless BOTH rows are dated and
-    /// the file's is older — an undated filed row (every v0.2.0 archive)
-    /// still replaces a dated device Draft.
+    /// #669: a filed row with no readable timestamp can never be shown newer
+    /// than the device's dated Draft, so it never replaces it by rank alone.
     #[test]
-    fn import_undated_filed_row_replaces_dated_draft() {
+    fn import_undated_filed_row_never_replaces_dated_draft() {
         let dir = tempdir().unwrap();
         let db = Database::open_ephemeral().unwrap();
         db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
         db.conn
             .execute(
                 "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
-                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '{\"status\":\"Draft\",\"mine\":true}', '2024-06-01T00:00:00Z')",
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '\"status\":\"Draft\",\"mine\":true', '2024-06-01T00:00:00Z')",
                 [TIN_X],
             )
             .unwrap();
@@ -4699,13 +4814,54 @@ mod tests {
                 Some("Q1"),
             )],
         );
-        import_profile_data(&db, &archive).unwrap();
+        let counts = import_profile_data(&db, &archive).unwrap();
         let rows = rows_of(&db, TIN_X, "2551Q", 2024);
         assert!(
-            rows[0].4.contains("\"mine\":false"),
-            "the undated filed row replaces the dated Draft: {}",
+            rows[0].4.contains("\"mine\":true"),
+            "the undated filed row never replaces the dated Draft: {}",
             rows[0].4
         );
+        assert_eq!(counts.kept_newer, 1);
+        assert_eq!(counts.kept_further_along, 0);
+        assert_eq!(counts.kept_file_undated, 1);
+    }
+
+    /// #669: the cross-rank guard is the same when the backup carries a
+    /// timestamp that cannot be read, not when the field is merely absent.
+    #[test]
+    fn import_unparseable_timestamp_never_wins_across_rank() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '\"status\":\"Draft\",\"mine\":true', '2024-06-01T00:00:00Z')",
+                [TIN_X],
+            )
+            .unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Submitted",
+                serde_json::json!({"status": "Submitted", "mine": false}),
+                Some("not a timestamp"),
+                Some("Q1"),
+            )],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert!(
+            rows[0].4.contains("\"mine\":true"),
+            "the unreadable filed row never replaces the dated Draft: {}",
+            rows[0].4
+        );
+        assert_eq!(counts.kept_newer, 1);
     }
 
     /// L1: two keyless open-ended entries number after the largest existing
@@ -5601,6 +5757,61 @@ mod tests {
                 .any(|part| part.contains(filename) && part.contains("write failed")),
             "{counts:?}"
         );
+    }
+
+    /// Export then import through the real paths: an original's and an amendment's receipt
+    /// share one filename; the archive the export writes restores both as their own rows,
+    /// while the legacy manifest in the same archive stays the previous version's string list.
+    #[test]
+    fn an_exported_archive_restores_every_receipt_row() {
+        let directory = tempdir().unwrap();
+        let archive = directory.path().join("profile.zip");
+        let source = Database::open_ephemeral().unwrap();
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let profile_for_save: crate::profile::TaxpayerProfile =
+            serde_json::from_value(profile).unwrap();
+        let tin = profile_for_save.tin.full();
+        source.save_profile(profile_for_save).unwrap();
+        let filename = format!("{tin}-1601Cv2018-102026.xml");
+        for (day, text) in [
+            (13u32, "original receipt text"),
+            (20u32, "amendment receipt text"),
+        ] {
+            let receipt = crate::receipt::BirReceiptConfirmation {
+                filename: filename.clone(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 11, day).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(7, 13, 0).unwrap(),
+                source_from: None,
+                raw_text: text.to_string(),
+                raw_html: None,
+            };
+            source.save_submission_receipt(&receipt).unwrap();
+        }
+        crate::export::export_profile_data(&source, &tin, &archive, None).unwrap();
+
+        let db = Database::open_ephemeral().unwrap();
+        import_profile_data(&db, &archive).unwrap();
+        let rows: i64 = db
+            .conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE filename = ?1",
+                [&filename],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, 2, "every exported receipt is restored");
+        let texts: Vec<String> = {
+            let mut stmt = db
+                .conn
+                .prepare("SELECT raw_text FROM submission_receipts ORDER BY id")
+                .unwrap();
+            stmt.query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        assert!(texts.contains(&"original receipt text".to_string()));
+        assert!(texts.contains(&"amendment receipt text".to_string()));
     }
 
     /// #860 box 2: an original's and an amendment's receipt share one filename. The archive

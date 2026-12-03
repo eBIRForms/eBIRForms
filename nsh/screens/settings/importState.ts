@@ -6,6 +6,7 @@ import { store, toast } from "../../shell";
 import { legacyDatabaseReplaced } from "./legacyState";
 
 const busy = signal(false);
+const confirming = signal(false);
 const resultLine = signal<string | null>(null);
 
 /** The outcome of the last database-archive restore, shown under the Import control (9c). */
@@ -13,6 +14,25 @@ export const importResultLine = (): string | null => resultLine();
 
 /** Whether an import is waiting on the file dialog or the restore. */
 export const importing = (): boolean => busy();
+
+/** Whether the plain cross-account warning is open before the file picker. */
+export const importConfirming = (): boolean => confirming();
+
+/** Ask before any restore: the zip may have been made by another account. */
+export function askImport(): void {
+  if (!busy()) confirming.set(true);
+}
+
+/** Cancel the restore warning. */
+export function cancelImport(): void {
+  confirming.set(false);
+}
+
+/** The person explicitly accepted the warning; open the picker and restore. */
+export async function confirmImport(): Promise<void> {
+  confirming.set(false);
+  await runImport();
+}
 
 type ImportResult = Record<string, unknown>;
 
@@ -29,6 +49,7 @@ export function importSentence(input: unknown): string {
   const tie = count(result, "kept_tie");
   const further = count(result, "kept_further_along");
   const midSend = count(result, "kept_device_mid_send");
+  const fileUndated = count(result, "kept_file_undated");
   const fileMidSend = count(result, "skipped_mid_send");
   const undated = count(result, "undated");
   const queuedDraft = count(result, "queued_as_draft");
@@ -43,9 +64,11 @@ export function importSentence(input: unknown): string {
     parts.push(`${further} ${plural(further, "was", "were")} left as they are because this device's version is further along or newer.`);
   if (midSend > 0)
     parts.push(`${midSend} ${plural(midSend, "was", "were")} left untouched because this device is sending it.`);
+  if (fileUndated > 0)
+    parts.push(`${fileUndated} ${plural(fileUndated, "was", "were")} left as they are because the backup row has no readable date.`);
   if (tie > 0)
     parts.push(`${tie} ${plural(tie, "was", "were")} left as they are because the backup was not newer.`);
-  const unexplainedKept = Math.max(0, keptNewer - tie - further - midSend);
+  const unexplainedKept = Math.max(0, keptNewer - tie - further - midSend - fileUndated);
   if (unexplainedKept > 0)
     parts.push(`${unexplainedKept} ${plural(unexplainedKept, "was", "were")} left as they are.`);
   if (fileMidSend > 0)
