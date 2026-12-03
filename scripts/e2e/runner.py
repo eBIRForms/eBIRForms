@@ -102,8 +102,8 @@ SIGN_IN_SETUP_SOLO = "setup-solo"
 SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
 # `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
 SIGN_IN_COMPLETION_IDS = ("frame",)
-# The first account sign-in may ask for this device's owner PIN before setup or migration. Mock mode supplies one
-# invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
+# The first account sign-in or device-admin setup may ask for this device's owner PIN. Mock mode supplies one
+# invented run-only fixture, never a person's PIN.
 SIGN_IN_OWNER_PIN_IDS = ("set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done")
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
@@ -708,7 +708,11 @@ def is_send_step(step, params=None):
     """A step that would queue, send, submit or file a return: a press on a control so named, or such an invoke."""
     op = step.get("op", "")
     if op in PRESS_OPS or op == "invoke":
-        return any(words(item) & SEND_WORDS for item in selectors(step, params))
+        found = selectors(step, params)
+        # First-run setup's admin-PIN Continue button is named submit but writes no return.
+        if set(found) == {"setup-pin-submit"}:
+            return False
+        return any(words(item) & SEND_WORDS for item in found)
     return False
 
 
@@ -780,7 +784,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
             continue
-        if mock_owner_pin and item in ("set-pin-first", "set-pin-again"):
+        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin"):
             continue
         return True
     return False
