@@ -2866,6 +2866,8 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual((money.get("needs_feature") or {}).get("ios"), "system.keyboard_hide")
         ios_path = ROOT / "agent-recipes" / "e2e" / "money-boxes-paced-ios.json"
         self.assertFalse(ios_path.exists(), "the unproven iOS money-box variant stays cut")
+        self.assertEqual((money.get("may_scroll") or {}).get("linux"), ["s10"])
+        self.assertIn("844 px viewport", (money.get("may_scroll_reason") or {}).get("linux", ""))
         self.assertEqual(E2E.check_suite(suite), [])
 
     def test_sheet_press_has_a_phone_variant_that_waits_for_the_form(self):
