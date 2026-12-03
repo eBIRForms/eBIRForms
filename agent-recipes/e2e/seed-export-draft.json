@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "name": "seed-export-draft",
+ "params": ["tin", "year"],
+ "steps": [
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "2551Q",
+    "tin": "$tin",
+    "year": "$year",
+    "period": 1
+   }
+  },
+  {
+   "id": "save",
+   "op": "invoke",
+   "name": "form.save_draft",
+   "needs": ["open"]
+  }
+ ]
+}

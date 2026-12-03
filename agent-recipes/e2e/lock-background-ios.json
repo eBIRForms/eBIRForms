@@ -1,0 +1,84 @@
+{
+ "v": 1,
+ "name": "lock-background-ios",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "room-before",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "part-open",
+   "op": "press",
+   "target": "fp-part-1-toggle"
+  },
+  {
+   "id": "field-before",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:amendedRtn_1",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "leave",
+   "op": "system",
+   "action": "background"
+  },
+  {
+   "id": "return",
+   "op": "system",
+   "action": "foreground"
+  },
+  {
+   "id": "pin-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "no-room-before-pin",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 1000,
+   "exists": false
+  },
+  {
+   "id": "pin-visible",
+   "op": "assert",
+   "target": "owner-lock-pin",
+   "screenshot": true
+  },
+  {
+   "id": "unlock",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "frame-after-pin",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "same-room",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "same-form",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:amendedRtn_1",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}
