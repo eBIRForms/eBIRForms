@@ -493,6 +493,8 @@ class SafetyTests(unittest.TestCase):
         # guard runs before the launch, after every env change the mode logic makes.
         self.assertIn("test-guard-keep-agent.txt", recipe)
         self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index("source scripts/dotenv-skip-guard.sh"))
+        self.assertIn('keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"', recipe)
+        self.assertLess(recipe.index('keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"'), recipe.index("source scripts/dotenv-skip-guard.sh"))
         launch = 'exec "${NSH_RUN[@]}" nsh run --target'
         self.assertIn(launch, recipe)
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index(launch))
@@ -522,6 +524,8 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
         self.assertIn("test-guard-keep-agent.txt", recipe)
         self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
+        self.assertIn("$keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS')", recipe)
+        self.assertLess(recipe.index("$keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS')"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
         self.assertLess(recipe.index(". ./scripts/test-guard-prologue.ps1"), recipe.index("nsh run --target"))
         self.assertIn("if ($env:BIR_AUTH_BYPASS)", recipe)
         names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")
@@ -1576,6 +1580,76 @@ class AccountsMockTests(unittest.TestCase):
                     mock.patch.object(E2E, "stop_mock_account") as stop_mock:
                 self.assertEqual(E2E.run(args), 1)
             stop_mock.assert_called_once()
+
+    def test_mock_relay_launch_env_is_runner_pinned_loopback_only(self):
+        env = E2E.launch_env({"BUWIZ_RELAY_SEND": "1", "BUWIZ_TRUST_KEYS": "inherited"},
+                             "tok", "127.0.0.1:1", accounts="mock", mock_relay=True)
+        self.assertEqual(env["BUWIZ_RELAY_SEND"], "1")
+        self.assertEqual(env["BUWIZ_TRUST_KEYS"], E2E.MOCK_TRUST_KEY)
+        self.assertEqual(env["BUWIZ_SERVER_URL"], E2E.MOCK_ACCOUNT_URL)
+        skipped = E2E.dotenv_skip_keys(env[E2E.DOTENV_SKIP])
+        self.assertIn("BUWIZ_RELAY_SEND", skipped)
+        self.assertIn("BUWIZ_TRUST_KEYS", skipped)
+
+    def test_ordinary_mock_launch_env_removes_an_inherited_trust_key(self):
+        env = E2E.launch_env({"BUWIZ_TRUST_KEYS": "inherited"}, "tok", "127.0.0.1:1", accounts="mock")
+        self.assertNotIn("BUWIZ_TRUST_KEYS", env)
+        self.assertNotIn("BUWIZ_RELAY_SEND", env)
+        self.assertIn("BUWIZ_TRUST_KEYS", E2E.dotenv_skip_keys(env[E2E.DOTENV_SKIP]))
+
+    def test_the_mock_relay_suite_needs_mock_mode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "sign-in.wants", "type gate-email $account_review\nwait_until --timeout-ms 100 gate-code-boxes\n")
+            suite = suite_of(folder, [{"name": "sign-in", "file": "sign-in.wants", "sign_in": True}])
+            suite["mock_relay"] = True
+            problems = "\n".join(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="bypass"))
+            self.assertIn('suite "mock_relay" needs --accounts mock', problems)
+            self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock"), [])
+            suite["plant"] = "solo-fixture"
+            self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock"), [])
+
+    def test_mock_counts_are_validated_and_counted_from_the_mock_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "sign-in.wants", "type gate-email $account_review\nwait_until --timeout-ms 100 gate-code-boxes\n")
+            suite = suite_of(folder, [{"name": "sign-in", "file": "sign-in.wants", "sign_in": True}])
+            suite["mock_counts"] = {"ticket_posts": 1, "submission_posts": 0}
+            problems = "\n".join(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock"))
+            self.assertIn('suite "mock_counts" needs "mock_relay": true', problems)
+            suite["mock_relay"] = True
+            self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock"), [])
+            log = Path(folder) / "mock-account.log"
+            log.write_text("[mock-account] POST /api/tickets\n[mock-account] POST /api/tickets\n", encoding="utf-8")
+            self.assertEqual(E2E.mock_count_problems(log, suite["mock_counts"]),
+                             ["POST /api/tickets: 2 POST(s), expected 1"])
+            log.write_text("[mock-account] POST /api/tickets\n", encoding="utf-8")
+            self.assertEqual(E2E.mock_count_problems(log, suite["mock_counts"]), [])
+
+    def test_the_mock_starts_the_review_account_as_practice_when_asked(self):
+        class FakeProcess:
+            pid = 4321
+            returncode = None
+            def poll(self):
+                return None
+        fake = FakeProcess()
+        calls = []
+        def popen(command, **kwargs):
+            calls.append(command)
+            return fake
+        calls_to_answers = []
+        def answers(addr):
+            calls_to_answers.append(addr)
+            if len(calls_to_answers) > 2:
+                Path(folder, "mock-account.log").write_text(
+                    "[mock-account] listening on http://127.0.0.1:3008 (auto-approve: true)\n", encoding="utf-8")
+                return True
+            return False
+        with tempfile.TemporaryDirectory() as folder:
+            log = E2E.RunLog(None, echo=False)
+            proc = E2E.start_mock_account("just", {}, Path(folder), log, timeout_s=1, popen=popen,
+                                          answers=answers, sleep=lambda seconds: None,
+                                          practice=E2E.MOCK_REVIEW_ACCOUNT)
+        self.assertIs(proc, fake)
+        self.assertEqual(calls[0][-2:], ["--practice", E2E.MOCK_REVIEW_ACCOUNT])
 
     def test_the_fixture_addresses_and_code_sequence_are_invented(self):
         params = E2E.mock_account_params()
