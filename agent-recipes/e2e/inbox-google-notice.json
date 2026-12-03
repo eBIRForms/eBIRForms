@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "description": "#551 box 2 proof: the planted legacy fixture carries a 0.2 inbox connected with Google sign-in; in a build without Google's client the Confirmation inbox says once, in plain words, to disconnect and use an app password (tp-inbox-google-unavailable). Mock sign-in on loopback only.",
+ "plant": "legacy-fixture",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "inbox-google-notice",
+   "file": "inbox-google-notice.wants",
+   "required": true
+  }
+ ]
+}
