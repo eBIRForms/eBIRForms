@@ -293,6 +293,7 @@ function ownerAccountMasked(): string {
 
 /** The page-facing lock state: host facts plus presentation facts the host does not know. */
 function prefetchBiometricKind(): void {
+  biometricKind.set("none");
   void bir.owner_biometric_state()
     .then((state) => biometricKind.set(state.enabled ? state.kind : "none"))
     .catch(() => biometricKind.set("none"));
@@ -335,6 +336,7 @@ async function ownerPinAccepted(): Promise<void> {
 /** The real adapter behind the owner lock and Set PIN components. Packages B/C build on these host verbs and signals. */
 const ownerLockFace: LockInterface = {
   lockState: ownerLockPageState,
+  biometricKind: readOnly(biometricKind),
   verify: async (pin) => {
     try {
       const matched = await bir.verify_owner_pin(pin);
@@ -406,6 +408,7 @@ function lockOwnerNow(): boolean {
     locked = true;
   }
   if (!locked) return false;
+  prefetchBiometricKind();
   return lockWithSessionReset(() => {
     if (!locked) return false;
     formUi.leaveFocused();

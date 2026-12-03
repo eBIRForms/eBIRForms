@@ -1,6 +1,6 @@
 // The owner-PIN lock page as a component. Every decision and action is the injected LockInterface; nothing here is
 // the app's real lock.
-import { cleanup, signal, View } from "nsh";
+import { cleanup, effect, signal, View } from "nsh";
 import { Dialog, PinCells, Text } from "../../ui";
 import { ErrorLine, Labelled, OpenPage, PageButton, PageHeading, SoftLine, TextLink } from "./parts";
 import { maskAccount, type LockInterface } from "./lockInterface";
@@ -47,7 +47,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
       reread();
     });
   };
-  const biometric = () => state().biometric;
+  const biometric = () => props.face.biometricKind?.() ?? state().biometric;
   const forgot = () => {
     props.face.forgot();
     forgotNote.set(true);
@@ -62,16 +62,21 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   };
   // Windows Hello asks once by itself; Face ID and Touch ID wait for their button. The PIN remains visible as
   // the fallback while the system sheet is up; a cancel changes nothing.
-  if (
-    props.automatic !== false &&
-    biometric() === "windows_hello" &&
-    state().has_pin &&
-    !state().unlocked &&
-    !state().store_lost &&
-    state().wait_secs <= 0
-  ) {
-    setTimeout(props.face.biometric, 0);
-  }
+  let automaticAsked = false;
+  effect(() => {
+    if (
+      !automaticAsked &&
+      props.automatic !== false &&
+      biometric() === "windows_hello" &&
+      state().has_pin &&
+      !state().unlocked &&
+      !state().store_lost &&
+      state().wait_secs <= 0
+    ) {
+      automaticAsked = true;
+      setTimeout(props.face.biometric, 0);
+    }
+  });
   return (
     <OpenPage testID="owner-lock-page">
       <PageHeading testID="owner-lock-heading">Unlock eBIRForms</PageHeading>

@@ -66,6 +66,7 @@ export function resetDebugLock(params: DebugLockParams): void {
 
 const stub: LockInterface = {
   lockState: () => state(),
+  biometricKind: () => state().biometric,
   verifyTotp: async (_token) => ({ kind: "wrong" }),
   verify: async (_pin) => {
     calls.set([...calls(), "verify"]);
@@ -85,7 +86,7 @@ const stub: LockInterface = {
 export function DebugLockPages(props: DebugLockParams & { controls?: boolean }) {
   if (process.env.NODE_ENV === "production") return null;
   resetDebugLock(props);
-  const remount = (next: Partial<LockState>) => {
+  const remount = (next: Partial<DebugLockState>) => {
     state.set({ ...state(), ...next });
     version.set(version() + 1);
   };
@@ -125,6 +126,7 @@ export function DebugLockPages(props: DebugLockParams & { controls?: boolean }) 
           <Button testID="fx-set" onPress={() => { page.set("set"); version.set(version() + 1); }}><Text>set</Text></Button>
           <Button testID="fx-wait" onPress={() => remount({ wait_secs: 65, store_lost: false })}><Text>wait</Text></Button>
           <Button testID="fx-lost" onPress={() => remount({ store_lost: true, wait_secs: 0 })}><Text>lost</Text></Button>
+          <Button testID="fx-face" onPress={() => state.set({ ...state(), biometric: "face_id" })}><Text>face</Text></Button>
           <Text testID="fx-calls">{`calls: ${calls().join(",")}`}</Text>
         </View>
       </If>

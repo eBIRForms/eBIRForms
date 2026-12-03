@@ -37,6 +37,8 @@ export type MaybePromise<T> = T | Promise<T>;
 
 export interface LockInterface {
   lockState(): LockState & LockPresentation;
+  /** Live device biometric when the real adapter knows it asynchronously; the static state remains the test/simple fallback. */
+  biometricKind?(): BiometricKind;
   verify(pin: string): MaybePromise<VerifyResult>;
   verifyTotp(token: string): MaybePromise<VerifyResult>;
   set(pin: string): MaybePromise<void>;
