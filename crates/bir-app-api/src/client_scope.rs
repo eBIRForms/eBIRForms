@@ -344,13 +344,17 @@ fn scoped_value(value: HostValue, client: &str) -> HostValue {
 }
 
 pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResult) -> HostResult {
-    // Local proof enabler for issue #871, matching fix/first-sign-in-refused-as-client: while no room
-    // is open, the first sign-in's account/migration/lock reads must not re-read the roomless client scope.
+    // Account sign-in is allowed while no room is open precisely so a legacy install can be
+    // claimed. Its answer is account data, never taxpayer rows, and `before` has already refused
+    // it inside an open client session; do not re-read the roomless client scope afterwards.
     if cloud_sign_in_verb(name)
         || (!crate::bir_module::room_is_open()
             && matches!(
                 name,
-                "cloud_account_gate" | "cloud_account_status" | "migration_state" | "owner_lock_state"
+                "cloud_account_gate"
+                    | "cloud_account_status"
+                    | "migration_state"
+                    | "owner_lock_state"
             ))
     {
         return result;
@@ -485,11 +489,6 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn session_opened_is_part_of_the_account_sign_in_boundary() {
-        assert!(cloud_sign_in_verb("cloud_account_session_opened"));
-    }
-
-    #[test]
     fn tin_scope_reads_roots_full_tins_and_legacy_profile_objects() {
         assert_eq!(tin_root("123456788").as_deref(), Some("123456788"));
         assert_eq!(tin_root("123-456-788-00000").as_deref(), Some("123456788"));
@@ -508,6 +507,136 @@ mod tests {
             ]),
         )]);
         assert_eq!(value_tin_root(&profile).as_deref(), Some("123456788"));
+    }
+
+    #[test]
+    fn first_sign_in_with_a_legacy_file_reaches_first_run_setup() {
+        let scratch = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(scratch.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(scratch.path());
+        std::fs::write(layout.legacy_database(), b"legacy").unwrap();
+        let answer = Ok(HostValue::Str("code".into()));
+        let filtered = after(
+            "cloud_account_email_start",
+            &HostArguments::new(vec![]),
+            answer,
+        );
+        let session_open = before("cloud_account_session_opened", &HostArguments::new(vec![]));
+        let gate = after(
+            "cloud_account_gate",
+            &HostArguments::new(vec![]),
+            Ok(HostValue::Str("locked".into())),
+        );
+        let migration = after(
+            "migration_state",
+            &HostArguments::new(vec![]),
+            Ok(HostValue::Str("offered".into())),
+        );
+        bir_core::platform::set_device_dir_override(None);
+        assert!(
+            filtered.is_ok(),
+            "the sign-in answer became the client refusal: {filtered:?}"
+        );
+        assert!(
+            session_open.is_ok(),
+            "the roomless session open became the client refusal: {session_open:?}"
+        );
+        assert!(
+            gate.is_ok(),
+            "the gate read became the client refusal: {gate:?}"
+        );
+        assert!(
+            migration.is_ok(),
+            "the migration read became the client refusal: {migration:?}"
+        );
+    }
+
+    #[test]
+    fn first_sign_in_with_a_room_row_not_yet_open_reaches_first_run_setup() {
+        let scratch = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(scratch.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(scratch.path());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
+        let room = bir_core::rooms::room_id_for("https://api.buwiz.com", "user-1");
+        store
+            .add_room(&bir_core::rooms::RoomRecord {
+                room_id: room,
+                origin: "https://api.buwiz.com".into(),
+                user_id: "user-1".into(),
+                email: None,
+                created_at: "2026-12-02T00:00:00+00:00".into(),
+                from_legacy: false,
+            })
+            .unwrap();
+        drop(store);
+        let session_open = before("cloud_account_session_opened", &HostArguments::new(vec![]));
+        let lock_state = after(
+            "owner_lock_state",
+            &HostArguments::new(vec![]),
+            Ok(HostValue::Object(vec![(
+                "room_open".into(),
+                HostValue::Bool(false),
+            )])),
+        );
+        bir_core::platform::set_device_dir_override(None);
+        assert!(
+            session_open.is_ok(),
+            "the first sign-in was refused as a client before its room opened: {session_open:?}"
+        );
+        assert!(
+            lock_state.is_ok(),
+            "the first-run lock read was refused as a client before its room opened: {lock_state:?}"
+        );
+    }
+
+    #[test]
+    fn a_client_sign_in_cannot_open_an_owner_session_or_call_an_owner_verb() {
+        crate::bir_module::use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        let session_open = before("cloud_account_session_opened", &HostArguments::new(vec![]));
+        let owner_verb = before("cloud_account_sign_out", &HostArguments::new(vec![]));
+        assert_eq!(
+            session_open.as_ref().err().map(|error| error.to_string()),
+            Some(CLIENT_WRITE_REFUSED.into()),
+            "a client reached the owner-session verb: {session_open:?}"
+        );
+        assert_eq!(
+            owner_verb.as_ref().err().map(|error| error.to_string()),
+            Some(CLIENT_WRITE_REFUSED.into()),
+            "a client reached an owner verb: {owner_verb:?}"
+        );
+    }
+
+    #[test]
+    fn a_client_still_cannot_read_the_account_identity_from_the_gate() {
+        crate::bir_module::use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        let answer = Ok(HostValue::Object(vec![
+            ("email".into(), HostValue::Str("owner@example.com".into())),
+            ("user_id".into(), HostValue::Str("user-1".into())),
+            ("unlocked".into(), HostValue::Bool(true)),
+        ]));
+        let filtered = after("cloud_account_gate", &HostArguments::new(vec![]), answer).unwrap();
+        let HostValue::Object(fields) = filtered else {
+            panic!("the gate answer stays an object");
+        };
+        assert!(
+            fields
+                .iter()
+                .any(|(key, value)| key == "email" && matches!(value, HostValue::Null))
+        );
+        assert!(
+            fields
+                .iter()
+                .any(|(key, value)| key == "user_id" && matches!(value, HostValue::Null))
+        );
     }
 
     fn scoped_rows_after(rows: HostValue) -> HostValue {

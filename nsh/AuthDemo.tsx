@@ -438,6 +438,7 @@ function Readout() {
         <Text testID="demo-gate">{`gate: ${gateOpenProbe() ? "unlocked" : "locked"}`}</Text>
       </If>
       <Text testID="demo-calls">{`calls: ${calls().join(",") || "none"}`}</Text>
+      <Text testID="demo-notification-withdrawals">{`system notification withdrawals: ${app.systemNotificationWithdrawals()}`}</Text>
       <Text testID="demo-pending-reads">{`pending reads: ${pendingReads()}`}</Text>
       <Text testID="demo-migration-reads">{`migration reads: ${migrationReads()}`}</Text>
       <Text testID="demo-fit">{fitLine()}</Text>

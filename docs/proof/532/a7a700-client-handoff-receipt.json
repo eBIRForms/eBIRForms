@@ -1,0 +1,17 @@
+{
+  "commit": "a7a700a5998da7bb13007f757e6662c59a13d963",
+  "mode": "loopback mock account server 127.0.0.1:3008",
+  "secrets": "mock placeholders only; no code, token or password in this receipt",
+  "proof": "client handoff and lock-page Client sign-in visibility",
+  "device": "/tmp/ebir-apple-proof/macos-device10",
+  "result": "passed on an existing setup-complete scratch room",
+  "scope_caveat": "Same setup-complete scratch room caveat as the Lock app proof; no taxpayer client PIN flow was attempted because the room has no taxpayer profile.",
+  "stages": {
+    "owner_pin_confirmation": "accepted and I hand this device to clients switched on",
+    "database_read_afterwards": {
+      "client_handoff": "1"
+    },
+    "lock_page": "Client sign-in action visible; gate-start absent"
+  },
+  "note": "This final-head evidence does not reproduce the missing Client sign-in action tracked as issue #857."
+}

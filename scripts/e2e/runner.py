@@ -103,7 +103,7 @@ SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_
 # `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
 SIGN_IN_COMPLETION_IDS = ("frame",)
 # The account sign-in boundary includes the owner-PIN creation it immediately leads to and the mock client sign-in
-# it can offer on a lock page. PIN text still has to be a $pin/$client_pin fixture in mock mode (is_secret_entry).
+# it can offer on a lock page. PIN text still has to be a fixture in mock mode (is_secret_entry).
 SIGN_IN_OWNER_PIN_IDS = ("set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done", "set-pin-error")
 SIGN_IN_CLIENT_IDS = ("owner-lock-page", "lock-client-sign-in", "sign-in", "auth-tin", "auth-tp-pin", "auth-submit")
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
@@ -719,14 +719,28 @@ def is_sign_in_code_box(text):
     return str(text or "").strip() == "gate-code-boxes"
 
 
+def is_runner_fixture(text, params, name):
+    """Exactly one runner-supplied fixture, with its mock-generated value still intact."""
+    found = PARAM.fullmatch(text or "")
+    if not found:
+        return False
+    found_name = found.group(1) or found.group(2)
+    fixtures = mock_account_params()
+    return found_name == name and name in fixtures and str((params or {}).get(name)) == fixtures[name]
+
+
 def is_runner_code_fixture(text, params):
     """Exactly one runner-supplied $code_N fixture, with its mock-generated value still intact."""
     found = PARAM.fullmatch(text or "")
     if not found:
         return False
     name = found.group(1) or found.group(2)
-    fixtures = mock_account_params()
-    return (name.startswith("code_") and name in fixtures and str((params or {}).get(name)) == fixtures[name])
+    return name.startswith("code_") and is_runner_fixture(text, params, name)
+
+
+def is_runner_owner_pin_fixture(text, params):
+    """Exactly the runner's invented first-sign-in owner-PIN fixture."""
+    return is_runner_fixture(text, params, "owner_pin")
 
 
 def carries_code_digits(value):
@@ -776,6 +790,8 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     mock_code = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                  not code_fixture_spilled(step) and is_runner_code_fixture(step.get("text"), params))
     mock_pin = accounts == "mock" and is_mock_pin_fixture(step, params)
+    mock_owner_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                      not code_fixture_spilled(step) and is_runner_owner_pin_fixture(step.get("text"), params))
     for item in found:
         descriptions = [item] + [described for resolved, described in names.items() if resolved and resolved in item]
         if not any(is_secret_text(described) for described in descriptions):
@@ -783,6 +799,8 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
             continue
         if mock_pin:
+            continue
+        if mock_owner_pin and item in ("set-pin-first", "set-pin-again"):
             continue
         return True
     return False
@@ -884,6 +902,12 @@ def sign_in_recipe_problem(step, params=None):
             allowed = False
         if item in SIGN_IN_COMPLETION_IDS and op not in ("assert", "wait_until"):
             allowed = False
+        if item == "set-pin-page" and op not in ("assert", "wait_until"):
+            allowed = False
+        if item in ("set-pin-first", "set-pin-again") and op not in ("assert", "type", "wait_until"):
+            allowed = False
+        if item == "set-pin-done" and op not in ("assert", "click", "press", "wait_until"):
+            allowed = False
         if not allowed:
             return f"node {item!r}"
     return None
@@ -926,7 +950,8 @@ def send_env_ok(env):
 def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_COUNT):
     """The invented sign-in fixtures a mock run exposes to recipes: two example.com accounts and the mock's first
     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
-    params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com"}
+    params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com",
+              "owner_pin": "1357"}
     for number in range(1, count + 1):
         params[f"code_{number}"] = f"{first + number - 1:06d}"
     return params
@@ -2512,6 +2537,7 @@ def run(args):
     if args.accounts == "mock":
         fixtures = mock_account_params()
         secret_values.extend(fixtures[f"code_{number}"] for number in range(1, 9))
+        secret_values.append(fixtures["owner_pin"])
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
