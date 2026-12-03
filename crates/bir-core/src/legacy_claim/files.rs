@@ -511,11 +511,19 @@ pub(super) fn room_is_empty(path: &Path) -> bool {
         return false;
     };
     for table in tables {
-        let rows: Result<i64, _> = conn.query_row(
-            &format!("SELECT count(*) FROM {}", quoted_table(&table)),
-            [],
-            |row| row.get(0),
-        );
+        // These two rows are this build's client-handoff schema bookkeeping. A locked
+        // legacy target can write them before the person answers; they are not room
+        // content and must not turn that pristine room into a merge offer. Every other
+        // settings row remains content and protects the room exactly as B1 requires.
+        let count_sql = if table == "settings" {
+            format!(
+                "SELECT count(*) FROM {} WHERE key NOT IN ('client_handoff', 'client_handoff_migrated')",
+                quoted_table(&table)
+            )
+        } else {
+            format!("SELECT count(*) FROM {}", quoted_table(&table))
+        };
+        let rows: Result<i64, _> = conn.query_row(&count_sql, [], |row| row.get(0));
         if !matches!(rows, Ok(0)) {
             return false;
         }
