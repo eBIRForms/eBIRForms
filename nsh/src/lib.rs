@@ -325,7 +325,7 @@ mod tests {
         // can write into it, the binary is always the build under test, and
         // no nested cargo build can block on the outer run's lock.
         const CHILD: &str = "NSH_DESCRIBE_STDOUT_CHILD";
-        if std::env::var_os(CHILD).is_some() {
+        if bir_core::test_env::var_os(CHILD).is_some() {
             let captured = capture_stdout_fd(|| {
                 let sets = vec![crate::__nsh_native_module()];
                 let json = nsh_core::element::description::Description::of(&sets).to_json();
@@ -370,7 +370,7 @@ mod tests {
     #[test]
     fn the_stdout_capture_passes_more_than_a_pipe_buffer() {
         const CHILD: &str = "NSH_PIPE_CAPACITY_CHILD";
-        if std::env::var_os(CHILD).is_some() {
+        if bir_core::test_env::var_os(CHILD).is_some() {
             let line = "x".repeat(1024);
             let captured = capture_stdout_fd(|| {
                 for _ in 0..256 {
@@ -473,7 +473,7 @@ mod tests {
 
         let folder = tempfile::tempdir().expect("private data folder");
         system.data_dir = Some(folder.path().to_path_buf());
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [("BIR_RELAY_URL", None), ("BIR_SFTP_DRY_RUN", Some("1"))],
             || {
                 let first = Door::status(system.clone()).expect("status needs no reactive runtime");
@@ -497,7 +497,7 @@ mod tests {
     fn bir_core_is_built_as_plain_sqlite_with_the_nsh_data_folder() {
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("probe.db");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("EBIR_TEST_ENV", Some("1")),
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
@@ -520,7 +520,7 @@ mod tests {
         );
 
         let home = tempfile::tempdir().expect("temp home");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("HOME", Some(home.path().as_os_str())),
                 ("XDG_DATA_HOME", None),

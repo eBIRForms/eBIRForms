@@ -45,6 +45,7 @@ pub mod calendar_ics;
 pub mod calendar_rules;
 pub mod cloud_account;
 pub mod config;
+pub mod test_env;
 pub mod crypto;
 pub mod db;
 pub mod dev_mode;

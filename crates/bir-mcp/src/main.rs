@@ -101,7 +101,7 @@ fn licensed_server() -> Result<Server<AgentBirHost>, String> {
 }
 
 fn env_nonempty(name: &str) -> Option<String> {
-    std::env::var(name)
+    bir_core::test_env::var(name)
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())

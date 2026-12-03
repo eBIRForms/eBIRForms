@@ -355,7 +355,7 @@ mod tests {
     fn scratch<R>(body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
         bir_core::db::set_database_path_override(Some(dir.path().join("bir_data.db")));
-        let result = temp_env::with_vars(
+        let result = bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(SERVER)),
@@ -670,7 +670,7 @@ mod tests {
     #[test]
     fn the_three_calls_go_to_the_api_host_and_never_the_account_site() {
         scratch(|| {
-            temp_env::with_var("BUWIZ_ACCOUNT_URL", Some("http://127.0.0.1:7"), || {
+            bir_core::test_env::with_var_scoped("BUWIZ_ACCOUNT_URL", Some("http://127.0.0.1:7"), || {
                 let mut fake = Fake::default()
                     .answer("/auth/email/start", 200, STARTED)
                     .answer("/auth/email/resend", 200, STARTED)
@@ -777,7 +777,7 @@ mod tests {
             ))
             .unwrap();
         let url = mock.url();
-        scratch(|| temp_env::with_var("BUWIZ_SERVER_URL", Some(&url), || body(&mock, &url)))
+        scratch(|| bir_core::test_env::with_var_scoped("BUWIZ_SERVER_URL", Some(&url), || body(&mock, &url)))
     }
 
     #[test]

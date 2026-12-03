@@ -139,7 +139,7 @@ pub fn try_start_with_token(
     choose: impl FnOnce(std::net::SocketAddr) -> Result<std::net::SocketAddr, String>,
 ) -> Result<Option<Started>, String> {
     let from_environment =
-        with_fallback_token(from_env(), std::env::var("GPUI_AGENT_ADDR").ok(), token);
+        with_fallback_token(from_env(), bir_core::test_env::var("GPUI_AGENT_ADDR").ok(), token);
     let config = match from_environment {
         Ok(Some(config)) => config,
         Ok(None) => {
@@ -255,7 +255,7 @@ pub fn install_queue(queue: session::UiQueue) {
 /// Keep an explicit `GPUI_AGENT_ADDR`. Otherwise use an ephemeral port when
 /// the default is already taken.
 pub fn resolve_addr(requested: std::net::SocketAddr) -> std::net::SocketAddr {
-    let explicit = std::env::var_os("GPUI_AGENT_ADDR").is_some_and(|value| !value.is_empty());
+    let explicit = bir_core::test_env::var_os("GPUI_AGENT_ADDR").is_some_and(|value| !value.is_empty());
     if explicit || std::net::TcpListener::bind(requested).is_ok() {
         return requested;
     }
@@ -687,7 +687,7 @@ mod tests {
 
     fn isolated_lock_test(name: &str, body: impl FnOnce()) {
         const CHILD: &str = "BIR_AGENT_LOCK_TEST_CHILD";
-        if std::env::var_os(CHILD).is_some_and(|running| running == name) {
+        if bir_core::test_env::var_os(CHILD).is_some_and(|running| running == name) {
             body();
             return;
         }
@@ -915,7 +915,7 @@ mod tests {
             (Some("1"), "test"),
             (Some("true"), "test"),
         ] {
-            temp_env::with_vars(
+            bir_core::test_env::with_vars_scoped(
                 [("EBIR_TEST_ENV", value), ("BIR_DATABASE_PATH", None)],
                 || assert_eq!(database_kind(), kind, "{value:?}"),
             );

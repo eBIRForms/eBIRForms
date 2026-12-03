@@ -4514,6 +4514,16 @@ fn restore_staged_database(
     db_path: &std::path::Path,
     stamp: u64,
 ) -> HostResult {
+    // #527 box 24: the room identity is captured before the long staging/copy work. A close
+    // (or a close and another open) moves the epoch or generation, and the checked file is
+    // never installed into the session that comes next.
+    let start_snap = crate::session::snapshot();
+    let start_room = start_snap
+        .room
+        .as_ref()
+        .and_then(|(_, generation, _, path)| {
+            (path == db_path).then_some((start_snap.epoch, *generation))
+        });
     // F1' + R1: pause first, so no send can start in the gap between the check and the swap; then
     // refuse while a send is in flight — it holds the old Arc, and were the install to swap the file
     // under it, its receipt and status would land in the placeholder and be lost. The pause lifts
@@ -4609,22 +4619,49 @@ fn restore_staged_database(
                 "the test's injected database-restore placeholder failure",
             ));
         }
+        if let Some((start_epoch, start_generation)) = start_room {
+            let now = crate::session::snapshot();
+            let same_room = now.epoch == start_epoch
+                && now.room.as_ref().is_some_and(|(_, generation, _, path)| {
+                    *generation == start_generation && path == db_path
+                });
+            if !same_room {
+                return Err(HostError::new(
+                    "The room closed during the import, so nothing was imported. The current database was left as it is.",
+                ));
+            }
+        }
         *db = Database::open_ephemeral().map_err(db_error)?;
         RELEASED.set(true);
     } else {
         reset_database()?;
     }
     #[cfg(test)]
-    let install = if FAIL_NEXT_RESTORE_INSTALL.swap(false, std::sync::atomic::Ordering::SeqCst) {
-        Err(bir_core::db::DbError::Io(std::io::Error::new(
-            std::io::ErrorKind::Other,
+    let injected_install_failure =
+        FAIL_NEXT_RESTORE_INSTALL.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let injected_install_failure = false;
+    let install = if injected_install_failure {
+        Err(bir_core::db::DbError::Io(std::io::Error::other(
             "the test's injected install failure",
         )))
+    } else if let Some((start_epoch, start_generation)) = start_room {
+        match crate::session::with_same_room_open(
+            start_epoch,
+            start_generation,
+            db_path,
+            move || staged.install(),
+        ) {
+            Some(result) => result,
+            None => {
+                return Err(HostError::new(
+                    "The room closed during the import, so nothing was imported. The current database was left as it is.",
+                ));
+            }
+        }
     } else {
         staged.install()
     };
-    #[cfg(not(test))]
-    let install = staged.install();
     match install {
         Ok(()) => {
             if let Some(mut guard) = restore_copy_guard.take() {
@@ -7612,7 +7649,7 @@ mod tests {
     /// device store `system_info` reads, the device files) is in the temp folder, never the real data folder.
     #[test]
     fn host_tests_keep_out_of_the_real_data_folder() {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [("BIR_LOG_DIR", None::<&str>), ("BIR_DATABASE_PATH", None)],
             || {
                 db::set_database_path_override(None);
@@ -7714,7 +7751,7 @@ mod tests {
     fn signed_in_as<R>(user_id: &str, email: &str, body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -7744,7 +7781,7 @@ mod tests {
     /// `body` with no saved sign-in.
     fn signed_out<R>(body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -8289,7 +8326,7 @@ mod tests {
     #[test]
     fn a_profile_import_leaves_a_safety_copy() {
         const SCRATCH: &str = "BIR_SHELL_UNDO_PROFILE_COPY_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let file = scratch.join("bir_data.db");
             assert_eq!(db::app_database_path(), file, "the scratch database");
@@ -8378,7 +8415,7 @@ mod tests {
     #[test]
     fn undo_last_import_puts_back_the_pre_import_data() {
         const SCRATCH: &str = "BIR_SHELL_UNDO_ROUNDTRIP_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(
                 db::app_database_path(),
@@ -8450,7 +8487,7 @@ mod tests {
     #[test]
     fn undo_last_import_during_a_send_is_refused() {
         const SCRATCH: &str = "BIR_SHELL_UNDO_BUSY_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(
                 db::app_database_path(),
@@ -8523,7 +8560,7 @@ mod tests {
     #[test]
     fn undo_gives_back_restored_queued_returns_before_sending_resumes() {
         const SCRATCH: &str = "BIR_SHELL_UNDO_QUEUED_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
             std::thread::scope(|scope| {
@@ -8604,7 +8641,7 @@ mod tests {
     #[test]
     fn undo_install_copy_failure_leaves_the_live_database_as_it_is() {
         const SCRATCH: &str = "BIR_SHELL_UNDO_COPY_FAIL_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
             with_database(|db| {
@@ -8674,7 +8711,7 @@ mod tests {
     #[test]
     fn a_failed_profile_import_removes_only_its_own_safety_copy() {
         const SCRATCH: &str = "BIR_SHELL_PROFILE_COPY_FAIL_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
             with_database(|db| {
@@ -8746,7 +8783,7 @@ mod tests {
     #[test]
     fn a_failed_safety_copy_is_never_published() {
         const SCRATCH: &str = "BIR_SHELL_COPY_NOT_PUBLISHED_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let source = scratch.join("source.db");
             let target = scratch.join("bir_data.safety-9.db");
@@ -8839,7 +8876,7 @@ mod tests {
     #[test]
     fn undo_last_import_without_a_copy_is_refused() {
         const SCRATCH: &str = "BIR_SHELL_UNDO_NO_COPY_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
             setup();
@@ -8882,7 +8919,7 @@ mod tests {
     /// rolls back both halves of that record before the call returns.
     #[test]
     fn final_cut2_restore_placeholder_failure_rolls_back_copy_record() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let inputs = ScratchDir::new("cut2a-profile-inputs");
             import_archive_from(&profile_archive(&inputs)).unwrap();
@@ -8944,7 +8981,7 @@ mod tests {
     /// the live database — no restore mark and no worker demotion of its queued row.
     #[test]
     fn final_cut2_undo_placeholder_failure_clears_mark_and_keeps_live_queue() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let mut profile = demo_profile();
             profile
@@ -9041,7 +9078,7 @@ mod tests {
     /// even when an earlier profile import wrote the record first.
     #[test]
     fn final_cut_database_import_records_the_copy_undo_uses() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let inputs = ScratchDir::new("cut1-profile-inputs");
             import_archive_from(&profile_archive(&inputs)).unwrap();
@@ -9081,7 +9118,7 @@ mod tests {
     /// and pruning can never delete the copy the record still names.
     #[test]
     fn final_cut_failed_database_restore_removes_its_copy_and_protects_the_record() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let data = db::app_database_path().parent().unwrap().to_path_buf();
             let db_path = db::app_database_path();
@@ -9127,7 +9164,7 @@ mod tests {
     #[test]
     fn final_cut_mark_write_failure_leaves_the_room_open_on_live_data() {
         const SCRATCH: &str = "BIR_SHELL_MARK_WRITE_FAIL_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let _turn = crate::session::test_turn();
             crate::open_room::reset_for_tests();
@@ -9214,7 +9251,7 @@ mod tests {
     /// #523: every restored row with send evidence is restore-held; only a plain row demotes.
     #[test]
     fn undo_preserves_send_evidence_and_demotes_plain_rows_before_sending_resumes() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let started = serde_json::json!({
                 "status":"Queued",
@@ -9306,7 +9343,7 @@ mod tests {
     #[test]
     fn undo_demotes_the_restored_file_before_a_reopen_failure_returns() {
         const SCRATCH: &str = "BIR_SHELL_UNDO_REOPEN_FAIL_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let _turn = crate::session::test_turn();
             crate::open_room::reset_for_tests();
@@ -9393,7 +9430,7 @@ mod tests {
     #[test]
     fn a_failed_undo_install_never_says_the_database_was_put_back() {
         const SCRATCH: &str = "BIR_SHELL_UNDO_FAILED_INSTALL_REOPEN_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let _turn = crate::session::test_turn();
             crate::open_room::reset_for_tests();
@@ -9476,7 +9513,7 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_failed_undo_demotion_blocks_sending_after_restart_and_removes_its_copy() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             insert_draft(
                 "2551Q",
@@ -9556,7 +9593,7 @@ mod tests {
     /// numeric stamp, so a backward clock cannot make an older copy win.
     #[test]
     fn undo_restores_the_recorded_copy_after_a_backward_clock_step() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let data = db::app_database_path().parent().unwrap().to_path_buf();
             for (stamp, tin, name) in [
@@ -9604,7 +9641,7 @@ mod tests {
     #[test]
     fn import_archive_from_restores_a_database_archive() {
         const SCRATCH: &str = "BIR_SHELL_IMPORT_ARCHIVE_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             restore_a_database_archive_in(std::path::Path::new(&scratch));
             return;
         }
@@ -9932,7 +9969,7 @@ mod tests {
     /// connection, no safety copy is made, no staging file is left.
     #[test]
     fn a_database_archive_that_fails_its_checks_changes_nothing() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = scratch.join("inputs").join("bad.zip");
             let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
@@ -9969,7 +10006,7 @@ mod tests {
     /// positive control that the refusal really is the registered send.
     #[test]
     fn r1_a_send_registering_before_the_import_swap_is_seen() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             let key = bir_core::background_cron::room_job_key(
@@ -10011,12 +10048,56 @@ mod tests {
         );
     }
 
+    /// #527 box 24: a room close while a database import is still only staged ends the import.
+    /// Nothing is installed; after the room is opened again the same archive is the positive control.
+    #[test]
+    fn a_close_during_a_database_import_installs_nothing() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let archive = good_database_archive(&scratch);
+            AFTER_RESTORE_CHECKPOINT.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(|| {
+                    crate::session::close(crate::session::Reason::SignOut);
+                }));
+            });
+            match restore_database_archive(&archive, 41) {
+                Ok(_) => panic!("the import installed after its room closed"),
+                Err(error) => assert!(
+                    error.message().contains("room closed during the import"),
+                    "{}",
+                    error.message()
+                ),
+            }
+            crate::account_gate::set_unlocked(true);
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            assert_eq!(
+                profile_names(),
+                ["Kept Trading Corp"],
+                "the closed import changed the room it left"
+            );
+            restore_database_archive(&archive, 42).expect("the positive control imports");
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_close_during_a_database_import_installs_nothing",
+            &ScratchDir::new("import-close"),
+        );
+    }
+
     /// No safety copy, no import: when the copy of the file about to be
     /// replaced cannot be made, the import stops with that said, the live
     /// database keeps its data, and nothing is left behind.
     #[test]
     fn a_failed_safety_copy_stops_the_database_import() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             FAIL_NEXT_SAFETY_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -10055,7 +10136,7 @@ mod tests {
     /// commit still in the -wal, and the install deleted the -wal.)
     #[test]
     fn a_checkpoint_a_reader_holds_back_stops_the_database_import() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             let db_path = db::app_database_path();
@@ -10134,7 +10215,7 @@ mod tests {
     /// checkpoint, and the copy missed it.)
     #[test]
     fn a_commit_between_the_checkpoint_and_the_safety_copy_waits_or_is_copied() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             let handle = open_database_slot().unwrap();
@@ -10208,7 +10289,7 @@ mod tests {
         scratch_dir: &'static str,
         month_five_claimed_unstarted: bool,
     ) {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let source = Database::open(scratch.join("inputs").join("queued-source.db")).unwrap();
             source
@@ -10392,8 +10473,8 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+            bir_core::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 bir_core::platform::set_device_dir_override(Some(scratch.clone()));
@@ -10438,8 +10519,8 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_double_reopen_failure_makes_the_room_unavailable() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+            bir_core::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
@@ -10499,8 +10580,8 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn an_install_and_reopen_failure_blocks_the_room() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+            bir_core::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
@@ -10621,7 +10702,7 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_database_replace_that_fails_puts_the_connection_back() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             let db_path = db::app_database_path();
@@ -10654,7 +10735,7 @@ mod tests {
     #[test]
     fn the_shell_launch_starts_the_submission_worker() {
         const SCRATCH: &str = "BIR_SHELL_SUBMISSION_WORKER_SCRATCH";
-        if let Some(scratch) = std::env::var_os(SCRATCH) {
+        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
             start_the_submission_worker_in(std::path::Path::new(&scratch));
             return;
         }
@@ -10692,7 +10773,7 @@ mod tests {
     /// the latch and the worker are once per process.
     #[test]
     fn a_refused_worker_is_started_by_no_route() {
-        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             assert!(!submission_worker_refused());
             refuse_submission_worker();
@@ -10798,7 +10879,7 @@ mod tests {
     const ENGINE_CHILD: &str = "BIR_ENGINE_LIFECYCLE_CHILD_SCRATCH";
 
     fn run_engine_child(name: &str) {
-        if std::env::var_os(ENGINE_CHILD).is_some() {
+        if bir_core::test_env::var_os(ENGINE_CHILD).is_some() {
             return;
         }
         let scratch = ScratchDir::new("engines");
@@ -10840,7 +10921,7 @@ mod tests {
     /// The child's scratch folder, after the checks that it runs on a scratch
     /// database, never the live one, and never sends anywhere.
     fn engine_child() -> Option<std::path::PathBuf> {
-        let scratch = std::path::PathBuf::from(std::env::var_os(ENGINE_CHILD)?);
+        let scratch = std::path::PathBuf::from(bir_core::test_env::var_os(ENGINE_CHILD)?);
         assert_eq!(
             db::app_database_path(),
             scratch.join("data").join("bir_data.db"),

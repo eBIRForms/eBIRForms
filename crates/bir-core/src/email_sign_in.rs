@@ -555,7 +555,7 @@ pub fn clear_pending() {
 
 /// The pending email sign-in's file: in the device folder (`platform::device_dir`), whichever room is open.
 pub(crate) fn pending_file_path() -> PathBuf {
-    if let Some(path) = std::env::var_os(ENV_PENDING_FILE) {
+    if let Some(path) = crate::test_env::var_os(ENV_PENDING_FILE) {
         return PathBuf::from(path);
     }
     crate::platform::device_dir().join(PENDING_FILE_NAME)
@@ -1224,7 +1224,7 @@ mod tests {
     fn with_the_keychain_off_the_pending_request_is_a_private_file_until_cleared() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(PENDING_FILE_NAME);
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_PENDING_FILE, Some(path.to_str().unwrap())),

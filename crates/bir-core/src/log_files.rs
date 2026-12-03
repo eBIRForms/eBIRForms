@@ -42,7 +42,7 @@ pub fn set_default_log_dir(dir: PathBuf) {
 /// run that named neither (a test build, or `EBIR_TEST_ENV`) gets a scratch
 /// folder of its process, so [`maintain`] never prunes the real logs.
 pub fn log_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("BIR_LOG_DIR")
+    if let Some(dir) = crate::test_env::var_os("BIR_LOG_DIR")
         && !dir.is_empty()
     {
         return PathBuf::from(dir);
@@ -338,10 +338,10 @@ mod tests {
     fn log_dir_honors_bir_log_dir() {
         let dir = tempfile::tempdir().unwrap();
         let expected = dir.path().join("custom-logs");
-        temp_env::with_var("BIR_LOG_DIR", Some(expected.as_os_str()), || {
+        bir_core::test_env::with_var("BIR_LOG_DIR", Some(expected.as_os_str()), || {
             assert_eq!(log_dir(), expected);
         });
-        temp_env::with_var("BIR_LOG_DIR", Some(""), || {
+        bir_core::test_env::with_var("BIR_LOG_DIR", Some(""), || {
             assert_ne!(log_dir(), PathBuf::from(""));
         });
     }
@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn a_test_run_never_prunes_the_real_log_folder() {
         for test_env in [None, Some("1")] {
-            temp_env::with_vars(
+            bir_core::test_env::with_vars(
                 [("BIR_LOG_DIR", None::<&str>), ("EBIR_TEST_ENV", test_env)],
                 || {
                     let dir = log_dir();

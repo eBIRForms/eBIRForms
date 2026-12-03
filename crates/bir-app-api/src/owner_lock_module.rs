@@ -958,7 +958,7 @@ mod tests {
         const SERVER: &str = "https://api.buwiz.com";
         let pending = room._folder.path().join("reset-pending.json");
         let account = room._folder.path().join("reset-account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::email_sign_in::ENV_PENDING_FILE,

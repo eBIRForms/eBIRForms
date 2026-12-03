@@ -11,7 +11,7 @@ use std::path::PathBuf;
 /// app and background tasks, even under App Sandbox.
 #[cfg(feature = "sqlcipher")]
 pub(super) fn data_dir_path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
+    let home = crate::test_env::var_os("HOME")?;
     Some(
         PathBuf::from(home)
             .join("Library")
@@ -25,7 +25,7 @@ pub(super) fn data_dir_path() -> Option<PathBuf> {
 /// group container of the old app.
 #[cfg(not(feature = "sqlcipher"))]
 pub(super) fn data_dir_path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
+    let home = crate::test_env::var_os("HOME")?;
     Some(
         PathBuf::from(home)
             .join("Library")
@@ -71,7 +71,7 @@ mod tests {
         // Use temp_env to safely set HOME without unsafe — also auto-restores on panic.
         let owner = concat!("test", "user");
         let home = format!("/Users/{owner}");
-        temp_env::with_var("HOME", Some(home.as_str()), || {
+        bir_core::test_env::with_var("HOME", Some(home.as_str()), || {
             let path = data_dir_path().unwrap();
             assert!(path.to_string_lossy().contains("group.dev.goldcoders.bir"));
             assert!(
@@ -85,7 +85,7 @@ mod tests {
     #[test]
     fn the_plain_build_keeps_its_data_in_the_nsh_app_folder() {
         let home = tempfile::tempdir().expect("temporary home");
-        temp_env::with_var("HOME", Some(home.path()), || {
+        bir_core::test_env::with_var("HOME", Some(home.path()), || {
             let path = data_dir();
             assert_eq!(
                 path,

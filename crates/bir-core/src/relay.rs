@@ -994,7 +994,7 @@ mod tests {
     async fn settle_keeps_a_noted_send_when_the_disk_sign_in_does_not_match() {
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        bir_core::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -1089,7 +1089,7 @@ mod tests {
             "relay::tests::configured_server_and_trust_keys_keep_the_development_rules";
         let test_key = "dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXk";
         let production = bir_submit::trust::TRUST_KEYS[0];
-        if std::env::var_os(CHILD).is_none() {
+        if crate::test_env::var_os(CHILD).is_none() {
             // The environment names production's server and key: the overrides below must win over it.
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", TEST, "--nocapture"])
@@ -1343,7 +1343,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        bir_core::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -1424,7 +1424,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("account.json");
-        temp_env::with_var(
+        bir_core::test_env::with_var_scoped(
             crate::cloud_account::ENV_ACCOUNT_FILE,
             Some(path.as_os_str()),
             || {
@@ -1482,7 +1482,7 @@ mod tests {
     fn a_pending_send_for_a_server_the_account_left_is_kept() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("account.json");
-        temp_env::with_var(
+        bir_core::test_env::with_var_scoped(
             crate::cloud_account::ENV_ACCOUNT_FILE,
             Some(path.as_os_str()),
             || {
