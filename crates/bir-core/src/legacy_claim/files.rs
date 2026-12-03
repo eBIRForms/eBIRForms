@@ -190,6 +190,9 @@ pub(super) struct SafetyCopy {
     pub(super) zip_name: String,
     pub(super) zip_sha256: String,
     pub(super) proof: Option<CopyProof>,
+    /// The zip already survived from an earlier attempt. Its presence is what lets a retry
+    /// recognise copy output it left at the room path after a real process kill.
+    pub(super) reused: bool,
 }
 
 pub(super) enum CopyError {
@@ -309,6 +312,7 @@ pub(super) fn raw_safety_copy(
                 zip_name: file_name.to_owned(),
                 zip_sha256,
                 proof: Some(proof.clone()),
+                reused: true,
             });
         }
     }
@@ -360,6 +364,7 @@ pub(super) fn raw_safety_copy(
         zip_name,
         zip_sha256,
         proof: Some(proof),
+        reused: false,
     })
 }
 
@@ -377,7 +382,7 @@ fn write_zip(
         .open(out)?;
     let mut zip = zip::ZipWriter::new(file);
     let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_method(zip::CompressionMethod::Stored)
         .large_file(size >= u64::from(u32::MAX) / 2);
     zip.start_file(ROOM_DB_FILE, options)
         .map_err(std::io::Error::other)?;
@@ -828,6 +833,7 @@ pub(super) fn move_into_room(
     legacy: &Path,
     room: &RoomId,
     copy: &SafetyCopy,
+    partial_copy_may_exist: bool,
     mark_verified: &mut dyn FnMut() -> Result<(), Transient>,
 ) -> Result<String, Transient> {
     let io = |what: &'static str| move |error: std::io::Error| io_transient(what, &error, true);
@@ -869,16 +875,17 @@ pub(super) fn move_into_room(
     let mut room_exists = exists(&room_file).map_err(io("room file"))?;
     let copied_already = room_exists && logical_copy_matches(&room_file, &proof);
     if room_exists && !copied_already && !room_is_empty(&room_file) {
-        if !is_truncated_copy_of(&room_file, legacy) {
+        if !partial_copy_may_exist && !is_truncated_copy_of(&room_file, legacy) {
             return Err(transient(
                 TransientCause::RoomFileTaken,
                 true,
                 "a room file with data is already where the legacy file would go",
             ));
         }
-        // A pre-backup build could leave exactly a truncated prefix of this same legacy file.
-        // It is not data, but nothing is deleted: park it beside the room before the backup
-        // overwrites the live room path through SQLite.
+        // A real kill in the online-backup window leaves SQLite output that is not a byte prefix
+        // of the source (much of it can still be in the room WAL). When the matching safety zip
+        // survived from that attempt, this room file cannot be pre-claim room data: the direct
+        // move only runs for a room that was absent or pristine. Park it, never delete it.
         park_partial_room_copy(&room_file, &room_dir)
             .map_err(|error| io_transient("partial room aside", &error, true))?;
         room_exists = false;

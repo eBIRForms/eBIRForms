@@ -960,6 +960,7 @@ impl LegacyClaim {
                         zip_name: record.zip.clone().unwrap_or_default(),
                         zip_sha256: record.zip_sha256.clone().unwrap_or_default(),
                         proof: record.copy_proof.clone(),
+                        reused: true,
                     };
                     let aside = if record.step < Step::Moved {
                         let mut settled = record.clone();
@@ -974,6 +975,7 @@ impl LegacyClaim {
                             &legacy,
                             &room.room_id,
                             &copy,
+                            true,
                             &mut mark_verified,
                         ) {
                             Ok(aside) => Some(aside),
@@ -1098,11 +1100,21 @@ impl LegacyClaim {
             return Ok(Start::DeclinedHere);
         }
 
+        // A killed process cannot hand its in-memory credential approval to the relaunch, but the
+        // durable record already proves that this claimant passed the legacy credential. Resume that
+        // claimant's unfinished direct move instead of dropping back to an empty legacy-unlock page.
+        let resume_record = record.as_ref().filter(|record| {
+            matches!(record.step, Step::Unlocked | Step::Copied)
+                && record
+                    .unlocked_by
+                    .is_some_and(|unlocked_by| unlocked_by != UnlockedBy::ComputerLogin)
+                && record_is_claimant(record, who)
+        });
         // A file seen while the record says moved or done reappeared; a room with data never takes it by a rename.
         let mut offer = record.as_ref().is_some_and(Record::moved);
         let room_file = self.layout.room_database(&room.room_id);
         let mut empty_room_aside = false;
-        if !offer && files::exists(&room_file).map_err(io_failure)? {
+        if !offer && resume_record.is_none() && files::exists(&room_file).map_err(io_failure)? {
             let truncated_move_copy = record.as_ref().is_some_and(|record| {
                 record.step == Step::Copied
                     && record.room_id() == Some(room.room_id.clone())
@@ -1161,7 +1173,16 @@ impl LegacyClaim {
             room,
             _run: run,
         };
-        Ok(if offer {
+        Ok(if let Some(record) = resume_record {
+            Start::Ready(ReadyClaim {
+                gate,
+                empty_room_aside: record.empty_room_aside,
+                unlocked_by: record
+                    .unlocked_by
+                    .expect("a resume record has its credential proof"),
+                owner_pin_phc: record.owner_pin_phc.clone(),
+            })
+        } else if offer {
             Start::Offer(if gate.probe.locked() {
                 OfferStart::Locked(LockedOffer { gate })
             } else {
@@ -2145,6 +2166,9 @@ impl ReadyClaim {
                 return claim.failed(transient, Step::Unlocked);
             }
         };
+        // Copied names the verified safety copy, never proof that the room copy finished.
+        // A relaunch treats it as credential-proven but unproven copy output and restarts the
+        // room copy; only the Moved record written after verification closes that window.
         record.raw_user_version = Some(copy.user_version);
         record.raw_sha256 = Some(copy.raw_sha256.clone());
         record.zip = Some(copy.zip_name.clone());
@@ -2173,6 +2197,7 @@ impl ReadyClaim {
             &legacy,
             &room.room_id,
             &copy,
+            copy.reused,
             &mut mark_verified,
         ) {
             Ok(aside) => aside,

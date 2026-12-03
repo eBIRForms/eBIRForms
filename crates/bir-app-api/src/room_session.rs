@@ -329,6 +329,10 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         }
         return claim_outcome_result(outcome);
     }
+    // `started` still owns the first offer gate and its in-process claim token. Drop it before
+    // reconstructing the same files' offer for the answer; keeping it alive makes the fresh start
+    // look like a second overlapping claim, and the page answers that the offer is not open.
+    drop(started);
     let locked = locked_offer_now(&claim, &claimant)?;
     let offer = match locked.unlock(&claim, credential) {
         Ok(offer) => offer,
@@ -1068,6 +1072,39 @@ mod tests {
         bir_core::account_session::clear_stored();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
+    }
+
+    /// #1067: a locked offer is unlocked through the same verb as a first claim. The first
+    /// reconstruction of the offer is dropped before the verb reconstructs it freshly for the
+    /// answer; holding it makes the fresh start look like another claim and the page answers
+    /// "the locked older data offer is not open now".
+    #[test]
+    fn locked_offer_unlock_reaches_the_offer_import() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future).expect("the locked offer unlocks");
+        let HostValue::Object(fields) = answer else {
+            panic!("the offer unlock answers an object: {answer:?}");
+        };
+        assert_eq!(
+            fields
+                .iter()
+                .find(|(key, _)| key == "kind")
+                .map(|(_, value)| value),
+            Some(&HostValue::Str("ok".into()))
+        );
+        assert!(
+            !scratch.layout.legacy_database().exists(),
+            "the offered file is set aside after its import"
+        );
     }
 
     /// A lock taken while the credential's blocking move runs wins over the late success answer:
