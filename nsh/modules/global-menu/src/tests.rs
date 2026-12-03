@@ -297,3 +297,20 @@ fn numbering_matches_the_fork_shape() {
     assert_eq!(entries[3].parent(), 1);
     assert_eq!(entries[4].parent(), 4);
 }
+
+/// A module function an app calls at evaluation time runs where no
+/// reactive runtime is entered: following must be wanted, not installed,
+/// and nothing may panic (the first read of `active()` inside a
+/// component does the install; the shell's layout reads it there).
+/// Regression test: at the first Linux run of the app the follower's
+/// `effect` panicked at module evaluation ("no reactive runtime") and
+/// the window died before sign-in.
+#[test]
+fn module_functions_without_a_reactive_runtime_do_not_panic() {
+    let _ser = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // No engine, no graph entered: exactly the module-evaluation context.
+    // `on_change` is covered through `follow`, the only reactive part of it.
+    export::follow();
+    let _ = export::active();
+    let _ = export::available();
+}

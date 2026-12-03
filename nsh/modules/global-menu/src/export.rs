@@ -173,7 +173,12 @@ pub(crate) fn registrar_changed(up: bool) {
 }
 
 /// The export is up and its window tied: the panel shows the menu.
+///
+/// Consumers read this inside a component or an effect (the shell's
+/// layout does), where a reactive runtime is entered: the lazy install of
+/// the follower rides on it (`try_install`).
 pub(crate) fn active() -> bool {
+    try_install();
     available()
         && EXPORT.with(|e| {
             e.borrow().as_ref().is_some_and(|x| {
@@ -205,10 +210,46 @@ pub(crate) fn on_change(listener: nsh_core::element::Callback<bool>) {
 }
 
 /// Follows the application menu into the panel: the reactive read runs
-/// again on each menu change, and the export follows. Installed once.
+/// again on each menu change, and the export follows.
+///
+/// The follower is a reactive effect, and `effect` may only run where a
+/// reactive runtime is entered (the engine thread while components run);
+/// a module function an app calls at evaluation time has none. So this
+/// only records the want and tries the install: the first module call
+/// made inside a component or effect scope (`active()` is read there by
+/// the shell's layout) installs it. Called with no runtime anywhere this
+/// is a no-op, never a panic.
 pub(crate) fn follow() {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static INSTALLED: AtomicBool = AtomicBool::new(false);
+    use std::sync::atomic::Ordering;
+    WANT_FOLLOW.store(true, Ordering::SeqCst);
+    try_install();
+}
+
+use std::sync::atomic::AtomicBool;
+
+/// The app asked for the following (a listener or `follow` itself).
+static WANT_FOLLOW: AtomicBool = AtomicBool::new(false);
+/// The follower runs in the reactive graph.
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+
+/// The probe of `try_global`: a reactive runtime is entered, else `None`.
+#[derive(Default)]
+struct RuntimeProbe;
+
+/// Installs the follower when it is wanted, not yet running, and a
+/// reactive runtime is entered here. The lazy half of [`follow`]:
+/// `active()` is the read every consumer makes inside a component, so the
+/// install lands there at the latest.
+fn try_install() {
+    use std::sync::atomic::Ordering;
+    if !WANT_FOLLOW.load(Ordering::SeqCst) || INSTALLED.load(Ordering::SeqCst) {
+        return;
+    }
+    // `try_global` answers None outside a reactive runtime; inside one the
+    // probe is a single cached signal, made once per process.
+    if nsh_core::element::try_global::<RuntimeProbe>().is_none() {
+        return;
+    }
     if INSTALLED.swap(true, Ordering::SeqCst) {
         return;
     }
