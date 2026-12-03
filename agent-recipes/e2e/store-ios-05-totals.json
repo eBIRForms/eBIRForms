@@ -13,38 +13,56 @@
    "id": "s2",
    "op": "scroll",
    "target": "form-scroll",
-   "dy": 1500
+   "dy": 1500,
+   "needs": [
+    "s1"
+   ]
   },
   {
    "id": "s3",
    "op": "scroll",
    "target": "form-scroll",
-   "dy": 1500
+   "dy": 1500,
+   "needs": [
+    "s2"
+   ]
   },
   {
    "id": "s4",
    "op": "scroll",
    "target": "form-scroll",
-   "dy": 1500
+   "dy": 1500,
+   "needs": [
+    "s3"
+   ]
   },
   {
    "id": "s5",
    "op": "scroll",
    "target": "form-scroll",
-   "dy": 1500
+   "dy": 1500,
+   "needs": [
+    "s4"
+   ]
   },
   {
    "id": "s6",
    "op": "scroll",
    "target": "form-scroll",
-   "dy": 1500
+   "dy": 1500,
+   "needs": [
+    "s5"
+   ]
   },
   {
    "id": "shot05",
    "op": "wait_until",
    "target": "fp-print",
    "timeout_ms": 8000,
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "s6"
+   ]
   }
  ]
 }

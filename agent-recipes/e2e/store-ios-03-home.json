@@ -13,14 +13,20 @@
    "op": "wait_until",
    "target": "toast",
    "timeout_ms": 10000,
-   "exists": false
+   "exists": false,
+   "needs": [
+    "s1"
+   ]
   },
   {
    "id": "shot02",
    "op": "wait_until",
    "target": "home-tp-$tin_root",
    "timeout_ms": 10000,
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "quiet"
+   ]
   }
  ],
  "params": [

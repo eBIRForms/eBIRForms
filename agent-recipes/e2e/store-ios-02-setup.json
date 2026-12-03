@@ -12,13 +12,19 @@
   {
    "id": "s2",
    "op": "click",
-   "target": "setup-solo"
+   "target": "setup-solo",
+   "needs": [
+    "s1"
+   ]
   },
   {
    "id": "s3",
    "op": "wait_until",
    "target": "new-tp-name",
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "s2"
+   ]
   }
  ]
 }

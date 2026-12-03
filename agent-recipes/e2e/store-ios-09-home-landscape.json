@@ -13,14 +13,20 @@
    "op": "wait_until",
    "target": "toast",
    "timeout_ms": 10000,
-   "exists": false
+   "exists": false,
+   "needs": [
+    "home"
+   ]
   },
   {
    "id": "shot09",
    "op": "wait_until",
    "target": "home-dashboard",
    "timeout_ms": 10000,
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "quiet"
+   ]
   }
  ]
 }

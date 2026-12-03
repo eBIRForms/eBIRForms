@@ -64,7 +64,10 @@
    "id": "all-count",
    "op": "wait_until",
    "target": "library-count",
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "all"
+   ]
   },
   {
    "id": "quiet",
@@ -89,40 +92,61 @@
   {
    "id": "s2",
    "op": "click",
-   "target": "tab-home"
+   "target": "tab-home",
+   "needs": [
+    "shot03"
+   ]
   },
   {
    "id": "s3",
    "op": "wait_until",
    "target": "nb-new",
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "s2"
+   ]
   },
   {
    "id": "s4",
    "op": "click",
-   "target": "nb-new"
+   "target": "nb-new",
+   "needs": [
+    "s3"
+   ]
   },
   {
    "id": "s5",
    "op": "wait_until",
    "target": "new-return-2551Q",
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "s4"
+   ]
   },
   {
    "id": "s6",
    "op": "click",
-   "target": "new-return-2551Q"
+   "target": "new-return-2551Q",
+   "needs": [
+    "s5"
+   ]
   },
   {
    "id": "s7",
    "op": "click",
-   "target": "new-return-open"
+   "target": "new-return-open",
+   "needs": [
+    "s6"
+   ]
   },
   {
    "id": "s8",
    "op": "wait_until",
    "target": "form-page",
-   "timeout_ms": 20000
+   "timeout_ms": 20000,
+   "needs": [
+    "s7"
+   ]
   }
  ]
 }
