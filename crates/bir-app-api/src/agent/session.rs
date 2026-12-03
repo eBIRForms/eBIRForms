@@ -2538,7 +2538,7 @@ mod tests {
         ("form.review_in_app", &[]),
         ("form.send", &[]),
         ("test.pause_submission", &[]),
-        ("test.restore_hold", &["hold"]),
+        ("test.restore_hold", &["hold", "claimed"]),
         ("form.save_draft", &[]),
         ("form.dismiss", &["discard"]),
         ("form.file", &[]),
