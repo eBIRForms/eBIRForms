@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "wait-owner-lock",
+  "fingerprint": "fnv1a64:f99ed5130b8ca7a4",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "lock",
+      "ok": true,
+      "elapsed_ms": 5
+    }
+  ],
+  "elapsed_ms": 5
+}

@@ -1,0 +1,1032 @@
+{
+  "app": "Native Shell",
+  "platform": "mobile",
+  "ready": true,
+  "nodes": [
+    {
+      "id": "n1",
+      "role": "generic",
+      "name": "",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+        "x": 0.0,
+        "y": 0.0,
+        "w": 834.0,
+        "h": 1210.0
+      },
+      "children": [
+        {
+          "id": "n2",
+          "role": "generic",
+          "name": "",
+          "enabled": true,
+          "focused": false,
+          "bounds": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 834.0,
+            "h": 1210.0
+          },
+          "children": [
+            {
+              "id": "shell",
+              "role": "generic",
+              "name": "shell",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 834.0,
+                "h": 1210.0
+              },
+              "children": [
+                {
+                  "id": "frame",
+                  "role": "generic",
+                  "name": "frame",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "w": 834.0,
+                    "h": 1210.0
+                  },
+                  "children": [
+                    {
+                      "id": "narrow-bar",
+                      "role": "generic",
+                      "name": "narrow-bar",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "w": 834.0,
+                        "h": 76.0
+                      },
+                      "children": [
+                        {
+                          "id": "nb-title",
+                          "role": "note",
+                          "name": "eBIRForms",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                            "x": 8.0,
+                            "y": 42.5,
+                            "w": 674.0,
+                            "h": 23.0
+                          }
+                        },
+                        {
+                          "id": "nb-new",
+                          "role": "button",
+                          "name": "New return",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                            "x": 686.0,
+                            "y": 32.0,
+                            "w": 44.0,
+                            "h": 44.0
+                          },
+                          "children": [
+                            {
+                              "id": "n990",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                                "x": 700.0,
+                                "y": 46.0,
+                                "w": 16.0,
+                                "h": 16.0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "id": "nb-search",
+                          "role": "button",
+                          "name": "Search",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                            "x": 734.0,
+                            "y": 32.0,
+                            "w": 44.0,
+                            "h": 44.0
+                          },
+                          "children": [
+                            {
+                              "id": "n1000",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                                "x": 748.0,
+                                "y": 46.0,
+                                "w": 16.0,
+                                "h": 16.0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "id": "nb-account-menu",
+                          "role": "generic",
+                          "name": "nb-account-menu",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                            "x": 782.0,
+                            "y": 32.0,
+                            "w": 44.0,
+                            "h": 44.0
+                          },
+                          "children": [
+                            {
+                              "id": "n1008",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                                "x": 782.0,
+                                "y": 32.0,
+                                "w": 44.0,
+                                "h": 44.0
+                              },
+                              "children": [
+                                {
+                                  "id": "nb-avatar",
+                                  "role": "button",
+                                  "name": "Account",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 782.0,
+                                    "y": 32.0,
+                                    "w": 44.0,
+                                    "h": 44.0
+                                  },
+                                  "states": [
+                                    "collapsed"
+                                  ],
+                                  "children": [
+                                    {
+                                      "id": "n1004",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                        "x": 796.0,
+                                        "y": 46.0,
+                                        "w": 16.0,
+                                        "h": 16.0
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "frame-body",
+                      "role": "generic",
+                      "name": "frame-body",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                        "x": 0.0,
+                        "y": 76.0,
+                        "w": 834.0,
+                        "h": 1052.0
+                      },
+                      "children": [
+                        {
+                          "id": "main-surface",
+                          "role": "generic",
+                          "name": "main-surface",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                            "x": 0.0,
+                            "y": 76.0,
+                            "w": 834.0,
+                            "h": 1052.0
+                          },
+                          "children": [
+                            {
+                              "id": "n878",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                                "x": 0.0,
+                                "y": 77.0,
+                                "w": 834.0,
+                                "h": 1050.0
+                              },
+                              "children": [
+                                {
+                                  "id": "main-scroll",
+                                  "role": "scroll",
+                                  "name": "main-scroll",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 0.0,
+                                    "y": 77.0,
+                                    "w": 834.0,
+                                    "h": 1050.0
+                                  },
+                                  "children": [
+                                    {
+                                      "id": "n1052",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                        "x": 0.0,
+                                        "y": 77.0,
+                                        "w": 834.0,
+                                        "h": 412.0
+                                      },
+                                      "children": [
+                                        {
+                                          "id": "content-column",
+                                          "role": "generic",
+                                          "name": "content-column",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "bounds": {
+                                            "x": 32.0,
+                                            "y": 105.0,
+                                            "w": 770.0,
+                                            "h": 328.0
+                                          },
+                                          "children": [
+                                            {
+                                              "id": "home",
+                                              "role": "generic",
+                                              "name": "home",
+                                              "enabled": true,
+                                              "focused": false,
+                                              "bounds": {
+                                                "x": 32.0,
+                                                "y": 105.0,
+                                                "w": 770.0,
+                                                "h": 328.0
+                                              },
+                                              "children": [
+                                                {
+                                                  "id": "home-welcome",
+                                                  "role": "generic",
+                                                  "name": "home-welcome",
+                                                  "enabled": true,
+                                                  "focused": false,
+                                                  "bounds": {
+                                                    "x": 32.0,
+                                                    "y": 105.0,
+                                                    "w": 770.0,
+                                                    "h": 328.0
+                                                  },
+                                                  "children": [
+                                                    {
+                                                      "id": "n1134",
+                                                      "role": "generic",
+                                                      "name": "",
+                                                      "enabled": true,
+                                                      "focused": false,
+                                                      "bounds": {
+                                                        "x": 32.0,
+                                                        "y": 105.0,
+                                                        "w": 770.0,
+                                                        "h": 61.0
+                                                      },
+                                                      "children": [
+                                                        {
+                                                          "id": "n1136",
+                                                          "role": "generic",
+                                                          "name": "",
+                                                          "enabled": true,
+                                                          "focused": false,
+                                                          "bounds": {
+                                                            "x": 32.0,
+                                                            "y": 105.0,
+                                                            "w": 770.0,
+                                                            "h": 61.0
+                                                          },
+                                                          "children": [
+                                                            {
+                                                              "id": "n1138",
+                                                              "role": "note",
+                                                              "name": "Welcome to eBIRForms",
+                                                              "enabled": true,
+                                                              "focused": false,
+                                                              "bounds": {
+                                                                "x": 32.0,
+                                                                "y": 105.0,
+                                                                "w": 770.0,
+                                                                "h": 33.0
+                                                              }
+                                                            },
+                                                            {
+                                                              "id": "n1142",
+                                                              "role": "note",
+                                                              "name": "Prepare, print and track BIR returns for every taxpayer you handle. Everything stays on this device.",
+                                                              "enabled": true,
+                                                              "focused": false,
+                                                              "bounds": {
+                                                                "x": 32.0,
+                                                                "y": 144.0,
+                                                                "w": 770.0,
+                                                                "h": 22.0
+                                                              }
+                                                            }
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    {
+                                                      "id": "n1060",
+                                                      "role": "generic",
+                                                      "name": "",
+                                                      "enabled": true,
+                                                      "focused": false,
+                                                      "bounds": {
+                                                        "x": 32.0,
+                                                        "y": 194.0,
+                                                        "w": 770.0,
+                                                        "h": 239.0
+                                                      },
+                                                      "children": [
+                                                        {
+                                                          "id": "welcome-steps",
+                                                          "role": "generic",
+                                                          "name": "welcome-steps",
+                                                          "enabled": true,
+                                                          "focused": false,
+                                                          "bounds": {
+                                                            "x": 32.0,
+                                                            "y": 194.0,
+                                                            "w": 770.0,
+                                                            "h": 239.0
+                                                          },
+                                                          "children": [
+                                                            {
+                                                              "id": "welcome-step-1",
+                                                              "role": "generic",
+                                                              "name": "welcome-step-1",
+                                                              "enabled": true,
+                                                              "focused": false,
+                                                              "bounds": {
+                                                                "x": 33.0,
+                                                                "y": 195.0,
+                                                                "w": 768.0,
+                                                                "h": 58.0
+                                                              },
+                                                              "children": [
+                                                                {
+                                                                  "id": "n1066",
+                                                                  "role": "generic",
+                                                                  "name": "",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 49.0,
+                                                                    "y": 210.0,
+                                                                    "w": 28.0,
+                                                                    "h": 28.0
+                                                                  },
+                                                                  "children": [
+                                                                    {
+                                                                      "id": "n1068",
+                                                                      "role": "note",
+                                                                      "name": "1",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 60.5,
+                                                                        "y": 214.0,
+                                                                        "w": 5.5,
+                                                                        "h": 20.0
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "id": "n1072",
+                                                                  "role": "generic",
+                                                                  "name": "",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 89.0,
+                                                                    "y": 216.0,
+                                                                    "w": 16.0,
+                                                                    "h": 16.0
+                                                                  }
+                                                                },
+                                                                {
+                                                                  "id": "n1074",
+                                                                  "role": "generic",
+                                                                  "name": "",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 117.0,
+                                                                    "y": 203.0,
+                                                                    "w": 668.0,
+                                                                    "h": 42.0
+                                                                  },
+                                                                  "children": [
+                                                                    {
+                                                                      "id": "n1076",
+                                                                      "role": "note",
+                                                                      "name": "New tax profile",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 117.0,
+                                                                        "y": 203.0,
+                                                                        "w": 668.0,
+                                                                        "h": 22.0
+                                                                      }
+                                                                    },
+                                                                    {
+                                                                      "id": "n1080",
+                                                                      "role": "note",
+                                                                      "name": "TIN, registered name and head-office address",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 117.0,
+                                                                        "y": 225.0,
+                                                                        "w": 668.0,
+                                                                        "h": 20.0
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            },
+                                                            {
+                                                              "id": "welcome-step-2",
+                                                              "role": "generic",
+                                                              "name": "welcome-step-2",
+                                                              "enabled": true,
+                                                              "focused": false,
+                                                              "bounds": {
+                                                                "x": 33.0,
+                                                                "y": 253.0,
+                                                                "w": 768.0,
+                                                                "h": 59.0
+                                                              },
+                                                              "children": [
+                                                                {
+                                                                  "id": "n1086",
+                                                                  "role": "generic",
+                                                                  "name": "",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 49.0,
+                                                                    "y": 269.0,
+                                                                    "w": 28.0,
+                                                                    "h": 28.0
+                                                                  },
+                                                                  "children": [
+                                                                    {
+                                                                      "id": "n1088",
+                                                                      "role": "note",
+                                                                      "name": "2",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 59.5,
+                                                                        "y": 273.0,
+                                                                        "w": 7.5,
+                                                                        "h": 20.0
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "id": "n1092",
+                                                                  "role": "generic",
+                                                                  "name": "",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 89.0,
+                                                                    "y": 275.0,
+                                                                    "w": 16.0,
+                                                                    "h": 16.0
+                                                                  }
+                                                                },
+                                                                {
+                                                                  "id": "n1094",
+                                                                  "role": "generic",
+                                                                  "name": "",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 117.0,
+                                                                    "y": 262.0,
+                                                                    "w": 668.0,
+                                                                    "h": 42.0
+                                                                  },
+                                                                  "children": [
+                                                                    {
+                                                                      "id": "n1096",
+                                                                      "role": "note",
+                                                                      "name": "Add a tax year",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 117.0,
+                                                                        "y": 262.0,
+                                                                        "w": 668.0,
+                                                                        "h": 22.0
+                                                                      }
+                                                                    },
+                                                                    {
+                                                                      "id": "n1100",
+                                                                      "role": "note",
+                                                                      "name": "Any year up to next year, per branch",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 117.0,
+                                                                        "y": 284.0,
+                                                                        "w": 668.0,
+                                                                        "h": 20.0
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            },
+                                                            {
+                                                              "id": "welcome-step-3",
+                                                              "role": "generic",
+                                                              "name": "welcome-step-3",
+                                                              "enabled": true,
+                                                              "focused": false,
+                                                              "bounds": {
+                                                                "x": 33.0,
+                                                                "y": 312.0,
+                                                                "w": 768.0,
+                                                                "h": 59.0
+                                                              },
+                                                              "children": [
+                                                                {
+                                                                  "id": "n1106",
+                                                                  "role": "generic",
+                                                                  "name": "",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 49.0,
+                                                                    "y": 328.0,
+                                                                    "w": 28.0,
+                                                                    "h": 28.0
+                                                                  },
+                                                                  "children": [
+                                                                    {
+                                                                      "id": "n1108",
+                                                                      "role": "note",
+                                                                      "name": "3",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 59.0,
+                                                                        "y": 332.0,
+                                                                        "w": 8.0,
+                                                                        "h": 20.0
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "id": "n1112",
+                                                                  "role": "generic",
+                                                                  "name": "",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 89.0,
+                                                                    "y": 334.0,
+                                                                    "w": 16.0,
+                                                                    "h": 16.0
+                                                                  }
+                                                                },
+                                                                {
+                                                                  "id": "n1114",
+                                                                  "role": "generic",
+                                                                  "name": "",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 117.0,
+                                                                    "y": 321.0,
+                                                                    "w": 668.0,
+                                                                    "h": 42.0
+                                                                  },
+                                                                  "children": [
+                                                                    {
+                                                                      "id": "n1116",
+                                                                      "role": "note",
+                                                                      "name": "Choose its forms",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 117.0,
+                                                                        "y": 321.0,
+                                                                        "w": 668.0,
+                                                                        "h": 22.0
+                                                                      }
+                                                                    },
+                                                                    {
+                                                                      "id": "n1120",
+                                                                      "role": "note",
+                                                                      "name": "All 43 BIR forms, or start from a pack",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 117.0,
+                                                                        "y": 343.0,
+                                                                        "w": 668.0,
+                                                                        "h": 20.0
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            },
+                                                            {
+                                                              "id": "welcome-cta",
+                                                              "role": "generic",
+                                                              "name": "welcome-cta",
+                                                              "enabled": true,
+                                                              "focused": false,
+                                                              "bounds": {
+                                                                "x": 33.0,
+                                                                "y": 371.0,
+                                                                "w": 768.0,
+                                                                "h": 61.0
+                                                              },
+                                                              "children": [
+                                                                {
+                                                                  "id": "welcome-add-taxpayer",
+                                                                  "role": "button",
+                                                                  "name": "New tax profile",
+                                                                  "enabled": true,
+                                                                  "focused": false,
+                                                                  "bounds": {
+                                                                    "x": 49.0,
+                                                                    "y": 380.0,
+                                                                    "w": 150.0,
+                                                                    "h": 44.0
+                                                                  },
+                                                                  "children": [
+                                                                    {
+                                                                      "id": "n1132",
+                                                                      "role": "generic",
+                                                                      "name": "",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 66.0,
+                                                                        "y": 394.0,
+                                                                        "w": 16.0,
+                                                                        "h": 16.0
+                                                                      }
+                                                                    },
+                                                                    {
+                                                                      "id": "n1128",
+                                                                      "role": "note",
+                                                                      "name": "New tax profile",
+                                                                      "enabled": true,
+                                                                      "focused": false,
+                                                                      "bounds": {
+                                                                        "x": 88.0,
+                                                                        "y": 391.0,
+                                                                        "w": 94.0,
+                                                                        "h": 22.0
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            }
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tab-bar",
+                      "role": "generic",
+                      "name": "tab-bar",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                        "x": 0.0,
+                        "y": 1128.0,
+                        "w": 834.0,
+                        "h": 82.0
+                      },
+                      "children": [
+                        {
+                          "id": "tab-row",
+                          "role": "generic",
+                          "name": "tab-row",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                            "x": 17.0,
+                            "y": 1129.0,
+                            "w": 800.0,
+                            "h": 56.0
+                          },
+                          "children": [
+                            {
+                              "id": "tab-home",
+                              "role": "button",
+                              "name": "Home",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                                "x": 17.0,
+                                "y": 1129.0,
+                                "w": 200.0,
+                                "h": 56.0
+                              },
+                              "states": [
+                                "selected"
+                              ],
+                              "children": [
+                                {
+                                  "id": "n1016",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 109.0,
+                                    "y": 1139.0,
+                                    "w": 16.0,
+                                    "h": 16.0
+                                  }
+                                },
+                                {
+                                  "id": "n1018",
+                                  "role": "note",
+                                  "name": "Home",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 101.5,
+                                    "y": 1157.0,
+                                    "w": 31.5,
+                                    "h": 18.0
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "tab-library",
+                              "role": "button",
+                              "name": "Forms",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                                "x": 217.0,
+                                "y": 1129.0,
+                                "w": 200.0,
+                                "h": 56.0
+                              },
+                              "children": [
+                                {
+                                  "id": "n1024",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 309.0,
+                                    "y": 1139.0,
+                                    "w": 16.0,
+                                    "h": 16.0
+                                  }
+                                },
+                                {
+                                  "id": "n1026",
+                                  "role": "note",
+                                  "name": "Forms",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 300.5,
+                                    "y": 1157.0,
+                                    "w": 33.0,
+                                    "h": 18.0
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "tab-filings",
+                              "role": "button",
+                              "name": "Filings",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                                "x": 417.0,
+                                "y": 1129.0,
+                                "w": 200.0,
+                                "h": 56.0
+                              },
+                              "children": [
+                                {
+                                  "id": "n1032",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 509.0,
+                                    "y": 1139.0,
+                                    "w": 16.0,
+                                    "h": 16.0
+                                  }
+                                },
+                                {
+                                  "id": "n1034",
+                                  "role": "note",
+                                  "name": "Filings",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 500.0,
+                                    "y": 1157.0,
+                                    "w": 34.5,
+                                    "h": 18.0
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "tab-calendar",
+                              "role": "button",
+                              "name": "Calendar",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                                "x": 617.0,
+                                "y": 1129.0,
+                                "w": 200.0,
+                                "h": 56.0
+                              },
+                              "children": [
+                                {
+                                  "id": "n1040",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 709.0,
+                                    "y": 1139.0,
+                                    "w": 16.0,
+                                    "h": 16.0
+                                  }
+                                },
+                                {
+                                  "id": "n1042",
+                                  "role": "note",
+                                  "name": "Calendar",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                    "x": 693.5,
+                                    "y": 1157.0,
+                                    "w": 47.5,
+                                    "h": 18.0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "sheet-profile",
+                      "role": "generic",
+                      "name": "sheet-profile",
+                      "enabled": true,
+                      "focused": false,
+                      "visible": false,
+                      "bounds": {
+                        "x": 0.0,
+                        "y": 1210.0,
+                        "w": 834.0,
+                        "h": 0.0
+                      }
+                    },
+                    {
+                      "id": "sheet-notifications",
+                      "role": "generic",
+                      "name": "sheet-notifications",
+                      "enabled": true,
+                      "focused": false,
+                      "visible": false,
+                      "bounds": {
+                        "x": 0.0,
+                        "y": 1210.0,
+                        "w": 834.0,
+                        "h": 0.0
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "n10",
+              "role": "generic",
+              "name": "",
+              "enabled": true,
+              "focused": false,
+              "visible": false,
+              "bounds": {
+                "x": 0.0,
+                "y": 1210.0,
+                "w": 834.0,
+                "h": 0.0
+              }
+            }
+          ]
+        },
+        {
+          "id": "toaster",
+          "role": "generic",
+          "name": "toaster",
+          "enabled": true,
+          "focused": false,
+          "bounds": {
+            "x": 0.0,
+            "y": 1109.0,
+            "w": 834.0,
+            "h": 101.0
+          },
+          "children": [
+            {
+              "id": "n8",
+              "role": "generic",
+              "name": "",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+                "x": 197.0,
+                "y": 1109.0,
+                "w": 440.0,
+                "h": 0.0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
