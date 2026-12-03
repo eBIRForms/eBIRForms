@@ -9,13 +9,31 @@
    "target": "fp-print"
   },
   {
+   "id": "preparing",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "needs": [
+    "s1"
+   ]
+  },
+  {
    "id": "print-ready",
    "op": "wait_until",
    "target": "toast",
    "timeout_ms": 20000,
    "exists": false,
    "needs": [
-    "s1"
+    "preparing"
+   ]
+  },
+  {
+   "id": "native-shown",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 20000,
+   "needs": [
+    "print-ready"
    ]
   },
   {
@@ -24,7 +42,7 @@
    "timeout_ms": 18000,
    "screenshot": true,
    "needs": [
-    "print-ready"
+    "native-shown"
    ]
   }
  ]
