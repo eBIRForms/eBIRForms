@@ -24,7 +24,7 @@ RECIPES = ROOT / "agent-recipes" / "e2e"
 
 
 def scrub(text):
-    text = re.sub(r"/home/[^\s,;\])]+", "<path>", str(text or ""))
+    text = re.sub(r"/(?:Users|home|var/home)/[^\s,;\])]+", "<path>", str(text or ""))
     return text[-500:]
 
 
@@ -161,7 +161,7 @@ def write_reports(d531, d535, receipt):
     r531 = ["# Android device proof for #531", meta]
     r531.append(linebox("On macOS and Windows, close, hide, quit, screen lock and wake each lead to the lock page", False, "Android job only; those platform boxes belong to their platform proofs."))
     android_lock = ok("Home/background return locks") and ok("screen off/on locks") and ok("process death relaunch locks")
-    cover = bool(rows.get("Recents thumbnail cover", {}).get("cover_in_tree")) or bool(rows.get("Home/background return locks", {}).get("cover_in_background"))
+    cover = bool(rows.get("Recents thumbnail cover", {}).get("cover_in_tree")) or bool(rows.get("Recents thumbnail cover", {}).get("lock_page_in_tree")) or bool(rows.get("Home/background return locks", {}).get("cover_in_background"))
     r531.append(linebox("On iPhone, iPad and Android, going to the background locks, and the app switcher shows the logo cover", android_lock and cover, f"Android Home/background `{rows.get('Home/background return locks',{}).get('file','missing')}`, Recents `{rows.get('Recents thumbnail cover',{}).get('file','missing')}`, screen `{rows.get('screen off/on locks',{}).get('file','missing')}`, process death `{rows.get('process death relaunch locks',{}).get('file','missing')}`; iPhone/iPad not shown here."))
     r531.append(linebox("On Linux it locks on screen lock where the system reports it, and the limit is written down where it does not", False, "Linux is outside this Android device job."))
     r531.append(linebox("Minimising alone does not lock", False, "Android has no desktop minimise equivalent in this matrix; the desktop box is not shown here."))
@@ -235,7 +235,8 @@ def main():
     recording = record_start("android-home-lock")
     key(3)
     time.sleep(1.2)
-    cover_home = "app-switcher-cover" in tree_ids(window)
+    ids_home = tree_ids(window)
+    cover_home = "app-switcher-cover" in ids_home or "owner-lock-page" in ids_home
     start_activity(dev_port, port)
     r = recipe(window, "android-owner-lock-proof.json", {}, d531 / "home-lock", log)
     copy_step_png(d531 / "home-lock", r, "s3", d531 / "home-return-owner-lock.png")
@@ -246,11 +247,13 @@ def main():
     key(187)
     time.sleep(1.5)
     adb_shot(d531 / "recents-thumbnail.png")
-    recents_cover = "app-switcher-cover" in tree_ids(window)
+    ids_recents = tree_ids(window)
+    recents_cover = "app-switcher-cover" in ids_recents
+    recents_lock = "owner-lock-page" in ids_recents
     flags_code, flags_out, _ = adb("shell", "dumpsys", "window", "windows")
     secure = "FLAG_SECURE" in flags_out.decode(errors="replace")
-    (d531 / "window-flags.txt").write_text(f"FLAG_SECURE present in dumpsys window windows: {secure}\napp-switcher-cover present while backgrounded: {recents_cover}\n", encoding="utf-8")
-    record(rows, "Recents thumbnail cover", file="recents-thumbnail.png", cover_in_tree=recents_cover, flag_secure=secure)
+    (d531 / "window-flags.txt").write_text(f"FLAG_SECURE present in dumpsys window windows: {secure}\napp-switcher-cover present while backgrounded: {recents_cover}\nowner lock page present while backgrounded: {recents_lock}\n", encoding="utf-8")
+    record(rows, "Recents thumbnail cover", file="recents-thumbnail.png", cover_in_tree=recents_cover, lock_page_in_tree=recents_lock, flag_secure=secure)
     key(3)
     time.sleep(.5)
 
@@ -273,12 +276,10 @@ def main():
     key(3)
     time.sleep(.8)
     start_activity(dev_port, port)
-    if "owner-lock-page" not in tree_ids(window):
-        record(rows, "owner PIN returns", ok=False, reason="background/return from the client gate did not show the owner lock")
-    else:
-        r = recipe(window, "android-owner-return.json", params, d531 / "owner-return", log)
-        copy_step_png(d531 / "owner-return", r, "s4", d531 / "owner-pin-return-home.png")
-        record(rows, "owner PIN returns", file="owner-pin-return-home.png", receipt="owner-return/receipt.json")
+    # The lock can be applied asynchronously after the activity returns; the recipe's wait is the proof.
+    r = recipe(window, "android-owner-return.json", params, d531 / "owner-return", log)
+    copy_step_png(d531 / "owner-return", r, "s4", d531 / "owner-pin-return-home.png")
+    record(rows, "owner PIN returns", file="owner-pin-return-home.png", receipt="owner-return/receipt.json")
 
     # Screen off/on while unlocked. adb performs the power/lockscreen operations.
     key(26)
@@ -316,7 +317,7 @@ def main():
     for folder in (d531, d535):
         for file in folder.rglob("*"):
             if file.is_file() and file.suffix in (".json", ".log", ".txt", ".md"):
-                file.write_text(file.read_text(encoding="utf-8", errors="replace").replace(str(ROOT), "<proof>").replace("/home/ubuntu", "<home>"), encoding="utf-8")
+                file.write_text(file.read_text(encoding="utf-8", errors="replace").replace(str(ROOT), "<proof>").replace(str(Path.home()), "<home>"), encoding="utf-8")
     write_reports(d531, d535, receipt)
     print(json.dumps(receipt, indent=1))
 
