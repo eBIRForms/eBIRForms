@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "reopen531",
+  "fingerprint": "fnv1a64:01231060b368fb8a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 278,
+      "screenshot": {
+        "path": "<home>/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 836
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 36,
+      "screenshot": {
+        "path": "<home>/003-s3.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/003-s3.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1151
+}

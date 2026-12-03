@@ -78,6 +78,7 @@ const stub: LockInterface = {
   },
   biometric: () => calls.set([...calls(), "biometric"]),
   forgot: () => calls.set([...calls(), "forgot"]),
+  forgotShowsFallback: () => true,
   signOut: () => calls.set([...calls(), "signOut"]),
   clientSignIn: () => calls.set([...calls(), "clientSignIn"]),
 };
