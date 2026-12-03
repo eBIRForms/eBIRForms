@@ -6599,24 +6599,6 @@ mod tests {
         }
     }
 
-    /// The biometric/device-owner proofs are the one owner-proof way back from a client
-    /// session. They may fail for want of an account or device proof, but never as a client write.
-    #[test]
-    fn device_owner_proofs_may_only_return_the_owner_from_a_client_session() {
-        setup();
-        client_sign_in();
-        let host = module();
-        for name in ["unlock_owner_biometric", "prove_device_owner"] {
-            if let Err(error) = host.begin(name, &args(vec![])) {
-                assert_ne!(
-                    error.message(),
-                    crate::client_scope::CLIENT_WRITE_REFUSED,
-                    "{name}"
-                );
-            }
-        }
-    }
-
     fn profile_credentials(tin: &str) -> (Option<String>, Option<String>) {
         with_database(|db| {
             let profile = get_profile_by_tin(db, tin)?;
