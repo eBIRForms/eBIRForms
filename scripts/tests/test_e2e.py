@@ -2336,12 +2336,26 @@ class SignInBoundaryParserTests(unittest.TestCase):
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
 
     def test_json_sign_in_assertions_refuse_unmodeled_assertion_fields(self):
-        for field in ("screenshot", "value", "role", "checked", "exists", "visible", "in_viewport", "absent", "state",
+        for field in ("value", "role", "checked", "exists", "visible", "in_viewport", "absent", "state",
                       "states", "fp", "key_delay_ms"):
             step = {"op": "assert", "target": "gate-root", field: True}
             with self.subTest(field=field):
                 self.assertIn("sign_in recipes may use only",
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
+
+    def test_sign_in_observation_screenshots_are_allowed_only_before_secret_entry(self):
+        before = [{"op": "wait_until", "target": "gate-root", "screenshot": True},
+                  {"op": "type", "target": "gate-code-boxes", "text": "$code_1"}]
+        self.assertEqual(E2E.step_problems(before, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock"), [])
+        after = [{"op": "type", "target": "gate-code-boxes", "text": "$code_1"},
+                 {"op": "wait_until", "target": "gate-root", "screenshot": True}]
+        problems = E2E.step_problems(after, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock")
+        self.assertIn("flag 'screenshot'", "\n".join(problems))
+        pin_after = [{"op": "type", "target": "set-pin-first", "text": "$owner_pin"},
+                     {"op": "assert", "target": "set-pin-page", "screenshot": True}]
+        problems = E2E.step_problems(pin_after, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock")
+        self.assertIn("flag 'screenshot'", "\n".join(problems))
+
 
     def test_the_setup_ids_are_exactly_the_ids_in_the_tsx(self):
         text = (E2E.ROOT / "nsh" / "screens" / "auth" / "Setup.tsx").read_text(encoding="utf-8")

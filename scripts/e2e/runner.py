@@ -803,7 +803,7 @@ def is_sign_in_step(step, params=None):
     return False
 
 
-def sign_in_recipe_problem(step, params=None):
+def sign_in_recipe_problem(step, params=None, secret_started=False):
     """Why a step cannot be in a recipe marked sign_in, or None. The rule is allow-list based because the runner's own
     gpui-agent op names and the app's stable id prefixes are not recipe-chosen strings: a recipe can name gate-root or
     fpQueue, but cannot make `fp-*` begin with `gate-`, `sign-in-` or `setup-`. An unresolved placeholder is checked
@@ -830,11 +830,12 @@ def sign_in_recipe_problem(step, params=None):
     # `state`/`states`) at lines 2323-2424, and wait_until's timeout at lines 2446-2475. In a sign_in recipe the
     # runner models only target selection; assertion state, screenshots, fingerprints and pacing hide semantics
     # this boundary does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused.
+    screenshot_allowed = not secret_started and op in ("assert", "wait_until")
     for flag in ("--screenshot", "--fp", "--key-delay-ms"):
-        if flag in tokens:
+        if flag in tokens and not (flag == "--screenshot" and screenshot_allowed):
             return f"flag {flag!r}"
     for field in ("screenshot", "key_delay_ms", "expect_fingerprint"):
-        if field in step:
+        if field in step and not (field == "screenshot" and screenshot_allowed):
             return f"flag {field.replace('_', '-')!r}"
     if op in ("assert", "wait_until"):
         allowed = {"--id", "--target", "--name"}
@@ -848,7 +849,9 @@ def sign_in_recipe_problem(step, params=None):
                 if key not in {"id", "target", "name"} and not (op == "wait_until" and key == "timeout_ms"):
                     return f"flag {key!r}"
         unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
-                     "state", "states", "screenshot", "fp", "key_delay_ms"}
+                     "state", "states", "fp", "key_delay_ms"}
+        if not screenshot_allowed:
+            unmodeled.add("screenshot")
         for field in unmodeled & set(step):
             if field in step and step.get(field) is not None:
                 return f"flag {field.replace('_', '-')!r}"
@@ -891,17 +894,28 @@ def sign_in_recipe_problem(step, params=None):
     return None
 
 
+def enters_sign_in_secret(step):
+    """Whether this step types into a code/PIN/secret control; later screenshots could expose what was typed."""
+    if step.get("op") not in TYPING_OPS:
+        return False
+    haystack = " ".join(str(step.get(key) or "") for key in ("target", "name", "text", "value", "key")).lower()
+    return any(word in haystack for word in ("code", "pin", "password", "passcode", "secret", "token"))
+
+
 def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
     """What a recipe's steps must not do, as sentences, with `params` bound."""
     problems = []
+    secret_started = False
     for step in steps:
         what = step.get("target") or step.get("name") or step.get("op")
         if entry.get("sign_in"):
-            boundary = sign_in_recipe_problem(step, params)
+            boundary = sign_in_recipe_problem(step, params, secret_started=secret_started)
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
                                 f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "
                                 "first-run setup boundary")
+        if entry.get("sign_in") and enters_sign_in_secret(step):
+            secret_started = True
         if is_send_step(step, params) and not entry.get("send"):
             problems.append(f"{file} presses {what!r}, a send step, but the suite does not mark the recipe "
                             "\"send\": true")
