@@ -5,7 +5,7 @@
  "steps": [
   {
    "id": "s1",
-   "op": "click",
+   "op": "press",
    "target": "tab-library"
   },
   {
