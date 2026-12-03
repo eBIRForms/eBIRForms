@@ -1,7 +1,7 @@
 """End-to-end suites for the app, run through gpui-agent recipes, the same on every platform.
 
     python3 scripts/e2e <target> [suite] [options]      (or: just e2e <target> [suite] [options])
-    python3 scripts/e2e check [suite]                   (no app: every recipe of the suite is checked)
+    python3 scripts/e2e check [suite|all]               (no app: every recipe of the suite is checked)
 
 <target> is macos, linux, windows, ios (the Simulator) or android (the emulator). A run:
 
@@ -1098,6 +1098,20 @@ def test_account_step_problem(step, accounts):
 VARIANT_KEYS = ("phone", "desktop") + TARGETS + ("file",)
 
 
+def suite_files(suites=SUITES):
+    """Every suite json in the suites folder: {"v": 1, "recipes": [...]}. Recipe files (steps in json) share the
+    folder and are not suites."""
+    out = []
+    for path in sorted(Path(suites).glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("v") == 1 and isinstance(data.get("recipes"), list):
+            out.append(path)
+    return out
+
+
 def load_suite(name, suites=SUITES):
     path = Path(name)
     if not path.suffix:
@@ -1204,25 +1218,33 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         allowed_accounts = wanted_accounts if isinstance(wanted_accounts, list) else [wanted_accounts] if wanted_accounts else []
         if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
             problems.append(f"{where}: accounts names an unknown accounts mode")
-        if not account_mode_applies(entry, accounts):
-            continue
-        if not name or name in seen:
-            problems.append(f"{where}: needs a unique name")
-        seen.add(name)
+        # A file that is missing or does not parse is broken in every accounts mode: check it before the
+        # mode's skip, or a suite whose recipes are all another mode's (the lock suites are mock-only) checks
+        # clean while naming files that do not exist.
         files = entry_files(entry)
         if not files:
             problems.append(f"{where}: names no recipe file (file, phone, desktop or a target)")
-        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(runner_params)
+        parsed = {}
         for file in dict.fromkeys(files):
             path = (base / file).resolve()
             if not path.is_file():
                 problems.append(f"{where}: {file} does not exist")
                 continue
             try:
-                steps = recipe_steps(path)
+                parsed[file] = recipe_steps(path)
             except SuiteError as error:
                 problems.append(f"{where}: {error}")
+        if not account_mode_applies(entry, accounts):
+            continue
+        if not name or name in seen:
+            problems.append(f"{where}: needs a unique name")
+        seen.add(name)
+        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(runner_params)
+        for file in dict.fromkeys(files):
+            if file not in parsed:
                 continue
+            path = (base / file).resolve()
+            steps = parsed[file]
             missing = sorted(placeholders(path) - supplied)
             if missing:
                 problems.append(f"{where}: {file} uses ${', $'.join(missing)}, which the suite does not supply")
@@ -2257,7 +2279,12 @@ def env_guard_problems(info, removed):
 
 def check(suite_name, cli, accounts="bypass"):
     """Every recipe of the suite checked without an app: the suite's own rules, then `gpui-agent recipe validate` for
-    each file the installed client can read. Exit 0 when nothing is wrong."""
+    each file the installed client can read. Exit 0 when nothing is wrong. `all` checks every suite in the folder."""
+    if suite_name == "all":
+        worst = 0
+        for path in suite_files():
+            worst = max(worst, check(str(path), cli, accounts))
+        return worst
     suite = load_suite(suite_name)
     problems = check_suite(suite, extra_params=mock_account_params() if accounts == "mock" else None,
                            accounts=accounts)

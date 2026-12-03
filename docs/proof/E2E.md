@@ -346,8 +346,10 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 - `plane`: `"data"` for data-plane invokes.
 - `timeout_s`: the recipe's time limit (900 s by default).
 
-`just e2e check <suite>` checks a suite with no app:
-- every file exists and parses;
+`just e2e check <suite>` checks a suite with no app (`just e2e check all` checks every suite in the folder):
+- every file exists and parses, whatever accounts mode the recipe is limited to: a missing or unparseable file
+  is broken in every mode, so this check does not skip another mode's recipes (the Python script tests run the
+  same structural audit over every committed suite, so the quick lane fails on it);
 - every param it uses is supplied, and every placeholder a JSON recipe uses is declared in that recipe's own
   `params` (gpui-agent-cli 0.5.0 refuses it otherwise);
 - a param resolved `after` a step is not used at or before that step;
