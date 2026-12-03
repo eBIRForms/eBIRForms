@@ -108,8 +108,9 @@ SIGN_IN_SETUP_SOLO = "setup-solo"
 SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
 # `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
 SIGN_IN_COMPLETION_IDS = ("frame",)
-# The first account sign-in, device-admin setup, or owner lock may ask for this device's owner PIN. Mock mode
-# supplies one invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
+# Account sign-in, device-admin setup, or the owner lock may ask for this device's owner PIN before setup
+# or migration, and a returning account may meet the owner lock after the email code. Mock mode supplies one
+# invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
 SIGN_IN_OWNER_PIN_IDS = (
     "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done",
     "owner-lock-page", "owner-lock-pin",
@@ -872,8 +873,8 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     # `--delivery` at lines 2311-2321, assert's `--id`, `--target`, `--name`, `--value`, `--role`, `--checked`,
     # `--exists`, `--absent`, `--visible`, `--in-viewport`/`--in_viewport` and key=value forms (including
     # `state`/`states`) at lines 2323-2424, and wait_until's timeout at lines 2446-2475. In a sign_in recipe the
-    # runner models only target selection; assertion state, fingerprints and pacing hide semantics this boundary
-    # does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused. Mock mode uses
+    # runner models target selection plus wait_until's visibility/absence check; the remaining assertion state,
+    # fingerprints and pacing hide semantics this boundary does not check, so they are refused. Mock mode uses
     # only invented example.com accounts and runner-supplied codes, so unambiguous JSON evidence may pace typing
     # and screenshot the observation points.
     mock_evidence = accounts == "mock" and not step.get("tokens")
@@ -890,22 +891,26 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     if op in ("assert", "wait_until"):
         allowed = {"--id", "--target", "--name"}
         if op == "wait_until":
-            allowed |= {"--timeout-ms", "--timeout_ms"}
+            allowed |= {"--timeout-ms", "--timeout_ms", "--absent"}
         if mock_evidence:
             allowed.add("--screenshot")
         for token in tokens:
             if token.startswith("--") and token not in allowed:
                 return f"flag {token!r}"
             if "=" in token and not token.startswith("-"):
-                key = token.split("=", 1)[0].replace("-", "_")
-                if key not in {"id", "target", "name"} and not (op == "wait_until" and key == "timeout_ms"):
+                key, value = token.split("=", 1)
+                key = key.replace("-", "_")
+                visible_wait = op == "wait_until" and key == "visible" and value.lower() in ("true", "false")
+                if (key not in {"id", "target", "name"} and not visible_wait
+                        and not (op == "wait_until" and key == "timeout_ms")):
                     return f"flag {key!r}"
         unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
                      "state", "states", "fp"}
         if not mock_evidence:
             unmodeled |= {"screenshot", "key_delay_ms"}
         for field in unmodeled & set(step):
-            if field in step and step.get(field) is not None:
+            visible_wait_field = op == "wait_until" and field in ("visible", "absent") and isinstance(step.get(field), bool)
+            if field in step and step.get(field) is not None and not visible_wait_field:
                 return f"flag {field.replace('_', '-')!r}"
     target = step.get("target")
     if target is None and op in TARGET_OPS:
