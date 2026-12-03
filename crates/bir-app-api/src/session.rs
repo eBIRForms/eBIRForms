@@ -413,6 +413,9 @@ pub fn join_device_forget_threads() {
 }
 
 fn finish_close(outcome: &CloseOutcome, mode: ForgetMode) {
+    if outcome.owner_ended {
+        bir_core::notification::withdraw_delivered_notifications();
+    }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
     // re-checked INSIDE the lock by forget_device_key_at_epoch itself: a newer epoch means a
@@ -2029,8 +2032,32 @@ pub fn migration_state() -> Option<MigrationState> {
     let legacy_present = bir_core::rooms::Layout::here().legacy_database().is_file();
     let session = locked();
     match &session.phase {
-        Phase::Opening { .. } => Some(if legacy_present {
-            MigrationState::Moving
+        Phase::Opening { owner, .. } => Some(if legacy_present {
+            // #527: whose move is it? The legacy file's presence says a move is in play, but
+            // when the unfinished record names ANOTHER account the finish running here is
+            // bookkeeping of that account's claim — nothing of this owner's is moving, and the
+            // page must never read "Moving your returns…" for it. The non-claimant reads the
+            // plainer Opening progress instead.
+            let foreign = bir_core::legacy_claim::LegacyClaim::at(bir_core::rooms::Layout::here())
+                .ok()
+                .and_then(|claim| claim.record().ok().flatten())
+                .is_some_and(|record| {
+                    // Foreign only when the record NAMES another account — in ANY state, a
+                    // finished one included: a finished move of another account's is still
+                    // nothing of this owner's, and the page never reads moving for it. A
+                    // record with no claimant yet is unclaimed device data — claiming it here
+                    // is this owner's own move, and its page is the moving one as before.
+                    match (record.user_id.as_deref(), record.origin.as_deref()) {
+                        (Some(user), _) if user != owner.user_id => true,
+                        (Some(_), Some(origin)) if origin != owner.origin => true,
+                        _ => false,
+                    }
+                });
+            if foreign {
+                MigrationState::Opening
+            } else {
+                MigrationState::Moving
+            }
         } else {
             MigrationState::Opening
         }),
@@ -2521,6 +2548,84 @@ mod tests {
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
         assert_invariants();
+    }
+
+    /// Box 2/35: ending the account withdraws what that account's work delivered to the OS,
+    /// through the real sign-out close, before the room is forgotten.
+    #[test]
+    fn closing_the_account_withdraws_system_notifications() {
+        let _turn = test_turn();
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        close(Reason::SignOut);
+        assert_eq!(
+            bir_core::notification::withdrawal_calls_for_tests(),
+            before + 1,
+            "the owner-ending close withdraws delivered notices"
+        );
+        assert_eq!(
+            bir_core::notification::withdrawn_identifier_sets_for_tests().last(),
+            Some(&[
+                "dev.goldcoders.bir.send",
+                "dev.goldcoders.bir.test-send",
+                "dev.goldcoders.bir.confirmation",
+                "dev.goldcoders.bir.attention",
+                "dev.goldcoders.bir.heartbeat",
+            ]),
+            "the close withdraws the fixed banner identifiers, not only a counted call"
+        );
+        crate::account_gate::set_unlocked(true);
+    }
+
+    fn close_withdrawal_count(reason: Reason) -> usize {
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        close(reason);
+        let after = bir_core::notification::withdrawal_calls_for_tests();
+        crate::account_gate::set_unlocked(true);
+        after - before
+    }
+
+    /// Box 2/35: the server ending the session is the same owner-ending close for notices.
+    #[test]
+    fn a_server_ended_close_withdraws_system_notifications() {
+        let _turn = test_turn();
+        assert_eq!(close_withdrawal_count(Reason::ServerEnded), 1);
+    }
+
+    /// Box 2/35: the page/room closing is the same owner-ending close for notices.
+    #[test]
+    fn a_room_close_withdraws_system_notifications() {
+        let _turn = test_turn();
+        assert_eq!(close_withdrawal_count(Reason::PageClosed), 1);
+    }
+
+    /// Box 2/35: learning that the account signed in elsewhere is the same owner-ending close.
+    #[test]
+    fn a_signed_in_elsewhere_close_withdraws_system_notifications() {
+        let _turn = test_turn();
+        assert_eq!(close_withdrawal_count(Reason::SignedInElsewhere), 1);
+    }
+
+    /// Box 2/35: a different account's sign-in ends the first account and withdraws its notices;
+    /// the same account's replacement does not, so its notices continue (box 21).
+    #[test]
+    fn an_account_switch_withdraws_but_the_same_account_continues() {
+        let _turn = test_turn();
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        begin_open(owner("user-a"), 2, OpenWhy::SignIn);
+        assert_eq!(bir_core::notification::withdrawal_calls_for_tests(), before);
+        begin_open(owner("user-b"), 3, OpenWhy::SignIn);
+        assert_eq!(
+            bir_core::notification::withdrawal_calls_for_tests(),
+            before + 1,
+            "the account switch withdraws delivered notices"
+        );
+        crate::account_gate::set_unlocked(true);
     }
 
     /// begin_open is a no-op for the same owner already opening or open (X1), and refuses while
@@ -3925,8 +4030,10 @@ mod tests {
         assert!(detail.contains("device store"), "{detail}");
     }
 
-    /// P-F1: a foreign unfinished record makes only the record-room finish definitive. B's own
-    /// pre-move transient error still blocks B with Try again; it never opens an empty room.
+    /// P-F1, under #527's ownership ruling: the record names A even at Copied — so the file is
+    /// A's unfinished claim no matter what its bytes are, and B's sign-in never takes, moves,
+    /// reads or is told about it. B is never even probed against the file: a planted lock
+    /// failure fires nothing, no transient blocks B, and B opens its own empty room.
     #[test]
     fn pf1_bs_own_pre_move_transient_error_still_blocks_with_try_again() {
         let _turn = test_turn();
@@ -3941,15 +4048,25 @@ mod tests {
         permit_claim_threads();
         begin_open(owner_b, 1, OpenWhy::SignIn);
         join_claim_threads();
+        // B never even probes the foreign-claimed file, so the planted failure is never spent:
+        // clear it explicitly — it is process-wide and must not leak into a later test.
+        bir_core::legacy_claim::clear_fail_next_legacy_lock_for_test();
         assert_eq!(
             snapshot().phase_kind,
-            PhaseKind::Blocked,
-            "B's own pre-move transient opened a room"
+            PhaseKind::Open,
+            "the foreign-claimed file never blocks or offers anything to B"
         );
         assert!(
-            matches!(migration_state(), Some(MigrationState::Transient { .. })),
-            "not the Try again page: {:?}",
+            !matches!(
+                migration_state(),
+                Some(MigrationState::Transient { .. }) | Some(MigrationState::Moving)
+            ),
+            "B must never read another account's move in any state: {:?}",
             migration_state()
+        );
+        assert!(
+            scratch.layout.legacy_database().exists(),
+            "the claimed file is never moved out from under the first account"
         );
     }
 
@@ -3980,6 +4097,119 @@ mod tests {
             bir_core::rooms::room_id_for(&owner_b.origin, &owner_b.user_id),
             "the open room is not B's own"
         );
+    }
+
+    /// #527 box 28: while the FIRST account's move finishes through the second account's boot —
+    /// parked mid-link-window, the legacy file still present — the second account never reads the
+    /// moving page or its words: migration_state is Opening, never Moving. The finish is bookkeeping
+    /// of A's claim; nothing of B's is moving.
+    #[test]
+    fn a_second_account_never_reads_moving_while_the_firsts_move_finishes() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = owner("user-a");
+        let (_room_a, room_file) =
+            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
+        std::fs::hard_link(&room_file, scratch.layout.legacy_database()).unwrap();
+        // Park the finish before its unlink: the legacy file is still there, so a moving read
+        // would show. The hook is keyed by this install's device dir.
+        let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let release = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let _pause_reset = bir_core::legacy_claim::LinkFinishPauseReset;
+        *bir_core::legacy_claim::LINK_FINISH_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+            scratch.layout.device_dir().to_path_buf(),
+            parked.clone(),
+            release.clone(),
+        ));
+        let owner_b = seed_stored("user-b", false);
+        permit_claim_threads();
+        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+        // The finish is parked mid-link-window: B's boot is inside it now.
+        parked.wait();
+        let observed = migration_state();
+        release.wait();
+        join_claim_threads();
+        assert!(
+            !matches!(observed, Some(MigrationState::Moving)),
+            "B read the moving page while A's move finished: {observed:?}"
+        );
+        assert!(
+            matches!(observed, Some(MigrationState::Opening)),
+            "B reads plain opening instead: {observed:?}"
+        );
+        assert_eq!(
+            snapshot().phase_kind,
+            PhaseKind::Open,
+            "B still opens: {:?}",
+            snapshot().phase_kind
+        );
+    }
+
+    /// #527 box 28, the moved-not-opened half: the first account's moved file fails its hash
+    /// check while the second account's boot finishes the move. The moved-not-opened page and
+    /// its words are the FIRST account's to see — the second opens its own room and never reads them.
+    #[test]
+    fn a_second_account_never_reads_moved_not_opened_for_the_firsts_move() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = owner("user-a");
+        let (_room_a, room_file) =
+            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
+        // The moved file is damaged since the record's hash: finishing it here ends in
+        // moved-not-opened — for A, never as B's page.
+        let mut bytes = std::fs::read(&room_file).unwrap();
+        let page = 4096.min(bytes.len() / 2);
+        for byte in &mut bytes[page..] {
+            *byte = 0xA5;
+        }
+        std::fs::write(&room_file, &bytes).unwrap();
+        let owner_b = seed_stored("user-b", false);
+        permit_claim_threads();
+        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+        assert_eq!(
+            snapshot().phase_kind,
+            PhaseKind::Open,
+            "B opens its own room, not the moved-not-opened page: {:?}",
+            snapshot().phase_kind
+        );
+        assert!(
+            !matches!(
+                migration_state(),
+                Some(MigrationState::MovedNotOpened { .. })
+            ),
+            "B read the moved-not-opened page for A's move: {:?}",
+            migration_state()
+        );
+    }
+
+    /// #527 box 28, the finished half: the first account's move is DONE — the record closed —
+    /// but the legacy file still lies there (the residue window before it is cleaned). The move
+    /// is finished and it was never the second account's: its boot never reads moving.
+    #[test]
+    fn a_second_account_never_reads_moving_for_the_firsts_finished_move() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = owner("user-a");
+        let (_room_a, room_file) =
+            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Done);
+        // The residue: the move is done, but the legacy file is still present.
+        std::fs::copy(&room_file, scratch.layout.legacy_database()).unwrap();
+        let owner_b = seed_stored("user-b", false);
+        permit_claim_threads();
+        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+        // Read while the boot is in flight, then after it settles: moving never appears.
+        let during = migration_state();
+        join_claim_threads();
+        let after = migration_state();
+        for (when, observed) in [("during", during), ("after", after)] {
+            assert!(
+                !matches!(observed, Some(MigrationState::Moving)),
+                "B read the moving page for A's finished move ({when}): {observed:?}"
+            );
+        }
     }
 
     /// The every-build invariant at the open path: even if a decision-layer regression forces A's

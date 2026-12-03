@@ -1,0 +1,14 @@
+{
+  "merge_head": "b6d73142aab81ae8905181bf10cd0a9e8b6c1e96",
+  "mode": "loopback mock account server 127.0.0.1:3008",
+  "device": "/tmp/ebir-apple-proof/macos-device9",
+  "secrets": "mock placeholders only; no code, token or password in this receipt",
+  "proof": "Lock app from Home",
+  "result": "passed with explicit scratch access-mode workaround",
+  "stages": {
+    "home": "reached after scratch room was marked setup-complete (access_mode=helpdesk)",
+    "lock_app": "visible sidebar menu Lock app produced owner-lock-page",
+    "cloud_gate": "absent"
+  },
+  "note": "This validates the merged base cloud-gate misclassification fix, but not on a pure empty-device first sign-in because that path still blanks before Home."
+}
