@@ -27,7 +27,7 @@
       "ok": true,
       "elapsed_ms": 153,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261203-014313\\04-windows-hello-no-hardware\\004-s4.png",
+        "path": "<run-evidence>/004-s4.png",
         "ok": true
       }
     },
@@ -57,7 +57,7 @@
       "ok": true,
       "elapsed_ms": 163,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261203-014313\\04-windows-hello-no-hardware\\009-s9.png",
+        "path": "<run-evidence>/009-s9.png",
         "ok": true
       }
     },
@@ -94,7 +94,7 @@
       "ok": true,
       "elapsed_ms": 191,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261203-014313\\04-windows-hello-no-hardware\\015-s15.png",
+        "path": "<run-evidence>/015-s15.png",
         "ok": true
       }
     },
@@ -116,15 +116,15 @@
   ],
   "screenshots": [
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261203-014313\\04-windows-hello-no-hardware\\004-s4.png",
+      "path": "<run-evidence>/004-s4.png",
       "ok": true
     },
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261203-014313\\04-windows-hello-no-hardware\\009-s9.png",
+      "path": "<run-evidence>/009-s9.png",
       "ok": true
     },
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261203-014313\\04-windows-hello-no-hardware\\015-s15.png",
+      "path": "<run-evidence>/015-s15.png",
       "ok": true
     }
   ],
