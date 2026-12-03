@@ -46,31 +46,6 @@ const ROOM_ID_DOMAIN: &str = "buwiz-room-v1";
 /// How long a write waits for another connection (the app and `bir-headless` may both have it open).
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-#[cfg(test)]
-thread_local! {
-    static INJECTED_CONFIGURE_LOCKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-#[cfg(test)]
-fn inject_configure_locks(count: usize) {
-    INJECTED_CONFIGURE_LOCKS.with(|locks| locks.set(count));
-}
-
-#[cfg(test)]
-fn injected_configure_lock() -> Option<rusqlite::Error> {
-    INJECTED_CONFIGURE_LOCKS.with(|locks| {
-        let remaining = locks.get();
-        if remaining == 0 {
-            return None;
-        }
-        locks.set(remaining - 1);
-        Some(rusqlite::Error::SqliteFailure(
-            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_LOCKED),
-            Some("database is locked".into()),
-        ))
-    })
-}
-
 /// `device.db`'s whole schema (PLAN §A.2), fixed in A1 so later pull requests write tables that already exist.
 const DEVICE_SCHEMA: &str = "
 CREATE TABLE device_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -453,31 +428,12 @@ impl DeviceStore {
     pub fn open(layout: &Layout) -> Result<Self, DeviceStoreError> {
         let path = layout.device_db();
         if path_exists(&path)? {
-            return Self::open_waiting_out_creation_lock(|| Self::open_file(&path));
+            return Self::open_file(&path);
         }
         if layout.has_rooms() {
             return Err(DeviceStoreError::Lost(path));
         }
-        Self::open_waiting_out_creation_lock(|| Self::create(&path))
-    }
-
-    /// Two first openers can race while a new file is switched to WAL; SQLite can answer `database is locked`
-    /// immediately there instead of using the connection's busy timeout. That answer is transient in this open
-    /// path only: retry within the same timeout budget, while corrupt, newer and lost stores keep their own errors.
-    fn open_waiting_out_creation_lock(
-        mut open: impl FnMut() -> Result<Self, DeviceStoreError>,
-    ) -> Result<Self, DeviceStoreError> {
-        let started = std::time::Instant::now();
-        loop {
-            match open() {
-                Err(error)
-                    if is_transient_sqlite_lock(&error) && started.elapsed() < BUSY_TIMEOUT =>
-                {
-                    std::thread::sleep(std::time::Duration::from_millis(25));
-                }
-                result => return result,
-            }
-        }
+        Self::create(&path)
     }
 
     /// Open the device store of `layout` only if `device.db` exists. Never makes a file: readers use this, so
@@ -688,10 +644,6 @@ fn room_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<RoomRecord>> {
 
 fn configure(conn: &Connection) -> rusqlite::Result<()> {
     conn.busy_timeout(BUSY_TIMEOUT)?;
-    #[cfg(test)]
-    if let Some(error) = injected_configure_lock() {
-        return Err(error);
-    }
     // secure_delete: a PIN hash or count that is overwritten or deleted is zeroed in the file, not left in a free
     // page (F5). Per connection: the held read one and every write one go through here.
     conn.execute_batch(
@@ -705,16 +657,6 @@ fn configure(conn: &Connection) -> rusqlite::Result<()> {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     conn.execute_batch("PRAGMA fullfsync = ON;")?;
     Ok(())
-}
-
-fn is_transient_sqlite_lock(error: &DeviceStoreError) -> bool {
-    let DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(failure, _)) = error else {
-        return false;
-    };
-    matches!(
-        failure.code,
-        ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked
-    )
 }
 
 /// The file is not a device store this build reads, said in words; busy and locked stay SQLite errors (a
@@ -1472,18 +1414,6 @@ mod tests {
     }
 
     #[test]
-    fn a_first_open_retries_a_transient_creation_lock() {
-        inject_configure_locks(1);
-        let folder = tempfile::tempdir().unwrap();
-        let layout = Layout::at(folder.path());
-
-        let store = DeviceStore::open(&layout).unwrap_or_else(|error| {
-            panic!("the first open did not retry a transient creation lock: {error}")
-        });
-        assert_eq!(store.schema_version().unwrap(), DEVICE_SCHEMA_VERSION);
-    }
-
-    #[test]
     fn device_db_is_not_recreated_when_rooms_exist() {
         let folder = tempfile::tempdir().unwrap();
         let layout = Layout::at(folder.path());
@@ -1565,7 +1495,7 @@ mod tests {
     fn the_new_folders_are_created_under_the_backup_excluded_folder() {
         let home = tempfile::tempdir().unwrap();
         let home_path = home.path().to_str().unwrap().to_owned();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("HOME", Some(home_path.as_str())),
                 ("XDG_DATA_HOME", None),
@@ -1610,7 +1540,7 @@ mod tests {
     fn device_files_do_not_move_when_a_room_opens() {
         let home = tempfile::tempdir().unwrap();
         let home_path = home.path().to_str().unwrap().to_owned();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("HOME", Some(home_path.as_str())),
                 ("XDG_DATA_HOME", None),

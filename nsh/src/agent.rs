@@ -424,7 +424,7 @@ mod live {
     #[cfg(not(target_os = "android"))]
     fn phone_token() -> Option<String> {
         if cfg!(target_os = "ios") {
-            std::env::var("BIR_AGENT_TOKEN").ok()
+            bir_core::test_env::var("BIR_AGENT_TOKEN").ok()
         } else {
             None
         }
@@ -433,7 +433,7 @@ mod live {
     /// Starts the listener when `GPUI_AGENT=1`, on the calling thread's database: the door boots first (the database
     /// guard and the send guard run before the first request is answered). `Ok(None)`: off. `Err`: refused, why.
     pub fn listen() -> Result<Option<Listener>, String> {
-        crate::door::booted().map(|_| ())?;
+        crate::door::call("system_info", Vec::new())?;
         #[cfg(not(target_os = "android"))]
         let started = bir_app_api::agent::try_start_with_token(phone_token(), choose)?;
         #[cfg(target_os = "android")]

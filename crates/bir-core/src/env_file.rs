@@ -75,7 +75,7 @@ fn load_dotenv_path(path: &Path) -> Result<(), dotenvy::Error> {
         // The existence check reads the live environment for every line: the first application of a duplicated
         // key puts the name there, so the second line counts as present and the first duplicate wins, exactly
         // dotenvy's rule. (On Windows the lookup itself is case-insensitive.)
-        if skipped.contains(&canon(&key)) || env::var_os(&key).is_some() {
+        if skipped.contains(&canon(&key)) || crate::test_env::var_os(&key).is_some() {
             continue;
         }
         // SAFETY: this replaces dotenvy's own load at the same startup configuration point. The app's callers use it
@@ -136,10 +136,10 @@ mod tests {
             "BIR_ENV_FILE_DUP_TEST=invented-first\nBIR_ENV_FILE_DUP_TEST=invented-second\n",
         )
         .unwrap();
-        temp_env::with_vars([("BIR_ENV_FILE_DUP_TEST", None::<&str>)], || {
+        bir_core::test_env::with_vars([("BIR_ENV_FILE_DUP_TEST", None::<&str>)], || {
             load_dotenv_path(&file).unwrap();
             assert_eq!(
-                env::var("BIR_ENV_FILE_DUP_TEST").as_deref(),
+                crate::test_env::var("BIR_ENV_FILE_DUP_TEST").as_deref(),
                 Ok("invented-first")
             );
         });
@@ -154,7 +154,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join(".env");
         fs::write(&file, "bir_sftp_live=invented-not-a-real-value\n").unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 (DOTENV_SKIP_ENV, Some("BIR_SFTP_LIVE")),
                 ("BIR_SFTP_LIVE", None),
@@ -163,12 +163,12 @@ mod tests {
             || {
                 load_dotenv_path(&file).unwrap();
                 if cfg!(windows) {
-                    assert!(env::var_os("BIR_SFTP_LIVE").is_none());
-                    assert!(env::var_os("bir_sftp_live").is_none());
+                    assert!(crate::test_env::var_os("BIR_SFTP_LIVE").is_none());
+                    assert!(crate::test_env::var_os("bir_sftp_live").is_none());
                 } else {
-                    assert!(env::var_os("BIR_SFTP_LIVE").is_none());
+                    assert!(crate::test_env::var_os("BIR_SFTP_LIVE").is_none());
                     assert_eq!(
-                        env::var("bir_sftp_live").as_deref(),
+                        crate::test_env::var("bir_sftp_live").as_deref(),
                         Ok("invented-not-a-real-value")
                     );
                 }
@@ -190,7 +190,7 @@ mod tests {
              SENTINEL_FREE=invented-dotenv-free\n",
         )
         .unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 (
                     DOTENV_SKIP_ENV,
@@ -204,19 +204,19 @@ mod tests {
             ],
             || {
                 load_dotenv_path(&file).unwrap();
-                assert!(env::var_os("BIR_AUTH_BYPASS").is_none());
-                assert!(env::var_os("BIR_SFTP_LIVE").is_none());
-                assert!(env::var_os("BIR_SFTP_HOST").is_none());
+                assert!(crate::test_env::var_os("BIR_AUTH_BYPASS").is_none());
+                assert!(crate::test_env::var_os("BIR_SFTP_LIVE").is_none());
+                assert!(crate::test_env::var_os("BIR_SFTP_HOST").is_none());
                 assert_eq!(
-                    env::var(DOTENV_SKIP_ENV).as_deref(),
+                    crate::test_env::var(DOTENV_SKIP_ENV).as_deref(),
                     Ok("BIR_AUTH_BYPASS,BIR_SFTP_LIVE BIR_SFTP_HOST,SENTINEL_PINNED")
                 );
                 assert_eq!(
-                    env::var("SENTINEL_PINNED").as_deref(),
+                    crate::test_env::var("SENTINEL_PINNED").as_deref(),
                     Ok("invented-launch-pinned")
                 );
                 assert_eq!(
-                    env::var("SENTINEL_FREE").as_deref(),
+                    crate::test_env::var("SENTINEL_FREE").as_deref(),
                     Ok("invented-dotenv-free")
                 );
             },

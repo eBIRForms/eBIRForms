@@ -73,12 +73,12 @@ env:
   # repository's cache storage is full); panics still name their file and line.
   CARGO_PROFILE_DEV_DEBUG: "0"
   # THE PIN: the NSH commit every job builds against. Change it here and nowhere else.
-  # 88cc9f247be48ced75e5146843efcff13b8dcb67 = hexuria/nsh, branch buwiz-next: upstream v0.6.1, the doors the window's
+  # c47f05efb2aa2f3f8e6028400a51a060d24e16a6 = hexuria/nsh, branch buwiz-next: upstream v0.6.1, the doors the window's
   # control plane plugs into (branch gpui-agent, SOCKET.md there), the app's own changes, Taffy 0.16 with its compat
   # backport, and the headless paste fix (paste/insertText replace the selection, the caret after the inserted text).
   # The control plane itself is hexuria/nsh-gpui-agent, pinned in nsh/Cargo.toml. The release workflows and their
   # policy test name this commit too.
-  NSH_PINNED_REF: 88cc9f247be48ced75e5146843efcff13b8dcb67
+  NSH_PINNED_REF: c47f05efb2aa2f3f8e6028400a51a060d24e16a6
   NSH_REPOSITORY: hexuria/nsh
   # The four safety variables: nothing reaches the keychain, a real database or the BIR.
   BUWIZ_NO_KEYCHAIN: "1"

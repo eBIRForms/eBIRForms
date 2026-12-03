@@ -83,8 +83,8 @@ enum Command {
 /// release binary carries no reference to the hook and it can never be armed there.
 fn test_panic_on_start_armed() -> Option<String> {
     #[cfg(debug_assertions)]
-    if std::env::var_os("EBIR_TEST_ENV").is_some()
-        && let Ok(message) = std::env::var("BIR_TEST_PANIC_ON_START")
+    if bir_core::test_env::var_os("EBIR_TEST_ENV").is_some()
+        && let Ok(message) = bir_core::test_env::var("BIR_TEST_PANIC_ON_START")
     {
         return Some(message);
     }
@@ -1141,7 +1141,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
 }
 
 fn connect_running() -> Result<AgentClient, ExitCode> {
-    let addr = std::env::var("GPUI_AGENT_ADDR")
+    let addr = bir_core::test_env::var("GPUI_AGENT_ADDR")
         .unwrap_or_else(|_| {
             let root = gpui_agent::discovery::runtime_root();
             gpui_agent::discovery::resolve_id(&root, RECORD_EXECUTABLE)
@@ -1154,7 +1154,7 @@ fn connect_running() -> Result<AgentClient, ExitCode> {
             redacted_eprintln!("invalid GPUI_AGENT_ADDR: {error}");
             ExitCode::from(2)
         })?;
-    let token = std::env::var("GPUI_AGENT_TOKEN")
+    let token = bir_core::test_env::var("GPUI_AGENT_TOKEN")
         .ok()
         .filter(|value| !value.is_empty());
     let allow_remote = gpui_agent::security::truthy_env("GPUI_AGENT_ALLOW_REMOTE");
@@ -1197,7 +1197,7 @@ mod tests {
     /// release build: run in either configuration, the answer matches the build mode.
     #[test]
     fn the_start_up_panic_hook_arms_only_in_debug_builds() {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", Some("1")),
                 ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
@@ -1219,7 +1219,7 @@ mod tests {
     /// Without the test environment the hook never arms, whatever the build mode.
     #[test]
     fn the_start_up_panic_hook_needs_the_test_environment() {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", None::<&str>),
                 ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
@@ -1253,7 +1253,7 @@ mod tests {
         let _turn = crate::session::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (
@@ -1383,7 +1383,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let not_a_file = folder.path().join("account.json");
         std::fs::create_dir(&not_a_file).unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [(
                 bir_core::cloud_account::ENV_ACCOUNT_FILE,
                 Some(not_a_file.to_str().unwrap()),
@@ -1501,12 +1501,12 @@ mod tests {
         if cfg!(debug_assertions) {
             let folder = tempfile::tempdir().unwrap();
             let path = folder.path().join("bir_data.db");
-            temp_env::with_var("BIR_DATABASE_PATH", Some(&path), || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", Some(&path), || {
                 assert_eq!(bir_core::db::ignored_database_path(), None);
                 assert_eq!(super::serve_database_path().unwrap(), path);
             });
         } else {
-            temp_env::with_vars(
+            bir_core::test_env::with_vars(
                 [
                     ("EBIR_TEST_ENV", None),
                     ("BIR_DATABASE_PATH", Some("/tmp/named/bir_data.db")),
@@ -1601,7 +1601,7 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::cloud_account::ENV_ACCOUNT_FILE,
@@ -1808,7 +1808,7 @@ mod tests {
                 Some(runtime_dir.to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             let _guards = ProofGuards::arm();
             // Panic-safe: a failing assert must not leak this install's device folder into the
             // tests sharing this thread.
@@ -2122,7 +2122,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::background_cron::use_token_fetching_transport(true);
@@ -2132,6 +2132,7 @@ mod tests {
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
@@ -2218,6 +2219,7 @@ mod tests {
             let outcome2_in_thread = outcome2.clone();
             let (tx2, rx2) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 tx2.send(()).unwrap();
                 *outcome2_in_thread.lock().unwrap() = Some(super::serve(false));
             });
@@ -2320,7 +2322,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::background_cron::use_token_fetching_transport(true);
@@ -2330,6 +2332,7 @@ mod tests {
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
@@ -2482,7 +2485,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2490,6 +2493,7 @@ mod tests {
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
@@ -2553,7 +2557,7 @@ mod tests {
     fn the_account_check_compares_the_owner_not_the_raw_url() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_var(
+        bir_core::test_env::with_var(
             bir_core::cloud_account::ENV_ACCOUNT_FILE,
             Some(path.to_str().unwrap()),
             || {
@@ -2622,7 +2626,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2630,6 +2634,7 @@ mod tests {
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
@@ -2712,7 +2717,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2720,6 +2725,7 @@ mod tests {
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
@@ -2798,7 +2804,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2806,6 +2812,7 @@ mod tests {
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
@@ -2879,7 +2886,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2887,6 +2894,7 @@ mod tests {
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
@@ -2994,7 +3002,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -3002,6 +3010,7 @@ mod tests {
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });

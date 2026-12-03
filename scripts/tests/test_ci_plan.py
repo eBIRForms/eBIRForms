@@ -1053,7 +1053,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("gh release", linux)
 
     def test_nsh_check_reads_the_pin_from_nsh_yml(self):
-        self.assertEqual(CI.count("88cc9f247be48ced75e5146843efcff13b8dcb67"), 0)
+        self.assertEqual(CI.count("c47f05efb2aa2f3f8e6028400a51a060d24e16a6"), 0)
         self.assertIn("NSH_PINNED_REF", job(CI, "nsh-check"))
         self.assertIn("run: just nsh-check -v", job(CI, "nsh-check"))
 

@@ -30,7 +30,7 @@ fn form_slugs() -> Vec<String> {
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     slugs.sort();
-    if let Ok(filter) = std::env::var("BIR_PRINT_PROOF_SLUGS") {
+    if let Ok(filter) = bir_core::test_env::var("BIR_PRINT_PROOF_SLUGS") {
         let wanted: Vec<&str> = filter.split(',').map(str::trim).collect();
         slugs.retain(|slug| wanted.iter().any(|one| *one == slug));
     }
@@ -165,7 +165,7 @@ fn proof_fields(slug: &str) -> Option<(BTreeMap<String, String>, Vec<ExpectedRow
 }
 
 fn find_browser() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("BIR_PRINT_PROOF_BROWSER") {
+    if let Some(path) = bir_core::test_env::var_os("BIR_PRINT_PROOF_BROWSER") {
         return Some(PathBuf::from(path));
     }
     #[cfg(target_os = "macos")]
@@ -1214,7 +1214,7 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
         let profile_dir = directory.path().join(format!("{slug}-chrome"));
         std::fs::write(&html_path, html).expect("write proof HTML");
         print_html_to_pdf(&browser, &html_path, &pdf_path, &profile_dir);
-        if let Some(keep_dir) = std::env::var_os("BIR_PRINT_PROOF_KEEP") {
+        if let Some(keep_dir) = bir_core::test_env::var_os("BIR_PRINT_PROOF_KEEP") {
             // The variable names the directory the kept copies go into.
             let keep_dir = PathBuf::from(keep_dir);
             std::fs::create_dir_all(&keep_dir).unwrap_or_else(|err| {

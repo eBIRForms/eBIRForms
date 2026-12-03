@@ -2671,7 +2671,7 @@ mod tests {
     #[test]
     fn env_guard_answers_without_a_database_or_values() {
         let mut session = Session::new(UiQueue::new());
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
@@ -2698,7 +2698,7 @@ mod tests {
     #[test]
     fn app_info_reports_dotenv_guard_names_and_presence_never_values() {
         let mut session = session();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,

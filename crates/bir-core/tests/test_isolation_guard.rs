@@ -405,7 +405,7 @@ fn a_test_build_never_creates_the_data_folder_it_does_not_use() {
         eprintln!("skipped: the build folder is inside the system temp folder");
         return;
     }
-    let dir = temp_env::with_vars(
+    let dir = bir_core::test_env::with_vars(
         [
             ("HOME", Some(home.as_os_str())),
             ("XDG_DATA_HOME", None),
@@ -430,7 +430,7 @@ fn a_test_build_never_creates_the_data_folder_it_does_not_use() {
 
 #[test]
 fn this_test_build_has_the_keychain_off() {
-    temp_env::with_var("BUWIZ_NO_KEYCHAIN", None::<&str>, || {
+    bir_core::test_env::with_var("BUWIZ_NO_KEYCHAIN", None::<&str>, || {
         assert!(
             bir_core::platform::keychain_disabled(),
             "bir-core's own integration tests must be built with test-support"

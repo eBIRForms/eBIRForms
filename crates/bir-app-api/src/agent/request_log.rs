@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn disabled_by_default() {
-        temp_env::with_var("GPUI_AGENT_LOG_REQUESTS", None::<&str>, || {
+        bir_core::test_env::with_var_scoped("GPUI_AGENT_LOG_REQUESTS", None::<&str>, || {
             let req = invoke_req();
             let resp = Response::ok("t1");
             assert!(request_log_line(&req, &resp).is_none());
@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn enabled_line_has_id_op_name_ok_not_token_or_args() {
-        temp_env::with_var("GPUI_AGENT_LOG_REQUESTS", Some("1"), || {
+        bir_core::test_env::with_var_scoped("GPUI_AGENT_LOG_REQUESTS", Some("1"), || {
             let req = invoke_req();
             let resp = Response::ok("t1");
             let line = request_log_line(&req, &resp).expect("enabled");
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn enabled_line_never_prints_a_selector_that_can_contain_a_name() {
-        temp_env::with_var("GPUI_AGENT_LOG_REQUESTS", Some("1"), || {
+        bir_core::test_env::with_var_scoped("GPUI_AGENT_LOG_REQUESTS", Some("1"), || {
             let op: Op = serde_json::from_value(json!({
                 "op": "click",
                 "target": "Juana Santos save button"

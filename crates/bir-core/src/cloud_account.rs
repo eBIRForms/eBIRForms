@@ -1315,7 +1315,7 @@ fn sign_in_reads_back() -> bool {
 
 /// The saved sign-in's file: in the device folder (`platform::device_dir`), whichever room is open.
 pub(crate) fn account_file_path() -> PathBuf {
-    if let Some(path) = std::env::var_os(ENV_ACCOUNT_FILE) {
+    if let Some(path) = crate::test_env::var_os(ENV_ACCOUNT_FILE) {
         return PathBuf::from(path);
     }
     crate::platform::device_dir().join(ACCOUNT_FILE_NAME)
@@ -2612,7 +2612,7 @@ mod tests {
         assert_eq!(keyring_load(), None);
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(ACCOUNT_FILE_NAME);
-        temp_env::with_var(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
+        bir_core::test_env::with_var_scoped(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
             let stored = StoredAccount::from_secrets(&secrets());
             save_stored_account(&stored).unwrap();
             let loaded = load_stored_account().unwrap().expect("saved account");
@@ -2634,7 +2634,7 @@ mod tests {
     fn with_the_keychain_off_the_account_is_signed_out_and_the_os_is_not_called() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(ACCOUNT_FILE_NAME);
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -2667,7 +2667,7 @@ mod tests {
         };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(ACCOUNT_FILE_NAME);
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -2715,7 +2715,7 @@ mod tests {
     fn a_reader_during_a_write_never_sees_a_partial_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_var(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
+        bir_core::test_env::with_var_scoped(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
             let big_a = "a".repeat(1_000_000);
             let big_b = "b".repeat(1_000_000);
             let first = StoredAccount::from_secrets(&AccountSecrets {
@@ -2734,6 +2734,7 @@ mod tests {
             let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let writer_stop = stop.clone();
             let writer = std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                 let mut flip = false;
                 while !writer_stop.load(std::sync::atomic::Ordering::SeqCst) {
                     let account = if flip { &second } else { &first };
@@ -2782,7 +2783,7 @@ mod tests {
     fn zero_bytes_is_a_read_error_never_a_nobody() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -2858,7 +2859,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
         let _keyring_reset = MemoryKeyringReset;
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -2922,7 +2923,7 @@ mod tests {
     fn sign_out_invalidates_the_shared_read_cache_at_once() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -2953,7 +2954,7 @@ mod tests {
     fn a_plain_save_without_its_lock_fails_closed() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -2989,7 +2990,7 @@ mod tests {
     fn sign_out_succeeds_even_when_the_lock_cannot_be_taken() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -3026,7 +3027,7 @@ mod tests {
     fn a_compare_and_save_without_its_lock_fails_closed() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -3068,7 +3069,7 @@ mod tests {
     fn a_save_finishing_after_sign_out_never_resurrects_the_sign_in() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -3084,6 +3085,7 @@ mod tests {
                     .unwrap_or_else(|poisoned| poisoned.into_inner()) =
                     Some((path.clone(), parked.clone(), release.clone()));
                 let writer = std::thread::spawn(|| {
+                    bir_core::test_env::inherit_write_scope();
                     let brenda = stored_user("https://api.buwiz.com", "user-brenda");
                     save_stored_account(&brenda)
                 });
@@ -3091,6 +3093,7 @@ mod tests {
                 let sign_out_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
                 let done_in_thread = sign_out_done.clone();
                 let sign_out = std::thread::spawn(move || {
+                bir_core::test_env::inherit_write_scope();
                     let forgotten = forget_stored_account();
                     done_in_thread.store(true, std::sync::atomic::Ordering::SeqCst);
                     forgotten
@@ -3121,7 +3124,7 @@ mod tests {
     fn a_late_rotation_save_after_sign_out_writes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -3160,7 +3163,7 @@ mod tests {
     fn a_fresh_temp_of_a_pid_that_looks_dead_is_never_swept() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -3195,7 +3198,7 @@ mod tests {
         use std::sync::atomic::Ordering;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -3228,7 +3231,7 @@ mod tests {
         use std::sync::atomic::Ordering;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -3254,7 +3257,7 @@ mod tests {
     fn a_failed_new_sign_in_save_leaves_the_revoked_mark_in_force() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -3303,7 +3306,7 @@ mod tests {
     fn a_failed_atomic_save_leaves_the_live_file_untouched() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_var(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
+        bir_core::test_env::with_var_scoped(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
             let stored = StoredAccount::from_secrets(&secrets());
             save_stored_account(&stored).unwrap();
             let before = std::fs::read(&path).unwrap();
@@ -3351,7 +3354,7 @@ mod tests {
     fn sign_out_removes_the_write_temporary_files_and_a_save_sweeps_them() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),

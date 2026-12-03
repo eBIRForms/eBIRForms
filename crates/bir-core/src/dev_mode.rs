@@ -417,7 +417,7 @@ pub fn form_diagnostics(dev_tools: bool) -> Resolved<bool> {
 }
 
 pub fn example_alerts() -> Resolved<bool> {
-    let raw = std::env::var_os(env::EXAMPLE_ALERTS).map(|v| v.to_string_lossy().into_owned());
+    let raw = crate::test_env::var_os(env::EXAMPLE_ALERTS).map(|v| v.to_string_lossy().into_owned());
     resolve_flag(
         is_debug_build(),
         raw.as_deref()
@@ -431,7 +431,7 @@ pub fn example_alerts() -> Resolved<bool> {
 /// Verbose logs. Read at tracing init, before the database is open, so the
 /// saved value comes from the startup-flags file the panel mirrors.
 pub fn verbose_logs() -> Resolved<bool> {
-    let raw = std::env::var(env::VERBOSE_LOGS).ok();
+    let raw = crate::test_env::var(env::VERBOSE_LOGS).ok();
     resolve_flag(
         is_debug_build(),
         raw.as_deref().map(|v| {
@@ -450,7 +450,7 @@ pub fn verbose_logs() -> Resolved<bool> {
 /// "Use a separate dev database". Same mechanism as `BIR_DATABASE_PATH`,
 /// which wins when set.
 pub fn separate_database() -> Resolved<bool> {
-    let env_set = std::env::var_os(env::DATABASE_PATH).is_some_and(|v| !v.is_empty());
+    let env_set = crate::test_env::var_os(env::DATABASE_PATH).is_some_and(|v| !v.is_empty());
     resolve_flag(
         is_debug_build(),
         env_set.then_some((env::DATABASE_PATH, "", env_present as fn(&str) -> bool)),
@@ -965,7 +965,7 @@ mod tests {
 
     #[test]
     fn with_the_keychain_off_no_test_server_password_is_found_or_stored() {
-        temp_env::with_var("BUWIZ_NO_KEYCHAIN", Some("1"), || {
+        bir_core::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
             assert_eq!(keychain_password(), None);
             assert!(!has_test_server_password());
             let error = set_test_server_password("secret").expect_err("a store is refused");

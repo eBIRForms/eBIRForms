@@ -165,7 +165,7 @@ pub fn platform() -> &'static str {
     {
         ios_kind(
             &ios_machine(),
-            std::env::var("SIMULATOR_MODEL_IDENTIFIER").ok().as_deref(),
+            crate::test_env::var("SIMULATOR_MODEL_IDENTIFIER").ok().as_deref(),
         )
     }
     #[cfg(not(target_os = "ios"))]
@@ -268,7 +268,7 @@ impl Sources for OsSources {
             return None;
         }
         ["USER", "USERNAME", "LOGNAME"].iter().find_map(|name| {
-            std::env::var(name)
+            crate::test_env::var(name)
                 .ok()
                 .filter(|value| !value.trim().is_empty())
         })

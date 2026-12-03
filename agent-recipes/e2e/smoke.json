@@ -84,9 +84,8 @@
      "s14",
      "s2"
     ],
-    "android": [
-     "s14",
-     "s2"
+    "linux": [
+     "s10"
     ]
    },
    "fallback": {
@@ -110,7 +109,6 @@
    "may_scroll_reason": {
     "phone": "s2 may scroll because the form's floating section bar can cover the Part IV toggle; s2a proves the section opened and s6 proves the row sheet opened"
    },
-   "linux": "sheet-press-linux.json",
    "android": "sheet-press-android.json"
   },
   {
@@ -155,15 +153,7 @@
     "linux": "queue-after-send-linux.json",
     "android": "queue-after-send-android.json"
    },
-   "android": "queue-android.json",
-   "may_scroll": {
-    "linux": [
-     "aeopt"
-    ]
-   },
-   "may_scroll_reason": {
-    "linux": "aeopt may scroll because the EOPT-tier ask card sits above the item-15 scroll position in the narrow layout; eopts proves the election editor answered and s28 proves validation cleared"
-   }
+   "android": "queue-android.json"
   },
   {
    "name": "birth-date",

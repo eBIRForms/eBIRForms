@@ -166,7 +166,7 @@ fn undo(install: &Install, shape: &str) -> Result<String, String> {
 /// With `A2_REHEARSAL_ZIPS` set, each shape's safety zip and its raw SHA-256 are kept there, for the restore by the
 /// previous release's own code (`scripts/a2_old_release_restore.sh`).
 fn keep_for_the_old_releases(shape: &str, zip: &Path, raw_sha256: &str) {
-    let Ok(dir) = std::env::var("A2_REHEARSAL_ZIPS") else {
+    let Ok(dir) = crate::test_env::var("A2_REHEARSAL_ZIPS") else {
         return;
     };
     if dir.is_empty() {
@@ -726,7 +726,7 @@ fn a2_rehearsal() {
     }
     let text = report(&results, &extra);
     println!("{text}");
-    if let Ok(out) = std::env::var("A2_REHEARSAL_OUT")
+    if let Ok(out) = crate::test_env::var("A2_REHEARSAL_OUT")
         && !out.is_empty()
     {
         std::fs::write(&out, &text).unwrap();

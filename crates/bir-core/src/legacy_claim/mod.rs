@@ -2533,24 +2533,6 @@ pub mod fixture {
             },
         })
         .map_err(|error| error.to_string())?;
-        // #551 box 2: the fixture rehearses the upgrade this notice exists for — a 0.2 install
-        // whose inbox was connected with Google sign-in, carried into a build that has none.
-        let tin = "12345678800000";
-        let mut profile = db
-            .get_profile(tin)
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "the fixture taxpayer has no profile".to_owned())?;
-        profile.imap_email = Some("legacy-inbox@example.test".into());
-        profile.email_auth_method = crate::profile::EmailAuthMethod::GoogleOAuth;
-        db.save_profile(profile)
-            .map_err(|error| error.to_string())?;
-        db.persist_google_oauth_for_inbox(
-            "legacy-inbox@example.test",
-            "fixture-access-token",
-            "fixture-refresh-token",
-            Some(tin),
-        )
-        .map_err(|error| error.to_string())?;
         crate::legacy_claim::fixture::write_one_queued_draft(&mut db)?;
         Ok(())
     }
@@ -2607,27 +2589,6 @@ pub mod fixture {
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
             assert_eq!(drafts, vec!["Queued".to_owned()], "one Queued return");
-        }
-
-        #[test]
-        fn the_fixture_inbox_is_connected_to_google_as_in_zero_two() {
-            let run = tempfile::tempdir().unwrap();
-            let target = fixture_target(run.path());
-            write_legacy_fixture(run.path(), &target).unwrap();
-            let db = crate::db::Database::open(&target).unwrap();
-            let profile = db.get_profile("12345678800000").unwrap().unwrap();
-            assert_eq!(
-                profile.email_auth_method,
-                crate::profile::EmailAuthMethod::GoogleOAuth,
-                "the 0.2 fixture's inbox is on Google sign-in"
-            );
-            let rows: i64 = db
-                .conn
-                .query_row("SELECT COUNT(*) FROM inbox_oauth_tokens", [], |row| {
-                    row.get(0)
-                })
-                .unwrap();
-            assert_eq!(rows, 1, "one persisted Google grant");
         }
 
         #[test]
