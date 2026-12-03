@@ -1,0 +1,133 @@
+{
+ "suite": "store-shots-ios",
+ "target": "ios",
+ "started": "20261203-123608",
+ "out": "/Users/devin/repos/proof570ios-runs/ipad-dark",
+ "cli_version": "0.5.0",
+ "app_commit": "5ed1361b",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-123608-e31c8837",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-123608-e31c8837/rooms/1fd42bed3400e2e04fe48b3c22c596df/bir_data.db",
+ "recipes": [
+  {
+   "name": "store-00-sign-in-shot",
+   "status": "pass",
+   "ms": 628,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-00-signin-shot.json"
+  },
+  {
+   "name": "store-01-signin",
+   "status": "pass",
+   "ms": 11020,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-01-signin.json"
+  },
+  {
+   "name": "store-02-setup",
+   "status": "pass",
+   "ms": 512,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-02-setup.json"
+  },
+  {
+   "name": "store-03-sign-up",
+   "status": "pass",
+   "ms": 24132,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-sign-up.json"
+  },
+  {
+   "name": "store-04-tax-year",
+   "status": "pass",
+   "ms": 7460,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-tax-year.wants"
+  },
+  {
+   "name": "store-06-library-form",
+   "status": "pass",
+   "ms": 6179,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-04-library-form.json"
+  },
+  {
+   "name": "store-07-fill-form",
+   "status": "pass",
+   "ms": 14371,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-fill-form.json"
+  },
+  {
+   "name": "store-08-totals",
+   "status": "pass",
+   "ms": 13285,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-05-totals.json"
+  },
+  {
+   "name": "store-09-print",
+   "status": "pass",
+   "ms": 9328,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-06-print.json"
+  },
+  {
+   "name": "store-09-print-close",
+   "status": "pass",
+   "ms": 67,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-06-print-close.json"
+  },
+  {
+   "name": "store-05-home",
+   "status": "pass",
+   "ms": 1338,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-03-home.json"
+  },
+  {
+   "name": "store-10-profile",
+   "status": "pass",
+   "ms": 4094,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-07-profile.json"
+  },
+  {
+   "name": "store-11-settings",
+   "status": "pass",
+   "ms": 1164,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-08-settings.json"
+  },
+  {
+   "name": "store-12-home-landscape",
+   "status": "pass",
+   "ms": 1280,
+   "note": null,
+   "file": "agent-recipes/e2e/store-ios-09-home-landscape.json"
+  }
+ ]
+}

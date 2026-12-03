@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-ios-00-signin-shot",
+  "fingerprint": "fnv1a64:06748be70ccbd122",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "shot01",
+      "ok": true,
+      "elapsed_ms": 178,
+      "screenshot": {
+        "path": "/Users/devin/repos/proof570ios-runs/iphone-light/01-store-00-sign-in-shot/001-shot01.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/repos/proof570ios-runs/iphone-light/01-store-00-sign-in-shot/001-shot01.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 178
+}

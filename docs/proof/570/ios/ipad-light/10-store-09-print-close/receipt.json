@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-ios-06-print-close",
+  "fingerprint": "fnv1a64:a115ccfe9ae24cba",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "home",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 38,
+      "result": {
+        "view": "home"
+      }
+    }
+  ],
+  "elapsed_ms": 38
+}

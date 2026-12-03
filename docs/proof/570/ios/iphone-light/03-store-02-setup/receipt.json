@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-ios-02-setup",
+  "fingerprint": "fnv1a64:bf0a6ce84a06b733",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 442
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 6
+    }
+  ],
+  "elapsed_ms": 451
+}

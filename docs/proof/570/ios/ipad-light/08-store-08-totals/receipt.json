@@ -1,0 +1,61 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-ios-05-totals",
+  "fingerprint": "fnv1a64:067289b07438f1e4",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1421
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2065
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2114
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2106
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2035
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2106
+    },
+    {
+      "id": "shot05",
+      "ok": true,
+      "elapsed_ms": 319,
+      "screenshot": {
+        "path": "/Users/devin/repos/proof570ios-runs/ipad-light/08-store-08-totals/007-shot05.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/repos/proof570ios-runs/ipad-light/08-store-08-totals/007-shot05.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 12169
+}

@@ -1,0 +1,76 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "store-ios-04-library-form",
+  "fingerprint": "fnv1a64:49302f137c704253",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 460
+    },
+    {
+      "id": "library-ready",
+      "ok": true,
+      "elapsed_ms": 31
+    },
+    {
+      "id": "all",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 455
+    },
+    {
+      "id": "all-count",
+      "ok": true,
+      "elapsed_ms": 42
+    },
+    {
+      "id": "quiet",
+      "ok": true,
+      "elapsed_ms": 3133
+    },
+    {
+      "id": "shot03",
+      "ok": true,
+      "elapsed_ms": 330,
+      "screenshot": {
+        "path": "/Users/devin/repos/proof570ios-runs/iphone-dark/06-store-06-library-form/006-shot03.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 494
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2322
+    },
+    {
+      "id": "s5",
+      "ok": false,
+      "error": "wait_until timed out: node `new-return-2551Q` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 5004
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/repos/proof570ios-runs/iphone-dark/06-store-06-library-form/006-shot03.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 12284
+}

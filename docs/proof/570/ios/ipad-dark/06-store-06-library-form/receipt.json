@@ -1,0 +1,91 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-ios-04-library-form",
+  "fingerprint": "fnv1a64:49302f137c704253",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 430
+    },
+    {
+      "id": "library-ready",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "all",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 446
+    },
+    {
+      "id": "all-count",
+      "ok": true,
+      "elapsed_ms": 22
+    },
+    {
+      "id": "quiet",
+      "ok": true,
+      "elapsed_ms": 2578
+    },
+    {
+      "id": "shot03",
+      "ok": true,
+      "elapsed_ms": 277,
+      "screenshot": {
+        "path": "/Users/devin/repos/proof570ios-runs/ipad-dark/06-store-06-library-form/006-shot03.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 485
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 450
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 50
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 900
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 451
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 56
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/repos/proof570ios-runs/ipad-dark/06-store-06-library-form/006-shot03.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6163
+}

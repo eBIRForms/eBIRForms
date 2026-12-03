@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-ios-09-home-landscape",
+  "fingerprint": "fnv1a64:a18f66dbc30b0393",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "home",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 943
+    },
+    {
+      "id": "quiet",
+      "ok": true,
+      "elapsed_ms": 29
+    },
+    {
+      "id": "shot09",
+      "ok": true,
+      "elapsed_ms": 282,
+      "screenshot": {
+        "path": "/Users/devin/repos/proof570ios-runs/ipad-light/14-store-12-home-landscape/003-shot09.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/repos/proof570ios-runs/ipad-light/14-store-12-home-landscape/003-shot09.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1255
+}

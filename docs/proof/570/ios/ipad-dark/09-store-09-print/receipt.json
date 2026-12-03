@@ -1,0 +1,46 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-ios-06-print",
+  "fingerprint": "fnv1a64:ac0004f53f792ba3",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3863
+    },
+    {
+      "id": "preparing",
+      "ok": true,
+      "elapsed_ms": 211
+    },
+    {
+      "id": "print-ready",
+      "ok": true,
+      "elapsed_ms": 4678
+    },
+    {
+      "id": "native-shown",
+      "ok": true,
+      "elapsed_ms": 76
+    },
+    {
+      "id": "shot06",
+      "ok": true,
+      "elapsed_ms": 484,
+      "screenshot": {
+        "path": "/Users/devin/repos/proof570ios-runs/ipad-dark/09-store-09-print/005-shot06.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/repos/proof570ios-runs/ipad-dark/09-store-09-print/005-shot06.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 9314
+}

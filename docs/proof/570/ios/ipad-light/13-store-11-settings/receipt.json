@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-ios-08-settings",
+  "fingerprint": "fnv1a64:a8965e574447ddbf",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 431
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 19
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 407
+    },
+    {
+      "id": "shot08",
+      "ok": true,
+      "elapsed_ms": 233,
+      "screenshot": {
+        "path": "/Users/devin/repos/proof570ios-runs/ipad-light/13-store-11-settings/004-shot08.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/repos/proof570ios-runs/ipad-light/13-store-11-settings/004-shot08.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1091
+}
