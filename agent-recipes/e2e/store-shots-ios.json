@@ -102,9 +102,7 @@
    "name": "store-12-home-landscape",
    "required": false,
    "ios": "store-ios-09-home-landscape.json",
-   "needs_feature": {
-    "ios": "system.rotate"
-   }
+   "rotate": "landscape"
   }
  ]
 }

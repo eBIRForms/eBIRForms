@@ -36,11 +36,21 @@
    ]
   },
   {
-   "id": "close",
-   "op": "system",
-   "action": "back",
+   "id": "close-phone",
+   "op": "press",
+   "x": 22,
+   "y": 59,
    "needs": [
     "settle"
+   ]
+  },
+  {
+   "id": "close-ipad",
+   "op": "press",
+   "x": 205,
+   "y": 42,
+   "needs": [
+    "close-phone"
    ]
   },
   {
@@ -48,7 +58,7 @@
    "op": "wait",
    "timeout_ms": 1500,
    "needs": [
-    "close"
+    "close-ipad"
    ]
   },
   {

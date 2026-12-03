@@ -2086,6 +2086,34 @@ class Recorder:
 
 
 
+
+def booted_ios_udid():
+    """The booted iOS Simulator UDID, when exactly one is booted."""
+    try:
+        out = run_child(["xcrun", "simctl", "list", "devices", "booted", "-j"], capture_output=True, text=True, timeout=20).stdout
+        devices = json.loads(out).get("devices", {})
+    except Exception:
+        return None
+    booted = [device.get("udid") for runtime in devices.values() for device in runtime if device.get("state") == "Booted"]
+    return booted[0] if len(booted) == 1 else None
+
+
+def rotate_ios_simulator(orientation, log):
+    """Rotate the booted iOS Simulator through devicectl (simctl itself has no orientation verb)."""
+    udid = booted_ios_udid()
+    if not udid:
+        raise SuiteError("the booted iOS Simulator could not be identified for a store-shot rotation")
+    value = {"landscape": "landscapeLeft", "portrait": "portrait"}.get(orientation)
+    if value is None:
+        raise SuiteError(f"unknown iOS Simulator orientation `{orientation}`")
+    done = run_child(["xcrun", "devicectl", "device", "orientation", "set", "--device", udid, value],
+                     capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise SuiteError(f"the iOS Simulator would not rotate to {orientation}: "
+                         f"{(done.stderr or done.stdout).strip()[-160:]}")
+    log.line("rotate", value, "iOS Simulator orientation set", 0)
+
+
 def launch(target, db, env, out, log, just):
     """`just nsh-run-agent <target> <db>` in its own process group, its output in OUT/app.log."""
     app_log = (out / "app.log").open("w", encoding="utf-8")
@@ -2710,6 +2738,10 @@ def run(args):
                     raise SuiteError("the suite cannot run on this host after the rooms-mode database proof:\n  " +
                                      "\n  ".join(problems))
                 prevalidated.update(index for index, _entry in unvalidated)
+            if entry.get("rotate"):
+                if args.target != "ios":
+                    raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
+                rotate_ios_simulator(entry["rotate"], log)
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
