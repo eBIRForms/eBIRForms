@@ -1,4 +1,4 @@
-build: app 7ef80238 (with uncommitted changes), nsh 88cc9f24 beside it, tool nsh 0.6.1 (88cc9f2), cargo 1.99.0 (5f94df478 2026-08-27) (/Users/devin/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/cargo), folder /Users/devin/BuwizNsh/target-nsh
+build: app 7ef80238 (with uncommitted changes), nsh 88cc9f24 beside it, tool nsh 0.6.1 (88cc9f2), cargo 1.99.0 (5f94df478 2026-08-27) ($HOME/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/cargo), folder $HOME/BuwizNsh/target-nsh
 ✓ built the Rust crate nsh-app-ebirforms (278ms, 6 warnings: -v shows them)
 ✓ built the headless runner of nsh-app-ebirforms (271ms, 7 warnings: -v shows them)
 ✓ bundled screens/form/FormPageAny.tsx (620772 B in 55.1 ms)
