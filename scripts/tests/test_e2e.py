@@ -506,6 +506,24 @@ class SafetyTests(unittest.TestCase):
                      "BIR_DATABASE_PATH"):
             self.assertIn(name, names)
 
+    def test_the_linux_agent_recipe_uses_the_wrapper_only_when_it_exists(self):
+        """#913 follow-up: the pinned 24.04 wrapper is used when scripts/setup-linux-nsh.sh wrote it,
+        mandatory only under NSH_LINUX_WRAPPER=1, and without it the agent runs natively as main does —
+        a plain ubuntu-22.04 CI runner has no wrapper and must not exit 1."""
+        body = (ROOT / "justfile").read_text(encoding="utf-8")
+        recipe = body[body.index("nsh-run-agent target db="):body.index("# Windows: the same in PowerShell")]
+        # opportunistic, never mandatory by default
+        self.assertIn('if [ -x "$WRAPPER" ]; then', recipe)
+        self.assertIn('NSH_RUN=("$WRAPPER")', recipe)
+        # the hard refusal exists ONLY inside the NSH_LINUX_WRAPPER=1 branch
+        refusal = 'nsh-run-agent: NSH_LINUX_WRAPPER=1 but no $WRAPPER'
+        self.assertIn(refusal, recipe)
+        self.assertLess(recipe.index('NSH_LINUX_WRAPPER:-}'), recipe.index(refusal))
+        self.assertNotIn('nsh-run-agent: no $WRAPPER', recipe)
+        # an empty NSH_RUN is the native path, and the launch line tolerates it
+        self.assertIn('NSH_RUN=()', recipe)
+        self.assertIn('exec "${NSH_RUN[@]}" nsh run --target', recipe)
+
     def test_the_windows_nsh_test_recipe_uses_the_emptied_environment_prologue(self):
         """The deny-list prologue is superseded for the test recipes by the emptied-environment design:
         scripts/tests/test_dotenv_guard.py pins the ordering and the exact visible environment for all of them."""
