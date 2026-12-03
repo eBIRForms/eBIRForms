@@ -276,6 +276,7 @@ function readOwnerGate(): OwnerGate {
   }
   ownerLockApplies.set(state.room_open);
   const decision = ownerGateForLockState(state);
+  if (decision.gate === "locked" && ownerGate() !== "locked") prefetchBiometricKind();
   if (decision.pinIsSet && !pinIsSetSeen()) pinIsSet.update((n) => n + 1);
   pinIsSetSeen.set(decision.pinIsSet);
   return decision.gate;
@@ -430,14 +431,14 @@ const chromeVisible = computed(
       booted: true,
       cloudLocked: cloudLocked(),
       appLocked: appLocked(),
-      mode: authState().setup_complete ? (authState().mode ?? "solo") : FIRST_RUN_GATE() && !ownerLockApplies() ? null : "solo",
+      mode: authState().setup_complete ? (authState().mode ?? "solo") : FIRST_RUN_GATE() ? null : "solo",
       setupPending: setup().pending,
       setupStep: setup().step,
     }),
 );
 
 /** First launch has not picked "Just me" or "I help other taxpayers" yet (only where first-run setup is on). */
-const needsSetup = () => FIRST_RUN_GATE() && !ownerLockApplies() && !authState().setup_complete;
+const needsSetup = () => FIRST_RUN_GATE() && !authState().setup_complete && (ownerGate() === "open" || !ownerLockApplies());
 
 function applyScope(): void {
   const s = session();
