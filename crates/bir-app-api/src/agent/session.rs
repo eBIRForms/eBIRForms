@@ -13,6 +13,7 @@ use bir_core::forms::{
 };
 use bir_core::profile::TaxpayerProfile;
 use bir_core::profile::TaxpayerType;
+use bir_core::tax_profile::YearFactsPatch;
 use bir_core::tax_profile::{
     BranchFacts, BranchField, BranchUpdate, FieldSetting, FormTemplate, NewTaxpayer, TaxpayerUpdate,
 };
@@ -48,7 +49,17 @@ impl UiQueue {
 
     pub fn push(&self, value: Value) {
         if !self.discard {
-            self.inner.lock().expect("agent ui queue").push_back(value);
+            // #527: the command is stamped with the session epoch of the account that
+            // asked for it. A sign-in advances the epoch, and `pop` drops every entry
+            // stamped before it, so one account's queued actions never apply under another.
+            let stamped = json!({
+                "epoch": bir_core::session_epoch::current(),
+                "command": value,
+            });
+            self.inner
+                .lock()
+                .expect("agent ui queue")
+                .push_back(stamped);
         }
     }
 
@@ -59,9 +70,19 @@ impl UiQueue {
 
     pub fn pop(&self) -> Option<Value> {
         if self.discard {
-            None
-        } else {
-            self.inner.lock().expect("agent ui queue").pop_front()
+            return None;
+        }
+        let mut queue = self.inner.lock().expect("agent ui queue");
+        loop {
+            let front = queue.pop_front()?;
+            // Entries stamped before the current session never apply: a sign-in or
+            // sign-out advances the epoch, and the account they belonged to is gone.
+            let stamped_epoch = front.get("epoch").and_then(Value::as_u64);
+            if stamped_epoch == Some(bir_core::session_epoch::current())
+                && let Some(command) = front.get("command").cloned()
+            {
+                return Some(command);
+            }
         }
     }
 }
@@ -428,6 +449,28 @@ impl Session {
             db.set_setting("admin_tin_root", &root)
                 .map_err(|error| error.to_string())?;
             db.set_setting("access_mode", "solo")
+                .map_err(|error| error.to_string())?;
+        }
+        let year_facts = [
+            "tax_classification",
+            "income_tax_election",
+            "eopt_tier",
+            "business_start_date",
+            "line_of_business",
+            "is_government_withholding_entity",
+            "atc_codes",
+        ]
+        .iter()
+        .filter_map(|key| {
+            args.get(*key)
+                .map(|value| ((*key).to_string(), value.clone()))
+        })
+        .collect::<Map<_, _>>();
+        if !year_facts.is_empty() {
+            let year = require_year(args, "profile.save")?;
+            let patch = YearFactsPatch::from_json(&Value::Object(year_facts))
+                .map_err(|error| error.to_string())?;
+            db.set_year_facts(&full, year, &patch)
                 .map_err(|error| error.to_string())?;
         }
         drop(db);
@@ -2477,6 +2520,75 @@ fn stored_send_facts(db: &Database, id: Option<i64>) -> Result<SendFacts, String
 
 #[cfg(test)]
 mod tests {
+    /// #527: a command one account queued never applies after another signs in — proven
+    /// through the machine's real verbs: the epoch the queue compares against is advanced
+    /// by `sign_out` and `signed_in` themselves, never set by hand.
+    #[test]
+    fn a_queued_command_dies_with_its_accounts_session() {
+        let _turn = crate::session::test_turn();
+        crate::session::join_claim_threads();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+
+        let stored_a = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_a, 1).expect("A signs in");
+        let queue = UiQueue::new();
+        queue.push(json!({"op": "go", "view": "returns"}));
+        assert!(
+            queue.pop().is_some(),
+            "the same session takes its own command"
+        );
+        queue.push(json!({"op": "go", "view": "returns"}));
+
+        // The real transition: A signs out, B signs in. Both verbs advance the machine's
+        // epoch exactly as production's do.
+        crate::session::sign_out();
+        let stored_b = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-b".into(),
+            refresh_token: "refresh-b".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-b".into(),
+            email: Some("user-b@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_b, 1).expect("B signs in");
+        assert!(
+            queue.pop().is_none(),
+            "after the sign-out and the other account's sign-in the queued command is gone"
+        );
+
+        // Put the machine back for the next test in the process.
+        crate::session::sign_out();
+        crate::session::join_claim_threads();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
     use super::*;
     use gpui_agent::protocol::{Op, Request, ScreenshotMode};
     use gpui_agent::{handle_request, screenshot_unavailable};
@@ -2543,7 +2655,7 @@ mod tests {
         ("form.review_in_app", &[]),
         ("form.send", &[]),
         ("test.pause_submission", &[]),
-        ("test.restore_hold", &["hold"]),
+        ("test.restore_hold", &["hold", "claimed", "started"]),
         ("form.save_draft", &[]),
         ("form.dismiss", &["discard"]),
         ("form.file", &[]),
@@ -2564,6 +2676,14 @@ mod tests {
         "zip_code",
         "phone",
         "email",
+        "year",
+        "tax_classification",
+        "income_tax_election",
+        "eopt_tier",
+        "business_start_date",
+        "line_of_business",
+        "is_government_withholding_entity",
+        "atc_codes",
     ];
     const FORMS_SET_ARGS: &[&str] = &["confirm", "year", "tin", "q", "codes", "reason"];
     const FORM_OPEN_ARGS: &[&str] = &["code", "year", "period", "tin", "q"];
@@ -2745,6 +2865,44 @@ mod tests {
             json!({"tin": TIN, "name": "TEST", "rdo_code": "040"}),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn profile_save_seeds_the_year_facts_a_2551q_smoke_profile_needs() {
+        let mut session = session();
+        save_scratch(&mut session);
+        let db = session.db.as_ref().unwrap().clone();
+        db.lock().unwrap().add_tax_year(TIN, 2026, false).unwrap();
+        let answer = call(
+            &mut session,
+            "profile.save",
+            json!({
+                "tin": TIN,
+                "year": 2026,
+                "tax_classification": "SelfEmployed",
+                "income_tax_election": "EightPercent",
+                "eopt_tier": "Micro",
+                "business_start_date": "2020-01-01",
+                "line_of_business": "E2E services"
+            }),
+        )
+        .unwrap();
+        assert_eq!(answer["status"], "ok", "{answer}");
+        let facts = db.lock().unwrap().year_facts(TIN, 2026).unwrap().unwrap();
+        assert_eq!(facts.business_start_date.unwrap().to_string(), "2020-01-01");
+        assert_eq!(facts.line_of_business.as_deref(), Some("E2E services"));
+        assert!(matches!(
+            facts.tax_classification,
+            Some(bir_core::profile::TaxClassification::SelfEmployed)
+        ));
+        assert!(matches!(
+            facts.income_tax_election,
+            Some(bir_core::profile::IncomeTaxElection::EightPercent)
+        ));
+        assert!(matches!(
+            facts.eopt_tier,
+            Some(bir_core::profile::EoptTier::Micro)
+        ));
     }
 
     /// The assistant's 2551Q send (`send_draft`) for a year whose facts

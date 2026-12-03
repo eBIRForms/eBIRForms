@@ -77,71 +77,6 @@
    "dy": 500
   },
   {
-   "id": "rdo1",
-   "op": "click",
-   "target": "fp-frm2551Qv2018:txtRDOCode-trigger"
-  },
-  {
-   "id": "rdo2",
-   "op": "wait_until",
-   "target": "fp-frm2551Qv2018:txtRDOCode-opt-001",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "rdo3",
-   "op": "type",
-   "target": "fp-frm2551Qv2018:txtRDOCode-search",
-   "text": "cubao"
-  },
-  {
-   "id": "rdo4",
-   "op": "wait_until",
-   "target": "fp-frm2551Qv2018:txtRDOCode-opt-040",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "rdo5",
-   "op": "key",
-   "target": "fp-frm2551Qv2018:txtRDOCode-search",
-   "key": "Enter"
-  },
-  {
-   "id": "rdo6",
-   "op": "wait_until",
-   "target": "fp-frm2551Qv2018:txtRDOCode-search",
-   "timeout_ms": 8000,
-   "exists": false
-  },
-  {
-   "id": "zip1",
-   "op": "click",
-   "target": "fp-frm2551Qv2018:zipCode"
-  },
-  {
-   "id": "zip2",
-   "op": "type",
-   "target": "fp-frm2551Qv2018:zipCode",
-   "text": "1000"
-  },
-  {
-   "id": "zip3",
-   "op": "assert",
-   "target": "fp-frm2551Qv2018:zipCode",
-   "value": "1000"
-  },
-  {
-   "id": "s18",
-   "op": "click",
-   "target": "fp-ask-tax_classification-choices-\"SelfEmployed\""
-  },
-  {
-   "id": "s18v",
-   "op": "wait_until",
-   "target": "fp-ask-tax_classification-choices-\"SelfEmployed\"",
-   "timeout_ms": 5000,
-   "state": "checked"
-  },
-  {
    "id": "s19",
    "op": "click",
    "target": "fp-frm2551Qv2018:telNo"
@@ -223,69 +158,10 @@
    "dy": 600
   },
   {
-   "id": "eopt1",
-   "op": "click",
-   "target": "fp-ask-eopt_tier-choices-\"Micro\""
-  },
-  {
-   "id": "eopt1v",
-   "op": "wait_until",
-   "target": "fp-ask-eopt_tier-choices-\"Micro\"",
-   "timeout_ms": 5000,
-   "state": "checked"
-  },
-  {
    "id": "eoptr0",
    "op": "scroll",
    "target": "form-scroll",
    "dy": -1200
-  },
-  {
-   "id": "eoptb",
-   "op": "set_value",
-   "target": "fp-ask-business_start_date-input",
-   "value": "01/01/2020"
-  },
-  {
-   "id": "eoptbv",
-   "op": "assert",
-   "target": "fp-ask-business_start_date-input",
-   "value": "01/01/2020"
-  },
-  {
-   "id": "eoptf",
-   "op": "click",
-   "target": "fp-ask-business_start_date-save"
-  },
-  {
-   "id": "eoptfv",
-   "op": "wait_until",
-   "target": "fp-ask-business_start_date-chip",
-   "name": "Saved to profile",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "eopte",
-   "op": "click",
-   "target": "fp-election-eight_percent"
-  },
-  {
-   "id": "eoptev",
-   "op": "wait_until",
-   "target": "fp-election-eight_percent",
-   "timeout_ms": 5000,
-   "state": "selected"
-  },
-  {
-   "id": "eopts",
-   "op": "click",
-   "target": "fp-election-save"
-  },
-  {
-   "id": "eoptw",
-   "op": "wait_until",
-   "target": "fp-election-saved",
-   "timeout_ms": 8000
   },
   {
    "id": "eoptn",

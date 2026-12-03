@@ -81,11 +81,98 @@ fn done_room(outcome: &Outcome) -> RoomId {
 }
 
 fn zips(install: &Install) -> Vec<String> {
-    install
+    let mut zips = install
         .names("backups")
         .into_iter()
         .filter(|name| name.ends_with(".zip"))
-        .collect()
+        .collect::<Vec<_>>();
+    if let Ok(rooms) = std::fs::read_dir(install.layout.rooms_dir()) {
+        for room in rooms.flatten() {
+            if let Ok(entries) = std::fs::read_dir(room.path()) {
+                zips.extend(entries.flatten().filter_map(|entry| {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    name.ends_with(".zip").then_some(name)
+                }));
+            }
+        }
+    }
+    zips.sort();
+    zips
+}
+
+/// F1: the move uses the restore's queue rule. Plain Queued rows come back as Drafts;
+/// every row with send evidence keeps its send facts under the durable restore hold,
+/// and the room-local guard stays up so the worker cannot recover or PUT it.
+#[test]
+fn the_move_holds_send_evidence_and_demotes_only_plain_queued_rows() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let cases = [
+        ("plain", serde_json::json!({"status":"Queued"})),
+        (
+            "claim",
+            serde_json::json!({"status":"Queued","submission_claim_token":"old","submission_claimed_at":"2020-01-01T00:00:00Z","submission_claim_lease_until":"2020-01-01T00:01:00Z"}),
+        ),
+        (
+            "put",
+            serde_json::json!({"status":"Queued","submission_claim_token":"old","submission_claimed_at":"2020-01-01T00:00:00Z","submission_put_started_at":"2020-01-01T00:00:30Z"}),
+        ),
+        (
+            "relay",
+            serde_json::json!({"status":"Queued","relay_pending":"pending"}),
+        ),
+    ];
+    {
+        let db = install.open_legacy();
+        for (index, (name, data)) in cases.iter().enumerate() {
+            db.conn.execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES ('12345678800000', '2551Q', 2025, ?1, ?2, 'Queued', ?3, '2025-01-01T00:00:00Z')",
+                rusqlite::params![index as i64 + 1, format!("Q{}", index + 1), serde_json::to_string(data).unwrap()],
+            ).unwrap();
+        }
+        db.close().unwrap();
+    }
+    let who = account("owner");
+    let outcome = claim_unlocked(&install, &who);
+    let room_id = done_room(&outcome);
+    let room_file = install.room_file(&room_id);
+    assert!(
+        crate::restore_guard::restored_rows_pending(&room_file),
+        "send evidence keeps the worker guard up"
+    );
+    let conn = rusqlite::Connection::open(&room_file).unwrap();
+    for (index, (name, data)) in cases.iter().enumerate() {
+        let key = format!("Q{}", index + 1);
+        let (status, json): (String, String) = conn
+            .query_row(
+                "SELECT status, data_json FROM form_drafts WHERE period_key = ?1",
+                [key],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        if *name == "plain" {
+            assert_eq!(status, "Draft");
+            let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert!(
+                value["submission_error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("not sent"),
+                "plain row json: {json}"
+            );
+        } else {
+            assert_eq!(status, "Queued", "{name}");
+            let stored: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert_eq!(stored["restored_send_hold"], true, "{name} is held");
+            for (key, expected) in data.as_object().unwrap() {
+                if key == "submission_claim_lease_until" {
+                    continue;
+                }
+                assert_eq!(&stored[key], expected, "{name}.{key} stays as stored");
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------- step 3
@@ -107,8 +194,8 @@ fn the_safety_zip_is_the_raw_file() {
     assert_eq!(record.raw_user_version, Some(23));
     assert_eq!(record.raw_sha256.as_deref(), Some(raw_sha.as_str()));
     let zip = install
-        .dir()
-        .join("backups")
+        .layout
+        .room_dir(&RoomId::parse(record.room.as_deref().unwrap()).unwrap())
         .join(record.zip.as_ref().unwrap());
     assert_eq!(
         files::zip_entry_sha256(&zip).unwrap(),
@@ -116,10 +203,39 @@ fn the_safety_zip_is_the_raw_file() {
         "the entry is the raw file"
     );
     assert_eq!(record.zip_sha256, Some(files::sha256_file(&zip).unwrap()));
+    let mark = crate::export::read_archive_account(&zip)
+        .unwrap()
+        .expect("a new backup names the account that made it");
+    assert_eq!(mark.user_id, "a");
+    assert_eq!(
+        mark.origin,
+        crate::rooms::room_origin("https://api.buwiz.com").unwrap()
+    );
     // The format the previous version's Import restores: one top-level bir_data.db, which its check accepts.
     let restore = tempfile::tempdir().unwrap();
     let staged = crate::import::stage_database_zip(&zip, &restore.path().join("bir_data.db"));
     assert!(staged.is_ok(), "{:?}", staged.err());
+}
+
+/// A copy cut before publication leaves a partial temporary file, never a partial room file;
+/// the next copy removes that partial and publishes bytes identical to the source.
+#[test]
+fn a_cut_room_copy_starts_again_and_publishes_verified_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.db");
+    let target = dir.path().join("bir_data.db");
+    let bytes = (0_u8..=255).cycle().take(128 * 1024).collect::<Vec<_>>();
+    std::fs::write(&source, &bytes).unwrap();
+    let temp = files::copying_temp_path(&target);
+    std::fs::write(&temp, &bytes[..1024]).unwrap();
+
+    files::copy_no_replace(&source, &target).unwrap();
+
+    assert_eq!(std::fs::read(&target).unwrap(), bytes);
+    assert!(
+        !temp.exists(),
+        "the temporary name is published, not left behind"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------- resume
@@ -199,7 +315,7 @@ fn zip_rechecked_before_the_move() {
     let Start::Ready(ready) = claim.start(&who) else {
         panic!("not ready")
     };
-    let backups = install.dir().join("backups");
+    let backups = install.layout.room_dir(&room_of(&claim, &who));
     at_point(Cut::AfterCopyRecorded, move || {
         for entry in std::fs::read_dir(&backups).unwrap().flatten() {
             std::fs::write(entry.path(), b"not the copy any more").unwrap();
@@ -281,6 +397,9 @@ fn a_reappearing_legacy_file_is_offered() {
     let room_db = Database::open(install.room_file(&room)).unwrap();
     let added = offer.add(&claim, &room_db).unwrap();
     assert_eq!(added.profiles, 1);
+    assert_eq!(added.restored, 1, "the one offered profile is counted");
+    assert_eq!(added.kept, 0);
+    assert_eq!(added.skipped, 0);
     assert!(
         room_db
             .get_profile_by_tin("72345678800000")
@@ -400,6 +519,12 @@ fn what_the_offer_carries() {
     .unwrap();
     drop(lock);
     assert_eq!(added.profiles, 1);
+    assert!(
+        added.restored >= 1,
+        "the import's restored count reaches the offer result"
+    );
+    assert_eq!(added.kept, 0);
+    assert_eq!(added.skipped, 0);
     let count = |table: &str| -> i64 {
         room.conn
             .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
@@ -425,6 +550,153 @@ fn what_the_offer_carries() {
         None,
         "no setting is carried"
     );
+}
+
+/// #524: Add sets the old file aside only when nothing was left unmatched or kept.
+/// A repeated copy of the same data ties the room's rows, so those rows are kept and the
+/// legacy file stays where a person can still inspect it.
+#[test]
+fn offer_add_leaves_the_file_in_place_when_anything_is_kept() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let room_dir = tempfile::tempdir().unwrap();
+    let room = Database::open(room_dir.path().join("bir_data.db")).unwrap();
+    let first_copy_dir = tempfile::tempdir().unwrap();
+    let first_copy = first_copy_dir.path().join("profiles.zip");
+    crate::export::export_all_profiles_data(&install.open_legacy(), &first_copy).unwrap();
+    crate::import::import_profile_data(&room, &first_copy).unwrap();
+
+    let lock = crate::db::hold_owner_lock(&install.legacy()).unwrap();
+    let claim_room = super::ClaimRoom {
+        room_id: crate::rooms::room_id_for("https://buwiz.example.test", "user-a"),
+        origin: "https://buwiz.example.test".into(),
+        user_id: "user-a".into(),
+        email: Some("user-a@example.test".into()),
+    };
+    let added = files::add_offered(
+        &install.claim(),
+        &room,
+        &claim_room,
+        crate::safe_fs::file_id(&install.legacy()).ok(),
+    )
+    .unwrap();
+    drop(lock);
+
+    assert!(added.kept > 0, "the repeated copy is kept: {added:?}");
+    assert!(
+        install.legacy().exists(),
+        "a kept row leaves the old file in place"
+    );
+    assert_eq!(added.offered_file, install.legacy());
+}
+
+/// #524: a crash mid-add — after the importing mark is written, before the import — is finished by
+/// the retry: the import runs again and the offered rows land exactly once.
+#[test]
+fn a_crash_mid_add_is_finished_by_the_retry() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let room = done_room(&claim_unlocked(&install, &who));
+    let old = install.open_legacy();
+    taxpayer(&old, "723456788", "Typed In The Old Version");
+    close(old);
+
+    let claim = install.claim();
+    let room_db = Database::open(install.room_file(&room)).unwrap();
+    let Start::Offer(OfferStart::Open(offer)) = claim.start(&who) else {
+        panic!("not offered")
+    };
+    crate::legacy_claim::cut_next_offer_after_importing_mark_for_test();
+    assert!(
+        offer.add(&claim, &room_db).is_err(),
+        "the injected cut reaches the first add"
+    );
+    assert!(
+        room_db
+            .get_profile_by_tin("72345678800000")
+            .unwrap()
+            .is_none(),
+        "nothing is imported before the cut"
+    );
+
+    let Start::Offer(OfferStart::Open(offer)) = claim.start(&who) else {
+        panic!("not offered again after the cut")
+    };
+    let added = offer.add(&claim, &room_db).unwrap();
+    assert_eq!(added.restored, 1, "the retry imports the offered profile");
+    assert_eq!(
+        room_db
+            .conn
+            .query_row("SELECT count(*) FROM profiles", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        2,
+        "the room's own profile plus the offered one, exactly once"
+    );
+    assert!(
+        !install.legacy().exists(),
+        "the retry finishes the rename aside"
+    );
+}
+
+/// #524: a file already added to one account's room is never offered to another account (the
+/// consumption mark is keyed by content and room), while the adding account keeps the offer so a
+/// cut-off rename can finish.
+#[test]
+fn a_file_added_to_another_account_is_not_offered_to_this_one() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let first = account("a");
+    let room = done_room(&claim_unlocked(&install, &first));
+    let old = install.open_legacy();
+    taxpayer(&old, "723456788", "Typed In The Old Version");
+    close(old);
+
+    let claim = install.claim();
+    let room_db = Database::open(install.room_file(&room)).unwrap();
+    let Start::Offer(OfferStart::Open(offer)) = claim.start(&first) else {
+        panic!("not offered")
+    };
+    let added = offer.add(&claim, &room_db).unwrap();
+    assert!(!install.legacy().exists(), "the add renames the file aside");
+
+    // A copy of the same bytes reappears where the old version writes (a restored backup).
+    std::fs::copy(&added.offered_file, install.legacy()).unwrap();
+
+    let second = account("b");
+    assert!(
+        matches!(claim.start(&second), Start::Nothing),
+        "another account is never offered a file this one consumed"
+    );
+    let Start::Offer(OfferStart::Open(_)) = claim.start(&first) else {
+        panic!("the adding account keeps the offer")
+    };
+}
+
+/// #524: an earlier record of the move governs a byte-for-byte reappearance even when no
+/// add-consumption mark exists: nothing for every other account, still the owner's offer.
+#[test]
+fn an_earlier_record_of_the_move_governs_a_reappearance() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let before = std::fs::read(install.legacy()).unwrap();
+    let who = account("a");
+    let _room = done_room(&claim_unlocked(&install, &who));
+    assert!(!install.legacy().exists(), "the move took the file");
+
+    // The bytes come back where the old version writes (a restored backup); no add ever ran.
+    std::fs::write(install.legacy(), before).unwrap();
+
+    let claim = install.claim();
+    let other = account("b");
+    assert!(
+        matches!(claim.start(&other), Start::Nothing),
+        "the move's record keeps the reappearance nothing for another account"
+    );
+    let Start::Offer(OfferStart::Open(_)) = claim.start(&who) else {
+        panic!("the owner is still offered the reappeared file")
+    };
 }
 
 // ---------------------------------------------------------------------------------------------- the unlock
@@ -854,9 +1126,10 @@ fn second_account_mid_claim_moves_nothing_into_the_first_room() {
 
 // ---------------------------------------------------------------------------------------------- N2 windows
 
-/// N2: cut between the link and the unlink; the resume sees one file under two names and finishes, with no offer.
+/// N2: cut between the copy and the verified removal; the resume sees the same
+/// bytes under both names and finishes, with no offer.
 #[test]
-fn hard_link_window_finishes_the_unlink() {
+fn copy_window_finishes_the_verified_unlink() {
     let install = Install::new();
     close(unlocked(&install));
     let who = account("a");
@@ -867,18 +1140,59 @@ fn hard_link_window_finishes_the_unlink() {
         install.legacy().exists() && install.room_file(&room).exists(),
         "both names"
     );
-    if crate::safe_fs::file_id(&install.legacy()).is_ok() {
-        assert_eq!(
-            crate::safe_fs::file_id(&install.legacy()).unwrap(),
-            crate::safe_fs::file_id(&install.room_file(&room)).unwrap()
-        );
-    }
+    assert_eq!(
+        std::fs::read(install.legacy()).unwrap(),
+        std::fs::read(install.room_file(&room)).unwrap(),
+        "the unverified copy is byte for byte the still-protected original"
+    );
     match claim.start(&who) {
         Start::Finished(Outcome::Done { room: done, .. }) => assert_eq!(done, room),
         other => panic!("{other:?}"),
     }
     assert!(!install.legacy().exists());
     assert!(matches!(claim.start(&who), Start::Nothing), "no offer");
+}
+
+/// A room file left by the pre-atomic copy window is provably only a truncated prefix of the
+/// legacy file: the resume restarts the copy instead of offering or opening the partial room.
+#[test]
+fn a_truncated_room_copy_from_the_old_window_is_copied_again() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("copy-restart");
+    claim_cut_at(&install, &who, Cut::AfterCopyRecorded);
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    let room_file = install.room_file(&room);
+    std::fs::create_dir_all(room_file.parent().unwrap()).unwrap();
+    let before = counts(&install.legacy());
+    let expected_len = std::fs::metadata(install.legacy()).unwrap().len();
+    let source = std::fs::read(install.legacy()).unwrap();
+    std::fs::write(&room_file, &source[..source.len() / 2]).unwrap();
+
+    let outcome = match claim.start(&who) {
+        Start::Ready(ready) => ready.claim(&claim),
+        Start::Finished(outcome) => outcome,
+        other => panic!("the truncated copy was not resumed: {other:?}"),
+    };
+    match outcome {
+        Outcome::Done { room: done, .. } => assert_eq!(done, room),
+        other => panic!("not done: {other:?}"),
+    }
+    assert_eq!(
+        counts(&room_file)[..3],
+        before[..3],
+        "every row reached the room, so the partial file was not opened as data"
+    );
+    assert!(
+        std::fs::metadata(&room_file).unwrap().len() > expected_len / 2,
+        "the partial prefix itself was never published as the room"
+    );
+    assert!(
+        !files::copying_temp_path(&room_file).exists(),
+        "the verified temporary name was published"
+    );
+    assert!(!install.legacy().exists());
 }
 
 /// N2: an account with an empty room, cut before and after the empty file is set aside: either way the empty file
@@ -1026,14 +1340,13 @@ fn step_6_failure_is_moved_not_opened_and_opens_no_empty_room() {
         other => panic!("{other:?}"),
     }
     assert!(path.exists(), "the file stays in the room");
-    assert_eq!(
-        install.names(&format!("rooms/{room}")),
-        ["bir_data.db", "bir_data.db.owner.lock"]
-    );
-    assert_eq!(zips(&install).len(), 1, "the zip is kept");
+    let names = install.names(&format!("rooms/{room}"));
+    assert!(names.contains(&"bir_data.db".to_string()));
+    assert!(names.contains(&"bir_data.db.owner.lock".to_string()));
+    assert_eq!(zips(&install).len(), 1, "the zip is kept inside the room");
     assert!(
-        !install.legacy().exists(),
-        "no legacy file and no empty room beside the data"
+        install.legacy().exists(),
+        "verification failed before the legacy file was renamed or removed"
     );
 }
 
@@ -2669,8 +2982,8 @@ fn transient_details_never_carry_os_paths() {
     assert!(!detail.contains(&raw), "{detail}");
 }
 
-#[test]
-fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
+#[tokio::test]
+async fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
     let install = Install::new();
     let db = solo(&install, None, None);
     db.conn.execute(
@@ -2687,6 +3000,12 @@ fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
         Outcome::Done { room, .. } => room,
         other => panic!("not done: {other:?}"),
     };
+    let moved = crate::db::Database::open(install.room_file(&room)).unwrap();
+    let handle = std::sync::Arc::new(std::sync::Mutex::new(moved));
+    crate::background_cron::run_queue_tick(handle.clone()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    drop(handle);
+
     let conn = rusqlite::Connection::open(install.room_file(&room)).unwrap();
     let (status, raw): (String, String) = conn
         .query_row(

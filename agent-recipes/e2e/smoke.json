@@ -59,6 +59,12 @@
    "phone": "tax-year-narrow.wants"
   },
   {
+   "name": "profile-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "navigate",
    "desktop": "../ui/ui-navigate-app.wants",
    "linux": "navigate-phone.wants",
@@ -84,6 +90,10 @@
      "s14",
      "s2"
     ],
+    "android": [
+     "s14",
+     "s2"
+    ],
     "linux": [
      "s10"
     ]
@@ -94,6 +104,9 @@
    },
    "needs_feature": {
     "ios": "system.keyboard_hide"
+   },
+   "may_scroll_reason": {
+    "linux": "s10 may scroll because the narrow Linux form places item 15 below the 844 px viewport; s12 proves the typed value landed"
    }
   },
   {
@@ -109,6 +122,7 @@
    "may_scroll_reason": {
     "phone": "s2 may scroll because the form's floating section bar can cover the Part IV toggle; s2a proves the section opened and s6 proves the row sheet opened"
    },
+   "linux": "sheet-press-linux.json",
    "android": "sheet-press-android.json"
   },
   {
