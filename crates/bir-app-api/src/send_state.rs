@@ -187,7 +187,7 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
             } else if facts.relay_pending {
                 SendState::new("checking", CHECKING_LINE)
             } else if !facts.put_started {
-                SendState::new("queued", QUEUED_LINE)
+                SendState::new("held", RESTORE_HELD_LINE)
             } else {
                 let mut state = SendState::new("needs_attention", RESTORE_HELD_CLAIMED_LINE);
                 state.can_resolve = true;
@@ -435,6 +435,18 @@ mod tests {
             assert_eq!(state.line, line);
             assert!(!state.can_resolve);
         }
+    }
+
+    #[test]
+    fn a_claimed_restore_held_send_that_never_started_is_held_with_a_cancel() {
+        let mut facts = facts(&FilingStatus::Queued);
+        facts.restored_send_hold = true;
+        facts.claimed = true;
+        facts.put_started = false;
+        let state = send_state(&facts).expect("a claimed restore-held row has a visible state");
+        assert_eq!(state.stage, "held");
+        assert_eq!(state.line, RESTORE_HELD_LINE);
+        assert!(!state.can_resolve);
     }
 
     #[test]

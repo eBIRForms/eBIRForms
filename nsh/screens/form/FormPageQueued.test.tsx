@@ -229,6 +229,7 @@ test("desktop: a restore-held return tells the person why it is held and what th
   const app = await open(ENTRY, DESK({ send: "held", line }));
   await app.waitFor(`text:${line}`, { timeout: 15_000 });
   expect(app.texts()).toContain("Queued · read-only");
+  expect(app.shows("id:fp-cancel-queue")).toBe(true);
 });
 
 test("desktop: a claimed restore-held return keeps the person's two answers", async () => {

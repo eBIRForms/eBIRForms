@@ -491,8 +491,35 @@ impl Database {
         Ok(true)
     }
 
-    /// Cancel one exact, still-unclaimed queue generation back to Draft.
+    /// Cancel one exact queue generation back to Draft. Claimed rows are
+    /// refused except a restore-held claim that never reached the upload: the
+    /// worker can never send it, so the same confirmed release is its cancel.
     pub fn cancel_queued_queueable<F: QueueableForm>(&self, queued: &F) -> Result<F, DbError> {
+        let lifecycle = queued.lifecycle();
+        let restore_held_before_upload = matches!(lifecycle.status, FilingStatus::Queued)
+            && lifecycle.restored_send_hold
+            && !lifecycle.is_unclaimed()
+            && lifecycle.submission_put_started_at.is_none()
+            && lifecycle.relay_pending.is_none();
+        if restore_held_before_upload {
+            return match self.release_abandoned_claimed_queueable::<F>(
+                queued.tin(),
+                queued.taxable_year(),
+                crate::forms::queueable::period_column(&queued.filing_period()),
+                crate::db::ABANDONED_CLAIM_RELEASE_REASON,
+            )? {
+                crate::db::AbandonedClaimRelease::Released { draft, .. } => Ok(draft),
+                crate::db::AbandonedClaimRelease::AlreadyClear {
+                    draft: Some(draft), ..
+                } => Ok(draft),
+                crate::db::AbandonedClaimRelease::AlreadyClear { draft: None, .. } => {
+                    Err(DbError::Other(format!(
+                        "{} submission changed before the restore-held cancel",
+                        F::FORM_CODE
+                    )))
+                }
+            };
+        }
         if !matches!(queued.lifecycle().status, FilingStatus::Queued)
             || !queued.lifecycle().is_unclaimed()
         {

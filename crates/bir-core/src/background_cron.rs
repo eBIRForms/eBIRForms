@@ -9808,6 +9808,64 @@ mod tests {
                 .unwrap();
         }
 
+        /// A restored row whose claim never reached the upload: no relay question
+        /// remains, yet the claim still blocks the ordinary cancel.
+        fn restore_held_before_upload(&self) {
+            let mut value: serde_json::Value =
+                serde_json::from_str(&stored_json(&self.db, self.form_code, &self.tin)).unwrap();
+            let object = value.as_object_mut().unwrap();
+            object.insert("restored_send_hold".to_string(), serde_json::json!(true));
+            object.remove("submission_put_started_at");
+            object.remove("relay_pending");
+            self.db
+                .lock()
+                .unwrap()
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1 WHERE form_code = ?2 AND tin = ?3",
+                    rusqlite::params![value.to_string(), self.form_code, self.tin],
+                )
+                .unwrap();
+        }
+
+        /// The person's Cancel queue verb for this stored row.
+        fn cancel(&self) -> Result<(), String> {
+            let db = self.db.lock().unwrap();
+            match self.path {
+                SendPath::Monthly1601C => {
+                    let draft = db
+                        .get_1601c_draft(&self.tin, self.year, self.period)
+                        .map_err(|error| error.to_string())?
+                        .ok_or("missing 1601C")?;
+                    db.cancel_queued_1601c_submission(&draft)
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                }
+                SendPath::Quarterly2551Q => {
+                    let draft = db
+                        .get_2551q_draft(&self.tin, self.year, self.period)
+                        .map_err(|error| error.to_string())?
+                        .ok_or("missing 2551Q")?;
+                    db.cancel_queued_2551q_submission(&draft)
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                }
+                SendPath::Generic => {
+                    let draft = db
+                        .get_queueable_draft::<TestForm>(
+                            &self.tin,
+                            self.year,
+                            i64::from(self.period),
+                        )
+                        .map_err(|error| error.to_string())?
+                        .ok_or("missing generic form")?;
+                    db.cancel_queued_queueable(&draft)
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                }
+            }
+        }
+
         /// The noted send, as if it had been noted `hours` ago.
         fn age_pending(&self, hours: i64) {
             let stored = self.read();
@@ -9954,6 +10012,24 @@ mod tests {
                 stored.pending.is_none(),
                 "{path:?}: the person can be asked"
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_claimed_restore_held_row_that_never_started_can_be_canceled() {
+        for path in SEND_PATHS {
+            let queue = Queue::new(path);
+            queue.killed_during_the_send().await;
+            queue.restore_held_before_upload();
+            let before = queue.read();
+            assert!(before.claimed && !before.put_started, "{path:?}");
+            queue
+                .cancel()
+                .unwrap_or_else(|error| panic!("{path:?}: cancel must work: {error}"));
+            let stored = queue.read();
+            assert_eq!(stored.status, FilingStatus::Draft, "{path:?}");
+            assert!(!stored.claimed, "{path:?}");
+            assert!(stored.pending.is_none(), "{path:?}");
         }
     }
 

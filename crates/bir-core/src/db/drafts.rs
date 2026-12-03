@@ -982,11 +982,34 @@ impl Database {
         Ok(true)
     }
 
-    /// Cancel one exact, still-unclaimed 2551Q queue generation.
+    /// Cancel one exact 2551Q queue generation back to Draft. Claimed rows are
+    /// refused except a restore-held claim that never reached the upload: the
+    /// worker can never send it, so the same confirmed release is its cancel.
     pub fn cancel_queued_2551q_submission(
         &self,
         queued: &Form2551QDraft,
     ) -> Result<Form2551QDraft, DbError> {
+        let restore_held_before_upload = matches!(queued.status, FilingStatus::Queued)
+            && queued.restored_send_hold
+            && (queued.submission_claim_token.is_some() || queued.submission_claimed_at.is_some())
+            && queued.submission_put_started_at.is_none()
+            && queued.relay_pending.is_none();
+        if restore_held_before_upload {
+            return match self.release_abandoned_claimed_2551q_submission(
+                &queued.tin,
+                queued.taxable_year,
+                queued.quarter,
+                ABANDONED_CLAIM_RELEASE_REASON,
+            )? {
+                AbandonedClaimRelease::Released { draft, .. } => Ok(draft),
+                AbandonedClaimRelease::AlreadyClear {
+                    draft: Some(draft), ..
+                } => Ok(draft),
+                AbandonedClaimRelease::AlreadyClear { draft: None, .. } => Err(DbError::Other(
+                    "2551Q submission changed before the restore-held cancel".to_string(),
+                )),
+            };
+        }
         if !matches!(queued.status, FilingStatus::Queued)
             || queued.submission_claim_token.is_some()
             || queued.submission_claimed_at.is_some()
@@ -2417,11 +2440,34 @@ impl Database {
         Ok(true)
     }
 
-    /// Cancel one exact, still-unclaimed 1601C queue generation.
+    /// Cancel one exact 1601C queue generation back to Draft. Claimed rows are
+    /// refused except a restore-held claim that never reached the upload: the
+    /// worker can never send it, so the same confirmed release is its cancel.
     pub fn cancel_queued_1601c_submission(
         &self,
         queued: &Form1601CDraft,
     ) -> Result<Form1601CDraft, DbError> {
+        let restore_held_before_upload = matches!(queued.status, FilingStatus::Queued)
+            && queued.restored_send_hold
+            && (queued.submission_claim_token.is_some() || queued.submission_claimed_at.is_some())
+            && queued.submission_put_started_at.is_none()
+            && queued.relay_pending.is_none();
+        if restore_held_before_upload {
+            return match self.release_abandoned_claimed_1601c_submission(
+                &queued.tin,
+                queued.taxable_year,
+                queued.month,
+                ABANDONED_CLAIM_RELEASE_REASON,
+            )? {
+                AbandonedClaimRelease::Released { draft, .. } => Ok(draft),
+                AbandonedClaimRelease::AlreadyClear {
+                    draft: Some(draft), ..
+                } => Ok(draft),
+                AbandonedClaimRelease::AlreadyClear { draft: None, .. } => Err(DbError::Other(
+                    "1601C submission changed before the restore-held cancel".to_string(),
+                )),
+            };
+        }
         if !matches!(queued.status, FilingStatus::Queued)
             || queued.submission_claim_token.is_some()
             || queued.submission_claimed_at.is_some()
