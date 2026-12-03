@@ -1,0 +1,129 @@
+{
+ "suite": "smoke",
+ "target": "windows",
+ "started": "20261202-235321",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261202-235321",
+ "cli_version": "0.5.0",
+ "app_commit": "ef86d302",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261202-235321-044988d5",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261202-235321-044988d5\\rooms\\e28c45e9e88cf9f48d4d814fb7485e05\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4426,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 598,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 6563,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 3725,
+   "note": null,
+   "file": "agent-recipes\\e2e\\tax-year.wants"
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 8388,
+   "note": null,
+   "file": "agent-recipes\\ui\\ui-navigate-app.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 8821,
+   "note": null,
+   "file": "agent-recipes\\e2e\\open-2551q-windows.wants"
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 16294,
+   "note": null,
+   "file": "agent-recipes\\e2e\\money-boxes-paced.json"
+  },
+  {
+   "name": "sheet-press",
+   "status": "pass",
+   "ms": 10984,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sheet-press.json"
+  },
+  {
+   "name": "delete-row",
+   "status": "pass",
+   "ms": 11445,
+   "note": null,
+   "file": "agent-recipes\\e2e\\delete-row-desktop.json"
+  },
+  {
+   "name": "queue-send",
+   "status": "pass",
+   "ms": 23666,
+   "note": null,
+   "file": "agent-recipes\\e2e\\queue-send-windows.wants"
+  },
+  {
+   "name": "queue",
+   "status": "pass",
+   "ms": 26442,
+   "note": null,
+   "file": "agent-recipes\\e2e\\queue-after-send-windows.wants"
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 3540,
+   "note": null,
+   "file": "agent-recipes\\e2e\\birth-date.wants"
+  },
+  {
+   "name": "sign-out",
+   "status": "fail",
+   "ms": 22562,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-out-mock-desktop.wants",
+   "step": "s10",
+   "error": "wait_until timed out: node `gate-start` not found",
+   "error_code": "timeout",
+   "line": "wait_until gate-start --timeout-ms 20000",
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261202-235321\\13-sign-out\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261202-235321\\13-sign-out\\failure-tree.json"
+  }
+ ]
+}
