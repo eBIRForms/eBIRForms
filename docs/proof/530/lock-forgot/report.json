@@ -2,7 +2,7 @@
  "suite": "lock-forgot-mock",
  "target": "macos",
  "started": "20261202-180417",
- "out": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-180417",
+ "out": "<run-evidence>",
  "cli_version": "0.5.0",
  "app_commit": "79b69808",
  "platform": "desktop",
@@ -25,8 +25,8 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261202-180417-e224c2fd",
- "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261202-180417-e224c2fd/rooms/b0409b49765feb3dfc600ce971526627/bir_data.db",
+ "device_dir": "<run-device>",
+ "database_path": "<run-device>/rooms/b0409b49765feb3dfc600ce971526627/bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock",
