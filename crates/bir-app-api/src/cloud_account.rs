@@ -1971,9 +1971,10 @@ mod tests {
                 })));
                 // The bypass branch is not the boot being tested: bypass_unlock's own
                 // set_unlocked unpauses by itself, so a boot through it proves nothing about
-                // the ending sync. BIR_AUTH_BYPASS off for the call — the restore branch is
-                // the production boot's.
-                temp_env::with_vars([("BIR_AUTH_BYPASS", Some("0"))], || {
+                // the ending sync. Hide the bypass on this thread for the call — the restore
+                // branch is the production boot's, and the process environment stays untouched
+                // for the parallel suites.
+                crate::account_gate::force_locked(|| {
                     prepare_launch();
                 });
                 set_test_refresh_http(None);

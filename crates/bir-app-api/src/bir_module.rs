@@ -1071,6 +1071,12 @@ pub(crate) fn thread_database_slot_for_tests() -> Option<std::sync::Arc<std::syn
     DATABASE.with(|slot| slot.borrow().clone())
 }
 
+/// Drop this thread's test database before its scratch folder is removed.
+#[cfg(test)]
+pub(crate) fn clear_thread_database_slot_for_tests() {
+    drop(take_database_slot());
+}
+
 /// Tests install a fresh ephemeral database in this thread's slot, so each
 /// test (one thread each) runs against its own scratch data and never opens
 /// the live database through `BIR_DATABASE_PATH`.
@@ -2406,8 +2412,6 @@ fn create_recovery_key() -> HostResult {
     })
 }
 
-/// Single use: a match answers true and forgets the key. Case, dashes and
-/// spaces do not matter.
 #[cfg(test)]
 thread_local! {
     static LOCK_AFTER_RECOVERY_KEY_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -2415,6 +2419,8 @@ thread_local! {
     static LOCK_AFTER_MAC_LOGIN_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Single use: a match answers true and forgets the key. Case, dashes and
+/// spaces do not matter.
 fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locks_then = crate::account_gate::room_lock_generation();
     let typed = bir_core::crypto::hash_recovery_key(arguments.string(0)?);

@@ -968,6 +968,24 @@ impl LegacyClaim {
         }
         let record = self.record().map_err(store_failure)?;
 
+        // #527, the ownership ruling: once ANY account has claimed the file — even unfinished,
+        // even before the link step — no other account's sign-in takes, moves, reads or is told
+        // about it. The link-window finish above already ran for whoever is signed in (it writes
+        // the claimant's own room, never this sign-in's); what remains here is the fresh-claim
+        // path, and a record that names another claimant closes it. The non-claimant is told
+        // Nothing and opens its own empty room; the claimant's move resumes at its own next
+        // sign-in. A record that names nobody yet is unclaimed device data (`record_is_claimant`
+        // answers true for it), so the first owner sign-in may still claim it, as before.
+        if let Some(record) = &record
+            && !matches!(record.step, Step::Done | Step::Closed)
+            && !record_is_claimant(record, who)
+        {
+            tracing::info!(
+                "the legacy file is another account's unfinished claim; nothing for this sign-in"
+            );
+            return Ok(Start::Nothing);
+        }
+
         if !legacy_present {
             if let Some(mut record) = record
                 && !matches!(record.step, Step::Done | Step::Closed)
@@ -1326,6 +1344,19 @@ impl LegacyClaim {
         // fail without having renamed or mutated the person's only copy.
         let legacy = self.layout.legacy_database();
         let legacy_there = files::exists(&legacy).unwrap_or(false);
+        #[cfg(any(test, feature = "test-support"))]
+        if legacy_there {
+            let pause = LINK_FINISH_PAUSE_FOR_TEST
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone();
+            if let Some((dir, parked, release)) = pause
+                && dir == self.layout.device_dir()
+            {
+                parked.wait();
+                release.wait();
+            }
+        }
         if legacy_there
             && let Err(error) = files::remove_and_sync(&legacy, self.layout.device_dir())
         {
@@ -2395,6 +2426,31 @@ pub(crate) enum Cut {
     AfterHashChecked,
     AfterFixups,
     AfterOpenChecked,
+}
+
+/// #527 test hook: park the link-window finish just before its unlink, so a test can observe
+/// the session while another account's move is mid-finish — the legacy file still present, the
+/// room file already linked. Keyed by the device dir: the test binary's threads run in one
+/// process, so a process-wide pause must fire only for the arming test's own install.
+#[cfg(any(test, feature = "test-support"))]
+pub static LINK_FINISH_PAUSE_FOR_TEST: std::sync::Mutex<
+    Option<(
+        std::path::PathBuf,
+        std::sync::Arc<std::sync::Barrier>,
+        std::sync::Arc<std::sync::Barrier>,
+    )>,
+> = std::sync::Mutex::new(None);
+
+/// Reset the park even when the test fails — a parked hook left armed hangs every later claim.
+#[cfg(any(test, feature = "test-support"))]
+pub struct LinkFinishPauseReset;
+#[cfg(any(test, feature = "test-support"))]
+impl Drop for LinkFinishPauseReset {
+    fn drop(&mut self) {
+        *LINK_FINISH_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
 }
 
 /// Where a test makes the disk full (C3): each step's own write, once.
