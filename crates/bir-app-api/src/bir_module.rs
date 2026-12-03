@@ -3877,6 +3877,11 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                     .field("duplicates_merged", counts.duplicates_merged as i64)
                     .field("profiles_refused", counts.profiles_refused as i64)
                     .field("profiles_merged", counts.profiles_merged as i64)
+                    .field("profile_details_kept", counts.profile_details_kept as i64)
+                    .field(
+                        "profile_details_filled",
+                        counts.profile_details_filled as i64,
+                    )
                     .field(
                         "unreadable_parts",
                         HostValue::Array(
@@ -5395,6 +5400,8 @@ export interface ImportResult {
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
 export function import_archive(): Promise<ImportResult>;

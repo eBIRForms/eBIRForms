@@ -190,6 +190,8 @@ export interface ImportResult {
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
 export function import_archive(): Promise<ImportResult>;

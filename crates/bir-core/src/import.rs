@@ -535,6 +535,11 @@ pub struct ImportCounts {
     pub profiles_refused: u32,
     /// Archive profiles whose existing rows were read through the merge.
     pub profiles_merged: u32,
+    /// Profile details the device kept because both sides had a differing
+    /// value and no timestamp can prove the file's is newer (#669).
+    pub profile_details_kept: u32,
+    /// Profile details empty on the device that the file filled (#669).
+    pub profile_details_filled: u32,
     /// Archive parts that were present but could not be read or parsed.
     pub unreadable_parts: Vec<String>,
 }
@@ -695,6 +700,56 @@ fn json_filing_generation(data_json: &str) -> u64 {
 pub const CREATE_PROFILE_REFUSED: &str =
     "A client cannot add a tax profile. Sign in as the owner or the help desk admin.";
 
+/// Whether a profile JSON value counts as empty for the #669 merge: null, an
+/// empty string or an empty array. Everything else — booleans included — is a
+/// value the device already has, so a device `false` is kept over the file's
+/// `true`: the side-based ruling cannot tell an unset flag from a chosen one
+/// (profile rows carry no timestamps; the follow-up schema issue is filed).
+fn profile_value_empty(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Null => true,
+        serde_json::Value::String(text) => text.is_empty(),
+        serde_json::Value::Array(items) => items.is_empty(),
+        _ => false,
+    }
+}
+
+/// #669 side-based merge of one profile's details, at the JSON level so a new
+/// detail field joins it without a code change: every key the device has a
+/// value for is kept (copied over the file's, so a file that lacks the key or
+/// carries an older export's empty value cannot clobber it); only what the
+/// device lacks is filled from the file. `id` and the credential keys are
+/// never merged here — the caller assigns the row id and re-applies this
+/// database's own credentials. Returns `(kept, filled)`: kept counts only real
+/// conflicts (both sides valued and different), filled the blanks the file
+/// supplied.
+fn merge_profile_details(device: &serde_json::Value, file: &mut serde_json::Value) -> (u32, u32) {
+    let (Some(device), Some(file)) = (device.as_object(), file.as_object_mut()) else {
+        return (0, 0);
+    };
+    let mut kept = 0;
+    let mut filled = 0;
+    for (key, device_value) in device {
+        if key == "id" || crate::profile::PROFILE_CREDENTIAL_KEYS.contains(&key.as_str()) {
+            continue;
+        }
+        let device_empty = profile_value_empty(device_value);
+        let file_value = file.get(key).cloned().unwrap_or(serde_json::Value::Null);
+        let file_empty = profile_value_empty(&file_value);
+        if device_empty {
+            if !file_empty {
+                filled += 1;
+            }
+        } else if file_empty {
+            file.insert(key.clone(), device_value.clone());
+        } else if file_value != *device_value {
+            file.insert(key.clone(), device_value.clone());
+            kept += 1;
+        }
+    }
+    (kept, filled)
+}
+
 pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCounts, DbError> {
     import_profile_data_with_creation_policy(db, import_file, true, None)
 }
@@ -793,7 +848,7 @@ fn import_profile_data_with_creation_policy(
             let profile_json = read_from_zip("profile.json")?;
             let mut profile_value: serde_json::Value = serde_json::from_str(&profile_json)?;
             migrate_profile_json(&mut profile_value, export_version)?;
-            let mut profile: TaxpayerProfile = serde_json::from_value(profile_value)?;
+            let mut profile: TaxpayerProfile = serde_json::from_value(profile_value.clone())?;
             let tin = profile.tin.full();
             // The file's row id and credentials are never used. An id names a
             // row in the database that wrote the file; here it can be another
@@ -801,9 +856,17 @@ fn import_profile_data_with_creation_policy(
             // taxpayer's records onto this TIN. Credentials stay with the
             // database they were set in. Both come from this database's row with
             // the same TIN, or are none when there is no such row.
-            let (id, credentials) = match db.get_profile_by_tin(&tin)? {
-                Some(mut stored) => (stored.id, stored.take_credentials()),
-                None => (None, ProfileCredentials::default()),
+            let (id, credentials, device_record) = match db.get_profile_by_tin(&tin)? {
+                Some(mut stored) => {
+                    let id = stored.id;
+                    let credentials = stored.take_credentials();
+                    // The credential fields are null here; the merge skips those keys
+                    // anyway. A struct serializes every key, so the merge sees what the
+                    // device genuinely lacks rather than what an older schema lacked.
+                    let record = serde_json::to_value(&stored).unwrap_or(serde_json::Value::Null);
+                    (id, credentials, Some(record))
+                }
+                None => (None, ProfileCredentials::default(), None),
             };
             if allowed_tin_root.is_some_and(|allowed| tin.get(..9) != Some(allowed)) {
                 counts.profiles_refused += 1;
@@ -816,6 +879,16 @@ fn import_profile_data_with_creation_policy(
             }
             if !new_taxpayer {
                 counts.profiles_merged += 1;
+            }
+            // #669: where this device already has the taxpayer, the file fills only the
+            // details the device lacks; every valued device detail wins because no
+            // timestamp can prove the file's is newer. A fresh device has no record, so
+            // the file restores the whole profile exactly as exported.
+            if let Some(device_record) = device_record {
+                let (kept, filled) = merge_profile_details(&device_record, &mut profile_value);
+                counts.profile_details_kept += kept;
+                counts.profile_details_filled += filled;
+                profile = serde_json::from_value(profile_value)?;
             }
             profile.id = id;
             profile.put_credentials(credentials);
@@ -2752,8 +2825,8 @@ mod tests {
             let imported = db.get_profile_by_tin(TIN_Y).unwrap().expect("the row");
             assert_eq!(imported.id, Some(row_id), "the row keeps its id");
             assert_eq!(
-                imported.full_name, name,
-                "the file's other fields are stored"
+                imported.full_name, "Stored Name",
+                "#669: both sides have a name, so the device keeps it (the file's was {name})"
             );
             drop(imported);
             for ((key, value), expected) in PROFILE_CREDENTIAL_KEYS
@@ -3115,7 +3188,9 @@ mod tests {
             .map(|profile| profile.full_name.clone())
             .collect();
         names.sort();
-        assert_eq!(names, ["Client Changed", "Other Before"]);
+        // #669: the merge is side-based — the client's own profile keeps its
+        // details; the scoped-out profile is refused before any merge.
+        assert_eq!(names, ["Client Before", "Other Before"]);
     }
 
     /// The whole archive writes under one transaction: a later profile's
@@ -5923,6 +5998,51 @@ mod tests {
             stored.phone, "0280000000",
             "the device lacks a phone: the file's value fills it"
         );
+    }
+
+    /// The import says the merge in numbers: details the device kept over a
+    /// differing file value, and blanks the file filled.
+    #[test]
+    fn an_import_counts_the_profile_details_kept_and_filled() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let mut device_profile = branch_profile("Juana Edited", TIN_X);
+        device_profile.zip_code = String::new();
+        device_profile.phone = String::new();
+        db.save_profile(device_profile).unwrap();
+        let archive = dir.path().join("profile.zip");
+        let file_profile = serde_json::to_value(branch_profile("Juana Export", TIN_X)).unwrap();
+        write_archive(&archive, &[("profile.json", file_profile.to_string())]);
+        let counts = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(
+            counts.profile_details_kept, 1,
+            "only the differing full_name is a real conflict: {counts:?}"
+        );
+        assert_eq!(
+            counts.profile_details_filled, 2,
+            "the empty zip and phone are filled: {counts:?}"
+        );
+    }
+
+    /// A fresh device has no side of its own: the file restores the whole
+    /// profile exactly as exported, and nothing counts as kept or filled.
+    #[test]
+    fn a_fresh_device_restores_the_whole_profile() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let archive = dir.path().join("profile.zip");
+        let file_profile = serde_json::to_value(branch_profile("Juana Export", TIN_X)).unwrap();
+        write_archive(&archive, &[("profile.json", file_profile.to_string())]);
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let stored = db
+            .get_profile_by_tin(TIN_X)
+            .unwrap()
+            .expect("the profile is restored");
+        assert_eq!(stored.full_name, "Juana Export");
+        assert_eq!(stored.zip_code, "1600");
+        assert_eq!(stored.phone, "0280000000");
+        assert_eq!(counts.profile_details_kept, 0, "{counts:?}");
+        assert_eq!(counts.profile_details_filled, 0, "{counts:?}");
     }
 
     /// Legacy archives carry the manifest as plain strings; they still import.
