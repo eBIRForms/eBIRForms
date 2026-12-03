@@ -1,0 +1,67 @@
+{
+ "suite": "profile-export-mock",
+ "target": "macos",
+ "started": "20261202-193119",
+ "out": "<home>/BuwizNsh/evidence/e2e/macos-20261202-193119",
+ "cli_version": "0.5.0",
+ "app_commit": "f28b7ce0",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "<home>/BuwizNsh/agents/e2e-macos-20261202-193119-e7ff04e6",
+ "database_path": "<home>/BuwizNsh/agents/e2e-macos-20261202-193119-e7ff04e6/rooms/c83a8c61b86773d6981c1ec554d8f812/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 10873,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1627,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 18431,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "seed-export-draft",
+   "status": "pass",
+   "ms": 183,
+   "note": null,
+   "file": "agent-recipes/e2e/seed-export-draft.json"
+  },
+  {
+   "name": "export-profile-seam",
+   "status": "pass",
+   "ms": 8329,
+   "note": null,
+   "file": "agent-recipes/e2e/export-profile-seam.wants"
+  }
+ ]
+}
