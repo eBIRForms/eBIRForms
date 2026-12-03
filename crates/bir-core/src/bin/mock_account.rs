@@ -38,8 +38,8 @@ fn count(text: Option<String>, flag: &str) -> Result<usize, String> {
 }
 
 fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
-    let mut host = crate::test_env::var("MOCK_ACCOUNT_HOST").unwrap_or_else(|_| "127.0.0.1".into());
-    let mut port = crate::test_env::var("MOCK_ACCOUNT_PORT").unwrap_or_else(|_| "3008".into());
+    let mut host = bir_core::test_env::var("MOCK_ACCOUNT_HOST").unwrap_or_else(|_| "127.0.0.1".into());
+    let mut port = bir_core::test_env::var("MOCK_ACCOUNT_PORT").unwrap_or_else(|_| "3008".into());
     let mut options = MockOptions::default();
     let mut resend_wait = None;
     let mut args = std::env::args().skip(1);
