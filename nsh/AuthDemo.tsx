@@ -79,6 +79,8 @@ interface Params extends EmailParams {
   ownerWaiting?: number;
   /** The client-handoff switch a locked owner page offers. */
   clientHandoff?: boolean;
+  /** The fake room has biometric unlock switched on. */
+  ownerBiometric?: boolean;
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
@@ -394,6 +396,7 @@ function fakeAccount(p: Params): void {
       return true;
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
+    h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
   const accountForEmail = p.twoRooms
