@@ -1,6 +1,7 @@
 """#521: the rehearsal script refuses to run with an empty folder name."""
 import os
 import subprocess
+import sys
 import unittest
 
 
@@ -45,7 +46,7 @@ class TestA2RehearsalRefusesEmptyFolders(unittest.TestCase):
                 db.commit()
                 db.close()
             result = subprocess.run(
-                ["python3", "scripts/a2_table_compare.py", pair],
+                [sys.executable, "scripts/a2_table_compare.py", pair],
                 capture_output=True,
                 text=True,
             )
