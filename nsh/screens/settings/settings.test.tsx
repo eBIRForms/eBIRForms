@@ -171,6 +171,21 @@ test("desktop: the old Background tasks address opens Jobs", async () => {
 });
 
 for (const { name, size } of SIZES) {
+  test(`${name}: a backup is restored only after the plain cross-account warning is confirmed`, async () => {
+    const app = await openSettings(size, { import: "profile" }, "transfer");
+    await app.waitFor("id:settings-import-btn");
+    await app.press("id:settings-import-btn");
+    await app.waitFor("id:settings-import-confirm-copy");
+    expect(app.texts()).toContain("Restore it only if you made it with this account. A backup made by another account can replace this account's profiles and returns.");
+    expect(calls(app)).not.toContain("import_archive");
+    await app.press("id:settings-import-confirm-cancel");
+    await app.waitFor("id:settings-import-confirm-copy", { state: "gone" });
+    expect(calls(app)).not.toContain("import_archive");
+    await app.press("id:settings-import-btn");
+    await app.press("id:settings-import-confirm-restore");
+    await app.waitFor("text:calls: import_archive");
+  }, 60_000);
+
   test(`${name}: Import asks the host; each answer says what happened, and a cancelled dialog says nothing`, async () => {
     const cases: [string, string | null][] = [
       ["database", "Database imported."],
@@ -187,6 +202,7 @@ for (const { name, size } of SIZES) {
       await app.waitFor("id:settings-import-btn");
       expect(app.enabled("id:settings-import-btn")).toBe(true);
       await app.press("id:settings-import-btn");
+      await app.press("id:settings-import-confirm-restore");
       await app.waitFor("text:calls: import_archive");
       if (toastText) await app.waitFor(`text:${toastText}`);
       else expect(app.texts().some((t) => /imported|restored|failed/i.test(t))).toBe(false);
@@ -219,6 +235,7 @@ for (const { name, size } of SIZES) {
     // No copy yet: no Undo control.
     expect(app.shows("id:settings-import-undo-btn")).toBe(false);
     await app.press("id:settings-import-btn");
+    await app.press("id:settings-import-confirm-restore");
     await app.waitFor("id:settings-import-result");
     // The result line's Undo control shows once the copy is on the device.
     await app.waitFor("id:settings-import-undo-btn");

@@ -46,6 +46,31 @@ const ROOM_ID_DOMAIN: &str = "buwiz-room-v1";
 /// How long a write waits for another connection (the app and `bir-headless` may both have it open).
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+#[cfg(test)]
+thread_local! {
+    static INJECTED_CONFIGURE_LOCKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn inject_configure_locks(count: usize) {
+    INJECTED_CONFIGURE_LOCKS.with(|locks| locks.set(count));
+}
+
+#[cfg(test)]
+fn injected_configure_lock() -> Option<rusqlite::Error> {
+    INJECTED_CONFIGURE_LOCKS.with(|locks| {
+        let remaining = locks.get();
+        if remaining == 0 {
+            return None;
+        }
+        locks.set(remaining - 1);
+        Some(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_LOCKED),
+            Some("database is locked".into()),
+        ))
+    })
+}
+
 /// `device.db`'s whole schema (PLAN §A.2), fixed in A1 so later pull requests write tables that already exist.
 const DEVICE_SCHEMA: &str = "
 CREATE TABLE device_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -428,12 +453,31 @@ impl DeviceStore {
     pub fn open(layout: &Layout) -> Result<Self, DeviceStoreError> {
         let path = layout.device_db();
         if path_exists(&path)? {
-            return Self::open_file(&path);
+            return Self::open_waiting_out_creation_lock(|| Self::open_file(&path));
         }
         if layout.has_rooms() {
             return Err(DeviceStoreError::Lost(path));
         }
-        Self::create(&path)
+        Self::open_waiting_out_creation_lock(|| Self::create(&path))
+    }
+
+    /// Two first openers can race while a new file is switched to WAL; SQLite can answer `database is locked`
+    /// immediately there instead of using the connection's busy timeout. That answer is transient in this open
+    /// path only: retry within the same timeout budget, while corrupt, newer and lost stores keep their own errors.
+    fn open_waiting_out_creation_lock(
+        mut open: impl FnMut() -> Result<Self, DeviceStoreError>,
+    ) -> Result<Self, DeviceStoreError> {
+        let started = std::time::Instant::now();
+        loop {
+            match open() {
+                Err(error)
+                    if is_transient_sqlite_lock(&error) && started.elapsed() < BUSY_TIMEOUT =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                result => return result,
+            }
+        }
     }
 
     /// Open the device store of `layout` only if `device.db` exists. Never makes a file: readers use this, so
@@ -644,6 +688,10 @@ fn room_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<RoomRecord>> {
 
 fn configure(conn: &Connection) -> rusqlite::Result<()> {
     conn.busy_timeout(BUSY_TIMEOUT)?;
+    #[cfg(test)]
+    if let Some(error) = injected_configure_lock() {
+        return Err(error);
+    }
     // secure_delete: a PIN hash or count that is overwritten or deleted is zeroed in the file, not left in a free
     // page (F5). Per connection: the held read one and every write one go through here.
     conn.execute_batch(
@@ -657,6 +705,16 @@ fn configure(conn: &Connection) -> rusqlite::Result<()> {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     conn.execute_batch("PRAGMA fullfsync = ON;")?;
     Ok(())
+}
+
+fn is_transient_sqlite_lock(error: &DeviceStoreError) -> bool {
+    let DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(failure, _)) = error else {
+        return false;
+    };
+    matches!(
+        failure.code,
+        ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked
+    )
 }
 
 /// The file is not a device store this build reads, said in words; busy and locked stay SQLite errors (a
@@ -935,10 +993,74 @@ pub fn device_setting(key: &str) -> Option<String> {
     }
 }
 
+/// #521 (3): the settings row in the open database naming the device settings the fallback write took while
+/// the store was unusable, comma-separated (setting keys never hold a comma). Only fallback writes are marked:
+/// a value a person set before rooms stays a read fallback only and is never copied.
+const PENDING_COPY_KEY: &str = "device_settings_pending_copy";
+
+/// #521 (3): copy the fallback-written device settings in `open` back into the device store, once it reads
+/// again. Best-effort, never failing the caller: a key whose copy cannot land keeps its marker and is tried
+/// again on the next call; one with no value left in the open database is unmarked. Runs on every read and
+/// write with the database open — one settings row more, on paths that already read one.
+fn copy_back_pending_settings(open: &Database) {
+    let Ok(Some(pending)) = open.get_setting(PENDING_COPY_KEY) else {
+        return;
+    };
+    let mut remaining: Vec<&str> = Vec::new();
+    for key in pending.split(',').filter(|key| !key.is_empty()) {
+        let done = match open.get_setting(key) {
+            // A store that already has the key holds a write that landed after it recovered — newer than
+            // anything still pending — so the pending value never overwrites it; the mark is done with.
+            Ok(Some(_)) if device_setting(key).is_some() => true,
+            Ok(Some(value)) => set_device_setting(key, &value).is_ok(),
+            Ok(None) => true,
+            Err(_) => false,
+        };
+        if !done {
+            remaining.push(key);
+        }
+    }
+    if remaining.is_empty() {
+        let _ = open.delete_setting(PENDING_COPY_KEY);
+    } else {
+        let _ = open.set_setting(PENDING_COPY_KEY, &remaining.join(","));
+    }
+}
+
+/// Drop `key` from the pending-copy mark in `db` after its write reached the device store itself:
+/// the fallback value must never overwrite it later, in this room or another. Best-effort: a mark
+/// that cannot be rewritten stays and is tried again, which is safe — the drain never overwrites
+/// a store that has the key.
+fn unmark_pending_copy(db: &Database, key: &str) {
+    let Ok(Some(pending)) = db.get_setting(PENDING_COPY_KEY) else {
+        return;
+    };
+    let kept: Vec<&str> = pending
+        .split(',')
+        .filter(|marked| !marked.is_empty() && *marked != key)
+        .collect();
+    if kept.len()
+        == pending
+            .split(',')
+            .filter(|marked| !marked.is_empty())
+            .count()
+    {
+        return;
+    }
+    if kept.is_empty() {
+        let _ = db.delete_setting(PENDING_COPY_KEY);
+    } else {
+        let _ = db.set_setting(PENDING_COPY_KEY, &kept.join(","));
+    }
+}
+
 /// A device-wide setting (PLAN §A.2, O1): the `device_settings` value first; until one is there, the same key
 /// in the database the app has open (`open`: the legacy file before A3a, the room after). So a value a person
 /// set before rooms still answers, and A1 changes nothing they see. `Some("")` is a value.
 pub fn device_setting_or(key: &str, open: Option<&Database>) -> Option<String> {
+    if let Some(db) = open {
+        copy_back_pending_settings(db);
+    }
     device_setting(key).or_else(|| open.and_then(|db| db.get_setting(key).ok().flatten()))
 }
 
@@ -998,8 +1120,16 @@ pub fn set_device_setting_or(
     value: &str,
     open: Option<&Database>,
 ) -> Result<SettingWritten, DeviceStoreError> {
+    if let Some(db) = open {
+        copy_back_pending_settings(db);
+    }
     match set_device_setting(key, value) {
-        Ok(()) => Ok(SettingWritten::DeviceStore),
+        Ok(()) => {
+            if let Some(db) = open {
+                unmark_pending_copy(db, key);
+            }
+            Ok(SettingWritten::DeviceStore)
+        }
         Err(error) if error.is_unusable() => {
             let Some(db) = open else {
                 return Err(error);
@@ -1010,6 +1140,23 @@ pub fn set_device_setting_or(
                     crate::db::DbError::Sqlite(sqlite) => DeviceStoreError::Sqlite(sqlite),
                     other => DeviceStoreError::Io(std::io::Error::other(other.to_string())),
                 })?;
+            // #521 (3): mark the fallback write, so it copies back once the store reads again.
+            let mut keys: Vec<String> = db
+                .get_setting(PENDING_COPY_KEY)
+                .ok()
+                .flatten()
+                .map(|pending| {
+                    pending
+                        .split(',')
+                        .filter(|pending| !pending.is_empty())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !keys.iter().any(|pending| pending == key) {
+                keys.push(key.to_string());
+                let _ = db.set_setting(PENDING_COPY_KEY, &keys.join(","));
+            }
             Ok(SettingWritten::OpenDatabase)
         }
         Err(error) => Err(error),
@@ -1414,6 +1561,18 @@ mod tests {
     }
 
     #[test]
+    fn a_first_open_retries_a_transient_creation_lock() {
+        inject_configure_locks(1);
+        let folder = tempfile::tempdir().unwrap();
+        let layout = Layout::at(folder.path());
+
+        let store = DeviceStore::open(&layout).unwrap_or_else(|error| {
+            panic!("the first open did not retry a transient creation lock: {error}")
+        });
+        assert_eq!(store.schema_version().unwrap(), DEVICE_SCHEMA_VERSION);
+    }
+
+    #[test]
     fn device_db_is_not_recreated_when_rooms_exist() {
         let folder = tempfile::tempdir().unwrap();
         let layout = Layout::at(folder.path());
@@ -1799,6 +1958,140 @@ mod tests {
 
         // With no open database there is nowhere else to write: the store's own error.
         assert!(set_device_setting_or("log_retention_days", "7", None).is_err());
+
+        HELD_STORES.lock().unwrap().clear();
+        crate::db::set_database_path_override(None);
+    }
+
+    /// #521 (3): settings written to the open database while the device store was unreadable are copied back
+    /// once the store reads again. The copy is of the writes the fallback took (marked then), never of values a
+    /// person set before rooms, which stay a read fallback only. A copy that cannot land keeps its marker and is
+    /// tried again; the read answers either way.
+    #[test]
+    fn pending_device_settings_copy_back_once_the_store_reads() {
+        let folder = tempfile::tempdir().unwrap();
+        let legacy_path = folder.path().join("bir_data.db");
+        crate::db::set_database_path_override(Some(legacy_path.clone()));
+        forget_ephemeral_device_store();
+        let layout = Layout::here();
+        let open = Database::open(&legacy_path).unwrap();
+        let garbage = b"this is not a SQLite file, and it is long enough to be read".to_vec();
+
+        // rooms/ on disk and the store unreadable: the write falls back to the open database.
+        drop(DeviceStore::open(&layout).unwrap());
+        let valid = std::fs::read(layout.device_db()).unwrap();
+        let room = room_id_for("https://api.buwiz.com", "user-1");
+        layout.create_room_dir(&room).unwrap();
+        std::fs::write(layout.device_db(), &garbage).unwrap();
+        HELD_STORES.lock().unwrap().clear();
+        assert_eq!(
+            set_device_setting_or("theme_preference", "Light", Some(&open)).unwrap(),
+            SettingWritten::OpenDatabase
+        );
+
+        // The store reads again: the person restores a valid copy where the unusable one lay (with rooms on
+        // disk a lost store is never made again — the restore is the person's, not the app's).
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(folder.path().join(format!("device.db{suffix}")));
+        }
+        HELD_STORES.lock().unwrap().clear();
+        std::fs::write(layout.device_db(), &valid).unwrap();
+
+        // The next read copies the pending value back; the marker is cleared.
+        assert_eq!(
+            device_setting_or("theme_preference", Some(&open)).as_deref(),
+            Some("Light")
+        );
+        assert_eq!(
+            DeviceStore::open(&layout)
+                .unwrap()
+                .setting("theme_preference")
+                .unwrap()
+                .as_deref(),
+            Some("Light"),
+            "the fallback write is copied back into the store"
+        );
+        assert_eq!(
+            open.get_setting(PENDING_COPY_KEY).unwrap(),
+            None,
+            "the pending marker is cleared"
+        );
+
+        // Values a person set before rooms are never copied: they stay a read fallback only.
+        open.set_setting("auto_update_download", "0").unwrap();
+        assert_eq!(
+            device_setting_or("auto_update_download", Some(&open)).as_deref(),
+            Some("0")
+        );
+        assert_eq!(
+            DeviceStore::open(&layout)
+                .unwrap()
+                .setting("auto_update_download")
+                .unwrap(),
+            None,
+            "a pre-rooms value is not a pending write"
+        );
+
+        HELD_STORES.lock().unwrap().clear();
+        crate::db::set_database_path_override(None);
+    }
+
+    /// #521 (3): a value pending in one room's database never overwrites a newer write made under another
+    /// room. The drain copies only into a store that does not have the key; a store that has it means a
+    /// write landed after the store recovered, which is newer than anything still pending.
+    #[test]
+    fn a_pending_write_never_overwrites_what_another_room_set_later() {
+        let folder = tempfile::tempdir().unwrap();
+        let legacy_path = folder.path().join("bir_data.db");
+        crate::db::set_database_path_override(Some(legacy_path.clone()));
+        forget_ephemeral_device_store();
+        let layout = Layout::here();
+        let room_a = Database::open_ephemeral().unwrap();
+        let room_b = Database::open_ephemeral().unwrap();
+        let garbage = b"this is not a SQLite file, and it is long enough to be read".to_vec();
+
+        // Room A is open while the store is unreadable: Light falls back and is marked pending in A.
+        drop(DeviceStore::open(&layout).unwrap());
+        let valid = std::fs::read(layout.device_db()).unwrap();
+        let room = room_id_for("https://api.buwiz.com", "user-1");
+        layout.create_room_dir(&room).unwrap();
+        std::fs::write(layout.device_db(), &garbage).unwrap();
+        HELD_STORES.lock().unwrap().clear();
+        assert_eq!(
+            set_device_setting_or("theme_preference", "Light", Some(&room_a)).unwrap(),
+            SettingWritten::OpenDatabase
+        );
+
+        // The store reads again; under room B the person picks Dark.
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(folder.path().join(format!("device.db{suffix}")));
+        }
+        HELD_STORES.lock().unwrap().clear();
+        std::fs::write(layout.device_db(), &valid).unwrap();
+        assert_eq!(
+            set_device_setting_or("theme_preference", "Dark", Some(&room_b)).unwrap(),
+            SettingWritten::DeviceStore
+        );
+
+        // Room A opens again and its drain runs: the store keeps Dark, and A's stale mark is cleared.
+        assert_eq!(
+            device_setting_or("theme_preference", Some(&room_a)).as_deref(),
+            Some("Dark")
+        );
+        assert_eq!(
+            DeviceStore::open(&layout)
+                .unwrap()
+                .setting("theme_preference")
+                .unwrap()
+                .as_deref(),
+            Some("Dark"),
+            "room A's stale pending value overwrote what was set under room B"
+        );
+        assert_eq!(
+            room_a.get_setting(PENDING_COPY_KEY).unwrap(),
+            None,
+            "the stale mark is cleared once the store has the key"
+        );
 
         HELD_STORES.lock().unwrap().clear();
         crate::db::set_database_path_override(None);

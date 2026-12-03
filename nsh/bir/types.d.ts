@@ -184,6 +184,7 @@ export interface ImportResult {
     kept_tie?: number;
     kept_further_along?: number;
     kept_device_mid_send?: number;
+    kept_file_undated?: number;
     undated?: number;
     queued_as_draft?: number;
     duplicates_merged?: number;
@@ -1094,12 +1095,12 @@ export function migration_state(): {
 export function migration_try_again(): void;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
-export function migration_offer_answer(answer: string): void;
+export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
 
 /** The locked older-data page's offered credential kinds; computer_login says the once-per-claim OS fallback is unused. */
 export function legacy_unlock_state(): { offered: boolean; pin: boolean; authenticator: boolean; recovery_key: boolean; computer_login: boolean };
 /** Try one old credential (`pin`, `authenticator`, `recovery_key`, `computer_login`). A match imports the data into this room. */
-export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number }>;
+export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */

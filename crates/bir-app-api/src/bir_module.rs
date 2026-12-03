@@ -786,14 +786,19 @@ pub fn device_setting(key: &str) -> Option<String> {
 fn set_device_setting(key: &str, value: &str) -> Result<(), HostError> {
     crate::account_gate::ensure_unlocked()?;
     ensure_not_client_scoped()?;
-    match bir_core::rooms::set_device_setting(key, value) {
-        Ok(()) => Ok(()),
-        Err(error) if error.is_unusable() => with_database(|db| {
-            bir_core::rooms::set_device_setting_or(key, value, Some(db))
-                .map(|_| ())
-                .map_err(|error| HostError::new(error.to_string()))
-        }),
-        Err(error) => Err(HostError::new(error.to_string())),
+    // Always the draining write (#521 (3)): with a database open it first copies back whatever the fallback
+    // still owes the store, so this write — never a stale pending value — is the newest one there; and a
+    // successful store write drops the key's mark. With no database open nothing can drain, and the write
+    // is the plain store write it always was.
+    let write = |db: Option<&Database>| {
+        bir_core::rooms::set_device_setting_or(key, value, db)
+            .map(|_| ())
+            .map_err(|error| HostError::new(error.to_string()))
+    };
+    if DATABASE.with(|slot| slot.borrow().is_some()) {
+        with_database(|db| write(Some(db)))
+    } else {
+        write(None)
     }
 }
 
@@ -3772,6 +3777,41 @@ fn import_archive(
     )
 }
 
+pub(crate) const RESTORE_OTHER_ACCOUNT_REFUSED: &str =
+    "This backup was made by another account. It was not restored.";
+
+fn archive_account_owner() -> Option<bir_core::export::ArchiveAccount> {
+    crate::session::snapshot()
+        .owner
+        .map(|owner| bir_core::export::ArchiveAccount {
+            origin: owner.origin,
+            user_id: owner.user_id,
+            practice: owner.practice,
+        })
+}
+
+/// A marked backup may enter only the account that made it. An unmarked backup is an older
+/// backup: the page's explicit cross-account warning is the confirmation, and this host check
+/// cannot improve on it. A different mark is refused no matter what was confirmed.
+fn ensure_archive_is_this_account(path: &std::path::Path) -> Result<(), HostError> {
+    let marked = bir_core::export::read_archive_account(path)
+        .map_err(|error| HostError::new(error.to_string()))?;
+    let Some(marked) = marked else {
+        return Ok(());
+    };
+    let Some(current) = archive_account_owner() else {
+        return Err(HostError::new(RESTORE_OTHER_ACCOUNT_REFUSED));
+    };
+    if marked.origin == current.origin
+        && marked.user_id == current.user_id
+        && marked.practice == current.practice
+    {
+        Ok(())
+    } else {
+        Err(HostError::new(RESTORE_OTHER_ACCOUNT_REFUSED))
+    }
+}
+
 /// Import the archive at `path`; not a verb. Archive handling stays
 /// host-side and mirrors `ImportExportView`: a zip with `bir_data.db` is a
 /// full database backup, one with any `profile.json` — top-level, or under
@@ -3795,6 +3835,7 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
         .iter()
         .any(|name| name.ends_with("profile.json"));
 
+    ensure_archive_is_this_account(path)?;
     if is_db {
         with_database(|db| {
             if crate::client_session::client_scope(db)?.is_some() {
@@ -3885,6 +3926,7 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                     .field("kept_tie", counts.kept_tie as i64)
                     .field("kept_further_along", counts.kept_further_along as i64)
                     .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
+                    .field("kept_file_undated", counts.kept_file_undated as i64)
                     .field("undated", counts.undated as i64)
                     .field("queued_as_draft", counts.queued_as_draft as i64)
                     .field("duplicates_merged", counts.duplicates_merged as i64)
@@ -4569,6 +4611,16 @@ fn restore_staged_database(
     db_path: &std::path::Path,
     stamp: u64,
 ) -> HostResult {
+    // #527 box 24: the room identity is captured before the long staging/copy work. A close
+    // (or a close and another open) moves the epoch or generation, and the checked file is
+    // never installed into the session that comes next.
+    let start_snap = crate::session::snapshot();
+    let start_room = start_snap
+        .room
+        .as_ref()
+        .and_then(|(_, generation, _, path)| {
+            (path == db_path).then_some((start_snap.epoch, *generation))
+        });
     // F1' + R1: pause first, so no send can start in the gap between the check and the swap; then
     // refuse while a send is in flight — it holds the old Arc, and were the install to swap the file
     // under it, its receipt and status would land in the placeholder and be lost. The pause lifts
@@ -4664,22 +4716,49 @@ fn restore_staged_database(
                 "the test's injected database-restore placeholder failure",
             ));
         }
+        if let Some((start_epoch, start_generation)) = start_room {
+            let now = crate::session::snapshot();
+            let same_room = now.epoch == start_epoch
+                && now.room.as_ref().is_some_and(|(_, generation, _, path)| {
+                    *generation == start_generation && path == db_path
+                });
+            if !same_room {
+                return Err(HostError::new(
+                    "The room closed during the import, so nothing was imported. The current database was left as it is.",
+                ));
+            }
+        }
         *db = Database::open_ephemeral().map_err(db_error)?;
         RELEASED.set(true);
     } else {
         reset_database()?;
     }
     #[cfg(test)]
-    let install = if FAIL_NEXT_RESTORE_INSTALL.swap(false, std::sync::atomic::Ordering::SeqCst) {
-        Err(bir_core::db::DbError::Io(std::io::Error::new(
-            std::io::ErrorKind::Other,
+    let injected_install_failure =
+        FAIL_NEXT_RESTORE_INSTALL.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let injected_install_failure = false;
+    let install = if injected_install_failure {
+        Err(bir_core::db::DbError::Io(std::io::Error::other(
             "the test's injected install failure",
         )))
+    } else if let Some((start_epoch, start_generation)) = start_room {
+        match crate::session::with_same_room_open(
+            start_epoch,
+            start_generation,
+            db_path,
+            move || staged.install(),
+        ) {
+            Some(result) => result,
+            None => {
+                return Err(HostError::new(
+                    "The room closed during the import, so nothing was imported. The current database was left as it is.",
+                ));
+            }
+        }
     } else {
         staged.install()
     };
-    #[cfg(not(test))]
-    let install = staged.install();
     match install {
         Ok(()) => {
             if let Some(mut guard) = restore_copy_guard.take() {
@@ -4848,6 +4927,9 @@ async fn downloaded_export(download: crate::hooks::DownloadExport) -> HostResult
 fn export_profile_to(tin: &str, pin: Option<&str>, path: &std::path::Path) -> HostResult {
     with_database(|db| {
         bir_core::export_profile_data(db, tin, path, pin).map_err(db_error)?;
+        if let Some(account) = archive_account_owner() {
+            bir_core::export::write_archive_account(path, &account).map_err(db_error)?;
+        }
         Ok(HostObject::new()
             .field("kind", "exported")
             .field("path", path.display().to_string())
@@ -5362,6 +5444,7 @@ export interface ImportResult {
     kept_tie?: number;
     kept_further_along?: number;
     kept_device_mid_send?: number;
+    kept_file_undated?: number;
     undated?: number;
     queued_as_draft?: number;
     duplicates_merged?: number;
@@ -8003,6 +8086,69 @@ mod tests {
         bir_core::rooms::use_ephemeral_device_store();
     }
 
+    /// #521 (3): a write through the page's verb while one of the open database's keys is still pending
+    /// drains first, so the new value is the one the store keeps, and the key's pending mark is gone:
+    /// a stale fallback value never overwrites what the person picked after the store recovered.
+    #[test]
+    fn a_write_while_a_key_is_pending_wins_over_the_stale_fallback() {
+        setup();
+        bir_core::rooms::forget_ephemeral_device_store();
+        let folder = tempfile::tempdir().unwrap();
+        db::set_database_path_override(Some(folder.path().join("bir_data.db")));
+        let layout = bir_core::rooms::Layout::at(folder.path());
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        let valid = std::fs::read(layout.device_db()).unwrap();
+        std::fs::create_dir_all(folder.path().join("rooms").join("x")).unwrap();
+        let garbage = b"not a device store, and long enough to be read".to_vec();
+        std::fs::write(layout.device_db(), &garbage).unwrap();
+
+        // The store is unreadable: Light falls back into the open database and is marked pending.
+        set_setting(&args(vec![s("theme_preference"), s("Light")])).unwrap();
+        assert_eq!(stored_setting("theme_preference").as_deref(), Some("Light"));
+
+        // The store reads again (the person restores a valid copy), and the person now picks Dark.
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(folder.path().join(format!("device.db{suffix}")));
+        }
+        bir_core::rooms::forget_ephemeral_device_store();
+        std::fs::write(layout.device_db(), &valid).unwrap();
+        set_setting(&args(vec![s("theme_preference"), s("Dark")])).unwrap();
+
+        // The successful write itself dropped the key's mark: nothing stale is left to copy back.
+        with_database(|db| {
+            let mark = db
+                .get_setting("device_settings_pending_copy")
+                .ok()
+                .flatten();
+            assert!(
+                mark.as_deref()
+                    .unwrap_or("")
+                    .split(',')
+                    .all(|key| key != "theme_preference"),
+                "the pending mark survived the successful write: {mark:?}"
+            );
+            Ok(())
+        })
+        .unwrap();
+        // A later read with the database open runs the drain: nothing may overwrite Dark.
+        with_database(|db| {
+            assert_eq!(
+                bir_core::rooms::device_setting_or("theme_preference", Some(db)).as_deref(),
+                Some("Dark")
+            );
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            bir_core::rooms::device_setting("theme_preference").as_deref(),
+            Some("Dark"),
+            "the pending fallback value overwrote the newer write"
+        );
+
+        db::set_database_path_override(None);
+        bir_core::rooms::use_ephemeral_device_store();
+    }
+
     /// (b) The help desk admin's authenticator secret stays host-side: the
     /// page's read is refused, and the refusal carries no value.
     #[test]
@@ -8217,7 +8363,8 @@ mod tests {
         setup();
         let scratch = ScratchDir::new("client-refused");
         let archive = profile_archive(&scratch);
-        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "111222333"))
+            .unwrap();
         let error = import_archive_from(&archive).unwrap_err();
         with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
@@ -9734,6 +9881,22 @@ mod tests {
         crate::legacy_import_module::scan_folder(&legacy_folder).unwrap();
         assert!(crate::legacy_import_module::holds_scan());
 
+        let other_archive = scratch.join("other-account-backup.zip");
+        let other_source = Database::open(scratch.join("source.db")).unwrap();
+        bir_core::export::export_database_zip(&other_source, &other_archive).unwrap();
+        drop(other_source);
+        bir_core::export::write_archive_account(
+            &other_archive,
+            &bir_core::export::ArchiveAccount {
+                origin: "example.test".into(),
+                user_id: "user-b".into(),
+                practice: false,
+            },
+        )
+        .unwrap();
+        let refused = import_archive_from(&other_archive).unwrap_err();
+        assert_eq!(refused.message(), RESTORE_OTHER_ACCOUNT_REFUSED);
+
         assert_eq!(
             to_json(&import_archive_from(&archive).unwrap()),
             serde_json::json!({ "kind": "database" })
@@ -10063,6 +10226,50 @@ mod tests {
         run_in_scratch_process(
             "r1_a_send_registering_before_the_import_swap_is_seen",
             &ScratchDir::new("import-race"),
+        );
+    }
+
+    /// #527 box 24: a room close while a database import is still only staged ends the import.
+    /// Nothing is installed; after the room is opened again the same archive is the positive control.
+    #[test]
+    fn a_close_during_a_database_import_installs_nothing() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let archive = good_database_archive(&scratch);
+            AFTER_RESTORE_CHECKPOINT.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(|| {
+                    crate::session::close(crate::session::Reason::SignOut);
+                }));
+            });
+            match restore_database_archive(&archive, 41) {
+                Ok(_) => panic!("the import installed after its room closed"),
+                Err(error) => assert!(
+                    error.message().contains("room closed during the import"),
+                    "{}",
+                    error.message()
+                ),
+            }
+            crate::account_gate::set_unlocked(true);
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            assert_eq!(
+                profile_names(),
+                ["Kept Trading Corp"],
+                "the closed import changed the room it left"
+            );
+            restore_database_archive(&archive, 42).expect("the positive control imports");
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_close_during_a_database_import_installs_nothing",
+            &ScratchDir::new("import-close"),
         );
     }
 
