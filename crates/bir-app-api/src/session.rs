@@ -1064,7 +1064,7 @@ pub fn server_ended(
         close_locked(&mut session, &CloseKind::OwnerEnds, cache_key)
     };
     // The real path's close, as in sign_out (F2): the old slot's room goes and the menu shows it.
-    post_menu_notice();
+    post_server_ended_notice();
     finish_close(&outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
@@ -2136,6 +2136,9 @@ pub fn clear_offer_note() {
 /// thread tracks the generation it last drained, and a dispatch that finds a newer one runs
 /// the refresh and the chrome sync HERE, on that thread.
 static MENU_NOTICE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Counts the server-ended sign-ins whose credential-matched close ran. The shell's own tick
+/// reads this generation directly: the gate must not depend on a later host function dispatch.
+static SERVER_ENDED_NOTICE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 thread_local! {
     static MENU_NOTICE_SEEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -2144,6 +2147,18 @@ thread_local! {
 /// Post the menu-and-chrome notice: every engine thread drains it at its next dispatch.
 pub(crate) fn post_menu_notice() {
     MENU_NOTICE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Post the shell's explicit server-ended notice beside the menu/chrome notice.
+fn post_server_ended_notice() {
+    SERVER_ENDED_NOTICE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    post_menu_notice();
+}
+
+/// The server-ended close generation the desktop shell polls. It is a process-local count,
+/// never a timestamp or credential, and grows only after the close really ran.
+pub fn server_ended_notice() -> u64 {
+    SERVER_ENDED_NOTICE.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// The drain, installed in the door's dispatch hook: a newer notice runs the menu refresh and
@@ -3066,6 +3081,7 @@ mod tests {
         begin_open(owner_a.clone(), 1, OpenWhy::TryAgain);
         assert!(snapshot().epoch > epoch_one, "the retry bumped the epoch");
         // A's InvalidGrant sent at e1 arrives now: the disk still holds the exact credential.
+        let notice_before = server_ended_notice();
         server_ended(
             bir_core::account_session::OwnerKey {
                 origin: owner_a.origin.clone(),
@@ -3078,6 +3094,11 @@ mod tests {
             snapshot().phase_kind,
             PhaseKind::SignedOut,
             "the credential-matched ending was refused for its stale epoch — the session is stranded"
+        );
+        assert_eq!(
+            server_ended_notice(),
+            notice_before + 1,
+            "the shell's explicit server-ended generation did not move with the close"
         );
         assert!(
             bir_core::cloud_account::load_stored_account()
@@ -6615,6 +6636,7 @@ mod tests {
         // rotated or re-signed-in since — so nothing is cleared and nothing closes, whatever the
         // epoch (F5: the credential match is the condition; a match closes whatever the epoch, a
         // mismatch never does).
+        let notice_before = server_ended_notice();
         server_ended(
             bir_core::account_session::OwnerKey {
                 origin: owner_a.origin.clone(),
@@ -6622,6 +6644,11 @@ mod tests {
             },
             epoch + 99,
             "refresh-rotated-away".to_string(),
+        );
+        assert_eq!(
+            server_ended_notice(),
+            notice_before,
+            "a credential mismatch still posted the shell's server-ended generation"
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::Open, "the phase holds");
         assert!(
@@ -6661,6 +6688,23 @@ mod tests {
             _ => panic!("another owner's ending changed this sign-in"),
         }
         assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+
+        // The exact stored credential is the real ending: the shell's explicit generation moves once,
+        // even though no host function dispatch follows the close.
+        server_ended(
+            bir_core::account_session::OwnerKey {
+                origin: owner_a.origin.clone(),
+                user_id: owner_a.user_id.clone(),
+            },
+            epoch,
+            "refresh-user-a".to_string(),
+        );
+        assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
+        assert_eq!(
+            server_ended_notice(),
+            notice_before + 1,
+            "the credential-matched close did not post exactly one shell notice"
+        );
         assert_invariants();
     }
 
