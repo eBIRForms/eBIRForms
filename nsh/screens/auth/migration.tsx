@@ -293,7 +293,7 @@ export function LegacyUnlockPage() {
         return;
       }
       const proof = await withSystemProof(() => OsLogin.proveOwner("Confirm it is you to open the older data."));
-      if (proof === "verified") await tryCredential("computer_login");
+      if (proof === "verified") finish(await bir.legacy_unlock_try("computer_login", ""));
       else if (proof === "locked_out") error.set("The computer login is locked. Use the old PIN, authenticator code or recovery key.");
       else if (proof === "unavailable") error.set("The computer login is not available. Use the old PIN, authenticator code or recovery key.");
     } catch {

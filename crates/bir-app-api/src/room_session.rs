@@ -243,7 +243,30 @@ fn claim_outcome_result(outcome: bir_core::legacy_claim::Outcome) -> HostResult 
     }
 }
 
+fn unlock_after_legacy_success(locks_then: u64, epoch_then: u64) {
+    if crate::session::snapshot().epoch != epoch_then {
+        tracing::warn!(
+            "legacy unlock finished after the session moved on; its owner unlock was not bound"
+        );
+        return;
+    }
+    match crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner) {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::warn!("legacy unlock moved the room but its owner unlock did not bind")
+        }
+        Err(error) => {
+            tracing::warn!("legacy unlock moved the room but its owner unlock failed: {error}")
+        }
+    }
+}
+
 fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
+    // The proof belongs to the lock generation and session epoch standing when its verb starts.
+    // A Lock, sign-out or account switch while the OS proof, probe or blocking move runs must
+    // not be overridden by this late answer.
+    let generation = crate::account_gate::room_lock_generation();
+    let epoch = crate::session::snapshot().epoch;
     let credential = match kind {
         "pin" => bir_core::legacy_claim::LegacyCredential::Pin(secret),
         "authenticator" => bir_core::legacy_claim::LegacyCredential::AuthenticatorCode(secret),
@@ -269,9 +292,7 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         };
         // A duplicate completion event after the move is success, never a second claim.
         crate::session::clear_offer_note();
-        let generation = crate::account_gate::room_lock_generation();
-        let _ =
-            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner);
+        unlock_after_legacy_success(generation, epoch);
         crate::session::post_menu_notice();
         return claim_outcome_result(outcome);
     }
@@ -303,19 +324,7 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
             // migration note and unlock the already-open room in the same answer, so this launch
             // continues into the frame instead of returning to the legacy or owner-lock page.
             crate::session::clear_offer_note();
-            let generation = crate::account_gate::room_lock_generation();
-            match crate::account_gate::unlock_room(
-                generation,
-                crate::account_gate::UnlockSubject::Owner,
-            ) {
-                Ok(true) => {}
-                Ok(false) => {
-                    tracing::warn!("legacy unlock moved the room but its owner unlock did not bind")
-                }
-                Err(error) => tracing::warn!(
-                    "legacy unlock moved the room but its owner unlock failed: {error}"
-                ),
-            }
+            unlock_after_legacy_success(generation, epoch);
             crate::session::post_menu_notice();
         }
         return claim_outcome_result(outcome);
@@ -606,7 +615,10 @@ mod tests {
     use bir_core::tax_profile::{BranchFacts, NewTaxpayer};
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
-    use super::{claim_read_error, legacy_unlock_try, offer_answer_error, register};
+    use super::{
+        claim_read_error, legacy_unlock_try, offer_answer_error, register,
+        unlock_after_legacy_success,
+    };
 
     /// The OS proof is held open inside the verb. The synchronous host call must already have returned a
     /// future; the prompt itself runs on the named worker thread, never on the engine thread.
@@ -1056,6 +1068,31 @@ mod tests {
         bir_core::account_session::clear_stored();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
+    }
+
+    /// A lock taken while the credential's blocking move runs wins over the late success answer:
+    /// the move may finish, but it must not reopen a room its session generation no longer owns.
+    #[test]
+    fn legacy_success_does_not_override_a_lock_during_the_move() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _scratch = offer_scratch();
+        let generation = crate::account_gate::room_lock_generation();
+        let epoch = crate::session::snapshot().epoch;
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "positive control: the same generation unlocks"
+        );
+        assert!(crate::account_gate::room_unlocked());
+        crate::account_gate::lock_room_unlocked();
+        assert!(!crate::account_gate::room_unlocked());
+        unlock_after_legacy_success(generation, epoch);
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "the late legacy success does not reopen the locked room"
+        );
     }
 
     /// Add imports the offered file into the account's own room through the real migration verb,
