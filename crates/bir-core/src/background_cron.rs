@@ -828,6 +828,9 @@ impl SubmissionTransport for NetworkSubmissionTransport {
         Box::pin(async move {
             #[cfg(any(test, feature = "test-support"))]
             NETWORK_TRANSPORT_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if crate::transport::practice_account() {
+                return Err(crate::relay::practice_send_refusal(filename, xml).await);
+            }
             match session {
                 NetworkSession::Iaf(session) => session
                     .store(filename, payload)
@@ -1197,6 +1200,18 @@ async fn process_queued_1601c_with_transport<T: SubmissionTransport>(
             return;
         }
     };
+    if crate::transport::practice_account() {
+        let error = crate::relay::practice_send_refusal(&filename, xml_payload.as_bytes()).await;
+        settle_draft_1601c(
+            &mut draft,
+            &queue_revision,
+            db.clone(),
+            error.unmasked_text(),
+            NoReceipt::Refused,
+        );
+        crate::ipc::post_db_changed();
+        return;
+    }
     let encrypted = match crate::crypto::compress_and_encrypt(
         xml_payload.as_bytes(),
         crate::crypto::BIR_IAF_PASSPHRASE,
@@ -1581,6 +1596,18 @@ async fn process_queued_queueable<F: QueueableForm, T: SubmissionTransport>(
             return;
         }
     };
+    if crate::transport::practice_account() {
+        let error = crate::relay::practice_send_refusal(&filename, payload.as_bytes()).await;
+        settle_queueable(
+            &mut draft,
+            &generation,
+            &db,
+            error.unmasked_text(),
+            NoReceipt::Refused,
+        );
+        crate::ipc::post_db_changed();
+        return;
+    }
     let encrypted = match crate::crypto::compress_and_encrypt(
         payload.as_bytes(),
         crate::crypto::BIR_IAF_PASSPHRASE,
@@ -2167,6 +2194,18 @@ async fn process_queued_2551q_with_transport<T: SubmissionTransport>(
             return;
         }
     };
+    if crate::transport::practice_account() {
+        let error = crate::relay::practice_send_refusal(&filename, xml_payload.as_bytes()).await;
+        settle_draft_2551q(
+            &mut draft,
+            &queue_revision,
+            db_clone.clone(),
+            error.unmasked_text(),
+            NoReceipt::Refused,
+        );
+        crate::ipc::post_db_changed();
+        return;
+    }
     let encrypted = match crate::crypto::compress_and_encrypt(
         xml_payload.as_bytes(),
         crate::crypto::BIR_IAF_PASSPHRASE,
@@ -8889,6 +8928,151 @@ mod tests {
         );
     }
 
+    struct PracticeWorkerReset;
+
+    impl Drop for PracticeWorkerReset {
+        fn drop(&mut self) {
+            crate::transport::set_practice_account(false);
+            crate::relay::reset_submitter_for_test();
+        }
+    }
+
+    /// Issue #572 at the worker's decision point: a practice account's queued send asks only the ticket endpoint,
+    /// never reaches even the transport's open/store path, never simulates a success, and goes back to Draft with
+    /// the server's sentence for the person. Runs in a child process: the practice flag, sign-in context and
+    /// environment it writes are process-wide, and the other worker tests must never read them.
+    #[test]
+    fn a_practice_worker_asks_only_the_ticket_endpoint_and_never_simulates_success() {
+        use crate::mock_account::{MOCK_TRUST_KEY, MockAccount, MockOptions};
+
+        const CHILD: &str = "BIR_CORE_PRACTICE_WORKER_CHILD";
+        const TEST: &str = "background_cron::tests::a_practice_worker_asks_only_the_ticket_endpoint_and_never_simulates_success";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", TEST, "--nocapture"])
+                .env(CHILD, "1")
+                .env("EBIR_TEST_ENV", "1")
+                .env("BIR_SFTP_DRY_RUN", "1")
+                .env_remove("BIR_SFTP_LIVE")
+                .env_remove("BIR_SFTP_HOST")
+                .env_remove("BIR_SFTP_USERNAME")
+                .env_remove("BIR_SFTP_PASSWORD")
+                .env_remove("BIR_SFTP_PORT")
+                .env_remove("BIR_SFTP_ACCEPT_ANY_HOST_KEY")
+                .env_remove("BIR_RELAY_URL")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = PracticeWorkerReset;
+        crate::relay::reset_submitter_for_test();
+        crate::transport::set_practice_account(false);
+
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("bir_data.db");
+        let account = scratch.path().join("account.json");
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let email = "review@example.com";
+        let server = runtime
+            .block_on(MockAccount::start_with(
+                "127.0.0.1:0".parse().unwrap(),
+                MockOptions {
+                    practice: vec![email.into()],
+                    ..MockOptions::default()
+                },
+            ))
+            .unwrap();
+        temp_env::with_vars(
+            [
+                (
+                    "BIR_DATABASE_PATH",
+                    Some(database.to_str().unwrap().to_owned()),
+                ),
+                (
+                    crate::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(account.to_str().unwrap().to_owned()),
+                ),
+                (crate::platform::NO_KEYCHAIN_ENV, Some("1".into())),
+                ("EBIR_TEST_ENV", Some("1".into())),
+                ("BIR_SFTP_DRY_RUN", Some("1".into())),
+                ("BIR_SFTP_LIVE", None),
+                ("BIR_SFTP_HOST", None),
+                (crate::cloud_account::ENV_SERVER_URL, Some(server.url())),
+                (bir_submit::trust::KEYS_ENV, Some(MOCK_TRUST_KEY.into())),
+            ],
+            || {
+                runtime.block_on(async {
+                    let secrets = crate::cloud_account::AccountSecrets {
+                        server_url: server.url(),
+                        access_token: server.app_token(email),
+                        refresh_token: "refresh-practice-worker".into(),
+                        access_expires_at_unix: crate::cloud_account::unix_now() + 3600,
+                        user_id: "practice-user".into(),
+                        email: Some(email.into()),
+                        offline: false,
+                        practice: true,
+                    };
+                    let stored = crate::cloud_account::StoredAccount::from_secrets(&secrets);
+                    crate::account_session::save_stored(&stored).unwrap();
+                    crate::transport::set_practice_account(true);
+
+                    let profile = test_profile();
+                    let (db, queued, summary) = stored_queued_1601c(&profile);
+                    let transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
+                    let owner = crate::account_session::OwnerKey::of(&stored).unwrap();
+                    let context = crate::account_session::SendContext::new(
+                        owner,
+                        crate::session_epoch::current(),
+                    );
+                    crate::account_session::SEND_CONTEXT
+                        .scope(context, async {
+                            process_queued_1601c_with_transport(
+                                &summary,
+                                &profile,
+                                db.clone(),
+                                &transport,
+                            )
+                            .await;
+                        })
+                        .await;
+
+                    let refused = db
+                        .lock()
+                        .unwrap()
+                        .get_1601c_draft(&queued.tin, queued.taxable_year, queued.month)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(refused.status, FilingStatus::Draft);
+                    assert_eq!(
+                        refused.submission_error.as_deref(),
+                        Some(
+                            "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+                        )
+                    );
+                    assert_eq!(server.ticket_posts(), 1);
+                    assert_eq!(server.submission_posts(), 0);
+                    assert!(
+                        transport.calls().is_empty(),
+                        "no dry-run or network transport store is simulated"
+                    );
+                });
+            },
+        );
+    }
+
     // ===== End to end against a local Buwiz server in dry-run mode =====
 
     /// Sign in to the local server as its test account without a browser: start the device flow, approve the code
@@ -10828,6 +11012,118 @@ mod tests {
         let after = stored();
         assert_eq!(after.status, FilingStatus::Queued);
         assert_eq!(after.submission_claim_token, claimed.submission_claim_token);
+    }
+
+    /// A sign-out ends the worker while the relay is still holding A's send open. The send is
+    /// cancelled with its task: it stays a claimed send of A's room, and the room B's new worker
+    /// later opens carries neither that return nor a continuation of it. The hanging transport is
+    /// the mock relay that never answers; stopping the runtime is the worker end a sign-out performs.
+    #[test]
+    fn a_sign_out_mid_send_cancels_it_in_as_room_not_bs() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let profile = test_profile();
+        let queued_a = queued_1601c_draft(&profile);
+        let db_a = Arc::new(Mutex::new(Database::open_in_memory_for_tests().unwrap()));
+        let id_a = db_a
+            .lock()
+            .unwrap()
+            .save_queued_1601c_draft(&queued_a)
+            .unwrap();
+        let summary_a = queued_1601c_summary(id_a, &queued_a);
+        let (started, sending) = std::sync::mpsc::channel();
+        let relay = Arc::new(HangingTransport {
+            started: Mutex::new(started),
+            sends: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let runtime_a = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let (job_db, job_relay, job_profile) = (db_a.clone(), relay.clone(), profile.clone());
+        runtime_a.block_on(async move {
+            tokio::spawn(async move {
+                process_queued_1601c_with_transport(&summary_a, &job_profile, job_db, &*job_relay)
+                    .await;
+            });
+        });
+        sending
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("A's send is in flight");
+
+        // The sign-out's worker handoff drops the runtime at the send's open await.
+        runtime_a.shutdown_timeout(std::time::Duration::from_secs(1));
+        let stored_a = || {
+            db_a.lock()
+                .unwrap()
+                .get_1601c_draft(&queued_a.tin, queued_a.taxable_year, queued_a.month)
+                .unwrap()
+                .unwrap()
+        };
+        let cancelled = stored_a();
+        assert_eq!(cancelled.status, FilingStatus::Queued);
+        assert!(
+            cancelled.submission_claim_token.is_some(),
+            "still A's claim"
+        );
+        assert!(
+            cancelled.submission_put_started_at.is_some(),
+            "the started upload remains part of A's record"
+        );
+        assert!(cancelled.submitted_at.is_none(), "cancelled, never sent");
+
+        // B's room is a different database. Its worker can send B's own queued return, but it has
+        // no row or task for A's in-flight one, so nothing of that send continues there.
+        let db_b = Arc::new(Mutex::new(Database::open_in_memory_for_tests().unwrap()));
+        assert!(
+            db_b.lock()
+                .unwrap()
+                .get_1601c_draft(&queued_a.tin, queued_a.taxable_year, queued_a.month)
+                .unwrap()
+                .is_none(),
+            "B's room has no copy of A's send"
+        );
+        let mut queued_b = Form1601CDraft::new_from_profile(&profile, 2024, 6);
+        queued_b.any_taxes_withheld = false;
+        queued_b
+            .transition_to_queued()
+            .expect("B's reviewed 1601C draft should queue");
+        let id_b = db_b
+            .lock()
+            .unwrap()
+            .save_queued_1601c_draft(&queued_b)
+            .unwrap();
+        let b_transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(process_queued_1601c_with_transport(
+                &queued_1601c_summary(id_b, &queued_b),
+                &profile,
+                db_b.clone(),
+                &b_transport,
+            ));
+        assert_eq!(b_transport.calls().len(), 1, "B's own return sends");
+        let b_sent = db_b
+            .lock()
+            .unwrap()
+            .get_1601c_draft(&queued_b.tin, queued_b.taxable_year, queued_b.month)
+            .unwrap()
+            .unwrap();
+        assert!(b_sent.submitted_at.is_some(), "B's own send finished in B");
+        assert_eq!(
+            relay.sends.load(Ordering::SeqCst),
+            1,
+            "A's send did not continue"
+        );
+        let after_a = stored_a();
+        assert_eq!(after_a.status, FilingStatus::Queued);
+        assert_eq!(
+            after_a.submission_claim_token,
+            cancelled.submission_claim_token
+        );
+        assert!(after_a.submitted_at.is_none());
     }
 
     /// A job the runtime drops before it ever ran still gives its key back: the guard is part of the task's future,

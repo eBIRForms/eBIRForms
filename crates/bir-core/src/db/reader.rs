@@ -25,13 +25,15 @@ impl Database {
     /// key [`Database::open`] already read: no second keychain read, no
     /// prompt. `Ok(None)` for an in-memory database, which has no file a
     /// second connection could open. Plain SQLite has no key to apply, but
-    /// keeps the same once-per-open rule.
+    /// keeps the same reader lifetime rule.
     ///
     /// The connection is opened read-only and `PRAGMA query_only = ON`, so a
     /// write sent to it fails with an error rather than writing. It runs no
     /// migration and holds no owner lock: the writer did and does.
     ///
-    /// The key is kept only until a reader opens; this drops it.
+    /// Every engine thread needs a reader of its own on the same room, so the writer keeps
+    /// the key in its zeroizing wrapper until the writer closes; dropping it after the first
+    /// reader made a second engine fall back onto the writer's lock (#927).
     pub fn open_reader(&mut self) -> Result<Option<Database>, DbError> {
         let Some(path) = self
             .conn
@@ -73,7 +75,6 @@ impl Database {
                 }
                 _ => DbError::Sqlite(error),
             })?;
-        self.reader_key = None;
         Ok(Some(Database {
             conn,
             _owner_lock: None,
@@ -206,12 +207,12 @@ mod tests {
     }
 
     #[test]
-    fn the_key_opens_one_reader_and_is_then_dropped() {
+    fn one_open_keys_a_reader_for_each_engine_thread() {
         let dir = tempfile::tempdir().unwrap();
         let mut writer = Database::open(dir.path().join("bir_data.db")).unwrap();
         assert!(writer.open_reader().unwrap().is_some());
-        assert!(writer.reader_key.is_none());
-        assert!(writer.open_reader().is_err());
+        assert!(writer.reader_key.is_some());
+        assert!(writer.open_reader().unwrap().is_some());
     }
 
     #[test]

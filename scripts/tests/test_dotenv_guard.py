@@ -5,15 +5,20 @@ code reads (scanning crates/ and nsh/src, including names read through constants
 sources the shared prologue before anything else; and the REAL recipes, run with a stand-in for their
 cargo/nsh commands, see exactly the pass-through names plus what the recipe itself sets — no more."""
 
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
-from shell_util import script_bash
+try:
+    from shell_util import script_bash
+except ImportError:  # the module form: python -m unittest scripts.tests.test_dotenv_guard
+    from scripts.tests.shell_util import script_bash
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 JUSTFILE = (ROOT / "justfile").read_text(encoding="utf-8")
@@ -98,6 +103,16 @@ class PassThroughTests(unittest.TestCase):
         for name in PASS:
             self.assertRegex(name, r"^[A-Za-z][A-Za-z0-9_]*(\(x86\))?$")
         self.assertIn("PATH", PASS)
+
+    def test_guard_names_are_unique_real_env_names(self):
+        names = []
+        for line in (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                names.extend(line.split())
+        self.assertEqual(len(names), len(set(names)), "a duplicate in the one guard list")
+        for name in names:
+            self.assertRegex(name, r"^[A-Z_][A-Z0-9_]*$", name)
 
     def test_the_issue_751_extra_names_are_skip_listed(self):
         names = set()
@@ -273,32 +288,253 @@ class EmptiedEnvironmentTests(unittest.TestCase):
 
 
 class WindowsRecipeEnvironmentTests(unittest.TestCase):
-    """The two batch failures run under the recipe's own environment: the Windows `test` recipe body,
-    its cargo invocation narrowed to exactly those two tests. CI runs cargo directly, so this case is
-    what actually exercises the emptied environment end to end on the Windows job."""
+    """The Windows `test` recipe body, end to end with cargo as a stand-in. The two batch failures
+    themselves are ordinary workspace Rust tests; compiling the workspace again inside this Python
+    job repeats the Rust lane and dominates the script suite without adding guard coverage. What this
+    case must prove is that those exact cargo invocations run under the recipe's emptied environment and safety pins."""
 
-    def test_the_two_batch_failures_pass_under_the_recipe_environment(self):
+    FIRST = ["test", "--locked", "-p", "bir-core", "--lib",
+             "a_logout_failure_is_tagged_instead_of_raw", "--", "--exact", "--nocapture"]
+    SECOND = ["test", "--locked", "-p", "bir-app-api", "--lib",
+              "every_reviewed_long_box_prints_whole_past_its_boxes", "--", "--exact", "--nocapture"]
+
+    def test_the_two_batch_failure_invocations_run_under_the_recipe_environment(self):
         if sys.platform != "win32":
             self.skipTest("the windows recipe body runs on the Windows CI job")
+        rust_sources = list((ROOT / "crates").rglob("*.rs"))
+        for test_name in ("a_logout_failure_is_tagged_instead_of_raw",
+                          "every_reviewed_long_box_prints_whole_past_its_boxes"):
+            self.assertTrue(any("fn " + test_name in source.read_text(encoding="utf-8", errors="ignore")
+                                for source in rust_sources),
+                            "the workspace cargo command no longer contains the named regression test")
         bodies = variant_bodies("test")
         script = dedent(bodies["windows"])
         script = "\n".join(line for line in script.splitlines() if not line.strip().startswith("#!")) + "\n"
         script = script.replace("cargo test --locked --workspace",
-            "cargo test --locked -p bir-core --lib a_logout_failure_is_tagged_instead_of_raw -- --exact --nocapture\n"
+            "cargo " + " ".join(self.FIRST) + "\n"
             "    if ($LASTEXITCODE) { exit $LASTEXITCODE }\n"
-            "    cargo test --locked -p bir-app-api --lib every_reviewed_long_box_prints_whole_past_its_boxes -- --exact --nocapture")
-        probe = Path(os.environ.get("TEMP", ".")) / "bir-recipe-env-test.ps1"
-        probe.write_text(script, encoding="utf-8")
-        log = Path(os.environ.get("TEMP", ".")) / "bir-recipe-env-test.log"
-        try:
-            with open(log, "w", encoding="utf-8", errors="replace") as handle:
-                ran = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], cwd=ROOT,
-                                     stdout=handle, stderr=subprocess.STDOUT, timeout=2400)
-            tail = log.read_text(encoding="utf-8", errors="replace")[-1500:] if log.exists() else ""
-        finally:
-            probe.unlink(missing_ok=True)
-        self.assertEqual(ran.returncode, 0, tail)
+            "    cargo " + " ".join(self.SECOND))
+        self.assertNotIn("cargo test --locked --workspace", script)
+        planted = {"BUWIZ_RELAY_SEND": "x", "DEVELOPER_MODE": "1", "BIR_LOG_DIR": "/tmp/x",
+                   "BIR_GUARD_KEEP": "BUWIZ_RELAY_SEND", "SOMETHING_NEVER_HEARD_OF": "1",
+                   "EBIR_TEST_ENV": "0", "BIR_AUTH_BYPASS": "0", "BIR_SFTP_DRY_RUN": "0",
+                   "BUWIZ_NO_KEYCHAIN": "0"}
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            bin_dir = directory / "bin"
+            bin_dir.mkdir()
+            stand_in = bin_dir / "cargo-stand-in.py"
+            stand_in.write_text("\n".join([
+                "import json, os, sys",
+                "from pathlib import Path",
+                "record = {'args': sys.argv[1:], 'env': dict(os.environ)}",
+                "with open(Path(__file__).with_name('cargo-log.jsonl'), 'a', encoding='utf-8') as handle:",
+                "    handle.write(json.dumps(record, sort_keys=True) + chr(10))",
+                "if Path(__file__).with_name('fail-first').exists() and 'bir-core' in sys.argv:",
+                "    raise SystemExit(3)",
+            ]) + "\n", encoding="utf-8")
+            (bin_dir / "cargo.cmd").write_text(
+                '@echo off\r\n"' + sys.executable + '" "%~dp0cargo-stand-in.py" %*\r\nexit /b %ERRORLEVEL%\r\n',
+                encoding="utf-8")
+            probe = directory / "recipe.ps1"
+            probe.write_text(script, encoding="utf-8")
+            env = dict(os.environ)
+            env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+            env.update(planted)
+            ran = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], cwd=ROOT, env=env,
+                                 capture_output=True, text=True, timeout=120)
+            self.assertEqual(ran.returncode, 0, ran.stdout[-1000:] + ran.stderr[-1000:])
+            log = bin_dir / "cargo-log.jsonl"
+            entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+            log.write_text("", encoding="utf-8")
+            (bin_dir / "fail-first").write_text("1", encoding="utf-8")
+            failed = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], cwd=ROOT, env=env,
+                                    capture_output=True, text=True, timeout=120)
+            failed_entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        self.assertNotEqual(failed.returncode, 0, "the first failing cargo invocation must fail the recipe")
+        self.assertEqual([entry["args"] for entry in failed_entries], [self.FIRST],
+                         "the first failure did not stop before the second cargo invocation")
+        self.assertEqual([entry["args"] for entry in entries], [self.FIRST, self.SECOND],
+                         "the recipe did not run exactly the two narrowed cargo invocations")
+        for entry in entries:
+            visible = entry["env"]
+            for pin in PINS:
+                self.assertEqual(visible.get(pin), "1", pin + " was not pinned by the recipe")
+            for name in planted:
+                if name not in PINS:
+                    self.assertNotIn(name, visible, name + " reached cargo")
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuardExecutionTests(unittest.TestCase):
+    """The behavioural proof the rewrite lost: the guard script and the two prologues are EXECUTED in a
+    clean shell with the dangerous names planted — BIR_SFTP_LIVE=1, BUWIZ_RELAY_SEND=1, a host of others,
+    and the four pins themselves set to 0 — and must leave every planted name gone and every pin at 1.
+    String pins alone never prove the unsetting loop runs."""
+
+    PLANTED = (
+        "BIR_SFTP_LIVE", "BUWIZ_RELAY_SEND", "BIR_PRINT_OVERRIDES", "EBIR_RELAXED_VALIDATION",
+        "NSH_DESKTOP_TEST_MODE", "GPUI_AGENT_ALLOW_REMOTE", "GOOGLE_CLIENT_SECRET", "BUWIZ_ACCOUNT_URL",
+    )
+
+    def sh_path(self, path):
+        """A path bash can source on every system: Windows backslashes are path separators for bash
+        only as escapes, so they become forward slashes, and the result is single-quoted against spaces."""
+        return "'" + str(path).replace("\\", "/") + "'"
+
+
+    def bash(self):
+        bash = script_bash()
+        if bash is None:
+            self.skipTest("no bash on this machine")
+        return bash
+
+    def run_clean_shell(self, lines, shell=None, expect_failure=False):
+        """`lines` in a shell whose only inherited variables are PATH and HOME: anything the script
+        leaves visible is its own doing, and anything planted is planted by the test itself."""
+        shell = shell or self.bash()
+        script = "set -e; " + "; ".join(lines)
+        answer = subprocess.run(
+            [shell, "-c", script],
+            capture_output=True, text=True, timeout=60,
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", "/tmp")},
+        )
+        if expect_failure:
+            return answer, {}
+        self.assertEqual(answer.returncode, 0, f"shell failed: {answer.stderr[-500:]}")
+        out = {}
+        for line in answer.stdout.splitlines():
+            if "=" in line:
+                key, _, value = line.partition("=")
+                out[key] = value
+        return out
+
+    def test_the_guard_script_removes_every_planted_name_and_forces_the_pins(self):
+        plants = "; ".join(f"export {name}=1" for name in self.PLANTED)
+        pins_off = "; ".join(f"export {pin}=0" for pin in PINS)
+        probes = "; ".join(
+            f'echo "{name}=${{{name}+still-there}}"' for name in self.PLANTED + PINS)
+        lines = [
+            plants, pins_off,
+            "export BIR_DOTENV_SKIP=CALLER_OWNED_NAME",
+            "source " + self.sh_path(ROOT / 'scripts' / 'dotenv-skip-guard.sh'),
+            probes.replace("echo", "echo", 1),
+            'echo "SKIP=$BIR_DOTENV_SKIP"',
+            'echo "KEEP=${BIR_GUARD_KEEP+still-there}"',
+        ]
+        # one statement per line: the probe string built above is a ;-joined list already
+        script_lines = [plants, pins_off, "export BIR_DOTENV_SKIP=CALLER_OWNED_NAME",
+                        "source " + self.sh_path(ROOT / "scripts" / "dotenv-skip-guard.sh")]
+        for name in self.PLANTED:
+            script_lines.append(f'echo "{name}=${{{name}+still-there}}"')
+        for pin in PINS:
+            script_lines.append(f'echo "{pin}=${pin}"')
+        script_lines.append('echo "SKIP=$BIR_DOTENV_SKIP"')
+        script_lines.append('echo "KEEPOUT=${BIR_GUARD_KEEP+still-there}"')
+        out = self.run_clean_shell(script_lines)
+        for name in self.PLANTED:
+            self.assertEqual(out.get(name), "", f"{name}: the guard left it set")
+        for pin in PINS:
+            self.assertEqual(out.get(pin), "1", f"{pin}: the guard did not force it back to 1")
+        skip = out.get("SKIP", "")
+        for name in self.PLANTED:
+            self.assertIn(name, skip, f"{name}: missing from BIR_DOTENV_SKIP")
+        self.assertIn("CALLER_OWNED_NAME", skip, "a caller's own skip names are kept")
+        self.assertEqual(out.get("KEEPOUT"), "", "BIR_GUARD_KEEP is cleaned up after the source")
+
+
+    def test_a_missing_guard_file_fails_the_shell_positive_control(self):
+        """The control for the quoting: if the source lines could not fail, the execution tests would
+        pass for the wrong reason — bash would report 'no such file', the echoes would still exit 0,
+        and the planted values would only LOOK removed. A missing file must fail loudly."""
+        lines = ["source " + self.sh_path(ROOT / "scripts" / "no-such-guard-file.sh"),
+                 'echo "SHOULD_NOT_PRINT=1"']
+        answer, _ = self.run_clean_shell(lines, expect_failure=True)
+        self.assertNotEqual(answer.returncode, 0,
+                            "sourcing a missing file must fail the shell — otherwise the execution tests prove nothing")
+        self.assertNotIn("SHOULD_NOT_PRINT", answer.stdout)
+
+    def test_the_guard_keep_carve_out_leaves_a_recipes_own_name(self):
+        lines = [
+            "export BIR_DATABASE_PATH=/invented/scratch.db",
+            "export BIR_GUARD_KEEP=BIR_DATABASE_PATH",
+            "source " + self.sh_path(ROOT / 'scripts' / 'dotenv-skip-guard.sh'),
+            'echo "DBPATH=${BIR_DATABASE_PATH+still-there}"',
+        ]
+        out = self.run_clean_shell(lines)
+        self.assertEqual(out.get("DBPATH"), "still-there",
+                         "a name in BIR_GUARD_KEEP must survive the guard")
+
+    def test_the_unix_prologue_empties_even_never_listed_names(self):
+        plants = "; ".join(f"export {name}=1" for name in self.PLANTED)
+        lines = [
+            plants,
+            "export SOMETHING_NEVER_HEARD_OF=1; export EBIR_TEST_ENV=0; export BIR_SFTP_DRY_RUN=0",
+            "source " + self.sh_path(ROOT / 'scripts' / 'test-env-prologue.sh'),
+            'echo "UNLISTED=${SOMETHING_NEVER_HEARD_OF+still-there}"',
+            'echo "LIVE=${BIR_SFTP_LIVE+still-there}"',
+            'echo "EBIR=$EBIR_TEST_ENV"',
+            'echo "DRY=$BIR_SFTP_DRY_RUN"',
+            'echo "HOME_IS=$HOME"',
+            'echo "REALHOME=${BIR_TEST_REAL_HOME+set}"',
+        ]
+        out = self.run_clean_shell(lines)
+        self.assertEqual(out.get("UNLISTED"), "", "an unlisted planted name survived the emptying")
+        self.assertEqual(out.get("LIVE"), "", "BIR_SFTP_LIVE survived the emptying")
+        self.assertEqual(out.get("EBIR"), "1")
+        self.assertEqual(out.get("DRY"), "1")
+        self.assertNotEqual(out.get("HOME_IS", ""), os.environ.get("HOME", ""),
+                            "the prologue must point HOME at a fresh temporary folder")
+        self.assertEqual(out.get("REALHOME"), "set", "BIR_TEST_REAL_HOME keeps the real home")
+
+    def test_the_windows_prologue_empties_and_pins_when_pwsh_is_present(self):
+        pwsh = shutil.which("pwsh") or shutil.which("powershell")
+        if pwsh is None:
+            self.skipTest("no pwsh on this machine")
+        planted = "; ".join(f"$env:{name} = '1'" for name in self.PLANTED)
+        script = (
+            f"{planted}; $env:EBIR_TEST_ENV = '0'; $env:SOMETHING_NEVER_HEARD_OF = '1'; "
+            f". '{ROOT / 'scripts' / 'test-env-prologue.ps1'}'; "
+            "Write-Output ('UNLISTED=' + [bool]$env:SOMETHING_NEVER_HEARD_OF); "
+            "Write-Output ('LIVE=' + [bool]$env:BIR_SFTP_LIVE); "
+            "Write-Output ('EBIR=' + $env:EBIR_TEST_ENV); "
+            "Write-Output ('DRY=' + $env:BIR_SFTP_DRY_RUN)"
+        )
+        answer = subprocess.run(
+            [pwsh, "-NoProfile", "-Command", script],
+            capture_output=True, text=True, timeout=60,
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", "/tmp")},
+        )
+        self.assertEqual(answer.returncode, 0, f"pwsh failed: {answer.stderr[-500:]}")
+        out = dict(line.split("=", 1) for line in answer.stdout.strip().splitlines() if "=" in line)
+        self.assertEqual(out.get("UNLISTED"), "False")
+        self.assertEqual(out.get("LIVE"), "False")
+        self.assertEqual(out.get("EBIR"), "1")
+        self.assertEqual(out.get("DRY"), "1")
+
+
+class NshShotsDatabaseTests(unittest.TestCase):
+    """nsh-shots honours the caller's scratch BIR_DATABASE_PATH: the recipe captures it before the guard
+    (which removes the name whether a person or a .env set it), validates it through _nsh-db-guard, and
+    only then re-exports the validated path — a silent drop is impossible, and a protected path is still
+    refused before any window opens."""
+
+    def body(self):
+        match = re.search(r"(?m)^nsh-shots [^\n]*\n((?:    .*\n|\n)+)", JUSTFILE)
+        self.assertIsNotNone(match, "no nsh-shots recipe")
+        return match.group(1)
+
+    def test_the_caller_value_is_captured_before_the_guard_and_revalidated(self):
+        body = self.body()
+        capture = body.find('_caller_db="${BIR_DATABASE_PATH:-}"')
+        source = body.find("source scripts/dotenv-skip-guard.sh")
+        guard = body.find('_nsh-db-guard "$_caller_db"')
+        reexport = body.find('export BIR_DATABASE_PATH="$_caller_db"')
+        self.assertTrue(0 <= capture < source < guard < reexport,
+                        "capture -> guard source -> validation -> re-export order broken")
+        self.assertNotIn('_nsh-db-guard "${BIR_DATABASE_PATH:-}"', body,
+                         "the post-guard read would always be empty — the silent drop")
+
