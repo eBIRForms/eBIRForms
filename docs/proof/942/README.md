@@ -6,4 +6,4 @@ The `after-*.png` files are the unmodified head. Client hand-off is switched on 
 
 The run used `--accounts mock` against the loopback mock account server only. Because this machine's host GTK is older than the pinned Linux runtime, the launcher also used the runner-only pinned-wrapper correction from pull request #913 locally; the app and recipes under test are the files in this pull request.
 
-The evidence-comment GIF is a short excerpt of the driven Linux flow; the full MP4 is on the pull request's `proof-media` branch, not in `main`.
+The evidence-comment GIF is a short excerpt of the driven Linux flow; the full MP4 is on the pull request's `proof-media` branch, not in `main`. The runner log names the app as `4129e7bd` because the proof ran before committing; its working tree is byte-for-byte the tree committed as `f5e4454c`.
