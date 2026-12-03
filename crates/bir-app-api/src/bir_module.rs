@@ -7860,7 +7860,7 @@ mod tests {
         if crate::test_isolation::isolate() {
             return;
         }
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [("BIR_LOG_DIR", None::<&str>), ("BIR_DATABASE_PATH", None)],
             || {
                 db::set_database_path_override(None);
@@ -7965,7 +7965,7 @@ mod tests {
     fn signed_in_as<R>(user_id: &str, email: &str, body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -7995,7 +7995,7 @@ mod tests {
     /// `body` with no saved sign-in.
     fn signed_out<R>(body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -10921,7 +10921,7 @@ mod tests {
             return;
         }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 bir_core::platform::set_device_dir_override(Some(scratch.clone()));
@@ -10970,7 +10970,7 @@ mod tests {
             return;
         }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
@@ -11034,7 +11034,7 @@ mod tests {
             return;
         }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
