@@ -9,10 +9,18 @@
  ],
  "steps": [
   {
+   "id": "open-part1",
+   "op": "click",
+   "target": "fp-part-1-toggle"
+  },
+  {
    "id": "form-ready",
    "op": "wait_until",
    "target": "fp-frm2551Qv2018:amendedRtn_1",
-   "timeout_ms": 10000
+   "timeout_ms": 10000,
+   "needs": [
+    "open-part1"
+   ]
   },
   {
    "id": "s1",
