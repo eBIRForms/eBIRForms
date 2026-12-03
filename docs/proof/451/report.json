@@ -2,7 +2,7 @@
  "suite": "smoke",
  "target": "linux",
  "started": "20261203-061229",
- "out": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229",
+ "out": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229",
  "cli_version": "0.5.0",
  "app_commit": "c1f77550",
  "platform": "desktop",
@@ -25,8 +25,8 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-061229-ea04345d",
- "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-061229-ea04345d/rooms/3631d518e3541b9cda5ab8dca9c4028d/bir_data.db",
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-linux-20261203-061229-ea04345d",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-linux-20261203-061229-ea04345d/rooms/3631d518e3541b9cda5ab8dca9c4028d/bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock-fresh",

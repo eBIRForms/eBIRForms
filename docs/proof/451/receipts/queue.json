@@ -50,7 +50,7 @@
       "ok": true,
       "elapsed_ms": 54,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/008-s0h.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/008-s0h.png",
         "ok": true
       }
     },
@@ -77,7 +77,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 638,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/012-s16.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/012-s16.png",
         "ok": true
       }
     },
@@ -117,7 +117,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 513,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/018-s23.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/018-s23.png",
         "ok": true
       }
     },
@@ -127,7 +127,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 399,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/019-s24.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/019-s24.png",
         "ok": true
       }
     },
@@ -177,7 +177,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 1564,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/027-s26.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/027-s26.png",
         "ok": true
       }
     },
@@ -191,7 +191,7 @@
       "ok": true,
       "elapsed_ms": 69,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/029-s28.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/029-s28.png",
         "ok": true
       }
     },
@@ -203,27 +203,27 @@
   ],
   "screenshots": [
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/008-s0h.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/008-s0h.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/012-s16.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/012-s16.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/018-s23.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/018-s23.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/019-s24.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/019-s24.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/027-s26.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/027-s26.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/029-s28.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061229/12-queue/029-s28.png",
       "ok": true
     }
   ],

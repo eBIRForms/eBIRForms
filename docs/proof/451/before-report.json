@@ -2,7 +2,7 @@
  "suite": "smoke",
  "target": "linux",
  "started": "20261203-061453",
- "out": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061453",
+ "out": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061453",
  "cli_version": "0.5.0",
  "app_commit": "c1f77550",
  "platform": "desktop",
@@ -25,8 +25,8 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-061453-e68ffe4c",
- "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-061453-e68ffe4c/rooms/c1e1b88dfdcc65e24e3407b98d7c31c1/bir_data.db",
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-linux-20261203-061453-e68ffe4c",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-linux-20261203-061453-e68ffe4c/rooms/c1e1b88dfdcc65e24e3407b98d7c31c1/bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock-fresh",
@@ -66,8 +66,8 @@
    "error": "wait_until timed out: node `fp-pill-count` exists but should be absent",
    "error_code": "timeout",
    "line": null,
-   "screenshot": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061453/12-queue/failure.png",
-   "tree": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-061453/12-queue/failure-tree.json"
+   "screenshot": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061453/12-queue/failure.png",
+   "tree": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-061453/12-queue/failure-tree.json"
   }
  ]
 }
