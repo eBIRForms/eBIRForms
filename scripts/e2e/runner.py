@@ -595,8 +595,12 @@ FEATURE_OPS = {"press": "press", "scroll": "scroll", "scroll_until": "scroll", "
 # op is gated by it; `screenshot_inline` is not listed there.
 DESKTOP_HOST_FEATURES = {"press", "scroll", "hover", "drag", "viewport", "press_within", "assert_states"}
 IOS_HOST_FEATURES = {"press", "scroll", "drag", "swipe", "long_press", "system.back", "paste", "press_within",
-                     "assert_states"}
-ANDROID_HOST_FEATURES = IOS_HOST_FEATURES | {"system.rotate", "system.keyboard_show", "system.keyboard_hide"}
+                     "assert_states",
+                     # The runner performs these two on iOS simulators through simctl while the pinned host cannot
+                     # (hexuria/nsh-gpui-agent#52); every other feature in this set is the host's own advertisement.
+                     "system.background", "system.foreground"}
+ANDROID_HOST_FEATURES = (IOS_HOST_FEATURES - {"system.background", "system.foreground"}) | {
+    "system.rotate", "system.keyboard_show", "system.keyboard_hide"}
 DESKTOP_TARGETS = ("macos", "linux", "windows")
 MOBILE_TARGETS = ("ios", "android")
 
@@ -1329,6 +1333,9 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                     feature = step_feature(step)
                     if not feature or feature in features:
                         continue
+                    if (target == "ios" and step.get("op") == "system"
+                            and step.get("action") in ("background", "foreground")):
+                        continue
                     if not fallback_only and host_need_covers(entry, feature, context):
                         continue
                     step_id = step.get("id") or f"s{position}"
@@ -1688,6 +1695,132 @@ def write_recipe_slices(path, points, folder):
     return parts
 
 
+def ios_external_system_positions(path, context):
+    """The positions of a JSON recipe's iOS background/foreground steps the runner must perform itself.
+
+    The pinned iOS window-plane host does not implement those actions (hexuria/nsh-gpui-agent#52). On iOS
+    simulator runs the runner therefore drives the real operating-system transition through simctl between gpui-agent
+    slices. Once the host advertises the feature the op runs through gpui-agent itself and this list is empty.
+    """
+    if context.get("target") != "ios" or not is_json_recipe(path):
+        return []
+    positions = []
+    for index, step in enumerate(json.loads(Path(path).read_text(encoding="utf-8")).get("steps") or []):
+        if step.get("op") != "system" or step.get("action") not in ("background", "foreground"):
+            continue
+        if f"system.{step.get('action')}" in set(context.get("features") or ()):
+            continue
+        positions.append(index)
+    return positions
+
+
+def write_ios_system_recipe_parts(path, positions, folder):
+    """Write JSON slices that omit the externally performed system steps, preserving the original step ids."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    source = data["steps"]
+    ids = step_ids(path)
+    sequence = []
+    start = 0
+    number = 0
+    for position in positions:
+        if position > start:
+            number += 1
+            part_path = Path(folder) / f"system-slice-{number}.json"
+            part_steps = source[start:position]
+            part = dict(data)
+            part["steps"] = part_steps
+            if isinstance(part.get("params"), list):
+                used = set()
+                for step in part_steps:
+                    used |= placeholders_in_step(step, ids)
+                part["params"] = [param for param in part["params"] if param_declaration_name(param) in used]
+            part_path.write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
+            original_ids = ids[start:position]
+            sequence.append({"kind": "recipe", "path": part_path, "start": start, "end": position,
+                             "number": number, "ids": original_ids,
+                             "id_map": dict(zip(original_ids, original_ids))})
+        action = source[position].get("action")
+        sequence.append({"kind": "system", "action": action, "position": position, "id": ids[position]})
+        start = position + 1
+    if start < len(source):
+        number += 1
+        part_path = Path(folder) / f"system-slice-{number}.json"
+        part_steps = source[start:]
+        part = dict(data)
+        part["steps"] = part_steps
+        if isinstance(part.get("params"), list):
+            used = set()
+            for step in part_steps:
+                used |= placeholders_in_step(step, ids)
+            part["params"] = [param for param in part["params"] if param_declaration_name(param) in used]
+        part_path.write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
+        original_ids = ids[start:]
+        sequence.append({"kind": "recipe", "path": part_path, "start": start, "end": len(source),
+                         "number": number, "ids": original_ids,
+                         "id_map": dict(zip(original_ids, original_ids))})
+    return sequence
+
+
+def ios_system_simctl(action, log):
+    """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None."""
+    bundle = "com.longbridge.nsh.host"
+    if action == "background":
+        command = ["xcrun", "simctl", "openurl", "booted", "https://example.com/"]
+    else:
+        command = ["xcrun", "simctl", "launch", "booted", bundle]
+    run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    output = (run.stderr or run.stdout or "").strip()
+    log.line("ios-system", action, output or "done", 0)
+    if run.returncode:
+        return f"simctl {action} failed: {output}"
+    # The lifecycle notification and the window's settle need wall-clock time; keep the app visibly away long
+    # enough that a missing lock cannot hide inside the same frame.
+    time.sleep(2.0 if action == "background" else 1.0)
+    return None
+
+
+def run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder, positions, note, started):
+    """Run one JSON iOS recipe around externally performed background/foreground system steps."""
+    sequence = write_ios_system_recipe_parts(path, positions, folder)
+    parts = [item for item in sequence if item["kind"] == "recipe"]
+    runs = []
+    terminal = None
+    system_error = None
+    for item in sequence:
+        if item["kind"] == "system":
+            system_error = ios_system_simctl(item["action"], log)
+            if system_error:
+                terminal = {"part": parts[-1] if parts else {"id_map": {}}, "code": 1, "stdout": "",
+                            "stderr": f"{item['id']}: {system_error}", "receipt": None, "receipt_path": None}
+                break
+            continue
+        code, stdout, stderr, receipt, receipt_path = run_recipe_file(
+            agent, item["path"], params, entry, folder, log, receipt_name=f"system-slice-{item['number']}-receipt.json",
+            screenshot_dir=folder / f"system-slice-{item['number']}-shots")
+        run = {"part": item, "code": code, "stdout": stdout, "stderr": stderr, "receipt": receipt,
+               "receipt_path": receipt_path}
+        runs.append(run)
+        if not (code == 0 and isinstance(receipt, dict) and receipt.get("ok")):
+            terminal = run
+            break
+    if terminal is None:
+        if runs:
+            terminal = runs[-1]
+        else:
+            terminal = {"part": {"id_map": {}}, "code": 1, "stdout": "", "stderr": "no non-system steps",
+                        "receipt": None, "receipt_path": None}
+    step_hint = None
+    if terminal.get("receipt") is None and terminal.get("part"):
+        mapped_stderr, step_hint = map_slice_stderr(path, terminal["part"], terminal.get("stderr") or "")
+        terminal = {**terminal, "stderr": mapped_stderr}
+    if recorder:
+        result["video"] = recorder.stop()
+    merged, merged_path = write_merged_receipt(path, parts, runs, folder)
+    redact_file(merged_path, log)
+    return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged, note,
+                         started, context, agent, log, folder, step_hint=step_hint)
+
+
 def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="receipt.json", screenshot_dir=None):
     """Run one recipe file through gpui-agent and return its process result, parsed receipt and receipt path."""
     used = placeholders(path)
@@ -1957,6 +2090,10 @@ def run_entry(index, entry, suite, context, agent, log, out):
         log.line("recipe", entry["name"], f"refused: {result['error']}", 0)
         return result
     recorder = context["recorder"](folder) if context.get("recorder") else None
+    ios_system_positions = ios_external_system_positions(path, context)
+    if ios_system_positions:
+        return run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder,
+                                     ios_system_positions, note, started)
     if not late:
         code, stdout, stderr, receipt, _ = run_recipe_file(agent, path, params, entry, folder, log)
         if recorder:
