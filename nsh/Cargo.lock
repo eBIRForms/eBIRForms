@@ -4681,7 +4681,7 @@ dependencies = [
 [[package]]
 name = "nsh-agent-actions"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=975f496d32a49f51777b170750bcc7d7854165ba#975f496d32a49f51777b170750bcc7d7854165ba"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a#6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a"
 dependencies = [
  "log",
  "nsh-core",
@@ -4885,7 +4885,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=975f496d32a49f51777b170750bcc7d7854165ba#975f496d32a49f51777b170750bcc7d7854165ba"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a#6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a"
 dependencies = [
  "gpui-agent 0.6.0",
  "log",
@@ -4903,7 +4903,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-android"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=975f496d32a49f51777b170750bcc7d7854165ba#975f496d32a49f51777b170750bcc7d7854165ba"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a#6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a"
 dependencies = [
  "ctor",
  "jni 0.21.1",
@@ -4918,7 +4918,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-linux"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=975f496d32a49f51777b170750bcc7d7854165ba#975f496d32a49f51777b170750bcc7d7854165ba"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a#6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a"
 dependencies = [
  "log",
  "nsh-agent-actions",
@@ -4933,7 +4933,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-macos"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=975f496d32a49f51777b170750bcc7d7854165ba#975f496d32a49f51777b170750bcc7d7854165ba"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a#6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -4959,7 +4959,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-windows"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=975f496d32a49f51777b170750bcc7d7854165ba#975f496d32a49f51777b170750bcc7d7854165ba"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a#6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a"
 dependencies = [
  "log",
  "nsh-agent-actions",
