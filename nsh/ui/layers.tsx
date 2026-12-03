@@ -2,11 +2,12 @@
 // wide), Popover, Menu with MenuItem and MenuSeparator, toasts (toast, undoToast and the Toaster that shows them),
 // SidePanel, Disclosure and DisclosureGroup. Each is nsh/base's own overlay (focus, Escape, dismissal, roles), styled.
 import type { JSX, ViewRef } from "nsh";
-import { cleanup, keyboardFrame, Overlay, platform, safeArea, Scroll, signal, View, windowSize } from "nsh";
+import { cleanup, keyboardFrame, lifecycle, Overlay, platform, safeArea, Scroll, signal, View, windowSize } from "nsh";
 import {
   Button, Collapsible, Dialog as BaseDialog, Menu as BaseMenu, MenuItem as BaseMenuItem, MenuSeparator as BaseMenuSeparator,
   Popover as BasePopover, Sheet as BaseSheet, Toast, type ToastEntry, ToastManager, ToastStack, Tooltip as BaseTooltip,
 } from "nsh/base";
+import { systemProofPending } from "../lib/systemProof";
 import { SIZE } from "../theme/tokens";
 import { AppButton, IconButton } from "./buttons";
 import type { IconName } from "./icons";
@@ -15,6 +16,19 @@ import { Icon, Line, Text } from "./text";
 
 type Placement = "top" | "bottom" | "left" | "right";
 type Align = "start" | "center" | "end";
+
+/**
+ * The privacy cover inside one dialog or sheet. Sheets and dialogs are modal roots of their own, so the shell's cover
+ * below them cannot hide their contents; this overlay is fixed in the modal's own root while the app is inactive or away.
+ * The native iOS cover is the snapshot cover; this is the in-app backstop for NSH overlays.
+ */
+function LayerPrivacyCover() {
+  return (
+    <If when={(platform.os === "ios" || platform.os === "android") && (lifecycle() === "background" || (lifecycle() === "inactive" && !systemProofPending()))}>
+      <Overlay testID="layer-privacy-cover" class="inset-0 bg-background" />
+    </If>
+  );
+}
 
 // ---------------------------------------------------------------- tooltip
 
@@ -68,6 +82,7 @@ export function Dialog(props: DialogProps) {
       style={{ width: width(), maxHeight: windowSize().height - (props.top ? 80 : 32) }}
     >
       {props.children}
+      <LayerPrivacyCover />
     </BaseDialog>
   );
 }
@@ -229,6 +244,7 @@ export function Sheet(props: SheetProps) {
       <If when={props.footer}>
         <View class="flex-row justify-end gap-2 border-t border-border px-4 py-3">{props.footer}</View>
       </If>
+      <LayerPrivacyCover />
     </BaseSheet>
   );
 }
