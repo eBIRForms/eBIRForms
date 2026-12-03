@@ -106,7 +106,10 @@ SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_
 SIGN_IN_COMPLETION_IDS = ("frame",)
 # The first account sign-in may ask for this device's owner PIN before setup or migration. Mock mode supplies one
 # invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
-SIGN_IN_OWNER_PIN_IDS = ("set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done")
+SIGN_IN_OWNER_PIN_IDS = (
+    "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done",
+    "owner-lock-page", "owner-lock-pin",
+)
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
@@ -159,12 +162,15 @@ TEST_RUNNER_FILE_ENV = "E2E_ACCOUNTS_TEST_RUNNER_FILE"
 TEST_RUNNER_TOKEN_ENV = "E2E_ACCOUNTS_TEST_RUNNER_TOKEN"
 TEST_RUNNER_ENVS = (TEST_RUN_DIR_ENV, TEST_RUNNER_FILE_ENV, TEST_RUNNER_TOKEN_ENV)
 TEST_RUNNER_MARKER_NAME = ".e2e-accounts-test-runner"
+GOOGLE_CLIENT_ENV_VARS = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
 
 
 def child_env(env=None):
-    """A child-process environment with the sign-in code removed, whether the caller passed a mapping or not."""
+    """A child-process environment with sign-in and Google OAuth secrets removed, whether the caller passed a mapping or not."""
     child = dict(os.environ if env is None else env)
     child.pop(VERIFICATION_CODE_ENV, None)
+    for name in GOOGLE_CLIENT_ENV_VARS:
+        child.pop(name, None)
     return child
 
 
@@ -767,8 +773,9 @@ def code_fixture_spilled(step):
 
 def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     """A step that would type or key into a password, PIN, passcode, secret, token or code box, or press a key of the
-    software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has one exception: a
-    `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box."""
+    software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has two exceptions: a
+    `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box, and the
+    runner's invented owner-PIN fixture may set or unlock the owner PIN. No person's PIN is ever typed."""
     op = step.get("op", "")
     found = selectors(step, params)
     if op in PRESS_OPS | TYPING_OPS and any(item.startswith("system-keyboard") for item in found):
@@ -891,6 +898,10 @@ def sign_in_recipe_problem(step, params=None):
         if item in ("set-pin-first", "set-pin-again") and op not in ("assert", "type", "wait_until"):
             allowed = False
         if item == "set-pin-done" and op not in ("assert", "click", "press", "wait_until"):
+            allowed = False
+        if item == "owner-lock-page" and op not in ("assert", "wait_until"):
+            allowed = False
+        if item == "owner-lock-pin" and op not in ("assert", "type", "wait_until"):
             allowed = False
         if not allowed:
             return f"node {item!r}"

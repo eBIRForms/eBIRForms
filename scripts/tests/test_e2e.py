@@ -508,6 +508,24 @@ class SafetyTests(unittest.TestCase):
                      "BIR_DATABASE_PATH"):
             self.assertIn(name, names)
 
+    def test_the_linux_agent_recipe_uses_the_wrapper_only_when_it_exists(self):
+        """#913 follow-up: the pinned 24.04 wrapper is used when scripts/setup-linux-nsh.sh wrote it,
+        mandatory only under NSH_LINUX_WRAPPER=1, and without it the agent runs natively as main does —
+        a plain ubuntu-22.04 CI runner has no wrapper and must not exit 1."""
+        body = (ROOT / "justfile").read_text(encoding="utf-8")
+        recipe = body[body.index("nsh-run-agent target db="):body.index("# Windows: the same in PowerShell")]
+        # opportunistic, never mandatory by default
+        self.assertIn('if [ -x "$WRAPPER" ]; then', recipe)
+        self.assertIn('NSH_RUN=("$WRAPPER")', recipe)
+        # the hard refusal exists ONLY inside the NSH_LINUX_WRAPPER=1 branch
+        refusal = 'nsh-run-agent: NSH_LINUX_WRAPPER=1 but no $WRAPPER'
+        self.assertIn(refusal, recipe)
+        self.assertLess(recipe.index('NSH_LINUX_WRAPPER:-}'), recipe.index(refusal))
+        self.assertNotIn('nsh-run-agent: no $WRAPPER', recipe)
+        # an empty NSH_RUN is the native path, and the launch line tolerates it
+        self.assertIn('NSH_RUN=()', recipe)
+        self.assertIn('exec "${NSH_RUN[@]}" nsh run --target', recipe)
+
     def test_the_windows_nsh_test_recipe_uses_the_emptied_environment_prologue(self):
         """The deny-list prologue is superseded for the test recipes by the emptied-environment design:
         scripts/tests/test_dotenv_guard.py pins the ordering and the exact visible environment for all of them."""
@@ -1702,11 +1720,12 @@ class AccountsMockTests(unittest.TestCase):
                 self.assertTrue(E2E.is_secret_entry({**fixture, **extra}, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry({**fixture, "id": "246810"}, params, accounts="mock"))
 
-    def test_mock_mode_allows_the_runner_owner_pin_only_in_the_first_sign_in_pin_boxes(self):
+    def test_mock_mode_allows_the_runner_owner_pin_only_in_the_owner_pin_boxes(self):
         params = E2E.mock_account_params()
         fixture = {"op": "type", "target": "set-pin-first", "text": "$owner_pin"}
         self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
+        self.assertFalse(E2E.is_secret_entry({**fixture, "target": "owner-lock-pin"}, params, accounts="mock"))
         for target in ("gate-code-boxes", "settings-pin-cells"):
             with self.subTest(target=target):
                 self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
@@ -1726,6 +1745,12 @@ class AccountsMockTests(unittest.TestCase):
                          "node 'set-pin-page'")
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-done", "text": "$owner_pin"}),
                          "node 'set-pin-done'")
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "owner-lock-page"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "owner-lock-pin", "text": "$owner_pin"}))
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-page"}),
+                         "node 'owner-lock-page'")
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-pin"}),
+                         "node 'owner-lock-pin'")
 
     def test_check_suite_plumbs_the_mock_code_exception_and_bypass_still_refuses(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -2745,13 +2770,13 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(steps[scroll]["op"], "scroll")
         self.assertEqual(steps[checked]["state"], "checked")
 
-    def test_phone_queue_files_scroll_item_20_into_view_after_item_15(self):
+    def test_phone_queue_files_keep_the_post_item_15_scroll_before_tax_rate_sync(self):
         for file in ("queue-phone.json", "queue-send-phone.json"):
             with self.subTest(file=file):
                 steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
                 ids = [step.get("id") for step in steps]
                 self.assertLess(ids.index("i15d"), ids.index("i15u"), file)
-                self.assertLess(ids.index("i15u"), ids.index("eopte"), file)
+                self.assertLess(ids.index("i15u"), ids.index("eoptn-scroll"), file)
                 scroll = steps[ids.index("i15u")]
                 self.assertEqual((scroll["op"], scroll["target"], scroll["dy"]), ("scroll", "form-scroll", 600), file)
 
@@ -2899,34 +2924,50 @@ class SuiteTests(unittest.TestCase):
                     self.assertTrue(clicks and types and clicks[0] < types[0] < check,
                                     f"{file} clicks then types Item 15 before Check")
 
-    def test_every_queue_variant_answers_item_20_before_check(self):
-        # The fresh Q2/Q3 returns are past their deadlines, so the late-filing path asks for the EOPT
-        # tier ("Missing in tax profile ... Answer it at Item 20, then queue."). The answer card saves
-        # the tier to the tax profile once, and it renders only while the profile lacks the tier, so the
-        # click is fatal wherever the card is absent (the recipe format has no optional step). queue-send
-        # therefore runs before queue and answers both profile-fact cards itself: the cards are certain
-        # to be there whether it runs in the suite or alone on a scratch database, and queue reads the
-        # saved facts back from the profile without any card click of its own.
+    def test_profile_facts_recipe_seeds_the_validating_2551q_profile_on_the_data_plane(self):
+        # #451: queue and queue-send open fresh past-deadline 2551Q returns. A data-plane fixture
+        # writes the taxpayer's year facts after tax-year creates the year, so no window recipe
+        # depends on the one-shot profile-answer cards being present.
         suite = E2E.load_suite("smoke")
         order = [entry["name"] for entry in suite["recipes"]]
-        self.assertLess(order.index("queue-send"), order.index("queue"),
-                        "queue-send runs before queue so its card answers are always there")
-        files = []
-        for name in ("queue-send",):
+        self.assertLess(order.index("tax-year"), order.index("profile-facts"))
+        self.assertLess(order.index("profile-facts"), order.index("queue-send"))
+        entry = next(entry for entry in suite["recipes"] if entry["name"] == "profile-facts")
+        self.assertEqual((entry.get("file"), entry.get("plane"), entry.get("required")),
+                         ("profile-facts.wants", "data", True))
+        steps = E2E.recipe_steps(suite["_dir"] / entry["file"])
+        self.assertEqual(len(steps), 1)
+        step = steps[0]
+        self.assertEqual((step.get("op"), step.get("name")), ("invoke", "profile.save"))
+        args = dict(token.split("=", 1) for token in step["tokens"][1:])
+        self.assertEqual(args.get("tin"), "$tin")
+        self.assertEqual(args.get("year"), "$year")
+        for name, value in {
+            "tax_classification": "SelfEmployed",
+            "income_tax_election": "EightPercent",
+            "eopt_tier": "Micro",
+            "business_start_date": "2020-01-01",
+        }.items():
+            self.assertEqual(args.get(name), value, name)
+        self.assertIn("line_of_business", args)
+
+    def test_queue_variants_do_not_answer_one_shot_profile_cards(self):
+        # The cards are absent once the fixture above has saved the facts; clicking them was the
+        # workaround #451 removes, and it is fatal when the card does not render.
+        suite = E2E.load_suite("smoke")
+        needles = ("fp-ask-tax_classification", "fp-ask-eopt_tier", "fp-ask-business_start_date",
+                   "fp-set-profile-business_start_date", "fp-set-profile-income_tax_election",
+                   "fp-election-eight_percent", "fp-election-save",
+                   "tp-branch-business_start_date", "tp-fact-income_tax_election")
+        for name in ("queue", "queue-send"):
             entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
-            files += sorted({value for key, value in entry.items()
-                             if key in ("desktop", "windows", "linux", "macos", "phone", "android", "ios", "file")
-                             and isinstance(value, str)})
-        self.assertTrue(files)
-        for file in files:
-            with self.subTest(file=file):
-                steps = E2E.recipe_steps(suite["_dir"] / file)
-                text = [json.dumps(step) for step in steps]
-                check = next(i for i, step in enumerate(text) if "fp-check" in step)
-                answers = [i for i, step in enumerate(text)
-                           if "fp-ask-eopt_tier-choices" in step and ("click" in step or "\"click\"" in step)]
-                self.assertTrue(answers and answers[0] < check,
-                                f"{file} answers the EOPT tier at Item 20 before Check")
+            files = sorted(set(E2E.entry_files(entry)))
+            self.assertTrue(files, name)
+            for file in files:
+                with self.subTest(recipe=name, file=file):
+                    text = (suite["_dir"] / file).read_text(encoding="utf-8")
+                    for needle in needles:
+                        self.assertNotIn(needle, text, f"{file}: {needle}")
 
     def test_after_send_queue_variants_skip_the_one_shot_profile_cards(self):
         base = ROOT / "agent-recipes" / "e2e"
@@ -2940,14 +2981,14 @@ class SuiteTests(unittest.TestCase):
         windows = (base / "queue-after-send-windows.wants").read_text(encoding="utf-8")
         self.assertNotIn("fp-ask-tax_classification-choices", windows)
         self.assertNotIn("fp-ask-eopt_tier-choices", windows)
-        for file, needle in (("queue-desktop.json", "fp-set-profile-income_tax_election"),
-                             ("queue-linux.json", "fp-election-eight_percent"),
-                             ("queue-phone.json", "fp-election-eight_percent"),
-                             ("queue-android.json", "fp-election-eight_percent")):
-            self.assertIn(needle, (base / file).read_text(encoding="utf-8"), file)
+        for file in ("queue-desktop.json", "queue-linux.json", "queue-phone.json", "queue-android.json"):
+            text = (base / file).read_text(encoding="utf-8")
+            self.assertNotIn("fp-set-profile-income_tax_election", text, file)
+            self.assertNotIn("fp-election-eight_percent", text, file)
+            self.assertNotIn("fp-election-save", text, file)
         fresh_windows = (base / "queue-windows.wants").read_text(encoding="utf-8")
-        self.assertIn("fp-ask-tax_classification-choices", fresh_windows)
-        self.assertIn("fp-ask-eopt_tier-choices", fresh_windows)
+        self.assertNotIn("fp-ask-tax_classification-choices", fresh_windows)
+        self.assertNotIn("fp-ask-eopt_tier-choices", fresh_windows)
 
     def test_linux_queue_files_are_the_android_files_minus_keyboard_hide(self):
         for android_file, linux_file in (("queue-android.json", "queue-linux.json"),
@@ -2970,6 +3011,8 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual((money.get("needs_feature") or {}).get("ios"), "system.keyboard_hide")
         ios_path = ROOT / "agent-recipes" / "e2e" / "money-boxes-paced-ios.json"
         self.assertFalse(ios_path.exists(), "the unproven iOS money-box variant stays cut")
+        self.assertEqual((money.get("may_scroll") or {}).get("linux"), ["s10"])
+        self.assertIn("844 px viewport", (money.get("may_scroll_reason") or {}).get("linux", ""))
         self.assertEqual(E2E.check_suite(suite), [])
 
     def test_sheet_press_has_a_phone_variant_that_waits_for_the_form(self):
@@ -4173,8 +4216,10 @@ class TestAccountsTestMode(unittest.TestCase):
                     status = E2E.main(["macos", "smoke", "--accounts", accounts])
                     self.assertEqual(status, 0)
                     self.assertEqual(seen, [False])
-        child = E2E.child_env({E2E.VERIFICATION_CODE_ENV: "135790", "PATH": os.environ.get("PATH", "")})
+        child = E2E.child_env({E2E.VERIFICATION_CODE_ENV: "135790", "GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "PATH": os.environ.get("PATH", "")})
         self.assertNotIn(E2E.VERIFICATION_CODE_ENV, child)
+        self.assertNotIn("GOOGLE_CLIENT_ID", child)
+        self.assertNotIn("GOOGLE_CLIENT_SECRET", child)
         self.assertIn("PATH", child)
 
         child_envs = []

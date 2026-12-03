@@ -1508,8 +1508,15 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         if [ "$REAL_TOOLS" = "$SHARED_TOOLS" ]; then DEFAULT_WRAPPER="$HOME/BuwizNsh/nsh2404.sh"
         else DEFAULT_WRAPPER="$(dirname "$REAL_TOOLS")/nsh2404-$(basename "$REAL_TOOLS").sh"; fi
         WRAPPER="${NSH_WRAPPER:-$DEFAULT_WRAPPER}"
-        [ -x "$WRAPPER" ] || { echo "nsh-run-agent: no $WRAPPER: run scripts/setup-linux-nsh.sh" >&2; exit 1; }
-        NSH_RUN=("$WRAPPER")
+        # The wrapper is used when it is there; without it the agent runs natively, as it did
+        # before the pinned image. NSH_LINUX_WRAPPER=1 makes the image mandatory (a machine that
+        # must never build outside it); then a missing wrapper is the error it was.
+        if [ -x "$WRAPPER" ]; then
+            NSH_RUN=("$WRAPPER")
+        elif [ "${NSH_LINUX_WRAPPER:-}" = 1 ]; then
+            echo "nsh-run-agent: NSH_LINUX_WRAPPER=1 but no $WRAPPER: run scripts/setup-linux-nsh.sh" >&2
+            exit 1
+        fi
     fi
     export GPUI_AGENT=1 GPUI_AGENT_ADDR="${GPUI_AGENT_ADDR:-127.0.0.1:17421}"
     # .env (dotenv-load) may hold the live SFTP account and relay: the guard below removes every one of them.
@@ -2052,9 +2059,13 @@ nsh-shots name="base" *args="":
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
+    _caller_db="${BIR_DATABASE_PATH:-}"
     export BIR_GUARD_KEEP=""
     source scripts/dotenv-skip-guard.sh
-    {{just_executable()}} _nsh-db-guard "${BIR_DATABASE_PATH:-}"
+    {{just_executable()}} _nsh-db-guard "$_caller_db"
+    # The guard removes the name whether the caller or a .env set it; the validated scratch path is given back —
+    # a protected path never reaches here because _nsh-db-guard refused the run first.
+    if [ -n "$_caller_db" ]; then export BIR_DATABASE_PATH="$_caller_db"; fi
     test_file="$(pwd -P)/nsh/shots/{{name}}.test.tsx"
     [ -f "$test_file" ] || { echo "no $test_file: shots tests live in nsh/shots/<name>.test.tsx"; exit 1; }
     out="$HOME/BuwizNsh/evidence/{{name}}"

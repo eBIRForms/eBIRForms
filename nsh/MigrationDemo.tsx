@@ -1,9 +1,9 @@
 // A test fixture, not a screen: the migration pages (screens/auth/migration.tsx) for migration.test.tsx and
 // shots/migration.test.tsx. `open(entry, { host: { params: { page } } })` picks the page:
-//   moving | transient | transient-copy | moved | offered   (transient-copy: the copy-saved line after step 3 passed)
+//   moving | transient | transient-copy | moved | offered | unlock   (transient-copy: the copy-saved line after step 3 passed)
 import { host, mount } from "nsh";
 import "./theme/fonts";
-import { DeviceStorePage, MovedNotOpenedPage, MovingPage, OfferPage, TransientPage } from "./screens/auth/migration";
+import { DeviceStorePage, LegacyUnlockPage, MovedNotOpenedPage, MovingPage, OfferPage, TransientPage } from "./screens/auth/migration";
 import { View } from "nsh";
 
 const params = (host.params ?? {}) as { page?: string };
@@ -18,6 +18,7 @@ function Demo() {
       {page === "moved" ? <MovedNotOpenedPage detail="The database did not pass its check." /> : null}
       {page === "device-store" ? <DeviceStorePage detail="the device store cannot be read" /> : null}
       {page === "offered" ? <OfferPage /> : null}
+      {page === "unlock" ? <LegacyUnlockPage /> : null}
     </View>
   );
 }
