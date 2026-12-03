@@ -8,34 +8,34 @@
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 957
+      "elapsed_ms": 459
     },
     {
       "id": "s2",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1192
+      "elapsed_ms": 1755
     },
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 316
+      "elapsed_ms": 317
     },
     {
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 429
+      "elapsed_ms": 415
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 176
+      "elapsed_ms": 211
     },
     {
       "id": "s6",
       "ok": true,
-      "elapsed_ms": 660,
+      "elapsed_ms": 634,
       "screenshot": {
         "path": "<proof>/docs/proof/531/android/owner-return/006-s6.png",
         "ok": true
@@ -48,5 +48,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 3732
+  "elapsed_ms": 3794
 }

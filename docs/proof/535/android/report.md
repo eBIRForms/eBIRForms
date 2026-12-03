@@ -1,5 +1,5 @@
 # Android device proof for #535
-App commit `7106ce8fb38326da86fbba99b2cbb089d2aa56b3`; emulator Android 36 google_apis x86_64; `gpui-agent-cli 0.5.0`; mock accounts only.
+App commit `07f1ab7c1820a15b806cf0e5539de74124d27fab`; emulator Android 36 google_apis x86_64; `gpui-agent-cli 0.5.0`; mock accounts only.
 
 
 - [ ] The offer says that anyone whose face or fingerprint is set up on this device can unlock, with Yes and Not now: NOT SHOWN — Apple-platform feature box; Android `os_login` reports no biometric unlock, so the Android proof is the negative control below.

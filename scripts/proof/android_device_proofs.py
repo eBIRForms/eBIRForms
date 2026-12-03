@@ -239,6 +239,8 @@ def main():
     record(rows, "mock sign-in and owner PIN", file="owner-after-setup.png", receipt="setup/receipt.json", ok=True)
 
     # Invented filing/profile data is test setup through the data plane; visible proof is a window-plane recipe.
+    # The first window attach can consume the one-time file before the data plane attaches; write the same token again.
+    write_token(device_dir, token)
     invoke(data, "profile.save", tin=TIN, name=NAME, rdo_code="039", registered_address=ADDRESS, zip_code="1200")
     invoke(data, "profile.save", tin=OTHER_TIN, name="Android Other Taxpayer", rdo_code="039", registered_address=ADDRESS, zip_code="1200", pin=CLIENT_PIN)
     invoke(data, "profile.set", tin=TIN, view="dashboard")

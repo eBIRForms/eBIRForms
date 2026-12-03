@@ -2,19 +2,25 @@
   "v": 1,
   "ok": true,
   "recipe": "android-enable-client-handoff",
-  "fingerprint": "fnv1a64:0a424c7dd3104347",
+  "fingerprint": "fnv1a64:d923a24fa20221fc",
   "session_reused": true,
   "steps": [
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 137
+      "elapsed_ms": 115
+    },
+    {
+      "id": "s1h",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 110
     },
     {
       "id": "s2",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 874
+      "elapsed_ms": 790
     },
     {
       "id": "s3",
@@ -25,79 +31,79 @@
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 711
+      "elapsed_ms": 689
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 79
+      "elapsed_ms": 157
     },
     {
       "id": "s6",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 469
+      "elapsed_ms": 448
     },
     {
       "id": "s7",
       "ok": true,
-      "elapsed_ms": 44
+      "elapsed_ms": 43
     },
     {
       "id": "s7h",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 109
+      "elapsed_ms": 106
     },
     {
       "id": "s8",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1421
+      "elapsed_ms": 1426
     },
     {
       "id": "s9",
       "ok": true,
-      "elapsed_ms": 55
+      "elapsed_ms": 56
     },
     {
       "id": "s10",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1084
+      "elapsed_ms": 1662
     },
     {
       "id": "s10h",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 167
+      "elapsed_ms": 195
     },
     {
       "id": "s11",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 977
+      "elapsed_ms": 815
     },
     {
       "id": "s12",
       "ok": true,
-      "elapsed_ms": 47
+      "elapsed_ms": 61
     },
     {
       "id": "s13",
       "ok": true,
-      "elapsed_ms": 282,
+      "elapsed_ms": 292,
       "screenshot": {
-        "path": "<proof>/docs/proof/531/android/handoff/015-s13.png",
+        "path": "<proof>/docs/proof/531/android/handoff/016-s13.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "<proof>/docs/proof/531/android/handoff/015-s13.png",
+      "path": "<proof>/docs/proof/531/android/handoff/016-s13.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 6605
+  "elapsed_ms": 7116
 }

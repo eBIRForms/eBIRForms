@@ -13,7 +13,7 @@
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 199,
+      "elapsed_ms": 181,
       "screenshot": {
         "path": "<proof>/docs/proof/535/android/002-s2.png",
         "ok": true
@@ -26,5 +26,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 211
+  "elapsed_ms": 193
 }

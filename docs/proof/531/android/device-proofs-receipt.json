@@ -1,6 +1,6 @@
 {
  "v": 1,
- "app_commit": "7106ce8fb38326da86fbba99b2cbb089d2aa56b3",
+ "app_commit": "07f1ab7c1820a15b806cf0e5539de74124d27fab",
  "emulator_image": "android-36 google_apis x86_64",
  "gpui_agent": "gpui-agent-cli 0.5.0",
  "steps": [
@@ -56,6 +56,14 @@
    "owner_profile_hidden": true,
    "mp4": "android-client-signin.mp4",
    "gif": "android-client-signin.gif"
+  },
+  {
+   "name": "client process death relaunch locks",
+   "ok": true,
+   "file": "client-relaunch-owner-return.png",
+   "receipt": "client-relaunch-return/receipt.json",
+   "mp4": "android-client-relaunch.mp4",
+   "gif": "android-client-relaunch.gif"
   },
   {
    "name": "owner PIN returns",

@@ -8,19 +8,19 @@
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 2223
+      "elapsed_ms": 2439
     },
     {
       "id": "s1h",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 189
+      "elapsed_ms": 154
     },
     {
       "id": "s2",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2483,
+      "elapsed_ms": 2038,
       "result": {
         "scrolled": 1
       }
@@ -28,12 +28,12 @@
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 128
+      "elapsed_ms": 470
     },
     {
       "id": "s4",
       "ok": true,
-      "elapsed_ms": 397,
+      "elapsed_ms": 346,
       "screenshot": {
         "path": "<proof>/docs/proof/531/android/data-visible/005-s4.png",
         "ok": true
@@ -46,5 +46,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 5421
+  "elapsed_ms": 5449
 }

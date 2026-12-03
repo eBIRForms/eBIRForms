@@ -1,5 +1,5 @@
 # Android device proof for #531
-App commit `7106ce8fb38326da86fbba99b2cbb089d2aa56b3`; emulator Android 36 google_apis x86_64; `gpui-agent-cli 0.5.0`; mock accounts only.
+App commit `07f1ab7c1820a15b806cf0e5539de74124d27fab`; emulator Android 36 google_apis x86_64; `gpui-agent-cli 0.5.0`; mock accounts only.
 
 
 - [ ] On macOS and Windows, close, hide, quit, screen lock and wake each lead to the lock page: NOT SHOWN — Android job only; those platform boxes belong to their platform proofs.
@@ -19,6 +19,7 @@ Privacy gap: `recents-thumbnail.png` shows unlocked filing data in the Android R
 - PASS: Home/background return locks, `home-return-owner-lock.png`
 - PASS: Android lock offers no biometric, `../535/android/android-lock-no-biometric.png`
 - PASS: client sign-in scopes the client profile, `client-signin-gate.png`
+- PASS: client process death relaunch locks, `client-relaunch-owner-return.png`
 - PASS: owner PIN returns, `owner-pin-return-home.png`
 - PASS: screen off/on locks, `screen-off-on-owner-lock.png`
 - PASS: process death relaunch locks, `process-death-relaunch-owner-lock.png`

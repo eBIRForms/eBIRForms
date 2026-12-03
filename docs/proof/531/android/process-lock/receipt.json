@@ -8,17 +8,17 @@
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 158
+      "elapsed_ms": 159
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 95
+      "elapsed_ms": 196
     },
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 336,
+      "elapsed_ms": 206,
       "screenshot": {
         "path": "<proof>/docs/proof/531/android/process-lock/003-s3.png",
         "ok": true
@@ -31,5 +31,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 590
+  "elapsed_ms": 562
 }
