@@ -1096,9 +1096,12 @@ impl LegacyClaim {
             if files::room_is_empty(&room_file) {
                 empty_room_aside = true;
             } else if truncated_move_copy {
-                // A crash in the pre-atomic copy window left a prefix of this
-                // very legacy file. The move below restarts that copy rather
-                // than offering the partial database as if it were room data.
+                // A crash in the copy window left a prefix of this very legacy file. Park it
+                // before the session opens the room: opening that partial database would migrate
+                // or fail on copy output as though it were room data, and the retry would never
+                // reach the credential again. The partial bytes are preserved, never deleted.
+                files::park_partial_room_copy(&room_file, &self.layout.room_dir(&room.room_id))
+                    .map_err(io_failure)?;
             } else {
                 offer = true;
             }

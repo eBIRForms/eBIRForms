@@ -749,6 +749,20 @@ fn online_backup(from: &Path, to: &Path) -> Result<(), Transient> {
     Ok(())
 }
 
+/// Park a partial copy this claim itself left at the room path. The caller must already have
+/// proved its shape (a byte prefix of the legacy file); it is copy output, never room data, and
+/// it is preserved under a partial name rather than deleted.
+pub(super) fn park_partial_room_copy(
+    room_file: &Path,
+    room_dir: &Path,
+) -> std::io::Result<PathBuf> {
+    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
+    let parked = room_dir.join(format!("bir_data.partial-{stamp}.db"));
+    crate::safe_fs::rename_no_replace(room_file, &parked)?;
+    crate::safe_fs::sync_dir(room_dir)?;
+    Ok(parked)
+}
+
 /// Rename the proven legacy file beside the install's other preserved files. Nothing is deleted:
 /// after this point `bir_data.db` is absent, while the original bytes remain under the aside name.
 pub(super) fn rename_legacy_aside(legacy: &Path, device_dir: &Path) -> Result<String, Transient> {
@@ -857,11 +871,8 @@ pub(super) fn move_into_room(
         // A pre-backup build could leave exactly a truncated prefix of this same legacy file.
         // It is not data, but nothing is deleted: park it beside the room before the backup
         // overwrites the live room path through SQLite.
-        let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
-        let parked = room_dir.join(format!("bir_data.partial-{stamp}.db"));
-        crate::safe_fs::rename_no_replace(&room_file, &parked)
+        park_partial_room_copy(&room_file, &room_dir)
             .map_err(|error| io_transient("partial room aside", &error, true))?;
-        crate::safe_fs::sync_dir(&room_dir).map_err(io("fsync"))?;
         room_exists = false;
     }
 

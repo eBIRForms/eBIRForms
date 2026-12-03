@@ -2881,6 +2881,92 @@ fn a_room_open_is_refused_before_start_and_the_claim_still_finishes() {
     open_room_guarded(&install.layout, &room).expect("the room opens once the claim ran");
 }
 
+/// A kill while the safety zip is written is not a one-way busy page: the next launch offers the
+/// old credential again, and entering it completes the move. The partial zip is removed and the
+/// whole copy is written again under the room.
+#[test]
+fn a_reunlock_after_a_zip_cut_completes_the_move() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let a = account("a");
+    locked_claim_cut_at(&install, &a, "1357", Cut::AfterZipWritten);
+    assert!(
+        install.legacy().exists(),
+        "nothing was lost at the legacy path"
+    );
+    let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
+    let room = done_room(&outcome);
+    assert!(install.room_file(&room).is_file());
+    assert!(!install.legacy().exists(), "the proven original is aside");
+    assert_eq!(migrated_aside_names(&install).len(), 1);
+}
+
+/// A kill in the room-copy window likewise needs the old credential once more (the move was not
+/// proven); that one answer must restart the copy and finish rather than wait forever.
+#[test]
+fn a_reunlock_after_a_room_copy_cut_completes_the_move() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let a = account("a");
+    locked_claim_cut_at(&install, &a, "1357", Cut::AfterCopyRecorded);
+    assert!(
+        install.legacy().exists(),
+        "nothing was lost at the legacy path"
+    );
+    let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
+    let room = done_room(&outcome);
+    assert!(install.room_file(&room).is_file());
+    assert!(!install.legacy().exists(), "the proven original is aside");
+    assert_eq!(migrated_aside_names(&install).len(), 1);
+}
+
+/// The session-shaped half of the copy retry: a truncated partial at the room path is parked
+/// before any room open, so the relaunch can open a clean room and the repeated credential can
+/// finish. Before this, the partial itself was opened as the room and the retry never completed.
+#[test]
+fn a_truncated_room_copy_is_parked_before_the_retry_opens_the_room() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let a = account("a");
+    locked_claim_cut_at(&install, &a, "1357", Cut::AfterCopyRecorded);
+    let claim = install.claim();
+    let room = room_of(&claim, &a);
+    let room_file = install.room_file(&room);
+    install.layout.create_room_dir(&room).unwrap();
+    let legacy_bytes = std::fs::read(install.legacy()).unwrap();
+    std::fs::write(&room_file, &legacy_bytes[..100]).unwrap();
+
+    let started = claim.start(&a);
+    assert!(
+        matches!(started, Start::Locked(_)),
+        "the retry must still ask the old credential: {started:?}"
+    );
+    drop(started);
+    assert!(
+        !room_file.exists(),
+        "the partial copy stayed at the room path to be opened as the room"
+    );
+    let parked = std::fs::read_dir(install.layout.room_dir(&room))
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("bir_data.partial-")
+        })
+        .count();
+    assert_eq!(parked, 1, "the partial copy is preserved aside");
+    drop(
+        crate::db::Database::open(&room_file)
+            .expect("the retry opens a clean room before the legacy credential"),
+    );
+
+    let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
+    assert_eq!(done_room(&outcome), room);
+    assert!(!install.legacy().exists(), "the proven original is aside");
+}
+
 // ------------------------------------------------------------------------- L1, the orchestrator's ruling
 
 /// The mark protects nothing and can strand a person: after a kill during the copy (the record is
