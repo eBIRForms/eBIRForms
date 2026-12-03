@@ -18,16 +18,17 @@ function sheetTop(windowHeight: number, safeBottom: number, keyboardHeight: numb
 
 test("a tall sheet with the keyboard up never extends under the keyboard or off the top", () => {
   // Android, 3-button navigation (411x914 dp, top inset 24): the keyboard inset is 336 + 48 = 384, the navigation bar
-  // behind it included, as on iOS the home strip is. The uniform cap: 914 - 24 - (384 - 48) - 24 = 530, its top exactly
-  // at the status bar.
+  // behind it included, as on iOS the home strip is. The uniform cap: 914 - 24 - (384 - 48) - 24 = 530, its top 24
+  // clear of the status bar (the cap's own margin).
   const cap3 = sheetCap(914, 24, 48, 384);
   expect(cap3).toBe(914 - 24 - (384 - 48) - 24);
-  expect(sheetTop(914, 48, 384, cap3)).toBe(24);
+  expect(sheetTop(914, 48, 384, cap3)).toBe(48);
+  expect(sheetTop(914, 48, 384, cap3)).toBeGreaterThanOrEqual(24);
   // Android, gesture navigation: the strip (16) behind the keyboard, the inset 352 — the same room, since only the
   // height past the safe area counts in either mode.
   const capG = sheetCap(914, 24, 16, 352);
   expect(capG).toBe(cap3);
-  expect(sheetTop(914, 16, 352, capG)).toBe(24);
+  expect(sheetTop(914, 16, 352, capG)).toBe(48);
   // Keyboard down: no keyboard comes off in either mode.
   expect(sheetCap(914, 24, 48, 0)).toBe(914 - 24 - 24);
   // iOS (390x844, top inset 47, home strip 34, keyboard 300 over it): unchanged — 844 - 47 - (300 - 34) - 24.
@@ -60,16 +61,24 @@ const KB = 883 / 2.625;
 /** The pick list's height for a sheet body this tall: Pick.tsx's listHeight. */
 const pickList = (room: number) => Math.max(T_PX * 2, room - 32 - 12 - T_PX);
 
-test("the sheet body room is uniform across Android navigation modes and iOS", () => {
+test("the sheet ends its content at the keyboard's top in every navigation mode", () => {
   const header = T_PX + 16 + 1;
   const cap3 = Math.min(W * 0.9, sheetCap(W, 24, 48, KB + 48));
   const capG = Math.min(W * 0.9, sheetCap(W, 24, 24, KB + 24));
   expect(cap3).toBe(capG);
   const room3 = sheetBodyRoomOf(cap3, 48, true);
   const roomG = sheetBodyRoomOf(capG, 24, true);
-  // The pad differs by the navigation bar exactly as the cap's room does, so the body's room is the same in both modes.
-  expect(room3).toBe(roomG);
-  expect(pickList(room3)).toBe(pickList(roomG));
+  // Uniform padding means the body room differs by the navigation bar itself (48 vs 24): the lift and the cap are the
+  // same in both modes, the padding behind the keyboard is the whole safe area, and the content ends exactly at the
+  // keyboard's top in both — panel bottom (the lift, KB) plus the pad equals the keyboard inset in each mode.
+  expect(roomG - room3).toBe(24);
+  // The invariant itself, with real numbers: the lift is the inset less the safe area, the pad is the safe area, so the
+  // content ends at lift + pad = the inset = the keyboard's top exactly, in both modes.
+  const contentEnd3 = Math.max(0, KB + 48 - 48) + sheetBottomPad(48);
+  const contentEndG = Math.max(0, KB + 24 - 24) + sheetBottomPad(24);
+  expect(contentEnd3).toBe(KB + 48);
+  expect(contentEndG).toBe(KB + 24);
+  expect(pickList(roomG) - pickList(room3)).toBe(24);
   // iOS (390x844, home strip 34, keyboard 300 over it): body room unchanged from before the 0.8 kit.
   const iosCap = Math.min(844 * 0.9, sheetCap(844, 47, 34, 300));
   expect(sheetBodyRoomOf(iosCap, 34, true)).toBe(iosCap - 12 - header - 34);
