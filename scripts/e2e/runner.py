@@ -761,8 +761,9 @@ def code_fixture_spilled(step):
 
 def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     """A step that would type or key into a password, PIN, passcode, secret, token or code box, or press a key of the
-    software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has one exception: a
-    `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box."""
+    software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has two exceptions: a
+    `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box, and the
+    runner's invented owner-PIN fixture may set or unlock the owner PIN. No person's PIN is ever typed."""
     op = step.get("op", "")
     found = selectors(step, params)
     if op in PRESS_OPS | TYPING_OPS and any(item.startswith("system-keyboard") for item in found):
@@ -780,7 +781,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
             continue
-        if mock_owner_pin and item in ("set-pin-first", "set-pin-again"):
+        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "owner-lock-pin"):
             continue
         return True
     return False
