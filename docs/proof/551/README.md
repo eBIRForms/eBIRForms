@@ -7,7 +7,7 @@ once-only plain-words line shows: "Google sign-in is not available in this versi
 password." Receipt tracking is active — the mailbox keeps tracking, the notice only says the sign-in method is gone.
 
 - `notice-line.png` — the section with the notice line, driven (the assert step's own screenshot).
-- `notice-flow.gif` — the driven flow, sign-in to the notice line (9.4 s).
+- the driven flow GIF (9.4 s) is not in this folder: it is inline in the pull request's evidence comment and on the `proof-media/` branch named there.
 - `inbox-google-notice-receipt.json`, `suite-report.md` — the runner's receipt and report of the green run.
 - The full MP4 is on the `proof-media/` branch named in the pull request's evidence comment.
 
