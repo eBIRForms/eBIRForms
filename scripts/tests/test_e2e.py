@@ -4097,8 +4097,10 @@ class TestAccountsTestMode(unittest.TestCase):
                     status = E2E.main(["macos", "smoke", "--accounts", accounts])
                     self.assertEqual(status, 0)
                     self.assertEqual(seen, [False])
-        child = E2E.child_env({E2E.VERIFICATION_CODE_ENV: "135790", "PATH": os.environ.get("PATH", "")})
+        child = E2E.child_env({E2E.VERIFICATION_CODE_ENV: "135790", "GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "PATH": os.environ.get("PATH", "")})
         self.assertNotIn(E2E.VERIFICATION_CODE_ENV, child)
+        self.assertNotIn("GOOGLE_CLIENT_ID", child)
+        self.assertNotIn("GOOGLE_CLIENT_SECRET", child)
         self.assertIn("PATH", child)
 
         child_envs = []
