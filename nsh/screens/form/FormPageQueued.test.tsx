@@ -224,6 +224,23 @@ test("desktop: a Queued return says what its send is: queued, sending, held with
   expect(waiting.shows("id:fp-email-came")).toBe(false);
 });
 
+test("desktop: a restore-held return tells the person why it is held and what they can do", async () => {
+  const line = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself.";
+  const app = await open(ENTRY, DESK({ send: "held", line }));
+  await app.waitFor(`text:${line}`, { timeout: 15_000 });
+  expect(app.texts()).toContain("Queued · read-only");
+  expect(app.shows("id:fp-cancel-queue")).toBe(true);
+});
+
+test("desktop: a claimed restore-held return keeps the person's two answers", async () => {
+  const line = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, then tell the app whether the email came.";
+  const app = await open(ENTRY, DESK({ send: "needs_attention", line }));
+  await app.waitFor(`text:${line}`, { timeout: 15_000 });
+  expect(app.shows("id:fp-email-came")).toBe(true);
+  expect(app.shows("id:fp-email-missing")).toBe(true);
+  expect(app.shows("id:fp-cancel-queue")).toBe(false);
+});
+
 test("desktop: a sent return keeps its own dated words, whatever the host's send line says", async () => {
   for (const stage of ["sent", "test_sent"] as const) {
     const app = await open(ENTRY, DESK({ send: stage }));
@@ -294,6 +311,14 @@ test("desktop: a refused return opens as a Draft with the reason, and the Buwiz 
   await app.waitFor("id:fp-send-notice", { timeout: 15_000 });
   expect(app.texts()).toContain("This TIN is not on your Buwiz account.");
   expect(app.texts()).toContain("Open your Buwiz account to fix this: https://account.buwiz.com");
+  expect(app.shows("id:fp-queue")).toBe(true);
+});
+
+test("desktop: the server's practice-account refusal is shown plainly without the account-fix sentence", async () => {
+  const app = await open(ENTRY, DESK({ send: "refused", practice: true }));
+  await app.waitFor("id:fp-send-notice-text", { timeout: 15_000 });
+  expect(app.texts()).toContain("This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)");
+  expect(app.texts()).not.toContain("Open your Buwiz account to fix this: https://account.buwiz.com");
   expect(app.shows("id:fp-queue")).toBe(true);
 });
 

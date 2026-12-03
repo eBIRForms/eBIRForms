@@ -353,6 +353,27 @@ fn the_listener_answers_nothing_while_the_app_is_locked_or_a_taxpayer_is_signed_
 }
 
 #[test]
+fn a_planted_legacy_file_without_an_open_room_still_lets_the_listener_bind() {
+    let runtime = tempfile::tempdir().expect("runtime folder");
+    let device = runtime.path().join("device");
+    std::fs::create_dir_all(&device).expect("device folder");
+    let legacy = device.join("bir_data.db");
+    bir_core::legacy_claim::fixture::write_legacy_fixture(&device, &legacy).expect("planted legacy file");
+    assert!(legacy.is_file());
+    let device = device.display().to_string();
+    agent_env(
+        &[("BIR_AUTH_BYPASS", None), ("BIR_DEVICE_DIR", Some(device.as_str()))],
+        runtime.path(),
+        || {
+            let listener = agent::listen()
+                .expect("the planted legacy file is not a sign-in, so booting must not call a gated host verb")
+                .expect("GPUI_AGENT=1 starts the listener");
+            assert!(listener.address().ip().is_loopback());
+        },
+    );
+}
+
+#[test]
 fn it_starts_only_when_asked_for_with_a_token_and_on_loopback() {
     let runtime = tempfile::tempdir().expect("runtime folder");
     // Not opted in: nothing listens, nothing is written.

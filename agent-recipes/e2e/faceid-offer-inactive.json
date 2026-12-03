@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "name": "faceid-offer-inactive",
+ "steps": [
+  {"id":"offer","op":"wait_until","target":"biometric-offer-page","timeout_ms":20000},
+  {"id":"yes","op":"click","target":"biometric-offer-yes"},
+  {"id":"system-sheet","op":"wait","timeout_ms":1500},
+  {"id":"not-covered","op":"assert","target":"app-switcher-cover","exists":false,"screenshot":true},
+  {"id":"setup","op":"wait_until","target":"setup-solo","timeout_ms":20000,"screenshot":true}
+ ]
+}
