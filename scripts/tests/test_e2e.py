@@ -436,6 +436,19 @@ class SafetyTests(unittest.TestCase):
                     problems = "\n".join(E2E.check_suite(suite))
                     self.assertIn("sign_in recipes may use only", problems)
 
+    def test_observe_recipes_only_frame_and_read_before_sign_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "shot.wants", "wait_until gate-start --timeout-ms 100 --screenshot\n")
+            suite = suite_of(folder, [{"name": "shot", "file": "shot.wants", "observe": True}])
+            self.assertEqual(E2E.check_suite(suite), [])
+
+            write(folder, "write.wants", "click gate-continue\n")
+            suite = suite_of(folder, [{"name": "shot", "file": "write.wants", "observe": True}])
+            self.assertIn("observe recipes may use only", "\n".join(E2E.check_suite(suite)))
+
+            suite = suite_of(folder, [{"name": "shot", "file": "shot.wants", "observe": True, "sign_in": True}])
+            self.assertIn("observe and sign_in are mutually exclusive", "\n".join(E2E.check_suite(suite)))
+
     def test_a_sign_in_recipe_target_param_is_checked_in_both_directions(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "param.wants", "click $target\n")

@@ -87,6 +87,9 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
 # or the observation-only frame proof.
 SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
+# An entry marked "observe" may only frame and read the window. It never writes app data, so in rooms mode it may
+# run before sign-in has opened the account room (the post-sign-in database proof still precedes every writing recipe).
+OBSERVE_RECIPE_OPS = {"assert", "wait_until", "viewport"}
 SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
 # The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
 # long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
@@ -1234,9 +1237,14 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 for param in sorted(recipe_declared_params(path) - used_placeholders):
                     problems.append(f"{where}: {file}: param `{param}` is declared but no step uses ${param}")
             bound = {**params, **(entry.get("set") or {}), **runner_params}
+            if entry.get("observe") and entry.get("sign_in"):
+                problems.append(f"{where}: observe and sign_in are mutually exclusive")
             for step in steps:
                 if step.get("key_delay_ms") is not None and step.get("op") != "type":
                     problems.append(f"{where}: {file}: key_delay_ms on {step.get('op')} (only type is paced)")
+                if entry.get("observe") and step.get("op") not in OBSERVE_RECIPE_OPS:
+                    problems.append(f"{where}: {file}: observe recipes may use only "
+                                    f"{', '.join(sorted(OBSERVE_RECIPE_OPS))} (step {step.get('id') or step.get('op')})")
             for context in feature_check_contexts(feature_check):
                 target, form_factor = context["target"], context["form_factor"]
                 primaries = {variant(entry, form_factor, target)}
@@ -2077,6 +2085,7 @@ class Recorder:
         return str(self.file) if self.file.exists() else None
 
 
+
 def launch(target, db, env, out, log, just):
     """`just nsh-run-agent <target> <db>` in its own process group, its output in OUT/app.log."""
     app_log = (out / "app.log").open("w", encoding="utf-8")
@@ -2679,7 +2688,7 @@ def run(args):
                                 "note": f"{stopped} failed and the suite needs it"})
                 continue
             if args.accounts in ("mock", "test") and not context.get("rooms_database_proven") and (
-                    not entry.get("sign_in") or entry.get("plane") == "data"):
+                    entry.get("plane") == "data" or (not entry.get("sign_in") and not entry.get("observe"))):
                 if not mock_layout_is_proven(data, context, log, need_database=True):
                     raise SuiteError("the rooms-mode database proof failed: "
                                      f"{context.get('layout_error') or 'no answer'}; stopping before a recipe that writes")
