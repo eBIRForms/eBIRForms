@@ -26,6 +26,15 @@ export function frameOpen(): boolean {
   return !app.agentLocked() && app.session().kind !== "taxpayer";
 }
 
+/**
+ * Whether the shell may call the owner-scoped `agent_take` host verb at all. The account gate is closed while no owner
+ * room is open, and the host refuses every agent tool in a taxpayer's session; polling there only spams the log. The owner
+ * PIN lock is different: the room is still open, so the poll continues and drops screen commands while letting quit through.
+ */
+export function agentHostOpen(): boolean {
+  return app.booted() && !app.cloudLocked() && app.session().kind !== "taxpayer";
+}
+
 /** The frame's side of the commands: its navigation, its store, the open form page. */
 export function frameDeps(): FrameDeps {
   return {
@@ -63,6 +72,8 @@ export interface BridgeOptions {
   drainEvery?: number;
   /** Whether the frame takes screen commands now (default `frameOpen`). */
   open?: () => boolean;
+  /** Whether the owner-scoped host verb may be polled now (default `agentHostOpen`). */
+  hostOpen?: () => boolean;
   onError?: (error: unknown) => void;
 }
 
@@ -93,9 +104,11 @@ export function startAgentBridge(options: BridgeOptions = {}): () => void {
         name: "agent",
         every: options.every ?? AGENT_POLL_MS,
         run: async () => {
+          // No owner room, not booted, or a taxpayer signed in: the host refuses this owner-scoped verb, so do not call it.
+          if (!(options.hostOpen ?? agentHostOpen)()) return;
           const cmd = parseCommand(take());
           if (!cmd) return;
-          // Locked, or a taxpayer signed in: the command is dropped, not held for whoever signs in next. A quit still ends the run.
+          // The owner PIN/app lock still takes what was queued and drops screen commands, never holding them; a quit still ends the run.
           if (cmd.op !== "quit" && !(options.open ?? frameOpen)()) return;
           await applyCommand(cmd, deps, state);
         },

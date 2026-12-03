@@ -213,13 +213,23 @@ fn write_profile_to_zip<W: Write + std::io::Seek>(
     // entry it is stored under); a bare filename is used while it is unique.
     let mut stmt = db
         .conn
-        .prepare("SELECT id, filename, raw_text, raw_html FROM submission_receipts WHERE tin = ?1 ORDER BY id")?;
+        .prepare("SELECT id, filename, raw_text, raw_html, auth_trusted_header, auth_dkim_result, auth_dkim_domain, auth_dkim_aligned, auth_spf_result, auth_spf_domain, auth_spf_aligned, auth_dmarc_result, auth_dmarc_domain, auth_dmarc_aligned FROM submission_receipts WHERE tin = ?1 ORDER BY id")?;
     let receipts_iter = stmt.query_map([tin], |row| {
         Ok((
             row.get::<_, i64>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, String>(2)?,
             row.get::<_, Option<String>>(3)?,
+            row.get::<_, Option<bool>>(4)?,
+            row.get::<_, Option<String>>(5)?,
+            row.get::<_, Option<String>>(6)?,
+            row.get::<_, Option<bool>>(7)?,
+            row.get::<_, Option<String>>(8)?,
+            row.get::<_, Option<String>>(9)?,
+            row.get::<_, Option<bool>>(10)?,
+            row.get::<_, Option<String>>(11)?,
+            row.get::<_, Option<String>>(12)?,
+            row.get::<_, Option<bool>>(13)?,
         ))
     })?;
 
@@ -227,7 +237,22 @@ fn write_profile_to_zip<W: Write + std::io::Seek>(
     let mut legacy_entries: Vec<String> = Vec::new();
     let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
     for receipt_res in receipts_iter {
-        let (id, filename, raw_text, raw_html) = receipt_res?;
+        let (
+            id,
+            filename,
+            raw_text,
+            raw_html,
+            auth_trusted_header,
+            auth_dkim_result,
+            auth_dkim_domain,
+            auth_dkim_aligned,
+            auth_spf_result,
+            auth_spf_domain,
+            auth_spf_aligned,
+            auth_dmarc_result,
+            auth_dmarc_domain,
+            auth_dmarc_aligned,
+        ) = receipt_res?;
         let entry_base = if taken.insert(filename.clone()) {
             filename.clone()
         } else {
@@ -236,7 +261,23 @@ fn write_profile_to_zip<W: Write + std::io::Seek>(
         if entry_base == filename {
             legacy_entries.push(filename.clone());
         }
-        receipts_metadata.push(serde_json::json!({"file": filename, "as": entry_base}));
+        let authentication = auth_trusted_header.map(|trusted_header| {
+            serde_json::json!({
+                "trusted_header": trusted_header,
+                "dkim_result": auth_dkim_result,
+                "dkim_domain": auth_dkim_domain,
+                "dkim_aligned": auth_dkim_aligned,
+                "spf_result": auth_spf_result,
+                "spf_domain": auth_spf_domain,
+                "spf_aligned": auth_spf_aligned,
+                "dmarc_result": auth_dmarc_result,
+                "dmarc_domain": auth_dmarc_domain,
+                "dmarc_aligned": auth_dmarc_aligned,
+            })
+        });
+        receipts_metadata.push(
+            serde_json::json!({"file": filename, "as": entry_base, "authentication": authentication}),
+        );
         zip.start_file(format!("{}Receipts/{}.txt", base_dir, entry_base), options)?;
         zip.write_all(raw_text.as_bytes())?;
         if let Some(html) = raw_html {

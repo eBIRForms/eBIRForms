@@ -25,7 +25,7 @@ fn current_code(secret: &str) -> String {
 }
 
 struct LegacyRoom {
-    _turn: std::sync::MutexGuard<'static, ()>,
+    _turn: bir_core::db::RoomPathTestTurn,
     folder: tempfile::TempDir,
     handle: Arc<Mutex<Database>>,
 }

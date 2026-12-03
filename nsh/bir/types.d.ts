@@ -297,6 +297,8 @@ export function cloud_account_email_pending(): CloudEmailStep | null;
 export interface ClientHandoffState {
     /** Whether the device offers client sign-in. */
     enabled: boolean;
+    /** A taxpayer client scope is active now; never which TIN it is. */
+    client_active: boolean;
 }
 /** Read the client-handoff switch. */
 export function client_handoff_state(): ClientHandoffState;
@@ -935,7 +937,7 @@ export interface ReturnRow {
 }
 /** What a screen says about a return's send (bir-app-api `send_state.rs`). */
 export interface SendState {
-    stage: "queued" | "sending" | "checking" | "waiting" | "held" | "needs_attention" | "refused" | "sent" | "test_sent";
+    stage: "queued" | "sending" | "checking" | "waiting" | "held" | "needs_attention" | "refused" | "sent" | "test_sent" | "receipt_unverified";
     /** The sentence the person reads. */
     line: string;
     /** The code a refusal's reason ended in (`tin_not_active`), else null. */
@@ -1031,6 +1033,8 @@ export interface OwnerLockState {
     needs_totp: boolean;
     /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
     totp_proven: boolean;
+    /** A fresh email-code sign-in for this same account succeeded in this session; the next Set PIN is the reset. */
+    reset_proven: boolean;
     /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
     biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
