@@ -536,11 +536,12 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.parse_args(["macos", "smoke"]).accounts, "bypass")
 
     def test_mock_state_belongs_to_accounts_mock_and_is_absolute(self):
-        args = E2E.parse_args(["linux", "smoke", "--accounts", "mock", "--mock-state", "/tmp/mock-state"])
-        self.assertEqual(args.mock_state, "/tmp/mock-state")
-        with self.assertRaises(E2E.SuiteError) as raised:
-            E2E.parse_args(["linux", "smoke", "--mock-state", "/tmp/mock-state"])
-        self.assertIn("--accounts mock", str(raised.exception))
+        with tempfile.TemporaryDirectory() as state:
+            args = E2E.parse_args(["linux", "smoke", "--accounts", "mock", "--mock-state", state])
+            self.assertEqual(args.mock_state, state)
+            with self.assertRaises(E2E.SuiteError) as raised:
+                E2E.parse_args(["linux", "smoke", "--mock-state", state])
+            self.assertIn("--accounts mock", str(raised.exception))
         with self.assertRaises(E2E.SuiteError) as raised:
             E2E.parse_args(["linux", "smoke", "--accounts", "mock", "--mock-state", "relative/dir"])
         self.assertIn("absolute", str(raised.exception))
