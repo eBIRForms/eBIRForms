@@ -25,7 +25,7 @@ const until = async (ok: () => boolean) => {
   for (let i = 0; i < 200 && !ok(); i++) await new Promise<void>((done) => setTimeout(done, 5));
 };
 
-test("a closed frame does not poll the host queue; an open frame polls again", async () => {
+test("a closed frame does not poll the host queue; reopening drops what waited behind it", async () => {
   const { did, deps } = fakeFrame();
   const queue: string[] = [];
   let open = false;
@@ -49,11 +49,15 @@ test("a closed frame does not poll the host queue; an open frame polls again", a
   expect(queue.length).toBe(2);
   expect(did).toEqual([]);
 
-  // Signed in: polling resumes and the host's own queue-clearing is what keeps old room commands out.
+  // Signed in: the two commands that waited behind the sign-in screen are stale room state. The first
+  // open tick pops and drops both; only a command queued after that acts in the signed-in room.
   open = true;
-  await until(() => did.length >= 2);
+  await until(() => queue.length === 0);
+  expect(did).toEqual([]);
+  queue.push(JSON.stringify({ op: "go", view: "library" }));
+  await until(() => did.length > 0);
   stop();
-  expect(did).toEqual(["refresh 000123453", "go filings"]);
+  expect(did).toEqual(["go library"]);
 });
 
 test("a locked frame does not poll even for quit", async () => {

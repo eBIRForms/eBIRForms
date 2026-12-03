@@ -95,6 +95,8 @@ export function startAgentBridge(options: BridgeOptions = {}): () => void {
   const drain = options.drain ?? drainAgent;
   const deps = options.deps ?? frameDeps();
   const state: AgentState = { form: null };
+  const open = options.open ?? frameOpen;
+  let wasOpen = open();
   let quitting = false;
   return startPolls(
     [
@@ -119,7 +121,18 @@ export function startAgentBridge(options: BridgeOptions = {}): () => void {
           if (!(options.hostOpen ?? agentHostOpen)()) return;
           // Locked: do not even ask for a command. Asking would log one refusal per poll,
           // and popping would risk holding a stale room command.
-          if (!(options.open ?? frameOpen)()) return;
+          if (!open()) {
+            wasOpen = false;
+            return;
+          }
+          // Reopening starts a new room for the agent. Anything that waited behind the closed
+          // frame belongs to the screen that was in front then: pop and drop it before the first
+          // command of the open frame, or a sign-in-time navigation would run in the signed-in room.
+          if (!wasOpen) {
+            while (take() !== null) {}
+            wasOpen = true;
+            return;
+          }
           const cmd = parseCommand(take());
           if (!cmd) return;
           await applyCommand(cmd, deps, state);
