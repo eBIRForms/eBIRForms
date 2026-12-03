@@ -41,6 +41,31 @@
       ]
     },
     {
+      "name": "file_panel.choose",
+      "kind": "invoke",
+      "description": "Choose a confined scratch path in the open native file panel. Window-plane plug invoke; the app's data-plane session does not answer it.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": false,
+      "verified": true,
+      "required": [
+        "path"
+      ],
+      "args": {
+        "path": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "keywords": [
+        "file",
+        "panel",
+        "open",
+        "save"
+      ]
+    },
+    {
       "name": "profile.list",
       "kind": "invoke",
       "description": "List taxpayer profiles.",
