@@ -4,9 +4,44 @@
  "app": "bir-shell",
  "steps": [
   {
-   "id": "s1",
-   "op": "press",
-   "target": "tab-library"
+   "id": "search",
+   "op": "click",
+   "target": "nb-search"
+  },
+  {
+   "id": "palette",
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 5000,
+   "needs": [
+    "search"
+   ]
+  },
+  {
+   "id": "words",
+   "op": "type",
+   "target": "palette-input",
+   "needs": [
+    "palette"
+   ],
+   "text": "form lib"
+  },
+  {
+   "id": "row",
+   "op": "wait_until",
+   "target": "palette-item-0",
+   "timeout_ms": 5000,
+   "needs": [
+    "words"
+   ]
+  },
+  {
+   "id": "open",
+   "op": "click",
+   "target": "palette-item-0",
+   "needs": [
+    "row"
+   ]
   },
   {
    "id": "library-ready",
@@ -14,7 +49,7 @@
    "target": "library-scope-all",
    "timeout_ms": 10000,
    "needs": [
-    "s1"
+    "open"
    ]
   },
   {
