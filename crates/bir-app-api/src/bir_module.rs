@@ -2499,6 +2499,17 @@ fn mac_login(
         if matched && LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.get()) {
             crate::account_gate::lock_room_unlocked();
         }
+        // A device login is enough to end a stale client session, but not enough to open the
+        // owner's room out of it: the owner still enters the PIN or recovery key next.
+        if matched && crate::client_session::client_session_active_here() {
+            if crate::account_gate::room_lock_generation() == locks_then {
+                crate::bir_module::with_account_database(|db| {
+                    crate::client_session::clear_taxpayer_sign_in(db)?;
+                    Ok(())
+                })?;
+            }
+            return Ok(HostValue::Bool(false));
+        }
         let unlocked = matched
             && crate::account_gate::unlock_room(
                 locks_then,

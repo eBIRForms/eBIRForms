@@ -681,13 +681,25 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
                 .field("kind", biometric_kind_name(check.kind))
                 .field("proof", "unavailable")
                 .field("unlocked", false)
+                .field("client_ended", false)
                 .into());
         }
         let proof = proof_with_timeout(move || os.prove_biometric("Unlock eBIRForms"));
         let session_bound = same_signed_in_room(&room)
             && crate::session::snapshot().epoch == epoch_then
             && crate::account_gate::room_lock_generation() == locks_then;
+        let client_session = crate::client_session::client_session_active_here();
+        let client_ended = proof == OwnerProofResult::Verified && client_session && session_bound;
+        if client_ended {
+            crate::bir_module::with_account_database(|db| {
+                crate::client_session::clear_taxpayer_sign_in(db)?;
+                Ok(())
+            })?;
+        }
+        // Biometry is enough to end a stale client session, but not enough to open the owner's
+        // room out of it: the owner still enters the PIN or recovery key next.
         let unlocked = proof == OwnerProofResult::Verified
+            && !client_session
             && session_bound
             && crate::account_gate::unlock_room(
                 locks_then,
@@ -698,6 +710,7 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
             .field("kind", biometric_kind_name(check.kind))
             .field("proof", proof_name(proof))
             .field("unlocked", unlocked)
+            .field("client_ended", client_ended)
             .into())
     })
 }
@@ -806,8 +819,10 @@ export function set_owner_biometrics(enabled: boolean): Promise<OwnerBiometricAn
 
 export interface OwnerBiometricUnlock extends OwnerBiometricState {
     proof: OwnerProof;
-    /** True only after the OS verified the enrolled biometry; exactly what a correct owner PIN would release. */
+    /** True only after the OS verified the enrolled biometry outside a client session; exactly what a correct owner PIN would release. */
     unlocked: boolean;
+    /** True when the proof ended a stale client session and left the owner's room locked for the PIN or recovery key. */
+    client_ended: boolean;
 }
 /** Unlock the open room with its enrolled biometry; cancelled or unavailable changes nothing. */
 export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
@@ -1461,7 +1476,7 @@ mod tests {
     }
 
     #[test]
-    fn a_windows_hello_proof_in_a_stale_client_session_clears_it_and_unlocks() {
+    fn a_windows_hello_proof_in_a_stale_client_session_ends_it_locked() {
         if crate::test_isolation::isolate() {
             return;
         }
@@ -1477,9 +1492,10 @@ mod tests {
         let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
         let answer = crate::bir_module::to_json(&answer);
         assert_eq!(answer["proof"], "verified");
-        assert_eq!(answer["unlocked"], true);
+        assert_eq!(answer["unlocked"], false);
+        assert_eq!(answer["client_ended"], true);
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
-        assert_eq!(state()["unlocked"], true);
+        assert_eq!(state()["unlocked"], false);
     }
 
     #[test]
@@ -1500,6 +1516,7 @@ mod tests {
         let answer = crate::bir_module::to_json(&answer);
         assert_eq!(answer["proof"], "cancelled");
         assert_eq!(answer["unlocked"], false);
+        assert_eq!(answer["client_ended"], false);
         assert_eq!(
             crate::account_gate::client_scope().unwrap().as_deref(),
             Some("000123453"),

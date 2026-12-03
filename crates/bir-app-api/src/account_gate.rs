@@ -89,10 +89,10 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
             return Ok(false);
         }
     }
-    // The client truth is the persisted sign-in record, never process memory. The record changes
-    // only with this verified proof: an owner proof clears it and the same proof writes the owner's
-    // unlock binding below; a client proof writes exactly that client's TIN. A wrong proof never
-    // reaches this writer, so it can neither clear the record nor open the room.
+    // The client truth is the persisted sign-in record, never process memory. This is the one writer
+    // reached by verified proofs and by the host's own first-unlock paths (a room with no credential,
+    // or the first owner PIN being set). An owner subject clears the record before the binding write;
+    // a client subject writes exactly that client's TIN. A wrong proof never reaches this writer.
     crate::bir_module::with_account_database(|db| match &subject {
         UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db),
         UnlockSubject::Client(tin_root) => {
