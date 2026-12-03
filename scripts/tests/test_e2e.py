@@ -1451,6 +1451,33 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(events, ["recipe:sign-in-start", "recipe:sign-in-finish", "app.info", "recipe:write"])
 
     @mock.patch.dict(os.environ, clean_env(), clear=True)
+    def test_an_observe_recipe_runs_before_the_rooms_database_proof(self):
+        with tempfile.TemporaryDirectory() as folder:
+            events = []
+            recipes = [
+                {"name": "sign-in", "file": "a.wants", "sign_in": True},
+                {"name": "look", "file": "b.wants", "observe": True},
+                {"name": "write", "file": "c.wants"},
+            ]
+            args = self.run_fake_mock_suite(folder, recipes, events)
+            self.assertEqual(E2E.run(args), 0)
+        self.assertEqual(events, ["recipe:sign-in", "recipe:look", "app.info", "recipe:write"])
+
+    def test_observe_recipes_are_read_only_and_not_sign_in_recipes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "look.json", json.dumps({"v": 1, "steps": [
+                {"op": "viewport", "width": 1440, "height": 900},
+                {"op": "wait_until", "target": "gate-email", "screenshot": True},
+            ]}))
+            write(folder, "bad.json", json.dumps({"v": 1, "steps": [{"op": "click", "target": "x"}]}))
+            good = suite_of(folder, [{"name": "look", "file": "look.json", "observe": True}])
+            self.assertEqual(E2E.check_suite(good, feature_check=None), [])
+            bad = suite_of(folder, [{"name": "look", "file": "bad.json", "observe": True}])
+            self.assertIn("observe recipes may use only", "\n".join(E2E.check_suite(bad, feature_check=None)))
+            both = suite_of(folder, [{"name": "look", "file": "look.json", "observe": True, "sign_in": True}])
+            self.assertIn("mutually exclusive", "\n".join(E2E.check_suite(both, feature_check=None)))
+
+    @mock.patch.dict(os.environ, clean_env(), clear=True)
     def test_a_mock_write_recipe_does_not_run_without_the_rooms_database_proof(self):
         with tempfile.TemporaryDirectory() as folder:
             events = []

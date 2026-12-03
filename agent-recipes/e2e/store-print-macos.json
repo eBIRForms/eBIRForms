@@ -1,0 +1,54 @@
+{
+ "v": 1,
+ "name": "store-print-macos",
+ "steps": [
+  {
+   "id": "size",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "id": "page",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print"
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "size-print",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "id": "zoom",
+   "op": "click",
+   "target": "print-zoom-100"
+  },
+  {
+   "id": "quiet",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "exists": false
+  },
+  {
+   "id": "shot",
+   "op": "wait_until",
+   "target": "print-sheet",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}

@@ -1,0 +1,51 @@
+{
+ "v": 1,
+ "params": [
+  "tin",
+  "name",
+  "address",
+  "zip",
+  "rdo",
+  "owner_pin",
+  "year"
+ ],
+ "steps": [
+  {
+   "id": "profile",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "name": "$name",
+    "birth_date": "1990-01-15",
+    "rdo_code": "$rdo",
+    "registered_address": "$address",
+    "zip_code": "$zip",
+    "phone": "09170000000",
+    "email": "juana@example.com"
+   }
+  },
+  {
+   "id": "forms",
+   "op": "invoke",
+   "name": "profile.forms_set",
+   "args": {
+    "tin": "$tin",
+    "year": "$year",
+    "codes": "2551Q",
+    "confirm": true,
+    "reason": "Store screenshots use the invented taxpayer's example forms."
+   }
+  },
+  {
+   "id": "owner-pin",
+   "op": "invoke",
+   "name": "test.owner_pin_set",
+   "args": {
+    "pin": "$owner_pin"
+   }
+  }
+ ],
+ "name": "e2e-store-seed-macos",
+ "app": "bir-shell"
+}

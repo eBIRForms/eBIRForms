@@ -1,0 +1,63 @@
+{
+ "v": 1,
+ "description": "macOS App Store screenshot set for issue #570: sign-in, home, form library, a filled 2551Q, its totals, print preview, profile and settings. Run `just e2e macos store-shots-macos --accounts mock`; invented/mock data only, no send or submit step. The mock device is seeded signed-in and setup-complete because the macOS secure-PIN driver gap (#872) is still open.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "address": "1 EXAMPLE ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "prior": "500.25",
+  "amount": "1234.56",
+  "amount_shown": "1,234.56",
+  "tin_root": "000123453",
+  "year": "2026",
+  "bstart": "01/01/2020"
+ },
+ "recipes": [
+  {
+   "name": "seed",
+   "file": "store-seed-macos.json",
+   "required": true,
+   "plane": "data"
+  },
+  {
+   "name": "home",
+   "required": true,
+   "macos": "store-home-macos.json"
+  },
+  {
+   "name": "library",
+   "required": true,
+   "macos": "store-library-macos.json"
+  },
+  {
+   "name": "form-fill",
+   "required": true,
+   "macos": "store-form-fill-macos.json"
+  },
+  {
+   "name": "totals",
+   "required": true,
+   "macos": "store-totals-macos.json"
+  },
+  {
+   "name": "print",
+   "required": true,
+   "macos": "store-print-macos.json"
+  },
+  {
+   "name": "profile",
+   "required": true,
+   "macos": "store-profile-macos.json"
+  },
+  {
+   "name": "settings",
+   "required": true,
+   "macos": "store-settings-macos.json"
+  }
+ ],
+ "seeded_sign_in": true
+}

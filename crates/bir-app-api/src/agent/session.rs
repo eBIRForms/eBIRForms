@@ -325,6 +325,35 @@ impl Session {
         }
     }
 
+    /// The store-screenshot seed route: in a runner-owned mock device only, set the room's owner PIN
+    /// through the real owner-lock store and unlock this process as the owner. The macOS window driver cannot
+    /// focus AppKit secure PIN cells yet (#872), so a seeded scratch device cannot be unlocked by the recipe.
+    fn test_owner_pin_set(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        let mock = bir_core::config::var("E2E_ACCOUNTS")
+            .map(|value| value == "mock")
+            .unwrap_or(false);
+        if !(bir_core::db::test_environment() && mock && bir_core::config::var(bir_core::platform::DEVICE_DIR_ENV).is_ok()) {
+            return Err("test.owner_pin_set runs only in the e2e runner's mock scratch device".into());
+        }
+        crate::account_gate::ensure_signed_in().map_err(|error| error.message().to_string())?;
+        let typed = args
+            .get("pin")
+            .and_then(Value::as_str)
+            .ok_or("test.owner_pin_set requires args.pin")?;
+        if !bir_core::owner_lock::is_pin(typed) {
+            return Err("A PIN is 4 digits.".into());
+        }
+        let room = bir_core::db::open_room_id().ok_or("no account room is open")?;
+        let store = bir_core::rooms::device_store_here();
+        let generation = crate::account_gate::room_lock_generation();
+        bir_core::owner_lock::set_owner_pin(&store, &room, typed)
+            .map_err(|error| error.to_string())?;
+        crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+            .map_err(|error| error.message().to_string())?;
+        self.commands.push(json!({"op": "account_open"}));
+        Ok(DispatchResult::json(json!({"status": "ok", "owner_pin_set": true, "unlocked": true})))
+    }
+
     fn profile_save(&mut self, args: &Value) -> Result<DispatchResult, String> {
         let (full, root) = tin_parts(
             args.get("tin")
@@ -1620,6 +1649,9 @@ const INVOKES: &[Invoke] = &[
     invoke("profile.list", |session, _| session.profile_list()),
     invoke("profile.set", |session, args| session.profile_set(args)),
     invoke("profile.save", |session, args| session.profile_save(args)),
+    invoke("test.owner_pin_set", |session, args| {
+        session.test_owner_pin_set(args)
+    }),
     invoke("profile.forms_set", |session, args| {
         session.profile_forms_set(args)
     }),

@@ -1,0 +1,48 @@
+{
+ "v": 1,
+ "name": "store-profile-macos",
+ "steps": [
+  {
+   "id": "size",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "id": "panel",
+   "op": "click",
+   "target": "tb-panel"
+  },
+  {
+   "id": "profile-row",
+   "op": "wait_until",
+   "target": "panel-open-profile",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "profile",
+   "op": "click",
+   "target": "panel-open-profile"
+  },
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "tp-sec-branch-edit",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "quiet",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "exists": false
+  },
+  {
+   "id": "shot",
+   "op": "wait_until",
+   "target": "tp-sec-branch-edit",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

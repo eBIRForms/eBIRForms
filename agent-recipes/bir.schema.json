@@ -17,6 +17,31 @@
       ]
     },
     {
+      "name": "test.owner_pin_set",
+      "kind": "invoke",
+      "description": "Test-only mock-device owner PIN seed and unlock for screenshots while the macOS secure-field driver gap is open.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "pin"
+      ],
+      "args": {
+        "pin": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "keywords": [
+        "test",
+        "owner",
+        "pin",
+        "seed"
+      ]
+    },
+    {
       "name": "nav.go",
       "kind": "invoke",
       "description": "Show a page: home, library, calendar, filings, profile, settings.",
@@ -123,6 +148,52 @@
         "create",
         "profile",
         "taxpayer"
+      ]
+    },
+    {
+      "name": "profile.forms_set",
+      "kind": "invoke",
+      "description": "Set the forms a taxpayer files in a tax year after explicit confirmation.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "year",
+        "codes",
+        "confirm"
+      ],
+      "args": {
+        "tin": {
+          "type": "string",
+          "required": false
+        },
+        "q": {
+          "type": "string",
+          "required": false
+        },
+        "year": {
+          "type": "number",
+          "required": true
+        },
+        "codes": {
+          "type": "string",
+          "required": true
+        },
+        "confirm": {
+          "type": "boolean",
+          "required": true
+        },
+        "reason": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "keywords": [
+        "forms",
+        "profile",
+        "year"
       ]
     },
     {

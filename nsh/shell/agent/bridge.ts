@@ -33,6 +33,7 @@ export function frameDeps(): FrameDeps {
       if (isViewName(view)) app.go(view);
     },
     openReturn: (open) => app.openReturn(open),
+    accountOpened: () => app.accountOpened(),
     refresh: (tinRoot) => {
       store.bump();
       // The host's profile.save settles the first-run question behind the page's back (it sets the access mode with the
@@ -63,6 +64,10 @@ export interface BridgeOptions {
   drainEvery?: number;
   /** Whether the frame takes screen commands now (default `frameOpen`). */
   open?: () => boolean;
+  /** Milliseconds before a refused start is tried again while the first boot finishes (default 500; tests make it short). */
+  startRetryEvery?: number;
+  /** How long a refused start is retried (default one minute). */
+  startRetryForMs?: number;
   onError?: (error: unknown) => void;
 }
 
@@ -72,35 +77,67 @@ export interface BridgeOptions {
  * answers `active: false` and gets no timer.
  */
 export function startAgentBridge(options: BridgeOptions = {}): () => void {
-  let status: AgentStatus;
-  try {
-    status = (options.start ?? startAgent)();
-  } catch (error) {
-    store.logScreen("warn", `agent: ${errorText(error)}`);
-    return () => {};
-  }
-  if (!status.active) return () => {};
   const take = options.take ?? (() => bir.agent_take());
   const drain = options.drain ?? drainAgent;
   const deps = options.deps ?? frameDeps();
   const state: AgentState = { form: null };
-  return startPolls(
-    [
-      // The host's side: the listener's requests are answered on this thread, which owns the database.
-      { name: "agent-drain", every: options.drainEvery ?? AGENT_DRAIN_MS, run: () => void drain() },
-      // The frame's side: the commands those requests queued.
-      {
-        name: "agent",
-        every: options.every ?? AGENT_POLL_MS,
-        run: async () => {
-          const cmd = parseCommand(take());
-          if (!cmd) return;
-          // Locked, or a taxpayer signed in: the command is dropped, not held for whoever signs in next. A quit still ends the run.
-          if (cmd.op !== "quit" && !(options.open ?? frameOpen)()) return;
-          await applyCommand(cmd, deps, state);
+  const retryEvery = options.startRetryEvery ?? 500;
+  const retryFor = options.startRetryForMs ?? 60_000;
+  const firstTried = Date.now();
+  let stopped = false;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  let stopPolls: (() => void) | null = null;
+  let refusalLogged = false;
+
+  const startPolling = () => {
+    stopPolls = startPolls(
+      [
+        // The host's side: the listener's requests are answered on this thread, which owns the database.
+        { name: "agent-drain", every: options.drainEvery ?? AGENT_DRAIN_MS, run: () => void drain() },
+        // The frame's side: the commands those requests queued.
+        {
+          name: "agent",
+          every: options.every ?? AGENT_POLL_MS,
+          run: async () => {
+            const cmd = parseCommand(take());
+            if (!cmd) return;
+            // Locked, or a taxpayer signed in: the command is dropped, not held for whoever signs in next. A quit still ends the run.
+            if (cmd.op !== "quit" && !(options.open ?? frameOpen)()) return;
+            await applyCommand(cmd, deps, state);
+          },
         },
-      },
-    ],
-    (_name, error) => (options.onError ?? ((e) => store.logScreen("warn", `agent command: ${errorText(e)}`)))(error),
-  );
+      ],
+      (_name, error) => (options.onError ?? ((e) => store.logScreen("warn", `agent command: ${errorText(e)}`)))(error),
+    );
+  };
+  const retryable = (status: AgentStatus) => status.built && !(status.note ?? "").includes("control is off");
+  const retryLater = () => {
+    if (stopped || Date.now() - firstTried >= retryFor) return;
+    retry = setTimeout(begin, retryEvery);
+  };
+  const begin = () => {
+    if (stopped || stopPolls) return;
+    let status: AgentStatus;
+    try {
+      status = (options.start ?? startAgent)();
+    } catch (error) {
+      if (!refusalLogged) {
+        refusalLogged = true;
+        store.logScreen("warn", `agent: ${errorText(error)}`);
+      }
+      retryLater();
+      return;
+    }
+    if (status.active) {
+      startPolling();
+      return;
+    }
+    if (retryable(status)) retryLater();
+  };
+  begin();
+  return () => {
+    stopped = true;
+    if (retry !== null) clearTimeout(retry);
+    stopPolls?.();
+  };
 }

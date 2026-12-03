@@ -1,0 +1,48 @@
+{
+ "v": 1,
+ "name": "store-settings-macos",
+ "steps": [
+  {
+   "id": "size",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "id": "account",
+   "op": "click",
+   "target": "account-row"
+  },
+  {
+   "id": "menu",
+   "op": "wait_until",
+   "target": "menu-account",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "settings",
+   "op": "click",
+   "target": "menu-account"
+  },
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "settings-nav-general",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "quiet",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "exists": false
+  },
+  {
+   "id": "shot",
+   "op": "wait_until",
+   "target": "settings-nav-general",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

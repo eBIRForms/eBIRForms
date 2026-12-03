@@ -1,0 +1,17 @@
+{
+ "v": 1,
+ "name": "store-sign-in-open-macos",
+ "steps": [
+  {
+   "id": "open",
+   "op": "click",
+   "target": "gate-start-continue"
+  },
+  {
+   "id": "email",
+   "op": "wait_until",
+   "target": "gate-email",
+   "timeout_ms": 10000
+  }
+ ]
+}

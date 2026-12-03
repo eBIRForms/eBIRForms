@@ -37,7 +37,9 @@ Safety, enforced here (on every word of a step, camelCase split, and again on id
   pinned sign-in files removed, and a mock-written Android dev.env restored or removed.
 """
 import argparse
+import base64
 import datetime as dt
+import hashlib
 from contextlib import contextmanager
 import json
 import os
@@ -51,6 +53,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+import urllib.request
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,6 +90,9 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
 # or the observation-only frame proof.
 SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
+# An entry marked "observe" may only frame and read the window. It never writes app data, so in rooms mode it may
+# run before sign-in has opened the account room (the post-sign-in database proof still precedes every writing recipe).
+OBSERVE_RECIPE_OPS = {"assert", "wait_until", "viewport"}
 SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
 # The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
 # long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
@@ -1192,6 +1198,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
         elif plant != "legacy-fixture":
             problems.append('suite "plant" may name only "legacy-fixture"')
+    if suite.get("seeded_sign_in") and accounts != "mock":
+        problems.append('suite "seeded_sign_in" stages a mock sign-in and is refused without mock mode')
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -1234,9 +1242,14 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 for param in sorted(recipe_declared_params(path) - used_placeholders):
                     problems.append(f"{where}: {file}: param `{param}` is declared but no step uses ${param}")
             bound = {**params, **(entry.get("set") or {}), **runner_params}
+            if entry.get("observe") and entry.get("sign_in"):
+                problems.append(f"{where}: observe and sign_in are mutually exclusive")
             for step in steps:
                 if step.get("key_delay_ms") is not None and step.get("op") != "type":
                     problems.append(f"{where}: {file}: key_delay_ms on {step.get('op')} (only type is paced)")
+                if entry.get("observe") and step.get("op") not in OBSERVE_RECIPE_OPS:
+                    problems.append(f"{where}: {file}: observe recipes may use only "
+                                    f"{', '.join(sorted(OBSERVE_RECIPE_OPS))} (step {step.get('id') or step.get('op')})")
             for context in feature_check_contexts(feature_check):
                 target, form_factor = context["target"], context["form_factor"]
                 primaries = {variant(entry, form_factor, target)}
@@ -2077,6 +2090,7 @@ class Recorder:
         return str(self.file) if self.file.exists() else None
 
 
+
 def launch(target, db, env, out, log, just):
     """`just nsh-run-agent <target> <db>` in its own process group, its output in OUT/app.log."""
     app_log = (out / "app.log").open("w", encoding="utf-8")
@@ -2564,6 +2578,8 @@ def run(args):
                     raise SuiteError("--accounts mock: stale sign-in state could not be removed")
                 if suite.get("plant"):
                     plant_legacy_fixture(args.just, mock_db_folder, log)
+                if suite.get("seeded_sign_in"):
+                    seed_mock_sign_in(db, log)
             if args.target == "android":
                 if args.accounts != "mock":
                     assert_android_dev_env_not_mock(env, log)
@@ -2582,7 +2598,8 @@ def run(args):
                 wait_for_android_device_marker(env, mock_device_dir, proc, out / "app.log", log, timeout_s=10)
             else:
                 wait_for_device_marker(mock_device_dir, proc, out / "app.log", log, timeout_s=10)
-            assert_sign_in_gate(window)
+            if not suite.get("seeded_sign_in"):
+                assert_sign_in_gate(window)
         features = list(hello.get("features") or [])
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
         header.update(platform=hello.get("platform"), os=hello.get("os"), features=features, form_factor=form_factor)
@@ -2624,7 +2641,7 @@ def run(args):
                                extra_params=account_params, accounts=args.accounts)
         if problems:
             raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
-        if args.accounts == "mock" and not any(entry.get("sign_in") for entry in suite["recipes"]):
+        if args.accounts == "mock" and not suite.get("seeded_sign_in") and not any(entry.get("sign_in") for entry in suite["recipes"]):
             try:
                 sign_in = sign_in_mock_account(window, log)
             except SuiteError as error:
@@ -2672,7 +2689,7 @@ def run(args):
                                 "note": f"{stopped} failed and the suite needs it"})
                 continue
             if args.accounts in ("mock", "test") and not context.get("rooms_database_proven") and (
-                    not entry.get("sign_in") or entry.get("plane") == "data"):
+                    not entry.get("sign_in") and not entry.get("observe") or entry.get("plane") == "data"):
                 if not mock_layout_is_proven(data, context, log, need_database=True):
                     raise SuiteError("the rooms-mode database proof failed: "
                                      f"{context.get('layout_error') or 'no answer'}; stopping before a recipe that writes")
@@ -3099,6 +3116,70 @@ def plant_legacy_fixture(just, folder, log, run=run_child):
         raise SuiteError("just legacy-fixture failed: " +
                          log.redact((done.stderr or done.stdout).strip() or "no error text"))
     log.line("plant", path, "legacy fixture generated", 0)
+    return path
+
+
+def mock_json_post(path, payload, timeout=10):
+    """POST one JSON object to this run's loopback mock account server; never log token-bearing answers."""
+    request = urllib.request.Request(
+        MOCK_ACCOUNT_URL + path,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode())
+    except Exception as error:
+        raise SuiteError(f"the mock account sign-in fixture could not be staged: {error}") from None
+
+
+def seed_mock_sign_in(db, log):
+    """Seed a valid sign-in of the invented first mock account through the mock server's real email-code verbs.
+
+    The sign-in request is made off-device so the suite can start from an already signed-in scratch device while
+    the secure owner-PIN cells are unreachable on macOS (#872). No token or code is written to the log.
+    """
+    secret = secrets.token_urlsafe(24)
+    digest = hashlib.sha256(secret.encode()).digest()
+    secret_hash = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+    started = mock_json_post("/auth/email/start", {
+        "client_id": "buwiz-desktop",
+        "email": mock_account_params()["account_a"],
+        "intent": "sign_in",
+        "secret_hash": secret_hash,
+        "platform": "macos",
+    })
+    tokens = mock_json_post("/auth/email/verify", {
+        "request_id": started.get("request_id"),
+        "secret": secret,
+        "code": mock_account_params()["code_1"],
+    })
+    me_request = urllib.request.Request(
+        MOCK_ACCOUNT_URL + "/me", headers={"Authorization": "Bearer " + tokens.get("access_token", "")})
+    try:
+        with urllib.request.urlopen(me_request, timeout=10) as response:
+            me = json.loads(response.read().decode())
+    except Exception as error:
+        raise SuiteError(f"the seeded mock sign-in could not be read back: {error}") from None
+    stored = {
+        "server_url": MOCK_ACCOUNT_URL,
+        "access_token": tokens.get("access_token"),
+        "refresh_token": tokens.get("refresh_token"),
+        "access_expires_at_unix": int(time.time()) + int(tokens.get("expires_in") or 900),
+        "user_id": me.get("user_id"),
+        "email": me.get("email"),
+        "offline": False,
+        "last_refresh_unix": int(time.time()),
+        "practice": False,
+    }
+    if not all(stored.get(key) for key in ("access_token", "refresh_token", "user_id")):
+        raise SuiteError("the mock account sign-in fixture answered incompletely")
+    path, _pending = account_state_paths(db)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    path.chmod(0o600)
+    log.line("seed", path, "mock sign-in staged through /auth/email/*", 0)
     return path
 
 

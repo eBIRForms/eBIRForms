@@ -4,6 +4,8 @@
 
 /** A command from the agent host. Anything else is ignored, as the old app ignored it. */
 export type AgentCommand =
+  /** The host finished opening the account behind the setup page's back: reload and enter through the ordinary account-open path. */
+  | { op: "account_open" }
   /** The data changed behind the app's back: read it again, and show this taxpayer (quietly). */
   | { op: "refresh"; tinRoot: string | null }
   /** Show a view of the frame (the nav tools: home, library, calendar, filings, profile, settings). */
@@ -34,6 +36,8 @@ export interface FrameDeps {
   go(view: string): void;
   /** Open a return on the form page. */
   openReturn(open: { tin: string; code: string; year: number; period: number }): void;
+  /** Enter through the ordinary account-open path after the host opened and unlocked the room. */
+  accountOpened?(): Promise<void>;
   /** Read the data again; when a taxpayer root is given, select it without a toast. */
   refresh(tinRoot: string | null): void;
   toast(message: string): void;
@@ -71,6 +75,8 @@ export function parseCommand(raw: unknown): AgentCommand | null {
   if (!value || typeof value !== "object") return null;
   const cmd = value as Record<string, unknown>;
   switch (cmd.op) {
+    case "account_open":
+      return { op: "account_open" };
     case "refresh":
       return { op: "refresh", tinRoot: cmd.tin_root ? text(cmd.tin_root) : null };
     case "go":
@@ -105,6 +111,9 @@ async function onOpenForm(deps: FrameDeps, state: AgentState, then: () => void):
 /** Applies one command to the frame. A fill and a review wait for their page; the bridge runs one command at a time. */
 export async function applyCommand(cmd: AgentCommand, deps: FrameDeps, state: AgentState): Promise<void> {
   switch (cmd.op) {
+    case "account_open":
+      await deps.accountOpened?.();
+      return;
     case "refresh":
       deps.refresh(cmd.tinRoot);
       return;

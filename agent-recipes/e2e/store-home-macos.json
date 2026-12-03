@@ -1,0 +1,37 @@
+{
+ "v": 1,
+ "name": "store-home-macos",
+ "steps": [
+  {
+   "id": "size",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "id": "home",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "home-tile-drafts",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "quiet",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "exists": false
+  },
+  {
+   "id": "shot",
+   "op": "wait_until",
+   "target": "home-tile-drafts",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

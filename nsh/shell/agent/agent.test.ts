@@ -21,6 +21,7 @@ function recorder(overrides: Partial<FrameDeps> = {}) {
   const deps: FrameDeps = {
     go: (view) => void said.push(`go ${view}`),
     openReturn: (o) => void said.push(`open ${o.code} ${o.year}/${o.period} ${o.tin}`),
+    accountOpened: async () => void said.push("account-open"),
     refresh: (root) => void said.push(`refresh ${root ?? "-"}`),
     toast: (message) => void said.push(`toast ${message}`),
     review: (message) => void said.push(`review ${message}`),
@@ -60,6 +61,7 @@ test("a command is read from the JSON text the host hands over, as the old app r
   // Every edit is text, as a box holds it.
   expect(parseCommand('{"op":"choose","edits":{"a":3,"b":"x"}}')).toEqual({ op: "choose", edits: { a: "3", b: "x" } });
   expect(parseCommand('{"op":"quit"}')).toEqual({ op: "quit" });
+  expect(parseCommand('{"op":"account_open"}')).toEqual({ op: "account_open" });
 });
 
 test("what is not a command is ignored", () => {
@@ -71,10 +73,11 @@ test("what is not a command is ignored", () => {
 test("go, refresh and open act on the frame at once", async () => {
   const { deps, said } = recorder();
   const state: AgentState = { form: null };
+  await applyCommand({ op: "account_open" }, deps, state);
   await applyCommand({ op: "go", view: "home" }, deps, state);
   await applyCommand({ op: "refresh", tinRoot: "000123453" }, deps, state);
   await applyCommand({ op: "open", tin: "00012345300000", code: "2551Q", year: 2025, period: 1 }, deps, state);
-  expect(said).toEqual(["go home", "refresh 000123453", "open 2551Q 2025/1 00012345300000"]);
+  expect(said).toEqual(["account-open", "go home", "refresh 000123453", "open 2551Q 2025/1 00012345300000"]);
   expect(state.form).toEqual({ tin: "00012345300000", formCode: "2551Q", year: 2025, period: 1 });
 });
 
@@ -125,6 +128,31 @@ test("a build without the agent, or an app not opted in, polls nothing", async (
     expect(takes).toBe(0);
     expect(drains).toBe(0);
   }
+});
+
+
+test("a start refused while the first boot finishes is tried again until the listener answers", async () => {
+  let starts = 0;
+  let drains = 0;
+  const stop = startAgentBridge({
+    start: () => {
+      starts += 1;
+      if (starts < 3) throw new Error("the first boot is still working");
+      return ACTIVE;
+    },
+    drain: () => (drains++, false),
+    take: () => null,
+    every: 5,
+    drainEvery: 5,
+    startRetryEvery: 5,
+    startRetryForMs: 1_000,
+  });
+  try {
+    await until(() => starts >= 3 && drains > 0, "the refused agent start retried and listened");
+  } finally {
+    stop();
+  }
+  expect(starts).toBeGreaterThanOrEqual(3);
 });
 
 test("a listening agent is drained on the host's thread as well as polled", async () => {

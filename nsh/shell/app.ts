@@ -1874,6 +1874,8 @@ export const app = {
   ownerUnlockSucceeded: readOnly(ownerUnlockSucceeded),
   pinIsSet: readOnly(pinIsSet),
   ownerLockFace,
+  /** The ordinary account-open path, for the agent host after its own open/unlock commit. */
+  accountOpened,
   biometricOffer: readOnly(biometricOffer),
   answerOwnerBiometricOffer,
   lockOwnerNow,

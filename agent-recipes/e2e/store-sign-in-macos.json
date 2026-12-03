@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "description": "Unseeded macOS sign-in screenshot proof for issue #570. This suite stops before owner-PIN entry because the macOS secure-field driver gap (#872) is still open.",
+ "recipes": [
+  {
+   "name": "sign-in-open",
+   "file": "store-sign-in-open-macos.json",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "sign-in-shot",
+   "required": true,
+   "macos": "store-sign-in-shot-macos.json",
+   "observe": true
+  }
+ ]
+}

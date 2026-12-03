@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "store-sign-in-shot-macos",
+ "steps": [
+  {
+   "id": "size",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "id": "shot",
+   "op": "wait_until",
+   "target": "gate-email",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}
