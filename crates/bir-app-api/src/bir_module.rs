@@ -233,7 +233,9 @@ pub(crate) fn open_room_has_no_lock_configured() -> Result<bool, HostError> {
         let owner_lock_configured = bir_core::owner_lock::owner_lock(&store, &room)
             .map_err(|error| HostError::new(error.to_string()))?
             .is_some_and(|lock| lock.pin_phc.is_some() || lock.biometrics_on);
-        if owner_lock_configured {
+        if owner_lock_configured
+            || bir_core::legacy_claim::first_owner_pin_proof_required(&store, &room)
+        {
             return Ok(false);
         }
         return with_account_database(|db| Ok(!database_has_lock_configured(db, false)?));
@@ -1109,6 +1111,12 @@ pub(crate) fn filing_admin_lock_kinds() -> Result<(Option<String>, bool), HostEr
         }
         None => Ok((None, false)),
     })
+}
+
+/// Whether the filing file still carries the administrator recovery key. Its presence is lock-page metadata,
+/// never the key itself.
+pub(crate) fn filing_admin_recovery_key_configured() -> Result<bool, HostError> {
+    with_lock_database(|db| Ok(setting(db, RECOVERY_KEY_HASH)?.is_some()))
 }
 
 /// Whether the filing file administrator's authenticator accepts `token`, without exposing the secret.
@@ -2561,6 +2569,14 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
     if matches && LOCK_AFTER_RECOVERY_KEY_CHECK.with(|lock| lock.get()) {
         crate::account_gate::lock_room_unlocked();
     }
+    if matches
+        && let Some(room) = crate::owner_lock_module::first_pin_proof_required_for_open_room()
+    {
+        // Deliberately proof-only here: the stored key is neither consumed nor rotated, exactly as the
+        // batch tree treats it after the legacy claim. The first PIN changes no recovery-key state.
+        crate::owner_lock_module::prove_first_pin(&room);
+        return Ok(HostValue::Bool(true));
+    }
     let unlocked = matches
         && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
     if unlocked {
@@ -2619,6 +2635,18 @@ fn mac_login(
                 })?;
             }
             return Ok(HostValue::Bool(false));
+        }
+        if matched
+            && let Some(room) = crate::owner_lock_module::first_pin_proof_required_for_open_room()
+        {
+            let offered = bir_core::legacy_claim::first_owner_pin_device_proof_offered(
+                &bir_core::rooms::device_store_here(),
+                &room,
+            );
+            if offered {
+                crate::owner_lock_module::prove_first_pin(&room);
+            }
+            return Ok(HostValue::Bool(offered));
         }
         let unlocked = matched
             && crate::account_gate::unlock_room(

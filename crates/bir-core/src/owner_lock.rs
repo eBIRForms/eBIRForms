@@ -533,6 +533,8 @@ pub enum OwnerPinError {
     StoreLost,
     /// The device was locked after the set was asked for and before the PIN was stored (F2): nothing was stored.
     LockedMeanwhile,
+    /// A locked legacy move's first PIN has no fresh owner proof in this process.
+    ProofRequired,
     Hash(pin::PinError),
     Store(DeviceStoreError),
 }
@@ -546,6 +548,7 @@ impl std::fmt::Display for OwnerPinError {
             Self::LockedMeanwhile => f.write_str(
                 "This device was locked before the new PIN was saved. Unlock it and set the PIN again.",
             ),
+            Self::ProofRequired => f.write_str("Prove this older data is yours first."),
             Self::StoreLost => f.write_str(
                 "This device's lock was lost. Reset it with the code we email you before setting a PIN.",
             ),

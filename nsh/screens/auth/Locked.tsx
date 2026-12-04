@@ -7,6 +7,7 @@ import { AccessError } from "./AccessError";
 import { LockPage } from "./LockPage";
 import { BiometricOffer } from "./BiometricOffer";
 import { SetPinPage } from "./SetPinPage";
+import { FirstPinProofPage } from "./FirstPinProofPage";
 import { migrationPage, MigrationPages } from "./migration";
 import { AccountGate } from "./Gate";
 import { Setup, SoloTaxpayer } from "./Setup";
@@ -41,6 +42,9 @@ export function LockedScreen() {
       </If>
       <If when={!migrationVisible() && app.cloudLocked()}>
         <AccountGate />
+      </If>
+      <If when={!migrationVisible() && !app.cloudLocked() && app.ownerGate() === "prove"}>
+        <FirstPinProofPage face={app.ownerLockFace} />
       </If>
       <If when={!migrationVisible() && !app.cloudLocked() && app.ownerGate() === "set"}>
         <SetPinPage face={app.ownerLockFace} />

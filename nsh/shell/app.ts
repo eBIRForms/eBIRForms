@@ -165,7 +165,7 @@ function lockCloudGate(): void {
 }
 
 /** The account room's own gate: checking (fail closed), open, the PIN lock, or the first PIN still to set. */
-type OwnerGate = "checking" | "open" | "locked" | "set" | "offer";
+type OwnerGate = "checking" | "open" | "locked" | "set" | "offer" | "prove";
 const ownerGate = signal<OwnerGate>("checking");
 /** The open database is an account room (never a legacy/test single-room database). */
 const ownerLockApplies = signal(false);
@@ -340,6 +340,10 @@ function ownerLockPageState() {
     has_credential: true,
     needs_totp: false,
     totp_proven: false,
+    first_pin_proof_required: false,
+    first_pin_proof_proven: false,
+    recovery_key: false,
+    device_proof: false,
     set_at: null,
     unlocked: false,
     failures: 0,
@@ -479,13 +483,24 @@ const ownerLockFace: LockInterface = {
     try {
       const answer = await proveOwnerForForgotPin();
       if (answer.proof === "verified") {
-        setOwnerGate("set");
+        if (readOwnerLockState()?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
+        else setOwnerGate("set");
         return true;
       }
     } catch {
       // A host error is not an owner proof; the page keeps its plain fallback.
     }
     return false;
+  },
+  deviceProofAvailable: () => ownerProofCanReset() && readOwnerLockState()?.device_proof === true,
+  useRecoveryKey: (key) => {
+    try {
+      const ok = bir.use_recovery_key(key);
+      if (ok) setOwnerGate(readOwnerGate());
+      return ok;
+    } catch {
+      return false;
+    }
   },
   startReset: async () => {
     try {
@@ -501,7 +516,8 @@ const ownerLockFace: LockInterface = {
     try {
       const answer = await bir.cloud_pin_reset_verify(code);
       if (answer.outcome === "verified") {
-        setOwnerGate("set");
+        if (readOwnerLockState()?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
+        else setOwnerGate("set");
         return { kind: "verified" as const };
       }
       return { kind: answer.outcome, message: answer.message };

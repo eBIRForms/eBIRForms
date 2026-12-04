@@ -55,7 +55,9 @@ pub fn zip_entry_sha256(path: &std::path::Path) -> std::io::Result<String> {
     files::zip_entry_sha256(path)
 }
 
-use crate::rooms::{DeviceStore, DeviceStoreError, Layout, RoomId, RoomLookup, RoomRecord};
+use crate::rooms::{
+    DeviceStore, DeviceStoreError, DeviceStoreRef, Layout, RoomId, RoomLookup, RoomRecord,
+};
 
 pub use probe::{CredentialKinds, LegacyProbe, probe_legacy};
 
@@ -414,6 +416,84 @@ impl std::fmt::Debug for PinPhc {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PinPhc(<redacted>)")
     }
+}
+
+/// Whether the first owner PIN of `room` still needs a fresh proof because the room came from a locked
+/// legacy file whose typed credential did not become the owner PIN. The claim record is the only durable
+/// evidence of that state: it is written before the move and kept after Done. No record means no requirement;
+/// a present record that cannot be parsed, or any store error while reading it, fails closed as a requirement.
+pub fn first_owner_pin_proof_required(store: &DeviceStoreRef, room: &RoomId) -> bool {
+    let read = store.with(false, |device| {
+        Ok(device
+            .conn()
+            .query_row(
+                "SELECT value FROM migration WHERE key = ?1",
+                params![RECORD_KEY],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?)
+    });
+    let raw = match read {
+        Ok(Some(raw)) => raw,
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!("first owner-PIN proof state unreadable: {error}");
+            return true;
+        }
+    };
+    let Some(raw) = raw else {
+        return false;
+    };
+    match serde_json::from_str::<Record>(&raw) {
+        Ok(record) => {
+            record.room.as_deref() == Some(room.as_str())
+                && record.step >= Step::Fixed
+                && record.step != Step::Closed
+                && matches!(
+                    record.unlocked_by,
+                    Some(
+                        UnlockedBy::Authenticator
+                            | UnlockedBy::RecoveryKey
+                            | UnlockedBy::ComputerLogin
+                    )
+                )
+        }
+        Err(error) => {
+            tracing::warn!("first owner-PIN proof record unparsable: {error}");
+            true
+        }
+    }
+}
+
+/// Whether the first-PIN proof page may offer the device login for this same file. This is deliberately no
+/// broader than the upgrade page's fallback: a locked file, a platform whose upgrade page offered the check,
+/// and a claim that did not already use that one device-login proof. A missing or broken record does not offer it.
+pub fn first_owner_pin_device_proof_offered(store: &DeviceStoreRef, room: &RoomId) -> bool {
+    let read = store.with(false, |device| {
+        Ok(device
+            .conn()
+            .query_row(
+                "SELECT value FROM migration WHERE key = ?1",
+                params![RECORD_KEY],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?)
+    });
+    let Ok(Some(Some(raw))) = read else {
+        return false;
+    };
+    let Ok(record) = serde_json::from_str::<Record>(&raw) else {
+        return false;
+    };
+    let required = record.room.as_deref() == Some(room.as_str())
+        && record.step >= Step::Fixed
+        && record.step != Step::Closed
+        && matches!(
+            record.unlocked_by,
+            Some(UnlockedBy::Authenticator | UnlockedBy::RecoveryKey | UnlockedBy::ComputerLogin)
+        );
+    let os_can_check = cfg!(windows) || cfg!(target_os = "macos") || cfg!(target_os = "ios");
+    required && os_can_check && !record.os_login_used
 }
 
 impl Record {

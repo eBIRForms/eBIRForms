@@ -87,6 +87,9 @@ interface Params extends EmailParams {
   ownerLocked?: boolean;
   /** The filing data has a client PIN but no owner credential: lockable, yet owner_lock_state has no owner credential. */
   clientCredentialOnly?: boolean;
+  /** The room came from a locked older file; its first owner PIN needs a fresh proof in this process. */
+  firstPinProofRequired?: boolean;
+  firstPinRecoveryKey?: string;
   /** Count the owner-proof verbs and answer them as passed, without an OS prompt or a real one-time key. */
   ownerProofProbe?: boolean;
   ownerProof?: "verified" | "unavailable";
@@ -424,6 +427,10 @@ function fakeAccount(p: Params): void {
       has_credential: p.ownerPinSet === true || p.ownerTotp !== undefined,
       set_at: null,
       totp_proven: false,
+      first_pin_proof_required: p.firstPinProofRequired === true,
+      first_pin_proof_proven: false,
+      recovery_key: p.firstPinRecoveryKey !== undefined,
+      device_proof: false,
       unlocked: p.ownerLocked !== true,
       failures: 0,
       wait_secs: 0,
@@ -463,11 +470,17 @@ function fakeAccount(p: Params): void {
         has_credential: redacted ? null : owner.has_credential,
         needs_totp: redacted ? null : p.ownerTotp !== undefined && !owner.has_pin,
         totp_proven: redacted ? null : owner.totp_proven,
+        first_pin_proof_required: redacted ? null : owner.first_pin_proof_required,
+        first_pin_proof_proven: redacted ? null : owner.first_pin_proof_proven,
+        recovery_key: redacted ? null : owner.recovery_key,
+        device_proof: redacted ? null : owner.device_proof,
         set_at: redacted ? null : owner.set_at,
       };
     };
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
+      if (owner.first_pin_proof_required && !owner.unlocked && !owner.first_pin_proof_proven) throw new Error("Prove this older data is yours first.");
+      owner.first_pin_proof_proven = false;
       owner.has_pin = true;
       owner.has_credential = true;
       // The real host writes the PIN and nothing more: the room opens only through verify_owner_pin, so a
@@ -524,7 +537,15 @@ function fakeAccount(p: Params): void {
     };
     h.prove_device_owner = async () => {
       called("prove_device_owner");
-      return { proof: p.ownerProof === "unavailable" ? ("unavailable" as const) : ("verified" as const) };
+      const proof = p.ownerProof === "unavailable" ? ("unavailable" as const) : ("verified" as const);
+      if (proof === "verified" && owner.first_pin_proof_required) owner.first_pin_proof_proven = true;
+      return { proof };
+    };
+    h.use_recovery_key = (key: string) => {
+      called("use_recovery_key");
+      const ok = key === p.firstPinRecoveryKey;
+      if (ok && owner.first_pin_proof_required) owner.first_pin_proof_proven = true;
+      return ok;
     };
     h.unlock_owner_biometric = async () => {
       called("unlock_owner_biometric");
