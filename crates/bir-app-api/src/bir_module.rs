@@ -4439,6 +4439,51 @@ fn copy_completed(source: &std::path::Path, target: &std::path::Path) -> std::io
     result
 }
 
+/// Copy `source` logically into `target` through SQLite's online backup, fresh connections on
+/// both sides. The destination is overwritten inside SQLite's own transaction, so a crash or
+/// failure can leave only the destination's previous database or the complete copy — never a
+/// torn mixture. Unlike copy_completed's rename this needs no handle-free target: Windows
+/// refuses to rename over a file another connection holds open (os error 32), and the open
+/// room holds the database across the undo.
+fn backup_copy_completed(source: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    let from = rusqlite::Connection::open_with_flags(
+        source,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| format!("backup source open: {error}"))?;
+    from.busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|error| format!("backup source busy timeout: {error}"))?;
+    let mut to = rusqlite::Connection::open_with_flags(
+        target,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+            | rusqlite::OpenFlags::SQLITE_OPEN_CREATE
+            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| format!("backup destination open: {error}"))?;
+    to.busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|error| format!("backup destination busy timeout: {error}"))?;
+    let backup = rusqlite::backup::Backup::new(&from, &mut to)
+        .map_err(|error| format!("backup start: {error}"))?;
+    let started = std::time::Instant::now();
+    loop {
+        match backup
+            .step(128)
+            .map_err(|error| format!("backup copy: {error}"))?
+        {
+            rusqlite::backup::StepResult::Done => break,
+            rusqlite::backup::StepResult::More => {}
+            rusqlite::backup::StepResult::Busy | rusqlite::backup::StepResult::Locked => {
+                if started.elapsed() > std::time::Duration::from_secs(5) {
+                    return Err("the database is being written by another connection".to_string());
+                }
+            }
+            other => return Err(format!("the database cannot be used ({other:?})")),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    Ok(())
+}
+
 /// R1: sending pauses for the import's check-to-swap span and unpauses on every exit — success,
 /// refusal or failure — re-derived from the session unless the restore cannot be proved safe
 /// to unpause; a sign-out meanwhile stays paused either way.
@@ -4695,24 +4740,21 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
         restore_safety_copy_record(&parent, previous_copy_record.clone());
     };
 
-    // The swap itself: the way-back copy goes where the live file was, its -wal and
-    // -shm retired first — they belong to the file being replaced, never to the copy.
-    // The main file is never removed first: the way-back copy is copied complete to a
-    // temporary sibling, fsynced, and only then renamed over the checkpointed live file.
-    // A failed copy or rename therefore leaves the live database file in place.
-    let install = (|| -> Result<(), String> {
-        for suffix in ["-wal", "-shm"] {
-            let file = std::path::PathBuf::from(format!("{}{suffix}", db_path.display()));
-            if file.exists() {
-                std::fs::remove_file(&file).map_err(|error| error.to_string())?;
-            }
-        }
-        #[cfg(test)]
-        if FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            return Err("the test's injected copy failure".to_string());
-        }
-        copy_completed(&way_back, &db_path).map_err(|error| error.to_string())
-    })();
+    // The copy goes back logically through SQLite's online backup, never by replacing the
+    // file: Windows refuses to rename over a file another connection holds open (os error 32),
+    // and the open room holds the database across the undo. The backup writes inside SQLite's
+    // own transaction, so a failure leaves the live database whole — and the way-back copy is
+    // still on disk beside it either way.
+    #[cfg(test)]
+    let fail_install_copy =
+        FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let fail_install_copy = false;
+    let install: Result<(), String> = if fail_install_copy {
+        Err("the test's injected copy failure".to_string())
+    } else {
+        backup_copy_completed(&way_back, &db_path)
+    };
 
     #[cfg(test)]
     let fail_undo_reopen =
@@ -9245,6 +9287,74 @@ mod tests {
             .args([
                 "--exact",
                 "bir_module::tests::undo_last_import_puts_back_the_pre_import_data",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok"),
+            "the child ran"
+        );
+    }
+
+    /// The undo must work while another connection holds the database open, the
+    /// way the open room does in the running app: Windows refuses to rename over
+    /// a file with open handles (os error 32), so restoring the copy by replacing
+    /// the file fails there.
+    #[test]
+    fn undo_last_import_with_the_database_held_open() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const SCRATCH: &str = "BIR_SHELL_UNDO_HELD_OPEN_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(
+                db::app_database_path(),
+                scratch.join("bir_data.db"),
+                "the scratch database"
+            );
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-held-inputs");
+            let archive = profile_archive(&inputs);
+            import_archive_from(&archive).unwrap();
+            assert!(archive_imported(), "the import ran");
+            // The running app's room holds the database open across the undo; a
+            // second live connection stands in for it.
+            let held = rusqlite::Connection::open(scratch.join("bir_data.db")).unwrap();
+            undo_last_import(&args(vec![])).unwrap();
+            drop(held);
+            assert!(
+                !archive_imported(),
+                "the archived profile is gone after the undo"
+            );
+            assert!(
+                profile_names().contains(&"Example Trading Corp".to_string()),
+                "what was there before is back: {:?}",
+                profile_names()
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-held-open");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_last_import_with_the_database_held_open",
                 "--nocapture",
             ])
             .current_dir(scratch.path())
