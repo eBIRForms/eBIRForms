@@ -2236,6 +2236,9 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
+    if crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let pin = arguments.string(0)?;
     let mut rehash = None;
@@ -2271,6 +2274,9 @@ thread_local! {
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
+    if crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let token = arguments.string(0)?;
     let ok = auth_limiter::guarded_admin(|| {
@@ -2311,6 +2317,10 @@ const KEEP_ONE_WAY_IN: &str = "The admin must keep at least one way to sign in. 
 fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_not_client_scoped()?;
     let pin = pin_argument(arguments.value(0)?)?;
+    if pin.is_some() && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => write_taxpayer_pin(db, &root, pin.as_deref()),
         AccessMode::Helpdesk => match pin {
@@ -2332,6 +2342,11 @@ fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn set_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_not_client_scoped()?;
     let secret = totp_argument(arguments, 0)?;
+    if secret.is_some()
+        && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => db
             .set_taxpayer_totp_secret(&root, secret.as_deref())
