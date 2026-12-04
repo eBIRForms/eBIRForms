@@ -44,6 +44,11 @@ export function SignIn() {
   );
   return (
     <View testID="sign-in" class="min-h-0 flex-1">
+      <If when={app.clientSignInEntry()}>
+        <View class="absolute top-4 left-4 z-10">
+          <TextLink testID="auth-owner-pin-return" label="Back to owner PIN" onPress={app.backToOwnerPin} />
+        </View>
+      </If>
       <AuthCard testID="auth-card">
         <Heading title="Sign in" line={line()} testID="auth-title" />
         {/* §A.5: after a sign-out that left returns waiting, the notice shows once, with no names. */}

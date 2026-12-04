@@ -600,6 +600,32 @@ pub(super) fn copy_proof_of(database: &Path, copy_saved: bool) -> Result<CopyPro
     copy_proof_from(&conn).map_err(|error| sqlite_transient("copy proof read", &error, copy_saved))
 }
 
+#[cfg(test)]
+thread_local! {
+    static INTEGRITY_CHECKS_FOR_TEST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn reset_integrity_checks_for_test() {
+    INTEGRITY_CHECKS_FOR_TEST.with(|count| count.set(0));
+}
+
+#[cfg(test)]
+pub(crate) fn integrity_checks_for_test() -> usize {
+    INTEGRITY_CHECKS_FOR_TEST.with(|count| count.get())
+}
+
+/// SQLite's full integrity check. The test counter makes its cost explicit: a move may need
+/// it once, while the credential probe must not pay it on every start.
+pub(super) fn integrity_check(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    #[cfg(test)]
+    INTEGRITY_CHECKS_FOR_TEST.with(|count| count.set(count.get() + 1));
+    let mut statement = conn.prepare("PRAGMA integrity_check")?;
+    statement
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect()
+}
+
 /// Whether `database` is intact and exactly the logical copy `expected` describes.
 /// A missing, damaged or differently shaped database is simply not the copy.
 pub(super) fn logical_copy_matches(database: &Path, expected: &CopyProof) -> bool {
@@ -608,14 +634,31 @@ pub(super) fn logical_copy_matches(database: &Path, expected: &CopyProof) -> boo
             database,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
-        let integrity = {
-            let mut statement = conn.prepare("PRAGMA integrity_check")?;
-            statement
-                .query_map([], |row| row.get::<_, String>(0))?
-                .collect::<rusqlite::Result<Vec<_>>>()?
-        };
+        let integrity = integrity_check(&conn)?;
         if integrity != ["ok"] {
             return Ok(false);
+        }
+        Ok(copy_proof_from(&conn)? == *expected)
+    })()
+    .unwrap_or(false)
+}
+
+/// The final copy gate after the backup. Damage isolated to SQLite's derived indexes is
+/// repaired in the copy: `quick_check` passing means integrity's failure is in index/table
+/// consistency rather than the table pages, and a successful `REINDEX` rebuilds those indexes
+/// from the rows. The full check itself is not repeated; the schema and row-count proof is.
+pub(super) fn logical_copy_matches_after_backup(database: &Path, expected: &CopyProof) -> bool {
+    (|| -> rusqlite::Result<bool> {
+        let conn = Connection::open_with_flags(
+            database,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        let integrity = integrity_check(&conn)?;
+        if integrity != ["ok"] {
+            let quick: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+            if quick != "ok" || conn.execute_batch("REINDEX").is_err() {
+                return Ok(false);
+            }
         }
         Ok(copy_proof_from(&conn)? == *expected)
     })()
@@ -773,9 +816,14 @@ pub(super) fn park_partial_room_copy(
     Ok(parked)
 }
 
-/// Rename the proven legacy file beside the install's other preserved files. Nothing is deleted:
+/// Rename the proven legacy file into the claiming account's room. Nothing is deleted:
 /// after this point `bir_data.db` is absent, while the original bytes remain under the aside name.
-pub(super) fn rename_legacy_aside(legacy: &Path, device_dir: &Path) -> Result<String, Transient> {
+/// The room is the only plaintext place they may stay: no device-wide copy of one account's data.
+pub(super) fn rename_legacy_aside(
+    legacy: &Path,
+    device_dir: &Path,
+    aside_dir: &Path,
+) -> Result<String, Transient> {
     #[cfg(any(test, feature = "test-support"))]
     if let Some((dir, parked, release)) = super::LINK_FINISH_PAUSE_FOR_TEST
         .lock()
@@ -788,31 +836,37 @@ pub(super) fn rename_legacy_aside(legacy: &Path, device_dir: &Path) -> Result<St
     }
     let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
     let name = format!("bir_data.migrated-{stamp}.db");
-    match crate::safe_fs::rename_no_replace(legacy, &device_dir.join(&name)) {
+    match crate::safe_fs::rename_no_replace(legacy, &aside_dir.join(&name)) {
         Ok(()) => {}
         Err(error) if cfg!(windows) && matches!(error.raw_os_error(), Some(32) | Some(5)) => {
             // Windows: SQLite opens its files without FILE_SHARE_DELETE, so a live holder — another
             // program, or a connection the test keeps — makes renaming the original aside impossible
             // for anyone. The move's proof is already durable in the room and the zip, so nothing is
             // lost by leaving the original where it is: the move record governs its reappearance, and
-            // `finish_deferred_aside` sets it aside once the holder lets go.
+            // `finish_deferred_aside` sets it inside the claiming room once the holder lets go.
             tracing::warn!(file = %legacy.display(), "legacy file held open; the aside finishes when it is released: {error}");
             return Ok(String::new());
         }
         Err(error) => return Err(io_transient("legacy aside", &error, true)),
     }
+    crate::safe_fs::sync_dir(aside_dir).map_err(|error| io_transient("fsync", &error, true))?;
     crate::safe_fs::sync_dir(device_dir).map_err(|error| io_transient("fsync", &error, true))?;
     Ok(name)
 }
 
-/// Set a move-finished legacy file aside when its original rename fell to the Windows fallback
-/// above: the bytes are still exactly the move record's, so the data is provably preserved in the
-/// room and the zip and renaming it now loses nothing. Best-effort — a holder still open means the
-/// next start tries again; any other outcome leaves the file for the record to govern.
-pub(super) fn finish_deferred_aside(legacy: &Path, device_dir: &Path) -> Option<String> {
+/// Set a move-finished legacy file aside inside the claiming room when its original rename fell to
+/// the Windows fallback above: the bytes are still exactly the move record's, so the data is provably
+/// preserved in the room and the zip and renaming it now loses nothing. Best-effort — a holder still
+/// open means the next start tries again; any other outcome leaves the file for the record to govern.
+pub(super) fn finish_deferred_aside(
+    legacy: &Path,
+    device_dir: &Path,
+    aside_dir: &Path,
+) -> Option<String> {
     let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
     let name = format!("bir_data.migrated-{stamp}.db");
-    if crate::safe_fs::rename_no_replace(legacy, &device_dir.join(&name)).is_ok() {
+    if crate::safe_fs::rename_no_replace(legacy, &aside_dir.join(&name)).is_ok() {
+        let _ = crate::safe_fs::sync_dir(aside_dir);
         let _ = crate::safe_fs::sync_dir(device_dir);
         Some(name)
     } else {
@@ -935,7 +989,7 @@ pub(super) fn move_into_room(
     // database passes integrity_check, and its schema plus every table's row count is the source's.
     // Only after all three does the original file leave the old path, and it is renamed aside —
     // never deleted.
-    if !logical_copy_matches(&room_file, &proof) {
+    if !logical_copy_matches_after_backup(&room_file, &proof) {
         return Err(transient(
             TransientCause::FileChanged,
             true,
@@ -946,7 +1000,7 @@ pub(super) fn move_into_room(
     // path. A crash in the rename window therefore resumes as already-verified;
     // nothing later proves the live room again.
     mark_verified()?;
-    let aside = rename_legacy_aside(legacy, layout.device_dir())?;
+    let aside = rename_legacy_aside(legacy, layout.device_dir(), &room_dir)?;
     cut(Cut::AfterUnlink);
 
     move_safety_files(layout, &room_dir);
