@@ -1,0 +1,51 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:16afe9b0c504177f",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "$HOME/proofs/1079-move-lock-ios/row3/iphone-corrected-run1/02-1079-move-background/system-slice-1-shots/001-legacy-page.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/1079-move-lock-ios/row3/iphone-corrected-run1/02-1079-move-background/system-slice-1-shots/002-pin-visible.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 2007,
+ "error": "no reply from 127.0.0.1:17421 within 8000 ms: the host is up but did not answer (busy or animating); raise the timeout",
+ "error_code": "no_reply",
+ "hint": "the request may have run; take a snapshot before retrying, or raise --reply-timeout-ms",
+ "recipe": "1079-move-background.json",
+ "steps": [
+  {
+   "id": "legacy-page",
+   "ok": true,
+   "elapsed_ms": 132,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row3/iphone-corrected-run1/02-1079-move-background/system-slice-1-shots/001-legacy-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "pin-visible",
+   "ok": true,
+   "elapsed_ms": 123,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row3/iphone-corrected-run1/02-1079-move-background/system-slice-1-shots/002-pin-visible.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "type-old-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1751
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:16afe9b0c504177f"
+ ],
+ "split": true,
+ "ok": false
+}

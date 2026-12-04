@@ -1,0 +1,59 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-unlock-one-pin",
+  "fingerprint": "fnv1a64:c73a56f197a100f8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 127,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row1/iphone/run1/02-legacy-unlock-one-pin/002-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1726
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 139,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row1/iphone/run1/02-legacy-unlock-one-pin/006-s6.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row1/iphone/run1/02-legacy-unlock-one-pin/002-s2.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row1/iphone/run1/02-legacy-unlock-one-pin/006-s6.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2014
+}

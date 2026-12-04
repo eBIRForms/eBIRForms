@@ -1,0 +1,81 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "1079-move-kill-resume",
+  "fingerprint": "fnv1a64:f66d45d9affddcfb",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "old-file-page-first",
+      "ok": true,
+      "elapsed_ms": 5387,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/001-old-file-page-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pin-visible-after-kill",
+      "ok": true,
+      "elapsed_ms": 152,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/002-pin-visible-after-kill.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-old-pin-again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1238
+    },
+    {
+      "id": "home-after-resume",
+      "ok": true,
+      "elapsed_ms": 34116,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/004-home-after-resume.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-to-taxpayers",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1906
+    },
+    {
+      "id": "first-taxpayer",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "second-taxpayer",
+      "ok": true,
+      "elapsed_ms": 138,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/007-second-taxpayer.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/001-old-file-page-first.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/002-pin-visible-after-kill.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/004-home-after-resume.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/007-second-taxpayer.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 42949
+}

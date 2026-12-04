@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "1079-move-background",
+  "fingerprint": "fnv1a64:16afe9b0c504177f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "legacy-page",
+      "ok": true,
+      "elapsed_ms": 155,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row3/ipad-corrected-run1/02-1079-move-background/system-slice-1-shots/001-legacy-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pin-visible",
+      "ok": true,
+      "elapsed_ms": 147,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row3/ipad-corrected-run1/02-1079-move-background/system-slice-1-shots/002-pin-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1687
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row3/ipad-corrected-run1/02-1079-move-background/system-slice-1-shots/001-legacy-page.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row3/ipad-corrected-run1/02-1079-move-background/system-slice-1-shots/002-pin-visible.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1990
+}

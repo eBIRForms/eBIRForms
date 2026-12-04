@@ -1,0 +1,23 @@
+diff --git a/scripts/e2e/runner.py b/scripts/e2e/runner.py
+index c4a6b477..b8a356dc 100644
+--- a/scripts/e2e/runner.py
++++ b/scripts/e2e/runner.py
+@@ -4048,6 +4048,18 @@ def plant_legacy_fixture(just, folder, log, solo=False, locked=False, room_user_
+     if done.returncode:
+         raise SuiteError("just legacy-fixture failed: " +
+                          log.redact((done.stderr or done.stdout).strip() or "no error text"))
++    pad_bytes = int(os.environ.get("E2E_LEGACY_PAD_BYTES") or 0)
++    if pad_bytes and not android:
++        connection = sqlite3.connect(str(written))
++        try:
++            connection.execute("CREATE TABLE IF NOT EXISTS legacy_fixture_padding (id INTEGER PRIMARY KEY, value BLOB NOT NULL)")
++            rows = max(1, (pad_bytes + 999_999) // 1_000_000)
++            for _ in range(rows):
++                connection.execute("INSERT INTO legacy_fixture_padding (value) VALUES (randomblob(1000000))")
++            connection.commit()
++        finally:
++            connection.close()
++        log.line("plant", path, f"legacy fixture padded by about {rows} MB", 0)
+     if android:
+         adb = android_adb(os.environ)
+         if not adb:

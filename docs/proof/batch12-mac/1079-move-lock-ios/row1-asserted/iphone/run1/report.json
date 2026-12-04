@@ -1,0 +1,49 @@
+{
+ "suite": "1079-move-home-suite",
+ "target": "ios",
+ "started": "20261204-064212",
+ "out": "$HOME/proofs/1079-move-lock-ios/row1-asserted/iphone/run1",
+ "cli_version": "0.5.0",
+ "app_commit": "3b291a9a",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-064212-9329b560",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-064212-9329b560/rooms/9df9e367e97098af873e2c076043ff40/bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 7203,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "1079-move-home",
+   "status": "pass",
+   "ms": 4220,
+   "note": null,
+   "file": "agent-recipes/e2e/1079-move-home.json"
+  }
+ ]
+}

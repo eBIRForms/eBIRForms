@@ -1,0 +1,82 @@
+[
+ {
+  "path": ".ebirforms-test-device.json",
+  "size": 132,
+  "sha256": "84dac3a983d400cadbaadff57ca1391e1a8700420cf325d29606149658fe3ac0"
+ },
+ {
+  "path": "bir_data.db",
+  "size": 100417536,
+  "sha256": "e671f8d03a7a9fdb1dfee6ea6ed6121cb2749b0bf721b14862e7166027663e67"
+ },
+ {
+  "path": "bir_data.db-shm",
+  "size": 196608,
+  "sha256": "d8a82edb0352be1d712b2b7bc0ffd8c0ccf539184c5b092bdfcb19d32198187c"
+ },
+ {
+  "path": "bir_data.db-wal",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "bir_data.db.buwiz-cloud-account.json",
+  "size": 328,
+  "sha256": "bbacb1dcfb98c463f2f995abb4c1b5604b49742cfd12c71d954f68840285bc4c"
+ },
+ {
+  "path": "bir_data.db.buwiz-cloud-account.json.lock",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "bir_data.db.owner.lock",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "buwiz-install-id",
+  "size": 32,
+  "sha256": "2b520447aa63d532492d6c2288baccfa68b0ee3cea548d031433b269d14bd309"
+ },
+ {
+  "path": "device.db",
+  "size": 49152,
+  "sha256": "5d307f8dabadf075281dd37ae0cac859b7628889c17c049d750bf8609c4dc84c"
+ },
+ {
+  "path": "device.db-shm",
+  "size": 32768,
+  "sha256": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb"
+ },
+ {
+  "path": "device.db-wal",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "device.instance.lock",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "rooms/a5cbd9f34d477750f92ecc53449fe5d7/bir_data.db",
+  "size": 266240,
+  "sha256": "031c7893681570a4b1b5562d5129203ee9313acf4b1c53ed2ed3592bf77545a0"
+ },
+ {
+  "path": "rooms/a5cbd9f34d477750f92ecc53449fe5d7/bir_data.db-shm",
+  "size": 32768,
+  "sha256": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb"
+ },
+ {
+  "path": "rooms/a5cbd9f34d477750f92ecc53449fe5d7/bir_data.db-wal",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "rooms/a5cbd9f34d477750f92ecc53449fe5d7/bir_data.db.owner.lock",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ }
+]

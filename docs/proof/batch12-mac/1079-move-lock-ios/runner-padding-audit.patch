@@ -1,0 +1,43 @@
+diff --git a/scripts/e2e/runner.py b/scripts/e2e/runner.py
+index c4a6b477..98d469a5 100644
+--- a/scripts/e2e/runner.py
++++ b/scripts/e2e/runner.py
+@@ -3610,6 +3610,19 @@ def run(args):
+                     finally:
+                         try:
+                             if mock_db_folder:
++                                if os.environ.get("E2E_AUDIT_DEVICE_DIR"):
++                                    audit = []
++                                    for root, dirs, files in os.walk(mock_db_folder):
++                                        dirs.sort(); files.sort()
++                                        for name in files:
++                                            path = Path(root) / name
++                                            try:
++                                                data = path.read_bytes()
++                                                digest = hashlib.sha256(data).hexdigest()
++                                                audit.append({"path": str(path.relative_to(mock_db_folder)), "size": len(data), "sha256": digest})
++                                            except OSError:
++                                                pass
++                                    (out / "device-store-audit.json").write_text(json.dumps(audit, indent=1), encoding="utf-8")
+                                 remove_mock_scratch(mock_db_folder, log)
+                             elif made_db:
+                                 remove_scratch(made_db, log)
+@@ -4048,6 +4061,18 @@ def plant_legacy_fixture(just, folder, log, solo=False, locked=False, room_user_
+     if done.returncode:
+         raise SuiteError("just legacy-fixture failed: " +
+                          log.redact((done.stderr or done.stdout).strip() or "no error text"))
++    pad_bytes = int(os.environ.get("E2E_LEGACY_PAD_BYTES") or 0)
++    if pad_bytes and not android:
++        connection = sqlite3.connect(str(written))
++        try:
++            connection.execute("CREATE TABLE IF NOT EXISTS legacy_fixture_padding (id INTEGER PRIMARY KEY, value BLOB NOT NULL)")
++            rows = max(1, (pad_bytes + 999_999) // 1_000_000)
++            for _ in range(rows):
++                connection.execute("INSERT INTO legacy_fixture_padding (value) VALUES (randomblob(1000000))")
++            connection.commit()
++        finally:
++            connection.close()
++        log.line("plant", path, f"legacy fixture padded by about {rows} MB", 0)
+     if android:
+         adb = android_adb(os.environ)
+         if not adb:

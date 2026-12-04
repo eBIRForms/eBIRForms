@@ -1,0 +1,9 @@
+{
+ "suite": "1079-move-kill-suite",
+ "target": "ios",
+ "started": "20261204-070851",
+ "out": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run2",
+ "cli_version": "0.5.0",
+ "app_commit": "3b291a9a",
+ "recipes": []
+}

@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "name": "1079-move-background",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "home-after-background",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 120000,
+   "screenshot": true
+  },
+  {
+   "id": "scroll-to-taxpayers",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 650
+  },
+  {
+   "id": "first-taxpayer",
+   "op": "assert",
+   "target": "home-tp-111111114",
+   "visible": true
+  },
+  {
+   "id": "second-taxpayer",
+   "op": "assert",
+   "target": "home-tp-123456788",
+   "screenshot": true,
+   "visible": true
+  }
+ ]
+}

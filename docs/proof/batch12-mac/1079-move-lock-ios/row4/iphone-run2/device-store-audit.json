@@ -1,0 +1,17 @@
+[
+ {
+  "path": "bir_data.db",
+  "size": 100417536,
+  "sha256": "d656fef7dc7b8c269c58863796e2812616d270a35ec7361f2c656e74669f3a2b"
+ },
+ {
+  "path": "bir_data.db-shm",
+  "size": 196608,
+  "sha256": "7d6596a1f5d5ec59c71cf204188ce222ec138c496de2a0fcde7585bf25226a40"
+ },
+ {
+  "path": "bir_data.db-wal",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ }
+]

@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "name": "1079-move-background",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "legacy-page",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "pin-visible",
+   "op": "assert",
+   "target": "legacy-unlock-pin",
+   "screenshot": true
+  },
+  {
+   "id": "type-old-pin",
+   "op": "type",
+   "target": "legacy-unlock-pin",
+   "text": "$owner_pin"
+  }
+ ]
+}

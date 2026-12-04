@@ -1,0 +1,81 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "1079-move-home",
+  "fingerprint": "fnv1a64:9f55cb3b71c847c3",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "legacy-page",
+      "ok": true,
+      "elapsed_ms": 147,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row1-asserted/iphone/run3/02-1079-move-home/001-legacy-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pin-visible",
+      "ok": true,
+      "elapsed_ms": 140,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row1-asserted/iphone/run3/02-1079-move-home/002-pin-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2175
+    },
+    {
+      "id": "home-after-pin",
+      "ok": true,
+      "elapsed_ms": 147,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row1-asserted/iphone/run3/02-1079-move-home/004-home-after-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-to-taxpayers",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1444
+    },
+    {
+      "id": "first-taxpayer",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "second-taxpayer",
+      "ok": true,
+      "elapsed_ms": 144,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row1-asserted/iphone/run3/02-1079-move-home/007-second-taxpayer.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row1-asserted/iphone/run3/02-1079-move-home/001-legacy-page.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row1-asserted/iphone/run3/02-1079-move-home/002-pin-visible.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row1-asserted/iphone/run3/02-1079-move-home/004-home-after-pin.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row1-asserted/iphone/run3/02-1079-move-home/007-second-taxpayer.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4207
+}

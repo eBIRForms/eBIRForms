@@ -1,0 +1,110 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:f66d45d9affddcfb",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/001-old-file-page-first.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/002-pin-visible-after-kill.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/004-home-after-resume.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/007-second-taxpayer.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 44345,
+ "recipe": "1079-move-kill-resume.json",
+ "steps": [
+  {
+   "id": "legacy-page",
+   "ok": true,
+   "elapsed_ms": 141,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-1-shots/001-legacy-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "pin-visible",
+   "ok": true,
+   "elapsed_ms": 134,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-1-shots/002-pin-visible.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "type-old-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1120
+  },
+  {
+   "id": "old-file-page-first",
+   "ok": true,
+   "elapsed_ms": 5387,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/001-old-file-page-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "pin-visible-after-kill",
+   "ok": true,
+   "elapsed_ms": 152,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/002-pin-visible-after-kill.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "type-old-pin-again",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1238
+  },
+  {
+   "id": "home-after-resume",
+   "ok": true,
+   "elapsed_ms": 34116,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/004-home-after-resume.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "scroll-to-taxpayers",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1906
+  },
+  {
+   "id": "first-taxpayer",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "second-taxpayer",
+   "ok": true,
+   "elapsed_ms": 138,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-2-shots/007-second-taxpayer.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:6a40a0f504d4c609",
+  "fnv1a64:f66d45d9affddcfb"
+ ],
+ "split": true,
+ "ok": true
+}

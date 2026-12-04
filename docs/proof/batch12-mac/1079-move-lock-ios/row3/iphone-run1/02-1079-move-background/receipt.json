@@ -1,0 +1,56 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:97520d69315be770",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "$HOME/proofs/1079-move-lock-ios/row3/iphone-run1/02-1079-move-background/system-slice-2-shots/001-home-after-background.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 122109,
+ "recipe": "1079-move-background.json",
+ "steps": [
+  {
+   "id": "legacy-page",
+   "ok": true,
+   "elapsed_ms": 139,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row3/iphone-run1/02-1079-move-background/system-slice-1-shots/001-legacy-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "pin-visible",
+   "ok": true,
+   "elapsed_ms": 138,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row3/iphone-run1/02-1079-move-background/system-slice-1-shots/002-pin-visible.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "type-old-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1691
+  },
+  {
+   "id": "home-after-background",
+   "ok": false,
+   "error": "wait_until timed out: node `frame` not found",
+   "error_code": "timeout",
+   "elapsed_ms": 120140,
+   "screenshot": {
+    "path": "$HOME/proofs/1079-move-lock-ios/row3/iphone-run1/02-1079-move-background/system-slice-2-shots/001-home-after-background.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:16afe9b0c504177f",
+  "fnv1a64:97520d69315be770"
+ ],
+ "split": true,
+ "ok": false
+}

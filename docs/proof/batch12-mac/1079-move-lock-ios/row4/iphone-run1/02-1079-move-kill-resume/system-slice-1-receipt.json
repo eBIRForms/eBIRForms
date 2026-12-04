@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "1079-move-kill-resume",
+  "fingerprint": "fnv1a64:6a40a0f504d4c609",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "legacy-page",
+      "ok": true,
+      "elapsed_ms": 141,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-1-shots/001-legacy-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pin-visible",
+      "ok": true,
+      "elapsed_ms": 134,
+      "screenshot": {
+        "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-1-shots/002-pin-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1120
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-1-shots/001-legacy-page.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/1079-move-lock-ios/row4/iphone-run1/02-1079-move-kill-resume/system-slice-1-shots/002-pin-visible.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1396
+}

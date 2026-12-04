@@ -1,0 +1,55 @@
+{
+ "v": 1,
+ "name": "1079-move-kill-resume",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "old-file-page-first",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "pin-visible-after-kill",
+   "op": "assert",
+   "target": "legacy-unlock-pin",
+   "screenshot": true
+  },
+  {
+   "id": "type-old-pin-again",
+   "op": "type",
+   "target": "legacy-unlock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "home-after-resume",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 120000,
+   "screenshot": true
+  },
+  {
+   "id": "scroll-to-taxpayers",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 650
+  },
+  {
+   "id": "first-taxpayer",
+   "op": "assert",
+   "target": "home-tp-111111114",
+   "visible": true
+  },
+  {
+   "id": "second-taxpayer",
+   "op": "assert",
+   "target": "home-tp-123456788",
+   "screenshot": true,
+   "visible": true
+  }
+ ]
+}

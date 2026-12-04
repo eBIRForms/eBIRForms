@@ -1,0 +1,77 @@
+[
+ {
+  "path": ".ebirforms-test-device.json",
+  "size": 132,
+  "sha256": "16806756158d72595215992d6e3e44891faff9c4d53a1da5122fefeacacf6d21"
+ },
+ {
+  "path": "bir_data.db.buwiz-cloud-account.json",
+  "size": 328,
+  "sha256": "52069d696678d5c0f16336e6f39cc2d729ae60dc5a392e7221cf9637ad07b5ff"
+ },
+ {
+  "path": "bir_data.db.buwiz-cloud-account.json.lock",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "bir_data.db.owner.lock",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "buwiz-install-id",
+  "size": 32,
+  "sha256": "55d1f460b6a5e05e62ffa64d0bf537206bb9c38139911cd5d41cbd3154c7a574"
+ },
+ {
+  "path": "device.db",
+  "size": 49152,
+  "sha256": "37d89e8977beefe0b632b70226cb5e1299816589a530ce2c648208c6c2d4f179"
+ },
+ {
+  "path": "device.db-shm",
+  "size": 32768,
+  "sha256": "b677946a2a5a65f61fb4877967ad82af3978cfad266bde407379f26120f64c88"
+ },
+ {
+  "path": "device.db-wal",
+  "size": 57712,
+  "sha256": "19edde2ee544c9687d1e8c81d4706e81addf5a04b19ea19ef961aa3e93876950"
+ },
+ {
+  "path": "device.instance.lock",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "rooms/b36386eca07769fa8190011e7698b191/bir_data.db",
+  "size": 100417536,
+  "sha256": "6aeb8921deba9b022f4d8ac4d4e6c77c3372f32908ec9327a8cda00763697f99"
+ },
+ {
+  "path": "rooms/b36386eca07769fa8190011e7698b191/bir_data.db-shm",
+  "size": 229376,
+  "sha256": "e74ea6f19eba5ed6e08f653e71d9e4c923a5a564fff36b7c212d7b1d934de58b"
+ },
+ {
+  "path": "rooms/b36386eca07769fa8190011e7698b191/bir_data.db-wal",
+  "size": 102130712,
+  "sha256": "d80cda1f1e717f2b48ce57b589d8e621b6f68bd7e107c6da962d45bf6fea79bc"
+ },
+ {
+  "path": "rooms/b36386eca07769fa8190011e7698b191/bir_data.db.owner.lock",
+  "size": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "path": "rooms/b36386eca07769fa8190011e7698b191/bir_data.migrated-20261204T145232660Z.db",
+  "size": 100417536,
+  "sha256": "c84c6375ca434c7a7d57dee70c1be37dc08a24495f3c4a1cda369808353f8116"
+ },
+ {
+  "path": "rooms/b36386eca07769fa8190011e7698b191/bir_data.pre-rooms-20261204T145215458Z-c84c6375ca434c7a.zip",
+  "size": 100142980,
+  "sha256": "ee362ff9d381aed8efe98bdb4a2c1c84c099b2dfb0237534d7f5873442d1fa75"
+ }
+]
