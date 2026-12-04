@@ -77,8 +77,9 @@
     },
     {
       "name": "type-pending-amount",
-      "file": "type-pending-server-ending-1044.wants",
-      "required": true
+      "required": true,
+      "desktop": "type-pending-server-ending-1044.wants",
+      "phone": "type-pending-server-ending-1044-phone.wants"
     },
     {
       "name": "server-ends-session",
@@ -107,8 +108,9 @@
     },
     {
       "name": "readback-saved-amount",
-      "file": "readback-server-ending-1044.wants",
-      "required": true
+      "required": true,
+      "desktop": "readback-server-ending-1044.wants",
+      "phone": "readback-server-ending-1044-phone.wants"
     }
   ]
 }
