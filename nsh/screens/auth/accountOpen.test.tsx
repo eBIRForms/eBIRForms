@@ -816,3 +816,72 @@ test("desktop: client sign-in cannot replace a locked older-data page", async ()
   await app.type("id:owner-lock-pin", "1234");
   await app.waitFor("id:migration-offer", { timeout: 5000 });
 }, 30_000);
+
+test("desktop: the owner's way back from client entry restores the same admin session", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, years: true, mode: "helpdesk", adminPin: "1234", firstRun: false, gate: true, readout: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "2468", clientHandoff: true } } });
+  await app.waitFor("id:auth-card", { timeout: 5000 });
+  await app.type("id:auth-tin", "000000000");
+  await app.type("id:auth-tp-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.texts()).toContain("session: admin");
+
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.press("id:auth-owner-pin-return");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.texts()).toContain("session: admin");
+  expect(app.shows("id:sign-in")).toBe(false);
+}, 30_000);
+
+test("phone: after biometric clientEnded the next owner proof returns Home, not legacy sign-in", async () => {
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "android", clock: {}, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", clientHandoff: true, ownerBiometric: true } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.texts()).toContain("session: taxpayer 000111225");
+
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-biometric");
+  await app.wait(300);
+  expect(app.shows("id:owner-lock-page")).toBe(true);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.shows("id:sign-in")).toBe(false);
+}, 30_000);
+
+test("desktop: locking the client sign-in page leaves only the owner PIN page", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", clientHandoff: true } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.wait(150);
+  expect(app.shows("id:owner-lock-page")).toBe(true);
+  expect(app.shows("id:sign-in")).toBe(false);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: an authenticator owner proof also leaves the client sign-in page", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, unlocked: true, ownerRoom: true, ownerPinSet: false, ownerLocked: false, ownerTotp: "246810", clientHandoff: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.press("id:auth-owner-pin-return");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  expect(app.shows("id:sign-in")).toBe(false);
+}, 30_000);

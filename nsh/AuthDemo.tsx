@@ -82,6 +82,8 @@ interface Params extends EmailParams {
   ownerRoomAfterSignIn?: boolean;
   ownerPin?: string;
   ownerPinSet?: boolean;
+  /** A TOTP-only owner lock (the pre-owner-PIN upgrade): this is the correct six-digit code. */
+  ownerTotp?: string;
   ownerLocked?: boolean;
   ownerProof?: "verified" | "unavailable";
   /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
@@ -415,8 +417,9 @@ function fakeAccount(p: Params): void {
       room_open: p.ownerRoom === true,
       store_lost: false,
       has_pin: p.ownerPinSet === true,
-      has_credential: p.ownerPinSet === true,
+      has_credential: p.ownerPinSet === true || p.ownerTotp !== undefined,
       set_at: null,
+      totp_proven: false,
       unlocked: p.ownerLocked !== true,
       failures: 0,
       wait_secs: 0,
@@ -454,8 +457,8 @@ function fakeAccount(p: Params): void {
         room_open: p.ownerRoom === true || gateOpen,
         has_pin: redacted ? null : owner.has_pin,
         has_credential: redacted ? null : owner.has_credential,
-        needs_totp: redacted ? null : false,
-        totp_proven: redacted ? null : false,
+        needs_totp: redacted ? null : p.ownerTotp !== undefined && !owner.has_pin,
+        totp_proven: redacted ? null : owner.totp_proven,
         set_at: redacted ? null : owner.set_at,
       };
     };
@@ -467,6 +470,14 @@ function fakeAccount(p: Params): void {
       // reset that never verifies stays locked here exactly as it does on device.
       expected = pin;
       return null;
+    };
+    h.verify_owner_totp = (token: string) => {
+      called("verify_owner_totp");
+      if (token === p.ownerTotp) {
+        owner.totp_proven = true;
+        return true;
+      }
+      return false;
     };
     h.verify_owner_pin = async (pin: string) => {
       called("verify_owner_pin");
@@ -490,7 +501,7 @@ function fakeAccount(p: Params): void {
     h.lock_now = () => {
       called("lock_now");
       lockNowSeen = true;
-      if (!owner.has_pin) return false;
+      if (!owner.has_credential) return false;
       owner.unlocked = false;
       return true;
     };
@@ -514,6 +525,10 @@ function fakeAccount(p: Params): void {
     h.unlock_owner_biometric = async () => {
       called("unlock_owner_biometric");
       if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
+      if (ownerClientRecord) {
+        writeOwnerClientRecord(false);
+        return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: false, client_ended: true };
+      }
       owner.unlocked = true;
       return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: true, client_ended: false };
     };
