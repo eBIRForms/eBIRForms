@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "Windows Hello absent on Windows: a fresh mock-account sign-in sets the owner PIN, the lock page shows only that PIN path (no Windows Hello button or offer and no password box), the PIN fallback unlocks, and Settings > Account > Security has no Windows Hello row or switch. Run on Windows with EBIR_TEST_OS_LOGIN=1 so the real OS availability check, rather than the test-environment default, answers none.",
+ "description": "Windows Hello absent on Windows: a fresh mock-account sign-in sets the owner PIN, the lock page shows only that PIN path (no Windows Hello button or offer and no password box), the PIN fallback unlocks, and Settings > Account > Security has no Windows Hello row or switch. Run on Windows with EBIR_TEST_OS_LOGIN=1 so the real OS availability check, rather than the test-environment default, answers none. Windows-only: other targets skip every entry.",
  "params": {
   "start_option": "new-tp-start-opt-none",
   "tin": "11111111400000",
@@ -12,19 +12,18 @@
  "recipes": [
   {
    "name": "sign-in-mock-fresh",
-   "file": "sign-in-mock-fresh.wants",
    "sign_in": true,
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "windows": "sign-in-mock-fresh.wants"
   },
   {
    "name": "setup-start",
-   "file": "setup-start.wants",
-   "required": true
+   "required": true,
+   "windows": "setup-start.wants"
   },
   {
    "name": "sign-up",
-   "file": "sign-up.wants",
    "required": true,
    "resolve": {
     "tin_field": {
@@ -35,12 +34,13 @@
      "name_regex": "^TIN, 9 digits",
      "before_first_use": true
     }
-   }
+   },
+   "windows": "sign-up.wants"
   },
   {
    "name": "windows-hello-no-hardware",
-   "file": "windows-hello-no-hardware.wants",
-   "required": true
+   "required": true,
+   "windows": "windows-hello-no-hardware.wants"
   }
  ]
 }

@@ -439,6 +439,8 @@ function lockOwnerNow(): boolean {
   // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
   // no-op there too; never reset the email page the person was typing into.
   if (cloudLocked()) return false;
+  // A typed amount can still be inside the form's debounce: save it before the host closes the room.
+  formUi.leaveFocused();
   let locked = false;
   try {
     locked = bir.lock_now();
@@ -448,7 +450,6 @@ function lockOwnerNow(): boolean {
   if (!locked) return false;
   return lockWithSessionReset(() => {
     if (!locked) return false;
-    formUi.leaveFocused();
     store.cancelRereads();
     dismissToast();
     batch(() => {

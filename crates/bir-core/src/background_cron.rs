@@ -4691,7 +4691,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4763,7 +4763,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4914,7 +4914,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5043,7 +5043,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5114,7 +5114,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5175,7 +5175,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5237,7 +5237,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5811,7 +5811,7 @@ mod tests {
     #[test]
     fn a_real_worker_start_queues_again_a_job_cut_off_while_running() {
         const CHILD: &str = "BIR_CORE_CRON_REQUEUE_CHILD";
-        if std::env::var_os(CHILD).is_none() {
+        if crate::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -5886,7 +5886,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -7152,7 +7152,7 @@ mod tests {
             default_filter: crate::logging::shell_filter(false),
         };
 
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -7195,7 +7195,7 @@ mod tests {
             developer_mode: false,
             default_filter: crate::logging::shell_filter(false),
         };
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -7738,7 +7738,7 @@ mod tests {
     /// A build with nowhere to send (not a dry run, no mock, no `direct-bir`) leaves a queued return exactly as it
     /// is: no job starts for it, no attempt is counted and it does not go back to Draft.
     #[cfg(not(feature = "direct-bir"))]
-    #[tokio::test]
+    #[tokio::test(flavor = "current_thread")]
     async fn a_build_with_nowhere_to_send_leaves_the_queue_alone() {
         let _queue_turn = queue_transport_test_turn().await;
         let _epoch_turn = crate::session_epoch::test_turn();
@@ -7754,7 +7754,7 @@ mod tests {
                 queued.quarter
             ),
         );
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars(
             [
                 ("EBIR_TEST_ENV", None),
                 ("BIR_SFTP_DRY_RUN", None),
@@ -9139,6 +9139,11 @@ mod tests {
                 },
             ))
             .unwrap();
+        // temp_env on purpose (#945): the practice worker under test is production code that
+        // reads the real process environment and drives shared machinery inside the closure — a
+        // blocking test_env tier would hold the writer lock against the machinery's own readers.
+        // The test already re-execs itself in a child process (the CHILD env gate above), so the
+        // mutation dies with the child and no other test can observe it.
         temp_env::with_vars(
             [
                 (
@@ -9288,16 +9293,17 @@ mod tests {
     #[test]
     #[ignore = "needs a local Buwiz server in dry-run mode"]
     fn relay_end_to_end_against_a_local_dry_run_server() {
-        let server = std::env::var("BUWIZ_SERVER_URL").expect("BUWIZ_SERVER_URL");
-        let cookie_file = std::env::var("RELAY_E2E_COOKIE_FILE").expect("RELAY_E2E_COOKIE_FILE");
+        let server = crate::test_env::var("BUWIZ_SERVER_URL").expect("BUWIZ_SERVER_URL");
+        let cookie_file =
+            crate::test_env::var("RELAY_E2E_COOKIE_FILE").expect("RELAY_E2E_COOKIE_FILE");
         assert!(
-            std::env::var("BUWIZ_TRUST_KEYS").is_ok(),
+            crate::test_env::var("BUWIZ_TRUST_KEYS").is_ok(),
             "BUWIZ_TRUST_KEYS"
         );
         let scratch = tempfile::tempdir().unwrap();
         let database = scratch.path().join("bir_data.db");
         let account = scratch.path().join("account.json");
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_DATABASE_PATH", Some(database.to_str().unwrap())),
                 (
@@ -11316,7 +11322,7 @@ mod tests {
     #[test]
     fn each_loop_stops_on_its_own_signal_and_the_next_is_not_born_stopped() {
         const CHILD: &str = "BIR_CORE_CRON_LOOP_CHILD";
-        if std::env::var_os(CHILD).is_none() {
+        if crate::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
