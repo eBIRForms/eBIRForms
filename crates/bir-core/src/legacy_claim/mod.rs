@@ -1317,8 +1317,6 @@ impl LegacyClaim {
 
     // -------------------------------------------------------------------------------------------- steps 5 to 8
 
-    /// Steps 5–8 for a file already in `room`'s folder. Idempotent: each run picks up where the record says, and the
-    /// hash check runs only before step 6 has changed the file.
     /// A legacy credential the person did not type at the claim is never a credential of the
     /// room afterwards: the filing file's admin rows move in with the data, and while no owner
     /// PIN exists they would otherwise BE the lock the next launch asks for — a 4-digit PIN a
@@ -1391,6 +1389,8 @@ impl LegacyClaim {
         db.close().unwrap_or(());
     }
 
+    /// Steps 5–8 for a file already in `room`'s folder. Idempotent: each run picks up where the record says, and the
+    /// hash check runs only before step 6 has changed the file.
     fn finish_after_move(&self, room: &ClaimRoom, mut record: Record) -> Outcome {
         let room_file = self.layout.room_database(&room.room_id);
         // #521: a move resumed after a cut-off also moves the safety files beside the old
