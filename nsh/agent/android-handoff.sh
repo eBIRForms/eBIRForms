@@ -65,7 +65,7 @@ plug)
     adb="$2" serial="$3" launcher="$4" port="$5" devport="$6"
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || fail "set GPUI_AGENT_TOKEN first"
     tries="${NSH_AGENT_TOKEN_TRIES:-1800}"
-    seen_pid="__unset__" forwarded="" device_ready="" saw_uninstalled="" stale_stopped="" relaunched="" token_pid=""
+    seen_pid="__unset__" forwarded="" device_ready="" saw_uninstalled="" stale_stopped="" relaunched="" token_pid="" device_missing=""
     for _ in $(seq "$tries"); do
         if ! kill -0 "$launcher" 2>/dev/null; then
             # The run ended before the relaunch: only forwards this watcher made are removed — a stale one may
@@ -75,6 +75,16 @@ plug)
                 "$adb" -s "$serial" forward --remove "tcp:$((port + 1))" >/dev/null 2>&1 || true
             fi
             exit 0
+        fi
+        # The watcher outlives the relaunch only to hand each new process its token: when the device itself is
+        # gone nothing remains to serve, so end rather than poll a dead serial for the launcher's whole life.
+        # Two consecutive failures guard the one-off adb hiccup of a rebooting emulator.
+        if "$adb" -s "$serial" get-state >/dev/null 2>&1; then
+            device_missing=""
+        elif [ -n "$device_missing" ]; then
+            exit 0
+        else
+            device_missing=1
         fi
         if "$adb" -s "$serial" shell run-as "$host" true >/dev/null 2>&1; then
             # A host already installed on the emulator can still be the previous run's process while this one is

@@ -129,7 +129,9 @@ check "a host that never installs is reported" [ $? -ne 0 ]
 check "by name" grep -q "was not stored on R58M123" <<<"$err"
 kill "$launcher" 2>/dev/null
 
-# plug mode, against a fake adb whose pidof answers the sequence in $work/pids.
+# plug mode, against a fake adb whose process table is the file $work/curpid: the test writes the pid the
+# host runs under, the fake empties it on force-stop and fills it from $work/nextpid on a successful am start,
+# so a process restart mid-watch is written exactly the way the real one is.
 plugsdk="$work/plugsdk"
 mkdir -p "$plugsdk"
 cat >"$plugsdk/adb" <<'ADB'
@@ -138,12 +140,12 @@ echo "$*" >>"$FAKE_LOG"
 [ "$1" = -s ] || exit 64
 shift 2
 case "$*" in
+"get-state") [ -e "$FAKE_STATE/device-gone" ] && exit 1; echo device ;;
 "shell run-as com.longbridge.nsh.host true") [ -e "$FAKE_STATE/installed" ] ;;
 "shell run-as com.longbridge.nsh.host mkdir -p "*) touch "$FAKE_STATE/device-dir-made" ;;
 "shell run-as com.longbridge.nsh.host test -d "*) [ -e "$FAKE_STATE/device-dir-made" ] ;;
 "shell pidof com.longbridge.nsh.host")
-    pid="$(head -1 "$FAKE_STATE/pids" 2>/dev/null)"
-    [ -n "$pid" ] && tail -n +2 "$FAKE_STATE/pids" >"$FAKE_STATE/pids.tmp" && mv "$FAKE_STATE/pids.tmp" "$FAKE_STATE/pids" || true
+    pid="$(cat "$FAKE_STATE/curpid" 2>/dev/null)"
     [ -n "$pid" ] || exit 1
     echo "$pid"
     ;;
@@ -157,74 +159,131 @@ case "$*" in
     ;;
 "forward --remove "*) exit 0 ;;
 "forward "*) exit 0 ;;
-"shell am force-stop "*) tail -n +2 "$FAKE_STATE/pids" >"$FAKE_STATE/pids.tmp" 2>/dev/null && mv "$FAKE_STATE/pids.tmp" "$FAKE_STATE/pids" || true ; exit 0 ;;
-"shell am start "*) touch "$FAKE_STATE/am-started" ; exit 0 ;;
+"shell am force-stop "*) : >"$FAKE_STATE/curpid" ; exit 0 ;;
+"shell am start "*)
+    touch "$FAKE_STATE/am-started"
+    [ -e "$FAKE_STATE/nextpid" ] && cp "$FAKE_STATE/nextpid" "$FAKE_STATE/curpid"
+    exit 0
+    ;;
 esac
 ADB
 chmod +x "$plugsdk/adb"
 printf '' >"$work/writes"
 
-# A stale host that `nsh run` force-stops and replaces: the relaunch fires on the pid change, once.
+# wait_for FILE [SECONDS]: poll until the file exists.
+wait_for() {
+    local end=$((SECONDS + ${2:-8}))
+    while [ ! -e "$1" ]; do
+        [ "$SECONDS" -lt "$end" ] || return 1
+        sleep 0.05
+    done
+}
+
+# end_watcher PID: the launcher dies; the watcher must end on its own within a few seconds.
+end_watcher() {
+    kill "$1" 2>/dev/null
+    wait "$1" 2>/dev/null
+}
+
+# A stale host that `nsh run` force-stops and replaces: the relaunch fires on the pid change, once, and every
+# later process — the room transition restarts it during the sign-in recipe — gets a fresh token of its own.
 touch "$work/installed"
-printf '111\n222\n222\n222\n' >"$work/pids"
-sleep 30 &
+printf '111\n' >"$work/curpid"
+printf '222\n' >"$work/nextpid"
+sleep 300 &
 launcher=$!
-GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
-check "a new pid relaunches the activity" [ -e "$work/am-started" ]
+GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347 &
+watcher=$!
+# nsh's own launch appears a moment after the stale host is stopped.
+(sleep 0.4 && printf '222\n' >"$work/curpid") &
+check "a new pid relaunches the activity" wait_for "$work/am-started"
 check "with the agent extras and the dev port" grep -q "am start -n com.longbridge.nsh.host/com.longbridge.nsh.DevActivity --es url ws://127.0.0.1:8347/ws --es GPUI_AGENT 1 --es GPUI_AGENT_ADDR 127.0.0.1:17421" "$FAKE_LOG"
 check "and the window token was stored" [ -s "$work/writes" ]
-kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"
+# The relaunched process is 222; once its one write is in, a restart to 333 must bring a second fresh token.
+wait_for_count() {
+    local end=$((SECONDS + 8))
+    while [ "$(grep -c "$2" "$FAKE_LOG" 2>/dev/null)" != "$1" ]; do
+        [ "$SECONDS" -lt "$end" ] || return 1
+        sleep 0.05
+    done
+}
+check "the first new process gets one fresh token" wait_for_count 1 "dev.goldcoders.bir/agent-token"
+printf '333\n' >"$work/curpid"
+check "a second new pid gets a second fresh token" wait_for_count 2 "dev.goldcoders.bir/agent-token"
+check "and no third write happens while the pid stays" bash -c 'sleep 0.4; [ "$(grep -c "dev.goldcoders.bir/agent-token" "$FAKE_LOG")" = 2 ]'
+started=$SECONDS
+end_watcher "$launcher"
+wait "$watcher" 2>/dev/null
+check "the watcher ends when the launcher ends" [ $((SECONDS - started)) -lt 5 ]
+rm -f "$work/am-started" "$work/curpid" "$work/nextpid"; : >"$FAKE_LOG"; : >"$work/writes"
+
+# A device that goes away mid-watch ends the watcher even while the launcher lives on.
+printf '222\n' >"$work/curpid"
+sleep 300 &
+launcher=$!
+GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347 &
+watcher=$!
+sleep 0.3
+: >"$work/device-gone"
+started=$SECONDS
+wait "$watcher" 2>/dev/null
+check "a gone device ends the watcher" [ $((SECONDS - started)) -lt 5 ]
+kill "$launcher" 2>/dev/null; rm -f "$work/device-gone" "$work/curpid" "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"
 
 # A mock e2e first launch: even the first pid observed after installation is nsh's own launch without extras,
 # so the watcher prepares the device folder and dev.env and relaunches it instead of waiting for a pid change.
-printf '444
-333
-' >"$work/pids"
 rm -f "$work/device-dir-made" "$work/dev-env-written"
-sleep 30 &
+sleep 300 &
 launcher=$!
-E2E_ANDROID_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run E2E_ANDROID_DEV_ENV=$'EBIR_TEST_ENV=1\nBIR_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run\n' GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
-check "a mock run's first pid is relaunched" [ -e "$work/am-started" ]
+# nsh's own launch appears after the watcher's first force-stop of whatever was running before.
+(sleep 0.4 && printf '333\n' >"$work/curpid") &
+E2E_ANDROID_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run E2E_ANDROID_DEV_ENV=$'EBIR_TEST_ENV=1\nBIR_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run\n' GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347 &
+watcher=$!
+check "a mock run's first pid is relaunched" wait_for "$work/am-started"
 check "after the device folder was made" bash -c 'mkdir_line=$(grep -n "mkdir -p /data/data/.*e2e-run" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$mkdir_line" ] && [ -n "$am_line" ] && [ "$mkdir_line" -lt "$am_line" ]'
 check "and the private dev.env was written" [ -e "$work/dev-env-written" ]
-kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"
+end_watcher "$launcher"
+wait "$watcher" 2>/dev/null
+rm -f "$work/am-started" "$work/curpid" "$work/nextpid"; : >"$FAKE_LOG"; : >"$work/writes"
 
 # A first install in a mock e2e run: even when no pid is ever observed, the watcher relaunches once the host
 # appears and the private folder is ready; nsh's first launch cannot already have the extras.
 rm -f "$work/installed" "$work/device-dir-made" "$work/dev-env-written"
-printf '\n\n\n' >"$work/pids"
-sleep 30 &
+sleep 300 &
 launcher=$!
 (sleep 0.3 && touch "$work/installed") &
-E2E_ANDROID_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run E2E_ANDROID_DEV_ENV=$'EBIR_TEST_ENV=1\nBIR_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run\n' GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
-check "a mock first install is relaunched without a pid" [ -e "$work/am-started" ]
+E2E_ANDROID_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run E2E_ANDROID_DEV_ENV=$'EBIR_TEST_ENV=1\nBIR_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run\n' GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347 &
+watcher=$!
+check "a mock first install is relaunched without a pid" wait_for "$work/am-started"
 check "its device folder was made first" bash -c 'mkdir_line=$(grep -n "mkdir -p /data/data/.*e2e-run" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$mkdir_line" ] && [ -n "$am_line" ] && [ "$mkdir_line" -lt "$am_line" ]'
 check "the data-plane token is written where the rooms-mode app reads it" [ -e "$work/device-agent-token" ]
+end_watcher "$launcher"
+wait "$watcher" 2>/dev/null
 check "the data-plane token is written once, not rewritten every poll" bash -c '[ "$(grep -c "test-data/e2e-run/agent-token" "$FAKE_LOG")" -eq 1 ]'
 check "the window token is rewritten after the first process stops" python3 "$work/token-order.py" "$FAKE_LOG"
 check "the first process is stopped before that token is written" bash -c 'stop_line=$(grep -n "am force-stop" "$FAKE_LOG" | head -1 | cut -d: -f1); token_line=$(grep -n "test-data/e2e-run/agent-token" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$stop_line" ] && [ -n "$token_line" ] && [ -n "$am_line" ] && [ "$stop_line" -lt "$token_line" ] && [ "$token_line" -lt "$am_line" ]'
 check "the window token is written only before the two agent launches" bash -c '[ "$(grep -c "files/gpui-agent-token" "$FAKE_LOG")" -eq 2 ]'
-kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"; touch "$work/installed"
+rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"; touch "$work/installed"
 
 # No host ever comes up while the launcher lives: nothing is launched.
-printf '\n\n\n' >"$work/pids"
-sleep 30 &
+sleep 300 &
 launcher=$!
 NSH_AGENT_TOKEN_TRIES=4 NSH_AGENT_TOKEN_PAUSE=0.01 GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
 check "no host means no relaunch" [ ! -e "$work/am-started" ]
 kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"
 
 # The launcher dies mid-watch: the job removes the forwards it made.
-printf '111\n' >"$work/pids"
-sleep 30 &
+printf '222\n' >"$work/curpid"
+sleep 300 &
 launcher=$!
 (sleep 0.3 && kill "$launcher") &
 NSH_AGENT_TOKEN_TRIES=100 "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
 check "a dead launcher removes both forwards" bash -c 'grep -q "forward --remove tcp:17421" "$FAKE_LOG" && grep -q "forward --remove tcp:17422" "$FAKE_LOG"'
+rm -f "$work/curpid"
 
 # A launcher that dies before the host installs removes nothing it did not create.
 rm -f "$work/installed"; : >"$FAKE_LOG"
-sleep 30 &
+sleep 300 &
 launcher=$!
 (sleep 0.3 && kill "$launcher") &
 NSH_AGENT_TOKEN_TRIES=100 "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
