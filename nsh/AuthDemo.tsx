@@ -76,6 +76,7 @@ interface Params extends EmailParams {
   ownerPin?: string;
   ownerPinSet?: boolean;
   ownerLocked?: boolean;
+  ownerProof?: "verified" | "unavailable";
   ownerWaiting?: number;
   /** The client-handoff switch a locked owner page offers. */
   clientHandoff?: boolean;
@@ -377,7 +378,7 @@ function fakeAccount(p: Params): void {
   }
   if (p.clientHandoff === true) h.client_handoff_state = () => ({ enabled: true });
   if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
-    const expected = p.ownerPin ?? "1234";
+    let expected = p.ownerPin ?? "1234";
     const owner = {
       room_open: p.ownerRoom === true,
       store_lost: false,
@@ -416,19 +417,17 @@ function fakeAccount(p: Params): void {
       called("set_owner_pin");
       owner.has_pin = true;
       owner.has_credential = true;
-      owner.unlocked = true;
+      // The real host writes the PIN and nothing more: the room opens only through verify_owner_pin, so a
+      // reset that never verifies stays locked here exactly as it does on device.
+      expected = pin;
       return null;
     };
     h.verify_owner_pin = async (pin: string) => {
       called("verify_owner_pin");
       if (pin === expected) {
-        // The host's client-session rule: the first correct owner proof ends the client scope locked;
-        // only the next proof unlocks the owner's room.
-        if (ownerClientRecord) {
-          writeOwnerClientRecord(false);
-          owner.unlocked = false;
-          return false;
-        }
+        // The host's one-step client-session rule (#1058): a correct owner PIN after a client session
+        // opens the owner's frame directly, and the client record clears because the owner is back.
+        if (ownerClientRecord) writeOwnerClientRecord(false);
         owner.unlocked = true;
         return true;
       }
@@ -445,13 +444,13 @@ function fakeAccount(p: Params): void {
     h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
     h.prove_device_owner = async () => {
       called("prove_device_owner");
-      return { proof: "verified" as const };
+      return { proof: p.ownerProof === "unavailable" ? ("unavailable" as const) : ("verified" as const) };
     };
     h.unlock_owner_biometric = async () => {
       called("unlock_owner_biometric");
       if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
       owner.unlocked = true;
-      return { kind: "face_id" as const, enabled: true, proof: "verified" as const, unlocked: true };
+      return { kind: "face_id" as const, enabled: true, proof: "verified" as const, unlocked: true, client_ended: false };
     };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));

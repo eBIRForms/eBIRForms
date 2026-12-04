@@ -112,7 +112,7 @@ test("desktop: a locked account names only the masked account, refuses a wrong P
 }, 30_000);
 
 test("desktop: Lock app locks the account room; Forgot PIN says to try again later", async () => {
-  const app = await open(ENTRY, { ...WIDE, platform: "linux" as const, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  const app = await open(ENTRY, { ...WIDE, platform: "linux" as const, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", ownerProof: "unavailable" } } });
   await app.waitFor("id:frame", { timeout: 5000 });
   await app.keyboard.press("mod+l");
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
@@ -161,8 +161,7 @@ test("phone: the owner PIN ends a locked client scope, then returns as the owner
   await app.waitFor("id:frame", { timeout: 5000 });
   await app.setLifecycle("background");
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
-  await app.type("id:owner-lock-pin", "1234");
-  await app.waitFor("id:owner-lock-client-ended", { timeout: 5000 });
+  // #1058: a correct owner PIN after a client session opens the frame in one step.
   await app.type("id:owner-lock-pin", "1234");
   await app.waitFor("id:frame", { timeout: 5000 });
   expect(app.texts()).toContain("session: open");
@@ -186,10 +185,19 @@ test("phone: a relaunch with a persisted client record opens locked, never Set P
   expect(relaunch.shows("id:set-pin-page")).toBe(false);
   expect(relaunch.shows("id:frame")).toBe(false);
   await relaunch.type("id:owner-lock-pin", "1234");
-  await relaunch.waitFor("id:owner-lock-client-ended", { timeout: 5000 });
-  await relaunch.type("id:owner-lock-pin", "1234");
   await relaunch.waitFor("id:frame", { timeout: 5000 });
   expect(relaunch.texts()).toContain("session: open");
+}, 30_000);
+
+test("desktop: Forgot PIN's owner proof resets the PIN and the room opens straight from Set PIN", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.type("id:set-pin-first", "2468");
+  await app.type("id:set-pin-again", "2468");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:frame", { timeout: 5000 });
 }, 30_000);
 
 for (const os of ["macos", "windows", "ios"] as const) {
