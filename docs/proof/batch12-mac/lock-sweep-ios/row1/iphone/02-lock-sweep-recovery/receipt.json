@@ -1,0 +1,74 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "lock-sweep-recovery",
+  "fingerprint": "fnv1a64:e3338174d27744d9",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "setup-choice",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "choose-helpdesk",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "pin-page",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "type-admin-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1767
+    },
+    {
+      "id": "submit-admin-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 950
+    },
+    {
+      "id": "key-before",
+      "ok": true,
+      "elapsed_ms": 122,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/row1/iphone/02-lock-sweep-recovery/006-key-before.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lock-after-return",
+      "ok": true,
+      "elapsed_ms": 1438,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/row1/iphone/02-lock-sweep-recovery/007-lock-after-return.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "tap-key-done-under-lock",
+      "ok": false,
+      "error": "occluded_by: app-switcher-cover",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 1929
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/row1/iphone/02-lock-sweep-recovery/006-key-before.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/row1/iphone/02-lock-sweep-recovery/007-lock-after-return.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6631
+}
