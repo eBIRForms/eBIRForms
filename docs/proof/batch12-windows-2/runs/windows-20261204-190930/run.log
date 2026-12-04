@@ -1,0 +1,24 @@
+2026-12-04T19:09:32.535Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T19:09:34.061Z	mock-account	127.0.0.1:3008	listening	1525ms
+2026-12-04T19:09:35.172Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190930-b0689b55\bir_data.db	legacy fixture generated	0ms
+2026-12-04T19:09:35.173Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190930-b0689b55\bir_data.db	started	0ms
+2026-12-04T19:09:41.789Z	wait	window plane	ready	6614ms
+2026-12-04T19:09:41.789Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190930-b0689b55\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:09:43.758Z	recipe	legacy-unlock-sign-in	pass	1936ms
+2026-12-04T19:09:43.790Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	31ms
+2026-12-04T19:09:44.076Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	35ms
+2026-12-04T19:09:44.354Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	27ms
+2026-12-04T19:09:44.638Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	33ms
+2026-12-04T19:09:44.940Z	app.info	info	answered	50ms
+2026-12-04T19:09:46.108Z	recipe	legacy-unlock-one-pin	pass	1167ms
+2026-12-04T19:09:46.218Z	stop	app	stopped	52ms
+2026-12-04T19:09:48.510Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190930-b0689b55\bir_data.db	started	0ms
+2026-12-04T19:09:54.667Z	wait	window plane after relaunch	ready	6155ms
+2026-12-04T19:09:54.667Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190930-b0689b55	same scratch device and data	0ms
+2026-12-04T19:09:58.012Z	app.info	info	answered	53ms
+2026-12-04T19:09:58.013Z	recipe	byhand-tail	pass	11904ms
+2026-12-04T19:09:59.160Z	resolve	$tin_field	new-tp-tin	48ms
+2026-12-04T19:10:04.295Z	recipe	byhand-add-taxpayer	pass	6282ms
+2026-12-04T19:10:04.355Z	stop	app	stopped	60ms
+2026-12-04T19:10:04.410Z	stop	mock-account	stopped	54ms
+2026-12-04T19:10:04.413Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190930-b0689b55	mock device store and scratch database removed	0ms

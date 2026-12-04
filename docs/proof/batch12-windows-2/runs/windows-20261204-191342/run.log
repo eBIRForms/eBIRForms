@@ -1,0 +1,18 @@
+2026-12-04T19:13:44.494Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T19:13:46.006Z	mock-account	127.0.0.1:3008	listening	1512ms
+2026-12-04T19:13:47.085Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191342-237a8b00\bir_data.db	legacy fixture generated	0ms
+2026-12-04T19:13:47.085Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191342-237a8b00\bir_data.db	started	0ms
+2026-12-04T19:13:53.224Z	wait	window plane	ready	6137ms
+2026-12-04T19:13:53.225Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191342-237a8b00\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:13:55.252Z	recipe	legacy-unlock-sign-in	pass	1988ms
+2026-12-04T19:13:55.344Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	90ms
+2026-12-04T19:13:55.641Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	46ms
+2026-12-04T19:13:55.934Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	42ms
+2026-12-04T19:13:56.240Z	app.info	info	answered	55ms
+2026-12-04T19:13:57.429Z	recipe	legacy-unlock-one-pin	pass	1188ms
+2026-12-04T19:13:57.446Z	resolve	$hide_key	menu.eBIRForms/Hide eBIRForms#156	15ms
+2026-12-04T19:13:57.832Z	resolve	$reopen_key	keymap.1.ctrl-b	12ms
+2026-12-04T19:13:57.977Z	recipe	r3-hide1	fail at reopen: keybinding_unavailable: app not focused (a focused-scope binding needs the OS-focused window; pass activate=true / `--activate` to bring it to front first)	415ms
+2026-12-04T19:13:58.030Z	stop	app	stopped	53ms
+2026-12-04T19:13:58.089Z	stop	mock-account	stopped	58ms
+2026-12-04T19:13:58.091Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191342-237a8b00	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-191342-237a8b00\\rooms\\ff3ecf405719e712504add6f32e2c9bb\\bir_data.db'	0ms

@@ -1,0 +1,10 @@
+2026-12-04T19:16:25.845Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T19:16:27.365Z	mock-account	127.0.0.1:3008	listening	1520ms
+2026-12-04T19:16:28.432Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191624-04b3180f\bir_data.db	legacy fixture generated	0ms
+2026-12-04T19:16:28.433Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191624-04b3180f\bir_data.db	started	0ms
+2026-12-04T19:16:34.578Z	wait	window plane	ready	6144ms
+2026-12-04T19:16:34.579Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191624-04b3180f\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:16:56.310Z	recipe	legacy-unlock-sign-in	fail at s5: wait_until timed out: node `gate-code-boxes` not found	21502ms
+2026-12-04T19:16:56.366Z	stop	app	stopped	55ms
+2026-12-04T19:16:56.423Z	stop	mock-account	stopped	56ms
+2026-12-04T19:16:56.425Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191624-04b3180f	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-191624-04b3180f\\device.instance.lock'	0ms

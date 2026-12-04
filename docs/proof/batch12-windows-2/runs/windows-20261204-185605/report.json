@@ -1,0 +1,46 @@
+{
+ "suite": "lock-quit-reopen-mock",
+ "target": "windows",
+ "started": "20261204-185605",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-185605",
+ "cli_version": "0.5.0",
+ "app_commit": "b64af2d3",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-185605-ee02828d",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-185605-ee02828d\\rooms\\988d73f1a2ad4ce10b234d3c3ea97850\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 4991,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock.wants"
+  },
+  {
+   "name": "lock-quit-reopen",
+   "status": "pass",
+   "ms": 9931,
+   "note": null,
+   "file": "agent-recipes\\e2e\\lock-quit-reopen.json"
+  }
+ ]
+}

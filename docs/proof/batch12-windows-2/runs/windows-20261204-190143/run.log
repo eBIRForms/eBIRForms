@@ -1,0 +1,17 @@
+2026-12-04T19:01:45.144Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T19:01:46.656Z	mock-account	127.0.0.1:3008	listening	1511ms
+2026-12-04T19:01:47.735Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190143-7efd2988\bir_data.db	legacy fixture generated	0ms
+2026-12-04T19:01:47.735Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190143-7efd2988\bir_data.db	started	0ms
+2026-12-04T19:01:53.879Z	wait	window plane	ready	6142ms
+2026-12-04T19:01:53.880Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190143-7efd2988\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:01:55.841Z	recipe	legacy-unlock-sign-in	pass	1923ms
+2026-12-04T19:01:55.897Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	55ms
+2026-12-04T19:01:56.177Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	28ms
+2026-12-04T19:01:56.447Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	19ms
+2026-12-04T19:01:56.744Z	app.info	info	answered	45ms
+2026-12-04T19:01:57.921Z	recipe	legacy-unlock-one-pin	pass	1175ms
+2026-12-04T19:05:58.119Z	recipe	byhand-pad	fail at pad: wait_until timed out: node `node-that-never-exists-padding` not found	240022ms
+2026-12-04T19:06:18.323Z	recipe	byhand-tail	fail at frame-before-relaunch: wait_until timed out: node `frame` not found	20030ms
+2026-12-04T19:06:18.430Z	stop	app	stopped	107ms
+2026-12-04T19:06:18.486Z	stop	mock-account	stopped	56ms
+2026-12-04T19:06:18.489Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-190143-7efd2988	mock device store and scratch database removed	0ms

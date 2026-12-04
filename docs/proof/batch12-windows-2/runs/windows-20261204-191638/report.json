@@ -1,0 +1,9 @@
+{
+ "suite": "j6-row3",
+ "target": "windows",
+ "started": "20261204-191638",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-191638",
+ "cli_version": "0.5.0",
+ "app_commit": "b64af2d3",
+ "recipes": []
+}

@@ -1,0 +1,81 @@
+{
+ "suite": "j6-row3",
+ "target": "windows",
+ "started": "20261204-192350",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-192350",
+ "cli_version": "0.5.0",
+ "app_commit": "b64af2d3",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-192350-05664ef3",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-192350-05664ef3\\rooms\\ba9e94fd6a85c370a5b2a50d4e07d28f\\bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 1950,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "legacy-unlock-one-pin",
+   "status": "pass",
+   "ms": 1155,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-one-pin.wants"
+  },
+  {
+   "name": "r3-hide1",
+   "status": "pass",
+   "ms": 1270,
+   "note": null,
+   "file": "agent-recipes\\e2e\\j6-r3-hide1.json"
+  },
+  {
+   "name": "r3-back",
+   "status": "pass",
+   "ms": 423,
+   "note": null,
+   "file": "agent-recipes\\e2e\\j6-r3-back.wants"
+  },
+  {
+   "name": "r3-unlock",
+   "status": "pass",
+   "ms": 961,
+   "note": null,
+   "file": "agent-recipes\\e2e\\j6-r3-unlock.json"
+  },
+  {
+   "name": "r3-lock2",
+   "status": "pass",
+   "ms": 854,
+   "note": null,
+   "file": "agent-recipes\\e2e\\j6-r3-lock2.json"
+  },
+  {
+   "name": "r3-hide2",
+   "status": "pass",
+   "ms": 841,
+   "note": null,
+   "file": "agent-recipes\\e2e\\j6-r3-hide2.json"
+  }
+ ]
+}

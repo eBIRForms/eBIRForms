@@ -1,0 +1,12 @@
+2026-12-04T18:54:53.453Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T18:54:54.974Z	mock-account	127.0.0.1:3008	listening	1519ms
+2026-12-04T18:54:56.040Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-185451-4c4bc2e0\bir_data.db	legacy fixture generated	0ms
+2026-12-04T18:54:56.040Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-185451-4c4bc2e0\bir_data.db	started	0ms
+2026-12-04T18:55:02.163Z	wait	window plane	ready	6121ms
+2026-12-04T18:55:02.164Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-185451-4c4bc2e0\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T18:55:07.463Z	recipe	sign-in-mock	pass	5260ms
+2026-12-04T18:55:07.512Z	app.info	info	answered	47ms
+2026-12-04T18:55:08.489Z	recipe	lock-no-biometric	pass	977ms
+2026-12-04T18:55:08.550Z	stop	app	stopped	60ms
+2026-12-04T18:55:08.607Z	stop	mock-account	stopped	56ms
+2026-12-04T18:55:08.608Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-185451-4c4bc2e0	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-185451-4c4bc2e0\\rooms\\3dcb850bc413e8f0d1728b684c2ed54d\\bir_data.db'	0ms

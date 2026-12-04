@@ -1,0 +1,78 @@
+{
+ "suite": "j6-byhand2",
+ "target": "windows",
+ "started": "20261204-190143",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-190143",
+ "cli_version": "0.5.0",
+ "app_commit": "b64af2d3",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-190143-7efd2988",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-190143-7efd2988\\rooms\\ad4c2e07ac2557056729a07176f34af8\\bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 1923,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "legacy-unlock-one-pin",
+   "status": "pass",
+   "ms": 1175,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-one-pin.wants"
+  },
+  {
+   "name": "byhand-pad",
+   "status": "fail",
+   "ms": 240022,
+   "note": null,
+   "file": "agent-recipes\\e2e\\j6-byhand-pad.json",
+   "step": "pad",
+   "error": "wait_until timed out: node `node-that-never-exists-padding` not found",
+   "error_code": "timeout",
+   "line": null,
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-190143\\03-byhand-pad\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-190143\\03-byhand-pad\\failure-tree.json"
+  },
+  {
+   "name": "byhand-tail",
+   "status": "fail",
+   "ms": 20030,
+   "note": null,
+   "file": "agent-recipes\\e2e\\j6-byhand-tail.json",
+   "step": "frame-before-relaunch",
+   "error": "wait_until timed out: node `frame` not found",
+   "error_code": "timeout",
+   "line": null,
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-190143\\04-byhand-tail\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-190143\\04-byhand-tail\\failure-tree.json"
+  },
+  {
+   "name": "byhand-add-taxpayer",
+   "status": "not run",
+   "ms": 0,
+   "note": "byhand-tail failed and the suite needs it"
+  }
+ ]
+}
