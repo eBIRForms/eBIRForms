@@ -98,6 +98,9 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_email_resend", Rule::Always),
     ("cloud_account_email_cancel", Rule::Always),
     ("cloud_account_email_pending", Rule::Always),
+    ("cloud_pin_reset_start", Rule::Owner),
+    ("cloud_pin_reset_verify", Rule::Owner),
+    ("cloud_pin_reset_cancel", Rule::Owner),
     ("client_handoff_state", Rule::Always),
     ("set_client_handoff", Rule::Owner),
     ("list_taxpayers", Rule::ScopedRead),
@@ -760,6 +763,21 @@ mod tests {
             owner_verb.as_ref().err().map(|error| error.to_string()),
             Some(CLIENT_WRITE_REFUSED.into()),
             "a client reached an owner verb: {owner_verb:?}"
+        );
+    }
+
+    #[test]
+    fn a_client_cannot_start_an_owner_pin_reset() {
+        crate::bir_module::use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        let reset = before("cloud_pin_reset_start", &HostArguments::new(vec![]));
+        assert_eq!(
+            reset.as_ref().err().map(|error| error.to_string()),
+            Some(CLIENT_WRITE_REFUSED.into()),
+            "a client reached the PIN-reset start verb: {reset:?}"
         );
     }
 
