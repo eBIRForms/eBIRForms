@@ -24,36 +24,43 @@ const setupShows = () =>
  */
 const soloPending = () => app.setup().pending === "solo" && (setupShows() || !app.appLocked());
 
+/** An owner-gate page owns the locked column: nothing under it may stay readable or clickable. */
+const ownerGateCoversColumn = () => app.ownerLockApplies() && app.ownerGate() !== "open";
+/** Older data has one exception: with no owner PIN yet, its page is the upgrade flow itself. A real lock still covers it. */
+const migrationCovered = () => ownerGateCoversColumn() && app.ownerGate() === "locked";
+const migrationVisible = () => migrationPage() !== null && !migrationCovered();
+const columnCovered = () => ownerGateCoversColumn();
+
 export function LockedScreen() {
   return (
     <View testID="locked-screen" class="min-h-0 flex-1">
       {/* After the first sign-in, when a page before the app comes first (first-run setup, the PIN sign-in). */}
       <WelcomeNote centred when={() => !app.cloudLocked() && !app.chromeVisible()} />
-      <If when={migrationPage() !== null}>
+      <If when={migrationVisible()}>
         <MigrationPages />
       </If>
-      <If when={migrationPage() === null && app.cloudLocked()}>
+      <If when={!migrationVisible() && app.cloudLocked()}>
         <AccountGate />
       </If>
-      <If when={migrationPage() === null && !app.cloudLocked() && app.ownerGate() === "set"}>
+      <If when={!migrationVisible() && !app.cloudLocked() && app.ownerGate() === "set"}>
         <SetPinPage face={app.ownerLockFace} />
       </If>
-      <If when={migrationPage() === null && !app.cloudLocked() && app.ownerGate() === "offer" && app.biometricOffer() !== null}>
+      <If when={!migrationVisible() && !app.cloudLocked() && app.ownerGate() === "offer" && app.biometricOffer() !== null}>
         <BiometricOffer kind={app.biometricOffer() ?? "none"} yes={() => app.answerOwnerBiometricOffer(true)} notNow={() => app.answerOwnerBiometricOffer(false)} />
       </If>
-      <If when={migrationPage() === null && !app.cloudLocked() && app.ownerGate() === "locked"}>
+      <If when={!migrationVisible() && !app.cloudLocked() && app.ownerGate() === "locked"}>
         <LockPage face={app.ownerLockFace} />
       </If>
-      <If when={migrationPage() === null && !app.cloudLocked() && app.accessError() !== null}>
+      <If when={!migrationVisible() && !app.cloudLocked() && !columnCovered() && app.accessError() !== null}>
         <AccessError />
       </If>
-      <If when={migrationPage() === null && !app.cloudLocked() && app.accessError() === null && soloPending()}>
+      <If when={!migrationVisible() && !app.cloudLocked() && !columnCovered() && app.accessError() === null && soloPending()}>
         <SoloTaxpayer />
       </If>
-      <If when={migrationPage() === null && !app.cloudLocked() && app.accessError() === null && setupShows() && app.setup().pending !== "solo"}>
+      <If when={!migrationVisible() && !app.cloudLocked() && !columnCovered() && app.accessError() === null && setupShows() && app.setup().pending !== "solo"}>
         <Setup />
       </If>
-      <If when={migrationPage() === null && !app.cloudLocked() && app.accessError() === null && !setupShows() && app.appLocked()}>
+      <If when={!migrationVisible() && !app.cloudLocked() && !columnCovered() && app.accessError() === null && !setupShows() && app.appLocked()}>
         <SignIn />
       </If>
     </View>

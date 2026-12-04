@@ -407,6 +407,55 @@ test("phone: a lock event hides the offer page, and the owner proof brings it ba
   await app.waitFor("id:migration-offer", { timeout: 5000 });
 }, 30_000);
 
+test("desktop: a lock over the recovery-key step hides the key until the owner unlock", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:setup-card", { timeout: 5000 });
+  await app.press("id:setup-helpdesk");
+  await app.type("id:setup-admin-pin", "1357");
+  await app.press("id:setup-pin-submit");
+  await app.waitFor("id:setup-key-card", { timeout: 5000 });
+  const key = app.texts().find((text) => /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(text));
+  expect(key).toBeTruthy();
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:setup-key-card")).toBe(false);
+  expect(app.shows("id:setup-key-done")).toBe(false);
+  if (key) expect(app.texts()).not.toContain(key);
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:setup-key-card", { timeout: 5000 });
+  if (key) expect(app.texts()).toContain(key);
+}, 30_000);
+
+test("desktop: a lock over solo first-run setup hides it until the owner unlock", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:setup-card", { timeout: 5000 });
+  await app.press("id:setup-solo");
+  await app.waitFor("id:setup-taxpayer", { timeout: 5000 });
+  await app.type("id:new-tp-name", "Typed Before Lock");
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:setup-taxpayer")).toBe(false);
+  expect(app.shows("id:new-tp-name")).toBe(false);
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:setup-taxpayer", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: a lock over the access-error card hides it until the owner unlock", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468", authFails: "injected access failure" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:access-error-card", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:access-error-card")).toBe(false);
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:access-error-card", { timeout: 5000 });
+}, 30_000);
+
 test("desktop: the Lock key on the offer page locks the owner room", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerUnlockMigration: "offered" } } });
   await app.waitFor("id:owner-lock-page", { timeout: 15000 });
