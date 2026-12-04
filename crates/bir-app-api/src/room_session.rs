@@ -82,6 +82,13 @@ fn migration_state_value() -> HostResult {
 /// The transient page's Try again: the open begins again for the saved sign-in (§3). The page
 /// re-reads migration_state after it.
 fn migration_try_again() -> HostResult {
+    // The one older-data gate: even retrying the migration machinery waits for the owner proof.
+    if crate::bir_module::owner_pin_lock_up() {
+        tracing::warn!("older data retry refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
     // Try again exists for the Blocked page, where no room is open. Everywhere else it is
     // owner-only: a client session must never use it to disturb or replace the owner's room.
     let snapshot = crate::session::snapshot();
@@ -147,6 +154,14 @@ fn locked_offer_now(
 }
 
 fn legacy_unlock_state() -> HostResult {
+    // start() is not a pure read: it can finish or close an interrupted claim. The state read
+    // therefore waits behind the same owner proof as the credential verbs it feeds.
+    if crate::bir_module::owner_pin_lock_up() {
+        tracing::warn!("older data state refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
     let claimant = claimant_now()?;
     let claim = legacy_claim_now()?;
     let (pin, authenticator, recovery_key) = match claim.start(&claimant) {
@@ -266,7 +281,29 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     // A Lock, sign-out or account switch while the OS proof, probe or blocking move runs must
     // not be overridden by this late answer.
     let generation = crate::account_gate::room_lock_generation();
-    let epoch = crate::session::snapshot().epoch;
+    let start_snapshot = crate::session::snapshot();
+    let epoch = start_snapshot.epoch;
+    if matches!(start_snapshot.note, crate::session::Note::LegacyUnlockOffer)
+        && crate::bir_module::owner_room_lock_up()
+    {
+        tracing::warn!("locked older data offer refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
+    // The one older-data gate: an owner PIN owed and not yet given closes every older-data verb,
+    // the first claim of every credential kind included. Nothing is consumed here: the file is
+    // untouched, no credential retry is counted, and the claim record is never started.
+    if crate::bir_module::owner_pin_lock_up() {
+        tracing::warn!("older data unlock refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
+    // Whether the owner PIN existed BEFORE this verb's claim: the successful legacy credential
+    // binds the owner unlock only where no owner PIN existed (the real upgrade). Where one did,
+    // the owner's own proof is what opened the room and no legacy credential ever stands in for it.
+    let had_owner_pin = crate::bir_module::open_room_owner_pin_exists().unwrap_or(true);
     let credential = match kind {
         "pin" => bir_core::legacy_claim::LegacyCredential::Pin(secret),
         "authenticator" => bir_core::legacy_claim::LegacyCredential::AuthenticatorCode(secret),
@@ -292,7 +329,9 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         };
         // A duplicate completion event after the move is success, never a second claim.
         crate::session::clear_offer_note();
-        unlock_after_legacy_success(generation, epoch);
+        if !had_owner_pin {
+            unlock_after_legacy_success(generation, epoch);
+        }
         crate::session::post_menu_notice();
         return claim_outcome_result(outcome);
     }
@@ -320,21 +359,49 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         // before the rename; a worker row after it is room data, not copy evidence.
         let outcome = ready.claim(&claim);
         if matches!(outcome, bir_core::legacy_claim::Outcome::Done { .. }) {
-            // The successful legacy credential is itself the owner's proof for this move. End the
-            // migration note and unlock the already-open room in the same answer, so this launch
-            // continues into the frame instead of returning to the legacy or owner-lock page.
+            // The successful legacy credential is itself the owner's proof for this move — but only
+            // where no owner PIN existed before the claim (the real upgrade). End the migration
+            // note and unlock the already-open room in the same answer, so this launch continues
+            // into the frame instead of returning to the legacy or owner-lock page.
             crate::session::clear_offer_note();
-            unlock_after_legacy_success(generation, epoch);
+            if !had_owner_pin {
+                unlock_after_legacy_success(generation, epoch);
+            }
             crate::session::post_menu_notice();
         }
         return claim_outcome_result(outcome);
     }
-    let locked = locked_offer_now(&claim, &claimant)?;
+    // A locked offer already carries exactly the gate and claim token this verb needs. Use that
+    // object instead of starting a second overlapping claim; only reconstruct when the first read
+    // was not that offer.
+    let locked = match started {
+        bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(
+            locked,
+        )) => locked,
+        _ => locked_offer_now(&claim, &claimant)?,
+    };
+    if crate::bir_module::owner_room_lock_up() {
+        tracing::warn!("locked older data offer refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
     let offer = match locked.unlock(&claim, credential) {
         Ok(offer) => offer,
         Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
     };
-    let handle = crate::bir_module::database_handle()?;
+    // The owner proof is already bound, and the legacy credential is verified. The merge may
+    // write only into the room the offer itself claimed.
+    // Read the session once here: a stale slot or an account switch during verification must
+    // never turn the verified credential into a write into another room.
+    let open_session = crate::session::snapshot();
+    let mismatched = "the verified older data belongs to another account";
+    let Some((handle, _, Some(open_room), _)) = &open_session.room else {
+        return Err(HostError::new(mismatched));
+    };
+    if open_room != offer.room() {
+        return Err(HostError::new(mismatched));
+    }
     let room = handle
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -363,6 +430,13 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
 }
 
 fn legacy_unlock_not_mine() -> HostResult {
+    // The one older-data gate: the persistent not-mine mark is never written under the owner lock.
+    if crate::bir_module::owner_pin_lock_up() {
+        tracing::warn!("older data not-mine refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
     let claimant = claimant_now()?;
     let claim = legacy_claim_now()?;
     match claim.start(&claimant) {
@@ -402,6 +476,27 @@ fn migration_offer_add() -> HostResult {
         email: stored.email.clone(),
         practice: stored.practice,
     };
+    // The answer acts only in the room the offer was made to. Read owner, note, room id and
+    // handle in the session's one snapshot; never merge into whichever slot happens to be open later.
+    let snap = crate::session::snapshot();
+    let owner = crate::session::Owner::of_stored(&stored)
+        .ok_or_else(|| HostError::new("the sign-in is not a room owner's"))?;
+    if snap.owner.as_ref() != Some(&owner) {
+        return Err(HostError::new(
+            "the signed-in account changed; the offer is the account's it was made to",
+        ));
+    }
+    let Some((_, _, Some(open_room), _)) = &snap.room else {
+        return Err(HostError::new("the offered account room is not open now"));
+    };
+    let crate::session::Note::Offered { room: offered_room } = &snap.note else {
+        return Err(HostError::new("the older data offer is not open now"));
+    };
+    if open_room != offered_room {
+        return Err(HostError::new(
+            "the open room is not the room the older data was offered to",
+        ));
+    }
     let claim = LegacyClaim::here().map_err(claim_read_error)?;
     let offer = match claim.start(&claimant) {
         bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Open(offer)) => {
@@ -416,7 +511,11 @@ fn migration_offer_add() -> HostResult {
         }
         _ => return Err(HostError::new("the older data offer is not open now")),
     };
-    let handle = crate::bir_module::database_handle()?;
+    if let Err(error) = crate::account_gate::ensure_unlocked() {
+        tracing::warn!("older data add refused before the owner room unlock");
+        return Err(error);
+    }
+    let handle = crate::bir_module::open_database_slot_for(&snap)?;
     let room = handle
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -441,6 +540,14 @@ fn migration_offer_add() -> HostResult {
 }
 
 fn migration_offer_answer(arguments: &HostArguments) -> HostResult {
+    // The one older-data gate closes the whole verb, Not now and No included: even those
+    // answers change the claim's/session's truth, so none of them may act before the owner proof.
+    if crate::bir_module::owner_pin_lock_up() {
+        tracing::warn!("older data offer answer refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before answering about the older data",
+        ));
+    }
     let answer = arguments.string(0)?;
     match answer {
         "not_now" => {
@@ -616,7 +723,8 @@ mod tests {
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
     use super::{
-        claim_read_error, legacy_unlock_try, offer_answer_error, register,
+        claim_read_error, legacy_unlock_not_mine, legacy_unlock_state, legacy_unlock_try,
+        legacy_unlock_try_work, migration_try_again, offer_answer_error, register,
         unlock_after_legacy_success,
     };
 
@@ -1070,6 +1178,853 @@ mod tests {
         bir_core::platform::set_device_dir_override(None);
     }
 
+    /// The stuck cell the matrix machine found, red first: a PIN-bearing older file opened with
+    /// the RECOVERY KEY (the person no longer knows the old PIN). The claim writes no owner PIN,
+    /// so if the legacy PIN rows survive, the next launch asks for a 4-digit PIN nobody knows and
+    /// the written-down key is used up. The RULE: a legacy PIN the person did not type at the claim
+    /// is never the owner's credential afterwards — its rows do not survive the claim.
+    #[test]
+    fn claim_by_recovery_key_retires_the_legacy_pin_the_person_never_typed() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        lock_legacy_with_pin(&layout, "723456788", "1357");
+        // The written-down key the person still holds, in the file exactly as the old install wrote it.
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        legacy_db
+            .set_setting(
+                "admin_recovery_key_hash",
+                &bir_core::crypto::hash_recovery_key("ABCD-EFGH-JKLM-NPQR"),
+            )
+            .unwrap();
+        legacy_db.close().unwrap();
+        let owner = crate::session::Owner {
+            origin: bir_core::rooms::room_origin("https://buwiz.example.test").unwrap(),
+            user_id: "user-a".into(),
+            practice: false,
+        };
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
+        let room_path = layout.room_database(&room_id);
+        let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::LegacyUnlock,
+                count_opened: false,
+            },
+            Some((room_handle, room_path)),
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("recovery_key".into()),
+            HostValue::Str("ABCD-EFGH-JKLM-NPQR".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future).expect("the recovery-key claim completes");
+        let HostValue::Object(fields) = answer else {
+            panic!("the claim answers an object: {answer:?}");
+        };
+        assert_eq!(
+            fields
+                .iter()
+                .find(|(key, _)| key == "kind")
+                .map(|(_, value)| value),
+            Some(&HostValue::Str("ok".into())),
+            "the recovery key opens the older data: {fields:?}"
+        );
+        // The claim end state, read as the next launch reads it: no owner PIN was written
+        // (the key is no PIN), and the legacy PIN the person never typed is GONE — so the
+        // lock page has no 4-digit ghost to ask for.
+        let room_db = Database::open(layout.room_database(&room_id)).unwrap();
+        let leftover_pin = room_db.taxpayer_credentials("723456788").unwrap().pin_hash;
+        assert!(
+            leftover_pin.is_none(),
+            "a legacy PIN the person did not type at the claim never survives it"
+        );
+        let store = bir_core::rooms::device_store_here();
+        let lock = bir_core::owner_lock::owner_lock(&store, &room_id).unwrap();
+        assert!(
+            lock.and_then(|lock| lock.pin_phc).is_none(),
+            "no owner PIN either: the next page is Set a PIN for this device, not a ghost lock"
+        );
+        room_db.close().unwrap();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
+    /// Lock-out proof (b): the owner PIN comes first, then the old PIN finishes the move. The
+    /// page sequence the shell sees is pinned too: no migration page while the owner room is
+    /// locked, the legacy-unlock page right after the owner proof.
+    #[test]
+    fn owner_pin_then_old_pin_moves_the_locked_first_claim() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = attack_scratch_locked_first_claim();
+        assert!(
+            crate::session::migration_state().is_none(),
+            "the legacy page shows before the owner proof"
+        );
+        let generation = crate::account_gate::room_lock_generation();
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "positive control: the owner proof binds"
+        );
+        assert!(
+            matches!(
+                crate::session::migration_state(),
+                Some(crate::session::MigrationState::LegacyUnlock)
+            ),
+            "the legacy page does not follow the owner unlock: {:?}",
+            crate::session::migration_state()
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future)
+            .expect("the old PIN is refused after the owner proof");
+        let HostValue::Object(fields) = answer else {
+            panic!("the claim answers an object: {answer:?}");
+        };
+        assert!(
+            fields.iter().any(
+                |(key, value)| key == "kind" && matches!(value, HostValue::Str(s) if s == "ok")
+            ),
+            "the old PIN did not finish the move after the owner proof: {fields:?}"
+        );
+        assert!(
+            !scratch.layout.legacy_database().is_file(),
+            "the moved file is still at the legacy path"
+        );
+        let room = Database::open(scratch.layout.room_database(&scratch.room_id)).unwrap();
+        assert!(
+            room.get_profile_by_tin("72345678800000").unwrap().is_some(),
+            "the older data did not reach the room"
+        );
+        room.close().unwrap();
+        attack_scratch_end();
+    }
+
+    /// Lock-out proof (c): an interrupted first claim (the durable record sits at Copied) on an
+    /// account whose owner PIN is the very PIN the old file carries. Relaunch: no migration page
+    /// while locked, the owner proof first, the old-file page after it, and the same PIN in that
+    /// page finishes the move.
+    #[test]
+    fn interrupted_first_claim_finishes_through_owner_pin_then_legacy_page() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = attack_scratch_locked_first_claim();
+        // The interruption: the durable claim record names this account's room at the Copied step.
+        let record = Record {
+            stamp: "2026-11-28T00:00:00Z".into(),
+            room: Some(scratch.room_id.as_str().into()),
+            origin: Some("https://buwiz.example.test".into()),
+            user_id: Some("user-a".into()),
+            email: Some("user-a@example.test".into()),
+            step: Step::Copied,
+            ..Record::default()
+        };
+        rusqlite::Connection::open(scratch.layout.device_db())
+            .unwrap()
+            .execute(
+                "INSERT OR REPLACE INTO migration (key, value) VALUES (?1, ?2)",
+                rusqlite::params![
+                    bir_core::legacy_claim::RECORD_KEY,
+                    serde_json::to_string(&record).unwrap()
+                ],
+            )
+            .unwrap();
+        assert!(
+            crate::session::migration_state().is_none(),
+            "the legacy page shows before the owner proof"
+        );
+        let generation = crate::account_gate::room_lock_generation();
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "positive control: the owner proof binds"
+        );
+        assert!(
+            matches!(
+                crate::session::migration_state(),
+                Some(crate::session::MigrationState::LegacyUnlock)
+            ),
+            "the legacy page does not follow the owner unlock: {:?}",
+            crate::session::migration_state()
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future)
+            .expect("the old PIN is refused on the resumed claim");
+        let HostValue::Object(fields) = answer else {
+            panic!("the claim answers an object: {answer:?}");
+        };
+        assert!(
+            fields.iter().any(
+                |(key, value)| key == "kind" && matches!(value, HostValue::Str(s) if s == "ok")
+            ),
+            "the interrupted claim did not finish: {fields:?}"
+        );
+        let room = Database::open(scratch.layout.room_database(&scratch.room_id)).unwrap();
+        assert!(
+            room.get_profile_by_tin("72345678800000").unwrap().is_some(),
+            "the interrupted claim's data did not reach the room"
+        );
+        room.close().unwrap();
+        attack_scratch_end();
+    }
+
+    /// The other half of the gate: the silent claim of an UNLOCKED older file, skipped at the
+    /// open decision because the owner PIN was owed, runs when the owner proof lands — the file
+    /// is moved and its data is in the room, exactly as a no-PIN sign-in would have done it.
+    #[test]
+    fn ready_first_claim_completes_after_the_owner_unlock() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        // The older file carries NO lock: the silent-claim shape.
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Ready Profile");
+        legacy_db.close().unwrap();
+        let owner = crate::session::Owner {
+            origin: bir_core::rooms::room_origin("https://buwiz.example.test").unwrap(),
+            user_id: "user-a".into(),
+            practice: false,
+        };
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
+        let device = rusqlite::Connection::open(layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![room_id.as_str(), "owner-pin-phc", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        drop(device);
+        let room_path = layout.room_database(&room_id);
+        let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        // The gated open decision commits the plain room: no note, the file untouched.
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::None,
+                count_opened: false,
+            },
+            Some((room_handle, room_path)),
+        );
+        assert!(layout.legacy_database().is_file());
+        assert!(!crate::account_gate::room_unlocked());
+        let generation = crate::account_gate::room_lock_generation();
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "positive control: the owner proof binds"
+        );
+        assert!(
+            !layout.legacy_database().is_file(),
+            "the silent claim did not run when the owner proof landed"
+        );
+        let room = Database::open(layout.room_database(&room_id)).unwrap();
+        assert!(
+            room.get_profile_by_tin("72345678800000").unwrap().is_some(),
+            "the silent claim's data did not reach the room after the owner proof"
+        );
+        room.close().unwrap();
+        attack_scratch_end();
+    }
+
+    /// ATTACK REVIEW scratch: the first-claim shape with an owner PIN configured in the device
+    /// store and no owner proof given. The legacy file is PIN-locked, the room empty, the note
+    /// LegacyUnlock — everything the page needs, but the owner room is still locked.
+    struct AttackScratch {
+        layout: Layout,
+        room_id: bir_core::rooms::RoomId,
+        _folder: tempfile::TempDir,
+    }
+
+    fn attack_scratch_locked_first_claim() -> AttackScratch {
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        lock_legacy_with_pin(&layout, "723456788", "1357");
+        let owner = crate::session::Owner {
+            origin: bir_core::rooms::room_origin("https://buwiz.example.test").unwrap(),
+            user_id: "user-a".into(),
+            practice: false,
+        };
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
+        let device = rusqlite::Connection::open(layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![room_id.as_str(), "owner-pin-phc", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        drop(device);
+        let room_path = layout.room_database(&room_id);
+        let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::LegacyUnlock,
+                count_opened: false,
+            },
+            Some((room_handle, room_path)),
+        );
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "positive control: no owner proof was given before the verb"
+        );
+        AttackScratch {
+            layout,
+            room_id,
+            _folder: folder,
+        }
+    }
+
+    fn attack_scratch_end() {
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
+    /// ATTACK REVIEW: the old PIN is a legacy credential — it may act only where no owner proof
+    /// is owed. With an owner PIN configured and the owner room still locked, the first-claim
+    /// verb must refuse before touching anything.
+    #[test]
+    fn attack_first_claim_old_pin_refuses_while_the_owner_room_is_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = attack_scratch_locked_first_claim();
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future);
+        let merged = matches!(&answer, Ok(HostValue::Object(fields)) if fields.iter().any(|(key, value)| key == "kind" && matches!(value, HostValue::Str(s) if s == "ok")));
+        assert!(
+            !merged,
+            "RULE BREAK: the old PIN merged the older data while the owner room was locked"
+        );
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "RULE BREAK: the old PIN bound the owner unlock"
+        );
+        assert!(
+            legacy_unlock_state().is_err(),
+            "RULE BREAK: the state verb ran claim start under the owner lock"
+        );
+        assert!(
+            migration_try_again().is_err(),
+            "RULE BREAK: migration retry acted under the owner lock"
+        );
+        assert!(
+            scratch.layout.legacy_database().is_file(),
+            "a refused claim must leave the legacy file in place"
+        );
+        attack_scratch_end();
+    }
+
+    /// ATTACK REVIEW: "Not mine" writes a persistent mark against the account. Under the owner
+    /// lock nothing about older data may act, so the mark must not be written.
+    #[test]
+    fn attack_not_mine_writes_no_mark_while_the_owner_room_is_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = attack_scratch_locked_first_claim();
+        let answer = legacy_unlock_not_mine();
+        assert!(
+            answer.is_err(),
+            "RULE BREAK: not-mine acted while the owner room was locked"
+        );
+        let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        let mark: Option<String> = conn
+            .query_row(
+                "SELECT value FROM migration WHERE key = ?1",
+                [bir_core::legacy_claim::NOT_MINE_KEY],
+                |row| row.get(0),
+            )
+            .ok();
+        let rooms: Vec<String> = mark
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
+        assert!(
+            !rooms.iter().any(|id| id == scratch.room_id.as_str()),
+            "RULE BREAK: the not-mine mark was written under the owner lock"
+        );
+        attack_scratch_end();
+    }
+
+    /// ATTACK REVIEW (not for merge): the first-claim path is reached by `computer_login` while the
+    /// account HAS an owner PIN in the device store but an empty room file. The rule under test:
+    /// a device login may open only a room that holds nothing else, and it must never stand in for
+    /// the owner PIN. The break: the verb neither refuses nor asks the owner proof, and
+    /// `unlock_after_legacy_success` binds the full owner unlock — the session is owner-unlocked
+    /// without the owner PIN ever being presented.
+    #[test]
+    fn attack_computer_login_first_claim_binds_owner_unlock_with_a_pin_set() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        struct YesOs;
+        impl crate::hooks::Hooks for YesOs {
+            fn os_authenticate(&self, _reason: &str) -> bool {
+                true
+            }
+        }
+        assert!(crate::hooks::install_hooks(YesOs));
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        lock_legacy_with_pin(&layout, "723456788", "1357");
+        let owner = crate::session::Owner {
+            origin: bir_core::rooms::room_origin("https://buwiz.example.test").unwrap(),
+            user_id: "user-a".into(),
+            practice: false,
+        };
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
+        // The account HAS an owner PIN (the device-store owner_lock row), but the room file is
+        // still empty of the account's data: the first-claim shape.
+        let device = rusqlite::Connection::open(layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![room_id.as_str(), "owner-pin-phc", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        drop(device);
+        let room_path = layout.room_database(&room_id);
+        let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::LegacyUnlock,
+                count_opened: false,
+            },
+            Some((room_handle, room_path)),
+        );
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "positive control: no owner proof was given before the verb"
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("computer_login".into()),
+            HostValue::Str(String::new()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future);
+        let merged = matches!(&answer, Ok(HostValue::Object(fields)) if fields.iter().any(|(key, value)| key == "kind" && matches!(value, HostValue::Str(s) if s == "ok")));
+        assert!(
+            !merged || !crate::account_gate::room_unlocked(),
+            "RULE BREAK: a device login merged the older data and bound the owner unlock with no owner PIN ever presented (merged={merged}, room_unlocked={})",
+            crate::account_gate::room_unlocked()
+        );
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
+    /// #1067: a locked offer is unlocked through the same verb as a first claim. The verb uses
+    /// the offer object its first start already returned; reconstructing it makes the fresh start
+    /// look like another claim and the page answers "the locked older data offer is not open now".
+    #[test]
+    fn locked_offer_unlock_reaches_the_offer_import() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        let device = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![scratch.room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![
+                    scratch.room_id.as_str(),
+                    "owner-pin-phc",
+                    "2026-01-01T00:00:00Z"
+                ],
+            )
+            .unwrap();
+        drop(device);
+        assert!(
+            crate::bir_module::database_handle().is_err(),
+            "positive control: the owner-locked room refuses data before the owner proof"
+        );
+        let generation = crate::account_gate::room_lock_generation();
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "the owner proof binds the room before the locked offer is answered"
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future).expect("the locked offer unlocks");
+        let HostValue::Object(fields) = answer else {
+            panic!("the offer unlock answers an object: {answer:?}");
+        };
+        assert_eq!(
+            fields
+                .iter()
+                .find(|(key, _)| key == "kind")
+                .map(|(_, value)| value),
+            Some(&HostValue::Str("ok".into()))
+        );
+        assert!(
+            crate::account_gate::room_unlocked(),
+            "the merge leaves the already-proven owner room open"
+        );
+        assert!(
+            !scratch.layout.legacy_database().exists(),
+            "the offered file is set aside after its import"
+        );
+    }
+
+    /// An unlocked offer waits behind the owner lock: the note is still the room's, but the
+    /// page is not reachable while the room is locked. Once the owner proof opens the room,
+    /// the same offer returns and Add imports into that room.
+    #[test]
+    fn an_unlocked_offer_waits_for_the_owner_unlock_then_adds() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        let device = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![scratch.room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![
+                    scratch.room_id.as_str(),
+                    "owner-pin-phc",
+                    "2026-01-01T00:00:00Z"
+                ],
+            )
+            .unwrap();
+        drop(device);
+        crate::account_gate::set_unlocked(false);
+        assert!(
+            crate::session::migration_state().is_none(),
+            "the unlocked offer is reachable before the owner unlock"
+        );
+        for answer in ["not_now", "no"] {
+            assert!(
+                offer_answer(answer).is_err(),
+                "the hidden offer answer {answer} acted before the owner unlock"
+            );
+        }
+        let generation = crate::account_gate::room_lock_generation();
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "positive control: the owner proof binds this room"
+        );
+        assert!(
+            matches!(
+                crate::session::migration_state(),
+                Some(crate::session::MigrationState::Offered)
+            ),
+            "the offer did not return after the owner unlock"
+        );
+        offer_answer("add").expect("Add imports after the owner unlock");
+        let room = scratch.room.lock().unwrap();
+        assert!(room.get_profile_by_tin("72345678800000").unwrap().is_some());
+    }
+
+    /// A locked offer is still an offer: the legacy credential proves the older file, never the
+    /// occupied room's owner lock. While that lock is up the page and verb stay closed, consume
+    /// nothing, and count no retry; after the owner proof the same legacy PIN may merge.
+    #[test]
+    fn a_locked_offer_waits_for_the_owner_unlock_before_its_legacy_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        let device = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![scratch.room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![
+                    scratch.room_id.as_str(),
+                    "owner-pin-phc",
+                    "2026-01-01T00:00:00Z"
+                ],
+            )
+            .unwrap();
+        drop(device);
+
+        crate::session::sign_out();
+        crate::session::permit_claim_threads();
+        let stored_a = write_stored("user-a");
+        let owner_a = crate::session::Owner::of_stored(&stored_a).unwrap();
+        crate::session::begin_open(owner_a, 1, crate::session::OpenWhy::SignIn);
+        crate::session::join_claim_threads();
+        assert!(
+            crate::bir_module::database_handle().is_err(),
+            "positive control: the owner-locked room refuses ordinary data"
+        );
+        assert!(
+            crate::session::migration_state().is_none(),
+            "the locked offer is reachable before the owner unlock"
+        );
+        let failures_before = bir_core::rooms::DeviceStore::open(&scratch.layout)
+            .unwrap()
+            .attempts(&bir_core::owner_lock::AttemptKey::legacy())
+            .unwrap()
+            .failures;
+
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let error = futures::executor::block_on(future)
+            .expect_err("the legacy PIN bypassed the occupied room's owner lock");
+        assert!(
+            error.message().contains("owner"),
+            "the refusal does not name the owner unlock: {}",
+            error.message()
+        );
+        assert!(scratch.layout.legacy_database().exists());
+        let failures_after = bir_core::rooms::DeviceStore::open(&scratch.layout)
+            .unwrap()
+            .attempts(&bir_core::owner_lock::AttemptKey::legacy())
+            .unwrap()
+            .failures;
+        assert_eq!(
+            failures_after, failures_before,
+            "the refusal consumed a retry"
+        );
+
+        let generation = crate::account_gate::room_lock_generation();
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "positive control: the owner proof binds this room"
+        );
+        assert!(
+            matches!(
+                crate::session::migration_state(),
+                Some(crate::session::MigrationState::LegacyUnlock)
+            ),
+            "the legacy unlock page did not return after the owner unlock"
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future)
+            .expect("the legacy PIN merges after the owner unlock");
+        let HostValue::Object(fields) = answer else {
+            panic!("the offer unlock answers an object: {answer:?}");
+        };
+        assert_eq!(
+            fields
+                .iter()
+                .find(|(key, _)| key == "kind")
+                .map(|(_, value)| value),
+            Some(&HostValue::Str("ok".into()))
+        );
+        let room_handle = crate::session::snapshot().room.expect("the room is open").0;
+        let room = room_handle.lock().unwrap();
+        assert!(room.get_profile_by_tin("72345678800000").unwrap().is_some());
+    }
+
     /// A lock taken while the credential's blocking move runs wins over the late success answer:
     /// the move may finish, but it must not reopen a room its session generation no longer owns.
     #[test]
@@ -1114,6 +2069,13 @@ mod tests {
             room.get_profile_by_tin("72345678800000").unwrap().is_some(),
             "Add did not import the offered profile"
         );
+        assert!(
+            room.list_taxpayers()
+                .unwrap()
+                .iter()
+                .any(|taxpayer| taxpayer.taxpayer.tin_root == "723456788"),
+            "Add did not group the offered profile into the taxpayer list Home reads"
+        );
     }
 
     /// No is the real not-mine answer: no import, no move, no change to the file, and the offer note ends.
@@ -1150,6 +2112,109 @@ mod tests {
                 Some(crate::session::MigrationState::Offered)
             ),
             "positive control: the unmarked reappeared file was not offered"
+        );
+    }
+
+    /// The legacy proof is room-scoped. If the account changes after that proof but before the
+    /// merge chooses the open slot, the merge must refuse rather than write A's offered data into B.
+    #[test]
+    fn a_verified_offer_never_merges_into_a_switched_accounts_open_slot() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        let stored_a = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .expect("A is signed in");
+        let claimant_a = bir_core::legacy_claim::Claimant {
+            server_url: stored_a.server_url,
+            user_id: stored_a.user_id,
+            email: stored_a.email,
+            practice: stored_a.practice,
+        };
+        let claim = bir_core::legacy_claim::LegacyClaim::at(scratch.layout.clone()).unwrap();
+        let locked = match claim.start(&claimant_a) {
+            bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(
+                locked,
+            )) => locked,
+            started => panic!("A's occupied room must produce a locked offer: {started:?}"),
+        };
+        let offer = locked
+            .unlock(
+                &claim,
+                bir_core::legacy_claim::LegacyCredential::Pin("1357"),
+            )
+            .expect("the correct legacy PIN verifies");
+
+        crate::session::sign_out();
+        let stored_b = write_stored("user-b");
+        let owner_b = crate::session::Owner::of_stored(&stored_b).unwrap();
+        crate::session::begin_open(owner_b, 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        let b_room_id = bir_core::rooms::room_id_for("https://buwiz.example.test", "user-b");
+        std::fs::create_dir_all(scratch.layout.room_dir(&b_room_id)).unwrap();
+        let b_path = scratch.layout.room_database(&b_room_id);
+        let b_handle = Arc::new(Mutex::new(Database::open(&b_path).unwrap()));
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: b_room_id.clone(),
+                note: crate::session::Note::None,
+                count_opened: false,
+            },
+            Some((b_handle.clone(), b_path)),
+        );
+        assert_ne!(b_room_id, scratch.room_id);
+
+        let slot = crate::bir_module::open_database_slot().expect("B's open slot");
+        let b_db = slot.lock().unwrap();
+        assert!(
+            offer.add(&claim, &b_db).is_err(),
+            "A's verified legacy credential wrote into B's open room slot"
+        );
+        assert!(
+            b_db.get_profile_by_tin("72345678800000").unwrap().is_none(),
+            "B's room received A's offered profile"
+        );
+    }
+
+    /// The inverse race fails closed too: B is the stored sign-in and verifies B's offer, while
+    /// A's room is still the session's open slot. The one session read and the offer's room must
+    /// mismatch before any write reaches A.
+    #[test]
+    fn a_verified_offer_for_b_never_merges_into_as_still_open_slot() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        write_stored("user-b");
+        assert_eq!(
+            crate::session::snapshot()
+                .room
+                .as_ref()
+                .and_then(|room| room.2.as_ref()),
+            Some(&scratch.room_id),
+            "positive control: A's slot is still open after B's sign-in write"
+        );
+
+        let error = legacy_unlock_try_work("pin", "1357")
+            .expect_err("B's verified legacy credential reached A's still-open room slot");
+        assert!(
+            error.message().contains("belongs to another account"),
+            "the refusal is the ordinary other-account outcome: {}",
+            error.message()
+        );
+        let a_db = scratch.room.lock().unwrap();
+        assert!(
+            a_db.get_profile_by_tin("72345678800000").unwrap().is_none(),
+            "A's still-open slot received B's offered profile"
+        );
+        drop(a_db);
+        assert!(
+            scratch.layout.legacy_database().exists(),
+            "a refused merge must not consume the legacy file"
         );
     }
 

@@ -13,6 +13,22 @@
       "name": "legacy-v020-unlock",
       "file": "legacy-v020-unlock.wants",
       "required": true
+    },
+    {
+      "name": "legacy-v020-relaunch-admin",
+      "macos": "legacy-v020-relaunch-admin.json",
+      "linux": "legacy-v020-relaunch-admin-linux.json",
+      "windows": "legacy-v020-relaunch-admin-windows.json",
+      "required": true,
+      "accounts": "mock",
+      "resolve": {
+        "quit_key": {
+          "keybinding_chords": [
+            "cmd-q",
+            "ctrl-q"
+          ]
+        }
+      }
     }
   ]
 }

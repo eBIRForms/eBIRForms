@@ -1908,6 +1908,8 @@ class AccountsMockTests(unittest.TestCase):
         params = E2E.mock_account_params()
         fixture = {"op": "type", "target": "legacy-unlock-pin", "text": "$legacy_pin"}
         self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        # The claimed PIN becomes the owner PIN when none exists yet, so the relaunch tail types it there too.
+        self.assertFalse(E2E.is_secret_entry({**fixture, "target": "owner-lock-pin"}, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
         self.assertTrue(E2E.is_secret_entry({**fixture, "target": "settings-pin-cells"}, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry({**fixture, "text": "2468"}, params, accounts="mock"))
