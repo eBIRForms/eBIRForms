@@ -446,6 +446,10 @@ fn close_locked(
     // A held legacy scan is room-scoped state: no close — sign-out, server-ended, replacement —
     // may leave one behind for the next session to import from.
     crate::legacy_import_module::forget_scan();
+    // Agent navigation, selection and form commands are room-scoped state too: closing this
+    // session must never replay them for the next owner or room.
+    #[cfg(feature = "agent")]
+    crate::agent::clear_installed_command_queue();
     // The owner-ending steps run when the owner really ends. When the phase never left
     // SignedOut, the cache the close just cleared is the evidence the owner existed at all;
     // without it the forget, the TIN invalidate and the listeners would never run on a real
