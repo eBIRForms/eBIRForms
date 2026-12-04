@@ -1,0 +1,144 @@
+{
+ "suite": "helpdesk-proof-upgrade-suite",
+ "target": "ios",
+ "started": "20261204-073631",
+ "out": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3",
+ "cli_version": "0.5.0",
+ "app_commit": "5efbd4e3",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-073631-26eac397",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 9836,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-sign-in.wants",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/01-legacy-unlock-sign-in/recording.mp4"
+  },
+  {
+   "name": "legacy-unlock-one-pin",
+   "status": "pass",
+   "ms": 3974,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-one-pin.wants",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/02-legacy-unlock-one-pin/recording.mp4"
+  },
+  {
+   "name": "terminate-relaunch",
+   "status": "pass",
+   "ms": 16207,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "relaunch-owner-admin",
+   "status": "pass",
+   "ms": 3760,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-relaunch-admin-ios.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/04-relaunch-owner-admin/recording.mp4"
+  },
+  {
+   "name": "helpdesk-proof-admin-ios",
+   "status": "pass",
+   "ms": 7025,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-admin-ios.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/05-helpdesk-proof-admin-ios/recording.mp4"
+  },
+  {
+   "name": "seed-client",
+   "status": "pass",
+   "ms": 1111,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-seed-client.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/06-seed-client/recording.mp4"
+  },
+  {
+   "name": "enable-client-handoff",
+   "status": "pass",
+   "ms": 2666,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-handoff-on-ios.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/07-enable-client-handoff/recording.mp4"
+  },
+  {
+   "name": "client-sign-in-open",
+   "status": "pass",
+   "ms": 3646,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-open.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/08-client-sign-in-open/recording.mp4"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "pass",
+   "ms": 4404,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-submit.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/09-client-sign-in-submit/recording.mp4"
+  },
+  {
+   "name": "client-scope-proof",
+   "status": "pass",
+   "ms": 2794,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-client-scope.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/10-client-scope-proof/recording.mp4"
+  },
+  {
+   "name": "wrong-admin-proof",
+   "status": "pass",
+   "ms": 3330,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-open-sign-in.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/11-wrong-admin-proof/recording.mp4"
+  },
+  {
+   "name": "wrong-admin-refused-owner-return",
+   "status": "pass",
+   "ms": 7310,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-wrong-admin.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/12-wrong-admin-refused-owner-return/recording.mp4"
+  },
+  {
+   "name": "faceid-enroll",
+   "status": "pass",
+   "ms": 1398,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "faceid-owner-proof",
+   "status": "pass",
+   "ms": 10556,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-faceid-ios.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/ipad-upgrade-3/14-faceid-owner-proof/recording.mp4"
+  }
+ ]
+}

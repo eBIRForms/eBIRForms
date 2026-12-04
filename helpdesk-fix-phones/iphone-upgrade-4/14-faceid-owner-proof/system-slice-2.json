@@ -1,0 +1,72 @@
+{
+ "v": 1,
+ "name": "helpdesk-proof-faceid-ios",
+ "params": [],
+ "steps": [
+  {
+   "id": "s9b",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "exists": false,
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s10",
+   "op": "click",
+   "target": "tab-home"
+  },
+  {
+   "id": "s11",
+   "op": "wait_until",
+   "target": "nb-avatar",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s12",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "s13",
+   "op": "wait_until",
+   "target": "nb-menu-lock",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s14",
+   "op": "click",
+   "target": "nb-menu-lock"
+  },
+  {
+   "id": "s15",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s16",
+   "op": "wait_until",
+   "target": "lock-biometric",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "s17",
+   "op": "click",
+   "target": "lock-biometric"
+  },
+  {
+   "id": "s18",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 25000,
+   "screenshot": true
+  },
+  {
+   "id": "s19",
+   "op": "assert",
+   "target": "sign-in",
+   "exists": false
+  }
+ ]
+}

@@ -1,0 +1,123 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "helpdesk-proof-admin-ios",
+  "fingerprint": "fnv1a64:772a24a5aaa0943d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 780
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 141
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 672
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 195,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/iphone-upgrade-4/05-helpdesk-proof-admin-ios/007-s7.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 294,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/iphone-upgrade-4/05-helpdesk-proof-admin-ios/008-s8.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 446
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1153
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 307
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1369
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 217,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/iphone-upgrade-4/05-helpdesk-proof-admin-ios/014-s14.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 911
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "elapsed_ms": 10
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/iphone-upgrade-4/05-helpdesk-proof-admin-ios/007-s7.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/iphone-upgrade-4/05-helpdesk-proof-admin-ios/008-s8.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/iphone-upgrade-4/05-helpdesk-proof-admin-ios/014-s14.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6950
+}

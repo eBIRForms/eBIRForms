@@ -1,0 +1,77 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "helpdesk-proof-open-sign-in",
+  "fingerprint": "fnv1a64:7735f09ff713f9e8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 434
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 446
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 430
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 158,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/11-wrong-admin-proof/008-s8.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 162,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/11-wrong-admin-proof/009-s9.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/11-wrong-admin-proof/008-s8.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/11-wrong-admin-proof/009-s9.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2076
+}

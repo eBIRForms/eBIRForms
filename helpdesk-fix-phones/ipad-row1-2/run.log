@@ -1,0 +1,18 @@
+2026-12-04T15:40:29.685Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T15:40:30.689Z	mock-account	127.0.0.1:3008	listening	1002ms
+2026-12-04T15:40:30.993Z	plant	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-074029-a50c3fa7/bir_data.db	legacy fixture generated	0ms
+2026-12-04T15:40:30.993Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-074029-a50c3fa7/bir_data.db	started	0ms
+2026-12-04T15:40:40.154Z	wait	window plane	ready	9159ms
+2026-12-04T15:40:40.155Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-074029-a50c3fa7/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:40:47.721Z	recipe	legacy-unlock-sign-in	pass	7356ms
+2026-12-04T15:40:50.387Z	recipe	legacy-unlock-one-pin	pass	2666ms
+2026-12-04T15:40:51.988Z	stop	app	stopped	327ms
+2026-12-04T15:40:51.989Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-074029-a50c3fa7/bir_data.db	started	0ms
+2026-12-04T15:41:00.967Z	wait	window plane after the first-claim relaunch	ready	8976ms
+2026-12-04T15:41:00.968Z	runner	ios-claim-relaunch	terminated, planted nothing, relaunched	0ms
+2026-12-04T15:41:00.968Z	recipe	terminate-relaunch	pass	10581ms
+2026-12-04T15:41:03.345Z	recipe	relaunch-owner-admin	pass	2376ms
+2026-12-04T15:41:03.713Z	stop	app	stopped	368ms
+2026-12-04T15:41:04.234Z	close	ios	the app stopped on the device	520ms
+2026-12-04T15:41:04.239Z	stop	mock-account	stopped	4ms
+2026-12-04T15:41:04.242Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-074029-a50c3fa7	mock device store and scratch database removed	0ms

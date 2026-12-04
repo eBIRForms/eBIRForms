@@ -1,0 +1,58 @@
+{
+ "v": 1,
+ "name": "helpdesk-proof-faceid-ios",
+ "params": [],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "nb-avatar",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "nb-menu-settings",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "nb-menu-settings"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "settings-nav-account",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s6",
+   "op": "click",
+   "target": "settings-nav-account"
+  },
+  {
+   "id": "s7",
+   "op": "wait_until",
+   "target": "settings-biometric",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s8",
+   "op": "click",
+   "target": "settings-biometric-switch"
+  },
+  {
+   "id": "s9",
+   "op": "wait_until",
+   "target": "settings-biometric-switch",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}

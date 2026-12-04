@@ -1,0 +1,129 @@
+{
+ "suite": "helpdesk-proof-fresh-suite",
+ "target": "ios",
+ "started": "20261204-072712",
+ "out": "/Users/devin/helpdesk-fix-evidence/iphone-fresh",
+ "cli_version": "0.5.0",
+ "app_commit": "5efbd4e3",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-072712-b62054a1",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 12566,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-helpdesk",
+   "status": "pass",
+   "ms": 5002,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-helpdesk.wants",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/02-setup-helpdesk/recording.mp4"
+  },
+  {
+   "name": "seed-client",
+   "status": "pass",
+   "ms": 1452,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-seed-client.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/03-seed-client/recording.mp4"
+  },
+  {
+   "name": "terminate-relaunch",
+   "status": "pass",
+   "ms": 11638,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "relaunch-owner-admin",
+   "status": "pass",
+   "ms": 3528,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-relaunch-admin-ios.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/05-relaunch-owner-admin/recording.mp4"
+  },
+  {
+   "name": "helpdesk-proof-admin-ios",
+   "status": "pass",
+   "ms": 7813,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-admin-ios.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/06-helpdesk-proof-admin-ios/recording.mp4"
+  },
+  {
+   "name": "enable-client-handoff",
+   "status": "pass",
+   "ms": 3067,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-handoff-on-ios.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/07-enable-client-handoff/recording.mp4"
+  },
+  {
+   "name": "client-sign-in-open",
+   "status": "pass",
+   "ms": 4180,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-open.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/08-client-sign-in-open/recording.mp4"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "pass",
+   "ms": 4219,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-submit.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/09-client-sign-in-submit/recording.mp4"
+  },
+  {
+   "name": "client-scope-proof",
+   "status": "pass",
+   "ms": 2817,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-client-scope.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/10-client-scope-proof/recording.mp4"
+  },
+  {
+   "name": "wrong-admin-proof",
+   "status": "pass",
+   "ms": 3502,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-open-sign-in.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/11-wrong-admin-proof/recording.mp4"
+  },
+  {
+   "name": "wrong-admin-refused-owner-return",
+   "status": "pass",
+   "ms": 7402,
+   "note": null,
+   "file": "agent-recipes/e2e/helpdesk-proof-wrong-admin.json",
+   "video": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/12-wrong-admin-refused-owner-return/recording.mp4"
+  }
+ ]
+}

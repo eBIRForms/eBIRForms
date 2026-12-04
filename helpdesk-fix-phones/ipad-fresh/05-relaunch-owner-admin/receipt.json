@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "helpdesk-proof-relaunch-admin-ios",
+  "fingerprint": "fnv1a64:cdabbf917432a062",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-page",
+      "ok": true,
+      "elapsed_ms": 332,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/05-relaunch-owner-admin/001-owner-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2031
+    },
+    {
+      "id": "home-as-admin",
+      "ok": true,
+      "elapsed_ms": 339,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/05-relaunch-owner-admin/003-home-as-admin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "no-sign-in-page",
+      "ok": true,
+      "elapsed_ms": 11
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/05-relaunch-owner-admin/001-owner-page.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/05-relaunch-owner-admin/003-home-as-admin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2714
+}

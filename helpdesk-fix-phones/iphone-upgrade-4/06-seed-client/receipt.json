@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "helpdesk-proof-seed-client",
+  "fingerprint": "fnv1a64:f71cf00752c8e82d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "save-client",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 40,
+      "result": {
+        "created": true,
+        "name": "E2E UPGRADE CLIENT",
+        "status": "ok",
+        "tin": "42345678800000"
+      }
+    }
+  ],
+  "elapsed_ms": 40
+}

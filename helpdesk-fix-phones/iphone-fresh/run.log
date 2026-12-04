@@ -1,0 +1,25 @@
+2026-12-04T15:27:12.667Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T15:27:13.674Z	mock-account	127.0.0.1:3008	listening	1006ms
+2026-12-04T15:27:13.674Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-072712-b62054a1/bir_data.db	started	0ms
+2026-12-04T15:27:26.568Z	wait	window plane	ready	12892ms
+2026-12-04T15:27:26.570Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-072712-b62054a1/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:27:39.375Z	recipe	sign-in-mock-fresh	pass	12566ms
+2026-12-04T15:27:44.377Z	recipe	setup-helpdesk	pass	5002ms
+2026-12-04T15:27:45.830Z	recipe	seed-client	pass	1452ms
+2026-12-04T15:27:47.418Z	stop	app	stopped	341ms
+2026-12-04T15:27:47.420Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-072712-b62054a1/bir_data.db	started	0ms
+2026-12-04T15:27:57.468Z	wait	window plane after the first-claim relaunch	ready	10044ms
+2026-12-04T15:27:57.468Z	runner	ios-claim-relaunch	terminated, planted nothing, relaunched	0ms
+2026-12-04T15:27:57.468Z	recipe	terminate-relaunch	pass	11638ms
+2026-12-04T15:28:00.997Z	recipe	relaunch-owner-admin	pass	3528ms
+2026-12-04T15:28:08.811Z	recipe	helpdesk-proof-admin-ios	pass	7813ms
+2026-12-04T15:28:11.878Z	recipe	enable-client-handoff	pass	3067ms
+2026-12-04T15:28:16.059Z	recipe	client-sign-in-open	pass	4180ms
+2026-12-04T15:28:20.279Z	recipe	client-sign-in-submit	pass	4219ms
+2026-12-04T15:28:23.096Z	recipe	client-scope-proof	pass	2817ms
+2026-12-04T15:28:26.598Z	recipe	wrong-admin-proof	pass	3502ms
+2026-12-04T15:28:34.001Z	recipe	wrong-admin-refused-owner-return	pass	7402ms
+2026-12-04T15:28:34.377Z	stop	app	stopped	376ms
+2026-12-04T15:28:34.974Z	close	ios	the app stopped on the device	596ms
+2026-12-04T15:28:34.980Z	stop	mock-account	stopped	4ms
+2026-12-04T15:28:34.982Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-072712-b62054a1	mock device store and scratch database removed	0ms

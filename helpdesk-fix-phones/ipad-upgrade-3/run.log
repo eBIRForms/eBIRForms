@@ -1,0 +1,29 @@
+2026-12-04T15:36:32.246Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T15:36:41.332Z	mock-account	127.0.0.1:3008	listening	9084ms
+2026-12-04T15:36:42.075Z	plant	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-073631-26eac397/bir_data.db	legacy fixture generated	0ms
+2026-12-04T15:36:42.076Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-073631-26eac397/bir_data.db	started	0ms
+2026-12-04T15:37:07.312Z	wait	window plane	ready	25231ms
+2026-12-04T15:37:07.320Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-073631-26eac397/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:37:17.435Z	recipe	legacy-unlock-sign-in	pass	9836ms
+2026-12-04T15:37:21.411Z	recipe	legacy-unlock-one-pin	pass	3974ms
+2026-12-04T15:37:23.060Z	stop	app	stopped	373ms
+2026-12-04T15:37:23.061Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-073631-26eac397/bir_data.db	started	0ms
+2026-12-04T15:37:37.616Z	wait	window plane after the first-claim relaunch	ready	14552ms
+2026-12-04T15:37:37.618Z	runner	ios-claim-relaunch	terminated, planted nothing, relaunched	0ms
+2026-12-04T15:37:37.618Z	recipe	terminate-relaunch	pass	16207ms
+2026-12-04T15:37:41.380Z	recipe	relaunch-owner-admin	pass	3760ms
+2026-12-04T15:37:48.408Z	recipe	helpdesk-proof-admin-ios	pass	7025ms
+2026-12-04T15:37:49.520Z	recipe	seed-client	pass	1111ms
+2026-12-04T15:37:52.186Z	recipe	enable-client-handoff	pass	2666ms
+2026-12-04T15:37:55.833Z	recipe	client-sign-in-open	pass	3646ms
+2026-12-04T15:38:00.237Z	recipe	client-sign-in-submit	pass	4404ms
+2026-12-04T15:38:03.031Z	recipe	client-scope-proof	pass	2794ms
+2026-12-04T15:38:06.362Z	recipe	wrong-admin-proof	pass	3330ms
+2026-12-04T15:38:13.672Z	recipe	wrong-admin-refused-owner-return	pass	7310ms
+2026-12-04T15:38:15.071Z	recipe	faceid-enroll	pass	1398ms
+2026-12-04T15:38:20.561Z	ios-system	foreground	com.longbridge.nsh.host: 82382	0ms
+2026-12-04T15:38:25.628Z	recipe	faceid-owner-proof	pass	10556ms
+2026-12-04T15:38:26.046Z	stop	app	stopped	417ms
+2026-12-04T15:38:26.566Z	close	ios	the app stopped on the device	517ms
+2026-12-04T15:38:26.579Z	stop	mock-account	stopped	12ms
+2026-12-04T15:38:26.583Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-073631-26eac397	mock device store and scratch database removed	0ms

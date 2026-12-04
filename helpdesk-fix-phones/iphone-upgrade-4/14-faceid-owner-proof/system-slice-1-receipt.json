@@ -1,0 +1,69 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "helpdesk-proof-faceid-ios",
+  "fingerprint": "fnv1a64:859dbc442b715917",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 698
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 638
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 483
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1386
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 206,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/iphone-upgrade-4/14-faceid-owner-proof/system-slice-1-shots/009-s9.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/iphone-upgrade-4/14-faceid-owner-proof/system-slice-1-shots/009-s9.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3447
+}

@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "helpdesk-proof-handoff-on-ios",
+  "fingerprint": "fnv1a64:32bfb4426e203ad3",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 19
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 441
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 411
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 439
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 174,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/07-enable-client-handoff/008-s8.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/ipad-fresh/07-enable-client-handoff/008-s8.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1505
+}

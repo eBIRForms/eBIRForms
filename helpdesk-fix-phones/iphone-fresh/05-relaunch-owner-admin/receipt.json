@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "helpdesk-proof-relaunch-admin-ios",
+  "fingerprint": "fnv1a64:cdabbf917432a062",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-page",
+      "ok": true,
+      "elapsed_ms": 147,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/05-relaunch-owner-admin/001-owner-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2021
+    },
+    {
+      "id": "home-as-admin",
+      "ok": true,
+      "elapsed_ms": 226,
+      "screenshot": {
+        "path": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/05-relaunch-owner-admin/003-home-as-admin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "no-sign-in-page",
+      "ok": true,
+      "elapsed_ms": 17
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/05-relaunch-owner-admin/001-owner-page.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/helpdesk-fix-evidence/iphone-fresh/05-relaunch-owner-admin/003-home-as-admin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2412
+}
