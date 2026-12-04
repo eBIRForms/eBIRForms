@@ -10,6 +10,8 @@ export interface BiometricLockEvents {
   unlockOffered(): void;
   /** The OS verified the enrolled biometry and the host released exactly what a correct PIN would release. */
   unlockSucceeded(): void;
+  /** The proof ended a stale client session but left the owner's room locked. */
+  clientEnded?(): void;
   /** Set PIN finished; package A renders BiometricOffer and calls `answerBiometricOffer` for Yes. */
   pinIsSet(): void;
 }
@@ -20,7 +22,7 @@ export function biometricLockState(): Promise<OwnerBiometricState> {
 }
 
 /** The action a LockInterface returns as `biometric`: re-entrancy guarded, with no fallback other than the visible PIN. */
-export function biometricUnlockAction(events: Pick<BiometricLockEvents, "unlockOffered" | "unlockSucceeded">): () => void {
+export function biometricUnlockAction(events: Pick<BiometricLockEvents, "unlockOffered" | "unlockSucceeded" | "clientEnded">): () => void {
   let running = false;
   return () => {
     if (running) return;
@@ -29,6 +31,7 @@ export function biometricUnlockAction(events: Pick<BiometricLockEvents, "unlockO
     void withSystemProof(() => bir.unlock_owner_biometric())
       .then((answer) => {
         if (answer.unlocked) events.unlockSucceeded();
+        else if (answer.client_ended) events.clientEnded?.();
       })
       .catch(() => {
         // Fail closed: a host error changes nothing, and the PIN entry remains the fallback.

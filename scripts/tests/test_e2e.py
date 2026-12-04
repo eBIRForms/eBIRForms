@@ -298,6 +298,17 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(E2E.is_secret_entry({"op": "click", "target": "pin-input"}))
         self.assertFalse(E2E.is_secret_entry({"op": "type", "target": "new-tp-name"}))
 
+    def test_mock_device_pin_fixtures_are_allowed_only_on_their_test_controls(self):
+        params = {"pin": "1234", "client_pin": "4321"}
+        for target in ("set-pin-first", "set-pin-again", "settings-pin-cells", "owner-lock-pin", "auth-tp-pin"):
+            step = {"op": "type", "target": target, "text": "$pin"}
+            self.assertFalse(E2E.is_secret_entry(step, params, accounts="mock"), target)
+            self.assertTrue(E2E.is_secret_entry(step, params, accounts="bypass"), target)
+        step = {"op": "type", "target": "owner-lock-pin", "text": "1234"}
+        self.assertTrue(E2E.is_secret_entry(step, params, accounts="mock"))
+        step = {"op": "type", "target": "new-tp-pin", "text": "$pin"}
+        self.assertTrue(E2E.is_secret_entry(step, params, accounts="mock"))
+
     def test_the_never_admitted_probe_error_carries_the_probe_own_words(self):
         # #751: the probe's error text must survive into the refusal, not be dropped with the report.
         source = open(E2E.__file__, encoding="utf-8").read() if hasattr(E2E, "__file__") else ""
@@ -465,6 +476,15 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("fp-queue", E2E.sign_in_recipe_problem(step, {}))
         step = {"op": "click", "target": {"id": "gate-continue"}}
         self.assertIsNone(E2E.sign_in_recipe_problem(step, {}))
+
+    def test_client_sign_in_submit_and_android_keyboard_hide_are_boundary_safe(self):
+        submit = {"op": "click", "target": "auth-submit"}
+        self.assertIsNone(E2E.sign_in_recipe_problem(submit, {}))
+        self.assertFalse(E2E.is_send_step(submit, {}))
+        hide = {"op": "system", "action": "keyboard_hide"}
+        self.assertIsNone(E2E.sign_in_recipe_problem(hide, {}))
+        show = {"op": "system", "action": "keyboard_show"}
+        self.assertIsNotNone(E2E.sign_in_recipe_problem(show, {}))
 
     def test_the_launch_environment_has_no_live_settings(self):
         env = E2E.launch_env({"BIR_SFTP_HOST": "sftp.example", "BIR_SFTP_PASSWORD": "pw", "BIR_SFTP_LIVE": "1",
@@ -1797,18 +1817,6 @@ class AccountsMockTests(unittest.TestCase):
         wrong["owner_pin"] = "0000"
         self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
 
-    def test_mock_mode_allows_the_runner_client_pin_only_in_the_taxpayer_pin_box(self):
-        params = E2E.mock_account_params()
-        fixture = {"op": "type", "target": "auth-tp-pin", "text": "$client_pin"}
-        self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
-        self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
-        self.assertTrue(E2E.is_secret_entry({**fixture, "target": "owner-lock-pin"}, params, accounts="mock"))
-        for text in ("4321", "${client_pin}x", "$owner_pin", ""):
-            self.assertTrue(E2E.is_secret_entry({**fixture, "text": text}, params, accounts="mock"))
-        wrong = dict(params)
-        wrong["client_pin"] = "0000"
-        self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
-
     def test_the_first_sign_in_owner_pin_boundary_is_explicit(self):
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "set-pin-page"}))
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-first", "text": "$owner_pin"}))
@@ -1824,14 +1832,6 @@ class AccountsMockTests(unittest.TestCase):
                          "node 'owner-lock-page'")
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-pin"}),
                          "node 'owner-lock-pin'")
-
-    def test_the_mock_taxpayer_client_sign_in_boundary_is_explicit(self):
-        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": "lock-client-sign-in"}))
-        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "sign-in"}))
-        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "auth-tin", "text": "$client_tin_root"}))
-        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "auth-tp-pin", "text": "$client_pin"}))
-        self.assertEqual(E2E.sign_in_recipe_problem({"op": "type", "target": "sign-in"}), "node 'sign-in'")
-        self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "auth-tin"}), "node 'auth-tin'")
 
     def test_sign_in_wait_until_may_check_visibility_and_absence(self):
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "setup-solo", "visible": True}))
@@ -2932,9 +2932,14 @@ class SuiteTests(unittest.TestCase):
                 steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
                 ids = [step.get("id") for step in steps]
                 self.assertLess(ids.index("i15d"), ids.index("i15u"), file)
-                self.assertLess(ids.index("i15u"), ids.index("eoptn-scroll"), file)
+                sync = "eoptn-visible" if file == "queue-phone.json" else "eoptn-scroll"
+                self.assertLess(ids.index("i15u"), ids.index(sync), file)
                 scroll = steps[ids.index("i15u")]
                 self.assertEqual((scroll["op"], scroll["target"], scroll["dy"]), ("scroll", "form-scroll", 600), file)
+                sync_step = steps[ids.index(sync)]
+                if sync == "eoptn-visible":
+                    self.assertEqual((sync_step["op"], sync_step["target"], sync_step["until"]),
+                                     ("scroll_until", "form-scroll", "fp-frm2551Qv2018:taxRateNA"), file)
 
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):

@@ -2,7 +2,7 @@
  "v": 1,
  "name": "android-enable-client-handoff",
  "params": [
-  "owner_pin"
+  "pin"
  ],
  "steps": [
   {
@@ -69,7 +69,7 @@
    "id": "s10",
    "op": "type",
    "target": "settings-client-handoff-owner-cells",
-   "text": "$owner_pin"
+   "text": "$pin"
   },
   {
    "id": "s10h",
