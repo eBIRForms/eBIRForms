@@ -56,3 +56,22 @@ PIN returns to the page beneath; the key is not shown again once the key step wa
 5. Row 5 (forgot panel): on Linux there is no reset-code panel — the lock page shows only
    "PIN reset is not available yet. Try again later." inline, nothing sensitive, nothing beneath
    (row5-forgot-note.png).
+
+
+## THE SWEEP TABLE (Linux, main ec0c208b, narrow window unless noted)
+
+| Row | Page when the lock came | In front | Readable beneath | Acts beneath without PIN | Client sign-in on PIN page |
+|---|---|---|---|---|---|
+| 1 | help-desk recovery-key step | PIN page, PARTIAL cover (top section) | YES: key fully readable in pixels (and wide window too) | YES: "I wrote it down" advances the step; after 2-3 Tabs + Enter (= Client sign-in) the PIN page unmounts entirely and the click then completes set-up into full owner Home | pressing it unmounts the PIN page: the bare set-up page acts |
+| 1d | same, WIDE window | same partial cover | YES same | YES same | same |
+| 4 | "Set a PIN for this device", digits typed | PIN page, fullscreen | nothing | not reachable (target_gone) | NOT PRESENT on this page's lock |
+| 5 | Forgot PIN panel | PIN page, fullscreen (the "panel" is only the inline note "PIN reset is not available yet. Try again later.") | nothing sensitive | nothing | n/a (measured at set-up root: no client control) |
+| 6 | New taxpayer, boxes filled | PIN page, fullscreen | nothing readable | not reachable (target_gone) | PRESENT on the lock page (same bypass mechanism applies) |
+| 8 | Settings (security surface) | PIN page, fullscreen | nothing readable | not reachable | PRESENT (same mechanism) |
+| 7 | help-desk Sign in after "Client sign-in" | n/a at set-up root: lock-client-sign-in NOT present there; the control only renders where client sign-in applies | | | |
+| 9/10 | form half-typed / print preview | harness path still iterating (new-return picker does not offer 2551Q in the narrow fixture run); both are frame pages like rows 6/8 | | | |
+
+Host-verbs after the full bypass chain: taxpayer SAVE refused "Sign in to Buwiz before using
+eBIRForms."; no security/PIN surface reachable in Settings; export-start unmeasured.
+Tab order: 1 Tab+Enter = nothing; the drop reproduces at 2 Tabs+Enter (cumulative count,
+focus never visible in the tree; direct click on lock-client-sign-in reproduces with no Tabs).
