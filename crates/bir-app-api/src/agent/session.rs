@@ -361,7 +361,11 @@ impl Session {
                 .ok_or("profile.save requires args.tin")?,
         )?;
         let name = optional_str(args, "name");
+        // The client-PIN fixture is compiled only into debug/test builds. The shipped
+        // release CLI must not contain a code path that writes a taxpayer PIN hash.
+        #[cfg(debug_assertions)]
         let pin = optional_str(args, "pin");
+        #[cfg(debug_assertions)]
         if let Some(pin) = pin.as_deref() {
             if pin.len() != 4 || !pin.bytes().all(|byte| byte.is_ascii_digit()) {
                 return Err("profile.save args.pin must be exactly 4 digits".to_string());
@@ -369,6 +373,10 @@ impl Session {
             if !bir_core::db::test_environment() {
                 return Err("profile.save args.pin is a test-environment fixture only".to_string());
             }
+        }
+        #[cfg(not(debug_assertions))]
+        if args.get("pin").is_some() {
+            return Err("profile.save args.pin exists only in debug/test builds".to_string());
         }
         let birth = optional_str(args, "birth_date")
             .map(|raw| {
@@ -457,6 +465,7 @@ impl Session {
                 .map_err(|error| error.to_string())?;
             created.taxpayer.name
         };
+        #[cfg(debug_assertions)]
         if let Some(pin) = pin {
             let pin_hash = bir_core::pin::hash(&pin).map_err(|error| error.to_string())?;
             db.set_taxpayer_pin_hash(&root, Some(&pin_hash))
@@ -3218,6 +3227,35 @@ mod tests {
                 .unwrap()
                 .is_none(),
             "a refused create added the taxpayer"
+        );
+    }
+
+    #[cfg(debug_assertions)]
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn profile_save_pin_is_not_compiled_into_release_builds() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        let error = call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "pin": "4321"}),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "profile.save args.pin exists only in debug/test builds"
+        );
+        assert!(
+            session
+                .lock_db()
+                .unwrap()
+                .get_taxpayer(ROOT)
+                .unwrap()
+                .is_none(),
+            "the refused fixture argument did not create or alter a taxpayer"
         );
     }
 
