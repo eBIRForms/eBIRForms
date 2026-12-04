@@ -460,6 +460,17 @@ class WrapperAccountsMockTextTests(unittest.TestCase):
         safety_line = next(line for line in docker.splitlines() if "-e BUWIZ_NO_KEYCHAIN=1" in line)
         self.assertNotIn("BIR_AUTH_BYPASS", safety_line)
 
+    def test_the_mock_relay_and_account_file_seams_are_forwarded(self):
+        """Without them a Linux Docker mock-relay suite silently simulates every send (the relay never counts)
+        and the runner cannot read the pinned sign-in file to end the session as the server: both proofs are vacuous."""
+        text = SCRIPT.read_text(encoding="utf-8")
+        docker = text[text.index("exec docker run"):]
+        self.assertIn("-e BUWIZ_RELAY_SEND", docker)
+        self.assertIn("-e BUWIZ_CLOUD_ACCOUNT_FILE", docker)
+        self.assertIn("-e BUWIZ_PENDING_SIGN_IN_FILE", docker)
+        urls = text[text.index("urls=()"):text.index("uid=", text.index("urls=()"))]
+        self.assertIn("BIR_RELAY_URL", urls, "the relay address joins the loopback-only passthrough, never a remote one")
+
     def test_the_file_panel_seams_are_forwarded(self):
         """Without them a Linux Docker import/export never sees the seam path: the proof is vacuous."""
         text = SCRIPT.read_text(encoding="utf-8")

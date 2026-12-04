@@ -3080,6 +3080,28 @@ class FileTests(unittest.TestCase):
                 out.write("[mock-account] PIN reset mail for account-a@example.com: A PIN reset was asked for in eBIRForms\n")
             self.assertIsNone(E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False)))
 
+    def test_the_relay_count_assertion_holds_only_at_the_count_the_end_captured(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            suite = suite_of(folder, [{"name": "nothing-sent", "runner": "assert-mock-relay-count"}])
+            suite["runner_steps"] = ["assert-mock-relay-count"]
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn("needs the suite's mock relay", problems)
+            suite["runner_mock_relay"] = True
+            self.assertEqual(E2E.check_suite(suite, accounts="mock"), [])
+            problems = "\n".join(E2E.check_suite(suite, accounts="bypass"))
+            self.assertIn("needs --accounts mock", problems)
+            root = folder / "mock-relay"
+            (root / "inbox").mkdir(parents=True)
+            context = {"mock_relay_root": root, "mock_relay_count_at_end": 0}
+            error = E2E.assert_mock_relay_count_now({}, context, E2E.RunLog(None, echo=False))
+            self.assertIsNone(error, "an unmoved empty inbox holds")
+            (root / "inbox" / "escaped.xml").write_text("x", encoding="utf-8")
+            error = E2E.assert_mock_relay_count_now({}, context, E2E.RunLog(None, echo=False))
+            self.assertIn("a send escaped after the end", error)
+            error = E2E.assert_mock_relay_count_now({"count": 1}, context, E2E.RunLog(None, echo=False))
+            self.assertIsNone(error, "an explicit count names what the end left when the entry carries one")
+
     def test_starting_the_mock_relay_can_hold_its_first_answers_unavailable(self):
         class Alive:
             pid = 4321
