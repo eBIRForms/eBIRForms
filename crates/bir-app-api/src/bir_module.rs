@@ -233,9 +233,7 @@ pub(crate) fn open_room_has_no_lock_configured() -> Result<bool, HostError> {
         let owner_lock_configured = bir_core::owner_lock::owner_lock(&store, &room)
             .map_err(|error| HostError::new(error.to_string()))?
             .is_some_and(|lock| lock.pin_phc.is_some() || lock.biometrics_on);
-        if owner_lock_configured
-            || bir_core::legacy_claim::first_owner_pin_proof_required(&store, &room)
-        {
+        if owner_lock_configured || crate::owner_lock_module::first_pin_proof_required(&room) {
             return Ok(false);
         }
         return with_account_database(|db| Ok(!database_has_lock_configured(db, false)?));
@@ -2574,7 +2572,7 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
     {
         // Deliberately proof-only here: the stored key is neither consumed nor rotated, exactly as the
         // batch tree treats it after the legacy claim. The first PIN changes no recovery-key state.
-        crate::owner_lock_module::prove_first_pin(&room);
+        crate::owner_lock_module::prove_first_pin_outside_client_session(&room)?;
         return Ok(HostValue::Bool(true));
     }
     let unlocked = matches
@@ -2625,17 +2623,10 @@ fn mac_login(
         if matched && LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.get()) {
             crate::account_gate::lock_room_unlocked();
         }
-        // A device login is enough to end a stale client session, but not enough to open the
-        // owner's room out of it: the owner still enters the PIN or recovery key next.
-        if matched && crate::client_session::client_session_active_here() {
-            if crate::account_gate::room_lock_generation() == locks_then {
-                crate::bir_module::with_account_database(|db| {
-                    crate::client_session::clear_taxpayer_sign_in(db)?;
-                    Ok(())
-                })?;
-            }
+        if matched && crate::account_gate::room_lock_generation() != locks_then {
             return Ok(HostValue::Bool(false));
         }
+        let client_session = matched && crate::client_session::client_session_active_here();
         if matched
             && let Some(room) = crate::owner_lock_module::first_pin_proof_required_for_open_room()
         {
@@ -2644,9 +2635,18 @@ fn mac_login(
                 &room,
             );
             if offered {
-                crate::owner_lock_module::prove_first_pin(&room);
+                crate::owner_lock_module::prove_first_pin_outside_client_session(&room)?;
             }
             return Ok(HostValue::Bool(offered));
+        }
+        // A device login is enough to end a stale client session, but not enough to open the
+        // owner's room out of it: the owner still enters the PIN or recovery key next.
+        if client_session {
+            crate::bir_module::with_account_database(|db| {
+                crate::client_session::clear_taxpayer_sign_in(db)?;
+                Ok(())
+            })?;
+            return Ok(HostValue::Bool(false));
         }
         let unlocked = matched
             && crate::account_gate::unlock_room(
