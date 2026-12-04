@@ -343,8 +343,17 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
     };
     // The legacy credential is already verified; it authorizes this one merge even while the
-    // ordinary room unlock page is still up. The session binding is written after the merge succeeds.
-    let handle = crate::bir_module::open_database_slot()?;
+    // ordinary room unlock page is still up, but only into the room the offer itself claimed.
+    // Read the session once here: a stale slot or an account switch during verification must
+    // never turn the verified credential into a write into another room.
+    let open_session = crate::session::snapshot();
+    let mismatched = "the verified older data belongs to another account";
+    let Some((handle, _, Some(open_room), _)) = &open_session.room else {
+        return Err(HostError::new(mismatched));
+    };
+    if open_room != offer.room() {
+        return Err(HostError::new(mismatched));
+    }
     let room = handle
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -627,7 +636,7 @@ mod tests {
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
     use super::{
-        claim_read_error, legacy_unlock_try, offer_answer_error, register,
+        claim_read_error, legacy_unlock_try, legacy_unlock_try_work, offer_answer_error, register,
         unlock_after_legacy_success,
     };
 
@@ -1283,6 +1292,45 @@ mod tests {
         assert!(
             b_db.get_profile_by_tin("72345678800000").unwrap().is_none(),
             "B's room received A's offered profile"
+        );
+    }
+
+    /// The inverse race fails closed too: B is the stored sign-in and verifies B's offer, while
+    /// A's room is still the session's open slot. The one session read and the offer's room must
+    /// mismatch before any write reaches A.
+    #[test]
+    fn a_verified_offer_for_b_never_merges_into_as_still_open_slot() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        write_stored("user-b");
+        assert_eq!(
+            crate::session::snapshot()
+                .room
+                .as_ref()
+                .and_then(|room| room.2.as_ref()),
+            Some(&scratch.room_id),
+            "positive control: A's slot is still open after B's sign-in write"
+        );
+
+        let error = legacy_unlock_try_work("pin", "1357")
+            .expect_err("B's verified legacy credential reached A's still-open room slot");
+        assert!(
+            error.message().contains("belongs to another account"),
+            "the refusal is the ordinary other-account outcome: {}",
+            error.message()
+        );
+        let a_db = scratch.room.lock().unwrap();
+        assert!(
+            a_db.get_profile_by_tin("72345678800000").unwrap().is_none(),
+            "A's still-open slot received B's offered profile"
+        );
+        drop(a_db);
+        assert!(
+            scratch.layout.legacy_database().exists(),
+            "a refused merge must not consume the legacy file"
         );
     }
 
