@@ -1,0 +1,55 @@
+2026-12-04T11:03:41.661Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\531-closeproof\mock-state	started	0ms
+2026-12-04T11:03:43.180Z	mock-account	127.0.0.1:3008	listening	1518ms
+2026-12-04T11:03:43.181Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9\bir_data.db	started	0ms
+2026-12-04T11:03:49.779Z	wait	window plane	ready	6597ms
+2026-12-04T11:03:49.780Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T11:03:54.576Z	recipe	sign-in-mock-fresh	pass	4736ms
+2026-12-04T11:03:54.605Z	app.info	info	answered	28ms
+2026-12-04T11:03:55.198Z	recipe	setup-start	pass	592ms
+2026-12-04T11:03:56.006Z	resolve	$tin_field	new-tp-tin	39ms
+2026-12-04T11:04:01.618Z	recipe	sign-up	pass	6420ms
+2026-12-04T11:04:05.190Z	recipe	tax-year	pass	3572ms
+2026-12-04T11:04:05.277Z	recipe	profile-facts	pass	87ms
+2026-12-04T11:04:07.982Z	recipe	open-2551q	pass	2705ms
+2026-12-04T11:04:08.983Z	recipe	prep-amount	pass	1001ms
+2026-12-04T11:04:11.637Z	stop	app	stopped	92ms
+2026-12-04T11:04:13.918Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9\bir_data.db	started	0ms
+2026-12-04T11:04:20.518Z	wait	window plane after relaunch	ready	6598ms
+2026-12-04T11:04:20.518Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9	same scratch device and data	0ms
+2026-12-04T11:04:24.578Z	app.info	info	answered	44ms
+2026-12-04T11:04:24.579Z	recipe	close-x-1	pass	15596ms
+2026-12-04T11:04:32.932Z	stop	app	stopped	55ms
+2026-12-04T11:04:35.218Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9\bir_data.db	started	0ms
+2026-12-04T11:04:39.804Z	wait	window plane after relaunch	ready	4584ms
+2026-12-04T11:04:39.804Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9	same scratch device and data	0ms
+2026-12-04T11:04:44.038Z	app.info	info	answered	62ms
+2026-12-04T11:04:44.039Z	recipe	close-x-2	pass	19460ms
+2026-12-04T11:04:54.617Z	stop	app	stopped	2298ms
+2026-12-04T11:04:56.635Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9\bir_data.db	started	0ms
+2026-12-04T11:05:02.780Z	wait	window plane after relaunch	ready	6143ms
+2026-12-04T11:05:02.780Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9	same scratch device and data	0ms
+2026-12-04T11:05:06.930Z	app.info	info	answered	32ms
+2026-12-04T11:05:06.931Z	recipe	close-x-3	pass	22892ms
+2026-12-04T11:05:09.943Z	stop	app	stopped	86ms
+2026-12-04T11:05:12.202Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9\bir_data.db	started	0ms
+2026-12-04T11:05:18.350Z	wait	window plane after relaunch	ready	6145ms
+2026-12-04T11:05:18.350Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9	same scratch device and data	0ms
+2026-12-04T11:05:22.528Z	app.info	info	answered	34ms
+2026-12-04T11:05:22.530Z	recipe	close-alt-1	pass	15598ms
+2026-12-04T11:05:25.826Z	stop	app	stopped	56ms
+2026-12-04T11:05:28.118Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9\bir_data.db	started	0ms
+2026-12-04T11:05:34.320Z	wait	window plane after relaunch	ready	6200ms
+2026-12-04T11:05:34.320Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9	same scratch device and data	0ms
+2026-12-04T11:05:38.538Z	app.info	info	answered	38ms
+2026-12-04T11:05:38.539Z	recipe	close-alt-2	pass	16009ms
+2026-12-04T11:05:44.121Z	stop	app	stopped	2352ms
+2026-12-04T11:05:46.151Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9\bir_data.db	started	0ms
+2026-12-04T11:05:52.391Z	wait	window plane after relaunch	ready	6237ms
+2026-12-04T11:05:52.391Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9	same scratch device and data	0ms
+2026-12-04T11:05:56.633Z	app.info	info	answered	65ms
+2026-12-04T11:05:56.634Z	recipe	close-alt-3	pass	18095ms
+2026-12-04T11:06:04.076Z	recipe	minimize-busy	pass	7442ms
+2026-12-04T11:06:04.445Z	recipe	minimize-proof	pass	368ms
+2026-12-04T11:06:04.507Z	stop	app	stopped	61ms
+2026-12-04T11:06:04.563Z	stop	mock-account	stopped	55ms
+2026-12-04T11:06:04.564Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-110340-ab3c4dd9	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-110340-ab3c4dd9\\rooms\\7246f0401b38f59f483b149c3e5ef645\\bir_data.db'	0ms

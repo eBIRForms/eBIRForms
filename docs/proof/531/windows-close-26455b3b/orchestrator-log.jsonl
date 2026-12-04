@@ -1,0 +1,21 @@
+{"command": ["python", "scripts/e2e", "--accounts", "mock", "--mock-state", "C:\\Users\\Administrator\\BuwizNsh\\evidence\\531-closeproof\\mock-state", "--out", "C:\\Users\\Administrator\\BuwizNsh\\evidence\\531-closeproof\\run", "windows", "C:\\Users\\Administrator\\BuwizNsh\\evidence\\531-closeproof\\recipes\\nsh531-close-proof.json"]}
+{"seen": "close-x-1", "time": 1796382249.1168044}
+{"recipe": "close-x-1", "x": {"method": "titlebar X", "point": [1447, 8]}}
+{"recipe": "close-x-1", "quit_answered": true}
+{"seen": "close-x-2", "time": 1796382264.6332405}
+{"recipe": "close-x-2", "x": {"method": "titlebar X", "point": [1447, 8]}}
+{"recipe": "close-x-2", "quit_answered": true}
+{"seen": "close-x-3", "time": 1796382284.0589917}
+{"recipe": "close-x-3", "x": {"method": "titlebar X", "point": [1447, 8]}}
+{"recipe": "close-x-3", "quit_answered": true}
+{"seen": "close-alt-1", "time": 1796382306.9688873}
+{"recipe": "close-alt-1", "altf4": {"method": "Alt+F4"}}
+{"recipe": "close-alt-1", "quit_answered": true}
+{"seen": "close-alt-2", "time": 1796382322.7566974}
+{"recipe": "close-alt-2", "altf4": {"method": "Alt+F4"}}
+{"recipe": "close-alt-2", "quit_answered": true}
+{"seen": "close-alt-3", "time": 1796382338.6145144}
+{"recipe": "close-alt-3", "altf4": {"method": "Alt+F4"}}
+{"recipe": "close-alt-3", "quit_answered": true}
+{"seen": "minimize-proof", "time": 1796382356.6578872}
+{"recipe": "minimize-proof", "minimize": 1, "result": "win32-showwindow-minimize"}\n{"recipe": "minimize-proof", "restore": 1, "result": "win32-showwindow-restore"}\n{"recipe": "minimize-proof", "minimize": 2, "result": "win32-showwindow-minimize"}\n{"recipe": "minimize-proof", "restore": 2, "result": "win32-showwindow-restore"}\n{"recipe": "minimize-proof", "minimize": 3, "result": "win32-showwindow-minimize"}\n{"recipe": "minimize-proof", "restore": 3, "result": "win32-showwindow-restore"}\n{"runner_exit": 0, "actions": ["close-alt-1", "close-alt-2", "close-alt-3", "close-x-1", "close-x-2", "close-x-3", "minimize-proof"]}
