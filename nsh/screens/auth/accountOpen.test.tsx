@@ -432,9 +432,13 @@ test("phone: a lock-read failure inside the client-ending PIN check is a plain r
   await app.waitFor("id:frame", { timeout: 5000 });
   await app.setLifecycle("background");
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
-  await app.type("id:owner-lock-pin", "1234");
+  // #1058's one-step flow: a correct owner PIN opens the frame directly, so the read-failure surface
+  // is what a wrong PIN meets — the injected failure inside the check is a plain retry, never Wrong PIN.
+  await app.type("id:owner-lock-pin", "9999");
   await app.wait(1500);
   expect(app.shows("id:owner-lock-error")).toBe(false);
   expect(app.texts()).not.toContain("Wrong PIN.");
-  expect(app.shows("id:owner-lock-read-retry") || app.shows("id:owner-lock-client-ended")).toBe(true);
+  expect(app.shows("id:owner-lock-read-retry")).toBe(true);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
 }, 30_000);
