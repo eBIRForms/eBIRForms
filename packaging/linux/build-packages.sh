@@ -93,7 +93,7 @@ if [ "$ARCH" = x64 ]; then
     tar -czf "$stage/arch/payload.tar.gz" -C "$system" .
     cat > "$stage/arch/PKGBUILD" <<EOF
 pkgname=ebirforms
-pkgver=$(printf '%s' "$VERSION" | tr '+-~' '...')
+pkgver=$(printf '%s' "$VERSION" | sed 's/[+~-]/./g')
 pkgrel=1
 pkgdesc='Philippine BIR tax return filing application'
 arch=('x86_64')
@@ -111,7 +111,7 @@ EOF
     cat > "$stage/arch/.PKGINFO" <<EOF
 pkgname = ebirforms
 pkgbase = ebirforms
-pkgver = $(printf '%s' "$VERSION" | tr '+-~' '...')-1
+pkgver = $(printf '%s' "$VERSION" | sed 's/[+~-]/./g')-1
 pkgdesc = Philippine BIR tax return filing application
 url = https://github.com/eBIRForms/eBIRForms
 builddate = $(date +%s)
