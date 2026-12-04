@@ -1,0 +1,6 @@
+bir_data.db
+bir_data.db-shm
+bir_data.db-wal
+bir_data.db.owner.lock
+bir_data.migrated-20261204T114335788Z.db
+bir_data.pre-rooms-20261204T114335737Z-2e10f7d929afa49f.zip

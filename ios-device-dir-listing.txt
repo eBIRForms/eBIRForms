@@ -1,0 +1,11 @@
+.ebirforms-test-device.json
+bir_data.db.buwiz-cloud-account.json
+bir_data.db.buwiz-cloud-account.json.lock
+bir_data.db.owner.lock
+buwiz-install-id
+device.db
+device.db-shm
+device.db-wal
+device.instance.lock
+rooms
+scratch
