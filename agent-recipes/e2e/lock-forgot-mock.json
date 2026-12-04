@@ -7,15 +7,28 @@
    "name": "sign-in-mock",
    "file": "sign-in-mock.wants",
    "sign_in": true,
-   "required": true
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "lock-forgot-mock",
    "file": "lock-forgot-mock.wants",
-   "macos": "lock-forgot-owner-proof.wants",
+   "linux": "lock-forgot-mock-linux.wants",
+   "required": true,
+   "macos": "lock-forgot-macos.wants",
    "windows": "lock-forgot-owner-proof.wants",
-   "ios": "lock-forgot-owner-proof.wants",
-   "required": true
+   "ios": "lock-forgot-owner-proof-ios.wants",
+   "android": "lock-forgot-mock-android.wants",
+   "accounts": "mock",
+   "resolve": {
+    "lock_key": {
+     "keybinding_chords": [
+      "cmd-l",
+      "ctrl-l"
+     ],
+     "before_first_use": true
+    }
+   }
   }
  ]
 }

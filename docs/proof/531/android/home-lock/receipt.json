@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "android-owner-lock-proof",
+  "fingerprint": "fnv1a64:d8e55714dc503a54",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 69
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 29
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 828,
+      "screenshot": {
+        "path": "<proof>/docs/proof/531/android/home-lock/003-s3.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<proof>/docs/proof/531/android/home-lock/003-s3.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 926
+}

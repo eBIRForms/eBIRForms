@@ -91,6 +91,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_sign_out", Rule::Owner),
     ("cloud_account_session_opened", Rule::Owner),
     ("cloud_account_session_closed", Rule::Owner),
+    ("cloud_account_server_ended_notice", Rule::Always),
     ("welcome_first_time", Rule::Owner),
     ("cloud_account_email_start", Rule::Always),
     ("cloud_account_email_verify", Rule::Always),
@@ -395,6 +396,7 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                 name,
                 "cloud_account_gate"
                     | "cloud_account_status"
+                    | "cloud_account_server_ended_notice"
                     | "migration_state"
                     | "owner_lock_state"
             ))
@@ -574,6 +576,11 @@ mod tests {
             &HostArguments::new(vec![]),
             Ok(HostValue::Str("offered".into())),
         );
+        let server_ended = after(
+            "cloud_account_server_ended_notice",
+            &HostArguments::new(vec![]),
+            Ok(HostValue::Number(1.0)),
+        );
         bir_core::platform::set_device_dir_override(None);
         assert!(
             filtered.is_ok(),
@@ -590,6 +597,10 @@ mod tests {
         assert!(
             migration.is_ok(),
             "the migration read became the client refusal: {migration:?}"
+        );
+        assert!(
+            server_ended.is_ok(),
+            "the server-ended notice became the client refusal: {server_ended:?}"
         );
     }
 

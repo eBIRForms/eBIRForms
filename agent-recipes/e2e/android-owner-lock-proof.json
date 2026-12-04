@@ -1,0 +1,9 @@
+{
+ "v": 1,
+ "name": "android-owner-lock-proof",
+ "steps": [
+  {"id":"s1","op":"wait_until","target":"owner-lock-page","timeout_ms":10000},
+  {"id":"s2","op":"assert","target":"owner-lock-pin"},
+  {"id":"s3","op":"assert","target":"owner-lock-page","screenshot":true}
+ ]
+}

@@ -1,0 +1,10 @@
+# macOS no-biometrics fallback: the PIN lock is the only unlock control, and the owner PIN opens the room again.
+click account-row
+wait_until menu-lock --timeout-ms 5000
+click menu-lock
+wait_until owner-lock-page --timeout-ms 10000
+assert owner-lock-pin --visible --screenshot
+assert lock-biometric --absent
+assert biometric-offer-page --absent
+type owner-lock-pin $owner_pin
+wait_until frame --timeout-ms 20000 --screenshot

@@ -14,7 +14,10 @@ wait_until tp-years-$year --timeout-ms 5000
 click tp-forms-edit
 wait_until tp-forms-search --timeout-ms 5000
 set_value tp-forms-search 2551
+wait_until tp-form-1601C --absent --timeout-ms 5000
 wait_until tp-form-2551Q --timeout-ms 5000
+scroll main-scroll --dy 300
 click tp-form-2551Q
+wait_until tp-form-2551Q checked=true --timeout-ms 5000
 click tp-forms-save
 wait_until tp-forms-save --absent --timeout-ms 5000

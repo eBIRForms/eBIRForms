@@ -158,10 +158,18 @@
    "dy": 600
   },
   {
-   "id": "eoptn-scroll",
+   "id": "eoptr0",
    "op": "scroll",
    "target": "form-scroll",
-   "dy": 500
+   "dy": -1200
+  },
+  {
+   "id": "eoptn-visible",
+   "op": "scroll_until",
+   "target": "form-scroll",
+   "until": "fp-frm2551Qv2018:taxRateNA",
+   "dy": -500,
+   "max_steps": 8
   },
   {
    "id": "eoptn",

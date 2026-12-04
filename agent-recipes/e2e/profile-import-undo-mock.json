@@ -14,25 +14,27 @@
  "recipes": [
   {
    "name": "sign-in-mock-fresh",
-   "file": "sign-in-mock-fresh.wants",
    "sign_in": true,
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "desktop": "sign-in-mock-fresh.wants"
   },
   {
    "name": "setup-helpdesk",
-   "file": "setup-helpdesk.wants",
-   "required": true
+   "required": true,
+   "desktop": "setup-helpdesk.wants"
   },
   {
    "name": "import-profile-seam",
-   "file": "import-profile-seam.wants",
-   "required": true
+   "required": true,
+   "desktop": "import-profile-seam.wants",
+   "linux": "import-profile-seam-narrow.wants"
   },
   {
    "name": "undo-import-seam",
-   "file": "undo-import-seam.wants",
-   "required": true
+   "required": true,
+   "desktop": "undo-import-seam.wants",
+   "linux": "undo-import-seam-narrow.wants"
   }
  ]
 }
