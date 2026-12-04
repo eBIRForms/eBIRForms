@@ -1,0 +1,52 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:fec9fef8cdcabee1",
+ "session_reused": true,
+ "elapsed_ms": 2523,
+ "screenshots": [
+  {
+   "path": "C:\\fixtree-w3-proof\\round1\\runner\\04-stage3-second-relaunch\\relaunch-part-2-shots\\001-owner-page-second.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\fixtree-w3-proof\\round1\\runner\\04-stage3-second-relaunch\\relaunch-part-2-shots\\002-wait-direct-owner-pin-second.png",
+   "ok": true
+  }
+ ],
+ "recipe": "stage3-second-relaunch.json",
+ "steps": [
+  {
+   "id": "quit-second",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 175,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-page-second",
+   "ok": true,
+   "elapsed_ms": 146,
+   "screenshot": {
+    "path": "C:\\fixtree-w3-proof\\round1\\runner\\04-stage3-second-relaunch\\relaunch-part-2-shots\\001-owner-page-second.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "wait-direct-owner-pin-second",
+   "ok": true,
+   "elapsed_ms": 2201,
+   "screenshot": {
+    "path": "C:\\fixtree-w3-proof\\round1\\runner\\04-stage3-second-relaunch\\relaunch-part-2-shots\\002-wait-direct-owner-pin-second.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:a9c65309aaae8fef",
+  "fnv1a64:fec9fef8cdcabee1"
+ ],
+ "split": true,
+ "ok": true
+}

@@ -1,0 +1,6 @@
+{"v":1,"name":"direct-first-literal-pin","steps":[
+ {"id":"legacy-pin-visible","op":"wait_until","target":"legacy-unlock-pin","timeout_ms":30000,"screenshot":true},
+ {"id":"type-literal-2468","op":"type","target":"legacy-unlock-pin","text":"2468"},
+ {"id":"home-frame","op":"wait_until","target":"frame","timeout_ms":20000,"screenshot":true},
+ {"id":"account-visible","op":"assert","target":"account-row","visible":true,"screenshot":true}
+]}

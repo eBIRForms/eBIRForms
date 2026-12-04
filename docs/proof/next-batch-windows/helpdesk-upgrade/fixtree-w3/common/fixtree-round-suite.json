@@ -1,0 +1,45 @@
+{
+ "v": 1,
+ "description": "fixed-tree W3 literal 2468 round",
+ "plant": "locked-fixture",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "file": "legacy-unlock-sign-in.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "stage1-migration-wait",
+   "file": "stage1-migration-wait.json",
+   "required": true
+  },
+  {
+   "name": "stage2-first-relaunch-save-window",
+   "file": "stage2-first-relaunch-save-window.json",
+   "required": true,
+   "resolve": {
+    "quit_key": {
+     "keybinding_chords": [
+      "cmd-q",
+      "ctrl-q"
+     ]
+    }
+   }
+  },
+  {
+   "name": "stage3-second-relaunch",
+   "file": "stage3-second-relaunch.json",
+   "required": true,
+   "resolve": {
+    "quit_key": {
+     "keybinding_chords": [
+      "cmd-q",
+      "ctrl-q"
+     ]
+    }
+   }
+  }
+ ]
+}

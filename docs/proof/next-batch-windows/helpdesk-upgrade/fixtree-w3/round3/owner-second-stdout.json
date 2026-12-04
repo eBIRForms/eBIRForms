@@ -1,0 +1,85 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "direct-owner-literal-pin",
+  "fingerprint": "fnv1a64:d71eb171f6a18824",
+  "session_reused": false,
+  "steps": [
+    {
+      "id": "owner-pin-visible",
+      "ok": true,
+      "elapsed_ms": 324,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\001-owner-pin-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-page-first",
+      "ok": true,
+      "elapsed_ms": 137,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\002-owner-page-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "no-signin-before-owner",
+      "ok": true,
+      "elapsed_ms": 151,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\003-no-signin-before-owner.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-literal-2468",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 669
+    },
+    {
+      "id": "home-frame",
+      "ok": true,
+      "elapsed_ms": 322,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\005-home-frame.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "account-visible",
+      "ok": true,
+      "elapsed_ms": 177,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\006-account-visible.png",
+        "ok": false,
+        "error": "An existing connection was forcibly closed by the remote host. (os error 10054)"
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\001-owner-pin-visible.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\002-owner-page-first.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\003-no-signin-before-owner.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\005-home-frame.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\owner-second-shots\\006-account-visible.png",
+      "ok": false,
+      "error": "An existing connection was forcibly closed by the remote host. (os error 10054)"
+    }
+  ],
+  "elapsed_ms": 1782
+}

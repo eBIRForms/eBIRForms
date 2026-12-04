@@ -1,0 +1,102 @@
+{
+ "v": 1,
+ "name": "stage2-first-relaunch-save-window",
+ "steps": [
+  {
+   "id": "frame-before-quit",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "quit",
+   "op": "keybinding",
+   "binding": "$quit_key",
+   "scope": "global",
+   "confirm": true
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "owner-page",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "wait-direct-owner-pin",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 600000,
+   "screenshot": true
+  },
+  {
+   "id": "open-context",
+   "op": "click",
+   "target": "context-pill",
+   "screenshot": true
+  },
+  {
+   "id": "profile-panel",
+   "op": "wait_until",
+   "target": "panel-open-profile",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "open-profile",
+   "op": "click",
+   "target": "panel-open-profile"
+  },
+  {
+   "id": "profile-page",
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "edit-address",
+   "op": "click",
+   "target": "tp-sec-address-edit"
+  },
+  {
+   "id": "phone-field",
+   "op": "wait_until",
+   "target": "tp-address-phone",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "set-phone",
+   "op": "set_value",
+   "target": "tp-address-phone",
+   "value": "09170000009"
+  },
+  {
+   "id": "save",
+   "op": "click",
+   "target": "tp-address-save"
+  },
+  {
+   "id": "settle-after-save",
+   "op": "wait_until",
+   "target": "tp-address-phone",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "exists": false
+  },
+  {
+   "id": "edit-closed",
+   "op": "assert",
+   "target": "tp-address-phone",
+   "exists": false,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "quit_key"
+ ]
+}

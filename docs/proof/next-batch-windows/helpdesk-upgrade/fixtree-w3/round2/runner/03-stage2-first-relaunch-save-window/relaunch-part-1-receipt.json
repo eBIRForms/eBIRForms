@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "stage2-first-relaunch-save-window",
+  "fingerprint": "fnv1a64:d97157d6acab022e",
+  "session_reused": false,
+  "steps": [
+    {
+      "id": "frame-before-quit",
+      "ok": true,
+      "elapsed_ms": 39
+    },
+    {
+      "id": "quit",
+      "ok": false,
+      "error": "connection closed",
+      "error_code": "no_reply",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 173
+    }
+  ],
+  "elapsed_ms": 213
+}

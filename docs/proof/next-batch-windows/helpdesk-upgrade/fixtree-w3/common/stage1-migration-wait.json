@@ -1,0 +1,20 @@
+{
+ "v": 1,
+ "name": "stage1-migration-wait",
+ "steps": [
+  {
+   "id": "legacy-page",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "wait-direct-literal-pin",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 600000,
+   "screenshot": true
+  }
+ ]
+}

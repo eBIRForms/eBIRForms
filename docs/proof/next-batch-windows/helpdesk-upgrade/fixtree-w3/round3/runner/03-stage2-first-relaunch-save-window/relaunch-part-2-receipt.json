@@ -1,0 +1,133 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "stage2-first-relaunch-save-window",
+  "fingerprint": "fnv1a64:aab7d6027f973a4f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-page",
+      "ok": true,
+      "elapsed_ms": 146,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\001-owner-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "wait-direct-owner-pin",
+      "ok": true,
+      "elapsed_ms": 1656,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\002-wait-direct-owner-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-context",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 709,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\003-open-context.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "profile-panel",
+      "ok": true,
+      "elapsed_ms": 57
+    },
+    {
+      "id": "open-profile",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 406
+    },
+    {
+      "id": "profile-page",
+      "ok": true,
+      "elapsed_ms": 290,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\006-profile-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "edit-address",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1733
+    },
+    {
+      "id": "phone-field",
+      "ok": true,
+      "elapsed_ms": 207,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\008-phone-field.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "set-phone",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 621
+    },
+    {
+      "id": "save",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1791
+    },
+    {
+      "id": "settle-after-save",
+      "ok": true,
+      "elapsed_ms": 230,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\011-settle-after-save.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "edit-closed",
+      "ok": true,
+      "elapsed_ms": 216,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\012-edit-closed.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\001-owner-page.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\002-wait-direct-owner-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\003-open-context.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\006-profile-page.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\008-phone-field.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\011-settle-after-save.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round3\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\012-edit-closed.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 8068
+}

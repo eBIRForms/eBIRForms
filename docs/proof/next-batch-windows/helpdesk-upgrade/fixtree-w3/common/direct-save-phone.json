@@ -1,0 +1,54 @@
+{
+ "v": 1,
+ "name": "direct-save-phone",
+ "steps": [
+  {
+   "id": "open-taxpayer",
+   "op": "click",
+   "target": "home-tp-222222225-next",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "profile-page",
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "edit-address",
+   "op": "click",
+   "target": "tp-sec-address-edit"
+  },
+  {
+   "id": "phone-field",
+   "op": "wait_until",
+   "target": "tp-address-phone",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "set-phone",
+   "op": "set_value",
+   "target": "tp-address-phone",
+   "value": "09170000009"
+  },
+  {
+   "id": "save",
+   "op": "click",
+   "target": "tp-address-save"
+  },
+  {
+   "id": "settle-after-save",
+   "op": "wait",
+   "timeout_ms": 2000
+  },
+  {
+   "id": "edit-closed",
+   "op": "assert",
+   "target": "tp-address-phone",
+   "exists": false,
+   "screenshot": true
+  }
+ ]
+}

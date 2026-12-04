@@ -1,0 +1,29 @@
+2026-12-04T18:20:14.239Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T18:20:15.765Z	mock-account	127.0.0.1:3008	listening	1525ms
+2026-12-04T18:20:16.939Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-182012-3d5b9fec\bir_data.db	legacy fixture generated	0ms
+2026-12-04T18:20:16.940Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-182012-3d5b9fec\bir_data.db	started	0ms
+2026-12-04T18:20:21.516Z	wait	window plane	ready	4575ms
+2026-12-04T18:20:21.517Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-182012-3d5b9fec\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T18:20:23.610Z	recipe	legacy-unlock-sign-in	pass	2058ms
+2026-12-04T18:20:23.643Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	32ms
+2026-12-04T18:20:23.922Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	27ms
+2026-12-04T18:20:24.233Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	60ms
+2026-12-04T18:20:24.541Z	app.info	info	answered	57ms
+2026-12-04T18:20:26.072Z	recipe	stage1-migration-wait	pass	1529ms
+2026-12-04T18:20:26.112Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#121	38ms
+2026-12-04T18:20:26.551Z	stop	app	stopped	60ms
+2026-12-04T18:20:28.565Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-182012-3d5b9fec\bir_data.db	started	0ms
+2026-12-04T18:20:33.164Z	wait	window plane after relaunch	ready	4598ms
+2026-12-04T18:20:33.165Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-182012-3d5b9fec	same scratch device and data	0ms
+2026-12-04T18:20:41.295Z	app.info	info	answered	40ms
+2026-12-04T18:20:41.296Z	recipe	stage2-first-relaunch-save-window	pass	15225ms
+2026-12-04T18:20:41.311Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#136	14ms
+2026-12-04T18:20:41.637Z	stop	app	stopped	64ms
+2026-12-04T18:20:43.663Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-182012-3d5b9fec\bir_data.db	started	0ms
+2026-12-04T18:20:49.817Z	wait	window plane after relaunch	ready	6153ms
+2026-12-04T18:20:49.817Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-182012-3d5b9fec	same scratch device and data	0ms
+2026-12-04T18:20:51.611Z	app.info	info	answered	31ms
+2026-12-04T18:20:51.612Z	recipe	stage3-second-relaunch	pass	10315ms
+2026-12-04T18:20:51.667Z	stop	app	stopped	54ms
+2026-12-04T18:20:51.717Z	stop	mock-account	stopped	50ms
+2026-12-04T18:20:51.719Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-182012-3d5b9fec	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-182012-3d5b9fec\\rooms\\3e35ad917a6e4e44809ebdf8b5e665df\\bir_data.db'	0ms

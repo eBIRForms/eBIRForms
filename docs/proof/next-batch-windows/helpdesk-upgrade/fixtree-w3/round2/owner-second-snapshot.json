@@ -1,0 +1,6 @@
+{
+  "error": "connect 127.0.0.1:17421 failed: connection timed out",
+  "error_code": "connect_failed",
+  "hint": "start the host or check --addr; nothing was sent, so retry is safe",
+  "ok": false
+}

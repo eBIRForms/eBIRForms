@@ -1,0 +1,60 @@
+{
+ "suite": "fixtree-round-suite",
+ "target": "windows",
+ "started": "20261204-182012",
+ "out": "C:\\fixtree-w3-proof\\round3\\runner",
+ "cli_version": "0.5.0",
+ "app_commit": "1cdb1b55",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-182012-3d5b9fec",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-182012-3d5b9fec\\rooms\\3e35ad917a6e4e44809ebdf8b5e665df\\bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 2058,
+   "note": null,
+   "file": "C:\\fixtree-w3-proof\\common\\legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "stage1-migration-wait",
+   "status": "pass",
+   "ms": 1529,
+   "note": null,
+   "file": "C:\\fixtree-w3-proof\\common\\stage1-migration-wait.json"
+  },
+  {
+   "name": "stage2-first-relaunch-save-window",
+   "status": "pass",
+   "ms": 15225,
+   "note": null,
+   "file": "C:\\fixtree-w3-proof\\common\\stage2-first-relaunch-save-window.json"
+  },
+  {
+   "name": "stage3-second-relaunch",
+   "status": "pass",
+   "ms": 10315,
+   "note": null,
+   "file": "C:\\fixtree-w3-proof\\common\\stage3-second-relaunch.json"
+  }
+ ]
+}

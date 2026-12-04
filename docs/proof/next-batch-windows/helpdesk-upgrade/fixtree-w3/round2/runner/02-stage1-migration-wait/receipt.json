@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "stage1-migration-wait",
+  "fingerprint": "fnv1a64:65d3810b5b62afc0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "legacy-page",
+      "ok": true,
+      "elapsed_ms": 296,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round2\\runner\\02-stage1-migration-wait\\001-legacy-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "wait-direct-literal-pin",
+      "ok": true,
+      "elapsed_ms": 332,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round2\\runner\\02-stage1-migration-wait\\002-wait-direct-literal-pin.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\fixtree-w3-proof\\round2\\runner\\02-stage1-migration-wait\\001-legacy-page.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round2\\runner\\02-stage1-migration-wait\\002-wait-direct-literal-pin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 629
+}

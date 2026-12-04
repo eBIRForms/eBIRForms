@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "stage3-second-relaunch",
+  "fingerprint": "fnv1a64:fec9fef8cdcabee1",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-page-second",
+      "ok": true,
+      "elapsed_ms": 149,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round2\\runner\\04-stage3-second-relaunch\\relaunch-part-2-shots\\001-owner-page-second.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "wait-direct-owner-pin-second",
+      "ok": true,
+      "elapsed_ms": 1812,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round2\\runner\\04-stage3-second-relaunch\\relaunch-part-2-shots\\002-wait-direct-owner-pin-second.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\fixtree-w3-proof\\round2\\runner\\04-stage3-second-relaunch\\relaunch-part-2-shots\\001-owner-page-second.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round2\\runner\\04-stage3-second-relaunch\\relaunch-part-2-shots\\002-wait-direct-owner-pin-second.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1962
+}

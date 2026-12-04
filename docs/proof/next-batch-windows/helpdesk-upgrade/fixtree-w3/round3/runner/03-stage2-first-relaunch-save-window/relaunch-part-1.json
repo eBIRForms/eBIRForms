@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "name": "stage2-first-relaunch-save-window",
+ "steps": [
+  {
+   "id": "frame-before-quit",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "quit",
+   "op": "keybinding",
+   "binding": "$quit_key",
+   "scope": "global",
+   "confirm": true
+  }
+ ],
+ "params": [
+  "quit_key"
+ ]
+}

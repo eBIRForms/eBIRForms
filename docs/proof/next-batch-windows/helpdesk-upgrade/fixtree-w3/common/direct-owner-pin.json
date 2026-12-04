@@ -1,0 +1,8 @@
+{"v":1,"name":"direct-owner-literal-pin","steps":[
+ {"id":"owner-pin-visible","op":"wait_until","target":"owner-lock-pin","timeout_ms":30000,"screenshot":true},
+ {"id":"owner-page-first","op":"assert","target":"owner-lock-page","visible":true,"screenshot":true},
+ {"id":"no-signin-before-owner","op":"assert","target":"sign-in","exists":false,"screenshot":true},
+ {"id":"type-literal-2468","op":"type","target":"owner-lock-pin","text":"2468"},
+ {"id":"home-frame","op":"wait_until","target":"frame","timeout_ms":20000,"screenshot":true},
+ {"id":"account-visible","op":"assert","target":"account-row","visible":true,"screenshot":true}
+]}

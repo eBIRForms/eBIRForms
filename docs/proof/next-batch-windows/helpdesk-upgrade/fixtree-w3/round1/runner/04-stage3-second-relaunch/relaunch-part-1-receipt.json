@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "stage3-second-relaunch",
+  "fingerprint": "fnv1a64:a9c65309aaae8fef",
+  "session_reused": false,
+  "steps": [
+    {
+      "id": "quit-second",
+      "ok": false,
+      "error": "connection closed",
+      "error_code": "no_reply",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 175
+    }
+  ],
+  "elapsed_ms": 175
+}

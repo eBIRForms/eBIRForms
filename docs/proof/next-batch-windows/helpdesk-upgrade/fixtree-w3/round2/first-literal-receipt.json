@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "direct-first-literal-pin",
+  "fingerprint": "fnv1a64:a63a6cc82cd6c686",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "legacy-pin-visible",
+      "ok": true,
+      "elapsed_ms": 981,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round2\\first-literal-shots\\001-legacy-pin-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-literal-2468",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 633
+    },
+    {
+      "id": "home-frame",
+      "ok": true,
+      "elapsed_ms": 467,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round2\\first-literal-shots\\003-home-frame.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "account-visible",
+      "ok": true,
+      "elapsed_ms": 311,
+      "screenshot": {
+        "path": "C:\\fixtree-w3-proof\\round2\\first-literal-shots\\004-account-visible.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\fixtree-w3-proof\\round2\\first-literal-shots\\001-legacy-pin-visible.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round2\\first-literal-shots\\003-home-frame.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\fixtree-w3-proof\\round2\\first-literal-shots\\004-account-visible.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2392
+}

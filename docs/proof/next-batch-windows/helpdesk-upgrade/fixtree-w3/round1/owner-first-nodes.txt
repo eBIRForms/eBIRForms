@@ -1,0 +1,375 @@
+id=1
+id=n1 | role=generic
+id=n2 | role=generic
+id=shell | role=generic | name=shell
+id=frame | role=generic | name=frame
+id=menu-row | role=generic | name=menu-row
+id=menu-app-icon | role=generic | name=menu-app-icon
+id=n346 | role=generic
+id=menu-eBIRForms | role=button | name=eBIRForms menu
+id=n350 | role=note | name=eBIRForms
+id=n354 | role=generic
+id=menu-File | role=button | name=File menu
+id=n358 | role=note | name=File
+id=n362 | role=generic
+id=menu-Edit | role=button | name=Edit menu
+id=n366 | role=note | name=Edit
+id=n370 | role=generic
+id=menu-View | role=button | name=View menu
+id=n374 | role=note | name=View
+id=n378 | role=generic
+id=menu-Window | role=button | name=Window menu
+id=n382 | role=note | name=Window
+id=n386 | role=generic
+id=menu-Help | role=button | name=Help menu
+id=n390 | role=note | name=Help
+id=n394 | role=generic
+id=menu-Profiles | role=button | name=Profiles menu
+id=n398 | role=note | name=Profiles
+id=n402 | role=generic
+id=n342 | role=generic
+id=title-bar | role=generic | name=title-bar
+id=n406 | role=generic
+id=tb-sidebar | role=button | name=Hide sidebar
+id=n420 | role=generic
+id=tb-back | role=button | name=Back
+id=n434 | role=generic
+id=tb-forward | role=button | name=Forward
+id=n448 | role=generic
+id=n450 | role=generic
+id=context-pill | role=button | name=Tax profile: Solo Owner Test
+id=n506 | role=image | name=Solo Owner Test [grouped]
+id=n514 | role=note | name=Solo Owner Test
+id=context-pill-tin | role=note | name=222-222-225-00000
+id=n460 | role=generic
+id=n462 | role=generic
+id=tb-notifications | role=button | name=Notifications
+id=n476 | role=generic
+id=tb-theme | role=button | name=Theme: system, press to change
+id=n490 | role=generic
+id=tb-panel | role=button | name=Hide tax profile
+id=n504 | role=generic
+id=frame-body | role=generic | name=frame-body
+id=sidebar | role=generic | name=sidebar
+id=n148 | role=generic
+id=sb-search | role=button | name=Search
+id=n152 | role=generic
+id=n154 | role=note | name=Search
+id=n158 | role=generic
+id=n160 | role=note | name=Ctrl+K
+id=sb-new | role=button | name=New return
+id=n172 | role=generic
+id=sb-nav | role=generic | name=sb-nav
+id=nav-home | role=button | name=Home
+id=n182 | role=generic
+id=n178 | role=note | name=Home
+id=nav-library | role=button | name=Form library
+id=n190 | role=generic
+id=n186 | role=note | name=Form library
+id=nav-calendar | role=button | name=Calendar
+id=n198 | role=generic
+id=n194 | role=note | name=Calendar
+id=nav-filings | role=button | name=Filings
+id=n206 | role=generic
+id=n202 | role=note | name=Filings
+id=sb-recent | role=scroll | name=sb-recent
+id=n210 | role=generic
+id=sb-foot | role=generic | name=sb-foot
+id=account-menu | role=generic | name=account-menu
+id=n238 | role=generic
+id=account-row | role=button | name=Account menu
+id=n216 | role=image | name=Solo Owner Test [grouped]
+id=n224 | role=generic
+id=n226 | role=note | name=Solo Owner Test
+id=n230 | role=note | name=Admin · this computer
+id=n234 | role=generic
+id=main-surface | role=generic | name=main-surface
+id=n242 | role=generic
+id=main-scroll | role=scroll | name=main-scroll
+id=n1284 | role=generic
+id=content-column | role=generic | name=content-column
+id=tp-page-profile | role=generic | name=tp-page-profile
+id=tp-header | role=generic | name=tp-header
+id=n1292 | role=generic
+id=n1350 | role=image | name=Solo Owner Test [grouped]
+id=n1294 | role=generic
+id=n1296 | role=note | name=Solo Owner Test
+id=n1324 | role=generic
+id=n1326 | role=generic
+id=n1332 | role=generic
+id=n1328 | role=note | name=222-222-225-00000
+id=n1334 | role=generic
+id=n1336 | role=generic
+id=n1338 | role=note | name=Head office
+id=n1342 | role=generic
+id=n1344 | role=generic
+id=n1346 | role=note | name=Individual
+id=n1374 | role=generic
+id=tp-copy-tin | role=button | name=Copy TIN
+id=n1382 | role=generic
+id=n1378 | role=note | name=Copy TIN
+id=tp-new-return | role=button | name=New return
+id=n1390 | role=generic
+id=n1386 | role=note | name=New return
+id=tp-tabs | role=tablist | name=tp-tabs
+id=tp-tabs-profile | role=tab | name=Profile
+id=n1396 | role=note | name=Profile
+id=tp-tabs-forms | role=tab | name=Forms
+id=n1402 | role=note | name=Forms
+id=n1406 | role=generic
+id=n1408 | role=note | name=0
+id=tp-tabs-templates | role=tab | name=Templates
+id=n1414 | role=note | name=Templates
+id=n1418 | role=generic
+id=n1420 | role=note | name=0
+id=tp-profile-tab | role=generic | name=tp-profile-tab
+id=tp-profile | role=generic | name=tp-profile
+id=tp-sec-taxpayer | role=generic | name=tp-sec-taxpayer
+id=n1502 | role=generic
+id=tp-sec-taxpayer-toggle | role=button | name=Taxpayer
+id=n1506 | role=generic
+id=n1508 | role=note | name=Taxpayer
+id=n1512 | role=note | name=Shared by every branch
+id=tp-sec-taxpayer-edit | role=button | name=Edit
+id=n1522 | role=generic
+id=n1518 | role=note | name=Edit
+id=n1430 | role=generic
+id=n1432 | role=generic
+id=n1434 | role=generic
+id=n1436 | role=generic
+id=n1438 | role=generic
+id=tp-taxpayer-name-value | role=generic | name=tp-taxpayer-name-value
+id=n1442 | role=generic
+id=n1444 | role=generic
+id=n1446 | role=note | name=Registered name
+id=n1450 | role=note | name=Solo Owner Test
+id=n1454 | role=generic
+id=n1456 | role=generic
+id=n1458 | role=generic
+id=n1460 | role=generic
+id=n1462 | role=note | name=TIN
+id=n1466 | role=note | name=222-222-225
+id=n1470 | role=generic
+id=n1472 | role=generic
+id=n1474 | role=generic
+id=n1476 | role=generic
+id=n1478 | role=note | name=Taxpayer type
+id=n1482 | role=note | name=Individual
+id=n1486 | role=generic
+id=n1488 | role=generic
+id=n1490 | role=generic
+id=n1492 | role=generic
+id=n1494 | role=note | name=Birth date
+id=n1498 | role=note | name=Not set
+id=tp-sec-branch | role=generic | name=tp-sec-branch
+id=n1586 | role=generic
+id=tp-sec-branch-toggle | role=button | name=Registered activity
+id=n1590 | role=generic
+id=n1592 | role=note | name=Registered activity
+id=n1596 | role=note | name=Head office
+id=tp-sec-branch-edit | role=button | name=Edit
+id=n1606 | role=generic
+id=n1602 | role=note | name=Edit
+id=n1526 | role=generic
+id=n1528 | role=generic
+id=n1530 | role=generic
+id=n1532 | role=generic
+id=n1534 | role=generic
+id=n1536 | role=generic
+id=n1538 | role=generic
+id=n1540 | role=generic
+id=n1542 | role=note | name=Branch code
+id=n1546 | role=note | name=00000
+id=n1550 | role=generic
+id=n1552 | role=generic
+id=n1554 | role=generic
+id=n1556 | role=generic
+id=n1558 | role=note | name=Branch name
+id=n1562 | role=note | name=Head office
+id=n1566 | role=generic
+id=n1568 | role=generic
+id=n1570 | role=generic
+id=n1572 | role=generic
+id=n1574 | role=note | name=RDO
+id=n1578 | role=note | name=Not set
+id=n1582 | role=note | name=Add a tax year to record the line of business and the start date.
+id=tp-sec-taxtypes | role=generic | name=tp-sec-taxtypes
+id=n1630 | role=generic
+id=tp-sec-taxtypes-toggle | role=button | name=Tax types · your forms
+id=n1634 | role=generic
+id=n1636 | role=note | name=Tax types · your forms
+id=n1640 | role=note | name=Add a tax year first
+id=n1610 | role=generic
+id=n1612 | role=generic
+id=n1614 | role=generic
+id=n1626 | role=note | name=Head office has no tax year yet. Add one to choose the forms it files.
+id=n1616 | role=generic
+id=tp-taxtypes-add-year | role=button | name=Add year
+id=n1624 | role=generic
+id=n1620 | role=note | name=Add year
+id=tp-sec-facts | role=generic | name=tp-sec-facts
+id=n1654 | role=generic
+id=tp-sec-facts-toggle | role=button | name=Facts your forms use
+id=n1658 | role=generic
+id=n1660 | role=note | name=Facts your forms use
+id=n1664 | role=note | name=Add a tax year first
+id=n1646 | role=generic
+id=n1648 | role=generic
+id=n1650 | role=note | name=Add a tax year to see the facts its forms use.
+id=tp-sec-address | role=generic | name=tp-sec-address
+id=n1740 | role=generic
+id=tp-sec-address-toggle | role=button | name=Address and contact
+id=n1744 | role=generic
+id=n1746 | role=note | name=Address and contact
+id=n1750 | role=note | name=Used on every return
+id=tp-sec-address-edit | role=button | name=Edit
+id=n1760 | role=generic
+id=n1756 | role=note | name=Edit
+id=n1670 | role=generic
+id=n1672 | role=generic
+id=n1674 | role=generic
+id=n1676 | role=generic
+id=n1678 | role=generic
+id=n1680 | role=generic
+id=n1682 | role=generic
+id=n1684 | role=note | name=Registered address
+id=n1688 | role=note | name=Quezon City
+id=n1692 | role=generic
+id=n1694 | role=generic
+id=n1696 | role=generic
+id=n1698 | role=generic
+id=n1700 | role=note | name=ZIP code
+id=n1704 | role=note | name=Not set
+id=n1708 | role=generic
+id=n1710 | role=generic
+id=n1712 | role=generic
+id=n1714 | role=generic
+id=n1716 | role=note | name=Phone
+id=n1720 | role=note | name=09170000002
+id=n1724 | role=generic
+id=n1726 | role=generic
+id=n1728 | role=generic
+id=n1730 | role=generic
+id=n1732 | role=note | name=Email
+id=n1736 | role=note | name=solo@example.test
+id=tp-sec-inbox | role=generic | name=tp-sec-inbox
+id=n1882 | role=generic
+id=tp-sec-inbox-toggle | role=button | name=Confirmation inbox
+id=n1886 | role=generic
+id=n1888 | role=note | name=Confirmation inbox
+id=n1892 | role=note | name=Not connected
+id=n1764 | role=generic
+id=n1766 | role=generic
+id=tp-inbox | role=generic | name=tp-inbox
+id=n1802 | role=generic
+id=n1804 | role=generic
+id=n1806 | role=generic
+id=n1808 | role=generic
+id=n1810 | role=note | name=Mail provider
+id=n1814 | role=note | name=Gmail and Workspace
+id=n1818 | role=generic
+id=n1820 | role=generic
+id=n1822 | role=generic
+id=n1824 | role=note | name=User name
+id=n1828 | role=note | name=solo@example.test
+id=n1832 | role=generic
+id=n1834 | role=generic
+id=n1836 | role=generic
+id=n1838 | role=note | name=IMAP server
+id=n1842 | role=note | name=imap.gmail.com
+id=n1846 | role=generic
+id=n1848 | role=generic
+id=n1850 | role=generic
+id=n1852 | role=note | name=Port
+id=n1856 | role=note | name=993
+id=n1860 | role=generic
+id=n1862 | role=generic
+id=n1864 | role=generic
+id=n1866 | role=note | name=App password
+id=n1870 | role=note | name=Not set
+id=n1770 | role=generic
+id=tp-inbox-edit | role=button | name=Edit credentials
+id=n1778 | role=generic
+id=n1774 | role=note | name=Edit credentials
+id=tp-inbox-verify | role=button | name=Verify connection
+id=n1782 | role=note | name=Verify connection
+id=tp-inbox-check | role=button | name=Check now
+id=n1792 | role=generic
+id=n1788 | role=note | name=Check now
+id=n1794 | role=generic
+id=tp-inbox-tracking | role=switch | name=Receipt tracking
+id=n97 | role=generic
+id=n99 | role=generic
+id=n1798 | role=note | name=Receipt tracking
+id=tp-inbox-google-unavailable | role=note | name=Google sign-in is not available in this version. Use an app password.
+id=tp-inbox-status | role=note | name=○ Verify your connection to activate email tracking.
+id=tp-sec-agent | role=generic | name=tp-sec-agent
+id=n1916 | role=generic
+id=tp-sec-agent-toggle | role=button | name=Agent filing
+id=n1920 | role=generic
+id=n1922 | role=note | name=Agent filing
+id=n1926 | role=note | name=Assistant must ask before filing
+id=panel-profile | role=generic | name=panel-profile
+id=panel-profile-scroll | role=scroll | name=panel-profile-scroll
+id=n1070 | role=generic
+id=n1072 | role=generic
+id=n1074 | role=generic
+id=n1076 | role=generic
+id=n1078 | role=image | name=Solo Owner Test [grouped]
+id=n1086 | role=note | name=Solo Owner Test
+id=n1090 | role=note | name=222-222-225-00000
+id=n1094 | role=generic
+id=panel-summary | role=generic | name=panel-summary
+id=n1098 | role=generic
+id=n1100 | role=generic
+id=n1102 | role=generic
+id=n1104 | role=note | name=Branch
+id=n1108 | role=generic
+id=n1110 | role=generic
+id=n1112 | role=note | name=00000
+id=n1116 | role=note | name=· Head office
+id=n1120 | role=generic
+id=n1122 | role=generic
+id=n1124 | role=generic
+id=n1126 | role=note | name=Address
+id=n1130 | role=generic
+id=n1132 | role=note | name=Quezon City
+id=n1136 | role=generic
+id=n1138 | role=generic
+id=n1140 | role=generic
+id=n1142 | role=note | name=RDO
+id=n1146 | role=generic
+id=n1148 | role=note | name=Not set
+id=n1152 | role=generic
+id=panel-edit-profile | role=button | name=Edit in profile
+id=n1160 | role=generic
+id=n1156 | role=note | name=Edit in profile
+id=n1162 | role=generic
+id=n1164 | role=generic
+id=n1166 | role=note | name=Open
+id=panel-open-profile | role=button | name=Profile
+id=n1176 | role=generic
+id=n1172 | role=note | name=Profile
+id=panel-open-forms | role=button | name=Forms
+id=n1188 | role=generic
+id=n1180 | role=note | name=Forms
+id=n1184 | role=note | name=0
+id=panel-open-templates | role=button | name=Templates
+id=n1200 | role=generic
+id=n1192 | role=note | name=Templates
+id=n1196 | role=note | name=0
+id=n1202 | role=generic
+id=n1204 | role=note | name=Branch
+id=panel-branch-00000 | role=button | name=Head office
+id=n1218 | role=note | name=00000
+id=n1210 | role=note | name=Head office
+id=n1222 | role=generic
+id=n1224 | role=generic
+id=panel-add-branch | role=button | name=Add branch
+id=n1232 | role=generic
+id=n1228 | role=note | name=Add branch
+id=panel-new-tp | role=button | name=New tax profile
+id=n1240 | role=generic
+id=n1236 | role=note | name=New tax profile
+id=toaster | role=generic | name=toaster
+id=n8 | role=generic

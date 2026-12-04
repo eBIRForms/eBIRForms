@@ -1,0 +1,11 @@
+{
+  "v": 2,
+  "id": "1",
+  "ok": true,
+  "tree": {
+    "app": "Native Shell",
+    "platform": "desktop",
+    "ready": false,
+    "nodes": []
+  }
+}
