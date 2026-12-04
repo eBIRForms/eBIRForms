@@ -154,6 +154,7 @@ MOCK_ACCOUNT_URL = f"http://{MOCK_ACCOUNT_ADDR}"
 MOCK_ACCOUNT_LISTENING = f"[mock-account] listening on {MOCK_ACCOUNT_URL}"
 MOCK_ACCOUNT_FIRST_CODE = 246810
 MOCK_ACCOUNT_CODE_COUNT = 8
+MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
 MOCK_REVIEW_ACCOUNT = "account-review@example.com"
@@ -1018,7 +1019,7 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
 
 
 def is_loopback_url(url):
-    return bool(re.match(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url or ""))
+    return bool(url and "@" not in url and re.match(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url))
 
 
 def send_env_ok(env):
@@ -1319,6 +1320,10 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         problems.append('suite "mock_relay" may only be true')
     if suite.get("mock_relay") is True and accounts != "mock":
         problems.append('suite "mock_relay" needs --accounts mock')
+    if "runner_mock_relay" in suite and not isinstance(suite.get("runner_mock_relay"), bool):
+        problems.append('suite "runner_mock_relay" is true or false')
+    if suite.get("runner_mock_relay") is True and suite.get("mock_relay") is True:
+        problems.append('suite "runner_mock_relay" and "mock_relay" are two different loopback relay proofs; choose one')
     counts = suite.get("mock_counts")
     if counts is not None:
         if suite.get("mock_relay") is not True:
@@ -2435,6 +2440,65 @@ def mock_count_problems(path, expected):
     return problems
 
 
+def mock_relay_listening_url(path):
+    """The loopback URL in the relay child's listening line, or None."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        if line.startswith(MOCK_RELAY_LISTENING):
+            url = line[len(MOCK_RELAY_LISTENING):].strip()
+            return url if is_loopback_url(url) else None
+    return None
+
+
+def start_mock_relay(just, env, out, log, timeout_s, popen=None, sleep=None):
+    """Start this run's own loopback mock relay; its inbox stays in the evidence folder."""
+    popen = popen_child if popen is None else popen
+    sleep = time.sleep if sleep is None else sleep
+    out = Path(out)
+    root = out / "mock-relay"
+    command = [just, "mock-relay", "--bind", "127.0.0.1", "--port", "0", "--dir", str(root), "--no-forward"]
+    kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        with (out / "mock-relay.log").open("a", encoding="utf-8") as relay_log:
+            kwargs["stdout"] = relay_log
+            proc = popen(command, **kwargs)
+    except OSError as error:
+        raise SuiteError(f"mock relay: cannot start {' '.join(command)}: {error}") from None
+    log.line("mock-relay", " ".join(command[1:]), "started", 0)
+    t0 = time.monotonic()
+    try:
+        while True:
+            if proc.poll() is not None:
+                raise SuiteError(f"mock relay: mock_relay ended (exit {proc.returncode}) before listening; "
+                                 f"see {out / 'mock-relay.log'}")
+            url = mock_relay_listening_url(out / "mock-relay.log")
+            if url:
+                break
+            if time.monotonic() - t0 >= timeout_s:
+                raise SuiteError(f"mock relay: mock_relay did not listen in {timeout_s} s; see {out / 'mock-relay.log'}")
+            sleep(1)
+    except BaseException:
+        stop(proc, log, "mock-relay")
+        raise
+    log.line("mock-relay", url, "listening", (time.monotonic() - t0) * 1000)
+    return proc, url, root
+
+
+def mock_relay_submission_count(root):
+    """How many submission files the mock relay accepted into its inbox."""
+    inbox = Path(root) / "inbox"
+    if not inbox.is_dir():
+        return 0
+    return sum(1 for path in inbox.rglob("*") if path.is_file())
+
+
 def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
@@ -3049,6 +3113,8 @@ def run(args):
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     if args.accounts == "test" and not cli_supports_type_stdin(args.cli):
         raise SuiteError("--accounts test needs a gpui-agent-cli whose type command supports --stdin")
+    if suite.get("runner_mock_relay") and args.accounts != "mock":
+        raise SuiteError('suite "runner_mock_relay" needs --accounts mock: the relay proof is part of the controlled loopback run')
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
     out = out.expanduser().resolve()
@@ -3084,6 +3150,8 @@ def run(args):
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
     proc = None
     mock_proc = None
+    relay_proc = None
+    relay_root = None
     mock_reverse = None
     android_dev_env_state = {}
     results = []
@@ -3116,6 +3184,11 @@ def run(args):
                                            practice=MOCK_REVIEW_ACCOUNT if mock_relay else None)
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
+        if suite.get("runner_mock_relay"):
+            relay_proc, relay_url, relay_root = start_mock_relay(args.just, env, out, log, args.launch_timeout)
+            env["BIR_RELAY_URL"] = relay_url
+            env["E2E_MOCK_RELAY"] = relay_url
+            header["mock_relay_url"] = relay_url
         if not args.no_launch:
             if args.accounts in ("mock", "test"):
                 db = mock_db
@@ -3355,10 +3428,14 @@ def run(args):
             if mock_reverse:
                 remove_android_mock_reverse(mock_reverse, log)
             stop_mock_account(mock_proc, log)
+            stop(relay_proc, log, "mock-relay")
         finally:
             try:
+                if relay_root is not None:
+                    header["mock_relay_submissions"] = mock_relay_submission_count(relay_root)
                 redact_file(out / "app.log", log)
                 redact_file(out / "mock-account.log", log)
+                redact_file(out / "mock-relay.log", log)
             finally:
                 try:
                     if args.accounts == "test" and test_signin_pending:
