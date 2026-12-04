@@ -43,7 +43,8 @@
    },
    "required": true,
    "known_gap": {
-    "desktop": "gpui-agent-cli 0.5.0 cannot preserve a caret clicked at the end: every type/key action first presses the target centre, so the exact click-at-end case is covered by the headless #682 test instead"
+    "macos": "gpui-agent-cli 0.5.0 cannot preserve a caret clicked at the end: every type/key action first presses the target centre, so the exact click-at-end case is covered by the headless #682 test instead",
+    "windows": "gpui-agent-cli 0.5.0 cannot preserve a caret clicked at the end: every type/key action first presses the target centre, so the exact click-at-end case is covered by the headless #682 test instead"
    }
   }
  ]
