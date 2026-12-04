@@ -327,6 +327,25 @@ test("desktop: owner PIN accepted with an open offer pending shows the offer, no
   await app.waitFor("id:frame", { timeout: 5000 });
 }, 30_000);
 
+test("desktop: a first-claim legacy page waits behind a set owner PIN, then returns after the owner unlock", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerUnlockMigration: "legacy_unlock" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:legacy-unlock")).toBe(false);
+  expect(app.shows("id:frame")).toBe(false);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:legacy-unlock", { timeout: 5000 });
+  expect(app.shows("id:owner-lock-page")).toBe(false);
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+test("desktop: with no owner PIN yet, the first-claim legacy page comes first as today", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: false, ownerLocked: true, ownerUnlockMigration: "legacy_unlock" } } });
+  await app.waitFor("id:legacy-unlock", { timeout: 5000 });
+  expect(app.shows("id:owner-lock-page")).toBe(false);
+  expect(app.shows("id:set-pin-page")).toBe(false);
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
 test("desktop: owner PIN accepted with a locked offer pending shows the legacy unlock page, not Home", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerUnlockMigration: "legacy_unlock" } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });

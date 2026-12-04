@@ -401,7 +401,7 @@ function fakeAccount(p: Params): void {
       failures: 0,
       wait_secs: 0,
     };
-    ownerMigrationLocked = () => !owner.unlocked;
+    ownerMigrationLocked = () => owner.has_pin === true && !owner.unlocked;
     const realSignInPin = bir.sign_in_taxpayer_pin;
     h.sign_in_taxpayer_pin = (tinRoot: string, pin: string) => {
       const ok = realSignInPin(tinRoot, pin);
