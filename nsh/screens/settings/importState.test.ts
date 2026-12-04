@@ -47,3 +47,15 @@ test("unreadable parts are named", () => {
     "Nothing was restored. 2 couldn't be matched or read and were skipped. Could not read: drafts.json, year_facts.json.",
   );
 });
+
+test("profile details kept and filled are said in plain words", () => {
+  expect(importSentence({ restored: 2, profile_details_kept: 3, profile_details_filled: 2 })).toBe(
+    "Restored 2 items from the backup. 3 profile details on this device were kept; 2 were filled from the file.",
+  );
+  expect(importSentence({ restored: 1, profile_details_kept: 1 })).toBe(
+    "Restored 1 item from the backup. 1 profile detail on this device was kept.",
+  );
+  expect(importSentence({ restored: 1, profile_details_filled: 1 })).toBe(
+    "Restored 1 item from the backup. 1 profile detail was filled from the file.",
+  );
+});
