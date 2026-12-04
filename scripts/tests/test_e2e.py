@@ -141,7 +141,7 @@ class RealSuitesTests(unittest.TestCase):
             suite = E2E.load_suite(str(path))
             for entry in suite["recipes"]:
                 files = E2E.entry_files(entry)
-                if not files:
+                if not files and not entry.get("runner"):
                     problems.append(f"{path.name}: {entry.get('name')}: names no recipe file")
                 for file in dict.fromkeys(files):
                     recipe = (suite["_dir"] / file).resolve()
@@ -989,6 +989,7 @@ class AccountsMockTests(unittest.TestCase):
         self.assertNotIn("unset SIMCTL_CHILD_BIR_AUTH_BYPASS", ios_mock)
         self.assertIn('SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
         self.assertIn('SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
+        self.assertIn('export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child"', ios_mock)
         for name in ("BIR_RELAY_URL", "BUWIZ_RELAY_SEND", "BUWIZ_TRUST_KEYS"):
             self.assertIn(f"SIMCTL_CHILD_{name}", ios)
         self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=1", ios_bypass)
@@ -2972,6 +2973,90 @@ class FileTests(unittest.TestCase):
                              capture_output=True, text=True, timeout=10)
         self.assertEqual((ran.returncode, ran.stdout.strip()), (0, "absent"), ran.stderr)
 
+    def test_runner_steps_need_their_allowance_and_mock_accounts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            suite = suite_of(folder, [{"name": "server-ends", "runner": "end-mock-session"}])
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn("not in the suite", problems)
+            suite["runner_steps"] = ["end-mock-session"]
+            problems = "\n".join(E2E.check_suite(suite, accounts="bypass"))
+            self.assertIn("needs --accounts mock", problems)
+            self.assertEqual(E2E.check_suite(suite, accounts="mock"), [])
+            suite["recipes"][0]["runner"] = "invented"
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn("unknown runner step", problems)
+
+    def test_the_relay_positive_control_step_needs_the_relay_and_counts_inbox_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            suite = suite_of(folder, [{"name": "positive", "runner": "await-mock-relay-submission"}])
+            suite["runner_steps"] = ["await-mock-relay-submission"]
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn("needs the suite's mock relay", problems)
+            suite["runner_mock_relay"] = True
+            self.assertEqual(E2E.check_suite(suite, accounts="mock"), [])
+            root = folder / "mock-relay"
+            (root / "inbox" / "2551Qv2018").mkdir(parents=True)
+            (root / "inbox" / "2551Qv2018" / "one.xml").write_text("x", encoding="utf-8")
+            context = {"mock_relay_root": root}
+            error = E2E.await_mock_relay_submission_now({"count": 1, "timeout_ms": 100}, context, E2E.RunLog(None, echo=False))
+            self.assertIsNone(error)
+            error = E2E.await_mock_relay_submission_now({"count": 2, "timeout_ms": 1}, context, E2E.RunLog(None, echo=False))
+            self.assertIn("fewer than the positive control's 2", error)
+
+    def test_starting_the_mock_relay_can_hold_its_first_answers_unavailable(self):
+        class Alive:
+            pid = 4321
+            returncode = None
+
+            def poll(self):
+                return None
+
+        fake = Alive()
+        calls = []
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+
+            def popen(command, **kwargs):
+                calls.append(command)
+                return fake
+
+            def sleep(seconds):
+                (folder / "mock-relay.log").write_text(
+                    "[mock-relay] listening on http://127.0.0.1:51234\n", encoding="utf-8")
+
+            proc, url, root = E2E.start_mock_relay("just", {}, folder, E2E.RunLog(None, echo=False), 5,
+                                                   popen=popen, sleep=sleep, port=51234, failure="unavailable")
+        self.assertIs(proc, fake)
+        self.assertEqual((url, root), ("http://127.0.0.1:51234", folder / "mock-relay"))
+        self.assertEqual(calls[0][-2:], ["--fail", "unavailable"])
+        self.assertIn("--port", calls[0])
+        self.assertIn("51234", calls[0])
+
+    def test_a_restarted_mock_relay_reads_only_its_own_listening_line(self):
+        class Alive:
+            def poll(self):
+                return None
+
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            log = folder / "mock-relay.log"
+            log.write_text("[mock-relay] listening on http://127.0.0.1:51234\n", encoding="utf-8")
+            seen = []
+
+            def popen(command, **kwargs):
+                return Alive()
+
+            def sleep(seconds):
+                seen.append(E2E.mock_relay_listening_url(log, log.stat().st_size))
+                raise RuntimeError("stop the proof loop")
+
+            with mock.patch.object(E2E, "stop"):
+                with self.assertRaisesRegex(RuntimeError, "stop the proof loop"):
+                    E2E.start_mock_relay("just", {}, folder, E2E.RunLog(None, echo=False), 5,
+                                     popen=popen, sleep=sleep, port=51234)
+        self.assertEqual(seen, [None])
+
     def test_suite_runner_mock_relay_is_a_boolean_loopback_mode(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "one.wants", "wait_until one --timeout-ms 1\n")
@@ -3019,6 +3104,45 @@ class FileTests(unittest.TestCase):
             (root / "receipts").mkdir()
             (root / "receipts" / "not-a-submission.json").write_text("{}", encoding="utf-8")
             self.assertEqual(E2E.mock_relay_submission_count(root), 1)
+
+    def test_the_server_end_step_restarts_the_relay_accepting_without_exposing_the_token(self):
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        old = object()
+        new = object()
+        stops = []
+        starts = []
+        with tempfile.TemporaryDirectory() as folder:
+            account = Path(folder) / "account.json"
+            account.write_text(json.dumps({"access_token": "secret-access"}), encoding="utf-8")
+            context = {
+                "env": {E2E.ACCOUNT_FILE_VAR: str(account), "BIR_RELAY_URL": "http://127.0.0.1:51234"},
+                "just": "just", "out": Path(folder), "launch_timeout": 5,
+                "mock_relay_state": {"proc": old},
+            }
+
+            def start(*args, **kwargs):
+                starts.append((args, kwargs))
+                return new, "http://127.0.0.1:51234", Path(folder) / "mock-relay"
+
+            log = E2E.RunLog(None, echo=False)
+            with mock.patch.object(E2E.urllib.request, "urlopen", return_value=Response()) as urlopen, \
+                    mock.patch.object(E2E, "start_mock_relay", side_effect=start), \
+                    mock.patch.object(E2E, "stop", side_effect=lambda proc, log, what: stops.append(proc)):
+                error = E2E.end_mock_session_now(context, log)
+        self.assertIsNone(error)
+        self.assertEqual(stops, [old])
+        self.assertIs(context["mock_relay_state"]["proc"], new)
+        self.assertEqual(starts[0][1]["port"], 51234)
+        request = urlopen.call_args[0][0]
+        self.assertEqual(request.get_header("Authorization"), "Bearer secret-access")
 
 
 class SuiteTests(unittest.TestCase):
