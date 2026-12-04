@@ -257,6 +257,12 @@ export function LegacyUnlockPage() {
       wait.set(0);
       noteMoveCounts(result);
       rereadMigration();
+      // The successful legacy credential is the owner proof the host has already bound. It is
+      // the old file's administrator proof too, so enter that owner session once the account
+      // reload has finished: the reload itself applies the ordinary sign-in lock first.
+      void app.ownerPinAccepted().then(() => {
+        if (app.ownerGate() === "open") app.startSession({ kind: "admin" });
+      });
     } else if (result.kind === "wrong") {
       wait.set(result.wait_secs);
       error.set(result.wait_secs > 0 ? `Too many wrong tries. Try again in ${Math.ceil(result.wait_secs / 60)} minutes.` : "That did not open the older data.");
@@ -266,6 +272,7 @@ export function LegacyUnlockPage() {
     } else error.set("The older data could not be checked. Try again.");
   };
   const tryCredential = async (kind: "pin" | "authenticator" | "recovery_key" | "computer_login", secret = "") => {
+    if (busy()) return;
     busy.set(true);
     error.set(null);
     try {
@@ -286,7 +293,7 @@ export function LegacyUnlockPage() {
         return;
       }
       const proof = await withSystemProof(() => OsLogin.proveOwner("Confirm it is you to open the older data."));
-      if (proof === "verified") await tryCredential("computer_login");
+      if (proof === "verified") finish(await bir.legacy_unlock_try("computer_login", ""));
       else if (proof === "locked_out") error.set("The computer login is locked. Use the old PIN, authenticator code or recovery key.");
       else if (proof === "unavailable") error.set("The computer login is not available. Use the old PIN, authenticator code or recovery key.");
     } catch {

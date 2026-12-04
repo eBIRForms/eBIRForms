@@ -1807,6 +1807,7 @@ class AccountsMockTests(unittest.TestCase):
         self.assertFalse(E2E.is_secret_entry({**fixture, "target": "setup-admin-pin"}, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
         self.assertFalse(E2E.is_secret_entry({**fixture, "target": "owner-lock-pin"}, params, accounts="mock"))
+        self.assertFalse(E2E.is_secret_entry({**fixture, "target": "legacy-unlock-pin"}, params, accounts="mock"))
         for target in ("gate-code-boxes", "settings-pin-cells"):
             with self.subTest(target=target):
                 self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
@@ -2286,6 +2287,10 @@ class AccountsMockTests(unittest.TestCase):
                 planted = E2E.plant_legacy_fixture("just", device, log, run=run)
             self.assertEqual(planted, device / "bir_data.db")
             self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db")]])
+            calls.clear()
+            with mock.patch.object(E2E, "just_has_recipe", return_value=True):
+                E2E.plant_legacy_fixture("just", device, log, locked=True, run=run)
+            self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db"), "locked"]])
             with mock.patch.object(E2E, "just_has_recipe", return_value=False), \
                     self.assertRaises(E2E.SuiteError) as missing:
                 E2E.plant_legacy_fixture("just", device, log, run=run)
