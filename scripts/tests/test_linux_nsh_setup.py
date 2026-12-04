@@ -421,6 +421,8 @@ class WrapperAccountsMockTextTests(unittest.TestCase):
         docker = text[text.index("exec docker run", at):]
         self.assertIn('"${accounts_env[@]}"', docker)
         self.assertIn("-e BIR_DATABASE_PATH", docker)
+        self.assertIn("-e XDG_SESSION_ID", docker)
+        self.assertIn("-e DBUS_SYSTEM_BUS_ADDRESS", docker)
         safety_line = next(line for line in docker.splitlines() if "-e BUWIZ_NO_KEYCHAIN=1" in line)
         self.assertNotIn("BIR_AUTH_BYPASS", safety_line)
 
