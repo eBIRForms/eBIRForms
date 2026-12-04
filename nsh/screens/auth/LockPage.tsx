@@ -38,7 +38,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
     if (
       !automaticAsked &&
       props.automatic !== false &&
-      next.biometric === "windows_hello" &&
+      (props.face.biometricKind?.() ?? next.biometric) === "windows_hello" &&
       next.has_pin &&
       !next.unlocked &&
       !next.store_lost &&
@@ -71,7 +71,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
       reread();
     });
   };
-  const biometric = () => state().biometric;
+  const biometric = () => props.face.biometricKind?.() ?? state().biometric;
   const forgot = () => {
     void Promise.resolve(props.face.forgot())
       .then(async (verified) => {
@@ -167,7 +167,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
           <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">{forgotMessage()}</Text>
         </If>
         <TextLink testID="lock-sign-out" label="Not you? Sign out" onPress={signOutPressed} />
-        <If when={state().client_sign_in}>
+        <If when={state().client_sign_in && !state().store_lost}>
           <TextLink testID="lock-client-sign-in" label="Client sign-in" onPress={props.face.clientSignIn} />
         </If>
       </View>
