@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "name": "stage3-second-relaunch",
+ "steps": [
+  {
+   "id": "quit-second",
+   "op": "keybinding",
+   "binding": "$quit_key",
+   "scope": "global",
+   "confirm": true
+  },
+  {
+   "id": "relaunch-second",
+   "op": "relaunch"
+  },
+  {
+   "id": "owner-page-second",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "wait-direct-owner-pin-second",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 600000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "quit_key"
+ ]
+}

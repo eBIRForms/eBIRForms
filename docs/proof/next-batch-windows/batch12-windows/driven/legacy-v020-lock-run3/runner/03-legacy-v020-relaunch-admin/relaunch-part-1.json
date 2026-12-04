@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "name": "legacy-v020-relaunch-admin-windows",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "frame-before-relaunch",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  }
+ ]
+}

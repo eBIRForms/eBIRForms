@@ -1,0 +1,21 @@
+2026-12-04T19:12:17.780Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T19:12:19.312Z	mock-account	127.0.0.1:3008	listening	1532ms
+2026-12-04T19:12:19.313Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191216-8911c92b\bir_data.db	released-v0.2.0 locked fixture copied	0ms
+2026-12-04T19:12:19.313Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191216-8911c92b\bir_data.db	started	0ms
+2026-12-04T19:12:25.493Z	wait	window plane	ready	6178ms
+2026-12-04T19:12:25.493Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191216-8911c92b\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:12:27.434Z	recipe	sign-in-legacy-mock	pass	1901ms
+2026-12-04T19:12:27.534Z	app.info	info	no answer: error: Sign in to Buwiz before using eBIRForms.	99ms
+2026-12-04T19:12:28.008Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	189ms
+2026-12-04T19:12:28.553Z	app.info	info	answered	282ms
+2026-12-04T19:12:30.338Z	recipe	legacy-v020-unlock	pass	1783ms
+2026-12-04T19:12:30.462Z	stop	app	stopped	64ms
+2026-12-04T19:12:32.487Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191216-8911c92b\bir_data.db	started	0ms
+2026-12-04T19:14:25.110Z	wait	window plane after relaunch	ready	112621ms
+2026-12-04T19:14:25.110Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191216-8911c92b	same scratch device and data	0ms
+2026-12-04T19:14:28.225Z	app.info	info	answered	34ms
+2026-12-04T19:14:28.226Z	recipe	legacy-v020-relaunch-admin	pass	117889ms
+2026-12-04T19:14:28.315Z	stop	app	stopped	88ms
+2026-12-04T19:14:28.372Z	stop	mock-account	stopped	56ms
+2026-12-04T19:14:28.374Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191216-8911c92b	mock device store and scratch database removed	0ms
+e2e legacy-v020-lock on windows: 3 pass. Report: C:\batch12-driven-proof\legacy-v020-lock-run1\runner\report.md

@@ -1,0 +1,21 @@
+2026-12-04T19:18:37.494Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T19:18:39.010Z	mock-account	127.0.0.1:3008	listening	1515ms
+2026-12-04T19:18:39.010Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191835-02074097\bir_data.db	started	0ms
+2026-12-04T19:18:44.532Z	wait	window plane	ready	5520ms
+2026-12-04T19:18:44.533Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191835-02074097\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:18:49.198Z	recipe	sign-in-a	pass	4582ms
+2026-12-04T19:18:49.217Z	app.info	info	answered	18ms
+2026-12-04T19:18:49.838Z	recipe	setup-a	pass	620ms
+2026-12-04T19:18:50.653Z	resolve	$tin_field	new-tp-tin	49ms
+2026-12-04T19:18:56.564Z	recipe	taxpayer-a	pass	6702ms
+2026-12-04T19:18:59.095Z	recipe	sign-out-a	pass	2531ms
+2026-12-04T19:19:03.740Z	recipe	sign-in-b	pass	4645ms
+2026-12-04T19:19:04.325Z	recipe	setup-b	pass	584ms
+2026-12-04T19:19:05.227Z	resolve	$tin_field	new-tp-tin	37ms
+2026-12-04T19:19:10.847Z	recipe	taxpayer-b	pass	6522ms
+2026-12-04T19:19:13.492Z	recipe	sign-out-b	pass	2645ms
+2026-12-04T19:19:17.054Z	recipe	sign-in-a-return	pass	3562ms
+2026-12-04T19:19:17.960Z	recipe	a-sees-a-not-b	pass	906ms
+2026-12-04T19:19:18.037Z	stop	app	stopped	77ms
+2026-12-04T19:19:18.094Z	stop	mock-account	stopped	56ms
+2026-12-04T19:19:18.097Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191835-02074097	mock device store and scratch database removed	0ms

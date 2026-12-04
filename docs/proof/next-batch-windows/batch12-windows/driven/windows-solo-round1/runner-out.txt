@@ -1,0 +1,25 @@
+2026-12-04T19:24:08.810Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T19:24:10.324Z	mock-account	127.0.0.1:3008	listening	1514ms
+2026-12-04T19:24:11.538Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192407-17e1a3a0\bir_data.db	legacy fixture generated	0ms
+2026-12-04T19:24:11.539Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192407-17e1a3a0\bir_data.db	started	0ms
+2026-12-04T19:24:17.725Z	wait	window plane	ready	6185ms
+2026-12-04T19:24:17.726Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192407-17e1a3a0\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:24:19.706Z	recipe	legacy-unlock-sign-in	pass	1957ms
+2026-12-04T19:24:19.753Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	46ms
+2026-12-04T19:24:20.023Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	19ms
+2026-12-04T19:24:20.284Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	9ms
+2026-12-04T19:24:20.565Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	30ms
+2026-12-04T19:24:20.847Z	app.info	info	answered	30ms
+2026-12-04T19:24:22.285Z	recipe	stage1-migration-wait	pass	1437ms
+2026-12-04T19:24:22.319Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#160	22ms
+2026-12-04T19:24:22.814Z	stop	app	stopped	94ms
+2026-12-04T19:24:24.810Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192407-17e1a3a0\bir_data.db	started	0ms
+2026-12-04T19:24:30.965Z	wait	window plane after relaunch	ready	6153ms
+2026-12-04T19:24:30.965Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192407-17e1a3a0	same scratch device and data	0ms
+2026-12-04T19:24:39.586Z	app.info	info	answered	21ms
+2026-12-04T19:24:39.588Z	recipe	stage2-first-relaunch-save-window	pass	17303ms
+2026-12-04T19:24:39.605Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#163	16ms
+2026-12-04T19:24:39.822Z	stop	app	stopped	51ms
+2026-12-04T19:24:41.849Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192407-17e1a3a0\bir_data.db	started	0ms
+2026-12-04T19:24:48.066Z	wait	window plane after relaunch	ready	6214ms
+2026-12-04T19:24:48.066Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192407-17e1a3a0	same scratch device and data	0ms

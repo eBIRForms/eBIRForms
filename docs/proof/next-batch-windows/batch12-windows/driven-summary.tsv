@@ -1,0 +1,6 @@
+suite	run_results	row_pass_counts
+legacy-unlock-one-pin	PASS / PASS / PASS	3/3 / 3/3 / 3/3
+legacy-v020-lock	PASS / PASS / PASS	3/3 / 3/3 / 3/3
+legacy-v020-computer	PASS / PASS / PASS	2/2 / 2/2 / 2/2
+sign-out-mock	PASS / PASS / PASS	2/2 / 2/2 / 2/2
+second-account	PASS / PASS / PASS	10/10 / 10/10 / 10/10

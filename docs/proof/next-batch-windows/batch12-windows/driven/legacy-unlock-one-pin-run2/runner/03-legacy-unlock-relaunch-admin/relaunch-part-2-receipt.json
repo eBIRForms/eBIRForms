@@ -1,0 +1,110 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-unlock-relaunch-admin-windows",
+  "fingerprint": "fnv1a64:b24fe29f0ef3eb95",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-page",
+      "ok": true,
+      "elapsed_ms": 165,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\001-owner-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "no-sign-in-at-lock",
+      "ok": true,
+      "elapsed_ms": 161
+    },
+    {
+      "id": "type-owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 808
+    },
+    {
+      "id": "home-as-admin",
+      "ok": true,
+      "elapsed_ms": 222,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\004-home-as-admin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "home-page",
+      "ok": true,
+      "elapsed_ms": 201,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\005-home-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-taxpayer-picker",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 423
+    },
+    {
+      "id": "admin-new-taxpayer",
+      "ok": true,
+      "elapsed_ms": 239,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\007-admin-new-taxpayer.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "admin-add-branch",
+      "ok": true,
+      "elapsed_ms": 239,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\008-admin-add-branch.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "close-picker",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 500
+    },
+    {
+      "id": "home-final",
+      "ok": true,
+      "elapsed_ms": 41
+    },
+    {
+      "id": "no-sign-in-page",
+      "ok": true,
+      "elapsed_ms": 43
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\001-owner-page.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\004-home-as-admin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\005-home-page.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\007-admin-new-taxpayer.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\legacy-unlock-one-pin-run2\\runner\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\008-admin-add-branch.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3046
+}

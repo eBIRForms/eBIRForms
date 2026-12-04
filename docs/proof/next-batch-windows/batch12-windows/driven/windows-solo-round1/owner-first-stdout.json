@@ -1,0 +1,83 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "direct-owner-literal-pin",
+  "fingerprint": "fnv1a64:5b309e7382434ba0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-pin-visible",
+      "ok": true,
+      "elapsed_ms": 329,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\001-owner-pin-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-page-first",
+      "ok": true,
+      "elapsed_ms": 267,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\002-owner-page-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "no-signin-before-owner",
+      "ok": true,
+      "elapsed_ms": 268,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\003-no-signin-before-owner.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-literal-2468",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 838
+    },
+    {
+      "id": "home-frame",
+      "ok": true,
+      "elapsed_ms": 823,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\005-home-frame.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "account-visible",
+      "ok": true,
+      "elapsed_ms": 387,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\006-account-visible.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\001-owner-pin-visible.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\002-owner-page-first.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\003-no-signin-before-owner.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\005-home-frame.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\windows-solo-round1\\owner-first-shots\\006-account-visible.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2913
+}

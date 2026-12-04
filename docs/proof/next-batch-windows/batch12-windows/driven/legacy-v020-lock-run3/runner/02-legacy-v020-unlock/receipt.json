@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-v020-unlock",
+  "fingerprint": "fnv1a64:c7b98d628f3a861e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 208,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\legacy-v020-lock-run3\\runner\\02-legacy-v020-unlock\\001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 627
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 1483,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\legacy-v020-lock-run3\\runner\\02-legacy-v020-unlock\\003-s3.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 275,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\legacy-v020-lock-run3\\runner\\02-legacy-v020-unlock\\004-s4.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\batch12-driven-proof\\legacy-v020-lock-run3\\runner\\02-legacy-v020-unlock\\001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\legacy-v020-lock-run3\\runner\\02-legacy-v020-unlock\\003-s3.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\legacy-v020-lock-run3\\runner\\02-legacy-v020-unlock\\004-s4.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2595
+}

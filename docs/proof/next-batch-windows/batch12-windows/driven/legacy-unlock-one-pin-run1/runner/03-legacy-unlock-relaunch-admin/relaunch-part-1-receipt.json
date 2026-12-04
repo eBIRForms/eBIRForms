@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-unlock-relaunch-admin-windows",
+  "fingerprint": "fnv1a64:bd1e2a02f0550e06",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "frame-before-relaunch",
+      "ok": true,
+      "elapsed_ms": 46
+    }
+  ],
+  "elapsed_ms": 46
+}

@@ -1,0 +1,23 @@
+2026-12-04T19:11:53.112Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T19:11:54.624Z	mock-account	127.0.0.1:3008	listening	1511ms
+2026-12-04T19:11:55.899Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191151-2399bb46\bir_data.db	legacy fixture generated	0ms
+2026-12-04T19:11:55.899Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191151-2399bb46\bir_data.db	started	0ms
+2026-12-04T19:12:00.469Z	wait	window plane	ready	4567ms
+2026-12-04T19:12:00.469Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191151-2399bb46\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:12:02.486Z	recipe	legacy-unlock-sign-in	pass	1968ms
+2026-12-04T19:12:02.517Z	app.info	info	no answer: error: Sign in to Buwiz before using eBIRForms.	29ms
+2026-12-04T19:12:02.826Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	57ms
+2026-12-04T19:12:03.126Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	49ms
+2026-12-04T19:12:03.397Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	20ms
+2026-12-04T19:12:03.698Z	app.info	info	answered	49ms
+2026-12-04T19:12:05.010Z	recipe	legacy-unlock-one-pin	pass	1311ms
+2026-12-04T19:12:05.137Z	stop	app	stopped	65ms
+2026-12-04T19:12:07.153Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191151-2399bb46\bir_data.db	started	0ms
+2026-12-04T19:12:13.287Z	wait	window plane after relaunch	ready	6131ms
+2026-12-04T19:12:13.287Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191151-2399bb46	same scratch device and data	0ms
+2026-12-04T19:12:15.989Z	app.info	info	answered	47ms
+2026-12-04T19:12:15.991Z	recipe	legacy-unlock-relaunch-admin	pass	10980ms
+2026-12-04T19:12:16.060Z	stop	app	stopped	69ms
+2026-12-04T19:12:16.112Z	stop	mock-account	stopped	51ms
+2026-12-04T19:12:16.114Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-191151-2399bb46	mock device store and scratch database removed	0ms
+e2e legacy-unlock-one-pin on windows: 3 pass. Report: C:\batch12-driven-proof\legacy-unlock-one-pin-run3\runner\report.md

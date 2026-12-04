@@ -1,0 +1,152 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:aab7d6027f973a4f",
+ "session_reused": true,
+ "elapsed_ms": 8844,
+ "screenshots": [
+  {
+   "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\001-owner-page.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\002-wait-direct-owner-pin.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\003-open-context.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\006-profile-page.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\008-phone-field.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\011-settle-after-save.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\012-edit-closed.png",
+   "ok": true
+  }
+ ],
+ "recipe": "stage2-first-relaunch-save-window.json",
+ "steps": [
+  {
+   "id": "frame-before-quit",
+   "ok": true,
+   "elapsed_ms": 79
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 180,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-page",
+   "ok": true,
+   "elapsed_ms": 145,
+   "screenshot": {
+    "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\001-owner-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "wait-direct-owner-pin",
+   "ok": true,
+   "elapsed_ms": 2019,
+   "screenshot": {
+    "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\002-wait-direct-owner-pin.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "open-context",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 720,
+   "screenshot": {
+    "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\003-open-context.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "profile-panel",
+   "ok": true,
+   "elapsed_ms": 159
+  },
+  {
+   "id": "open-profile",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 415
+  },
+  {
+   "id": "profile-page",
+   "ok": true,
+   "elapsed_ms": 256,
+   "screenshot": {
+    "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\006-profile-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "edit-address",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1741
+  },
+  {
+   "id": "phone-field",
+   "ok": true,
+   "elapsed_ms": 206,
+   "screenshot": {
+    "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\008-phone-field.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "set-phone",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 626
+  },
+  {
+   "id": "save",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1890
+  },
+  {
+   "id": "settle-after-save",
+   "ok": true,
+   "elapsed_ms": 201,
+   "screenshot": {
+    "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\011-settle-after-save.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "edit-closed",
+   "ok": true,
+   "elapsed_ms": 200,
+   "screenshot": {
+    "path": "C:\\batch12-driven-proof\\windows-solo-round1\\runner\\03-stage2-first-relaunch-save-window\\relaunch-part-2-shots\\012-edit-closed.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:cb5b5a5889490703",
+  "fnv1a64:aab7d6027f973a4f"
+ ],
+ "split": true,
+ "ok": true
+}

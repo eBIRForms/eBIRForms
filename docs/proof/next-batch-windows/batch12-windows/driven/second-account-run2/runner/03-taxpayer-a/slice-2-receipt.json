@@ -1,0 +1,152 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "slice-2",
+  "fingerprint": "fnv1a64:f460a711b63e4323",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 371
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 334
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 368
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 384
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 355
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 436
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 26
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 387
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 28
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 487,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\second-account-run2\\runner\\03-taxpayer-a\\slice-2-shots\\011-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 385
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 33
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 381
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "elapsed_ms": 23
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 493,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\second-account-run2\\runner\\03-taxpayer-a\\slice-2-shots\\016-s16.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 601,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\second-account-run2\\runner\\03-taxpayer-a\\slice-2-shots\\017-s17.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "elapsed_ms": 23
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "elapsed_ms": 158,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\second-account-run2\\runner\\03-taxpayer-a\\slice-2-shots\\019-s19.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\batch12-driven-proof\\second-account-run2\\runner\\03-taxpayer-a\\slice-2-shots\\011-s11.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\second-account-run2\\runner\\03-taxpayer-a\\slice-2-shots\\016-s16.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\second-account-run2\\runner\\03-taxpayer-a\\slice-2-shots\\017-s17.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\batch12-driven-proof\\second-account-run2\\runner\\03-taxpayer-a\\slice-2-shots\\019-s19.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5700
+}

@@ -1,0 +1,46 @@
+{
+ "suite": "legacy-v020-computer",
+ "target": "windows",
+ "started": "20261204-191537",
+ "out": "C:\\batch12-driven-proof\\legacy-v020-computer-run2\\runner",
+ "cli_version": "0.5.0",
+ "app_commit": "b64af2d3",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-191537-401779f8",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-191537-401779f8\\rooms\\24d5abb24ac2bac30e9fae526ec4597e\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-legacy-mock",
+   "status": "pass",
+   "ms": 1966,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-legacy-mock.wants"
+  },
+  {
+   "name": "legacy-v020-computer",
+   "status": "pass",
+   "ms": 660,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-v020-computer.wants"
+  }
+ ]
+}

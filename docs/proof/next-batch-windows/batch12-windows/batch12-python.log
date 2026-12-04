@@ -1,0 +1,53 @@
+sss..s..................................s.........................ssssssssss..............................................................................................................................................s.....................ssss..........................................................................................................sssssssssssss..............warning: in the working copy of 'crew/bin/crew', LF will be replaced by CRLF the next time Git touches it
+.warning: in the working copy of 'crew/bin/crew', LF will be replaced by CRLF the next time Git touches it
+.warning: in the working copy of 'crew/bin/crew', LF will be replaced by CRLF the next time Git touches it
+.warning: in the working copy of 'crew/bin/crew', LF will be replaced by CRLF the next time Git touches it
+.warning: in the working copy of 'crew/bin/crew', LF will be replaced by CRLF the next time Git touches it
+.warning: in the working copy of 'crew/bin/crew', LF will be replaced by CRLF the next time Git touches it
+.warning: in the working copy of 'crew/bin/crew', LF will be replaced by CRLF the next time Git touches it
+.warning: in the working copy of 'crew/bin/crew', LF will be replaced by CRLF the next time Git touches it
+................................................................s............................................................................2026-12-04T18:47:09.057Z	wait	window plane	ready	0ms
+2026-12-04T18:47:09.059Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpzlpx3o1r\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+.2026-12-04T18:47:09.079Z	wait	window plane	ready	0ms
+2026-12-04T18:47:09.079Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmprz2ijdwa\home\BuwizNsh\agents\e2e-macos-20261204-184709-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T18:47:09.083Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmprz2ijdwa\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+.e2e s on macos: 2 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmprz2ijdwa\out\report.md
+2026-12-04T18:47:09.090Z	wait	window plane	ready	0ms
+2026-12-04T18:47:09.090Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpe8l1im7u\home\BuwizNsh\agents\e2e-macos-20261204-184709-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T18:47:09.092Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpe8l1im7u\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+....2026-12-04T18:47:09.147Z	wait	window plane	ready	0ms
+2026-12-04T18:47:09.147Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpv3ftrx7j\home\BuwizNsh\agents\e2e-macos-20261204-184709-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T18:47:09.148Z	app.info	info	answered	0ms
+2026-12-04T18:47:09.149Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpv3ftrx7j\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+.2026-12-04T18:47:09.153Z	wait	window plane	ready	0ms
+2026-12-04T18:47:09.154Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpos00ctt_\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+..................................................................e2e s on macos: 1 fail, 1 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmpos00ctt_\out\report.md
+2026-12-04T18:47:09.267Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmp4sgmn6bj\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+............e2e s on macos: 2 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmp4sgmn6bj\out\report.md
+2026-12-04T18:47:09.336Z	wait	window plane	ready	0ms
+2026-12-04T18:47:09.336Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpcr50x2um\home\BuwizNsh\agents\e2e-macos-20261204-184709-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T18:47:09.337Z	app.info	info	no answer:	0ms
+2026-12-04T18:47:09.338Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpcr50x2um\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+2026-12-04T18:47:09.342Z	wait	window plane	ready	0ms
+2026-12-04T18:47:09.342Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmp_73o25jv\home\BuwizNsh\agents\e2e-macos-20261204-184709-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T18:47:09.343Z	app.info	info	answered	0ms
+2026-12-04T18:47:09.343Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmp_73o25jv\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+2026-12-04T18:47:09.347Z	wait	window plane	ready	0ms
+2026-12-04T18:47:09.349Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmperkvb1rp\home\BuwizNsh\agents\e2e-macos-20261204-184709-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T18:47:09.349Z	app.info	info	answered	0ms
+2026-12-04T18:47:09.351Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmperkvb1rp\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+.2026-12-04T18:47:09.356Z	wait	window plane	ready	0ms
+2026-12-04T18:47:09.356Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpf5d2nt1_\home\BuwizNsh\agents\e2e-macos-20261204-184709-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T18:47:09.357Z	app.info	info	answered	0ms
+2026-12-04T18:47:09.359Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpf5d2nt1_\home\BuwizNsh\agents\e2e-macos-20261204-184709-test	mock device store and scratch database removed	0ms
+....................................ss................................ssssssssss......................C:\Users\Administrator\repos\eBIRForms-batch12\scripts\tests\test_e2e.py:391: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Administrator\\repos\\eBIRForms-batch12\\scripts\\e2e\\runner.py' mode='r' encoding='utf-8'>
+  source = open(E2E.__file__, encoding="utf-8").read() if hasattr(E2E, "__file__") else ""
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.......................................................................................s..........sss............sss..s.s.s...........s............s.....sssssssssssssssssss...ssss.........s........s..................s................ssssssssssss..........sss......sss...sssss....ssssss.....sssssssssssssssssss.................ss..................................................................................s..........................
+----------------------------------------------------------------------
+Ran 1150 tests in 376.926s
+
+OK (skipped=135)
+e2e s on macos: 3 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmpf5d2nt1_\out\report.md
+e2e android-420 on android: 1 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmplox70fss\out\report.md
+RC:0

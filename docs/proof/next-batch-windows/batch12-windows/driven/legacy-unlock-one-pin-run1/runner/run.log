@@ -1,0 +1,21 @@
+2026-12-04T18:46:09.298Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T18:53:15.621Z	mock-account	127.0.0.1:3008	listening	426323ms
+2026-12-04T18:54:21.687Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-184607-431c44a5\bir_data.db	legacy fixture generated	0ms
+2026-12-04T18:54:21.687Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-184607-431c44a5\bir_data.db	started	0ms
+2026-12-04T19:11:01.438Z	wait	window plane	ready	999756ms
+2026-12-04T19:11:01.439Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-184607-431c44a5\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:11:06.038Z	recipe	legacy-unlock-sign-in	pass	3626ms
+2026-12-04T19:11:06.146Z	app.info	info	no answer: error: Sign in to Buwiz before using eBIRForms.	92ms
+2026-12-04T19:11:06.447Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	50ms
+2026-12-04T19:11:06.761Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	63ms
+2026-12-04T19:11:07.417Z	app.info	info	answered	404ms
+2026-12-04T19:11:10.009Z	recipe	legacy-unlock-one-pin	pass	2590ms
+2026-12-04T19:11:10.168Z	stop	app	stopped	74ms
+2026-12-04T19:11:12.181Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-184607-431c44a5\bir_data.db	started	0ms
+2026-12-04T19:11:20.625Z	wait	window plane after relaunch	ready	8442ms
+2026-12-04T19:11:20.625Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-184607-431c44a5	same scratch device and data	0ms
+2026-12-04T19:11:23.546Z	app.info	info	answered	42ms
+2026-12-04T19:11:23.547Z	recipe	legacy-unlock-relaunch-admin	pass	13535ms
+2026-12-04T19:11:23.608Z	stop	app	stopped	61ms
+2026-12-04T19:11:23.662Z	stop	mock-account	stopped	53ms
+2026-12-04T19:11:23.666Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-184607-431c44a5	mock device store and scratch database removed	0ms

@@ -1,0 +1,30 @@
+RUN legacy-unlock-one-pin 1
+END legacy-unlock-one-pin 1 rc=0
+RUN legacy-unlock-one-pin 2
+END legacy-unlock-one-pin 2 rc=0
+RUN legacy-unlock-one-pin 3
+END legacy-unlock-one-pin 3 rc=0
+RUN legacy-v020-lock 1
+END legacy-v020-lock 1 rc=0
+RUN legacy-v020-lock 2
+END legacy-v020-lock 2 rc=0
+RUN legacy-v020-lock 3
+END legacy-v020-lock 3 rc=0
+RUN legacy-v020-computer 1
+END legacy-v020-computer 1 rc=0
+RUN legacy-v020-computer 2
+END legacy-v020-computer 2 rc=0
+RUN legacy-v020-computer 3
+END legacy-v020-computer 3 rc=0
+RUN sign-out-mock 1
+END sign-out-mock 1 rc=0
+RUN sign-out-mock 2
+END sign-out-mock 2 rc=0
+RUN sign-out-mock 3
+END sign-out-mock 3 rc=0
+RUN second-account 1
+END second-account 1 rc=0
+RUN second-account 2
+END second-account 2 rc=0
+RUN second-account 3
+END second-account 3 rc=0

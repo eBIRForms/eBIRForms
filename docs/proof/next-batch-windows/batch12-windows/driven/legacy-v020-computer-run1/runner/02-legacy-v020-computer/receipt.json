@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-v020-computer",
+  "fingerprint": "fnv1a64:69def9fa3f8f0770",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 146,
+      "screenshot": {
+        "path": "C:\\batch12-driven-proof\\legacy-v020-computer-run1\\runner\\02-legacy-v020-computer\\001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 362
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\batch12-driven-proof\\legacy-v020-computer-run1\\runner\\02-legacy-v020-computer\\001-s1.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 509
+}

@@ -1,0 +1,53 @@
+{
+ "suite": "legacy-v020-lock",
+ "target": "windows",
+ "started": "20261204-191453",
+ "out": "C:\\batch12-driven-proof\\legacy-v020-lock-run3\\runner",
+ "cli_version": "0.5.0",
+ "app_commit": "b64af2d3",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-191453-a8b13a7f",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-191453-a8b13a7f\\rooms\\0daa6b8159a9d8b202e736bc267f2b4e\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-legacy-mock",
+   "status": "pass",
+   "ms": 2008,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-legacy-mock.wants"
+  },
+  {
+   "name": "legacy-v020-unlock",
+   "status": "pass",
+   "ms": 2700,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-v020-unlock.wants"
+  },
+  {
+   "name": "legacy-v020-relaunch-admin",
+   "status": "pass",
+   "ms": 13744,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-v020-relaunch-admin-windows.json"
+  }
+ ]
+}

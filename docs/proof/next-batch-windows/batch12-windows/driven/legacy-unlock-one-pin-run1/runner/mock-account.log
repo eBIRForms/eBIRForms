@@ -1,0 +1,66 @@
+cargo run --locked -p bir-core --features mock-account --bin mock_account -- --auto-approve --bind 127.0.0.1 --port 3008
+    Blocking waiting for file lock on build directory
+   Compiling windows-sys v0.61.2
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.151
+   Compiling time v0.3.55
+   Compiling windows-sys v0.60.2
+   Compiling bir-core v0.2.1 (C:\Users\Administrator\repos\eBIRForms-batch12\crates\bir-core)
+   Compiling keyring v3.6.3
+   Compiling zip v2.4.2
+   Compiling bitflags v2.13.1
+   Compiling serde_bytes v0.11.19
+   Compiling png v0.18.1
+   Compiling openssl v0.10.81
+   Compiling rusqlite v0.32.1
+   Compiling chrono v0.4.45
+   Compiling serde_urlencoded v0.7.1
+   Compiling image v0.25.10
+   Compiling diligent-date-parser v0.1.5
+   Compiling atom_syndication v0.12.10
+   Compiling qrcodegen-image v1.5.2
+   Compiling totp-rs v5.7.2
+   Compiling rss v2.1.1
+   Compiling cron v0.16.0
+   Compiling bir-rules v0.2.1 (C:\Users\Administrator\repos\eBIRForms-batch12\crates\bir-rules)
+   Compiling mio v1.2.3
+   Compiling socket2 v0.6.5
+   Compiling schannel v0.1.29
+   Compiling tokio v1.53.1
+   Compiling nu-ansi-term v0.50.3
+   Compiling tracing-subscriber v0.3.23
+   Compiling native-tls v0.2.18
+   Compiling russh-cryptovec v0.62.0
+   Compiling dirs-sys v0.5.0
+   Compiling imap v2.4.1
+   Compiling directories v6.0.0
+   Compiling tracing-appender v0.2.5
+   Compiling hyper v1.11.1
+   Compiling tokio-rustls v0.26.5
+   Compiling tower v0.5.3
+   Compiling tokio-tungstenite v0.28.0
+   Compiling tokio-util v0.7.19
+   Compiling hyper-util v0.1.20
+   Compiling tower-http v0.6.11
+   Compiling pageant v0.2.3
+   Compiling russh-util v0.52.0
+   Compiling hyper-rustls v0.27.9
+   Compiling reqwest v0.12.28
+   Compiling russh v0.63.3
+   Compiling russh-sftp v3.0.0
+   Compiling bir-submit v0.2.1 (C:\Users\Administrator\repos\eBIRForms-batch12\crates\bir-submit)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7m 05s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running `C:\batch12-target\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008`
+[mock-account] listening on http://127.0.0.1:3008 (auto-approve: true, email sign-in: on, code: •••••••• and up, one per request, code life: 300s, resend after: 300s)
+[mock-account] each email sign-in code is printed below as it is sent ("sign-in code for <email>: <code>")
+[mock-account] DEVELOPMENT ONLY: no passwords; all state disappears on exit
+[mock-account] POST /auth/email/start
+[mock-account] sign-in code for account-a@example.com: ••••••••
+[mock-account] POST /auth/email/verify
+[mock-account] GET /me
+[mock-account] GET /me
+[mock-account] GET /me
+error: process didn't exit successfully: `C:\batch12-target\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)
