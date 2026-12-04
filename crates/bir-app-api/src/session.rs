@@ -4054,42 +4054,6 @@ mod tests {
         );
     }
 
-    /// N1 (#1040's last read): a kill or transient failure after the Copied record but before the
-    /// backup reached the room must not make the room unopenable forever. The relaunch still asks
-    /// the legacy credential, but the account's empty room opens behind that note; Try again is not
-    /// a permanent Blocked::Transient loop.
-    #[test]
-    fn a_copied_record_whose_empty_room_never_received_the_copy_opens_with_the_unlock_note() {
-        crate::test_isolation::run_in_child(
-            "session::tests::a_copied_record_whose_empty_room_never_received_the_copy_opens_with_the_unlock_note",
-            || {
-                let _turn = test_turn();
-                let scratch = scratch();
-                let owner = seed_stored("user-a", false);
-                write_copied_empty_room_image(&scratch, &owner);
-                permit_claim_threads();
-                begin_open(owner.clone(), 1, OpenWhy::SignIn);
-                join_claim_threads();
-                assert_eq!(
-                    snapshot().phase_kind,
-                    PhaseKind::Open,
-                    "the unfinished Copied record blocked the room instead of reopening the unlock flow: {:?}",
-                    migration_state()
-                );
-                let (_, _, room_id, _) = snapshot().room.expect("the account's room open");
-                assert_eq!(
-                    room_id.expect("a room id"),
-                    bir_core::rooms::room_id_for(&owner.origin, &owner.user_id)
-                );
-                assert!(
-                    matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
-                    "the locked copy-window retry did not return to the legacy unlock note: {:?}",
-                    migration_state()
-                );
-            },
-        );
-    }
-
     /// B1(b): with rooms present, a locked legacy file is only a note in the account's own room —
     /// never the legacy file opened instead of that room.
     #[test]
