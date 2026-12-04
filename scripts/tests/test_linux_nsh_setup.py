@@ -346,6 +346,40 @@ in_image "$PWD" -- cargo install
                     for setting in settings:
                         self.assertEqual(setting in args, case != "plain", (case, setting))
 
+
+    def test_wrapper_refuses_a_different_checkout_when_the_agent_names_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "repo" / "nsh").mkdir(parents=True)
+            (root / "other" / "nsh").mkdir(parents=True)
+            (root / "sdk").mkdir()
+            (root / "bin").mkdir()
+            docker = root / "bin" / "docker"
+            docker.write_text('#!/bin/bash\nprintf "%s\n" "$@"\n')
+            docker.chmod(0o755)
+            result = self.run_shell(
+                "\n".join(function(name) for name in
+                          ("outside_home", "sdk_mount", "wrapper_path", "write_wrapper")) + r'''
+export HOME="$PWD/home" PATH="$PWD/bin:$PATH"
+REPO="$PWD/repo"
+ANDROID_HOME="$PWD/sdk"
+NDK_VERSION=27
+WORK="$PWD"
+TOOLS="$WORK/tools"
+MOUNTS=(-v "$HOME:$HOME")
+write_wrapper
+NSH_APP_DIR="$PWD/other/nsh" bash "$WORK/nsh2404.sh" nsh run --target linux
+''', tmp)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("nsh2404: this wrapper is for", result.stderr)
+            self.assertIn("run scripts/setup-linux-nsh.sh from that checkout", result.stderr)
+            self.assertEqual(result.stdout, "")
+
+    def test_agent_launch_names_its_checkout_to_the_wrapper(self):
+        justfile = (Path(__file__).resolve().parents[2] / "justfile").read_text()
+        recipe = justfile[justfile.index("nsh-run-agent target db="):justfile.index("[windows]", justfile.index("nsh-run-agent target db="))]
+        self.assertIn('export NSH_APP_DIR="$root/nsh"', recipe)
+
     def test_sdk_selects_java_home_then_path_then_install(self):
         for case in ("home", "path", "old", "missing"):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
