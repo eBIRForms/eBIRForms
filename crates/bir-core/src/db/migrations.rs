@@ -576,9 +576,10 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     // keys is left exactly as it is.
     migrate_v26_receipt_rows_one_per_mail(conn)?;
 
-    // Heal partially upgraded v28 databases. Nullable authentication columns keep every
-    // existing Confirmed return exactly as it was; mail reread state starts empty, which
-    // lets one bounded upgrade read happen.
+    // Heal partially upgraded v28 databases. Nullable columns keep every existing
+    // Confirmed return exactly as it was; old receipt bodies did not retain the
+    // Authentication-Results header, so no verdict is invented for them. The v29 mail
+    // reread state starts empty, which lets one bounded upgrade read happen.
     ensure_receipt_authentication_columns(conn)?;
     ensure_receipt_mail_recheck_columns(conn)?;
 

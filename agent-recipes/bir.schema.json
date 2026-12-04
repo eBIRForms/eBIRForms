@@ -113,8 +113,44 @@
           "type": "string",
           "required": false
         },
+        "pin": {
+          "type": "string",
+          "required": false
+        },
         "taxpayer_type": {
           "type": "string",
+          "required": false
+        },
+        "year": {
+          "type": "number",
+          "required": false
+        },
+        "tax_classification": {
+          "type": "string",
+          "required": false
+        },
+        "income_tax_election": {
+          "type": "string",
+          "required": false
+        },
+        "eopt_tier": {
+          "type": "string",
+          "required": false
+        },
+        "business_start_date": {
+          "type": "string",
+          "required": false
+        },
+        "line_of_business": {
+          "type": "string",
+          "required": false
+        },
+        "is_government_withholding_entity": {
+          "type": "boolean",
+          "required": false
+        },
+        "atc_codes": {
+          "type": "array",
           "required": false
         }
       },
@@ -579,6 +615,10 @@
           "required": false
         },
         "claimed": {
+          "type": "bool",
+          "required": false
+        },
+        "started": {
           "type": "bool",
           "required": false
         }

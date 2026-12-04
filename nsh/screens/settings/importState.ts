@@ -56,7 +56,15 @@ export function importSentence(input: unknown): string {
   const duplicates = count(result, "duplicates_merged");
   const unreadable = Array.isArray(result.unreadable_parts) ? result.unreadable_parts.map(String) : [];
   const parts: string[] = [];
+  const detailsKept = count(result, "profile_details_kept");
+  const detailsFilled = count(result, "profile_details_filled");
   if (restored > 0) parts.push(`Restored ${restored} ${items(restored)} from the backup.`);
+  if (detailsKept > 0 || detailsFilled > 0) {
+    const detailParts: string[] = [];
+    if (detailsKept > 0) detailParts.push(`${detailsKept} profile ${plural(detailsKept, "detail", "details")} on this device ${plural(detailsKept, "was", "were")} kept`);
+    if (detailsFilled > 0) detailParts.push(`${detailsFilled} ${detailsKept > 0 ? "" : `profile ${plural(detailsFilled, "detail", "details")} `}${plural(detailsFilled, "was", "were")} filled from the file`);
+    parts.push(`${detailParts.join("; ")}.`);
+  }
   if (queuedDraft > 0)
     parts.push(`${queuedDraft} ${plural(queuedDraft, "return came", "returns came")} in as ${queuedDraft === 1 ? "a draft" : "drafts"} instead of queued.`);
   if (duplicates > 0) parts.push(`Merged ${duplicates} duplicate ${items(duplicates)} left by an older import.`);

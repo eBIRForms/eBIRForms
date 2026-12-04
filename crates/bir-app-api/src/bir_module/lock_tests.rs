@@ -25,7 +25,7 @@ fn current_code(secret: &str) -> String {
 }
 
 struct LegacyRoom {
-    _turn: std::sync::MutexGuard<'static, ()>,
+    _turn: bir_core::db::RoomPathTestTurn,
     folder: tempfile::TempDir,
     handle: Arc<Mutex<Database>>,
 }
@@ -533,6 +533,101 @@ fn wrong_admin_pins_are_counted_in_the_device_store() {
     });
 }
 
+/// A verified device-owner proof is the one owner-proof way back from a taxpayer client
+/// session: it returns the device owner by ending that client's scope. It never returns a
+/// different taxpayer, and neither proof verb is refused as a client write.
+#[test]
+fn device_owner_proofs_may_only_return_the_owner_from_a_client_session() {
+    isolated(
+        "device_owner_proofs_may_only_return_the_owner_from_a_client_session",
+        || {
+            struct DeviceOwnerYes;
+            impl crate::hooks::Hooks for DeviceOwnerYes {
+                fn biometric_check(&self) -> crate::hooks::BiometricCheck {
+                    crate::hooks::BiometricCheck {
+                        kind: crate::hooks::BiometricKind::WindowsHello,
+                        apple_domain_state: None,
+                    }
+                }
+
+                fn prove_biometric(
+                    &self,
+                    _reason: &str,
+                    _window_title: &str,
+                ) -> crate::hooks::OwnerProofResult {
+                    crate::hooks::OwnerProofResult::Verified
+                }
+
+                fn prove_device_owner(
+                    &self,
+                    _reason: &str,
+                    _window_title: &str,
+                ) -> crate::hooks::OwnerProofResult {
+                    crate::hooks::OwnerProofResult::Verified
+                }
+            }
+            assert!(crate::hooks::install_hooks(DeviceOwnerYes));
+
+            let room = LegacyRoom::open();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            mark_account_room(&room);
+            owner_async("set_owner_pin", "0817").unwrap();
+            let owner_module =
+                crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"));
+            futures::executor::block_on(
+                owner_module
+                    .begin("set_owner_biometrics", &args(vec![HostValue::Bool(true)]))
+                    .unwrap(),
+            )
+            .unwrap();
+            set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
+            assert!(lock_now());
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+                HostValue::Bool(true)
+            );
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap().as_deref(),
+                Some(OTHER_ROOT),
+                "the taxpayer PIN enters only that taxpayer's client scope"
+            );
+
+            let host = module();
+            let answer = futures::executor::block_on(
+                host.begin("prove_device_owner", &args(vec![])).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(to_json(&answer)["proof"], "verified");
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap(),
+                None,
+                "the verified device-owner proof returns the device owner, not the client"
+            );
+
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+                HostValue::Bool(true)
+            );
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap().as_deref(),
+                Some(OTHER_ROOT)
+            );
+            let answer = futures::executor::block_on(
+                host.begin("unlock_owner_biometric", &args(vec![])).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(to_json(&answer)["proof"], "verified");
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap(),
+                None,
+                "the verified biometric proof returns the device owner, not the client"
+            );
+        },
+    );
+}
+
 #[test]
 fn taxpayer_auth_refuses_per_tin_answers_while_the_room_is_locked() {
     isolated(
@@ -622,10 +717,22 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
         );
         crate::account_gate::lock_room_unlocked();
         assert_eq!(
-            owner_async("verify_owner_pin", "0817").unwrap(),
+            owner_async("verify_owner_pin", "9999").unwrap(),
             HostValue::Bool(false),
-            "the owner proof ends the client session but lands locked"
+            "a wrong owner PIN is not proof"
         );
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some(OTHER_ROOT),
+            "a wrong owner PIN neither clears nor opens the client session"
+        );
+        assert!(!crate::account_gate::room_unlocked());
+        assert_eq!(
+            owner_async("verify_owner_pin", "0817").unwrap(),
+            HostValue::Bool(true),
+            "the verified owner proof ends the stale client session and opens the owner's room"
+        );
+        assert!(crate::account_gate::room_unlocked());
         assert_eq!(
             crate::account_gate::client_scope().unwrap(),
             None,
@@ -650,8 +757,9 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
         assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("9999")])).is_err());
         assert_eq!(
             owner_async("verify_owner_pin", "0817").unwrap(),
-            HostValue::Bool(false)
+            HostValue::Bool(true)
         );
+        assert!(crate::account_gate::room_unlocked());
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
     });
 }
@@ -1160,6 +1268,26 @@ fn use_recovery_key_reports_a_lock_that_refuses_the_unlock() {
                 "a correct recovery key whose unlock is refused answers false"
             );
             assert!(!crate::account_gate::room_unlocked());
+            assert!(
+                with_lock_database(|db| setting(db, RECOVERY_KEY_HASH))
+                    .unwrap()
+                    .is_some(),
+                "a refused recovery unlock must not burn the key"
+            );
+            assert_eq!(
+                module()
+                    .call("use_recovery_key", &args(vec![text("recovery words")]))
+                    .unwrap(),
+                HostValue::Bool(true),
+                "the same key still answers the retry"
+            );
+            assert!(crate::account_gate::room_unlocked());
+            assert!(
+                with_lock_database(|db| setting(db, RECOVERY_KEY_HASH))
+                    .unwrap()
+                    .is_none(),
+                "the successful recovery unlock burns the one-use key"
+            );
         },
     );
 }
@@ -1215,65 +1343,126 @@ fn cloud_sign_in_is_allowed_roomless_but_never_inside_a_client_session() {
     );
 }
 
-#[test]
-fn owner_unlock_verbs_in_a_client_session_only_end_it_locked() {
-    for name in ["verify_owner_pin", "use_recovery_key", "mac_login"] {
-        isolated("owner-unlock-client-cut", || {
-            let _room = locked_legacy_room();
-            sign_other_client_in();
-            match name {
-                "verify_owner_pin" => assert_eq!(
-                    module()
-                        .call("verify_owner_pin", &args(vec![text("0817")]))
-                        .unwrap(),
-                    HostValue::Bool(false)
-                ),
-                "use_recovery_key" => {
-                    with_lock_database(|db| {
-                        db.set_setting(
-                            RECOVERY_KEY_HASH,
-                            &bir_core::crypto::hash_recovery_key("recovery words"),
-                        )
-                        .map_err(|e| HostError::new(e.to_string()))
-                    })
-                    .unwrap();
-                    assert_eq!(
-                        module()
-                            .call("use_recovery_key", &args(vec![text("recovery words")]))
-                            .unwrap(),
-                        HostValue::Bool(false)
-                    );
-                }
-                _ => {
-                    MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(true));
-                    let future = module()
-                        .begin("mac_login", &args(vec![text("unlock")]))
-                        .unwrap();
-                    assert_eq!(
-                        futures::executor::block_on(future).unwrap(),
-                        HostValue::Bool(false)
-                    );
-                    MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(false));
-                }
-            }
-            assert!(
-                !crate::account_gate::room_unlocked(),
-                "{name} unlocked the owner"
-            );
-            assert_eq!(
-                crate::account_gate::client_scope().unwrap(),
-                None,
-                "{name} did not end the client"
-            );
-        });
-    }
+fn assert_owner_proof_cleared_client_and_unlocked(verb: &str) {
+    assert!(
+        crate::account_gate::room_unlocked(),
+        "{verb} did not open the owner's room"
+    );
+    assert_eq!(
+        crate::account_gate::client_scope().unwrap(),
+        None,
+        "{verb} did not end the client"
+    );
 }
 
 #[test]
-fn a_refused_recovery_unlock_does_not_burn_the_key() {
-    isolated("refused-recovery-key-not-burned", || {
-        let _room = locked_legacy_room();
+fn owner_pin_in_a_stale_client_session_clears_it_and_unlocks() {
+    isolated(
+        "owner_pin_in_a_stale_client_session_clears_it_and_unlocks",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            sign_other_client_in();
+            crate::account_gate::lock_room_unlocked();
+            assert_eq!(
+                owner_async("verify_owner_pin", "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            assert_owner_proof_cleared_client_and_unlocked("verify_owner_pin");
+        },
+    );
+}
+
+#[test]
+fn recovery_key_in_a_stale_client_session_clears_it_and_unlocks() {
+    isolated(
+        "recovery_key_in_a_stale_client_session_clears_it_and_unlocks",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            sign_other_client_in();
+            crate::account_gate::lock_room_unlocked();
+            with_lock_database(|db| {
+                db.set_setting(
+                    RECOVERY_KEY_HASH,
+                    &bir_core::crypto::hash_recovery_key("recovery words"),
+                )
+                .map_err(|e| HostError::new(e.to_string()))
+            })
+            .unwrap();
+            assert_eq!(
+                module()
+                    .call("use_recovery_key", &args(vec![text("recovery words")]))
+                    .unwrap(),
+                HostValue::Bool(true)
+            );
+            assert_owner_proof_cleared_client_and_unlocked("use_recovery_key");
+        },
+    );
+}
+
+#[test]
+fn a_wrong_computer_login_in_a_client_session_neither_clears_nor_unlocks() {
+    isolated(
+        "a_wrong_computer_login_in_a_client_session_neither_clears_nor_unlocks",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            sign_other_client_in();
+            crate::account_gate::lock_room_unlocked();
+            let future = module()
+                .begin("mac_login", &args(vec![text("unlock")]))
+                .unwrap();
+            assert_eq!(
+                futures::executor::block_on(future).unwrap(),
+                HostValue::Bool(false)
+            );
+            assert!(
+                crate::account_gate::client_scope().unwrap().is_some(),
+                "a wrong computer login cleared the client"
+            );
+            assert!(
+                !crate::account_gate::room_unlocked(),
+                "a wrong computer login opened the owner's room"
+            );
+        },
+    );
+}
+
+#[test]
+fn computer_login_in_a_stale_client_session_ends_it_locked() {
+    isolated(
+        "computer_login_in_a_stale_client_session_ends_it_locked",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            sign_other_client_in();
+            crate::account_gate::lock_room_unlocked();
+            MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(true));
+            let future = module()
+                .begin("mac_login", &args(vec![text("unlock")]))
+                .unwrap();
+            assert_eq!(
+                futures::executor::block_on(future).unwrap(),
+                HostValue::Bool(false),
+                "a device login ends the client session but does not open the owner's room"
+            );
+            MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(false));
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap(),
+                None,
+                "mac_login did not end the client"
+            );
+            assert!(
+                !crate::account_gate::room_unlocked(),
+                "mac_login opened the owner's room out of a client session"
+            );
+        },
+    );
+}
+
+#[test]
+fn a_wrong_recovery_key_neither_clears_nor_unlocks() {
+    isolated("a_wrong_recovery_key_neither_clears_nor_unlocks", || {
+        let _room = locked_account_room_with_filing_pin();
         sign_other_client_in();
+        crate::account_gate::lock_room_unlocked();
         let hashed = bir_core::crypto::hash_recovery_key("recovery words");
         with_lock_database(|db| {
             db.set_setting(RECOVERY_KEY_HASH, &hashed)
@@ -1282,17 +1471,21 @@ fn a_refused_recovery_unlock_does_not_burn_the_key() {
         .unwrap();
         assert_eq!(
             module()
-                .call("use_recovery_key", &args(vec![text("recovery words")]))
+                .call("use_recovery_key", &args(vec![text("wrong words")]))
                 .unwrap(),
             HostValue::Bool(false)
         );
-        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
-        sign_other_client_in();
+        assert!(!crate::account_gate::room_unlocked());
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some(OTHER_ROOT),
+            "a wrong recovery key cleared the client record"
+        );
         assert!(
             with_lock_database(|db| setting(db, RECOVERY_KEY_HASH))
                 .unwrap()
                 .is_some(),
-            "the refused unlock burned the key"
+            "a wrong recovery key burned the key"
         );
     });
 }
