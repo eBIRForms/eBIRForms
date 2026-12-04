@@ -132,7 +132,7 @@ test("a build without the agent, or an app not opted in, polls nothing", async (
 test("a listening agent is drained on the host's thread as well as polled", async () => {
   let drains = 0;
   let takes = 0;
-  const stop = startAgentBridge({ start: () => ACTIVE, drain: () => (drains++, false), take: () => (takes++, null), drainEvery: 5, every: 5, hostOpen: HOST_OPEN });
+  const stop = startAgentBridge({ start: () => ACTIVE, drain: () => (drains++, false), take: () => (takes++, null), drainEvery: 5, every: 5, open: OPEN, hostOpen: HOST_OPEN });
   await until(() => drains > 2 && takes > 2, "the host drained and polled more than twice");
   stop();
   expect(drains).toBeGreaterThan(2);
