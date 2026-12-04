@@ -1,0 +1,215 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:ed765242f9d0e30c",
+ "session_reused": true,
+ "elapsed_ms": 25237,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220622/07-sign-up-b/slice-2-shots/010-s11.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220622/07-sign-up-b/slice-2-shots/019-s18.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220622/07-sign-up-b/slice-2-shots/023-s20.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220622/07-sign-up-b/slice-2-shots/024-s21.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up-phone.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 732
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 631
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 5248
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2955
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1788
+  },
+  {
+   "id": "s8e",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1307
+  },
+  {
+   "id": "s8f",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 833
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "elapsed_ms": 12
+  },
+  {
+   "id": "s9b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 857
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 894,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220622/07-sign-up-b/slice-2-shots/010-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 931
+  },
+  {
+   "id": "s13a",
+   "ok": true,
+   "elapsed_ms": 24
+  },
+  {
+   "id": "s13b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 709
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1676
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1656
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 883,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220622/07-sign-up-b/slice-2-shots/019-s18.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "elapsed_ms": 30
+  },
+  {
+   "id": "s19x",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1248
+  },
+  {
+   "id": "s19y",
+   "ok": true,
+   "elapsed_ms": 5
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2525,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220622/07-sign-up-b/slice-2-shots/023-s20.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 209,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220622/07-sign-up-b/slice-2-shots/024-s21.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "elapsed_ms": 8
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:6bfc820ff1eb9dae",
+  "fnv1a64:ed765242f9d0e30c"
+ ],
+ "split": true,
+ "ok": true
+}

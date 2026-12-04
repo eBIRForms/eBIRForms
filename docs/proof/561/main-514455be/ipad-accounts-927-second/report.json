@@ -1,0 +1,105 @@
+{
+ "suite": "accounts-927-second",
+ "target": "ios",
+ "started": "20261203-220622",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220622",
+ "cli_version": "0.5.0",
+ "app_commit": "514455be",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-220622-9bd88099",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-220622-9bd88099/rooms/896d1dc383828126171b9b30c9437432/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 9087,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 614,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 23950,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "pass",
+   "ms": 3382,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants"
+  },
+  {
+   "name": "account-b-sign-in",
+   "status": "pass",
+   "ms": 8745,
+   "note": null,
+   "file": "agent-recipes/e2e/account-927-b.wants"
+  },
+  {
+   "name": "setup-start-b",
+   "status": "pass",
+   "ms": 583,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up-b",
+   "status": "pass",
+   "ms": 25280,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  },
+  {
+   "name": "sign-out-b",
+   "status": "pass",
+   "ms": 3571,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants"
+  },
+  {
+   "name": "account-a-return",
+   "status": "pass",
+   "ms": 7408,
+   "note": null,
+   "file": "agent-recipes/e2e/account-927-a-return.wants"
+  },
+  {
+   "name": "account-a-data",
+   "status": "pass",
+   "ms": 4769,
+   "note": null,
+   "file": "agent-recipes/e2e/account-927-a-data-phone.wants"
+  }
+ ]
+}

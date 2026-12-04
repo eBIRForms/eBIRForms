@@ -1,0 +1,3 @@
+== Devices ==
+-- iOS 26.5 --
+    proof988-iPad (9540AAA7-8127-4A9E-A5C6-4274C763415E) (Booted) 

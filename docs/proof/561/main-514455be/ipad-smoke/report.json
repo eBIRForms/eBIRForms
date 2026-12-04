@@ -1,0 +1,133 @@
+{
+ "suite": "smoke",
+ "target": "ios",
+ "started": "20261203-220156",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-220156",
+ "cli_version": "0.5.0",
+ "app_commit": "514455be",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-220156-aaf76258",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-220156-aaf76258/rooms/12886de61c4fa4a98fbf90cfd6d851dd/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 9534,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 631,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 23485,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 11890,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 93,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 2740,
+   "note": null,
+   "file": "agent-recipes/e2e/navigate-phone.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 3029,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants"
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 18805,
+   "note": "fallback: needs a host listing system.keyboard_hide",
+   "file": "agent-recipes/e2e/money-boxes-phone.json"
+  },
+  {
+   "name": "sheet-press",
+   "status": "pass",
+   "ms": 10979,
+   "note": null,
+   "file": "agent-recipes/e2e/sheet-press-phone.json"
+  },
+  {
+   "name": "delete-row",
+   "status": "pass",
+   "ms": 14270,
+   "note": null,
+   "file": "agent-recipes/e2e/delete-row.json"
+  },
+  {
+   "name": "queue-send",
+   "status": "skipped (needs --allow-send)",
+   "ms": 0,
+   "note": "needs --allow-send",
+   "file": null
+  },
+  {
+   "name": "queue",
+   "status": "pass",
+   "ms": 30168,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-phone.json"
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 8661,
+   "note": null,
+   "file": "agent-recipes/e2e/birth-date-phone.json"
+  },
+  {
+   "name": "sign-out",
+   "status": "pass",
+   "ms": 3501,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants"
+  }
+ ]
+}
