@@ -888,6 +888,53 @@ test("desktop: locking the client sign-in page leaves only the owner PIN page", 
   await app.waitFor("id:frame", { timeout: 5000 });
 }, 30_000);
 
+test("desktop: the client sign-in page offers no owner proof path", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1234", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "2468", clientHandoff: true, ownerProofProbe: true } } });
+  await app.waitFor("id:auth-card", { timeout: 5000 });
+  await app.type("id:auth-tin", "000000000");
+  await app.type("id:auth-tp-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  const callsBeforeClientEntry = hostCalls(app).length;
+  const clientEntryCalls = () => hostCalls(app).slice(callsBeforeClientEntry);
+  await app.type("id:auth-tin", "000000000");
+  await app.press("id:auth-forgot");
+  await app.wait(100);
+  expect(app.shows("id:auth-recovery")).toBe(false);
+  expect(app.shows("id:auth-recovery-submit")).toBe(false);
+  expect(app.shows("id:auth-mac-login")).toBe(false);
+
+  await app.press("id:demo-submit-recovery");
+  await app.wait(100);
+  await app.press("id:demo-submit-mac-login");
+  await app.wait(300);
+  expect(clientEntryCalls()).not.toContain("use_recovery_key");
+  expect(clientEntryCalls()).not.toContain("mac_login");
+
+  await app.press("id:auth-forgot");
+  await app.type("id:auth-tp-pin", "1234");
+  await app.wait(100);
+  expect(clientEntryCalls()).not.toContain("verify_admin_pin");
+  await app.press("id:auth-method");
+  await app.type("id:auth-tp-totp", "000000");
+  await app.wait(100);
+  expect(clientEntryCalls()).not.toContain("verify_admin_totp");
+  expect(app.texts()).toContain("This page is only for client sign-in. Use Back to owner PIN.");
+  expect(app.shows("id:sign-in")).toBe(true);
+  expect(app.shows("id:frame")).toBe(false);
+
+  await app.press("id:auth-method");
+  await app.clear("id:auth-tin");
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.texts()).toContain("session: taxpayer 000111225");
+}, 30_000);
+
 test("desktop: an authenticator owner proof also leaves the client sign-in page", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, unlocked: true, ownerRoom: true, ownerPinSet: false, ownerLocked: false, ownerTotp: "246810", clientHandoff: true } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
