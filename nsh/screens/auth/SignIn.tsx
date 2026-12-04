@@ -132,7 +132,7 @@ export function SignIn() {
             />
           </View>
         </If>
-        <If when={!app.adminHasCode()}>
+        <If when={!app.adminHasCode() && !app.ownerLockApplies()}>
           <View class="items-center">
             <AppButton testID="auth-open" label="Open without signing in" variant="ghost" size="sm" onPress={auth.openWithoutSignIn} />
           </View>

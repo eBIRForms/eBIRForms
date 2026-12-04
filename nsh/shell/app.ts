@@ -420,7 +420,7 @@ const ownerLockFace: LockInterface = {
     lockCloud();
   },
   clientSignIn: () => {
-    endSession(undefined, true);
+    endSession(undefined, true, true);
     // Only the page gate opens: the host room stays locked until the client's own verified PIN
     // signs in through sign_in_taxpayer_pin/totp, which writes exactly that client's scope.
     ownerGate.set("open");
@@ -1473,10 +1473,11 @@ export function startPolling(): () => void {
 // ---------------------------------------------------------------- session (the seam for wave 4)
 
 /** Nobody can sign back in without a code: with no admin code a taxpayer-less session cannot lock. */
-function endSession(message: string | undefined, keepClientBit: boolean): void {
+function endSession(message: string | undefined, keepClientBit: boolean, ownerLockAlreadyProven = false): void {
   const s = session();
   // Asked of the host now: a read that fails locks anyway (the lock screen says why and offers Retry), never opens.
-  if (s.kind !== "taxpayer" && readAccess() === false) {
+  // Client sign-in starts from the owner lock itself, so that page's existence is already the proof of a PIN.
+  if (!ownerLockAlreadyProven && s.kind !== "taxpayer" && readAccess() === false) {
     toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
     return;
   }
