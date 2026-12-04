@@ -3679,7 +3679,6 @@ async fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
     assert_eq!(data["submission_claim_token"], "moved-expired-claim");
 }
 
-
 /// #1072 renames the proven original into the claiming room's own folder once the move is
 /// proven. A move killed in the copy or rename window and resumed must end exactly like an
 /// uninterrupted move: the original preserved inside the claiming room's folder, nothing
@@ -3713,7 +3712,10 @@ fn a_killed_and_resumed_move_preserves_the_original_inside_the_room() {
             reference,
             "{point:?}: exactly one copy of the data in the room"
         );
-        assert!(!install.legacy().exists(), "{point:?}: the legacy path is empty");
+        assert!(
+            !install.legacy().exists(),
+            "{point:?}: the legacy path is empty"
+        );
         assert_eq!(
             device_wide_migrated_aside_names(&install),
             Vec::<String>::new(),
