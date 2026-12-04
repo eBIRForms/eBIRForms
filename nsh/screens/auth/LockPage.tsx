@@ -33,7 +33,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
     if (
       !automaticAsked &&
       props.automatic !== false &&
-      next.biometric === "windows_hello" &&
+      (props.face.biometricKind?.() ?? next.biometric) === "windows_hello" &&
       next.has_pin &&
       !next.unlocked &&
       !next.store_lost &&
@@ -66,7 +66,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
       reread();
     });
   };
-  const biometric = () => state().biometric;
+  const biometric = () => props.face.biometricKind?.() ?? state().biometric;
   const forgot = () => {
     void Promise.resolve(props.face.forgot())
       .then((verified) => forgotNote.set(!verified))
