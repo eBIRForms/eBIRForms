@@ -231,6 +231,15 @@ test("desktop: the first-owner-PIN proof page shows only existing proofs and acc
   await app.waitFor("text:calls: useRecoveryKey 0000-0000-0000-0000,useRecoveryKey AAAA-BBBB-CCCC-DDDD");
 });
 
+test("desktop: an unverified device proof on the first-owner-PIN page says so and keeps the other ways", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "prove", deviceProof: true } } });
+  await app.press("id:first-pin-proof-device");
+  await app.waitFor("id:first-pin-proof-note", { timeout: 5000 });
+  expect(app.texts()).toContain("This device’s login did not verify. Use another way below.");
+  expect(app.shows("id:first-pin-proof-email")).toBe(true);
+  expect(app.shows("id:first-pin-proof-sign-in-again")).toBe(true);
+});
+
 test("desktop: when reset is unavailable the proof page still offers signing in again", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "prove" } } });
   expect(app.shows("id:first-pin-proof-key")).toBe(false);

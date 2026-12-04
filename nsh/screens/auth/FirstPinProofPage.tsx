@@ -34,6 +34,14 @@ export function FirstPinProofPage(props: { face: LockInterface }) {
       }
     });
   };
+  const deviceProofFailed = () => note.set("This device’s login did not verify. Use another way below.");
+  const deviceProof = () => {
+    void Promise.resolve(props.face.forgot())
+      .then((verified) => {
+        if (!verified) deviceProofFailed();
+      })
+      .catch(deviceProofFailed);
+  };
   const verifyReset = (typed: string) => {
     void Promise.resolve(props.face.verifyReset(typed)).then((result) => {
       resetCode.set("");
@@ -61,7 +69,7 @@ export function FirstPinProofPage(props: { face: LockInterface }) {
         </If>
       </If>
       <If when={props.face.deviceProofAvailable?.() === true}>
-        <PageButton testID="first-pin-proof-device" label="Use this device’s login" icon="lock" onPress={() => void props.face.forgot()} />
+        <PageButton testID="first-pin-proof-device" label="Use this device’s login" icon="lock" onPress={deviceProof} />
       </If>
       <View class="items-center gap-1">
         <TextLink testID="first-pin-proof-email" label={`Email a code to ${maskAccount(state().account_masked)}`} onPress={emailProof} />
