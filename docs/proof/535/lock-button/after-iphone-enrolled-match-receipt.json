@@ -1,0 +1,72 @@
+{
+  "device": "iphone",
+  "scenario": "enrolled-match",
+  "events": [
+    {
+      "name": "window plane ready",
+      "status": "pass",
+      "detail": "",
+      "at": "04:18:38"
+    },
+    {
+      "name": "signed in and owner PIN entered",
+      "status": "pass",
+      "detail": "",
+      "at": "04:18:50"
+    },
+    {
+      "name": "offer shown when enrolled",
+      "status": "pass",
+      "detail": "",
+      "at": "04:18:50"
+    },
+    {
+      "name": "offer enrolled+match enables and proceeds",
+      "status": "pass",
+      "detail": "next=setup-card",
+      "at": "04:18:55"
+    },
+    {
+      "name": "helpdesk setup complete",
+      "status": "pass",
+      "detail": "",
+      "at": "04:18:59"
+    },
+    {
+      "name": "app locked",
+      "status": "pass",
+      "detail": "",
+      "at": "04:19:01"
+    },
+    {
+      "name": "unlock-enrolled first lock-page biometric visibility",
+      "status": "pass",
+      "detail": "",
+      "at": "04:19:02"
+    },
+    {
+      "name": "unlock enrolled+match unlocks",
+      "status": "pass",
+      "detail": "",
+      "at": "04:19:07"
+    },
+    {
+      "name": "app locked",
+      "status": "pass",
+      "detail": "",
+      "at": "04:19:08"
+    },
+    {
+      "name": "Forgot PIN immediately shows reset-unavailable note",
+      "status": "pass",
+      "detail": "",
+      "at": "04:19:10"
+    },
+    {
+      "name": "Forgot PIN verified proof opens Set PIN despite note",
+      "status": "pass",
+      "detail": "set-pin-page=True",
+      "at": "04:19:14"
+    }
+  ]
+}
