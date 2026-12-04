@@ -1,0 +1,46 @@
+{
+ "suite": "nsh530-one-account-b",
+ "target": "linux",
+ "started": "20261204-132044",
+ "out": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-132044",
+ "cli_version": "0.5.0",
+ "app_commit": "b5158a76",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-132044-6e684538",
+ "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-132044-6e684538/rooms/bbc7461ba76096dd8d7d1eb33c34a538/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-b",
+   "status": "pass",
+   "ms": 5752,
+   "note": null,
+   "file": "agent-recipes/e2e/nsh530-sign-in-b-fresh.wants"
+  },
+  {
+   "name": "lock-b",
+   "status": "pass",
+   "ms": 1329,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-nsh530-lock-b.json"
+  }
+ ]
+}

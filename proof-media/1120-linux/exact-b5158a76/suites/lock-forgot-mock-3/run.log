@@ -1,0 +1,15 @@
+2026-12-04T13:21:59.620Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T13:22:00.624Z	mock-account	127.0.0.1:3008	listening	1003ms
+2026-12-04T13:22:00.952Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-132159-83889b19/bir_data.db	legacy fixture generated	0ms
+2026-12-04T13:22:00.953Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-132159-83889b19/bir_data.db	started	0ms
+2026-12-04T13:22:05.644Z	wait	window plane	ready	4690ms
+2026-12-04T13:22:05.645Z	device-marker	122	marker pid not alive at proof time: [Errno 3] No such process	0ms
+2026-12-04T13:22:05.645Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-132159-83889b19/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:22:11.602Z	recipe	sign-in-mock	pass	5919ms
+2026-12-04T13:22:11.613Z	app.info	info	answered	10ms
+2026-12-04T13:22:16.166Z	recipe	lock-forgot-mock	pass	4551ms
+2026-12-04T13:22:16.166Z	runner	assert-mock-pin-reset-mails	mock account recorded the code mail and the notice mail	0ms
+2026-12-04T13:22:16.166Z	recipe	pin-reset-mails	pass	0ms
+2026-12-04T13:22:16.430Z	stop	app	stopped	264ms
+2026-12-04T13:22:16.433Z	stop	mock-account	stopped	3ms
+2026-12-04T13:22:16.435Z	clean	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-132159-83889b19	mock device store and scratch database removed	0ms

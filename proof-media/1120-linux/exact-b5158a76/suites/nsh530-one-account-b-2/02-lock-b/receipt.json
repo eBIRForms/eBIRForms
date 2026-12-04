@@ -1,0 +1,66 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "nsh530-lock-b",
+  "fingerprint": "fnv1a64:2456311d616e1a0b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "lb1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 380
+    },
+    {
+      "id": "lb2",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "lb3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 376
+    },
+    {
+      "id": "lb4",
+      "ok": true,
+      "elapsed_ms": 76
+    },
+    {
+      "id": "lb5",
+      "ok": true,
+      "elapsed_ms": 39,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-132058/02-lock-b/005-lb5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lb6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 500
+    },
+    {
+      "id": "lb7",
+      "ok": true,
+      "elapsed_ms": 29,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-132058/02-lock-b/007-lb7.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-132058/02-lock-b/005-lb5.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-132058/02-lock-b/007-lb7.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1413
+}
