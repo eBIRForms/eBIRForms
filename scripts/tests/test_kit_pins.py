@@ -12,11 +12,11 @@ class KitPinsTests(unittest.TestCase):
     def test_the_one_file_has_todays_exact_values(self):
         self.assertEqual(kit_pins.read_pins(), {
             "kit_repository": "hexuria/nsh",
-            "kit_branch": "line/0.8.0",
-            "kit_version": "0.8.0",
-            "kit_ref": "a6cb1428b11f9706053a1e6c8df435114e547a43",
+            "kit_branch": "line/0.8.1",
+            "kit_version": "0.8.1",
+            "kit_ref": "719b9861a1e5ad38f03cb7a819d74ea0ec6a0fad",
             "plug_repository": "hexuria/nsh-gpui-agent",
-            "plug_ref": "6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a",
+            "plug_ref": "9f0805466e38cc19ffe2c7f220734a51c311af74",
             "gpui_agent_version": "0.5.0",
         })
 
@@ -40,7 +40,7 @@ class KitPinsTests(unittest.TestCase):
             result = subprocess.run([sys.executable, str(ROOT / "scripts/kit_pins.py"), argument], text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.splitlines()[0], first)
-            self.assertIn("a6cb1428b11f9706053a1e6c8df435114e547a43", result.stdout)
+            self.assertIn("719b9861a1e5ad38f03cb7a819d74ea0ec6a0fad", result.stdout)
 
 
     def test_live_docs_name_no_different_kit_or_plug_commit(self):
