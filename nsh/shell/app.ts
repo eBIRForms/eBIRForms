@@ -169,6 +169,8 @@ type OwnerGate = "checking" | "open" | "locked" | "set" | "offer";
 const ownerGate = signal<OwnerGate>("checking");
 /** The open database is an account room (never a legacy/test single-room database). */
 const ownerLockApplies = signal(false);
+/** True only for the sign-in page entered through the owner lock's Client sign-in link. */
+const clientSignInEntry = signal(false);
 /** Counted signals packages B and C can subscribe to: the lock page came up / the owner PIN opened the room. */
 const ownerUnlockOffered = signal(0);
 const ownerUnlockSucceeded = signal(0);
@@ -350,6 +352,9 @@ const ownerLockFace: LockInterface = {
       // A verified owner proof in a client session has already ended that session in the host;
       // mirror that here before opening the owner's room, or the frame keeps the client's scope.
       if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
+      // The owner came back from Client sign-in before any client credential passed: the proof restores
+      // exactly the session that link put away, rather than leaving the legacy sign-in page up.
+      if (matched && clientSignInEntry()) startSession(lockedFrom ?? { kind: "open" });
       if (matched) await ownerPinAccepted();
       if (matched) return { kind: "ok" as const };
       // owner_lock_state is redacted in a client session. A correct first proof clears that client record
@@ -436,9 +441,16 @@ const ownerLockFace: LockInterface = {
     endSession(undefined, true, true);
     // Only the page gate opens: the host room stays locked until the client's own verified PIN
     // signs in through sign_in_taxpayer_pin/totp, which writes exactly that client's scope.
+    clientSignInEntry.set(true);
     ownerGate.set("open");
   },
 };
+
+/** Leave the client sign-in page without opening anything: the host room never left its lock. */
+function backToOwnerPin(): void {
+  if (!clientSignInEntry()) return;
+  lockOwnerNow();
+}
 
 /** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
 function lockOwnerNow(): boolean {
@@ -1562,6 +1574,7 @@ function endSession(message: string | undefined, keepClientBit: boolean, ownerLo
   }
   // The focused amount is part of the session being put away: leave it now, as quitting or navigating does, before the lock hides the page.
   formUi.leaveFocused();
+  clientSignInEntry.set(false);
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
@@ -1588,6 +1601,7 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
   const taxpayer = next.kind === "taxpayer";
   clientSessionRefusal.set(null);
   batch(() => {
+    clientSignInEntry.set(false);
     session.set(next);
     appLocked.set(false);
   });
@@ -1921,6 +1935,7 @@ function lockCloud(): void {
   ownerGate.set("checking");
   pinIsSetSeen.set(false);
   databaseRecoveryCopy.set(null);
+  clientSignInEntry.set(false);
   sessionChanged();
 }
 
@@ -1996,6 +2011,8 @@ export const app = {
   /** Why the access state could not be read (the lock screen shows it with Retry), or null. */
   accessError: readOnly(accessError),
   clientSessionRefusal: readOnly(clientSessionRefusal),
+  clientSignInEntry: readOnly(clientSignInEntry),
+  backToOwnerPin,
   retryAccess,
   /** Whether the admin has a PIN or an authenticator, asked of the host now: null when it could not say. Never the cached read. */
   adminCodeNow: readAccess,

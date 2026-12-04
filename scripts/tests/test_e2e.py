@@ -455,6 +455,7 @@ class SafetyTests(unittest.TestCase):
             self.assertTrue(E2E.is_sign_in_step({"op": "click", "target": target}), target)
         for target in ("queue-continue", "removal-continue", "account-row"):
             self.assertFalse(E2E.is_sign_in_step({"op": "click", "target": target}), target)
+        self.assertTrue(E2E.is_sign_in_step({"op": "click", "target": "auth-owner-pin-return"}))
         # Every action on a sign-in screen: Enter in the email box sends the code.
         for step in ({"op": "key", "target": "gate-email", "words": ["gate-email", "Enter"]},
                      {"op": "type", "target": "gate-email", "text": "a@example.com"},
@@ -1906,6 +1907,8 @@ class AccountsMockTests(unittest.TestCase):
                          "node 'set-pin-done'")
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "owner-lock-page"}))
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "owner-lock-pin", "text": "$owner_pin"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": "auth-owner-pin-return"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": "lock-client-sign-in"}))
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-page"}),
                          "node 'owner-lock-page'")
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-pin"}),
