@@ -1,0 +1,46 @@
+{
+ "suite": "faceid-535-no-biometric-macos-proof",
+ "target": "macos",
+ "started": "20261204-041437",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-macos-nobio",
+ "cli_version": "0.5.0",
+ "app_commit": "b6cad0d5",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-041437-78a2fc51",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-041437-78a2fc51/rooms/5978b370fbfeb391c62de81f012a48d6/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5508,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock.wants"
+  },
+  {
+   "name": "faceid-535-no-biometric-macos",
+   "status": "pass",
+   "ms": 4013,
+   "note": null,
+   "file": "agent-recipes/e2e/faceid-535-no-biometric-macos.wants"
+  }
+ ]
+}

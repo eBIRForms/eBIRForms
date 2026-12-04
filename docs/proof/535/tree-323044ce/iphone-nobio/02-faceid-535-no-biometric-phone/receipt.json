@@ -1,0 +1,190 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "faceid-535-no-biometric-phone",
+  "fingerprint": "fnv1a64:dfda94939b52a5bb",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "setup",
+      "ok": true,
+      "elapsed_ms": 487,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/001-setup.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "nooffer",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "helpdesk",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 495
+    },
+    {
+      "id": "adminpinwait",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "adminpin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1119
+    },
+    {
+      "id": "adminsubmit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 569
+    },
+    {
+      "id": "keydonewait",
+      "ok": true,
+      "elapsed_ms": 842
+    },
+    {
+      "id": "keydone",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 495
+    },
+    {
+      "id": "frame",
+      "ok": true,
+      "elapsed_ms": 494
+    },
+    {
+      "id": "menu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 420
+    },
+    {
+      "id": "settingsmenu",
+      "ok": true,
+      "elapsed_ms": 692
+    },
+    {
+      "id": "settings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1084
+    },
+    {
+      "id": "accountnav",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "account",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 422
+    },
+    {
+      "id": "security",
+      "ok": true,
+      "elapsed_ms": 1661,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/015-security.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "noswitch",
+      "ok": true,
+      "elapsed_ms": 478,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/016-noswitch.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lockmenu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 429
+    },
+    {
+      "id": "lockitem",
+      "ok": true,
+      "elapsed_ms": 68
+    },
+    {
+      "id": "lock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 670
+    },
+    {
+      "id": "lockpage",
+      "ok": true,
+      "elapsed_ms": 1610,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/020-lockpage.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "nobutton",
+      "ok": true,
+      "elapsed_ms": 398,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/021-nobutton.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pinlock",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4862
+    },
+    {
+      "id": "pinunlocked",
+      "ok": true,
+      "elapsed_ms": 2907,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/024-pinunlocked.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/001-setup.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/015-security.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/016-noswitch.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/020-lockpage.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/021-nobutton.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-nobio/02-faceid-535-no-biometric-phone/024-pinunlocked.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 20242
+}

@@ -1,0 +1,416 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "faceid-535-positive-phone",
+  "fingerprint": "fnv1a64:14f1d4cd41a96bdf",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "offer",
+      "ok": true,
+      "elapsed_ms": 147,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/001-offer.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "notnow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 372
+    },
+    {
+      "id": "setup",
+      "ok": true,
+      "elapsed_ms": 48
+    },
+    {
+      "id": "helpdesk",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "adminpinwait",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "adminpin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1092
+    },
+    {
+      "id": "adminsubmit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 438
+    },
+    {
+      "id": "keydonewait",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "keydone",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 420
+    },
+    {
+      "id": "frame",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "menu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 696
+    },
+    {
+      "id": "settingsmenu",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "settings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 630
+    },
+    {
+      "id": "accountnav",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "account",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 425
+    },
+    {
+      "id": "security",
+      "ok": true,
+      "elapsed_ms": 152,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/016-security.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "switchrow",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "enable",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1242
+    },
+    {
+      "id": "enableoswindow",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "enabled",
+      "ok": true,
+      "elapsed_ms": 798,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/021-enabled.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "covergoneenable",
+      "ok": true,
+      "elapsed_ms": 860,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/022-covergoneenable.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lockmenu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 678
+    },
+    {
+      "id": "lockitem",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "lock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 642
+    },
+    {
+      "id": "lockpage",
+      "ok": true,
+      "elapsed_ms": 204,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/026-lockpage.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "biobutton",
+      "ok": true,
+      "elapsed_ms": 135,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/027-biobutton.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "biounlock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 394
+    },
+    {
+      "id": "unlockoswindow",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "unlocked",
+      "ok": true,
+      "elapsed_ms": 232,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/030-unlocked.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "covergone",
+      "ok": true,
+      "elapsed_ms": 1214,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/031-covergone.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lockmenu2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 645
+    },
+    {
+      "id": "lockitem2",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "lock2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 423
+    },
+    {
+      "id": "pinlock",
+      "ok": true,
+      "elapsed_ms": 139,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/035-pinlock.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1144
+    },
+    {
+      "id": "pinunlocked",
+      "ok": true,
+      "elapsed_ms": 400,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/037-pinunlocked.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "settingsmenu3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 673
+    },
+    {
+      "id": "settingsitem3",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "settings3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 615
+    },
+    {
+      "id": "accountnav3",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "account3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "securityoff",
+      "ok": true,
+      "elapsed_ms": 147,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/043-securityoff.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "switchoffrow",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2573
+    },
+    {
+      "id": "offwait",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "lockmenu3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 699
+    },
+    {
+      "id": "lockitem3",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "lock3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 610
+    },
+    {
+      "id": "lockpageoff",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "biobuttongone",
+      "ok": true,
+      "elapsed_ms": 144,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/051-biobuttongone.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pinlockoff",
+      "ok": true,
+      "elapsed_ms": 139,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/052-pinlockoff.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pinoff",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1120
+    },
+    {
+      "id": "pinoffunlocked",
+      "ok": true,
+      "elapsed_ms": 164,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/054-pinoffunlocked.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/001-offer.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/016-security.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/021-enabled.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/022-covergoneenable.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/026-lockpage.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/027-biobutton.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/030-unlocked.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/031-covergone.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/035-pinlock.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/037-pinunlocked.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/043-securityoff.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/051-biobuttongone.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/052-pinlockoff.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-tree-iphone-run3/02-faceid-535-positive-phone/054-pinoffunlocked.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 21413
+}
