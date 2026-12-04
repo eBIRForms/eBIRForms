@@ -82,7 +82,8 @@
    "required": true,
    "file": "owner-return-first-pin.json",
    "linux": "linux-owner-return-first-pin.json",
-   "ios": "ios-owner-return-first-pin.json"
+   "ios": "ios-owner-return-first-pin.json",
+   "android": "owner-return-first-pin-android.json"
   }
  ]
 }

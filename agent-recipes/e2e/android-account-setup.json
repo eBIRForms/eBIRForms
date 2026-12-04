@@ -4,7 +4,7 @@
  "params": [
   "account_a",
   "code_1",
-  "pin"
+  "owner_pin"
  ],
  "steps": [
   {
@@ -57,13 +57,13 @@
    "id": "s9",
    "op": "type",
    "target": "set-pin-first",
-   "text": "$pin"
+   "text": "$owner_pin"
   },
   {
    "id": "s10",
    "op": "type",
    "target": "set-pin-again",
-   "text": "$pin"
+   "text": "$owner_pin"
   },
   {
    "id": "s11",

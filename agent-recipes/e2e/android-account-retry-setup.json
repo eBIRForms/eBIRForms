@@ -3,7 +3,7 @@
  "name": "android-account-retry-setup",
  "params": [
   "code_1",
-  "pin"
+  "owner_pin"
  ],
  "steps": [
   {
@@ -39,13 +39,13 @@
    "id": "s6",
    "op": "type",
    "target": "set-pin-first",
-   "text": "$pin"
+   "text": "$owner_pin"
   },
   {
    "id": "s7",
    "op": "type",
    "target": "set-pin-again",
-   "text": "$pin"
+   "text": "$owner_pin"
   },
   {
    "id": "s8",
