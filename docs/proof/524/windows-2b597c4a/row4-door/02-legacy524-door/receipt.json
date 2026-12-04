@@ -1,0 +1,92 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:ff67d16c804cb4de",
+ "session_reused": true,
+ "elapsed_ms": 2458,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123633\\02-legacy524-door\\relaunch-part-2-shots\\001-legacy-first.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123633\\02-legacy524-door\\relaunch-part-2-shots\\006-home-without-owner-pin.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123633\\02-legacy524-door\\relaunch-part-2-shots\\009-legacy-two.png",
+   "ok": true
+  }
+ ],
+ "recipe": "legacy524-door.json",
+ "steps": [
+  {
+   "id": "setup-never-answered",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "legacy-first",
+   "ok": true,
+   "elapsed_ms": 277,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123633\\02-legacy524-door\\relaunch-part-2-shots\\001-legacy-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "owner-lock-not-first",
+   "ok": true,
+   "elapsed_ms": 38
+  },
+  {
+   "id": "frame-not-behind",
+   "ok": true,
+   "elapsed_ms": 13
+  },
+  {
+   "id": "legacy-pin-control",
+   "ok": true,
+   "elapsed_ms": 12
+  },
+  {
+   "id": "old-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 627
+  },
+  {
+   "id": "home-without-owner-pin",
+   "ok": true,
+   "elapsed_ms": 948,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123633\\02-legacy524-door\\relaunch-part-2-shots\\006-home-without-owner-pin.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "owner-lock-never-shown",
+   "ok": true,
+   "elapsed_ms": 135
+  },
+  {
+   "id": "legacy-one",
+   "ok": true,
+   "elapsed_ms": 57
+  },
+  {
+   "id": "legacy-two",
+   "ok": true,
+   "elapsed_ms": 337,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123633\\02-legacy524-door\\relaunch-part-2-shots\\009-legacy-two.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:cf9fb18e93647afa",
+  "fnv1a64:ff67d16c804cb4de"
+ ],
+ "split": true,
+ "ok": true
+}

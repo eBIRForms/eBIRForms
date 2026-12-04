@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "name": "legacy524-open-inspect",
+ "app": "bir-shell",
+ "steps": [
+  {"id":"room-ready","op":"wait_until","target":"frame","timeout_ms":20000},
+  {"id":"relaunch","op":"relaunch"},
+  {"id":"owner-lock-first","op":"wait_until","target":"owner-lock-page","timeout_ms":20000,"screenshot":true},
+  {"id":"offer-not-first","op":"assert","target":"migration-offer","exists":false},
+  {"id":"frame-not-behind","op":"assert","target":"frame","exists":false},
+  {"id":"owner-pin","op":"type","target":"owner-lock-pin","text":"$pin"},
+  {"id":"offer-after-owner-pin","op":"wait_until","target":"migration-offer","timeout_ms":20000,"screenshot":true},
+  {"id":"add","op":"click","target":"migration-offer-add"},
+  {"id":"move-sentence","op":"wait_until","target":"toast","timeout_ms":8000,"screenshot":true},
+  {"id":"home-after-add","op":"wait_until","target":"home-dashboard","timeout_ms":30000,"screenshot":true},
+  {"id":"open-profile-picker","op":"click","target":"context-pill"},
+  {"id":"profile-picker","op":"wait_until","target":"panel-profile","timeout_ms":5000,"screenshot":true},
+  {"id":"close-profile-picker","op":"click","target":"context-pill"},
+  {"id":"go-library","op":"click","target":"nav-library"},
+  {"id":"library-page","op":"wait_until","target":"library","timeout_ms":10000,"screenshot":true},
+  {"id":"go-home","op":"click","target":"nav-home"},
+  {"id":"home-after-return","op":"wait_until","target":"home-dashboard","timeout_ms":10000,"screenshot":true},
+  {"id":"second-relaunch","op":"relaunch"},
+  {"id":"owner-lock-again","op":"wait_until","target":"owner-lock-page","timeout_ms":20000,"screenshot":true},
+  {"id":"owner-pin-again","op":"type","target":"owner-lock-pin","text":"$pin"},
+  {"id":"home-after-restart","op":"wait_until","target":"home-dashboard","timeout_ms":30000,"screenshot":true}
+ ],
+ "params": ["pin"]
+}

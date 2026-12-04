@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "name": "legacy524-door",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "setup-never-answered",
+   "op": "wait_until",
+   "target": "setup-solo",
+   "timeout_ms": 20000
+  }
+ ],
+ "params": []
+}

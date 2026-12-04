@@ -1,0 +1,11 @@
+{
+ "started_utc": "2026-12-04T12:34:01.618417+00:00",
+ "ended_utc": "2026-12-04T12:37:07.726197+00:00",
+ "command": [
+  "python",
+  "C:\\Users\\Administrator\\proof-logs\\524\\run524once.py"
+ ],
+ "run_exit": 0,
+ "ffmpeg_exit": 0,
+ "recording": "C:\\Users\\Administrator\\proof-logs\\524-windows-desktop.mp4"
+}

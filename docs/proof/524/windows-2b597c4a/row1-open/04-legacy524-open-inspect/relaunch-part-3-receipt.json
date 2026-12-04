@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-open-inspect",
+  "fingerprint": "fnv1a64:079a35ae174efb4a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-again",
+      "ok": true,
+      "elapsed_ms": 240,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123404\\04-legacy524-open-inspect\\relaunch-part-3-shots\\001-owner-lock-again.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-pin-again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 659
+    },
+    {
+      "id": "home-after-restart",
+      "ok": true,
+      "elapsed_ms": 494,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123404\\04-legacy524-open-inspect\\relaunch-part-3-shots\\003-home-after-restart.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123404\\04-legacy524-open-inspect\\relaunch-part-3-shots\\001-owner-lock-again.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123404\\04-legacy524-open-inspect\\relaunch-part-3-shots\\003-home-after-restart.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1395
+}

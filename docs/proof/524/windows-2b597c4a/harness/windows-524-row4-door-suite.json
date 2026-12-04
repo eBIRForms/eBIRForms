@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "description": "#524 Windows owner-lock older-data proof harness. Mock loopback account, scratch data, no auth bypass, no live send.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "EXISTING ACCOUNT TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "pin": "2468",
+  "owner_pin": "1357"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-empty-b-pin",
+   "file": "sign-in-mock-empty-b-pin.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "legacy524-door",
+   "file": "legacy524-door.json",
+   "required": true
+  }
+ ]
+}

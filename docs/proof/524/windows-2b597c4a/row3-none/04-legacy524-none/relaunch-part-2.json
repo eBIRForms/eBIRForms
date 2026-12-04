@@ -1,0 +1,67 @@
+{
+ "v": 1,
+ "name": "legacy524-none",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-not-first",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-not-first",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "frame-not-behind",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  },
+  {
+   "id": "owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "home-after-owner-pin",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-never-empty",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-never-empty",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "own-taxpayer",
+   "op": "assert",
+   "target": "home-tp-000123453",
+   "exists": true,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "pin"
+ ]
+}

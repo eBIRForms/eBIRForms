@@ -1,0 +1,46 @@
+{
+ "suite": "windows-524-row4-door-suite",
+ "target": "windows",
+ "started": "20261204-123633",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-123633",
+ "cli_version": "0.5.0",
+ "app_commit": "2b597c4a",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-123633-df89ad43",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-123633-df89ad43\\rooms\\232fec1fdc21187e0f459cf04038d57d\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-empty-b-pin",
+   "status": "pass",
+   "ms": 4645,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\sign-in-mock-empty-b-pin.wants"
+  },
+  {
+   "name": "legacy524-door",
+   "status": "pass",
+   "ms": 14729,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\legacy524-door.json"
+  }
+ ]
+}
