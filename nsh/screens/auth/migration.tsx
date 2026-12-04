@@ -8,8 +8,9 @@ import { signal, View } from "nsh";
 import { OsLogin } from "ebirforms/native";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { app } from "../../shell";
+import { app, toast } from "../../shell";
 import { PinCells, Spinner, Text, TextField } from "../../ui";
+import { withSystemProof } from "./biometricFlow";
 import { OpenPage, PageButton, PageHeading, SoftLine, TextLink } from "./parts";
 
 /** The migration state the host answered after the last session open or answer (migration_state()). `kind` "none" is no page. */
@@ -215,6 +216,25 @@ export function MovedNotOpenedPage(props: { detail: string }) {
   );
 }
 
+
+/** The older-data move's result line: exactly what the import counted as restored, kept or skipped. */
+export function moveCountsSentence(input: unknown): string {
+  const counts = input as Record<string, unknown>;
+  const numberOf = (key: string) => Number(counts[key] ?? 0);
+  const restored = numberOf("restored");
+  const kept = numberOf("kept");
+  const skipped = numberOf("skipped");
+  const parts: string[] = [];
+  if (restored > 0) parts.push(`Restored ${restored} ${restored === 1 ? "item" : "items"}.`);
+  if (kept > 0) parts.push(`Kept ${kept} ${kept === 1 ? "item" : "items"} already in this account.`);
+  if (skipped > 0) parts.push(`Skipped ${skipped} ${skipped === 1 ? "item" : "items"}.`);
+  return parts.length === 0 ? "Nothing was restored, kept, or skipped." : parts.join(" ");
+}
+
+function noteMoveCounts(counts: unknown): void {
+  toast(moveCountsSentence(counts), "upload");
+}
+
 /** The locked older-data page: the old PIN, authenticator or recovery key opens it; Not mine never touches it. */
 export function LegacyUnlockPage() {
   const read = () => {
@@ -235,6 +255,7 @@ export function LegacyUnlockPage() {
     if (result.kind === "ok") {
       error.set(null);
       wait.set(0);
+      noteMoveCounts(result);
       rereadMigration();
     } else if (result.kind === "wrong") {
       wait.set(result.wait_secs);
@@ -264,7 +285,7 @@ export function LegacyUnlockPage() {
         error.set("This computer cannot confirm its login here. Use the old PIN, authenticator code or recovery key, or contact support.");
         return;
       }
-      const proof = await OsLogin.proveOwner("Confirm it is you to open the older data.");
+      const proof = await withSystemProof(() => OsLogin.proveOwner("Confirm it is you to open the older data."));
       if (proof === "verified") await tryCredential("computer_login");
       else if (proof === "locked_out") error.set("The computer login is locked. Use the old PIN, authenticator code or recovery key.");
       else if (proof === "unavailable") error.set("The computer login is not available. Use the old PIN, authenticator code or recovery key.");
@@ -318,7 +339,7 @@ export function LegacyUnlockPage() {
           <PageButton testID="legacy-unlock-computer" label="Use this computer's login" busy={busy()} onPress={() => void computerLogin()} />
         </If>
         <If when={!state().computer_login}>
-          <Text variant="meta" tone="fg2" class="text-center">If the old lock is not yours or cannot be opened, contact support through the Help page.</Text>
+          <Text variant="meta" tone="fg2" class="text-center">If the old lock is not yours or cannot be opened, write to support@buwiz.com.</Text>
         </If>
         <View class="items-center">
           <TextLink testID="legacy-unlock-not-mine" label="Not mine" onPress={() => void notMine()} />
@@ -337,7 +358,8 @@ export function OfferPage() {
     busy.set(true);
     error.set(null);
     try {
-      await bir.migration_offer_answer(answer);
+      const counts = await bir.migration_offer_answer(answer);
+      if (answer === "add") noteMoveCounts(counts);
       rereadMigration();
     } catch (e) {
       error.set(errorText(e));

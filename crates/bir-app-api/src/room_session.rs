@@ -20,12 +20,12 @@ export function migration_state(): {
 export function migration_try_again(): void;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
-export function migration_offer_answer(answer: string): void;
+export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
 
 /** The locked older-data page's offered credential kinds; computer_login says the once-per-claim OS fallback is unused. */
 export function legacy_unlock_state(): { offered: boolean; pin: boolean; authenticator: boolean; recovery_key: boolean; computer_login: boolean };
 /** Try one old credential (`pin`, `authenticator`, `recovery_key`, `computer_login`). A match imports the data into this room. */
-export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number }>;
+export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
@@ -82,6 +82,14 @@ fn migration_state_value() -> HostResult {
 /// The transient page's Try again: the open begins again for the saved sign-in (§3). The page
 /// re-reads migration_state after it.
 fn migration_try_again() -> HostResult {
+    // Try again exists for the Blocked page, where no room is open. Everywhere else it is
+    // owner-only: a client session must never use it to disturb or replace the owner's room.
+    let snapshot = crate::session::snapshot();
+    let blocked_without_room = matches!(snapshot.phase_kind, crate::session::PhaseKind::Blocked)
+        && snapshot.room.is_none();
+    if !blocked_without_room && crate::account_gate::client_scope()?.is_some() {
+        return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+    }
     let stored = bir_core::cloud_account::load_stored_account()
         .map_err(|error| HostError::new(error.to_string()))?
         .ok_or_else(|| HostError::new("no one is signed in"))?;
@@ -146,6 +154,10 @@ fn legacy_unlock_state() -> HostResult {
             let kinds = offer.kinds();
             (kinds.pin, kinds.authenticator, kinds.recovery_key)
         }
+        bir_core::legacy_claim::Start::Locked(locked) => {
+            let kinds = locked.kinds();
+            (kinds.pin, kinds.authenticator, kinds.recovery_key)
+        }
         _ => (false, false, false),
     };
     let offered = pin || authenticator || recovery_key;
@@ -168,15 +180,24 @@ fn refusal_fields(reason: bir_core::legacy_claim::RefusedReason) -> HostObject {
                 "wait_secs",
                 wait_started.map(|wait| wait.as_secs()).unwrap_or(0),
             )
-            .field("profiles", 0),
+            .field("profiles", 0)
+            .field("restored", 0)
+            .field("kept", 0)
+            .field("skipped", 0),
         bir_core::legacy_claim::RefusedReason::Waiting(wait) => HostObject::new()
             .field("kind", "wait")
             .field("wait_secs", wait.as_secs())
-            .field("profiles", 0),
+            .field("profiles", 0)
+            .field("restored", 0)
+            .field("kept", 0)
+            .field("skipped", 0),
         bir_core::legacy_claim::RefusedReason::Unanswered(_) => HostObject::new()
             .field("kind", "unavailable")
             .field("wait_secs", 0)
-            .field("profiles", 0),
+            .field("profiles", 0)
+            .field("restored", 0)
+            .field("kept", 0)
+            .field("skipped", 0),
     }
 }
 
@@ -184,10 +205,12 @@ fn legacy_unlock_try(arguments: &HostArguments) -> Result<HostFuture, HostError>
     let kind = arguments.string(0)?.to_owned();
     let secret = arguments.string(1)?.to_owned();
     let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
+    let device_override = bir_core::platform::capture_device_dir_override();
     std::thread::Builder::new()
         .name("legacy-os-proof".into())
         .spawn(move || {
-            let _ = sender.send(legacy_unlock_try_work(&kind, &secret));
+            let answer = device_override.run(|| legacy_unlock_try_work(&kind, &secret));
+            let _ = sender.send(answer);
         })
         .map_err(|error| HostError::new(error.to_string()))?;
     Ok(Box::pin(async move {
@@ -195,6 +218,29 @@ fn legacy_unlock_try(arguments: &HostArguments) -> Result<HostFuture, HostError>
             .await
             .unwrap_or_else(|_| Err(HostError::new("the legacy unlock ended without an answer")))
     }))
+}
+
+fn claim_outcome_result(outcome: bir_core::legacy_claim::Outcome) -> HostResult {
+    match outcome {
+        bir_core::legacy_claim::Outcome::Done {
+            restored,
+            kept,
+            skipped,
+            ..
+        } => Ok(HostObject::new()
+            .field("kind", "ok")
+            .field("wait_secs", 0)
+            .field("profiles", 0)
+            .field("restored", restored)
+            .field("kept", kept)
+            .field("skipped", skipped)
+            .into()),
+        bir_core::legacy_claim::Outcome::MovedNotOpened(failure) => {
+            Err(HostError::new(failure.detail))
+        }
+        bir_core::legacy_claim::Outcome::Transient(failure) => Err(HostError::new(failure.detail)),
+        bir_core::legacy_claim::Outcome::Permanent(failure) => Err(HostError::new(failure.detail)),
+    }
 }
 
 fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
@@ -213,6 +259,21 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     };
     let claimant = claimant_now()?;
     let claim = legacy_claim_now()?;
+    let started = claim.start(&claimant);
+    if let bir_core::legacy_claim::Start::Locked(locked) = started {
+        let ready = match locked.unlock(&claim, credential) {
+            Ok(ready) => ready,
+            Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
+        };
+        let ready = if kind == "pin" && !crate::bir_module::open_room_owner_pin_exists()? {
+            let phc =
+                bir_core::pin::hash(secret).map_err(|error| HostError::new(error.to_string()))?;
+            ready.with_owner_pin_phc(phc)
+        } else {
+            ready
+        };
+        return claim_outcome_result(ready.claim(&claim));
+    }
     let locked = locked_offer_now(&claim, &claimant)?;
     let offer = match locked.unlock(&claim, credential) {
         Ok(offer) => offer,
@@ -231,6 +292,9 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
                 .field("kind", "ok")
                 .field("wait_secs", 0)
                 .field("profiles", added.profiles)
+                .field("restored", added.restored)
+                .field("kept", added.kept)
+                .field("skipped", added.skipped)
                 .into())
         }
         Err(failure) => {
@@ -247,6 +311,9 @@ fn legacy_unlock_not_mine() -> HostResult {
     let claimant = claimant_now()?;
     let claim = legacy_claim_now()?;
     match claim.start(&claimant) {
+        bir_core::legacy_claim::Start::Locked(locked) => {
+            locked.not_mine(&claim).map_err(offer_answer_error)?;
+        }
         bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(offer)) => {
             offer.not_mine(&claim).map_err(offer_answer_error)?;
         }
@@ -263,6 +330,13 @@ fn legacy_unlock_not_mine() -> HostResult {
 /// §A.3.6 Add: reconstruct the offer from the files, import it into the account room open now and
 /// set the legacy file aside. The offer object is never kept across calls: a stale answer cannot
 /// act on a file that changed underneath it.
+fn empty_counts() -> HostObject {
+    HostObject::new()
+        .field("restored", 0)
+        .field("kept", 0)
+        .field("skipped", 0)
+}
+
 fn migration_offer_add() -> HostResult {
     let stored = bir_core::cloud_account::load_stored_account()
         .map_err(|error| HostError::new(error.to_string()))?
@@ -283,7 +357,7 @@ fn migration_offer_add() -> HostResult {
         }
         bir_core::legacy_claim::Start::Nothing => {
             crate::session::clear_offer_note();
-            return Ok(HostValue::Null);
+            return Ok(empty_counts().into());
         }
         _ => return Err(HostError::new("the older data offer is not open now")),
     };
@@ -304,7 +378,11 @@ fn migration_offer_add() -> HostResult {
         profiles = added.profiles,
         "older tax profiles added to the account room"
     );
-    Ok(HostValue::Null)
+    Ok(HostObject::new()
+        .field("restored", added.restored)
+        .field("kept", added.kept)
+        .field("skipped", added.skipped)
+        .into())
 }
 
 fn migration_offer_answer(arguments: &HostArguments) -> HostResult {
@@ -312,7 +390,7 @@ fn migration_offer_answer(arguments: &HostArguments) -> HostResult {
     match answer {
         "not_now" => {
             crate::session::clear_offer_note();
-            return Ok(HostValue::Null);
+            return Ok(empty_counts().into());
         }
         "add" => return migration_offer_add(),
         "no" => {}
@@ -488,6 +566,9 @@ mod tests {
     /// future; the prompt itself runs on the named worker thread, never on the engine thread.
     #[test]
     fn legacy_computer_login_prompt_leaves_the_verbs_own_thread() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         struct BlockingOs {
             entered: std::sync::mpsc::Sender<(String, std::thread::ThreadId)>,
             release: Mutex<std::sync::mpsc::Receiver<()>>,
@@ -503,6 +584,13 @@ mod tests {
             }
         }
 
+        let _turn = crate::session::test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        write_stored("user-a");
         let (entered_send, entered) = std::sync::mpsc::channel();
         let (release_send, release) = std::sync::mpsc::channel();
         assert!(crate::hooks::install_hooks(BlockingOs {
@@ -510,6 +598,12 @@ mod tests {
             release: Mutex::new(release),
         }));
         let caller = std::thread::current().id();
+        assert!(
+            bir_core::cloud_account::load_stored_account()
+                .unwrap()
+                .is_some(),
+            "the direct-claim scratch is signed in before the verb"
+        );
         let future = legacy_unlock_try(&HostArguments::new(vec![
             HostValue::Str("computer_login".into()),
             HostValue::Str(String::new()),
@@ -562,7 +656,7 @@ mod tests {
     }
 
     struct OfferScratch {
-        _turn: std::sync::MutexGuard<'static, ()>,
+        _turn: bir_core::db::RoomPathTestTurn,
         layout: Layout,
         room: Arc<Mutex<Database>>,
         room_id: bir_core::rooms::RoomId,
@@ -724,10 +818,145 @@ mod tests {
         crate::session::join_claim_threads();
     }
 
+    fn delete_claim_record(scratch: &OfferScratch) {
+        rusqlite::Connection::open(scratch.layout.device_db())
+            .unwrap()
+            .execute(
+                "DELETE FROM migration WHERE key = ?1",
+                [bir_core::legacy_claim::RECORD_KEY],
+            )
+            .unwrap();
+    }
+
+    fn lock_legacy_with_pin(layout: &Layout, root: &str, pin: &str) {
+        let db = Database::open(layout.legacy_database()).unwrap();
+        db.set_setting("access_mode", "solo").unwrap();
+        db.set_setting("admin_tin_root", root).unwrap();
+        db.set_taxpayer_pin_hash(root, Some(&bir_core::crypto::hash_pin(pin)))
+            .unwrap();
+        db.close().unwrap();
+    }
+
+    /// F2: the page's real verbs drive a direct locked first claim, not the test-only
+    /// `LockedClaim::unlock` path. The old PIN opens the old data and becomes the room's
+    /// first owner PIN when the account has none.
+    #[test]
+    fn direct_locked_first_claim_uses_the_real_unlock_verbs() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        lock_legacy_with_pin(&layout, "723456788", "1357");
+        let owner = crate::session::Owner {
+            origin: bir_core::rooms::room_origin("https://buwiz.example.test").unwrap(),
+            user_id: "user-a".into(),
+            practice: false,
+        };
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+
+        assert!(
+            bir_core::cloud_account::load_stored_account()
+                .unwrap()
+                .is_some(),
+            "the direct-claim scratch is signed in before the verb"
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer =
+            futures::executor::block_on(future).expect("the direct locked claim completes");
+        let HostValue::Object(fields) = answer else {
+            panic!("the direct claim answers an object: {answer:?}");
+        };
+        assert_eq!(
+            fields
+                .iter()
+                .find(|(key, _)| key == "kind")
+                .map(|(_, value)| value),
+            Some(&HostValue::Str("ok".into()))
+        );
+        let restored = fields
+            .iter()
+            .find(|(key, _)| key == "restored")
+            .and_then(|(_, value)| match value {
+                HostValue::Number(number) => Some(*number),
+                _ => None,
+            })
+            .expect("the direct unlock answers its restored count");
+        assert_eq!(restored, 1.0, "the user is told the real move count");
+        for (key, expected) in [("kept", 0.0), ("skipped", 0.0)] {
+            let value = fields
+                .iter()
+                .find(|(field, _)| field == key)
+                .and_then(|(_, value)| match value {
+                    HostValue::Number(number) => Some(*number),
+                    _ => None,
+                })
+                .expect("the direct unlock answers every move count");
+            assert_eq!(value, expected, "{key}");
+        }
+        assert!(
+            layout.room_database(&room_id).is_file(),
+            "the old data moved into the room"
+        );
+        assert!(
+            !layout.legacy_database().exists(),
+            "the verified original is no longer at the legacy path"
+        );
+        let room = Database::open(layout.room_database(&room_id)).unwrap();
+        let profiles = room.list_profiles().unwrap();
+        assert!(
+            profiles
+                .iter()
+                .any(|profile| profile.tin.full() == "72345678800000"),
+            "the old profile opened in the claiming account"
+        );
+        room.close().unwrap();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
     /// Add imports the offered file into the account's own room through the real migration verb,
     /// then takes the legacy file out of its old place.
     #[test]
     fn offer_add_imports_the_profile_and_sets_the_file_aside() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         offer_answer("add").expect("Add answers the offer");
         assert!(
@@ -745,6 +974,9 @@ mod tests {
     /// No is the real not-mine answer: no import, no move, no change to the file, and the offer note ends.
     #[test]
     fn b2removal_no_marks_the_offer_not_mine_without_touching_the_file() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         let before = std::fs::read(scratch.layout.legacy_database()).unwrap();
         offer_answer("no").expect("No answers the offer");
@@ -761,6 +993,9 @@ mod tests {
     /// offered when it carries neither the moved-file content mark nor a consumed mark.
     #[test]
     fn b2removal_an_unmarked_reappeared_file_is_offered_to_another_account() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         copy_legacy_to_a_new_inode(&scratch);
         sign_b_in(&scratch);
@@ -776,6 +1011,9 @@ mod tests {
     /// A copy of a file the claim record says A already moved is nothing for B: never Ready, never offered.
     #[test]
     fn b2removal_a_moved_files_copy_is_never_offered_to_another_account() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         let sha256 = sha256_path(&scratch.layout.legacy_database());
         rewrite_claim_record(&scratch, |record| {
@@ -803,6 +1041,9 @@ mod tests {
     /// store error proves the path exists and stays only in the log.
     #[test]
     fn offer_errors_never_carry_os_paths() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let path = std::path::PathBuf::from("<home>/private/device.db");
         let raw = path.to_string_lossy().to_string();
         let errors = [
@@ -832,9 +1073,79 @@ mod tests {
         assert!(!page.message().contains(&raw), "{}", page.message());
     }
 
+    #[test]
+    fn try_again_runs_from_the_blocked_page_without_signing_out() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(folder.path().to_path_buf());
+        let room_id = bir_core::rooms::room_id_for("https://buwiz.example.test", "user-blocked");
+        bir_core::rooms::DeviceStore::open(&layout)
+            .unwrap()
+            .add_room(&bir_core::rooms::RoomRecord {
+                room_id: room_id.clone(),
+                origin: "https://buwiz.example.test".into(),
+                user_id: "user-blocked".into(),
+                email: Some("user-blocked@example.test".into()),
+                created_at: "2026-12-03T00:00:00+00:00".into(),
+                from_legacy: false,
+            })
+            .unwrap();
+        layout.create_room_dir(&room_id).unwrap();
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-user-blocked".into(),
+            refresh_token: "refresh-user-blocked".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-blocked".into(),
+            email: Some("user-blocked@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::session::begin_open(
+            owner,
+            crate::bir_module::this_engine(),
+            crate::session::OpenWhy::SignIn,
+        );
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Blocked(crate::session::Blocked::Transient {
+                copy_saved: false,
+                detail: "the test's transient".into(),
+            }),
+            None,
+        );
+        assert_eq!(
+            crate::session::snapshot().phase_kind,
+            crate::session::PhaseKind::Blocked
+        );
+        assert!(crate::session::snapshot().room.is_none());
+        register(HostModule::new("bir"))
+            .call("migration_try_again", &HostArguments::new(vec![]))
+            .unwrap();
+        bir_core::platform::set_device_dir_override(None);
+        drop(folder);
+    }
+
     /// The content-keyed consumed mark protects B even when the consumed file returns with a new inode.
     #[test]
     fn b2removal_a_consumed_same_bytes_copy_is_never_offered_to_another_account() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         let sha256 = sha256_path(&scratch.layout.legacy_database());
         let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
@@ -868,6 +1179,9 @@ mod tests {
     /// The 1699c37e mark was a serialized FileId. It is unknown now, never a start failure.
     #[test]
     fn b2removal_an_old_format_consumed_mark_never_breaks_start() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
         conn.execute(
@@ -909,6 +1223,9 @@ mod tests {
 
     #[test]
     fn the_sign_out_count_is_distinct_returns_and_never_background_jobs() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let send = bir_core::background_cron::submission_job_key(
             "2551Q",
             "12345678900000",

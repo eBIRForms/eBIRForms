@@ -332,12 +332,21 @@ async function ownerPinAccepted(): Promise<void> {
   await accountOpened(bootStart);
 }
 
+
+/** The platforms whose OS owner proof can use a fresh email sign-in's one locked reset. */
+function ownerProofCanReset(): boolean {
+  return platform.os === "macos" || platform.os === "windows" || platform.os === "ios";
+}
+
 /** The real adapter behind the owner lock and Set PIN components. Packages B/C build on these host verbs and signals. */
 const ownerLockFace: LockInterface = {
   lockState: ownerLockPageState,
   verify: async (pin) => {
     try {
       const matched = await bir.verify_owner_pin(pin);
+      // A verified owner proof in a client session has already ended that session in the host;
+      // mirror that here before opening the owner's room, or the frame keeps the client's scope.
+      if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
       if (matched) await ownerPinAccepted();
       return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
     } catch (error) {
@@ -362,6 +371,14 @@ const ownerLockFace: LockInterface = {
   set: async (pin) => {
     await bir.set_owner_pin(pin);
     pinIsSet.update((n) => n + 1);
+    const lockState = readOwnerLockState();
+    if (lockState && !lockState.unlocked) {
+      // A reset after the owner proof (Forgot PIN, or the authenticator before it) reaches here with the
+      // room still locked, and set_owner_pin writes the PIN without opening it. The person just proved
+      // ownership and chose this PIN, so it opens the room directly instead of being asked for once more
+      // on the lock page. A refused verify (the wrong-try wait) simply leaves the lock page as before.
+      await bir.verify_owner_pin(pin);
+    }
     const offer = await bir.owner_biometric_state().catch(() => ({ kind: "none" as const, enabled: false }));
     if (offer.kind !== "none" && !offer.enabled) {
       biometricOffer.set(offer.kind);
@@ -375,11 +392,27 @@ const ownerLockFace: LockInterface = {
     unlockSucceeded: () => {
       void ownerPinAccepted();
     },
+    clientEnded: () => {
+      // The host ended the client record but deliberately kept the owner room locked. Drop the
+      // frame's stale taxpayer session without opening the room; the owner proof is asked next.
+      if (session().kind === "taxpayer") startSession({ kind: "open" });
+      toast("Client sign-in ended. Enter the owner PIN or recovery key to open eBIRForms.", "lock");
+    },
   }),
-  forgot: () => {
-    void proveOwnerForForgotPin().then((answer) => {
-      if (answer.proof === "verified") ownerGate.set("set");
-    });
+  forgot: async () => {
+    // Linux has no OS owner check. Where the OS can check the owner, the proof may use a fresh
+    // email sign-in's one locked reset; every unavailable or unverified answer keeps the plain fallback.
+    if (!ownerProofCanReset()) return false;
+    try {
+      const answer = await proveOwnerForForgotPin();
+      if (answer.proof === "verified") {
+        ownerGate.set("set");
+        return true;
+      }
+    } catch {
+      // A host error is not an owner proof; the page keeps its plain fallback.
+    }
+    return false;
   },
   signOut: async () => {
     await flushLeaveHooks();

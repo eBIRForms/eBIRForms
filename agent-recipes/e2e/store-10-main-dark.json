@@ -1,0 +1,64 @@
+{
+ "v": 1,
+ "name": "store-10-main-dark",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "account-row"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "menu-account",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s3",
+   "op": "click",
+   "target": "menu-account"
+  },
+  {
+   "id": "s4",
+   "op": "wait_until",
+   "target": "settings-theme-trigger",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s5",
+   "op": "click",
+   "target": "settings-theme-trigger"
+  },
+  {
+   "id": "s6",
+   "op": "wait_until",
+   "target": "settings-theme-opt-dark",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s7",
+   "op": "click",
+   "target": "settings-theme-opt-dark"
+  },
+  {
+   "id": "s8",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "s9-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
+  },
+  {
+   "id": "s9",
+   "op": "wait_until",
+   "target": "home-tile-drafts",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}

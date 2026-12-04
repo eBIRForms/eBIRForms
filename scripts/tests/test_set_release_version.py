@@ -246,5 +246,34 @@ class SetReleaseVersionTests(unittest.TestCase):
             self.assertEqual(_MODULE.tests_naming(root, "0.2.0"), ["nsh/shell/about.test.tsx:1"])
 
 
+    def test_every_internal_dependency_version_is_updated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_tree(root)
+            manifest = root / "crates/bir-print/Cargo.toml"
+            manifest.write_text(
+                manifest.read_text(encoding="utf-8")
+                + '[dev-dependencies]\nbir-core = { path = "../bir-core", version = "0.2.0" }\n',
+                encoding="utf-8",
+            )
+            set_version(root, "1.2.3")
+            self.assertEqual(manifest.read_text(encoding="utf-8").count('version = "1.2.3"'), 3)
+            self.assertNotIn('version = "0.2.0"', manifest.read_text(encoding="utf-8"))
+
+
+    def test_update_version_rewrites_tests_that_name_the_old_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_tree(root)
+            test_file = root / "nsh/shell/about.test.tsx"
+            test_file.parent.mkdir()
+            test_file.write_text('expect(texts).toContain("Version 0.2.0");\n', encoding="utf-8")
+            with mock.patch.object(_MODULE.subprocess, "run") as run:
+                run.return_value = subprocess.CompletedProcess([], 0)
+                update_version(root, "1.2.3")
+            self.assertIn('Version 1.2.3', test_file.read_text(encoding="utf-8"))
+            self.assertNotIn('Version 0.2.0', test_file.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -477,7 +477,7 @@ pub fn enter(engine: &nsh_core::element::Locals) -> Result<(), String> {
 /// The module of this thread, booted on the first call, with the database guard checked against the
 /// database path as it is now. The door's functions reach it after [`enter`]. Once the engine that booted it quit, it
 /// answers no call, one that skipped [`enter`] included.
-fn booted() -> Result<Rc<HostModule>, String> {
+pub(crate) fn booted() -> Result<Rc<HostModule>, String> {
     let current = BOOTED.with(|slot| {
         slot.borrow().as_ref().map(|booted| {
             (

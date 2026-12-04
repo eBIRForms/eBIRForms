@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "description": "No-bypass mock-account sign-in, then the owner lock page and its platform-specific Forgot PIN outcome. Mock mode pins every account call to loopback; the legacy fixture is seeded into this run's scratch database.",
+ "plant": "legacy-fixture",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "lock-forgot-mock",
+   "file": "lock-forgot-mock.wants",
+   "macos": "lock-forgot-owner-proof.wants",
+   "windows": "lock-forgot-owner-proof.wants",
+   "ios": "lock-forgot-owner-proof.wants",
+   "required": true
+  }
+ ]
+}

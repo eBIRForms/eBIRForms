@@ -170,7 +170,10 @@ function fakeCloud(kind: "out" | "in" | "practice"): void {
     return status;
   });
   // The gate that Sign in shows never reaches the host's email sign-in.
-  fakeEmail(bir as unknown as Record<string, unknown>, {}, note, SIGNED_IN);
+  fakeEmail(bir as unknown as Record<string, unknown>, {}, note, SIGNED_IN, () => undefined, (email) => {
+    status = { ...SIGNED_IN, email };
+    return status;
+  });
   swap("cloud_account_sign_out", () => async () => {
     note("cloud_account_sign_out");
     status = SIGNED_OUT;
@@ -193,7 +196,21 @@ function fakeImport(kind: NonNullable<Params["import"]>): void {
     if (kind === "fail") throw new Error("The backup's database could not be restored. The current database was left as it is.");
     if (kind === "cancelled") return { kind: "cancelled" };
     copies += 1;
-    if (kind === "profile") return { kind, restored: 2, kept_newer: 1, kept_further_along: 1, unmatched: 1 };
+    if (kind === "profile") {
+      return {
+        kind,
+        restored: 2,
+        kept_newer: 3,
+        kept_tie: 1,
+        kept_further_along: 1,
+        kept_device_mid_send: 1,
+        skipped_mid_send: 1,
+        unmatched: 1,
+        undated: 1,
+        queued_as_draft: 1,
+        unreadable_parts: ["year_facts.json"],
+      };
+    }
     return { kind };
   });
   swap("import_safety_copy_status", () => () => ({ copies }));

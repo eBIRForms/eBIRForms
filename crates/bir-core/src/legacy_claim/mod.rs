@@ -43,6 +43,16 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, OwnerLock};
+/// Lowercase hex SHA-256 of a file, as the pre-rooms backup record stores it.
+pub fn file_sha256(path: &std::path::Path) -> std::io::Result<String> {
+    files::sha256_file(path)
+}
+
+/// Lowercase hex SHA-256 of the one `bir_data.db` inside a pre-rooms safety zip.
+pub fn zip_entry_sha256(path: &std::path::Path) -> std::io::Result<String> {
+    files::zip_entry_sha256(path)
+}
+
 use crate::rooms::{DeviceStore, DeviceStoreError, Layout, RoomId, RoomLookup, RoomRecord};
 
 pub use probe::{CredentialKinds, LegacyProbe, probe_legacy};
@@ -529,6 +539,11 @@ pub enum Outcome {
     Done {
         room: RoomId,
         unlocked_by: UnlockedBy,
+        /// Rows the direct move carried into the room. Kept and skipped are zero here:
+        /// a first claim moves into an empty or absent room rather than merging over rows.
+        restored: u32,
+        kept: u32,
+        skipped: u32,
     },
     /// The file is in the room and this build could not open it: no empty room, the zip kept, the support page.
     MovedNotOpened(MovedNotOpened),
@@ -924,21 +939,9 @@ impl LegacyClaim {
                                 .into(),
                         }));
                     }
-                    #[cfg(any(test, feature = "test-support"))]
-                    {
-                        let pause = LINK_FINISH_PAUSE_FOR_TEST
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner())
-                            .clone();
-                        if let Some((dir, parked, release)) = pause
-                            && dir == self.layout.device_dir()
-                        {
-                            parked.wait();
-                            release.wait();
-                        }
-                    }
-                    files::remove_and_sync(&legacy, self.layout.device_dir())
-                        .map_err(|error| record_room_failure(io_failure(error)))?;
+                    // Verification has not run yet in this resumed copy either. The
+                    // legacy file stays in place; finish_after_move unlinks it only
+                    // after the room copy opens cleanly.
                     drop(lock);
                     let mut record = record.clone();
                     record.step = record.step.max(Step::Moved);
@@ -964,7 +967,9 @@ impl LegacyClaim {
                 if moved_here {
                     let outcome =
                         record_room_outcome(self.finish_after_move(&room, record.clone()));
-                    if !legacy_present || !matches!(outcome, Outcome::Done { .. }) {
+                    let legacy_still_present = files::exists(&legacy)
+                        .map_err(|error| record_room_failure(io_failure(error)))?;
+                    if !legacy_still_present || !matches!(outcome, Outcome::Done { .. }) {
                         return Ok(Start::Finished(outcome));
                     }
                     // Done now, and a legacy file is there again: it is offered below.
@@ -1044,8 +1049,17 @@ impl LegacyClaim {
         let room_file = self.layout.room_database(&room.room_id);
         let mut empty_room_aside = false;
         if !offer && files::exists(&room_file).map_err(io_failure)? {
+            let truncated_move_copy = record.as_ref().is_some_and(|record| {
+                record.step == Step::Copied
+                    && record.room_id() == Some(room.room_id.clone())
+                    && files::is_truncated_copy_of(&room_file, &legacy)
+            });
             if files::room_is_empty(&room_file) {
                 empty_room_aside = true;
+            } else if truncated_move_copy {
+                // A crash in the pre-atomic copy window left a prefix of this
+                // very legacy file. The move below restarts that copy rather
+                // than offering the partial database as if it were room data.
             } else {
                 offer = true;
             }
@@ -1111,21 +1125,23 @@ impl LegacyClaim {
         })
     }
 
-    /// Whether `legacy` and `room_file` are one file: equal identity (device and inode; the Windows volume serial and
-    /// file index), else, where no identity can be read, equal `raw_sha256` (N2).
+    /// Whether `legacy` and `room_file` are the moved file: equal identity (a hard link or
+    /// rename), or both exactly the recorded raw bytes. Byte equality is what a copy-window
+    /// resume sees; a file with different bytes is never the move, whatever its inode is.
     fn same_file(&self, legacy: &Path, room_file: &Path, record: &Record) -> std::io::Result<bool> {
-        match (
+        if let (Ok(a), Ok(b)) = (
             crate::safe_fs::file_id(legacy),
             crate::safe_fs::file_id(room_file),
-        ) {
-            (Ok(a), Ok(b)) => Ok(a == b),
-            _ => Ok(match &record.raw_sha256 {
-                Some(raw) => {
-                    files::sha256_file(legacy)? == *raw && files::sha256_file(room_file)? == *raw
-                }
-                None => false,
-            }),
+        ) && a == b
+        {
+            return Ok(true);
         }
+        Ok(match &record.raw_sha256 {
+            Some(raw) => {
+                files::sha256_file(legacy)? == *raw && files::sha256_file(room_file)? == *raw
+            }
+            None => false,
+        })
     }
 
     /// Whether `room_file` is the legacy file moved (C1). ext4 and f2fs reuse freed inode numbers (N1): a deleted
@@ -1333,6 +1349,34 @@ impl LegacyClaim {
         }
         cut(Cut::AfterOpenChecked);
 
+        // Only now that the copied room database has opened cleanly does the
+        // legacy file leave its old place. Until this point verification can
+        // fail without having renamed or mutated the person's only copy.
+        let legacy = self.layout.legacy_database();
+        let legacy_there = files::exists(&legacy).unwrap_or(false);
+        #[cfg(any(test, feature = "test-support"))]
+        if legacy_there {
+            let pause = LINK_FINISH_PAUSE_FOR_TEST
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone();
+            if let Some((dir, parked, release)) = pause
+                && dir == self.layout.device_dir()
+            {
+                parked.wait();
+                release.wait();
+            }
+        }
+        if legacy_there
+            && let Err(error) = files::remove_and_sync(&legacy, self.layout.device_dir())
+        {
+            return self.transient_after_move(
+                &mut record,
+                io_cause(&error),
+                "the verified legacy file cannot leave its old place".into(),
+            );
+        }
+
         // 8. Done. The accounts that said "Not mine" are forgotten: there is no legacy file left to say it to.
         record.step = Step::Done;
         record.done_at = Some(now_text());
@@ -1351,6 +1395,9 @@ impl LegacyClaim {
         Outcome::Done {
             room: room.room_id.clone(),
             unlocked_by: record.unlocked_by.unwrap_or(UnlockedBy::NoLock),
+            restored: files::moved_item_count(&room_file),
+            kept: 0,
+            skipped: 0,
         }
     }
 
@@ -1434,9 +1481,19 @@ impl LegacyClaim {
                 }
             }
             transaction.commit()?;
+            crate::restore_guard::mark_restored_rows_pending(room_file)
+                .map_err(crate::db::DbError::Io)?;
+            crate::import::demote_restored_queued_returns(&db)?;
+            if crate::import::queued_send_evidence_pending(&db)? {
+                tracing::info!("legacy claim: moved queued rows carry send evidence; sending stays held for reconciliation");
+            } else {
+                let _ = crate::restore_guard::clear_restored_rows_pending(room_file);
+            }
             Ok(device_values)
         })()
-        .map_err(|error| db_failure(MovedNotOpenedReason::Fixups, error))?;
+        .map_err(|error| {
+            db_failure(MovedNotOpenedReason::Fixups, error)
+        })?;
         drop(db);
 
         let device = (|| -> Result<(), DeviceStoreError> {
@@ -1604,12 +1661,20 @@ impl LegacyClaim {
         if !record.room_opened_since {
             return Err(ZipKept::RoomNotOpened);
         }
-        Ok(files::pre_rooms_zips(&self.layout))
+        let room = record
+            .room
+            .as_deref()
+            .and_then(crate::rooms::RoomId::parse)
+            .ok_or(ZipKept::NoClaim)?;
+        Ok(files::pre_rooms_zips_in(&self.layout.room_dir(&room)))
     }
 
     /// Delete the pre-rooms zips when [`LegacyClaim::zip_due`] says so; the deletion is logged and recorded.
     pub fn delete_zip_if_due(&self, now: DateTime<Utc>) -> Result<Vec<PathBuf>, ZipKept> {
         let zips = self.zip_due(now)?;
+        let sync_folder = zips
+            .first()
+            .and_then(|zip| zip.parent().map(Path::to_path_buf));
         let mut deleted = Vec::new();
         for zip in zips {
             match std::fs::remove_file(&zip) {
@@ -1622,7 +1687,9 @@ impl LegacyClaim {
                 }
             }
         }
-        let _ = crate::safe_fs::sync_dir(&self.layout.backups_dir());
+        if let Some(parent) = sync_folder {
+            let _ = crate::safe_fs::sync_dir(&parent);
+        }
         if let Ok(Some(mut record)) = self.record() {
             record.zip_deleted_at = Some(now.to_rfc3339());
             let _ = self.write_record(&record);
@@ -2000,7 +2067,7 @@ impl ReadyClaim {
         }
 
         // 3. The raw safety copy.
-        let copy = match files::raw_safety_copy(&claim.layout, &legacy) {
+        let copy = match files::raw_safety_copy(&claim.layout, &room, &legacy) {
             Ok(copy) => copy,
             Err(files::CopyError::Permanent(permanent)) => {
                 let _ = claim.record_permanent(&permanent);
@@ -2117,6 +2184,12 @@ pub struct Offer {
 pub struct Added {
     /// The profiles the archive carried into the room.
     pub profiles: usize,
+    /// Rows and records the import wrote.
+    pub restored: u32,
+    /// Rows and records left because the room already had the same or newer version.
+    pub kept: u32,
+    /// Rows and records that could not be matched or read, or were kept out mid-send.
+    pub skipped: u32,
     /// What the legacy file is called now (in the device folder).
     pub offered_file: PathBuf,
 }
@@ -2491,8 +2564,8 @@ pub(crate) fn cut(point: Cut) {
 }
 
 /// The legacy-fixture generator (the BIR_DEVICE_DIR contract point 9), test-support only:
-/// an UNLOCKED pre-rooms database — the current schema, as v0.2.0 writes it — with one
-/// taxpayer profile and one Queued return, for a run folder's first-boot claim rehearsal.
+/// an UNLOCKED pre-rooms database — the current schema, as v0.2.0 writes it — with the
+/// planted taxpayer profiles and return rows the run-folder rehearsals need.
 /// Writes ONLY to a path it creates inside the named run folder: an existing file or a path
 /// outside it is refused.
 #[cfg(feature = "test-support")]
@@ -2519,21 +2592,85 @@ pub mod fixture {
             ));
         }
         let mut db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
-        db.create_taxpayer(crate::tax_profile::NewTaxpayer {
-            tin_root: "123456788".into(),
-            name: "Legacy Fixture Taxpayer".into(),
-            taxpayer_type: crate::profile::TaxpayerType::Individual,
-            birth_date: None,
-            head_office: crate::tax_profile::BranchFacts {
-                rdo_code: "039".into(),
-                registered_address: "Quezon City".into(),
-                zip_code: "1100".into(),
-                phone: "09170000000".into(),
-                email: "legacy@example.test".into(),
-            },
-        })
+        for tin_root in ["111111114", "123456788"] {
+            db.create_taxpayer(crate::tax_profile::NewTaxpayer {
+                tin_root: tin_root.into(),
+                name: "Legacy Fixture Taxpayer".into(),
+                taxpayer_type: crate::profile::TaxpayerType::Individual,
+                birth_date: None,
+                head_office: crate::tax_profile::BranchFacts {
+                    rdo_code: "039".into(),
+                    registered_address: "Quezon City".into(),
+                    zip_code: "1100".into(),
+                    phone: "09170000000".into(),
+                    email: "legacy@example.test".into(),
+                },
+            })
+            .map_err(|error| error.to_string())?;
+        }
+        db.set_yearly_forms("11111111400000", 2026, &["0619E"])
+            .map_err(|error| error.to_string())?;
+        db.set_year_facts(
+            "11111111400000",
+            2026,
+            &crate::tax_profile::YearFactsPatch::from_json(&serde_json::json!({
+                "line_of_business": "Bookkeeping services",
+                "is_government_withholding_entity": false,
+                "eopt_tier": "Micro",
+            }))
+            .map_err(|error| error.to_string())?,
+        )
+        .map_err(|error| error.to_string())?;
+        crate::legacy_claim::fixture::write_one_draft_return(&mut db)?;
+        // #551 box 2: the fixture rehearses the upgrade this notice exists for — a 0.2 install
+        // whose inbox was connected with Google sign-in, carried into a build that has none.
+        let tin = "12345678800000";
+        let mut profile = db
+            .get_profile(tin)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "the fixture taxpayer has no profile".to_owned())?;
+        profile.imap_email = Some("legacy-inbox@example.test".into());
+        profile.email_auth_method = crate::profile::EmailAuthMethod::GoogleOAuth;
+        db.save_profile(profile)
+            .map_err(|error| error.to_string())?;
+        db.persist_google_oauth_for_inbox(
+            "legacy-inbox@example.test",
+            "fixture-access-token",
+            "fixture-refresh-token",
+            Some(tin),
+        )
         .map_err(|error| error.to_string())?;
         crate::legacy_claim::fixture::write_one_queued_draft(&mut db)?;
+        Ok(())
+    }
+
+    /// The same planted file after the ownership choice an old solo file implies:
+    /// `access_mode` and `admin_tin_root` are what today's migration infers for the active taxpayer. The runner uses
+    /// this only for a signed-out, already-set-up scratch device; the unadorned legacy fixture keeps its first-boot
+    /// claim rehearsal shape.
+    pub fn write_solo_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_legacy_fixture(run_folder, target)?;
+        let db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
+        db.set_setting("access_mode", "solo")
+            .map_err(|error| error.to_string())?;
+        db.set_setting("admin_tin_root", "111111114")
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    fn write_one_draft_return(db: &mut crate::db::Database) -> Result<(), String> {
+        let profile = db
+            .get_profile("11111111400000")
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "the fixture taxpayer profile is missing".to_owned())?;
+        let mut draft =
+            crate::forms::form_0619e::Form0619EDraft::new_from_profile(&profile, 2026, 11);
+        draft.any_taxes_withheld = true;
+        draft.line_of_business = "Bookkeeping services".into();
+        draft.item_14_amount_of_remittance = 1.0;
+        draft.recompute();
+        db.save_queueable_draft(&draft)
+            .map_err(|error| error.to_string())?;
         Ok(())
     }
 
@@ -2572,23 +2709,83 @@ pub mod fixture {
         use super::*;
 
         #[test]
-        fn the_fixture_has_one_taxpayer_and_one_queued_return() {
+        fn the_fixture_has_both_planted_taxpayers_and_returns() {
             let run = tempfile::tempdir().unwrap();
             let target = fixture_target(run.path());
             write_legacy_fixture(run.path(), &target).unwrap();
             assert!(target.exists(), "the fixture file exists");
             let db = crate::db::Database::open(&target).unwrap();
             let taxpayers = db.list_taxpayers().unwrap();
-            assert_eq!(taxpayers.len(), 1, "one taxpayer profile");
+            assert_eq!(taxpayers.len(), 2, "both planted taxpayer profiles");
             let drafts = db
                 .conn
-                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E'")
+                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E' ORDER BY status")
                 .unwrap()
                 .query_map([], |row| row.get::<_, String>(0))
                 .unwrap()
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
-            assert_eq!(drafts, vec!["Queued".to_owned()], "one Queued return");
+            assert_eq!(
+                drafts,
+                vec!["Draft".to_owned(), "Queued".to_owned()],
+                "the valid practice draft and the planted queued row"
+            );
+            let draft: crate::forms::form_0619e::Form0619EDraft = db
+                .get_form_draft("11111111400000", "0619E", 2026, Some(11))
+                .unwrap()
+                .unwrap();
+            let errors = crate::forms::FormValidator::validate(&draft);
+            assert_eq!(errors, Vec::<(String, String)>::new());
+        }
+
+        #[test]
+        fn the_solo_fixture_carries_the_inferred_owner_choice() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_solo_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            assert_eq!(
+                db.get_setting("access_mode").unwrap().as_deref(),
+                Some("solo")
+            );
+            assert_eq!(
+                db.get_setting("admin_tin_root").unwrap().as_deref(),
+                Some("111111114")
+            );
+            let drafts = db
+                .conn
+                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E' ORDER BY status")
+                .unwrap()
+                .query_map([], |row| row.get::<_, String>(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(
+                drafts,
+                vec!["Draft".to_owned(), "Queued".to_owned()],
+                "the solo fixture keeps both planted returns"
+            );
+        }
+
+        #[test]
+        fn the_fixture_inbox_is_connected_to_google_as_in_zero_two() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_legacy_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            let profile = db.get_profile("12345678800000").unwrap().unwrap();
+            assert_eq!(
+                profile.email_auth_method,
+                crate::profile::EmailAuthMethod::GoogleOAuth,
+                "the 0.2 fixture's inbox is on Google sign-in"
+            );
+            let rows: i64 = db
+                .conn
+                .query_row("SELECT COUNT(*) FROM inbox_oauth_tokens", [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(rows, 1, "one persisted Google grant");
         }
 
         #[test]
