@@ -1190,6 +1190,62 @@ mod tests {
         );
     }
 
+    /// H4: the owner PIN exists BEFORE the older locked help-desk file is ever claimed
+    /// (empty room, PIN 2468, then the claim brings the legacy rows in unretired).
+    /// After the relaunch the owner PIN opens the room, the session is admin, and the old
+    /// PIN 1357 is nothing anywhere: not the owner PIN, not an admin code.
+    #[test]
+    fn owner_pin_first_then_helpdesk_claim_leaves_the_old_pin_dead() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const ROOT: &str = "123456788";
+        let room = Room::open("user-helpdesk-owner-pin-first-h4");
+        add_taxpayer(ROOT);
+        // The claim's rows land in the room with nothing retired, exactly as the upgrade
+        // write leaves them.
+        let host = crate::bir_module::module();
+        host.call(
+            "setup_helpdesk",
+            &HostArguments::new(vec![HostValue::Str("1357".into())]),
+        )
+        .unwrap();
+        // And the empty room's owner PIN exists first, exactly as the person set it: 2468,
+        // never the legacy file's 1357, because a PIN of its own already stood.
+        bir_core::owner_lock::set_owner_pin(
+            &bir_core::rooms::device_store_here(),
+            &room.id,
+            "2468",
+        )
+        .unwrap();
+        let state = crate::bir_module::to_json(
+            &host
+                .call("auth_state", &HostArguments::new(vec![]))
+                .unwrap(),
+        );
+        assert_eq!(state["has_admin_pin"], false, "no admin code is read");
+        assert_eq!(state["mode"], "helpdesk");
+        assert_eq!(
+            host.call(
+                "verify_admin_pin",
+                &HostArguments::new(vec![HostValue::Str("1357".into())])
+            )
+            .unwrap(),
+            HostValue::Bool(false),
+            "1357 is no admin code"
+        );
+        assert_eq!(
+            call("verify_owner_pin", pin("1357")).unwrap(),
+            HostValue::Bool(false),
+            "1357 is not the owner PIN either"
+        );
+        assert_eq!(
+            call("verify_owner_pin", pin("2468")).unwrap(),
+            HostValue::Bool(true),
+            "2468 opens the room"
+        );
+    }
+
     #[test]
     fn the_first_owner_pin_completes_a_brand_new_account_room() {
         if crate::test_isolation::isolate() {

@@ -1063,6 +1063,22 @@ pub(crate) fn retire_legacy_admin_pin() -> Result<(), HostError> {
 }
 
 /// Whether `tin_root` is the solo administrator whose legacy PIN is retired by an owner PIN.
+/// The authenticator twin of retire_legacy_admin_pin: a legacy authenticator the person did not
+/// use at the claim is nobody's credential afterwards. Solo keeps it on the root taxpayer's row,
+/// help desk in the one setting.
+pub(crate) fn retire_legacy_admin_totp() -> Result<(), HostError> {
+    with_lock_database(|db| {
+        match access_mode(db)? {
+            Some(AccessMode::Solo(root)) => {
+                db.set_taxpayer_totp_secret(&root, None).map_err(db_error)?
+            }
+            Some(AccessMode::Helpdesk) => db.delete_setting(ADMIN_TOTP_SECRET).map_err(db_error)?,
+            None => {}
+        }
+        Ok(())
+    })
+}
+
 fn retired_solo_admin_pin(db: &Database, tin_root: &str) -> Result<bool, HostError> {
     Ok(
         matches!(access_mode(db)?, Some(AccessMode::Solo(root)) if root == tin_root)
