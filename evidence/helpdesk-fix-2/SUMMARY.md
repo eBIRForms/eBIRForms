@@ -39,3 +39,10 @@ Fresh state per round, mock accounts, no bypass; all valid warmed rounds passed:
 - `lock-quit-reopen-mock`: 3/3
 
 The first three pre-warm close/reopen attempts were harness compile/launch timeouts and are excluded; they were not product failures and are not counted as rounds.
+
+## Legacy suites added later
+
+Both third relaunch recipes resolve to their Windows files: `legacy-unlock-relaunch-admin-windows.json` and `legacy-v020-relaunch-admin-windows.json`.
+
+- `legacy-unlock-one-pin`: 3/3 passed
+- `legacy-v020-lock`: 3/3 passed

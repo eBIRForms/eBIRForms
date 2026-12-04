@@ -1,0 +1,120 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:5b7bf99dfbd8a041",
+ "session_reused": true,
+ "elapsed_ms": 2717,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\001-owner-page.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\004-home-as-admin.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\005-home-page.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\007-admin-new-taxpayer.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\008-admin-add-branch.png",
+   "ok": true
+  }
+ ],
+ "recipe": "legacy-v020-relaunch-admin-windows.json",
+ "steps": [
+  {
+   "id": "frame-before-relaunch",
+   "ok": true,
+   "elapsed_ms": 35
+  },
+  {
+   "id": "owner-page",
+   "ok": true,
+   "elapsed_ms": 260,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\001-owner-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "no-sign-in-at-lock",
+   "ok": true,
+   "elapsed_ms": 60
+  },
+  {
+   "id": "type-owner-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 761
+  },
+  {
+   "id": "home-as-admin",
+   "ok": true,
+   "elapsed_ms": 165,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\004-home-as-admin.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "home-page",
+   "ok": true,
+   "elapsed_ms": 171,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\005-home-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "open-taxpayer-picker",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 423
+  },
+  {
+   "id": "admin-new-taxpayer",
+   "ok": true,
+   "elapsed_ms": 175,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\007-admin-new-taxpayer.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "admin-add-branch",
+   "ok": true,
+   "elapsed_ms": 185,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-legacy-v020-lock-valid-2\\03-legacy-v020-relaunch-admin\\relaunch-part-2-shots\\008-admin-add-branch.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "close-picker",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 411
+  },
+  {
+   "id": "home-final",
+   "ok": true,
+   "elapsed_ms": 37
+  },
+  {
+   "id": "no-sign-in-page",
+   "ok": true,
+   "elapsed_ms": 30
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:dd26d089af2a34ba",
+  "fnv1a64:5b7bf99dfbd8a041"
+ ],
+ "split": true,
+ "ok": true
+}

@@ -1,0 +1,22 @@
+2026-12-04T21:14:26.332Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T21:14:27.845Z	mock-account	127.0.0.1:3008	listening	1512ms
+2026-12-04T21:14:28.910Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211424-dca9980e\bir_data.db	legacy fixture generated	0ms
+2026-12-04T21:14:28.910Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211424-dca9980e\bir_data.db	started	0ms
+2026-12-04T21:14:35.050Z	wait	window plane	ready	6138ms
+2026-12-04T21:14:35.051Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211424-dca9980e\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T21:14:37.069Z	recipe	legacy-unlock-sign-in	pass	1982ms
+2026-12-04T21:14:37.119Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	49ms
+2026-12-04T21:14:37.419Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	49ms
+2026-12-04T21:14:37.684Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	14ms
+2026-12-04T21:14:37.953Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	18ms
+2026-12-04T21:14:38.241Z	app.info	info	answered	36ms
+2026-12-04T21:14:39.402Z	recipe	legacy-unlock-one-pin	pass	1160ms
+2026-12-04T21:14:39.525Z	stop	app	stopped	57ms
+2026-12-04T21:14:41.818Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211424-dca9980e\bir_data.db	started	0ms
+2026-12-04T21:14:48.891Z	wait	window plane after relaunch	ready	7071ms
+2026-12-04T21:14:48.891Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211424-dca9980e	same scratch device and data	0ms
+2026-12-04T21:14:51.570Z	app.info	info	answered	56ms
+2026-12-04T21:14:51.571Z	recipe	legacy-unlock-relaunch-admin	pass	12168ms
+2026-12-04T21:14:51.626Z	stop	app	stopped	55ms
+2026-12-04T21:14:51.673Z	stop	mock-account	stopped	46ms
+2026-12-04T21:14:51.674Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211424-dca9980e	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-211424-dca9980e\\rooms\\2c0314262a1a043689d94cdf2fcf1e88\\bir_data.db'	0ms

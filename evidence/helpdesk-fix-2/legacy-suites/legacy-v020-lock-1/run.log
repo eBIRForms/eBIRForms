@@ -1,0 +1,22 @@
+2026-12-04T21:15:51.323Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T21:15:52.844Z	mock-account	127.0.0.1:3008	listening	1520ms
+2026-12-04T21:15:52.845Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211549-9150e9a6\bir_data.db	released-v0.2.0 locked fixture copied	0ms
+2026-12-04T21:15:52.846Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211549-9150e9a6\bir_data.db	started	0ms
+2026-12-04T21:15:59.007Z	wait	window plane	ready	6159ms
+2026-12-04T21:15:59.007Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211549-9150e9a6\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T21:16:01.001Z	recipe	sign-in-legacy-mock	pass	1958ms
+2026-12-04T21:16:01.048Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	45ms
+2026-12-04T21:16:01.330Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	31ms
+2026-12-04T21:16:01.613Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	32ms
+2026-12-04T21:16:01.890Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	25ms
+2026-12-04T21:16:02.174Z	app.info	info	answered	33ms
+2026-12-04T21:16:03.486Z	recipe	legacy-v020-unlock	pass	1310ms
+2026-12-04T21:16:03.598Z	stop	app	stopped	58ms
+2026-12-04T21:16:05.887Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211549-9150e9a6\bir_data.db	started	0ms
+2026-12-04T21:16:12.021Z	wait	window plane after relaunch	ready	6132ms
+2026-12-04T21:16:12.021Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211549-9150e9a6	same scratch device and data	0ms
+2026-12-04T21:16:14.747Z	app.info	info	answered	42ms
+2026-12-04T21:16:14.748Z	recipe	legacy-v020-relaunch-admin	pass	11263ms
+2026-12-04T21:16:14.807Z	stop	app	stopped	58ms
+2026-12-04T21:16:14.860Z	stop	mock-account	stopped	52ms
+2026-12-04T21:16:14.862Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-211549-9150e9a6	mock device store and scratch database removed	0ms
