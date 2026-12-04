@@ -826,7 +826,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     """A step that would type or key into a password, PIN, passcode, secret, token or code box, or press a key of the
     software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has two exceptions: a
     `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box, and the
-    runner's invented owner-PIN fixture may set or unlock the owner PIN. No person's PIN is ever typed."""
+    runner's invented owner-PIN fixture may set or unlock the owner PIN, or open the fixed locked legacy fixture. No person's PIN is ever typed."""
     op = step.get("op", "")
     found = selectors(step, params)
     if op in PRESS_OPS | TYPING_OPS and any(item.startswith("system-keyboard") for item in found):
@@ -854,7 +854,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
             continue
         if mock_pin and item == step.get("target"):
             continue
-        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin", "owner-lock-pin"):
+        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin", "owner-lock-pin", "legacy-unlock-pin"):
             continue
         if (mock_digit or mock_erase) and any(is_sign_in_code_box(described) for described in descriptions):
             continue
@@ -1322,8 +1322,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     if plant is not None:
         if accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
-        elif plant not in ("legacy-fixture", "solo-fixture", "room-fixture"):
-            problems.append('suite "plant" may name only "legacy-fixture", "solo-fixture" or "room-fixture"')
+        elif plant not in ("legacy-fixture", "solo-fixture", "room-fixture", "locked-fixture"):
+            problems.append('suite "plant" may name only "legacy-fixture", "solo-fixture", "room-fixture" or "locked-fixture"')
     runner_allowances = suite.get("runner_steps", [])
     if not isinstance(runner_allowances, list) or any(item not in RUNNER_STEPS for item in runner_allowances):
         problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission)')
@@ -3347,6 +3347,7 @@ def run(args):
                     review_user = mock_practice_user_id(MOCK_REVIEW_ACCOUNT) if plant == "room-fixture" else None
                     plant_legacy_fixture(args.just, mock_db_folder, log,
                                          solo=plant in ("solo-fixture", "room-fixture"),
+                                         locked=plant == "locked-fixture",
                                          room_user_id=review_user)
                     if review_user:
                         seed_mock_room_store(mock_db_folder, review_user, MOCK_REVIEW_ACCOUNT)
@@ -4008,7 +4009,7 @@ CREATE TABLE migration (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         connection.close()
 
 
-def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=run_child):
+def plant_legacy_fixture(just, folder, log, solo=False, locked=False, room_user_id=None, run=run_child):
     """Generate the pre-rooms database at exactly <run>/bir_data.db, or an existing room database for room_user_id.
     An Android emulator-side run folder is not writable by the host binary: the fixture is generated in a host
     staging folder and then written device-side through `adb shell run-as`, exactly as dev.env is."""
@@ -4029,7 +4030,7 @@ def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=r
     if android:
         staging = tempfile.mkdtemp(prefix="e2e-legacy-fixture-")
         written = Path(staging) / "bir_data.db"
-    command = [str(just), "legacy-fixture", str(written)] + (["solo"] if solo else [])
+    command = [str(just), "legacy-fixture", str(written)] + (["locked"] if locked else ["solo"] if solo else [])
     try:
         done = run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, env=launch_env(os.environ, "", ""))
     except subprocess.TimeoutExpired:
