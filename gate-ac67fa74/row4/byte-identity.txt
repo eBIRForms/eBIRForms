@@ -1,4 +1,0 @@
-sha256 of staged locked fixture (byte-identity reference, row4):
-28ef15b50af907034aadf751342311fd4761162be4619a75e5fba4070f960fe3
-sha-watcher log during the run (file at the device root, sampled every 0.5s; one line = never changed):
-05:25:42 /Users/devin/BuwizNsh/agents/e2e-macos-20261204-052531-102b8245/bir_data.db 28ef15b50af907034aadf751342311fd4761162be4619a75e5fba4070f960fe3
