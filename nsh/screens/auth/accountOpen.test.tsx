@@ -327,6 +327,24 @@ test("desktop: owner PIN accepted with an open offer pending shows the offer, no
   await app.waitFor("id:frame", { timeout: 5000 });
 }, 30_000);
 
+test("desktop: a deferred first claim answered first-run before the owner proof returns", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468", deferredClaim: "solo" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:setup-card")).toBe(false);
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.shows("id:setup-card")).toBe(false);
+  expect(app.texts()).toContain("returns: none | deadlines: none | taxpayers: 000123453");
+}, 30_000);
+
+test("desktop: a failed deferred first claim leaves first-run setup in place", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468", deferredClaim: "fail" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:setup-card", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
 test("desktop: a first-claim legacy page waits behind a set owner PIN, then returns after the owner unlock", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerUnlockMigration: "legacy_unlock" } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
@@ -344,6 +362,91 @@ test("desktop: with no owner PIN yet, the first-claim legacy page comes first as
   expect(app.shows("id:owner-lock-page")).toBe(false);
   expect(app.shows("id:set-pin-page")).toBe(false);
   expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+test("desktop: adding an unlocked offer re-reads the tax profile list before Home", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerUnlockMigration: "offered", offerAddsProfile: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:migration-offer", { timeout: 5000 });
+  expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");
+  await app.press("id:migration-offer-add");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.waitFor("id:home-tp-123456788", { timeout: 5000 });
+  expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453,123456788");
+  await app.press("id:context-pill");
+  await app.waitFor("id:panel-tp-123456788", { timeout: 5000 });
+}, 30_000);
+
+test("phone: a lock event hides the legacy page, and the owner proof brings it back empty", async () => {
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "ios", host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerUnlockMigration: "legacy_unlock" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:legacy-unlock", { timeout: 5000 });
+  await app.type("id:legacy-unlock-pin", "1");
+  expect(app.value("id:legacy-unlock-pin")).toBe("1");
+  await app.setLifecycle("background");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:legacy-unlock")).toBe(false);
+  expect(app.texts()).not.toContain("This older data is locked.");
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:legacy-unlock", { timeout: 5000 });
+  expect(app.value("id:legacy-unlock-pin")).toBe("");
+}, 30_000);
+
+test("phone: a lock event hides the offer page, and the owner proof brings it back", async () => {
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "ios", host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerUnlockMigration: "offered" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:migration-offer", { timeout: 5000 });
+  await app.setLifecycle("background");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:migration-offer")).toBe(false);
+  expect(app.texts()).not.toContain("Tax profiles from an older version of eBIRForms were found on this device.");
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:migration-offer", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: the Lock key on the offer page locks the owner room", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerUnlockMigration: "offered" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 15000 });
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:migration-offer", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:migration-offer")).toBe(false);
+  expect(app.texts()).not.toContain("Tax profiles from an older version of eBIRForms were found on this device.");
+  expect(hostCalls(app)).toContain("lock_now");
+}, 30_000);
+
+test("desktop: the Lock key on the old-file page locks the owner room", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerUnlockMigration: "legacy_unlock" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 15000 });
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:legacy-unlock", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:legacy-unlock")).toBe(false);
+  expect(app.texts()).not.toContain("This older data is locked.");
+  expect(hostCalls(app)).toContain("lock_now");
+}, 30_000);
+
+test("desktop: the Lock key on the signed-out page still does nothing", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, gate: true } } });
+  await app.waitFor("id:gate-start", { timeout: 15000 });
+  await app.keyboard.press("mod+l");
+  await app.wait(300);
+  expect(app.shows("id:gate-start")).toBe(true);
+  expect(app.shows("id:owner-lock-page")).toBe(false);
+  expect(hostCalls(app)).not.toContain("lock_now");
+}, 30_000);
+
+test("phone: with no owner PIN yet, a lock event leaves the legacy page up", async () => {
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "ios", host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: false, ownerLocked: true, ownerUnlockMigration: "legacy_unlock" } } });
+  await app.waitFor("id:legacy-unlock", { timeout: 5000 });
+  await app.setLifecycle("background");
+  expect(app.shows("id:owner-lock-page")).toBe(false);
+  expect(app.shows("id:legacy-unlock")).toBe(true);
 }, 30_000);
 
 test("desktop: owner PIN accepted with a locked offer pending shows the legacy unlock page, not Home", async () => {

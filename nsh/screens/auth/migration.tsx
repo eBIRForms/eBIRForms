@@ -8,7 +8,7 @@ import { signal, View } from "nsh";
 import { OsLogin } from "ebirforms/native";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { app, toast } from "../../shell";
+import { app, store, toast } from "../../shell";
 import { PinCells, Spinner, Text, TextField } from "../../ui";
 import { withSystemProof } from "./biometricFlow";
 import { OpenPage, PageButton, PageHeading, SoftLine, TextLink } from "./parts";
@@ -366,7 +366,12 @@ export function OfferPage() {
     error.set(null);
     try {
       const counts = await bir.migration_offer_answer(answer);
-      if (answer === "add") noteMoveCounts(counts);
+      if (answer === "add") {
+        noteMoveCounts(counts);
+        // The import writes inside the already open room behind the shell's back. Drop every cached read
+        // before the page can clear, or Home keeps the pre-offer taxpayer list while reading deadlines fresh.
+        store.bump();
+      }
       rereadMigration();
     } catch (e) {
       error.set(errorText(e));

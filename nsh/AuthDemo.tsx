@@ -65,6 +65,10 @@ interface Params extends EmailParams {
   migrationBlocked?: "transient" | "moved_not_opened" | "permanent" | "offered";
   /** An offer the owner lock hides until the room is owner-unlocked, as the real host answers it. */
   ownerUnlockMigration?: "offered" | "legacy_unlock";
+  /** Add of the unlocked offer writes one older profile directly in the room, as the host import does behind the shell. */
+  offerAddsProfile?: boolean;
+  /** The deferred first claim runs inside the owner proof: its data and first-run answer appear before the proof returns. */
+  deferredClaim?: "solo" | "fail";
   /** The commit lands between the two host reads: the first gate read answers locked, every later one unlocked. */
   lateCommit?: boolean;
   /** Show the fake gate's host answer in the readout (migration-commit tests). */
@@ -368,10 +372,23 @@ function fakeAccount(p: Params): void {
       migrationKind = "moving";
       return null;
     };
+    h.legacy_unlock_state = () => {
+      const offered = migrationKind === "legacy_unlock";
+      return { offered, pin: offered, authenticator: false, recovery_key: false, computer_login: false };
+    };
+    h.legacy_unlock_try = async () => ({ kind: "wrong" as const, wait_secs: 0, profiles: 0, restored: 0, kept: 0, skipped: 0 });
     h.migration_offer_answer = (answer: string) => {
       called(`migration_offer_answer ${answer}`);
+      if (answer === "add" && p.offerAddsProfile === true) {
+        if (!bir.list_taxpayers().some((t) => t.tin_root === "123456788")) {
+          bir.create_taxpayer({ tin_root: "123-456-788", name: "Legacy Fixture Taxpayer", taxpayer_type: "Corporation", head_office: { rdo_code: "039", registered_address: "Pasig", zip_code: "1600" } });
+        }
+        migrationKind = null;
+        return { restored: 1, kept: 0, skipped: 0 };
+      }
       if (answer !== "not_now" && answer !== "no") throw new Error("the offer answer is not_now, no, or add");
       migrationKind = null;
+      return { restored: 0, kept: 0, skipped: 0 };
     };
     h.cloud_account_session_opened = () => {
       called("cloud_account_session_opened");
@@ -455,6 +472,13 @@ function fakeAccount(p: Params): void {
         // opens the owner's frame directly, and the client record clears because the owner is back.
         if (ownerClientRecord) writeOwnerClientRecord(false);
         owner.unlocked = true;
+        if (p.deferredClaim === "solo") {
+          createDemoTaxpayer();
+          if (!bir.auth_state().setup_complete) bir.setup_solo("000123453");
+        }
+        if (p.deferredClaim === "fail") {
+          bir.record_screen_log("warn", "deferred silent legacy claim did not finish: Transient");
+        }
         return true;
       }
       owner.failures += 1;

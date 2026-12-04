@@ -328,6 +328,9 @@ function ownerLockPageState() {
 
 /** The account room is open now: reload/enter the app through the ordinary account-open path. */
 async function ownerPinAccepted(): Promise<void> {
+  // A deferred first claim may have replaced what the room holds inside the owner proof. Drop the
+  // first-run/auth read before the owner-gate signal can redraw it, then read migration the same way.
+  store.forget("auth_state");
   // The host hides an offer while the owner lock is up. Read it again after every owner proof and
   // before the frame can open: an offer page or the legacy unlock page then stands in front of Home.
   rereadMigration();
@@ -467,6 +470,9 @@ function lockOwnerNow(): boolean {
       ownerGate.set("locked");
       ownerUnlockOffered.update((n) => n + 1);
     });
+    // The host now hides older data behind this lock; drop the cached migration page in the same
+    // reset, or its dead page stays in front of the owner PIN page until restart.
+    rereadMigration();
     return true;
   }, sessionChanged);
 }
@@ -1619,13 +1625,14 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
 }
 
 function lockApp(): void {
-  if (!chromeVisible()) return;
-  // Read the room gate now: the first-launch signal starts false before any room exists.
+  // Read the room gate now: the first-launch signal starts false before any room exists. An
+  // older-data page hides the chrome but is still an unlocked owner session, so the key must lock it.
   readOwnerGate();
   if (ownerLockApplies()) {
     lockOwnerNow();
     return;
   }
+  if (!chromeVisible()) return;
   endSession(undefined, true);
 }
 
