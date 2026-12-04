@@ -1,0 +1,233 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-queue-desktop",
+  "fingerprint": "fnv1a64:06f4c0053d3de3ec",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 602
+    },
+    {
+      "id": "s0b",
+      "ok": true,
+      "elapsed_ms": 123
+    },
+    {
+      "id": "s0c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 639
+    },
+    {
+      "id": "s0d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 369
+    },
+    {
+      "id": "s0e",
+      "ok": true,
+      "elapsed_ms": 152
+    },
+    {
+      "id": "s0f",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 363
+    },
+    {
+      "id": "s0g",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 614
+    },
+    {
+      "id": "s0h",
+      "ok": true,
+      "elapsed_ms": 183,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/008-s0h.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 105
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 382
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 875,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/011-s16.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1120
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 400
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 452
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 519
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 403
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 605,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/017-s23.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s24",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 599,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/018-s24.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "i15w",
+      "ok": true,
+      "elapsed_ms": 121
+    },
+    {
+      "id": "i15s",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1034
+    },
+    {
+      "id": "i15a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 833
+    },
+    {
+      "id": "i15b",
+      "ok": true,
+      "elapsed_ms": 197
+    },
+    {
+      "id": "i15c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "i15d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 373
+    },
+    {
+      "id": "s25",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2721,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/025-s25.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s26",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1556,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/026-s26.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s27a",
+      "ok": true,
+      "elapsed_ms": 140
+    },
+    {
+      "id": "s28",
+      "ok": true,
+      "elapsed_ms": 210,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/028-s28.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s29",
+      "ok": true,
+      "elapsed_ms": 111
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/008-s0h.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/011-s16.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/017-s23.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/018-s24.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/025-s25.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/026-s26.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/macos/run3/07-prepare-queue/028-s28.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 16240
+}

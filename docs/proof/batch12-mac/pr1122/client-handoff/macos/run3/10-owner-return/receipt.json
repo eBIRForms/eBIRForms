@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "linux-owner-return",
+  "fingerprint": "fnv1a64:baf41a74f95ee0ed",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 63
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 394
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 74
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 414
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 18
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 837
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 151,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/client-handoff/macos/run3/10-owner-return/007-s7.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 60
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1235
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 166,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/client-handoff/macos/run3/10-owner-return/010-s10.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/client-handoff/macos/run3/10-owner-return/007-s7.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/client-handoff/macos/run3/10-owner-return/010-s10.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3416
+}

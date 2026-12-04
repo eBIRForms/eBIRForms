@@ -1,0 +1,91 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "linux-enable-client-handoff",
+  "fingerprint": "fnv1a64:81548e97fb6cc6a6",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 69
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 381
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 92
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 417
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 47
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 421
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 65
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1511
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 101
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 969
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 587
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 97
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 138,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/macos/run3/05-enable-client-handoff/013-s13.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/macos/run3/05-enable-client-handoff/013-s13.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4901
+}

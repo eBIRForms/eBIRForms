@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "client-scope-proof",
+  "fingerprint": "fnv1a64:fd12cd7348564368",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s1a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1426
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 123,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run1/08-client-scope-proof/003-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 12
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run1/08-client-scope-proof/003-s2.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1567
+}

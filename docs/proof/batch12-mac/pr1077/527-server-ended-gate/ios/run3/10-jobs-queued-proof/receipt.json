@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "jobs-queued-proof-527",
+  "fingerprint": "fnv1a64:828af56506324a5c",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 130,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/ios/run3/10-jobs-queued-proof/001-s1.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/ios/run3/10-jobs-queued-proof/001-s1.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 130
+}

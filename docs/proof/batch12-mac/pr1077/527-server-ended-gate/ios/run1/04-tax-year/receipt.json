@@ -1,0 +1,114 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "tax-year-narrow",
+  "fingerprint": "fnv1a64:eab1acc8b6db217a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 961
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 718
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 920
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 448
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 887
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 453
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 16
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 433
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1921
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1353
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 126,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/ios/run1/04-tax-year/017-s17.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/ios/run1/04-tax-year/017-s17.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 8293
+}

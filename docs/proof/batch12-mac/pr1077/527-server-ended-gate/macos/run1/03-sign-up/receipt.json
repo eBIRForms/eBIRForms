@@ -1,0 +1,174 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:8f74293d0bd2ba0f",
+ "session_reused": true,
+ "elapsed_ms": 7832,
+ "screenshots": [
+  {
+   "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run1/03-sign-up/slice-2-shots/011-s11.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run1/03-sign-up/slice-2-shots/016-s16.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run1/03-sign-up/slice-2-shots/017-s17.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run1/03-sign-up/slice-2-shots/019-s19.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 459
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "elapsed_ms": 52
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 360
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 360
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 388
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 435
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 402
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 367
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 356
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 431
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "elapsed_ms": 60
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 437
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "elapsed_ms": 52
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 502,
+   "screenshot": {
+    "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run1/03-sign-up/slice-2-shots/011-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 414
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "elapsed_ms": 59
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 419
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "elapsed_ms": 53
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 454,
+   "screenshot": {
+    "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run1/03-sign-up/slice-2-shots/016-s16.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1606,
+   "screenshot": {
+    "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run1/03-sign-up/slice-2-shots/017-s17.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 40
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "elapsed_ms": 115,
+   "screenshot": {
+    "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run1/03-sign-up/slice-2-shots/019-s19.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:93f8d21e81fecb8c",
+  "fnv1a64:8f74293d0bd2ba0f"
+ ],
+ "split": true,
+ "ok": true
+}

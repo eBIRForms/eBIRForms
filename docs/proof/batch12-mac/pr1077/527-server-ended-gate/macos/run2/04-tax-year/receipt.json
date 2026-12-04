@@ -1,0 +1,103 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "tax-year",
+  "fingerprint": "fnv1a64:b5adf073e096fa36",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 403
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 42
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 378
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 50
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 401
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 68
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1361
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 58
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 501
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 144
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 917
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 49
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 377
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1332
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "elapsed_ms": 154,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run2/04-tax-year/015-s15.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run2/04-tax-year/015-s15.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6241
+}

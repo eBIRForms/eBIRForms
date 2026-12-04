@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "client-sign-in-submit",
+  "fingerprint": "fnv1a64:516a59de66da329f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 16
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 791
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 474
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 63
+    }
+  ],
+  "elapsed_ms": 1345
+}

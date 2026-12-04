@@ -1,0 +1,105 @@
+{
+ "suite": "client-handoff",
+ "target": "ios",
+ "started": "20261204-052916",
+ "out": "$HOME/proofs/batch12-mac/pr1122/client-handoff/ios/run2",
+ "cli_version": "0.5.0",
+ "app_commit": "eab4fd8f",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-052916-ffaa1efe",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-052916-ffaa1efe/rooms/e2ea0a9758068dc7dea2c663de236a81/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 8995,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 588,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no phone variant",
+   "file": null
+  },
+  {
+   "name": "client-second-profile",
+   "status": "fail",
+   "ms": 64,
+   "note": null,
+   "file": "agent-recipes/e2e/client-second-profile.json",
+   "step": "seed-owner-pin",
+   "error": "profile.save requires args.name when the taxpayer does not exist",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot_error": "error: screenshot_unavailable: this host has no pixel surface",
+   "tree": "$HOME/proofs/batch12-mac/pr1122/client-handoff/ios/run2/04-client-second-profile/failure-tree.json"
+  },
+  {
+   "name": "enable-client-handoff",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "client-sign-in-open",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "client-sign-in-back",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "client-scope-proof",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "owner-return",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  }
+ ]
+}

@@ -1,0 +1,277 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-queue-phone",
+  "fingerprint": "fnv1a64:9bfacf783e25f150",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 948
+    },
+    {
+      "id": "s0b",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "s0c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "s0d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 733
+    },
+    {
+      "id": "s0e",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s0f",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 646
+    },
+    {
+      "id": "s0g",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 962
+    },
+    {
+      "id": "s0h",
+      "ok": true,
+      "elapsed_ms": 151,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/008-s0h.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s0scroll",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 697
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 741
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1096,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/012-s16.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 782
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1336
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1711
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 568
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2127
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 705,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/018-s23.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s24",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1597,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/019-s24.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "i15w",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "i15s",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 686
+    },
+    {
+      "id": "i15a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 489
+    },
+    {
+      "id": "i15t",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 858
+    },
+    {
+      "id": "i15b",
+      "ok": true,
+      "elapsed_ms": 22
+    },
+    {
+      "id": "i15c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 895
+    },
+    {
+      "id": "i15d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 439
+    },
+    {
+      "id": "i15u",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 809
+    },
+    {
+      "id": "eoptr0",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1190
+    },
+    {
+      "id": "eoptn-visible",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 18,
+      "result": {
+        "found": true,
+        "node": "fp-frm2551Qv2018:taxRateNA",
+        "revision": null,
+        "steps": 0
+      }
+    },
+    {
+      "id": "eoptn",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 439
+    },
+    {
+      "id": "eoptv",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "eoptr",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2590
+    },
+    {
+      "id": "eoptc",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s26",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1829,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/034-s26.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s27a",
+      "ok": true,
+      "elapsed_ms": 35
+    },
+    {
+      "id": "s28",
+      "ok": true,
+      "elapsed_ms": 156,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/036-s28.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s29",
+      "ok": true,
+      "elapsed_ms": 24
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/008-s0h.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/012-s16.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/018-s23.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/019-s24.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/034-s26.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run3/07-prepare-queue/036-s28.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 25793
+}

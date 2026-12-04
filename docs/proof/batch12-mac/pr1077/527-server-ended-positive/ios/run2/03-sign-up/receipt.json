@@ -1,0 +1,215 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:3d35421f162a9b46",
+ "session_reused": true,
+ "elapsed_ms": 24168,
+ "screenshots": [
+  {
+   "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run2/03-sign-up/slice-2-shots/010-s11.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run2/03-sign-up/slice-2-shots/019-s18.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run2/03-sign-up/slice-2-shots/023-s20.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run2/03-sign-up/slice-2-shots/024-s21.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up-phone.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 753
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 688
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 5232
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 3494
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1760
+  },
+  {
+   "id": "s8e",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 669
+  },
+  {
+   "id": "s8f",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1226
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "s9b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1175
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "elapsed_ms": 5
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 889,
+   "screenshot": {
+    "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run2/03-sign-up/slice-2-shots/010-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 749
+  },
+  {
+   "id": "s13a",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s13b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 682
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1755
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1681
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 834,
+   "screenshot": {
+    "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run2/03-sign-up/slice-2-shots/019-s18.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "s19x",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1246
+  },
+  {
+   "id": "s19y",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1074,
+   "screenshot": {
+    "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run2/03-sign-up/slice-2-shots/023-s20.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 158,
+   "screenshot": {
+    "path": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-positive/ios/run2/03-sign-up/slice-2-shots/024-s21.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "elapsed_ms": 4
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:6bfc820ff1eb9dae",
+  "fnv1a64:3d35421f162a9b46"
+ ],
+ "split": true,
+ "ok": true
+}

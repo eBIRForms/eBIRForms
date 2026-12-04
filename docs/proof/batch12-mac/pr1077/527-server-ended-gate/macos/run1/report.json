@@ -1,0 +1,125 @@
+{
+ "suite": "527-server-ended-gate",
+ "target": "macos",
+ "started": "20261204-053959",
+ "out": "$HOME/proofs/batch12-mac/pr1077/527-server-ended-gate/macos/run1",
+ "cli_version": "0.5.0",
+ "app_commit": "c80cebbc",
+ "mock_relay_url": "http://127.0.0.1:61942",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261204-053959-65925e48",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261204-053959-65925e48/rooms/72bde22d955fa40d9d5e5598ddd94bc3/bir_data.db",
+ "mock_relay_submissions": 0,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 5117,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 695,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7927,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6543,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 65,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 1895,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q.wants"
+  },
+  {
+   "name": "prepare-queue",
+   "status": "pass",
+   "ms": 16148,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-desktop.json"
+  },
+  {
+   "name": "queue-return",
+   "status": "pass",
+   "ms": 1621,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-return-527.wants"
+  },
+  {
+   "name": "jobs-open",
+   "status": "pass",
+   "ms": 1621,
+   "note": null,
+   "file": "agent-recipes/e2e/jobs-open-527.wants"
+  },
+  {
+   "name": "jobs-queued-proof",
+   "status": "pass",
+   "ms": 194,
+   "note": null,
+   "file": "agent-recipes/e2e/jobs-queued-proof-527.wants"
+  },
+  {
+   "name": "server-ends-session",
+   "status": "pass",
+   "ms": 1019,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "gate-over-jobs",
+   "status": "pass",
+   "ms": 35646,
+   "note": null,
+   "file": "agent-recipes/e2e/server-ended-gate-527.wants"
+  },
+  {
+   "name": "nothing-sent-after-end",
+   "status": "pass",
+   "ms": 0,
+   "note": null,
+   "file": null
+  }
+ ]
+}

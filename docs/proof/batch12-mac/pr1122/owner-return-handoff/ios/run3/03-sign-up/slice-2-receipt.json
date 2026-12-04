@@ -1,0 +1,183 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-sign-up-phone",
+  "fingerprint": "fnv1a64:a9f01ec8223e61e5",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5282
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2868
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1795
+    },
+    {
+      "id": "s8e",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 687
+    },
+    {
+      "id": "s8f",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 791
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s9b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 925
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 837,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run3/03-sign-up/slice-2-shots/010-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 765
+    },
+    {
+      "id": "s13a",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "s13b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 713
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1683
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1735
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 790,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run3/03-sign-up/slice-2-shots/019-s18.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s19x",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1214
+    },
+    {
+      "id": "s19y",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1109,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run3/03-sign-up/slice-2-shots/023-s20.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "elapsed_ms": 130,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run3/03-sign-up/slice-2-shots/024-s21.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "elapsed_ms": 3
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run3/03-sign-up/slice-2-shots/010-s11.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run3/03-sign-up/slice-2-shots/019-s18.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run3/03-sign-up/slice-2-shots/023-s20.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/ios/run3/03-sign-up/slice-2-shots/024-s21.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 21413
+}

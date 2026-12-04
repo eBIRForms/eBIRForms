@@ -1,0 +1,32 @@
+pr1077 527-server-ended-gate ios: 3/3 pass, relays=[0, 0, 0], special=['nothing-sent-after-end=pass', 'nothing-sent-after-end=pass', 'nothing-sent-after-end=pass']
+  run1: 13/13 pass 
+  run2: 13/13 pass 
+  run3: 13/13 pass 
+pr1077 527-server-ended-gate macos: 3/3 pass, relays=[0, 0, 0], special=['nothing-sent-after-end=pass', 'nothing-sent-after-end=pass', 'nothing-sent-after-end=pass']
+  run1: 13/13 pass 
+  run2: 13/13 pass 
+  run3: 13/13 pass 
+pr1077 527-server-ended-positive ios: 3/3 pass, relays=[1, 1, 1], special=['positive-send-arrives=pass', 'positive-send-arrives=pass', 'positive-send-arrives=pass']
+  run1: 9/9 pass 
+  run2: 9/9 pass 
+  run3: 9/9 pass 
+pr1077 527-server-ended-positive macos: 3/3 pass, relays=[1, 1, 1], special=['positive-send-arrives=pass', 'positive-send-arrives=pass', 'positive-send-arrives=pass']
+  run1: 9/9 pass 
+  run2: 9/9 pass 
+  run3: 9/9 pass 
+pr1122 client-handoff ios: 0/3 pass, relays=[None, None, None], special=['-', '-', '-']
+  run1: 2/10 pass client-second-profile seed-owner-pin: profile.save requires args.name when the taxpayer does not exist
+  run2: 2/10 pass client-second-profile seed-owner-pin: profile.save requires args.name when the taxpayer does not exist
+  run3: 2/10 pass client-second-profile seed-owner-pin: profile.save requires args.name when the taxpayer does not exist
+pr1122 client-handoff macos: 3/3 pass, relays=[None, None, None], special=['-', '-', '-']
+  run1: 10/10 pass 
+  run2: 10/10 pass 
+  run3: 10/10 pass 
+pr1122 owner-return-handoff ios: 3/3 pass, relays=[None, None, None], special=['-', '-', '-']
+  run1: 9/9 pass 
+  run2: 9/9 pass 
+  run3: 9/9 pass 
+pr1122 owner-return-handoff macos: 3/3 pass, relays=[None, None, None], special=['-', '-', '-']
+  run1: 9/9 pass 
+  run2: 9/9 pass 
+  run3: 9/9 pass 

@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "owner-return-first-pin",
+  "fingerprint": "fnv1a64:a4a336e7624acd05",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 64
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 529
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 20
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 713
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 157,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/macos/run2/09-owner-return-first-pin/005-s7.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 66
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1237
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 172,
+      "screenshot": {
+        "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/macos/run2/09-owner-return-first-pin/008-s10.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/macos/run2/09-owner-return-first-pin/005-s7.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/batch12-mac/pr1122/owner-return-handoff/macos/run2/09-owner-return-first-pin/008-s10.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2961
+}
