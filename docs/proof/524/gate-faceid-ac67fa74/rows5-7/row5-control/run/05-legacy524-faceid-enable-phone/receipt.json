@@ -1,0 +1,94 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-faceid-enable-phone",
+  "fingerprint": "fnv1a64:e1816ffd15de15f3",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "frame-ready",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "open-account-menu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 731
+    },
+    {
+      "id": "menu-settings-ready",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "open-settings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 655
+    },
+    {
+      "id": "settings-account-row",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "open-account-settings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 481
+    },
+    {
+      "id": "security-visible",
+      "ok": true,
+      "elapsed_ms": 195,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/05-legacy524-faceid-enable-phone/007-security-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "security-scroll-1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1368
+    },
+    {
+      "id": "security-scroll-2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1550
+    },
+    {
+      "id": "biometric-row",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "enable-faceid",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 447
+    },
+    {
+      "id": "faceid-on",
+      "ok": true,
+      "elapsed_ms": 408,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/05-legacy524-faceid-enable-phone/012-faceid-on.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/05-legacy524-faceid-enable-phone/007-security-visible.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/05-legacy524-faceid-enable-phone/012-faceid-on.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5877
+}

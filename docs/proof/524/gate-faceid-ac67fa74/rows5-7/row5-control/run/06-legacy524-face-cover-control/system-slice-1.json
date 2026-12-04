@@ -1,0 +1,51 @@
+{
+ "v": 1,
+ "name": "legacy524-face-cover-control",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "face-match",
+   "op": "click",
+   "target": "lock-biometric"
+  },
+  {
+   "id": "cover-up-control",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "exists": true,
+   "timeout_ms": 5000
+  },
+  {
+   "id": "cover-clear-control",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "exists": false
+  },
+  {
+   "id": "home-frame",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "tap-avatar",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "menu-proves-tappable",
+   "op": "wait_until",
+   "target": "nb-menu-settings",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

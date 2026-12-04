@@ -1,0 +1,73 @@
+{
+ "v": 1,
+ "name": "legacy524-face-cover-locked",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "legacy-hidden-locked",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "offer-hidden-locked",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "face-match",
+   "op": "click",
+   "target": "lock-biometric"
+  },
+  {
+   "id": "legacy-after-face",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 25000,
+   "screenshot": true
+  },
+  {
+   "id": "cover-up-60",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "exists": true,
+   "timeout_ms": 5000
+  },
+  {
+   "id": "cover-clear-60",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "timeout_ms": 60000,
+   "screenshot": true,
+   "exists": false
+  },
+  {
+   "id": "tap-old-pin-field",
+   "op": "click",
+   "target": "legacy-unlock-pin"
+  },
+  {
+   "id": "old-pin",
+   "op": "type",
+   "target": "legacy-unlock-pin",
+   "text": "$legacy_pin"
+  },
+  {
+   "id": "home-after-old-pin",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "legacy_pin"
+ ]
+}

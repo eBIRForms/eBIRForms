@@ -1,0 +1,64 @@
+{
+ "v": 1,
+ "name": "legacy524-face-cover-unlocked-offer",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "legacy-hidden-locked",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "offer-hidden-locked",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "face-match",
+   "op": "click",
+   "target": "lock-biometric"
+  },
+  {
+   "id": "offer-after-face",
+   "op": "wait_until",
+   "target": "migration-offer",
+   "timeout_ms": 25000,
+   "screenshot": true
+  },
+  {
+   "id": "cover-up-offer",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "exists": true,
+   "timeout_ms": 5000
+  },
+  {
+   "id": "cover-clear-offer",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "exists": false
+  },
+  {
+   "id": "tap-not-now",
+   "op": "click",
+   "target": "migration-offer-not-now"
+  },
+  {
+   "id": "home-after-not-now",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 15000,
+   "screenshot": true
+  }
+ ]
+}

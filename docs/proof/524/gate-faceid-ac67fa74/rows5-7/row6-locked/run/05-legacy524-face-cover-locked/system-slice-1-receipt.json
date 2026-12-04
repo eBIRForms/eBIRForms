@@ -1,0 +1,97 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-face-cover-locked",
+  "fingerprint": "fnv1a64:c540c01fed9b39be",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 152,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061957/05-legacy524-face-cover-locked/system-slice-1-shots/001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-hidden-locked",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "offer-hidden-locked",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "face-match",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 435
+    },
+    {
+      "id": "legacy-after-face",
+      "ok": true,
+      "elapsed_ms": 372,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061957/05-legacy524-face-cover-locked/system-slice-1-shots/005-legacy-after-face.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "cover-up-60",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "cover-clear-60",
+      "ok": true,
+      "elapsed_ms": 1251,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061957/05-legacy524-face-cover-locked/system-slice-1-shots/007-cover-clear-60.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "tap-old-pin-field",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1088
+    },
+    {
+      "id": "old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1237
+    },
+    {
+      "id": "home-after-old-pin",
+      "ok": true,
+      "elapsed_ms": 219,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061957/05-legacy524-face-cover-locked/system-slice-1-shots/010-home-after-old-pin.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061957/05-legacy524-face-cover-locked/system-slice-1-shots/001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061957/05-legacy524-face-cover-locked/system-slice-1-shots/005-legacy-after-face.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061957/05-legacy524-face-cover-locked/system-slice-1-shots/007-cover-clear-60.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061957/05-legacy524-face-cover-locked/system-slice-1-shots/010-home-after-old-pin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4767
+}

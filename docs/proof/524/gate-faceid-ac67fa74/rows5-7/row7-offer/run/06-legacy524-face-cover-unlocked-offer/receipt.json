@@ -1,0 +1,95 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:9f6e58fa66d9f3f8",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-062501/06-legacy524-face-cover-unlocked-offer/system-slice-1-shots/001-owner-lock-first.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-062501/06-legacy524-face-cover-unlocked-offer/system-slice-1-shots/005-offer-after-face.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-062501/06-legacy524-face-cover-unlocked-offer/system-slice-1-shots/007-cover-clear-offer.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-062501/06-legacy524-face-cover-unlocked-offer/system-slice-1-shots/009-home-after-not-now.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 2814,
+ "recipe": "legacy524-face-cover-unlocked-offer.json",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "ok": true,
+   "elapsed_ms": 171,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-062501/06-legacy524-face-cover-unlocked-offer/system-slice-1-shots/001-owner-lock-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "legacy-hidden-locked",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "offer-hidden-locked",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "face-match",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 437
+  },
+  {
+   "id": "offer-after-face",
+   "ok": true,
+   "elapsed_ms": 267,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-062501/06-legacy524-face-cover-unlocked-offer/system-slice-1-shots/005-offer-after-face.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "cover-up-offer",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "cover-clear-offer",
+   "ok": true,
+   "elapsed_ms": 1225,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-062501/06-legacy524-face-cover-unlocked-offer/system-slice-1-shots/007-cover-clear-offer.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "tap-not-now",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 469
+  },
+  {
+   "id": "home-after-not-now",
+   "ok": true,
+   "elapsed_ms": 236,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-062501/06-legacy524-face-cover-unlocked-offer/system-slice-1-shots/009-home-after-not-now.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:9f6e58fa66d9f3f8"
+ ],
+ "split": true,
+ "ok": true
+}

@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-faceid-decline",
+  "fingerprint": "fnv1a64:2a053b66363d3c01",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "offer",
+      "ok": true,
+      "elapsed_ms": 145,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/02-legacy524-faceid-decline/001-offer.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "not-now",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 432
+    },
+    {
+      "id": "setup-choice",
+      "ok": true,
+      "elapsed_ms": 6
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/02-legacy524-faceid-decline/001-offer.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 584
+}

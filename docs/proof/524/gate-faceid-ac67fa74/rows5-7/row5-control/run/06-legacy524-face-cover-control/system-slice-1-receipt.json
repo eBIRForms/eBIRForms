@@ -1,0 +1,73 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-face-cover-control",
+  "fingerprint": "fnv1a64:af08798028f6dcc0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 161,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/06-legacy524-face-cover-control/system-slice-1-shots/001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "face-match",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 419
+    },
+    {
+      "id": "cover-up-control",
+      "ok": true,
+      "elapsed_ms": 351
+    },
+    {
+      "id": "cover-clear-control",
+      "ok": true,
+      "elapsed_ms": 1446,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/06-legacy524-face-cover-control/system-slice-1-shots/004-cover-clear-control.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "home-frame",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "tap-avatar",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 719
+    },
+    {
+      "id": "menu-proves-tappable",
+      "ok": true,
+      "elapsed_ms": 181,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/06-legacy524-face-cover-control/system-slice-1-shots/007-menu-proves-tappable.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/06-legacy524-face-cover-control/system-slice-1-shots/001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/06-legacy524-face-cover-control/system-slice-1-shots/004-cover-clear-control.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-061717/06-legacy524-face-cover-control/system-slice-1-shots/007-menu-proves-tappable.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3290
+}
