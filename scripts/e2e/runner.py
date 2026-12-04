@@ -91,7 +91,7 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # A recipe marked sign_in is only the account-gate boundary: observation and ordinary presses/typing there, never the
 # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
 # or the observation-only frame proof.
-SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
+SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll", "system"}
 # An entry marked "observe" may only frame and read the window. It never writes app data, so in rooms mode it may
 # run before sign-in has opened the account room (the post-sign-in database proof still precedes every writing recipe).
 OBSERVE_RECIPE_OPS = {"assert", "wait_until", "viewport"}
@@ -111,12 +111,14 @@ SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_
 # `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
 SIGN_IN_COMPLETION_IDS = ("frame",)
 # Account sign-in, device-admin setup, or the owner lock may ask for this device's owner PIN before setup
-# or migration, and a returning account may meet the owner lock after the email code. Mock mode supplies one
-# invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
+# or migration, and a returning account may meet the owner lock after the email code. The account sign-in boundary
+# includes owner-PIN creation/unlock and the mock client sign-in it can offer on a lock page. Mock mode supplies
+# one invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
 SIGN_IN_OWNER_PIN_IDS = (
-    "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done",
+    "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done", "set-pin-error",
     "owner-lock-page", "owner-lock-pin",
 )
+SIGN_IN_CLIENT_IDS = ("lock-client-sign-in", "sign-in", "auth-tin", "auth-tp-pin", "auth-submit")
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
@@ -734,14 +736,16 @@ def is_secret_text(text):
 
 
 def is_send_step(step, params=None):
-    """A step that would queue, send, submit or file a return: a press on a control so named, or such an invoke."""
+    """A step that would queue, send, submit or file a return: a press on a control so named, or such an invoke.
+    `auth-submit` is the account sign-in screen's own button, never the filing Submit."""
     op = step.get("op", "")
     if op in PRESS_OPS or op == "invoke":
         found = selectors(step, params)
-        # First-run setup's admin-PIN Continue button is named submit but writes no return.
+        # First-run setup's admin-PIN Continue button is named submit but writes no return; auth-submit is the
+        # account sign-in screen's own button, never the filing Submit.
         if set(found) == {"setup-pin-submit"}:
             return False
-        return any(words(item) & SEND_WORDS for item in found)
+        return any(item != "auth-submit" and words(item) & SEND_WORDS for item in found)
     return False
 
 
@@ -802,6 +806,21 @@ def code_fixture_spilled(step):
                if key not in {"text", "line", "key_delay_ms", "expect_fingerprint"})
 
 
+def is_mock_pin_fixture(step, params):
+    """Exactly one suite-supplied four-digit $pin/$client_pin fixture on an explicit app PIN test control."""
+    if step.get("op") != "type" or not set(step) <= TYPE_STEP_FIELDS:
+        return False
+    target = step.get("target")
+    if target not in {"set-pin-first", "set-pin-again", "settings-pin-cells", "settings-client-handoff-owner-cells",
+                      "owner-lock-pin", "auth-tp-pin"}:
+        return False
+    found = PARAM.fullmatch(step.get("text") or "")
+    if not found:
+        return False
+    name = found.group(1) or found.group(2)
+    return name in {"pin", "client_pin"} and bool(re.fullmatch(r"\d{4}", str((params or {}).get(name) or "")))
+
+
 def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     """A step that would type or key into a password, PIN, passcode, secret, token or code box, or press a key of the
     software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has two exceptions: a
@@ -817,6 +836,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     mock_code = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                  not code_fixture_spilled(step) and (is_runner_code_fixture(step.get("text"), params) or
                                       is_runner_code_key_probe(step.get("text"), params)))
+    mock_pin = accounts == "mock" and is_mock_pin_fixture(step, params)
     mock_owner_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                       not code_fixture_spilled(step) and is_runner_owner_pin_fixture(step.get("text"), params))
     # A race probe may put one digit (never a whole code) into the mock gate and delete it again. One digit is not a
@@ -830,6 +850,8 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
         if not any(is_secret_text(described) for described in descriptions):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
+            continue
+        if mock_pin:
             continue
         if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin", "owner-lock-pin"):
             continue
@@ -864,6 +886,8 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
     op = step.get("op", "")
     if op not in SIGN_IN_RECIPE_OPS:
         return f"op {op!r}"
+    if op == "system" and str(step.get("action") or "").replace("-", "_") != "keyboard_hide":
+        return f"system action {step.get('action')!r}"
     if step.get("has_control_character") or json_has_control_character(step):
         return "a control character"
     if step.get("has_backslash"):
@@ -941,7 +965,7 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
         if placeholders_in_text(item):
             continue
         allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS or
-                   item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS)
+                   item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS or item in SIGN_IN_CLIENT_IDS)
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
             allowed = False
         if item == SIGN_IN_SETUP_SOLO and op not in ("assert", "click", "press", "wait_until"):
