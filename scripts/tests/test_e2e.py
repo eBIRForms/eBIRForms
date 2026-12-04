@@ -3050,6 +3050,25 @@ class FileTests(unittest.TestCase):
             error = E2E.await_mock_relay_submission_now({"count": 2, "timeout_ms": 1}, context, E2E.RunLog(None, echo=False))
             self.assertIn("fewer than the positive control's 2", error)
 
+    def test_the_relay_count_assertion_uses_the_count_at_the_server_side_end(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            suite = suite_of(folder, [{"name": "unchanged", "runner": "assert-mock-relay-count"}])
+            suite["runner_steps"] = ["assert-mock-relay-count"]
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn("needs the suite's mock relay", problems)
+            suite["runner_mock_relay"] = True
+            self.assertEqual(E2E.check_suite(suite, accounts="mock"), [])
+            root = folder / "mock-relay"
+            (root / "inbox" / "2551Qv2018").mkdir(parents=True)
+            (root / "inbox" / "2551Qv2018" / "one.xml").write_text("x", encoding="utf-8")
+            context = {"mock_relay_root": root, "mock_relay_count_at_end": 1}
+            error = E2E.assert_mock_relay_count_now({}, context, E2E.RunLog(None, echo=False))
+            self.assertIsNone(error)
+            context["mock_relay_count_at_end"] = 0
+            error = E2E.assert_mock_relay_count_now({}, context, E2E.RunLog(None, echo=False))
+            self.assertIn("not the unchanged count 0", error)
+
     def test_starting_the_mock_relay_can_hold_its_first_answers_unavailable(self):
         class Alive:
             pid = 4321

@@ -1,0 +1,6 @@
+# #1044 readback: the unlock reopens the saved draft itself. Read the amount back from the room, not from the page that typed it.
+wait_until form-page --timeout-ms 20000
+scroll form-scroll --dy 400
+click fp-nav-2
+wait_until fp-frm2551Qv2018:txt15 --timeout-ms 5000
+assert fp-frm2551Qv2018:txt15 value=1,234,567.89 --screenshot
