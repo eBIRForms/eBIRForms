@@ -1,0 +1,85 @@
+{
+ "v": 1,
+ "description": "#1043 macOS mock-account proof: client hand-off is enabled, a second taxpayer signs in with its invented client PIN, and the owner returns. One correct owner PIN must clear the client record and open the owner room directly; on main this same recipe stops at the Wrong PIN state.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E OWNER TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "tin_root": "111111114",
+  "owner_tin_root": "111111114",
+  "client_tin": "00065432100000",
+  "client_tin_root": "000654321",
+  "client_name": "E2E CLIENT TAXPAYER",
+  "pin": "1357",
+  "client_pin": "4321"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock",
+   "file": "sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "required": true,
+   "file": "setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   },
+   "linux": "sign-up-linux.wants",
+   "macos": "sign-up-macos.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "plane": "data",
+   "required": true,
+   "file": "client-second-profile.json"
+  },
+  {
+   "name": "enable-client-handoff",
+   "required": true,
+   "linux": "linux-enable-client-handoff.json",
+   "macos": "macos-enable-client-handoff.json"
+  },
+  {
+   "name": "client-sign-in-open",
+   "required": true,
+   "linux": "linux-client-sign-in-open.json",
+   "macos": "macos-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "required": true,
+   "sign_in": true,
+   "file": "linux-client-sign-in-submit.json"
+  },
+  {
+   "name": "client-scope-proof",
+   "required": true,
+   "file": "linux-client-scope-proof.json"
+  },
+  {
+   "name": "owner-return-first-pin",
+   "required": true,
+   "file": "owner-return-first-pin.json",
+   "linux": "linux-owner-return-first-pin.json",
+   "android": "owner-return-first-pin-android.json"
+  }
+ ]
+}

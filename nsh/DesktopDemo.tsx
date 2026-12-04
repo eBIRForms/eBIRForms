@@ -15,6 +15,8 @@
 //            "r-settings-search" shows Settings' search text
 //   quit     "fake": the end of the run is a stand-in that counts (readout "quits=N"; the door is not shut down), so a test sees a quit
 //   sending  a number: that many returns are still sending (DesktopHost's `sending` stand-in), for the warning before a quit
+//   ownerRoom true: fake an unlocked account room with an owner PIN; clientHandoff true offers Client sign-in;
+//            second true adds Sample Trading Corp, adminPin sets the solo owner's PIN
 // The close button's remembered choice and the keys come from NSH Storage ("desktop.close"): open(entry, { storage: { ... } }) seeds them.
 // What a hidden window cannot show (the Dock icon, the tray's menu, the quits) is also written to NSH Storage as "fixture.desktop" on each
 // change (host.post would need a capability the app does not declare): a test reads app.storage().
@@ -52,6 +54,12 @@ interface Params {
   signOut?: boolean;
   quit?: "fake";
   sending?: number;
+  ownerRoom?: boolean;
+  ownerPinSet?: boolean;
+  ownerPin?: string;
+  clientHandoff?: boolean;
+  second?: boolean;
+  adminPin?: string;
 }
 
 /** How many times the run would have ended (param quit: "fake"). */
@@ -122,7 +130,11 @@ function Demo() {
       bir.set_yearly_forms(head.tin, year, ["1601C", "2551Q"]);
     }
   }
+  if (p.second && !bir.list_taxpayers().some((t) => t.tin_root === "000111225")) {
+    bir.create_taxpayer({ tin_root: "000-111-225", name: "Sample Trading Corp", taxpayer_type: "Corporation", head_office: { rdo_code: "039", registered_address: "Quezon City", zip_code: "1100" } });
+  }
   if (p.solo && bir.auth_state().mode === null) bir.setup_solo(createDemoTaxpayer().tin_root);
+  if (p.solo && p.adminPin) bir.set_admin_pin(p.adminPin);
   if (p.refuse) refusing.add(p.refuse);
   if (p.hotkey) bir.set_global_hotkey(p.hotkey);
   if (p.locked) {
@@ -131,6 +143,35 @@ function Demo() {
     h.cloud_account_gate = () => ({ unlocked: false, offline: false, server_url: "http://localhost:3008", email: null, detail: "" });
     h.migration_state = () => ({ kind: "none", copy_saved: false, detail: "" });
     app.setCloudLocked(true);
+  }
+  if (p.clientHandoff === true) {
+    (bir as unknown as Record<string, unknown>).client_handoff_state = () => ({ enabled: true });
+  }
+  if (p.ownerRoom === true) {
+    const h = bir as unknown as Record<string, unknown>;
+    const expected = p.ownerPin ?? "1234";
+    const owner = {
+      room_open: true,
+      store_lost: false,
+      has_pin: p.ownerPinSet === true,
+      has_credential: p.ownerPinSet === true,
+      set_at: null,
+      unlocked: true,
+      failures: 0,
+      wait_secs: 0,
+    };
+    h.owner_lock_state = () => ({ ...owner });
+    h.verify_owner_pin = async (pin: string) => {
+      if (pin !== expected) return false;
+      owner.unlocked = true;
+      return true;
+    };
+    h.lock_now = () => {
+      if (!owner.has_pin) return false;
+      owner.unlocked = false;
+      return true;
+    };
+    h.owner_biometric_state = async () => ({ kind: "none", enabled: false });
   }
   if (p.quit === "fake") {
     quitSteps.ends = () => true;

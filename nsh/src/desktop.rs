@@ -713,7 +713,7 @@ pub(crate) fn prepare_process_at(database: &Path) -> bool {
 /// locking a file the process never opens); or the owner's data (never written beside, as the door refuses it).
 #[cfg(any(not(target_os = "android"), test))]
 fn guarded_database() -> Option<PathBuf> {
-    let setting = std::env::var("BIR_SINGLE_INSTANCE").ok();
+    let setting = bir_core::test_env::var("BIR_SINGLE_INSTANCE").ok();
     if !guard_wanted(setting.as_deref(), bir_core::db::test_environment())
         || crate::door::scratch_database_wanted()
     {
@@ -942,6 +942,9 @@ pub struct DesktopPoll {
     /// Counts the screen locks and unlocks reported since the process started (macOS distributed notices,
     /// Linux logind session notices, Windows session reports; other desktops report nothing yet).
     pub screen_locks: u64,
+    /// Counts the server-ended sign-ins whose close ran in this process. The shell compares generations,
+    /// so an open page need not make another host call before the account gate returns.
+    pub server_ended_notice: u64,
 }
 
 /// How the one-copy guard stands in this process.
@@ -1018,6 +1021,7 @@ fn poll_with_screen_locks(screen_locks: u64) -> DesktopPoll {
         menu_revision: mailbox.menu_revision,
         chrome_open: mailbox.chrome_open,
         screen_locks,
+        server_ended_notice: bir_app_api::session::server_ended_notice(),
     })
 }
 
@@ -1318,7 +1322,7 @@ mod tests {
         let _turn = serial();
         let (folder, database) = scratch();
         let named = database.display().to_string();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("EBIR_TEST_ENV", Some("1")),
@@ -1363,6 +1367,11 @@ mod tests {
                     let seen = poll_with_screen_locks(0);
                     assert_eq!(seen.update_commands, ["check", "install", "dismiss"]);
                     assert!(seen.chrome_open);
+                    assert_eq!(
+                        seen.server_ended_notice,
+                        bir_app_api::session::server_ended_notice(),
+                        "the recurring shell tick must carry the server-ended generation even when no host call follows"
+                    );
                     assert!(
                         seen.menu_revision >= 1,
                         "the chrome switch and the refresh were counted"
@@ -1633,7 +1642,7 @@ mod tests {
                 ("EBIR_TEST_ENV", test_env),
                 ("BIR_DATABASE_PATH", path),
             ];
-            temp_env::with_vars(vars, || {
+            bir_core::test_env::with_vars_scoped(vars, || {
                 bir_core::db::set_database_path_override(None);
                 guards::with_home_for_test(folder.path(), guarded_database)
             })
@@ -1748,7 +1757,7 @@ mod tests {
     fn a_launch_on_the_owners_folders_writes_nothing_there() {
         const CHILD: &str = "NSH_DESKTOP_OWNER_FOLDERS_CHILD";
         const TEST: &str = "desktop::tests::a_launch_on_the_owners_folders_writes_nothing_there";
-        if std::env::var_os(CHILD).is_none() {
+        if bir_core::test_env::var_os(CHILD).is_none() {
             // This launch proof owns the process environment. In the shared test process another
             // engine test can read BIR_DATABASE_PATH while temp_env has it pointing here and create
             // the very folder this test is proving untouched.
@@ -1777,7 +1786,7 @@ mod tests {
         ] {
             let database = home.path().join(relative).join("bir_data.db");
             let named = database.display().to_string();
-            temp_env::with_vars(
+            bir_core::test_env::with_vars_scoped(
                 [
                     ("BIR_SINGLE_INSTANCE", Some("1")),
                     ("BIR_DATABASE_PATH", Some(named.as_str())),
@@ -1797,8 +1806,8 @@ mod tests {
     #[test]
     fn child_process() {
         let (Some(database), Ok(mode)) = (
-            std::env::var_os("NSH_DESKTOP_TEST_DB"),
-            std::env::var("NSH_DESKTOP_TEST_MODE"),
+            bir_core::test_env::var_os("NSH_DESKTOP_TEST_DB"),
+            bir_core::test_env::var("NSH_DESKTOP_TEST_MODE"),
         ) else {
             return;
         };

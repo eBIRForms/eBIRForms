@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "plant": "legacy-fixture",
+  "recipes": [
+    {
+      "name": "sign-in-a",
+      "file": "nsh530-sign-in-alpha-fresh.wants",
+      "sign_in": true,
+      "required": true
+    },
+    {
+      "name": "lock-a",
+      "file": "nsh530-lock-a.json",
+      "required": true,
+      "linux": "linux-nsh530-lock-a.json",
+      "macos": "nsh530-lock-a-owner-proof.json",
+      "windows": "nsh530-lock-a-owner-proof.json",
+      "ios": "nsh530-lock-a-owner-proof.json",
+      "android": "nsh530-lock-a-android.json"
+    }
+  ]
+}

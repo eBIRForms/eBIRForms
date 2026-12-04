@@ -24,7 +24,7 @@ export interface FormUiHandle {
   ready?(): Promise<void>;
   /** Commit these edits now, as a choice: what a pick commits (the agent's fill, applied as the old app's `choose`). */
   choose?(edits: Record<string, string>, clear?: string[]): void;
-  /** Leave the focused amount now, before the frame hides the page for a lock. */
+  /** Leave the focused amount and flush its debounced edit now, before the frame hides the page for a lock. */
   leaveFocused?(): void;
 }
 
@@ -83,7 +83,7 @@ export const formUi = {
     ui.choose(edits, clear);
     return true;
   },
-  /** Leaves the open page's focused amount now (the frame's locks call this before hiding it). */
+  /** Leaves the open page's focused amount and saves its debounced edit now (the frame's locks call this before hiding it). */
   leaveFocused(): void {
     untracked(open)?.leaveFocused?.();
   },
