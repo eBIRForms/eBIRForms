@@ -14,6 +14,11 @@
   },
   "singleInstance": true,
   "capabilities": {
+    "windows": true,
+    "application": true,
+    "clipboard": true,
+    "notifications": true,
+    "openUrl": true,
     "process": {
       "env": [
         "BIR_PRINT_PREVIEW_SIZE"
