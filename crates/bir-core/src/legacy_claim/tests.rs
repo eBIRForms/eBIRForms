@@ -1,6 +1,7 @@
 //! PLAN §A.8, A2: the claim's tests. Every one runs in a temporary device folder of its own.
 
 use std::panic::AssertUnwindSafe;
+use std::path::PathBuf;
 
 use super::files::BACKUP_BUSY_LIMIT_MS;
 use super::fixtures::*;
@@ -90,7 +91,38 @@ fn done_room(outcome: &Outcome) -> RoomId {
     }
 }
 
+fn migrated_aside_paths(install: &Install) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Ok(rooms) = std::fs::read_dir(install.layout.rooms_dir()) {
+        for room in rooms.flatten() {
+            if let Ok(entries) = std::fs::read_dir(room.path()) {
+                paths.extend(entries.flatten().map(|entry| entry.path()).filter(|path| {
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| {
+                            name.starts_with("bir_data.migrated-") && name.ends_with(".db")
+                        })
+                }));
+            }
+        }
+    }
+    paths.sort();
+    paths
+}
+
 fn migrated_aside_names(install: &Install) -> Vec<String> {
+    let mut names: Vec<String> = migrated_aside_paths(install)
+        .into_iter()
+        .filter_map(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+fn device_wide_migrated_aside_names(install: &Install) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(install.dir())
         .map(|entries| {
             entries
@@ -102,6 +134,28 @@ fn migrated_aside_names(install: &Install) -> Vec<String> {
         .unwrap_or_default();
     names.sort();
     names
+}
+
+/// #1055: once the move is proven, the plaintext original is preserved only inside the
+/// claiming account's own room. Nothing device-wide may keep one account's plaintext data.
+#[test]
+fn a_completed_move_keeps_the_plaintext_original_inside_the_claiming_room() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let outcome = claim_unlocked(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(
+        device_wide_migrated_aside_names(&install),
+        Vec::<String>::new(),
+        "no device-wide plaintext copy"
+    );
+    let asides = migrated_aside_paths(&install);
+    assert_eq!(asides.len(), 1, "the proven original remains preserved");
+    assert!(
+        asides[0].starts_with(install.layout.room_dir(&room)),
+        "the preserved original belongs to the claiming room"
+    );
 }
 
 fn zips(install: &Install) -> Vec<String> {
@@ -1698,6 +1752,95 @@ fn probe_scratch_is_under_data_dir_and_swept() {
     assert!(install.names(SCRATCH_DIR).is_empty());
 }
 
+fn add_repairable_index(db: &Database) -> i64 {
+    db.conn
+        .execute_batch(
+            "CREATE TABLE index_damage_probe(v TEXT NOT NULL);
+             CREATE INDEX index_damage_probe_v ON index_damage_probe(v);",
+        )
+        .unwrap();
+    for index in 0..200 {
+        db.conn
+            .execute(
+                "INSERT INTO index_damage_probe(v) VALUES (?1)",
+                rusqlite::params![format!("value-{index:04}")],
+            )
+            .unwrap();
+    }
+    db.conn
+        .query_row(
+            "SELECT rootpage FROM sqlite_master WHERE name = 'index_damage_probe_v'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn damage_one_index_entry(path: &std::path::Path, index_rootpage: i64) {
+    let mut bytes = std::fs::read(path).unwrap();
+    let page_size = 4096_usize;
+    let offset = (index_rootpage as usize - 1) * page_size + 1025;
+    bytes[offset] ^= 1;
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// #1055: the probe's quick check is enough for its credential answer. The one full
+/// integrity check belongs to the move; damage isolated to derived indexes is repaired
+/// there rather than misread as a permanently damaged file the old app survived.
+#[test]
+fn index_only_damage_is_repaired_by_the_moves_one_integrity_check() {
+    files::reset_integrity_checks_for_test();
+    let install = Install::new();
+    let db = unlocked(&install);
+    let index_rootpage = add_repairable_index(&db);
+    close(db);
+    damage_one_index_entry(&install.legacy(), index_rootpage);
+    {
+        let conn = rusqlite::Connection::open(install.legacy()).unwrap();
+        let quick: String = conn
+            .query_row("PRAGMA quick_check", [], |row| row.get(0))
+            .unwrap();
+        let integrity: Vec<String> = conn
+            .prepare("PRAGMA integrity_check")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(quick, "ok", "the fixture is index-only damage");
+        assert_ne!(
+            integrity,
+            ["ok"],
+            "the fixture must fail a full integrity check"
+        );
+    }
+
+    assert_eq!(
+        probe_legacy(&install.layout).unwrap(),
+        LegacyProbe::Unlocked,
+        "index-only damage is not the probe's permanent-damage answer"
+    );
+    let who = account("a");
+    let outcome = claim_unlocked(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(
+        files::integrity_checks_for_test(),
+        1,
+        "the probe does not repeat the full check; the move runs it once"
+    );
+    let conn = rusqlite::Connection::open(install.room_file(&room)).unwrap();
+    let integrity: String = conn
+        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(integrity, "ok", "the moved copy's indexes were rebuilt");
+    let rows: i64 = conn
+        .query_row("SELECT count(*) FROM index_damage_probe", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(rows, 200);
+}
+
 /// X2: A3a's legacy mode stops at the probe: a locked file answers Locked with its kinds, and nothing is written.
 #[test]
 fn the_probe_alone_writes_nothing() {
@@ -2416,11 +2559,9 @@ fn a_concurrent_write_after_the_settled_copy_never_locks_out_the_owner() {
     assert_eq!(
         counts(&room_file)[..3],
         counts(
-            &install.dir().join(
-                migrated_aside_names(&install)
-                    .first()
-                    .expect("the migrated original is aside")
-            )
+            migrated_aside_paths(&install)
+                .first()
+                .expect("the migrated original is aside")
         )[..3],
         "the legacy rows are still the moved rows"
     );
@@ -2463,7 +2604,7 @@ fn a_non_4096_legacy_page_size_is_copied_into_the_wal_room() {
         "the original is renamed aside, never altered in place"
     );
     assert_eq!(
-        std::fs::read(install.dir().join(&aside[0])).unwrap(),
+        std::fs::read(migrated_aside_paths(&install).first().unwrap()).unwrap(),
         source_before,
         "the aside keeps the original non-4096 bytes exactly"
     );

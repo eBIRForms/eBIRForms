@@ -197,25 +197,10 @@ fn read_copy(copy: &Path) -> Result<Probe, Failure> {
                 &format!("quick_check: {check}"),
             ));
         }
-        // The move proves its copy with the stricter integrity_check. Run the
-        // same check here, before anything is moved: index damage quick_check
-        // does not cover is the file's permanent state, never a copy-loop surprise.
-        let integrity = {
-            let mut statement = conn
-                .prepare("PRAGMA integrity_check")
-                .map_err(|error| sqlite_failure("integrity_check", error))?;
-            statement
-                .query_map([], |row| row.get::<_, String>(0))
-                .map_err(|error| sqlite_failure("integrity_check", error))?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(|error| sqlite_failure("integrity_check", error))?
-        };
-        if integrity != ["ok"] {
-            return Err(permanent(
-                PermanentReason::Damaged,
-                &format!("integrity_check: {}", integrity.join("; ")),
-            ));
-        }
+        // The full integrity check belongs to the move, once; the credential probe runs on
+        // every start and cannot pay a cost that grows with the file. Index-only damage this
+        // quick check does not cover is therefore not permanent here: the old file survived it,
+        // and the move's one check rebuilds the derived indexes in its copy.
         let user_version: i32 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .map_err(|error| sqlite_failure("user_version", error))?;
