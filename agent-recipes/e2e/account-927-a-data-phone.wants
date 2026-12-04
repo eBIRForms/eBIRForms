@@ -1,0 +1,7 @@
+# #927 phone reproduction: the phone tax-profile search names A's own taxpayer, and searching B's name finds nobody.
+wait_until frame --timeout-ms 10000
+click nb-search
+wait_until palette-input --timeout-ms 5000
+assert palette-item-0 name="$name" --screenshot
+type palette-input "E2E SECOND TAXPAYER"
+wait_until palette-empty --timeout-ms 5000 --screenshot

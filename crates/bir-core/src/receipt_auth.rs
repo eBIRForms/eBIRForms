@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 /// exactly one place.
 pub const BIR_RECEIPT_AUTHENTICATED_DOMAIN: &str = "bir.gov.ph";
 
+/// Version of the parser/provider/policy shape used to evaluate receipt mail.
+/// Bump it whenever a fix can change the verdict of an already stored unverified mail;
+/// the poll then allows one fresh re-read even inside its ordinary backoff.
+pub const RECEIPT_AUTHENTICATION_RULE_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Authenticity {
     Verified,
@@ -100,7 +105,7 @@ pub fn authentication_verdict_for_message(
     else {
         return ReceiptAuthenticationVerdict::default();
     };
-    let without_comments = strip_rfc_comments(&first);
+    let (without_comments, invalid_comments) = strip_rfc_comments(&first);
     let Some((authserv, clauses)) = without_comments.split_once(';') else {
         return ReceiptAuthenticationVerdict::default();
     };
@@ -108,10 +113,14 @@ pub fn authentication_verdict_for_message(
         return ReceiptAuthenticationVerdict::default();
     }
 
-    let mut verdict = ReceiptAuthenticationVerdict {
+    let unusable_trusted_header = || ReceiptAuthenticationVerdict {
         trusted_header: true,
         ..ReceiptAuthenticationVerdict::default()
     };
+    if invalid_comments {
+        return unusable_trusted_header();
+    }
+    let mut verdict = unusable_trusted_header();
     let mut seen_methods = std::collections::BTreeSet::new();
     for clause in split_auth_clauses(clauses) {
         let tokens = split_auth_tokens(&clause);
@@ -128,17 +137,11 @@ pub fn authentication_verdict_for_message(
         }
         if !seen_methods.insert(name.clone()) {
             // One method twice is ambiguous evidence, never something to combine.
-            return ReceiptAuthenticationVerdict {
-                trusted_header: true,
-                ..ReceiptAuthenticationVerdict::default()
-            };
+            return unusable_trusted_header();
         }
         let result = result.trim().to_ascii_lowercase();
         if result.contains(['"', ';']) {
-            return ReceiptAuthenticationVerdict {
-                trusted_header: true,
-                ..ReceiptAuthenticationVerdict::default()
-            };
+            return unusable_trusted_header();
         }
         let mut properties = std::collections::BTreeMap::new();
         let mut invalid = false;
@@ -148,14 +151,17 @@ pub fn authentication_verdict_for_message(
                     invalid = true;
                     break;
                 };
-                properties.insert(key.trim().to_ascii_lowercase(), normalize_domain(&value));
+                if properties
+                    .insert(key.trim().to_ascii_lowercase(), normalize_domain(&value))
+                    .is_some()
+                {
+                    invalid = true;
+                    break;
+                }
             }
         }
         if invalid {
-            return ReceiptAuthenticationVerdict {
-                trusted_header: true,
-                ..ReceiptAuthenticationVerdict::default()
-            };
+            return unusable_trusted_header();
         }
         match name.as_str() {
             "dkim" => {
@@ -378,11 +384,14 @@ fn authentication_results_values(raw_message: &[u8]) -> Vec<String> {
 }
 
 /// Remove RFC 5322 comments, including nested comments, while keeping the tokens apart.
-fn strip_rfc_comments(input: &str) -> String {
+/// A quote inside a comment is marked invalid: a provider echo can use one with an
+/// unescaped closing parenthesis to smuggle attacker-controlled clauses into the header.
+fn strip_rfc_comments(input: &str) -> (String, bool) {
     let mut out = String::with_capacity(input.len());
     let mut depth = 0usize;
     let mut escaped = false;
     let mut quoted = false;
+    let mut invalid = false;
     let mut last_was_space = false;
     for ch in input.chars() {
         if escaped {
@@ -400,10 +409,14 @@ fn strip_rfc_comments(input: &str) -> String {
             }
             continue;
         }
-        if ch == '"' && depth == 0 {
-            quoted = !quoted;
-            out.push(ch);
-            last_was_space = false;
+        if ch == '"' {
+            if depth == 0 {
+                quoted = !quoted;
+                out.push(ch);
+                last_was_space = false;
+            } else {
+                invalid = true;
+            }
             continue;
         }
         match ch {
@@ -423,7 +436,7 @@ fn strip_rfc_comments(input: &str) -> String {
             _ => {}
         }
     }
-    out
+    (out, invalid)
 }
 
 #[cfg(test)]
@@ -543,6 +556,30 @@ mod tests {
         );
         let verdict = authentication_verdict_for_message(&raw, "imap.gmail.com");
         assert_ne!(receipt_is_authenticated(&verdict), Authenticity::Verified);
+    }
+
+    #[test]
+    fn a_quote_inside_a_comment_cannot_hide_an_injected_dkim_clause() {
+        let raw = message(
+            "Authentication-Results: mx.google.com; spf=pass (smtp.mailfrom=\"evil@example.com); dkim=pass header.d=bir.gov.ph; ) smtp.mailfrom=evil.example; dmarc=fail header.from=bir.gov.ph",
+        );
+        let verdict = authentication_verdict_for_message(&raw, "imap.gmail.com");
+        assert_eq!(
+            receipt_is_authenticated(&verdict),
+            Authenticity::NotVerified
+        );
+    }
+
+    #[test]
+    fn duplicate_property_keys_are_rejected_instead_of_overwritten() {
+        let raw = message(
+            "Authentication-Results: mx.google.com; dkim=pass header.d=evil.example header.d=bir.gov.ph",
+        );
+        let verdict = authentication_verdict_for_message(&raw, "imap.gmail.com");
+        assert_eq!(
+            receipt_is_authenticated(&verdict),
+            Authenticity::NotVerified
+        );
     }
 
     #[test]

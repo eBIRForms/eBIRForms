@@ -1,0 +1,12 @@
+# Narrow Linux variant of the mock-account Forgot PIN proof: the account badge menu, not the wide sidebar row.
+# The account-server PIN-reset route is not live yet, so the proof ends at the plain try-later sentence.
+wait_until frame --timeout-ms 20000
+click nb-avatar
+wait_until nb-menu-lock --timeout-ms 5000
+click nb-menu-lock
+wait_until owner-lock-page --timeout-ms 10000 --screenshot
+wait_until owner-lock-account --timeout-ms 5000
+wait_until owner-lock-pin --timeout-ms 5000
+wait_until lock-sign-out --timeout-ms 5000
+click lock-forgot
+wait_until lock-forgot-note --timeout-ms 5000 --screenshot

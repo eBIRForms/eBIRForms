@@ -1745,7 +1745,7 @@ mod tests {
     fn live_dummy_save_xml_env_imports_without_birforms_exe() {
         // Temp copy of C:\eBIRForms\savefile\00000000000000-1701Qv2018-2026Q1.xml
         // or %TEMP%\buwiz-live-1701q-20260821.xml. Do not commit the XML.
-        let Ok(path) = std::env::var("BUWIZ_1701Q_LIVE_SAVE_XML") else {
+        let Ok(path) = crate::test_env::var("BUWIZ_1701Q_LIVE_SAVE_XML") else {
             return;
         };
         let bytes = std::fs::read(&path).expect("live Save temp copy must be readable");
@@ -2055,7 +2055,7 @@ mod tests {
     #[test]
     #[ignore = "requires EBIRFORMS_PACKAGE_PATH pointing to the reviewed BIRForms.exe"]
     fn locked_external_package_contains_the_exact_reviewed_hta_resource() {
-        let path = std::env::var("EBIRFORMS_PACKAGE_PATH")
+        let path = crate::test_env::var("EBIRFORMS_PACKAGE_PATH")
             .expect("set EBIRFORMS_PACKAGE_PATH to reviewed BIRForms.exe");
         let package = std::fs::read(path).expect("official package must be readable");
         assert_eq!(

@@ -424,7 +424,7 @@ mod live {
     #[cfg(not(target_os = "android"))]
     fn phone_token() -> Option<String> {
         if cfg!(target_os = "ios") {
-            std::env::var("BIR_AGENT_TOKEN").ok()
+            bir_core::test_env::var("BIR_AGENT_TOKEN").ok()
         } else {
             None
         }
