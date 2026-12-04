@@ -621,6 +621,7 @@ fn core_data_debug_output_masks_invented_taxpayer_values() {
             raw_text: NAME.to_string(),
             raw_html: None,
             email_received_at: None,
+            authentication: None,
             created_at: None,
         },
     );
@@ -637,6 +638,7 @@ fn core_data_debug_output_masks_invented_taxpayer_values() {
             raw_text: NAME.to_string(),
             raw_html: None,
             email_received_at: None,
+            authentication: None,
             created_at: None,
         };
         assert_shows(

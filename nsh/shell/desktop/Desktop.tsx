@@ -254,7 +254,7 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   updates.announce();
   let seenRevision = 0;
   let screenLocksWere: number | null = null;
-  let chromeWasOpen = false;
+  let serverEndedSeen = 0;
   cleanup(
     startPolls(
       [
@@ -266,10 +266,12 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
             const seen = native.poll();
             screenLocksWere = screenLockPoll(screenLocksWere, seen.screenLocks, () => app.lockOwnerNow());
             if (seen.activate) showMain();
-            if (seen.chromeOpen) chromeWasOpen = true;
-            // A server-ended sign-in closes the shell chrome without a Settings/menu sign-out. Reflect that
-            // host notice in the gate signal so every sign-in reset watching the gate runs on this route too.
-            else if (chromeWasOpen && !app.cloudLocked() && !(app.ownerLockApplies() && app.ownerGate() !== "open")) app.setCloudLocked(true);
+            // A server-ended sign-in is an explicit close generation, not a chrome edge: the recurring tick
+            // locks the account gate even when the open page makes no further host call.
+            if (seen.serverEndedNotice !== serverEndedSeen) {
+              serverEndedSeen = seen.serverEndedNotice;
+              if (!app.cloudLocked()) app.lockCloud();
+            }
             if (seen.menuRevision !== seenRevision) {
               seenRevision = seen.menuRevision;
               refreshes.update((n) => n + 1);

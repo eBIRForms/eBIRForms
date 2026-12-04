@@ -1,0 +1,35 @@
+{
+ "v": 1,
+ "name": "e2e-restore-hold-cancel-claimed",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "cancel",
+   "op": "click",
+   "target": "fp-cancel-queue",
+   "screenshot": true
+  },
+  {
+   "id": "line-gone",
+   "op": "wait_until",
+   "target": "fp-send-line",
+   "timeout_ms": 10000,
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "draft-again",
+   "op": "wait_until",
+   "target": "fp-queue",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "cancel-gone",
+   "op": "wait_until",
+   "target": "fp-cancel-queue",
+   "timeout_ms": 10000,
+   "exists": false
+  }
+ ]
+}

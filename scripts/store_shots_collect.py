@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Collect the Microsoft Store screenshot set from one store-shots evidence folder.
+
+The e2e suite is the only thing that drives the app. This script only copies the screenshots
+its receipts name, under the Store listing's file names, and refuses any shot that is not an
+unscaled 1600x900 PNG.
+"""
+
+import argparse
+import json
+import shutil
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+STORE_CAPTURE_WIDTH = 1600
+STORE_CAPTURE_HEIGHT = 900
+
+
+SHOTS = {
+    "01-first-run.png": ("store-01-setup", "s1"),
+    "02-main.png": ("store-02-main", "s2"),
+    "03-forms.png": ("store-03-forms", "s1"),
+    "04-form.png": ("store-04-form", "s1"),
+    "05-form-totals.png": ("store-05-form-totals", "s9"),
+    "06-validation.png": ("store-06-validation", "s2"),
+    "07-print.png": ("store-07-print", "s9"),
+    "08-calendar.png": ("store-08-calendar", "s2"),
+    "09-profile.png": ("store-09-profile", "s4"),
+    "10-main-dark.png": ("store-10-main-dark", "s9"),
+}
+
+
+def png_size(path):
+    header = path.read_bytes()[:24]
+    if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"{path}: not a PNG")
+    return struct.unpack(">II", header[16:24])
+
+
+def receipt_path(evidence, recipe):
+    matches = sorted(evidence.glob(f"*-{recipe}/receipt.json"))
+    if len(matches) != 1:
+        raise ValueError(f"{evidence}: expected one receipt for {recipe}, found {len(matches)}")
+    return matches[0]
+
+
+def screenshot_path(evidence, recipe, step_id):
+    receipt_file = receipt_path(evidence, recipe)
+    receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
+    for step in receipt.get("steps", []):
+        if step.get("id") == step_id:
+            shot = step.get("screenshot") or {}
+            path = shot.get("path")
+            if not path:
+                raise ValueError(f"{receipt_file}: step {step_id} has no screenshot")
+            return Path(path)
+    raise ValueError(f"{receipt_file}: no step {step_id}")
+
+
+def collect(evidence, output):
+    evidence = Path(evidence)
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name, (recipe, step_id) in SHOTS.items():
+        source = screenshot_path(evidence, recipe, step_id)
+        if png_size(source) != (STORE_CAPTURE_WIDTH, STORE_CAPTURE_HEIGHT):
+            size = png_size(source)
+            raise ValueError(f"{source}: {size[0]}x{size[1]}, not {STORE_CAPTURE_WIDTH}x{STORE_CAPTURE_HEIGHT}")
+        target = output / name
+        shutil.copyfile(source, target)
+        written.append(target)
+    return written
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("evidence", help="the e2e --out folder")
+    parser.add_argument("output", help="where the ten Store PNGs are written")
+    args = parser.parse_args(argv)
+    try:
+        written = collect(args.evidence, args.output)
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        print(f"store-shots collect: {error}", file=sys.stderr)
+        return 1
+    for path in written:
+        print(path)
+    return 0
+
+
+class StoreShotsCollectTests(unittest.TestCase):
+    def make_png(self, path, width=STORE_CAPTURE_WIDTH, height=STORE_CAPTURE_HEIGHT):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + struct.pack(">II", width, height) + b"rest")
+
+    def make_receipt(self, evidence, index, recipe, step_id, shot):
+        folder = evidence / f"{index:02d}-{recipe}"
+        folder.mkdir(parents=True)
+        self.make_png(shot)
+        (folder / "receipt.json").write_text(json.dumps({
+            "steps": [{"id": step_id, "screenshot": {"path": str(shot)}}]
+        }), encoding="utf-8")
+
+    def test_collects_the_ten_named_1600x900_shots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            evidence = root / "evidence"
+            for index, (name, (recipe, step_id)) in enumerate(SHOTS.items(), 1):
+                self.make_receipt(evidence, index, recipe, step_id, root / "shots" / f"{name}.source.png")
+            output = root / "out"
+            written = collect(evidence, output)
+            self.assertEqual([path.name for path in written], list(SHOTS))
+            self.assertTrue(all((output / name).is_file() for name in SHOTS))
+
+    def test_store_capture_size_is_a_store_accepted_sixteen_nine_size(self):
+        self.assertGreaterEqual(STORE_CAPTURE_WIDTH, 1366)
+        self.assertGreaterEqual(STORE_CAPTURE_HEIGHT, 768)
+        self.assertEqual(STORE_CAPTURE_WIDTH * 9, STORE_CAPTURE_HEIGHT * 16)
+        recipe = json.loads((Path(__file__).resolve().parents[1] / "agent-recipes" / "e2e" / "store-01-setup.json").read_text(encoding="utf-8"))
+        viewport = next(step for step in recipe["steps"] if step.get("op") == "viewport")
+        self.assertEqual((viewport["width"], viewport["height"]), (STORE_CAPTURE_WIDTH, STORE_CAPTURE_HEIGHT))
+
+    def test_refuses_a_wrong_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            evidence = root / "evidence"
+            recipe, step_id = SHOTS["01-first-run.png"]
+            shot = root / "small.png"
+            self.make_receipt(evidence, 1, recipe, step_id, shot)
+            self.make_png(shot, 1604, 900)
+            with self.assertRaisesRegex(ValueError, "1604x900"):
+                collect(evidence, root / "out")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "test":
+        sys.argv = [sys.argv[0]] + sys.argv[2:]
+        unittest.main()
+    raise SystemExit(main())
