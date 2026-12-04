@@ -68,6 +68,9 @@ export const cloud_account_gate = (...args: Parameters<typeof Host.cloud_account
 export const cloud_account_refresh = (...args: Parameters<typeof Host.cloud_account_refresh>): ReturnType<typeof Host.cloud_account_refresh> =>
   Door.callAsync("cloud_account_refresh", args) as unknown as ReturnType<typeof Host.cloud_account_refresh>;
 
+export const cloud_account_server_ended_notice = (...args: Parameters<typeof Host.cloud_account_server_ended_notice>): ReturnType<typeof Host.cloud_account_server_ended_notice> =>
+  Door.call("cloud_account_server_ended_notice", args) as ReturnType<typeof Host.cloud_account_server_ended_notice>;
+
 export const cloud_account_session_closed = (...args: Parameters<typeof Host.cloud_account_session_closed>): ReturnType<typeof Host.cloud_account_session_closed> =>
   Door.call("cloud_account_session_closed", args) as ReturnType<typeof Host.cloud_account_session_closed>;
 
@@ -590,6 +593,7 @@ export const bir = {
   cloud_account_email_verify,
   cloud_account_gate,
   cloud_account_refresh,
+  cloud_account_server_ended_notice,
   cloud_account_session_closed,
   cloud_account_session_opened,
   cloud_account_sign_out,
@@ -752,6 +756,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "cloud_account_email_verify", kind: "async" },
   { name: "cloud_account_gate", kind: "sync" },
   { name: "cloud_account_refresh", kind: "async" },
+  { name: "cloud_account_server_ended_notice", kind: "sync" },
   { name: "cloud_account_session_closed", kind: "sync" },
   { name: "cloud_account_session_opened", kind: "sync" },
   { name: "cloud_account_sign_out", kind: "async" },
