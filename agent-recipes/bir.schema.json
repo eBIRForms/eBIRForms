@@ -120,6 +120,38 @@
         "taxpayer_type": {
           "type": "string",
           "required": false
+        },
+        "year": {
+          "type": "number",
+          "required": false
+        },
+        "tax_classification": {
+          "type": "string",
+          "required": false
+        },
+        "income_tax_election": {
+          "type": "string",
+          "required": false
+        },
+        "eopt_tier": {
+          "type": "string",
+          "required": false
+        },
+        "business_start_date": {
+          "type": "string",
+          "required": false
+        },
+        "line_of_business": {
+          "type": "string",
+          "required": false
+        },
+        "is_government_withholding_entity": {
+          "type": "boolean",
+          "required": false
+        },
+        "atc_codes": {
+          "type": "array",
+          "required": false
         }
       },
       "keywords": [
@@ -315,6 +347,43 @@
       "required": [],
       "args": {},
       "keywords": []
+    },
+    {
+      "name": "test.store_unverified_receipt",
+      "kind": "invoke",
+      "description": "Test environment only: store an unverified receipt beside a Submitted return so the receipt-authenticity screens can be driven.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "code",
+        "year"
+      ],
+      "args": {
+        "code": {
+          "type": "string",
+          "required": true
+        },
+        "year": {
+          "type": "integer",
+          "required": true
+        },
+        "period": {
+          "type": "integer",
+          "required": false
+        },
+        "tin": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "keywords": [
+        "test",
+        "receipt",
+        "unverified"
+      ]
     },
     {
       "name": "form.save_draft",
@@ -529,6 +598,49 @@
         "generate",
         "template"
       ]
+    },
+    {
+      "name": "test.restore_hold",
+      "kind": "invoke",
+      "description": "Test-environment evidence fixture: queue the open 2551Q, optionally with the restore-held relay or claimed interrupted-send evidence a database restore preserves. Refused outside the test environment; pauses the submission worker so the compared queue states stay still.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {
+        "hold": {
+          "type": "bool",
+          "required": false
+        },
+        "claimed": {
+          "type": "bool",
+          "required": false
+        },
+        "started": {
+          "type": "bool",
+          "required": false
+        }
+      },
+      "keywords": [
+        "test",
+        "restore",
+        "held",
+        "queue"
+      ]
+    },
+    {
+      "name": "test.pause_submission",
+      "kind": "invoke",
+      "description": "Test-environment evidence fixture: pause the submission worker so queue evidence cannot race it. Refused outside the test environment.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {}
     }
   ]
 }

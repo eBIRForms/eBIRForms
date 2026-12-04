@@ -10,6 +10,7 @@ function App() {
   const code = signal("");
   const pin = signal("");
   const autoPin = signal("");
+  const autoCode = signal("");
   const off = signal("");
   const done = signal("none");
   const doneCount = signal(0);
@@ -19,6 +20,7 @@ function App() {
       <Text testID="r-code">{`Code: ${code() || "empty"}`}</Text>
       <Text testID="r-pin">{`Pin: ${pin() || "empty"}`}</Text>
       <Text testID="r-auto-pin">{`AutoPin: ${autoPin() || "empty"}`}</Text>
+      <Text testID="r-auto-code">{`AutoCode: ${autoCode() || "empty"}`}</Text>
       <Text testID="r-off">{`Off: ${off() || "empty"}`}</Text>
       <Text testID="r-done">{`Done: ${done()}`}</Text>
       <Text testID="r-done-count">{`DoneCount: ${doneCount()}`}</Text>
@@ -47,6 +49,18 @@ function App() {
           done.set(v);
           doneCount.set(doneCount() + 1);
           if (v === "1234") autoPin.set("");
+        }}
+      />
+      <PinCells
+        testID="p-auto-code"
+        label="Sign-in code"
+        length={6}
+        value={autoCode()}
+        onChange={(v) => autoCode.set(v)}
+        onComplete={(v) => {
+          done.set(v);
+          doneCount.set(doneCount() + 1);
+          if (v === "123456") autoCode.set("");
         }}
       />
       <PinCells testID="p-off" label="PIN" length={4} disabled value={off()} onChange={(v) => off.set(v)} onFocus={() => focused.set("off")} />

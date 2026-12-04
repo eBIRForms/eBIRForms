@@ -45,6 +45,22 @@ test("desktop: every lock action calls the interface", async () => {
   await app.waitFor("text:calls: biometric,forgot,signOut,clientSignIn");
 });
 
+test("desktop: Forgot PIN shows the plain note when the owner proof is not verified", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false } } });
+  expect(app.shows("id:lock-forgot-note")).toBe(false);
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-forgot-note");
+  expect(app.texts()).toContain("PIN reset is not available yet. Try again later.");
+});
+
+test("desktop: Forgot PIN keeps the note closed when the owner proof is verified", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("text:calls: forgot");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(app.shows("id:lock-forgot-note")).toBe(false);
+});
+
 test("desktop: Set PIN mismatch is shown, then matching PINs call set once", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "set" } } });
   expect(app.texts()).toContain("Set a PIN for this device");
@@ -93,6 +109,16 @@ test("desktop: the lock page asks for an available biometric once by itself, wit
   await app.waitFor("text:calls: biometric");
   expect(app.shows("id:owner-lock-pin")).toBe(true);
   expect(app.texts()).toContain("Unlock with Windows Hello");
+});
+
+test("desktop: the Windows Hello automatic prompt does not repeat on a rerender of the same lock appearance", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "windows_hello", wrong: true } } });
+  await app.waitFor("text:calls: biometric");
+  await app.type("id:owner-lock-pin", "0000");
+  await app.waitFor("text:Wrong PIN.");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(app.texts()).toContain("calls: biometric,verify");
+  expect(app.texts()).not.toContain("calls: biometric,biometric,verify");
 });
 
 test("desktop: windows hello label is the interface's label", async () => {

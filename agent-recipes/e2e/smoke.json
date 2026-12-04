@@ -59,6 +59,12 @@
    "phone": "tax-year-narrow.wants"
   },
   {
+   "name": "profile-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "navigate",
    "desktop": "../ui/ui-navigate-app.wants",
    "linux": "navigate-phone.wants",
@@ -87,6 +93,9 @@
     "android": [
      "s14",
      "s2"
+    ],
+    "linux": [
+     "s10"
     ]
    },
    "fallback": {
@@ -95,6 +104,9 @@
    },
    "needs_feature": {
     "ios": "system.keyboard_hide"
+   },
+   "may_scroll_reason": {
+    "linux": "s10 may scroll because the narrow Linux form places item 15 below the 844 px viewport; s12 proves the typed value landed"
    }
   },
   {
@@ -111,7 +123,8 @@
     "phone": "s2 may scroll because the form's floating section bar can cover the Part IV toggle; s2a proves the section opened and s6 proves the row sheet opened"
    },
    "linux": "sheet-press-linux.json",
-   "android": "sheet-press-android.json"
+   "android": "sheet-press-android.json",
+   "desktop": "sheet-press-desktop.json"
   },
   {
    "name": "delete-row",
@@ -155,15 +168,7 @@
     "linux": "queue-after-send-linux.json",
     "android": "queue-after-send-android.json"
    },
-   "android": "queue-android.json",
-   "may_scroll": {
-    "linux": [
-     "aeopt"
-    ]
-   },
-   "may_scroll_reason": {
-    "linux": "aeopt may scroll because the EOPT-tier ask card sits above the item-15 scroll position in the narrow layout; eopts proves the election editor answered and s28 proves validation cleared"
-   }
+   "android": "queue-android.json"
   },
   {
    "name": "birth-date",

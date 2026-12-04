@@ -42,7 +42,8 @@ export interface LockInterface {
   verifyTotp(token: string): MaybePromise<VerifyResult>;
   set(pin: string): MaybePromise<void>;
   biometric(): void;
-  forgot(): void;
+  /** Ask for the platform owner proof. True only when the owner was verified and the reset may continue. */
+  forgot(): MaybePromise<boolean>;
   signOut(): MaybePromise<void>;
   clientSignIn(): void;
 }

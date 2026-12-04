@@ -82,6 +82,14 @@ fn migration_state_value() -> HostResult {
 /// The transient page's Try again: the open begins again for the saved sign-in (§3). The page
 /// re-reads migration_state after it.
 fn migration_try_again() -> HostResult {
+    // Try again exists for the Blocked page, where no room is open. Everywhere else it is
+    // owner-only: a client session must never use it to disturb or replace the owner's room.
+    let snapshot = crate::session::snapshot();
+    let blocked_without_room = matches!(snapshot.phase_kind, crate::session::PhaseKind::Blocked)
+        && snapshot.room.is_none();
+    if !blocked_without_room && crate::account_gate::client_scope()?.is_some() {
+        return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+    }
     let stored = bir_core::cloud_account::load_stored_account()
         .map_err(|error| HostError::new(error.to_string()))?
         .ok_or_else(|| HostError::new("no one is signed in"))?;
@@ -558,6 +566,9 @@ mod tests {
     /// future; the prompt itself runs on the named worker thread, never on the engine thread.
     #[test]
     fn legacy_computer_login_prompt_leaves_the_verbs_own_thread() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         struct BlockingOs {
             entered: std::sync::mpsc::Sender<(String, std::thread::ThreadId)>,
             release: Mutex<std::sync::mpsc::Receiver<()>>,
@@ -645,7 +656,7 @@ mod tests {
     }
 
     struct OfferScratch {
-        _turn: std::sync::MutexGuard<'static, ()>,
+        _turn: bir_core::db::RoomPathTestTurn,
         layout: Layout,
         room: Arc<Mutex<Database>>,
         room_id: bir_core::rooms::RoomId,
@@ -831,6 +842,9 @@ mod tests {
     /// first owner PIN when the account has none.
     #[test]
     fn direct_locked_first_claim_uses_the_real_unlock_verbs() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = crate::session::test_turn();
         crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
         crate::open_room::reset_for_tests();
@@ -940,6 +954,9 @@ mod tests {
     /// then takes the legacy file out of its old place.
     #[test]
     fn offer_add_imports_the_profile_and_sets_the_file_aside() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         offer_answer("add").expect("Add answers the offer");
         assert!(
@@ -957,6 +974,9 @@ mod tests {
     /// No is the real not-mine answer: no import, no move, no change to the file, and the offer note ends.
     #[test]
     fn b2removal_no_marks_the_offer_not_mine_without_touching_the_file() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         let before = std::fs::read(scratch.layout.legacy_database()).unwrap();
         offer_answer("no").expect("No answers the offer");
@@ -973,6 +993,9 @@ mod tests {
     /// offered when it carries neither the moved-file content mark nor a consumed mark.
     #[test]
     fn b2removal_an_unmarked_reappeared_file_is_offered_to_another_account() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         copy_legacy_to_a_new_inode(&scratch);
         sign_b_in(&scratch);
@@ -988,6 +1011,9 @@ mod tests {
     /// A copy of a file the claim record says A already moved is nothing for B: never Ready, never offered.
     #[test]
     fn b2removal_a_moved_files_copy_is_never_offered_to_another_account() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         let sha256 = sha256_path(&scratch.layout.legacy_database());
         rewrite_claim_record(&scratch, |record| {
@@ -1015,6 +1041,9 @@ mod tests {
     /// store error proves the path exists and stays only in the log.
     #[test]
     fn offer_errors_never_carry_os_paths() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let path = std::path::PathBuf::from("<home>/private/device.db");
         let raw = path.to_string_lossy().to_string();
         let errors = [
@@ -1044,9 +1073,79 @@ mod tests {
         assert!(!page.message().contains(&raw), "{}", page.message());
     }
 
+    #[test]
+    fn try_again_runs_from_the_blocked_page_without_signing_out() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(folder.path().to_path_buf());
+        let room_id = bir_core::rooms::room_id_for("https://buwiz.example.test", "user-blocked");
+        bir_core::rooms::DeviceStore::open(&layout)
+            .unwrap()
+            .add_room(&bir_core::rooms::RoomRecord {
+                room_id: room_id.clone(),
+                origin: "https://buwiz.example.test".into(),
+                user_id: "user-blocked".into(),
+                email: Some("user-blocked@example.test".into()),
+                created_at: "2026-12-03T00:00:00+00:00".into(),
+                from_legacy: false,
+            })
+            .unwrap();
+        layout.create_room_dir(&room_id).unwrap();
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-user-blocked".into(),
+            refresh_token: "refresh-user-blocked".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-blocked".into(),
+            email: Some("user-blocked@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::session::begin_open(
+            owner,
+            crate::bir_module::this_engine(),
+            crate::session::OpenWhy::SignIn,
+        );
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Blocked(crate::session::Blocked::Transient {
+                copy_saved: false,
+                detail: "the test's transient".into(),
+            }),
+            None,
+        );
+        assert_eq!(
+            crate::session::snapshot().phase_kind,
+            crate::session::PhaseKind::Blocked
+        );
+        assert!(crate::session::snapshot().room.is_none());
+        register(HostModule::new("bir"))
+            .call("migration_try_again", &HostArguments::new(vec![]))
+            .unwrap();
+        bir_core::platform::set_device_dir_override(None);
+        drop(folder);
+    }
+
     /// The content-keyed consumed mark protects B even when the consumed file returns with a new inode.
     #[test]
     fn b2removal_a_consumed_same_bytes_copy_is_never_offered_to_another_account() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         let sha256 = sha256_path(&scratch.layout.legacy_database());
         let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
@@ -1080,6 +1179,9 @@ mod tests {
     /// The 1699c37e mark was a serialized FileId. It is unknown now, never a start failure.
     #[test]
     fn b2removal_an_old_format_consumed_mark_never_breaks_start() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = offer_scratch();
         let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
         conn.execute(
@@ -1121,6 +1223,9 @@ mod tests {
 
     #[test]
     fn the_sign_out_count_is_distinct_returns_and_never_background_jobs() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let send = bir_core::background_cron::submission_job_key(
             "2551Q",
             "12345678900000",
