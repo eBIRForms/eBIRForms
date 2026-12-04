@@ -214,6 +214,16 @@ struct DeviceRow {
     platform: String,
     name: String,
 }
+/// One PIN-reset request: bound to the sign-in whose bearer token asked for it. The PIN itself is never here.
+struct PinResetRequest {
+    session: String,
+    email: String,
+    code: String,
+    device_name: String,
+    expires: Instant,
+    attempts_left: u32,
+    spent: bool,
+}
 #[derive(Default)]
 struct State {
     options: MockOptions,
@@ -222,6 +232,9 @@ struct State {
     sessions: HashMap<String, User>,
     grants: Vec<Grant>,
     email_requests: HashMap<String, EmailRequest>,
+    pin_reset_requests: HashMap<String, PinResetRequest>,
+    /// `(email, subject)` of each PIN-reset mail the mock "sent": the code mail and the notice.
+    pin_reset_mails: Vec<(String, String)>,
     /// Codes handed out so far (the counter behind [`MockOptions::code`]).
     codes_issued: u32,
     /// When a code was mailed, per address (the per-address limit, and what a test counts).
@@ -509,6 +522,23 @@ impl MockAccount {
     pub fn code_for(&self, email: &str) -> Option<String> {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         newest_request(&state, email).map(|(_, request)| request.code.clone())
+    }
+    /// The `(email, subject)` PIN-reset mails the mock recorded, oldest first.
+    pub fn pin_reset_mails(&self) -> Vec<(String, String)> {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pin_reset_mails
+            .clone()
+    }
+    /// The newest live PIN-reset code for `email` (what the mock mailbox would hold).
+    pub fn pin_reset_code_for(&self, email: &str) -> Option<String> {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state
+            .pin_reset_requests
+            .values()
+            .find(|request| request.email == email && !request.spent)
+            .map(|request| request.code.clone())
     }
     /// How many codes were mailed to `email` (starts and resends), as the mock prints them.
     pub fn codes_mailed(&self, email: &str) -> usize {
@@ -1144,11 +1174,134 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
                 json!({}),
             )
         }
+        ("POST", "/api/pin-reset/start") => pin_reset_start(r, state, &value),
+        ("POST", "/api/pin-reset/verify") => pin_reset_verify(r, state, &value),
         ("POST", "/api/devices") => register_device(r, state, &value),
         ("GET", "/api/tax-profiles") => tax_profiles(r, state, &query),
         ("POST", "/api/tax-profiles") => add_tax_profile(r, state),
         _ => oauth(404, "not_found", "no such endpoint"),
     }
+}
+
+fn nested_failure(status: u16, code: &str, message: &str) -> Response {
+    json_response(status, json!({"error":{"code":code,"message":message}}))
+}
+
+fn pin_reset_bearer<'a>(r: &Request, state: &'a State) -> Result<(usize, &'a Grant), Response> {
+    let bearer = r
+        .headers
+        .get("authorization")
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    match state
+        .grants
+        .iter()
+        .enumerate()
+        .find(|(_, g)| g.access == bearer && g.access_expires > Instant::now())
+    {
+        Some(found) => Ok(found),
+        None => Err(nested_failure(
+            401,
+            "invalid_token",
+            "The sign-in token is not valid.",
+        )),
+    }
+}
+
+/// `POST /api/pin-reset/start`: the mock mails the deterministic next code and records the mail.
+fn pin_reset_start(r: &Request, state: &mut State, value: &Value) -> Response {
+    let (_, grant) = match pin_reset_bearer(r, state) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let session = grant.session.clone();
+    let email = grant.user.email.clone();
+    let account = grant.user.id.clone();
+    let install = grant.install.clone();
+    let request_id = token();
+    let code = new_code(state);
+    let device_name = value
+        .get("device_name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            install.as_deref().and_then(|install| {
+                state
+                    .registered
+                    .get(&(account.clone(), install.to_owned()))
+                    .map(|row| row.name.clone())
+            })
+        })
+        .unwrap_or_else(|| "this device".into());
+    state
+        .pin_reset_mails
+        .push((email.clone(), "Your eBIRForms PIN reset code".into()));
+    println!("[mock-account] PIN reset mail for {email}: Your eBIRForms PIN reset code");
+    println!("[mock-account] PIN reset code for {email}: {code}");
+    state.pin_reset_requests.insert(
+        request_id.clone(),
+        PinResetRequest {
+            session,
+            email,
+            code,
+            device_name,
+            expires: Instant::now() + Duration::from_secs(600),
+            attempts_left: ATTEMPTS,
+            spent: false,
+        },
+    );
+    json_response(200, json!({"request_id":request_id,"expires_in":600}))
+}
+
+/// `POST /api/pin-reset/verify`: the notice is recorded before the success answer, as the server contract orders it.
+fn pin_reset_verify(r: &Request, state: &mut State, value: &Value) -> Response {
+    let (_, grant) = match pin_reset_bearer(r, state) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let session = grant.session.clone();
+    let get = |k: &str| value.get(k).and_then(Value::as_str).unwrap_or_default();
+    let Some(request) = state.pin_reset_requests.get_mut(get("request_id")) else {
+        return nested_failure(400, "code_invalid", "That reset code is not right.");
+    };
+    if request.spent || request.session != session {
+        return nested_failure(400, "code_invalid", "That reset code is not right.");
+    }
+    if request.expires <= Instant::now() {
+        return nested_failure(400, "code_expired", "That reset code has expired.");
+    }
+    if request.attempts_left == 0 {
+        return nested_failure(
+            400,
+            "too_many_tries",
+            "Too many wrong codes. Ask for a new reset code.",
+        );
+    }
+    if get("code") != request.code {
+        request.attempts_left -= 1;
+        return if request.attempts_left == 0 {
+            nested_failure(
+                400,
+                "too_many_tries",
+                "Too many wrong codes. Ask for a new reset code.",
+            )
+        } else {
+            nested_failure(400, "code_invalid", "That reset code is not right.")
+        };
+    }
+    request.spent = true;
+    let email = request.email.clone();
+    let device = request.device_name.clone();
+    println!("[mock-account] PIN reset mail for {email}: A PIN reset was asked for in eBIRForms");
+    state
+        .pin_reset_mails
+        .push((email, "A PIN reset was asked for in eBIRForms".into()));
+    json_response(
+        200,
+        json!({"verified":true,"device":device,"at":unix_now()}),
+    )
 }
 
 /// The contract's error: `{"error": code, "message": sentence}` and whatever else the code carries; a `retry_after` is
@@ -2385,6 +2538,67 @@ mod tests {
         MockAccount::start_with("127.0.0.1:0".parse().unwrap(), options)
             .await
             .unwrap()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn pin_reset_mails_and_verify_follow_the_server_contract() {
+        let server = mock(MockOptions::default()).await;
+        let url = server.url();
+        let token = server.app_token("reset@example.test");
+        let state = server.state.clone();
+        let (started, mailbox_code, verified) = tokio::task::spawn_blocking(move || {
+            let bearer = Some(token.clone());
+            let mut http = BlockingHttp::new();
+            let started = http
+                .exchange(&HttpRequest {
+                    method: "POST",
+                    url: format!("{url}/api/pin-reset/start"),
+                    content_type: "application/json",
+                    bearer: bearer.clone(),
+                    body: "{}".into(),
+                })
+                .unwrap();
+            let answer: Value = serde_json::from_str(&started.body).unwrap();
+            let request_id = answer["request_id"].as_str().unwrap().to_owned();
+            let mailbox_code = state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .pin_reset_requests
+                .values()
+                .find(|request| request.email == "reset@example.test" && !request.spent)
+                .map(|request| request.code.clone());
+            let verified = http
+                .exchange(&HttpRequest {
+                    method: "POST",
+                    url: format!("{url}/api/pin-reset/verify"),
+                    content_type: "application/json",
+                    bearer,
+                    body: json!({"request_id":request_id,"code":DEFAULT_CODE}).to_string(),
+                })
+                .unwrap();
+            (started, mailbox_code, verified)
+        })
+        .await
+        .unwrap();
+        assert_eq!(started.status, 200);
+        assert_eq!(mailbox_code.as_deref(), Some(DEFAULT_CODE));
+        assert_eq!(server.pin_reset_code_for("reset@example.test"), None);
+        assert_eq!(verified.status, 200);
+        let answer: Value = serde_json::from_str(&verified.body).unwrap();
+        assert_eq!(answer["verified"], true);
+        assert_eq!(
+            server.pin_reset_mails(),
+            vec![
+                (
+                    "reset@example.test".into(),
+                    "Your eBIRForms PIN reset code".into()
+                ),
+                (
+                    "reset@example.test".into(),
+                    "A PIN reset was asked for in eBIRForms".into()
+                ),
+            ]
+        );
     }
 
     #[test]

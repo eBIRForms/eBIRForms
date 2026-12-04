@@ -41,7 +41,7 @@ mod reader;
 pub(crate) mod receipts;
 mod setups;
 pub use queueable::{AmendmentBase, ClaimQueueableResult, RevertedForAmendment};
-pub use receipts::ReceiptConfirmationOutcome;
+pub use receipts::{ReceiptConfirmationOutcome, ReceiptMailBodyReadState};
 pub use setups::SetupApplied;
 mod submissions;
 pub(crate) mod taxpayers;
@@ -3047,14 +3047,14 @@ mod tests {
 
     #[test]
     fn app_database_path_defaults_to_data_dir_bir_data() {
-        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
             assert_eq!(app_database_path(), default_database_path());
             assert_eq!(
                 default_database_path(),
                 crate::platform::data_dir().join("bir_data.db")
             );
         });
-        temp_env::with_var("BIR_DATABASE_PATH", Some(""), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(""), || {
             assert_eq!(app_database_path(), default_database_path());
         });
     }
@@ -3063,7 +3063,7 @@ mod tests {
     fn app_database_path_honors_bir_database_path_override() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let override_path = directory.path().join("ci-bir.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(&override_path), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(&override_path), || {
             assert_eq!(app_database_path(), override_path);
             assert_ne!(app_database_path(), default_database_path());
         });
@@ -3086,7 +3086,7 @@ mod tests {
         let named = tempfile::tempdir().expect("temporary directory");
         let from_env = named.path().join("env").join("bir_data.db");
         let in_process = named.path().join("thread").join("bir_data.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(&from_env), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(&from_env), || {
             if cfg!(debug_assertions) || test_environment() {
                 assert_eq!(single_room_database(), Some(from_env.clone()));
                 assert_eq!(app_database_path(), from_env);
@@ -3108,7 +3108,7 @@ mod tests {
     fn database_path_override_is_ignored_in_release() {
         let named = tempfile::tempdir().expect("temporary directory");
         let path = named.path().join("bir_data.db");
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", None),
                 ("BIR_DATABASE_PATH", Some(path.to_str().expect("utf8"))),
@@ -3134,7 +3134,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("temporary directory");
         let room = folder.path().join("rooms").join("a").join("bir_data.db");
         let named = folder.path().join("named.db");
-        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
             set_open_room_database(Some(room.clone()));
             assert_eq!(app_database_path(), room);
             set_database_path_override(Some(named.clone()));
@@ -3157,10 +3157,15 @@ mod tests {
         let named = tempfile::tempdir().expect("temporary directory");
         let from_env = named.path().join("from-env.db");
         let in_process = named.path().join("in-process.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(&from_env), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(&from_env), || {
             assert_eq!(app_database_path(), from_env);
             set_database_path_override(Some(in_process.clone()));
-            let seen_elsewhere = std::thread::spawn(app_database_path).join().unwrap();
+            let seen_elsewhere = std::thread::spawn(|| {
+                crate::test_env::inherit_write_scope();
+                app_database_path()
+            })
+            .join()
+            .unwrap();
             let seen_here = app_database_path();
             set_database_path_override(None);
             assert_eq!(seen_here, in_process);
@@ -3176,7 +3181,7 @@ mod tests {
         let named = tempfile::tempdir().expect("temporary directory");
         let first_file = named.path().join("first.db");
         let second_file = named.path().join("second.db");
-        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        crate::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
             let (named_tx, named_rx) = std::sync::mpsc::channel();
             let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
             let first = {
@@ -3224,7 +3229,7 @@ mod tests {
         let named = tempfile::tempdir().expect("temporary directory");
         let mine = named.path().join("mine.db");
         let its_own = named.path().join("its-own.db");
-        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        crate::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
             set_database_path_override(Some(mine.clone()));
             let handed = capture_database_path_override();
             let uninformed = std::thread::spawn(app_database_path).join().unwrap();
@@ -3282,7 +3287,7 @@ mod tests {
             (Some("2"), false),
             (Some("enabled"), false),
         ] {
-            temp_env::with_vars(
+            crate::test_env::with_vars(
                 [
                     ("EBIR_TEST_ENV", value),
                     ("BIR_SFTP_DRY_RUN", None),
@@ -3333,7 +3338,7 @@ mod tests {
     fn open_live_database_is_file_backed_not_ephemeral() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("live.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             let (db, opened, recovered) = open_live_database().expect("open live file db");
             assert_eq!(opened, db_path);
             assert!(recovered.is_none());
@@ -3816,7 +3821,7 @@ mod tests {
     fn open_live_database_seeds_the_shipped_holidays() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("seeded.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             let (db, _, _) = open_live_database().expect("open live file db");
             assert!(
                 db.get_deadline_overrides()
@@ -3830,7 +3835,7 @@ mod tests {
     fn second_open_live_database_is_refused_until_first_drops() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("owned.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             let (first, opened, _) = open_live_database().expect("first live owner");
             assert_eq!(opened, db_path);
             let error = match open_live_database() {
@@ -3861,7 +3866,7 @@ mod tests {
     fn owner_lock_taken_twice_in_one_process_reuses_it() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("bir_data.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             let hold = hold_owner_lock(&db_path).expect("the whole-run hold");
             let again = hold_owner_lock(&db_path).expect("a second hold is the same lock");
             let (db, opened, _) = open_live_database().expect("the app opens its own file");
@@ -3948,7 +3953,7 @@ mod tests {
     #[test]
     fn owner_lock_still_refuses_another_process() {
         const CHILD: &str = "BIR_CORE_OWNER_LOCK_CHILD";
-        if let Some(path) = std::env::var_os(CHILD) {
+        if let Some(path) = crate::test_env::var_os(CHILD) {
             let db_path = PathBuf::from(path);
             assert!(matches!(
                 try_acquire_live_owner_lock(&db_path),
@@ -3997,7 +4002,7 @@ mod tests {
     fn open_serve_database_does_not_quarantine() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("serve.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             {
                 let db = Database::open(&db_path).expect("seed");
                 db.set_setting("probe", "keep").expect("write");
@@ -4157,7 +4162,7 @@ mod tests {
             (Some("1"), MasterKeyPlan::TestKey),
             (Some("true"), MasterKeyPlan::TestKey),
         ] {
-            temp_env::with_vars(
+            crate::test_env::with_vars(
                 [
                     ("EBIR_TEST_ENV", value),
                     (crate::platform::NO_KEYCHAIN_ENV, Some("1")),
@@ -4275,7 +4280,7 @@ mod tests {
     #[test]
     fn the_plain_build_keeps_its_database_in_the_nsh_data_folder() {
         let home = tempfile::tempdir().expect("temporary home");
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("HOME", Some(home.path().as_os_str())),
                 ("XDG_DATA_HOME", None),

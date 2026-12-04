@@ -1,0 +1,45 @@
+{
+ "v": 1,
+ "name": "android-client-sign-in",
+ "params": [
+  "client_tin_root",
+  "client_pin"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "lock-client-sign-in"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "sign-in",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s4",
+   "op": "type",
+   "target": "auth-tin",
+   "text": "$client_tin_root"
+  },
+  {
+   "id": "s5",
+   "op": "type",
+   "target": "auth-tp-pin",
+   "text": "$client_pin"
+  },
+  {
+   "id": "s7",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  }
+ ]
+}

@@ -1,0 +1,88 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "undo-import-seam",
+  "fingerprint": "fnv1a64:e5531cf0ee1e3cb5",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 371
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 39
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 347
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 33
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 362
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 27
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 177,
+      "screenshot": {
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\008-s8.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 367
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 164,
+      "screenshot": {
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\010-s10.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 18
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\008-s8.png",
+      "ok": true
+    },
+    {
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\010-s10.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2329
+}

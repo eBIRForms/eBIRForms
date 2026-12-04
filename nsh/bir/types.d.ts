@@ -190,6 +190,8 @@ export interface ImportResult {
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
 /** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
@@ -270,6 +272,8 @@ export function cloud_account_refresh(): Promise<CloudAccountStatus>;
 export function cloud_account_sign_out(): Promise<CloudAccountStatus>;
 export function cloud_account_session_opened(): null;
 export function cloud_account_session_closed(): null;
+/** Counts server-ended sign-ins whose close ran in this process; the shell compares generations so the gate returns on every platform. */
+export function cloud_account_server_ended_notice(): number;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 
@@ -293,6 +297,19 @@ export function cloud_account_email_verify(code: string): Promise<CloudEmailChec
 export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
+
+export interface CloudPinResetStep {
+    step: "code" | "unavailable";
+    expires_in: number;
+    message: string | null;
+}
+export interface CloudPinResetCheck {
+    outcome: "verified" | "wrong" | "expired" | "unavailable";
+    message: string | null;
+}
+export function cloud_pin_reset_start(device_name: string | null): Promise<CloudPinResetStep>;
+export function cloud_pin_reset_verify(code: string): Promise<CloudPinResetCheck>;
+export function cloud_pin_reset_cancel(): null;
 
 export interface ClientHandoffState {
     /** Whether the device offers client sign-in. */
@@ -1078,8 +1095,10 @@ export function set_owner_biometrics(enabled: boolean): Promise<OwnerBiometricAn
 
 export interface OwnerBiometricUnlock extends OwnerBiometricState {
     proof: OwnerProof;
-    /** True only after the OS verified the enrolled biometry; exactly what a correct owner PIN would release. */
+    /** True only after the OS verified the enrolled biometry outside a client session; exactly what a correct owner PIN would release. */
     unlocked: boolean;
+    /** True when the proof ended a stale client session and left the owner's room locked for the PIN or recovery key. */
+    client_ended: boolean;
 }
 /** Unlock the open room with its enrolled biometry; cancelled or unavailable changes nothing. */
 export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;

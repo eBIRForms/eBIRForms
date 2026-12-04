@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "owner-return-first-pin",
+  "fingerprint": "fnv1a64:a4a336e7624acd05",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 78
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 536
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 758
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 168,
+      "screenshot": {
+        "path": "<home>/proof1043-after-final/09-owner-return-first-pin/005-s7.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 74
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1199
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 170,
+      "screenshot": {
+        "path": "<home>/proof1043-after-final/09-owner-return-first-pin/008-s10.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>/proof1043-after-final/09-owner-return-first-pin/005-s7.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/proof1043-after-final/09-owner-return-first-pin/008-s10.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2998
+}

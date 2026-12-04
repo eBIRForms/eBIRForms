@@ -798,7 +798,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("python-version: '3.13'", windows)
         self.assertIn("toolchain: 1.99.0", windows)
         self.assertIn("cargo install just --version 1.45.0 --locked", windows)
-        self.assertIn("run: python -m unittest discover -s scripts/tests -v", windows)
+        self.assertIn("run: python scripts/sharded_unittest.py ${{ matrix.shard }} 2 -v", windows)
+        self.assertIn("shard: [0, 1]", windows)
         for gate_name in ("ci-ok", "tests-ok"):
             with self.subTest(gate=gate_name):
                 gate = job(CI, gate_name)

@@ -45,6 +45,16 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, OwnerLock};
+/// Lowercase hex SHA-256 of a file, as the pre-rooms backup record stores it.
+pub fn file_sha256(path: &std::path::Path) -> std::io::Result<String> {
+    files::sha256_file(path)
+}
+
+/// Lowercase hex SHA-256 of the one `bir_data.db` inside a pre-rooms safety zip.
+pub fn zip_entry_sha256(path: &std::path::Path) -> std::io::Result<String> {
+    files::zip_entry_sha256(path)
+}
+
 use crate::rooms::{DeviceStore, DeviceStoreError, Layout, RoomId, RoomLookup, RoomRecord};
 
 pub use probe::{CredentialKinds, LegacyProbe, probe_legacy};
@@ -984,6 +994,7 @@ impl LegacyClaim {
                             &legacy,
                             &room.room_id,
                             &copy,
+                            true,
                             &mut mark_verified,
                         ) {
                             Ok((aside, lock)) => (Some(aside), Some(lock)),
@@ -1112,18 +1123,20 @@ impl LegacyClaim {
         let mut offer = record.as_ref().is_some_and(Record::moved);
         let room_file = self.layout.room_database(&room.room_id);
         if !offer && files::exists(&room_file).map_err(io_failure)? {
-            let truncated_move_copy = record.as_ref().is_some_and(|record| {
+            let interrupted_move_copy = record.as_ref().is_some_and(|record| {
                 record.step == Step::Copied
                     && record.room_id() == Some(room.room_id.clone())
-                    && files::is_truncated_copy_of(&room_file, &legacy)
+                    && record_is_claimant(record, who)
             });
             if files::room_is_empty(&room_file) {
                 // Pristine schema is overwritten in place; nothing is recorded about it.
-            } else if truncated_move_copy {
-                // A crash in the copy window left a prefix of this very legacy file. Park it
-                // before the session opens the room: opening that partial database would migrate
-                // or fail on copy output as though it were room data, and the retry would never
-                // reach the credential again. The partial bytes are preserved, never deleted.
+            } else if interrupted_move_copy {
+                // A crash in the online-backup window leaves copy output that need not be a byte
+                // prefix of the source (much of it can still be in the room WAL). The durable
+                // Copied step is what identifies it. Park it before the session opens the room:
+                // opening that partial database would migrate or fail on copy output as though it
+                // were room data, and the retry would never reach the credential again. Anything
+                // a worker wrote there is preserved aside too, never deleted.
                 files::park_partial_room_copy(&room_file, &self.layout.room_dir(&room.room_id))
                     .map_err(io_failure)?;
             } else {
@@ -1136,6 +1149,29 @@ impl LegacyClaim {
         // room's offer so the cut-off rename can finish. This also closes the race in which an
         // import commits after Ready was returned but before ReadyClaim::claim moves the file.
         let content_sha256 = files::sha256_file(&legacy).map_err(io_failure)?;
+        // Windows finish: a file whose move already finished but whose rename aside was impossible
+        // while a holder kept it open (SQLite opens without FILE_SHARE_DELETE) is set aside here once
+        // it is free — the bytes still match the move record exactly, so nothing is lost either way.
+        if let Some(record) = &record
+            && record.step == Step::Done
+            && matches!(record.legacy_aside_file.as_deref(), Some(""))
+            && record.raw_sha256.as_deref() == Some(content_sha256.as_str())
+        {
+            if let Some(room_id) = record.room_id()
+                && let Some(aside) = files::finish_deferred_aside(
+                    &legacy,
+                    self.layout.device_dir(),
+                    &self.layout.room_dir(&room_id),
+                )
+            {
+                let mut finished = record.clone();
+                finished.legacy_aside_file = Some(aside);
+                if let Err(error) = self.write_record(&finished) {
+                    tracing::warn!("finished deferred legacy aside not recorded: {error}");
+                }
+                return Ok(Start::Nothing);
+            }
+        }
         // A file A already moved is marked by the claim record's room and raw content hash. A
         // byte-for-byte reappearance is therefore nothing for every other account: never Ready,
         // never offered, even when no Add-consumption mark exists.
@@ -1283,6 +1319,70 @@ impl LegacyClaim {
     }
 
     // -------------------------------------------------------------------------------------------- steps 5 to 8
+
+    /// A legacy credential the person did not type at the claim is never a credential of the
+    /// room afterwards: the filing file's admin rows move in with the data, and while no owner
+    /// PIN exists they would otherwise BE the lock the next launch asks for — a 4-digit PIN a
+    /// recovery-key or computer-login opener never knew, with the written-down key already
+    /// spent. `unlocked_by` travels in the record from the end of step 2, so a resume after a
+    /// kill decides exactly like the first run. A record written before this rule (no
+    /// `unlocked_by`) retires NOTHING and finishes exactly as it always did — the rows it leaves
+    /// are the pre-fix behaviour, never a new failure. Typed proofs survive: the PIN only when
+    /// the claim was opened by PIN (it is being adopted as the owner PIN), the authenticator
+    /// only when opened by authenticator. Client taxpayer rows are never touched: the solo
+    /// retirement is only the root taxpayer's row, the help-desk one only the two settings.
+    /// Solo or help desk is read from the room's own access_mode row, exactly as the host reads
+    /// it — the schema is this crate's own.
+    /// The rule after a claim of a locked file: the ONLY old credential that survives is a PIN the
+    /// person typed at the claim (it is adopted as the owner PIN). The authenticator is retired
+    /// always — also when it was the one typed: it proved the person once, and keeping it is never
+    /// safe (a "Just me" file can carry a different secret on each branch profile of the same
+    /// taxpayer, the probe accepts any of them, and the v22 migration keeps only the head-office
+    /// one: a kept secret can be one the person does not hold). A record without `unlocked_by`
+    /// (written by an older build) retires NOTHING. Client rows are never touched. Failure is a
+    /// passing error of the fix-ups step: the finish then answers transient, the record is never
+    /// written Done with an untyped credential still in the room, and the resume retries.
+    fn retire_untyped_legacy_credentials(
+        db: &crate::db::Database,
+        unlocked_by: Option<UnlockedBy>,
+    ) -> Result<(), String> {
+        let Some(opened_by) = unlocked_by else {
+            return Ok(());
+        };
+        if let Some(error) = injected(Inject::Retire) {
+            return Err(error.to_string());
+        }
+        let retire_pin = opened_by != UnlockedBy::Pin;
+        match db
+            .get_setting("access_mode")
+            .map_err(|error| error.to_string())?
+            .as_deref()
+        {
+            Some("helpdesk") => {
+                if retire_pin {
+                    db.delete_setting("app_lock_pin_hash")
+                        .map_err(|error| error.to_string())?;
+                }
+                db.delete_setting("app_totp_secret")
+                    .map_err(|error| error.to_string())?;
+            }
+            Some("solo") => {
+                if let Some(root) = db
+                    .get_setting("admin_tin_root")
+                    .map_err(|error| error.to_string())?
+                {
+                    if retire_pin {
+                        db.set_taxpayer_pin_hash(&root, None)
+                            .map_err(|error| error.to_string())?;
+                    }
+                    db.set_taxpayer_totp_secret(&root, None)
+                        .map_err(|error| error.to_string())?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 
     /// Steps 5–8 for a file already in `room`'s folder. Idempotent: each run picks up where the record says, and the
     /// hash check runs only before step 6 has changed the file.
@@ -1518,7 +1618,19 @@ impl LegacyClaim {
         }
         let db = Database::open(room_file)
             .map_err(|error| db_failure(MovedNotOpenedReason::Open, error))?;
-        let fixed = (|| -> Result<Vec<(String, String)>, crate::db::DbError> {
+        // Power loss, not process death, is the danger here: the room runs at synchronous = NORMAL
+        // (db/mod.rs), so commits can sit in the WAL unsynced while the claim record — device.db, at
+        // FULL — already calls step 6 done. A cut in that window loses the fix-ups and the retire
+        // for good. This connection therefore commits at FULL: what step 6 writes is on disk before
+        // the record may advance, and the checkpoint below puts the bytes in the database file
+        // itself. Process kills are unaffected either way (the WAL survives them).
+        if let Err(error) = db.conn.execute_batch("PRAGMA synchronous = FULL") {
+            return Err(db_failure(
+                MovedNotOpenedReason::Open,
+                crate::db::DbError::Sqlite(error),
+            ));
+        }
+        let fixed = (|| -> Result<(Vec<(String, String)>, bool), crate::db::DbError> {
             #[cfg(test)]
             if injected(Inject::Fixups).is_some() {
                 return Err(sqlite_full());
@@ -1561,16 +1673,62 @@ impl LegacyClaim {
             crate::restore_guard::mark_restored_rows_pending(room_file)
                 .map_err(crate::db::DbError::Io)?;
             crate::import::demote_restored_queued_returns(&db)?;
-            if crate::import::queued_send_evidence_pending(&db)? {
+            // The marker's unlink is the LAST room-side act of the step, after the durability
+            // checkpoint below: a power cut may never lose the demotion while the marker that
+            // would repeat it is already gone. Holding it past the checkpoint is always safe —
+            // a surviving marker only repeats the demotion at the next worker launch.
+            let clear_marker = !crate::import::queued_send_evidence_pending(&db)?;
+            if !clear_marker {
                 tracing::info!("legacy claim: moved queued rows carry send evidence; sending stays held for reconciliation");
-            } else {
-                let _ = crate::restore_guard::clear_restored_rows_pending(room_file);
             }
-            Ok(device_values)
+            Ok((device_values, clear_marker))
         })()
         .map_err(|error| {
             db_failure(MovedNotOpenedReason::Fixups, error)
         })?;
+        let (fixed, clear_marker) = fixed;
+        // The untyped legacy credentials retire in this same fix-ups write into the room, ahead of
+        // every Done: a failure is passing — transient, the record not Done, the resume retries —
+        // exactly what a failed adoption of the typed PIN below answers today. The two writes
+        // cannot share one transaction: the adoption is a device-store row, this is the room file.
+        if let Err(detail) = Self::retire_untyped_legacy_credentials(&db, record.unlocked_by) {
+            return Err(StepFailure::Passing(TransientCause::Io, detail));
+        }
+        // The retire is the step's last room write: checkpoint the WAL into the database file and
+        // truncate it, so even a close that no other connection outlives cannot leave the step's
+        // bytes only in a side file. The result row is checked — busy or an error is the same
+        // passing failure as the retire's: transient, not Done, retried at the resume.
+        if let Some(error) = injected(Inject::Checkpoint) {
+            return Err(StepFailure::Passing(TransientCause::Io, error.to_string()));
+        }
+        let checkpoint = db
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                row.get::<_, i64>(0)
+            });
+        match checkpoint {
+            Ok(0) => {
+                #[cfg(any(test, feature = "test-support"))]
+                FIXUP_CHECKPOINTS_FOR_TEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            Ok(_) => {
+                // Busy is not a failure: FULL already made every write of the step durable, and a
+                // busy answer only means another connection (the session's own open room among
+                // them) still reads — the frames checkpoint at the next quiet moment instead.
+                tracing::info!(
+                    "legacy claim: the step-6 checkpoint was busy; the writes are durable regardless"
+                );
+                #[cfg(any(test, feature = "test-support"))]
+                FIXUP_CHECKPOINTS_FOR_TEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            Err(error) => {
+                return Err(StepFailure::Passing(TransientCause::Io, error.to_string()));
+            }
+        }
+        // Durable now: the marker may go.
+        if clear_marker {
+            let _ = crate::restore_guard::clear_restored_rows_pending(room_file);
+        }
         drop(db);
 
         let device = (|| -> Result<(), DeviceStoreError> {
@@ -2138,6 +2296,11 @@ impl ReadyClaim {
             );
         }
 
+        // Whether this same claimant's earlier attempt already entered the room-copy window.
+        // The durable Copied step is proof that non-pristine output at this room path may be that
+        // attempt's partial SQLite backup, even though it is not proof the copy finished.
+        let copy_output_may_exist = record.step == Step::Copied;
+
         // 3. The raw safety copy.
         let copy = match files::raw_safety_copy(&claim.layout, &room, &legacy) {
             Ok(copy) => copy,
@@ -2149,6 +2312,8 @@ impl ReadyClaim {
                 return claim.failed(transient, Step::Unlocked);
             }
         };
+        // Copied names the verified safety copy, never proof that the room copy finished. Only
+        // the Moved record written after verification closes that window.
         record.raw_user_version = Some(copy.user_version);
         record.raw_sha256 = Some(copy.raw_sha256.clone());
         record.zip = Some(copy.zip_name.clone());
@@ -2177,6 +2342,7 @@ impl ReadyClaim {
             &legacy,
             &room.room_id,
             &copy,
+            copy_output_may_exist,
             &mut mark_verified,
         ) {
             Ok(result) => result,
@@ -2274,6 +2440,11 @@ impl Offer {
     /// The words of the offer (ruled).
     pub const MESSAGE: &'static str =
         "Tax profiles from an older version of eBIRForms were found on this device.";
+
+    /// The room this verified offer is allowed to write. A session or slot switch never widens it.
+    pub fn room(&self) -> &RoomId {
+        &self.gate.room.room_id
+    }
 
     /// The whole-profile export of the file imported into `room`, then the file renamed aside.
     /// The content-keyed consumption record makes a repeated add, a crash mid-add and another
@@ -2544,6 +2715,12 @@ pub(crate) enum Inject {
     /// Step 6: the room file's transaction (made as SQLite's own `SQLITE_FULL`, only in tests).
     #[cfg_attr(not(test), allow(dead_code))]
     Fixups,
+    /// Step 6: the durability checkpoint of the room write.
+    #[cfg_attr(not(test), allow(dead_code))]
+    Checkpoint,
+    /// Step 6: the retirement of the untyped legacy credentials.
+    #[cfg_attr(not(test), allow(dead_code))]
+    Retire,
     /// Step 6: the device store's rows.
     DeviceRows,
     /// Step 7: the open check.
@@ -2575,6 +2752,11 @@ pub(crate) fn injected(point: Inject) -> Option<std::io::Error> {
     let _ = point;
     None
 }
+
+/// Counts the completed step-6 checkpoints; a test reads it to prove the finish ran one.
+#[cfg(any(test, feature = "test-support"))]
+pub static FIXUP_CHECKPOINTS_FOR_TEST: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
 
 #[cfg(feature = "test-support")]
 static FAIL_DEVICE_ROWS_FOR_TEST: std::sync::atomic::AtomicBool =

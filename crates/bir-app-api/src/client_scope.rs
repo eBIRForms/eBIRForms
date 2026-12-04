@@ -91,12 +91,16 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_sign_out", Rule::Owner),
     ("cloud_account_session_opened", Rule::Owner),
     ("cloud_account_session_closed", Rule::Owner),
+    ("cloud_account_server_ended_notice", Rule::Always),
     ("welcome_first_time", Rule::Owner),
     ("cloud_account_email_start", Rule::Always),
     ("cloud_account_email_verify", Rule::Always),
     ("cloud_account_email_resend", Rule::Always),
     ("cloud_account_email_cancel", Rule::Always),
     ("cloud_account_email_pending", Rule::Always),
+    ("cloud_pin_reset_start", Rule::Owner),
+    ("cloud_pin_reset_verify", Rule::Owner),
+    ("cloud_pin_reset_cancel", Rule::Owner),
     ("client_handoff_state", Rule::Always),
     ("set_client_handoff", Rule::Owner),
     ("list_taxpayers", Rule::ScopedRead),
@@ -395,6 +399,7 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                 name,
                 "cloud_account_gate"
                     | "cloud_account_status"
+                    | "cloud_account_server_ended_notice"
                     | "migration_state"
                     | "owner_lock_state"
             ))
@@ -574,6 +579,11 @@ mod tests {
             &HostArguments::new(vec![]),
             Ok(HostValue::Str("offered".into())),
         );
+        let server_ended = after(
+            "cloud_account_server_ended_notice",
+            &HostArguments::new(vec![]),
+            Ok(HostValue::Number(1.0)),
+        );
         bir_core::platform::set_device_dir_override(None);
         assert!(
             filtered.is_ok(),
@@ -590,6 +600,10 @@ mod tests {
         assert!(
             migration.is_ok(),
             "the migration read became the client refusal: {migration:?}"
+        );
+        assert!(
+            server_ended.is_ok(),
+            "the server-ended notice became the client refusal: {server_ended:?}"
         );
     }
 
@@ -749,6 +763,21 @@ mod tests {
             owner_verb.as_ref().err().map(|error| error.to_string()),
             Some(CLIENT_WRITE_REFUSED.into()),
             "a client reached an owner verb: {owner_verb:?}"
+        );
+    }
+
+    #[test]
+    fn a_client_cannot_start_an_owner_pin_reset() {
+        crate::bir_module::use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        let reset = before("cloud_pin_reset_start", &HostArguments::new(vec![]));
+        assert_eq!(
+            reset.as_ref().err().map(|error| error.to_string()),
+            Some(CLIENT_WRITE_REFUSED.into()),
+            "a client reached the PIN-reset start verb: {reset:?}"
         );
     }
 

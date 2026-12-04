@@ -7,6 +7,19 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failed=0
 
+cat >"$work/token-order.py" <<'PYHELPER'
+import sys
+stop = token = start = None
+for number, line in enumerate(open(sys.argv[1]), 1):
+    if "am force-stop" in line and stop is None:
+        stop = number
+    if "files/gpui-agent-token" in line and stop is not None and number > stop and token is None:
+        token = number
+    if "am start" in line and start is None:
+        start = number
+raise SystemExit(0 if stop and token and start and stop < token < start else 1)
+PYHELPER
+
 check() { # name, then a command that must succeed
     local name="$1"
     shift
@@ -76,7 +89,7 @@ cp "$work/adb.keep" "$sdk/platform-tools/adb"
 
 # The token: only to the chosen device, once the host is installed, and only while the launcher lives.
 adb="$sdk/platform-tools/adb"
-export GPUI_AGENT_TOKEN=handoff-test-token NSH_AGENT_TOKEN_PAUSE=0.05
+export GPUI_AGENT_TOKEN=handoff-test-token NSH_AGENT_TOKEN_PAUSE=0.05 NSH_AGENT_WINDOW_RESTART_PAUSE=0.01
 : >"$FAKE_LOG"
 sleep 30 &
 launcher=$!
@@ -139,10 +152,12 @@ case "$*" in
     case "$*" in
         *dev.env*) touch "$FAKE_STATE/dev-env-written" ;;
         *test-data/e2e-run/agent-token*) touch "$FAKE_STATE/device-agent-token" ;;
+        *gpui-agent-token*) touch "$FAKE_STATE/window-agent-token" ;;
     esac
     ;;
 "forward --remove "*) exit 0 ;;
 "forward "*) exit 0 ;;
+"shell am force-stop "*) tail -n +2 "$FAKE_STATE/pids" >"$FAKE_STATE/pids.tmp" 2>/dev/null && mv "$FAKE_STATE/pids.tmp" "$FAKE_STATE/pids" || true ; exit 0 ;;
 "shell am start "*) touch "$FAKE_STATE/am-started" ; exit 0 ;;
 esac
 ADB
@@ -162,7 +177,8 @@ kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$wor
 
 # A mock e2e first launch: even the first pid observed after installation is nsh's own launch without extras,
 # so the watcher prepares the device folder and dev.env and relaunches it instead of waiting for a pid change.
-printf '333
+printf '444
+333
 ' >"$work/pids"
 rm -f "$work/device-dir-made" "$work/dev-env-written"
 sleep 30 &
@@ -184,7 +200,10 @@ E2E_ANDROID_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcode
 check "a mock first install is relaunched without a pid" [ -e "$work/am-started" ]
 check "its device folder was made first" bash -c 'mkdir_line=$(grep -n "mkdir -p /data/data/.*e2e-run" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$mkdir_line" ] && [ -n "$am_line" ] && [ "$mkdir_line" -lt "$am_line" ]'
 check "the data-plane token is written where the rooms-mode app reads it" [ -e "$work/device-agent-token" ]
+check "the data-plane token is written once, not rewritten every poll" bash -c '[ "$(grep -c "test-data/e2e-run/agent-token" "$FAKE_LOG")" -eq 1 ]'
+check "the window token is rewritten after the first process stops" python3 "$work/token-order.py" "$FAKE_LOG"
 check "the first process is stopped before that token is written" bash -c 'stop_line=$(grep -n "am force-stop" "$FAKE_LOG" | head -1 | cut -d: -f1); token_line=$(grep -n "test-data/e2e-run/agent-token" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$stop_line" ] && [ -n "$token_line" ] && [ -n "$am_line" ] && [ "$stop_line" -lt "$token_line" ] && [ "$token_line" -lt "$am_line" ]'
+check "the window token is written only before the two agent launches" bash -c '[ "$(grep -c "files/gpui-agent-token" "$FAKE_LOG")" -eq 2 ]'
 kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"; touch "$work/installed"
 
 # No host ever comes up while the launcher lives: nothing is launched.

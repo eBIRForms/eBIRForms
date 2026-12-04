@@ -1,0 +1,8 @@
+# Open Settings > Jobs on the phone shell with the queued filing visible. The empty row being absent proves the feed is not empty.
+click nb-avatar
+wait_until nb-menu-settings --timeout-ms 5000
+click nb-menu-settings
+wait_until settings-nav-jobs --timeout-ms 8000
+click settings-nav-jobs
+wait_until jobs-section --timeout-ms 8000
+wait_until jobs-empty --absent --timeout-ms 5000 --screenshot
