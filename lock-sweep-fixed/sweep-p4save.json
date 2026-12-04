@@ -1,0 +1,111 @@
+{
+ "v": 1,
+ "name": "save",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "frame-up",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 8000
+  },
+  {
+   "id": "add-tp",
+   "op": "click",
+   "target": "welcome-add-taxpayer"
+  },
+  {
+   "id": "form-up",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 6000
+  },
+  {
+   "id": "fill-tin",
+   "op": "set_value",
+   "target": "new-tp-tin",
+   "value": "11111111400000"
+  },
+  {
+   "id": "fill-name",
+   "op": "set_value",
+   "target": "new-tp-name",
+   "value": "P4 Probe"
+  },
+  {
+   "id": "fill-addr",
+   "op": "set_value",
+   "target": "new-tp-registered_address",
+   "value": "1 Test St"
+  },
+  {
+   "id": "zip-trigger",
+   "op": "click",
+   "target": "new-tp-zip_code-trigger"
+  },
+  {
+   "id": "zip-search",
+   "op": "wait_until",
+   "target": "new-tp-zip_code-search",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "zip-fill",
+   "op": "set_value",
+   "target": "new-tp-zip_code-search",
+   "value": "1000"
+  },
+  {
+   "id": "zip-opt",
+   "op": "wait_until",
+   "target": "new-tp-zip_code-opt-1000",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "zip-pick",
+   "op": "click",
+   "target": "new-tp-zip_code-opt-1000"
+  },
+  {
+   "id": "rdo-trigger",
+   "op": "click",
+   "target": "new-tp-rdo_code-trigger"
+  },
+  {
+   "id": "rdo-search",
+   "op": "wait_until",
+   "target": "new-tp-rdo_code-search",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "rdo-fill",
+   "op": "set_value",
+   "target": "new-tp-rdo_code-search",
+   "value": "040"
+  },
+  {
+   "id": "rdo-opt",
+   "op": "wait_until",
+   "target": "new-tp-rdo_code-opt-040",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "rdo-pick",
+   "op": "click",
+   "target": "new-tp-rdo_code-opt-040"
+  },
+  {
+   "id": "save",
+   "op": "click",
+   "target": "new-tp-save",
+   "screenshot": true
+  },
+  {
+   "id": "saved",
+   "op": "wait_until",
+   "target": "tp-tabs-profile",
+   "timeout_ms": 8000,
+   "screenshot": true
+  }
+ ]
+}

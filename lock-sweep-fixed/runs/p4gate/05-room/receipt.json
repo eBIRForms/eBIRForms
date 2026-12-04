@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "room",
+  "fingerprint": "fnv1a64:efe570dc5899b1ee",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "aftermath",
+      "ok": true,
+      "elapsed_ms": 26,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/before-taxpayer.png"
+      }
+    },
+    {
+      "id": "fill-name",
+      "ok": false,
+      "error": "target_gone: new-tp-name",
+      "error_code": "target_gone",
+      "delivery_status": "not_delivered",
+      "elapsed_ms": 102
+    }
+  ],
+  "elapsed_ms": 129
+}

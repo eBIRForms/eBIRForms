@@ -1,0 +1,474 @@
+{
+ "v": 2,
+ "id": "1",
+ "ok": true,
+ "tree": {
+  "app": "Native Shell",
+  "platform": "desktop",
+  "ready": true,
+  "nodes": [
+   {
+    "id": "n1",
+    "role": "generic",
+    "name": "",
+    "enabled": true,
+    "focused": false,
+    "bounds": {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 420.0,
+     "h": 834.0
+    },
+    "children": [
+     {
+      "id": "n2",
+      "role": "generic",
+      "name": "",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 0.0,
+       "w": 420.0,
+       "h": 834.0
+      },
+      "children": [
+       {
+        "id": "shell",
+        "role": "generic",
+        "name": "shell",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 0.0,
+         "y": 0.0,
+         "w": 420.0,
+         "h": 834.0
+        },
+        "children": [
+         {
+          "id": "locked-frame",
+          "role": "generic",
+          "name": "locked-frame",
+          "enabled": true,
+          "focused": false,
+          "bounds": {
+           "x": 0.0,
+           "y": 0.0,
+           "w": 420.0,
+           "h": 834.0
+          },
+          "children": [
+           {
+            "id": "title-bar",
+            "role": "generic",
+            "name": "title-bar",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 0.0,
+             "w": 420.0,
+             "h": 40.0
+            },
+            "children": [
+             {
+              "id": "n818",
+              "role": "generic",
+              "name": "",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 8.0,
+               "y": 6.0,
+               "w": 28.0,
+               "h": 28.0
+              },
+              "children": [
+               {
+                "id": "locked-menu",
+                "role": "button",
+                "name": "Menu",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 8.0,
+                 "y": 6.0,
+                 "w": 28.0,
+                 "h": 28.0
+                },
+                "children": [
+                 {
+                  "id": "n828",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 14.0,
+                   "y": 12.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "id": "locked-screen",
+            "role": "generic",
+            "name": "locked-screen",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 40.0,
+             "w": 420.0,
+             "h": 794.0
+            },
+            "children": [
+             {
+              "id": "setup-root",
+              "role": "generic",
+              "name": "setup-root",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 0.0,
+               "y": 40.0,
+               "w": 420.0,
+               "h": 794.0
+              },
+              "children": [
+               {
+                "id": "open-page",
+                "role": "generic",
+                "name": "open-page",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 0.0,
+                 "y": 40.0,
+                 "w": 420.0,
+                 "h": 794.0
+                },
+                "children": [
+                 {
+                  "id": "open-back-row",
+                  "role": "generic",
+                  "name": "open-back-row",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 0.0,
+                   "y": 40.0,
+                   "w": 420.0,
+                   "h": 40.0
+                  }
+                 },
+                 {
+                  "id": "n978",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 0.0,
+                   "y": 80.0,
+                   "w": 420.0,
+                   "h": 754.0
+                  },
+                  "children": [
+                   {
+                    "id": "auth-scroll",
+                    "role": "scroll",
+                    "name": "auth-scroll",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 0.0,
+                     "y": 80.0,
+                     "w": 420.0,
+                     "h": 754.0
+                    },
+                    "children": [
+                     {
+                      "id": "n982",
+                      "role": "generic",
+                      "name": "",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                       "x": 0.0,
+                       "y": 80.0,
+                       "w": 420.0,
+                       "h": 754.0
+                      },
+                      "children": [
+                       {
+                        "id": "setup-key-card",
+                        "role": "generic",
+                        "name": "setup-key-card",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                         "x": 16.0,
+                         "y": 222.0,
+                         "w": 388.0,
+                         "h": 471.0
+                        },
+                        "children": [
+                         {
+                          "id": "n1020",
+                          "role": "generic",
+                          "name": "",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 40.0,
+                           "y": 238.0,
+                           "w": 340.0,
+                           "h": 180.0
+                          },
+                          "children": [
+                           {
+                            "id": "brand-logo",
+                            "role": "generic",
+                            "name": "Buwiz Forms",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 127.0,
+                             "y": 238.0,
+                             "w": 166.0,
+                             "h": 180.0
+                            }
+                           }
+                          ]
+                         },
+                         {
+                          "id": "n986",
+                          "role": "generic",
+                          "name": "",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 40.0,
+                           "y": 418.0,
+                           "w": 340.0,
+                           "h": 259.0
+                          },
+                          "children": [
+                           {
+                            "id": "n988",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 40.0,
+                             "y": 442.0,
+                             "w": 340.0,
+                             "h": 235.0
+                            },
+                            "children": [
+                             {
+                              "id": "n990",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 40.0,
+                               "y": 442.0,
+                               "w": 340.0,
+                               "h": 80.0
+                              },
+                              "children": [
+                               {
+                                "id": "n992",
+                                "role": "note",
+                                "name": "Write down your recovery key",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 65.0,
+                                 "y": 442.0,
+                                 "w": 290.0,
+                                 "h": 33.0
+                                }
+                               },
+                               {
+                                "id": "n996",
+                                "role": "note",
+                                "name": "If you forget the admin PIN, this key signs you in once. It is shown only now. Keep it away from this computer.",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 44.0,
+                                 "y": 483.0,
+                                 "w": 332.0,
+                                 "h": 39.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "n1000",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 40.0,
+                               "y": 538.0,
+                               "w": 340.0,
+                               "h": 36.0
+                              },
+                              "children": [
+                               {
+                                "id": "setup-key",
+                                "role": "note",
+                                "name": "JATS-CYH8-EC28-WBDX",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 132.0,
+                                 "y": 546.0,
+                                 "w": 156.0,
+                                 "h": 20.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "n1006",
+                              "role": "note",
+                              "name": "Lost both? Whoever can log in to this Mac can still reset the admin PIN.",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 40.0,
+                               "y": 590.0,
+                               "w": 340.0,
+                               "h": 39.0
+                              }
+                             },
+                             {
+                              "id": "n1010",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 40.0,
+                               "y": 645.0,
+                               "w": 340.0,
+                               "h": 32.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1012",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 40.0,
+                                 "y": 645.0,
+                                 "w": 340.0,
+                                 "h": 32.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "setup-key-done",
+                                  "role": "button",
+                                  "name": "I wrote it down",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 40.0,
+                                   "y": 645.0,
+                                   "w": 340.0,
+                                   "h": 32.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n1016",
+                                    "role": "note",
+                                    "name": "I wrote it down",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 164.0,
+                                     "y": 650.0,
+                                     "w": 92.0,
+                                     "h": 22.0
+                                    }
+                                   }
+                                  ]
+                                 }
+                                ]
+                               }
+                              ]
+                             }
+                            ]
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "toaster",
+      "role": "generic",
+      "name": "toaster",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 758.0,
+       "w": 420.0,
+       "h": 76.0
+      },
+      "children": [
+       {
+        "id": "n8",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 16.0,
+         "y": 758.0,
+         "w": 388.0,
+         "h": 0.0
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

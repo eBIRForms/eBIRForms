@@ -1,0 +1,61 @@
+{
+ "v": 1,
+ "description": "P1 focus order under the lock (cumulative tabs)",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "nav",
+   "file": "sweep-p1nav.json",
+   "required": true
+  },
+  {
+   "name": "tab1",
+   "file": "sweep-kt1.json",
+   "required": false
+  },
+  {
+   "name": "tab2",
+   "file": "sweep-kt2.json",
+   "required": false
+  },
+  {
+   "name": "tab3",
+   "file": "sweep-kt3.json",
+   "required": false
+  },
+  {
+   "name": "tab4",
+   "file": "sweep-kt4.json",
+   "required": false
+  },
+  {
+   "name": "tab5",
+   "file": "sweep-kt5.json",
+   "required": false
+  },
+  {
+   "name": "tab6",
+   "file": "sweep-kt6.json",
+   "required": false
+  },
+  {
+   "name": "tab7",
+   "file": "sweep-kt7.json",
+   "required": false
+  },
+  {
+   "name": "tab8",
+   "file": "sweep-kt8.json",
+   "required": false
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

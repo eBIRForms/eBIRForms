@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "name": "probe1",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "page-up",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "lock-came",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 15000,
+   "screenshot": true
+  }
+ ]
+}

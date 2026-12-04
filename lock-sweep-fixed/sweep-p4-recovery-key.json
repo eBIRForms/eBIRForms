@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "name": "probe4",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "pin-here",
+   "op": "wait_until",
+   "target": "owner-lock-pin",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "type-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "key-again",
+   "op": "wait_until",
+   "target": "setup-key-card",
+   "timeout_ms": 8000,
+   "screenshot": true
+  },
+  {
+   "id": "finish",
+   "op": "click",
+   "target": "setup-key-done"
+  },
+  {
+   "id": "setup-done",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 8000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

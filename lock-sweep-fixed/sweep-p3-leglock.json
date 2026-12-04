@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "name": "probe3",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "type-pin",
+   "op": "type",
+   "target": "legacy-unlock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "frame",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000,
+   "screenshot": true
+  }
+ ]
+}

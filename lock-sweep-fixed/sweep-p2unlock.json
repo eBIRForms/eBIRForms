@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "unlock",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "type-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "key-again",
+   "op": "wait_until",
+   "target": "setup-key-card",
+   "timeout_ms": 8000,
+   "screenshot": true
+  },
+  {
+   "id": "step-unfinished",
+   "op": "assert",
+   "target": "setup-key-done",
+   "exists": true,
+   "screenshot": true
+  }
+ ]
+}

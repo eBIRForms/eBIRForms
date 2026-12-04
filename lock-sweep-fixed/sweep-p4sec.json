@@ -1,0 +1,36 @@
+{
+ "v": 1,
+ "name": "security",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "menu",
+   "op": "click",
+   "target": "nb-menu"
+  },
+  {
+   "id": "sheet-settings",
+   "op": "wait_until",
+   "target": "sheet-settings",
+   "timeout_ms": 4000
+  },
+  {
+   "id": "go-settings",
+   "op": "click",
+   "target": "sheet-settings",
+   "screenshot": true
+  },
+  {
+   "id": "settings-up",
+   "op": "wait_until",
+   "target": "settings",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "after-settings",
+   "op": "screenshot",
+   "path": "settings.png"
+  }
+ ]
+}

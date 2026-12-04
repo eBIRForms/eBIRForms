@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "name": "signout",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "click-signout",
+   "op": "click",
+   "target": "lock-sign-out"
+  },
+  {
+   "id": "ask-up",
+   "op": "wait_until",
+   "target": "lock-sign-out-ask",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "confirm",
+   "op": "click",
+   "target": "lock-sign-out-confirm"
+  },
+  {
+   "id": "after-out",
+   "op": "wait_until",
+   "target": "gate-start-continue",
+   "timeout_ms": 15000,
+   "screenshot": true
+  },
+  {
+   "id": "key-gone",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": false,
+   "screenshot": true
+  }
+ ]
+}

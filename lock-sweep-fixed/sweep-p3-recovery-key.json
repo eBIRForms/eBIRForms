@@ -1,0 +1,65 @@
+{
+ "v": 1,
+ "name": "probe3",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "tab-1",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "tab-2",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "tab-3",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "tab-4",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "tab-5",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "tab-6",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "return",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Return"
+  },
+  {
+   "id": "still-gone",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": false
+  },
+  {
+   "id": "click-done",
+   "op": "click",
+   "target": "setup-key-done"
+  },
+  {
+   "id": "click-landed",
+   "op": "screenshot",
+   "path": "click-landed.png"
+  }
+ ]
+}

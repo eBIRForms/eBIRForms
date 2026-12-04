@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "probe",
+  "fingerprint": "fnv1a64:ffd99e253b7af2de",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "press-keypos",
+      "ok": false,
+      "error": "`node 894` is not pressable",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 202
+    }
+  ],
+  "elapsed_ms": 202
+}

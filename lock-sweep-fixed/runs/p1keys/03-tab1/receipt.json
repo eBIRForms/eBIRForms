@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "tab1",
+  "fingerprint": "fnv1a64:876a15ac1cf3c3af",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "tab",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 467
+    },
+    {
+      "id": "dump",
+      "ok": false,
+      "error": "node `zz-focus-dump` not found",
+      "error_code": "not_found",
+      "elapsed_ms": 2
+    }
+  ],
+  "elapsed_ms": 470
+}

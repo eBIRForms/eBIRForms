@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "name": "settings",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open-settings",
+   "op": "click",
+   "target": "menu-account",
+   "screenshot": true
+  },
+  {
+   "id": "after-menu",
+   "op": "screenshot",
+   "path": "after-menu.png"
+  }
+ ]
+}

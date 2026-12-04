@@ -1,0 +1,43 @@
+{
+ "v": 1,
+ "name": "probe1",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "solo",
+   "op": "click",
+   "target": "setup-solo"
+  },
+  {
+   "id": "form-up",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 15000
+  },
+  {
+   "id": "fill-name",
+   "op": "set_value",
+   "target": "new-tp-name",
+   "value": "SoloTaxpayer"
+  },
+  {
+   "id": "fill-addr",
+   "op": "set_value",
+   "target": "new-tp-registered_address",
+   "value": "1 Test St"
+  },
+  {
+   "id": "page-before",
+   "op": "assert",
+   "target": "new-tp-name",
+   "screenshot": true
+  },
+  {
+   "id": "lock-came",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 15000,
+   "screenshot": true
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "name": "probe1",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "choose-helpdesk",
+   "op": "click",
+   "target": "setup-helpdesk"
+  },
+  {
+   "id": "at-pin-step",
+   "op": "wait_until",
+   "target": "setup-pin-card",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "page-before",
+   "op": "assert",
+   "target": "setup-pin-card",
+   "screenshot": true
+  },
+  {
+   "id": "lock-came",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 15000,
+   "screenshot": true
+  }
+ ]
+}

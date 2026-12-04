@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "description": "lock sweep older-data-no-owner-pin",
+ "plant": "locked-fixture",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "legacy-unlock-sign-in.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "probe1",
+   "file": "sweep-p1-leglock.json",
+   "required": false
+  },
+  {
+   "name": "probe2",
+   "file": "sweep-p2-leglock.json",
+   "required": true
+  },
+  {
+   "name": "probe3",
+   "file": "sweep-p3-leglock.json",
+   "required": false
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

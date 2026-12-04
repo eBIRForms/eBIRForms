@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "name": "enter2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "tab1",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "tab2",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "enter",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Return"
+  },
+  {
+   "id": "pin-stays",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "no-key",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": false
+  },
+  {
+   "id": "shot",
+   "op": "screenshot",
+   "path": "enter2.png"
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "v": 1,
+ "name": "kbacktab",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "kbacktab-k0",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Shift+Tab"
+  },
+  {
+   "id": "kbacktab-k1",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Return"
+  },
+  {
+   "id": "shot",
+   "op": "screenshot",
+   "path": "kbacktab-after.png"
+  },
+  {
+   "id": "pin-state",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "key-state",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": false
+  }
+ ]
+}

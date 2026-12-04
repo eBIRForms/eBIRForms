@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "k3enter",
+  "fingerprint": "fnv1a64:270d628953215210",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "k3enter-k0",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 450
+    },
+    {
+      "id": "k3enter-k1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 426
+    },
+    {
+      "id": "k3enter-k2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 431
+    },
+    {
+      "id": "k3enter-k3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 434
+    },
+    {
+      "id": "shot",
+      "ok": true,
+      "elapsed_ms": 24,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/k3enter-after.png"
+      }
+    },
+    {
+      "id": "pin-state",
+      "ok": false,
+      "error": "node `owner-lock-page` not found",
+      "error_code": "not_found",
+      "elapsed_ms": 2
+    }
+  ],
+  "elapsed_ms": 1769
+}

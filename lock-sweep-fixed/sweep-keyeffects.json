@@ -1,0 +1,116 @@
+{
+ "v": 1,
+ "description": "P1b enter/space/backtab effects under the lock",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "nav",
+   "file": "sweep-p1nav.json",
+   "required": true
+  },
+  {
+   "name": "enter1",
+   "file": "sweep-ke1.json",
+   "required": false
+  },
+  {
+   "name": "enter2",
+   "file": "sweep-ke2.json",
+   "required": false
+  },
+  {
+   "name": "enter3",
+   "file": "sweep-ke3.json",
+   "required": false
+  },
+  {
+   "name": "enter4",
+   "file": "sweep-ke4.json",
+   "required": false
+  },
+  {
+   "name": "enter5",
+   "file": "sweep-ke5.json",
+   "required": false
+  },
+  {
+   "name": "enter6",
+   "file": "sweep-ke6.json",
+   "required": false
+  },
+  {
+   "name": "enter7",
+   "file": "sweep-ke7.json",
+   "required": false
+  },
+  {
+   "name": "enter8",
+   "file": "sweep-ke8.json",
+   "required": false
+  },
+  {
+   "name": "space1",
+   "file": "sweep-ks1.json",
+   "required": false
+  },
+  {
+   "name": "space2",
+   "file": "sweep-ks2.json",
+   "required": false
+  },
+  {
+   "name": "space3",
+   "file": "sweep-ks3.json",
+   "required": false
+  },
+  {
+   "name": "space4",
+   "file": "sweep-ks4.json",
+   "required": false
+  },
+  {
+   "name": "space5",
+   "file": "sweep-ks5.json",
+   "required": false
+  },
+  {
+   "name": "space6",
+   "file": "sweep-ks6.json",
+   "required": false
+  },
+  {
+   "name": "space7",
+   "file": "sweep-ks7.json",
+   "required": false
+  },
+  {
+   "name": "space8",
+   "file": "sweep-ks8.json",
+   "required": false
+  },
+  {
+   "name": "backtab1",
+   "file": "sweep-kb1.json",
+   "required": false
+  },
+  {
+   "name": "backtab2",
+   "file": "sweep-kb2.json",
+   "required": false
+  },
+  {
+   "name": "backtab3",
+   "file": "sweep-kb3.json",
+   "required": false
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

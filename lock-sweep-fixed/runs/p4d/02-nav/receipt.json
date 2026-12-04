@@ -1,0 +1,84 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "nav",
+  "fingerprint": "fnv1a64:0b7e4d66cc0b3a31",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "helpdesk",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "pin-step",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "digit-1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 515
+    },
+    {
+      "id": "digit-3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "digit-5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 425
+    },
+    {
+      "id": "digit-7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 425
+    },
+    {
+      "id": "pin-submit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "key-step",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "page-before",
+      "ok": true,
+      "elapsed_ms": 31,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/p4d/02-nav/009-page-before.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lock-came",
+      "ok": true,
+      "elapsed_ms": 2155,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/p4d/02-nav/010-lock-came.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/sweep/out/p4d/02-nav/009-page-before.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/sweep/out/p4d/02-nav/010-lock-came.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4825
+}

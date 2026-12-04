@@ -1,0 +1,66 @@
+{
+ "v": 1,
+ "name": "probe1",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "choose-helpdesk",
+   "op": "click",
+   "target": "setup-helpdesk"
+  },
+  {
+   "id": "at-pin-step",
+   "op": "wait_until",
+   "target": "setup-pin-card",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "digit-1",
+   "op": "key",
+   "target": "setup-root",
+   "key": "1"
+  },
+  {
+   "id": "digit-3",
+   "op": "key",
+   "target": "setup-root",
+   "key": "3"
+  },
+  {
+   "id": "digit-5",
+   "op": "key",
+   "target": "setup-root",
+   "key": "5"
+  },
+  {
+   "id": "digit-7",
+   "op": "key",
+   "target": "setup-root",
+   "key": "7"
+  },
+  {
+   "id": "submit-pin",
+   "op": "click",
+   "target": "setup-pin-submit"
+  },
+  {
+   "id": "at-key-step",
+   "op": "wait_until",
+   "target": "setup-key-card",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "page-before",
+   "op": "assert",
+   "target": "setup-key-card",
+   "screenshot": true
+  },
+  {
+   "id": "lock-came",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 15000,
+   "screenshot": true
+  }
+ ]
+}

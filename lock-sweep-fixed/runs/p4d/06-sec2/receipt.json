@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "sec2",
+  "fingerprint": "fnv1a64:02f77ce051f1516e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "avatar",
+      "ok": false,
+      "error": "`node 1372` is not pressable",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 203
+    }
+  ],
+  "elapsed_ms": 203
+}

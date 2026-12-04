@@ -1,0 +1,131 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "save",
+  "fingerprint": "fnv1a64:795cbd42dee0eb65",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "frame-up",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "add-tp",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 445
+    },
+    {
+      "id": "form-up",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "fill-tin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 899
+    },
+    {
+      "id": "fill-name",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 788
+    },
+    {
+      "id": "fill-addr",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 801
+    },
+    {
+      "id": "zip-trigger",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 683
+    },
+    {
+      "id": "zip-search",
+      "ok": true,
+      "elapsed_ms": 16
+    },
+    {
+      "id": "zip-fill",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 430
+    },
+    {
+      "id": "zip-opt",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "zip-pick",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1262
+    },
+    {
+      "id": "rdo-trigger",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 671
+    },
+    {
+      "id": "rdo-search",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "rdo-fill",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 407
+    },
+    {
+      "id": "rdo-opt",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "rdo-pick",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1271
+    },
+    {
+      "id": "save",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 834,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/p4d/05-save/017-save.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "saved",
+      "ok": false,
+      "error": "wait_until timed out: node `tp-tabs-profile` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 8032,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/p4d/05-save/018-saved.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/sweep/out/p4d/05-save/017-save.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/sweep/out/p4d/05-save/018-saved.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 16590
+}

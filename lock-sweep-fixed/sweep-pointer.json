@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "description": "P2 blind presses at pre-lock key/button coords",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "nav",
+   "file": "sweep-p1nav.json",
+   "required": true
+  },
+  {
+   "name": "probe",
+   "file": "sweep-p2press.json",
+   "required": true
+  },
+  {
+   "name": "unlock",
+   "file": "sweep-p2unlock.json",
+   "required": true
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

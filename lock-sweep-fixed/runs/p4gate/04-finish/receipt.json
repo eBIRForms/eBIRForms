@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "finish",
+  "fingerprint": "fnv1a64:52fc4b7a96750430",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "write-down",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 608,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/p4gate/04-finish/001-write-down.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "after-done",
+      "ok": true,
+      "elapsed_ms": 24,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/after-done.png"
+      }
+    },
+    {
+      "id": "frame-check",
+      "ok": true,
+      "elapsed_ms": 46,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/p4gate/04-finish/003-frame-check.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/sweep/out/p4gate/04-finish/001-write-down.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/sweep/out/p4gate/04-finish/003-frame-check.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 679
+}

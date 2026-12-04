@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "description": "P4c taxpayer save + settings after the client-gate exploit",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "nav",
+   "file": "sweep-p1nav.json",
+   "required": true
+  },
+  {
+   "name": "probe",
+   "file": "sweep-p4probe.json",
+   "required": false
+  },
+  {
+   "name": "finish",
+   "file": "sweep-p4finish.json",
+   "required": false
+  },
+  {
+   "name": "room3",
+   "file": "sweep-p4room3.json",
+   "required": false
+  },
+  {
+   "name": "security",
+   "file": "sweep-p4sec.json",
+   "required": false
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}
