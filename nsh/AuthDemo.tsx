@@ -77,15 +77,19 @@ interface Params extends EmailParams {
   ownerPinSet?: boolean;
   ownerLocked?: boolean;
   ownerProof?: "verified" | "unavailable";
+  /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
+  ownerLockReadFailAfterLockNow?: number;
   ownerWaiting?: number;
   /** The client-handoff switch a locked owner page offers. */
   clientHandoff?: boolean;
   /** The fake room has biometric unlock switched on. */
   ownerBiometric?: boolean;
+  /** The device offers this biometric with the room switch still off (the Set PIN offer). */
+  ownerBiometricOffer?: boolean;
+  /** Which biometric the fake device offers; face_id unless named. */
+  ownerBiometricKind?: "face_id" | "touch_id" | "windows_hello";
   /** Delay the fake biometric proof this many milliseconds, so a test can inspect the prompt-pending state. */
   ownerBiometricUnlockMs?: number;
-  /** The fake biometric kind; the integration default is Face ID because only Windows Hello asks by itself. */
-  ownerBiometricKind?: "face_id" | "windows_hello";
   /** Delay the fake biometric availability read this many milliseconds, as a host round trip can arrive after the lock page. */
   ownerBiometricStateMs?: number;
   start?: string;
@@ -405,7 +409,20 @@ function fakeAccount(p: Params): void {
       if (ok) writeOwnerClientRecord(true);
       return ok;
     };
+    // ownerLockReadFailAfterLockNow: once the backgrounding lock_now lands, skip that many
+    // display reads and throw exactly once — landing inside the verify() check a typed PIN
+    // drives on the idle lock page, as a transient store read failure would (#1056).
+    let lockNowSeen = false;
+    let lockStateReadsAfterLockNow = 0;
+    let lockStateFailOnceSpent = false;
     h.owner_lock_state = () => {
+      if (lockNowSeen && !lockStateFailOnceSpent && p.ownerLockReadFailAfterLockNow !== undefined) {
+        lockStateReadsAfterLockNow += 1;
+        if (lockStateReadsAfterLockNow > (p.ownerLockReadFailAfterLockNow as number)) {
+          lockStateFailOnceSpent = true;
+          throw new Error("injected lock-read failure");
+        }
+      }
       const redacted = ownerClientRecord;
       return {
         ...owner,
@@ -440,15 +457,23 @@ function fakeAccount(p: Params): void {
     };
     h.lock_now = () => {
       called("lock_now");
+      lockNowSeen = true;
       if (!owner.has_pin) return false;
       owner.unlocked = false;
       return true;
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
-    const biometricKind = p.ownerBiometricKind ?? "face_id";
+    const biometricKind = p.ownerBiometricKind ?? ("face_id" as const);
+    let biometricEnabled = p.ownerBiometric === true;
+    const biometricAvailable = () => p.ownerBiometric === true || p.ownerBiometricOffer === true;
     h.owner_biometric_state = async () => {
       if (p.ownerBiometricStateMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricStateMs));
-      return { kind: p.ownerBiometric ? biometricKind : ("none" as const), enabled: p.ownerBiometric === true };
+      return { kind: biometricAvailable() ? biometricKind : ("none" as const), enabled: biometricEnabled };
+    };
+    h.set_owner_biometrics = async (enabled: boolean) => {
+      called(`set_owner_biometrics ${enabled}`);
+      biometricEnabled = enabled;
+      return { kind: biometricAvailable() ? biometricKind : ("none" as const), enabled: biometricEnabled, proof: enabled ? ("verified" as const) : ("not_needed" as const) };
     };
     h.prove_device_owner = async () => {
       called("prove_device_owner");

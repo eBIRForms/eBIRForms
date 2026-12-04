@@ -4,7 +4,8 @@
  "params": {
   "account_a": "account-a@example.com",
   "code_1": "246810",
-  "pin": "1234",
+  "owner_pin": "1357",
+  "pin": "1357",
   "client_pin": "4321",
   "owner_tin_root": "000123456",
   "client_tin_root": "000654321"

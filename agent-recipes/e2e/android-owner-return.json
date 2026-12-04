@@ -2,7 +2,7 @@
  "v": 1,
  "name": "android-owner-return",
  "params": [
-  "pin",
+  "owner_pin",
   "owner_tin_root"
  ],
  "steps": [
@@ -16,7 +16,7 @@
    "id": "s2",
    "op": "type",
    "target": "owner-lock-pin",
-   "text": "$pin"
+   "text": "$owner_pin"
   },
   {
    "id": "s3",

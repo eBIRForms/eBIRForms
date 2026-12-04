@@ -89,16 +89,21 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
             return Ok(false);
         }
     }
-    // The client truth is the persisted sign-in record, never process memory. This is the one writer
-    // reached by verified proofs and by the host's own first-unlock paths (a room with no credential,
-    // or the first owner PIN being set). An owner subject clears the record before the binding write;
-    // a client subject writes exactly that client's TIN. A wrong proof never reaches this writer.
-    crate::bir_module::with_account_database(|db| match &subject {
-        UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db),
-        UnlockSubject::Client(tin_root) => {
-            crate::client_session::record_taxpayer_sign_in(db, tin_root)
-        }
-    })?;
+    // The client truth is the persisted sign-in record, never process memory. An owner subject
+    // clears it before the owner binding write; a client subject writes exactly that client's TIN.
+    // A read failure is not a client session for this proof. The record changes only when this proof
+    // has client truth to change: an owner proof with no client session is already the owner's room
+    // truth, so it must not take the room database lock only to delete a row that is not there (the
+    // migration path must finish while the room worker holds that lock).
+    let client_session = matches!(crate::account_gate::client_scope(), Ok(Some(_)));
+    if client_session || matches!(subject, UnlockSubject::Client(_)) {
+        crate::bir_module::with_account_database(|db| match &subject {
+            UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db),
+            UnlockSubject::Client(tin_root) => {
+                crate::client_session::record_taxpayer_sign_in(db, tin_root)
+            }
+        })?;
+    }
     {
         let mut state = room_unlock_state();
         if state.locks != locks_then {

@@ -25,6 +25,10 @@ fail() {
     exit 1
 }
 
+write_window_token() {
+    printf %s "$GPUI_AGENT_TOKEN" | "$1" -s "$2" shell -T "run-as $host sh -c 'umask 077 && cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token'"
+}
+
 case "${1:-}" in
 device)
     sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -61,7 +65,7 @@ plug)
     adb="$2" serial="$3" launcher="$4" port="$5" devport="$6"
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || fail "set GPUI_AGENT_TOKEN first"
     tries="${NSH_AGENT_TOKEN_TRIES:-1800}"
-    seen_pid="__unset__" window_token="" forwarded="" device_ready="" saw_uninstalled="" stale_stopped=""
+    seen_pid="__unset__" forwarded="" device_ready="" saw_uninstalled="" stale_stopped=""
     for _ in $(seq "$tries"); do
         if ! kill -0 "$launcher" 2>/dev/null; then
             # The run ended before the relaunch: only forwards this watcher made are removed — a stale one may
@@ -96,13 +100,6 @@ plug)
             "$adb" -s "$serial" forward "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true
             "$adb" -s "$serial" forward "tcp:$((port + 1))" "tcp:$((port + 1))" >/dev/null 2>&1 || true
             forwarded=1
-            # The window plane's token sits in files/ until the relaunched process reads and deletes it; the
-            # first launch has no agent extras, so it returns from AgentBridge.agentConfig before reaching it.
-            if [ -z "$window_token" ]; then
-                if printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token'" >/dev/null 2>&1; then
-                    window_token=1
-                fi
-            fi
             # `nsh run` launches with `am start -S`: the process it starts has a pid this watcher has not seen
             # before — whether none ran or a stale host's was force-stopped (the down phase is shorter than a
             # poll, so pidof can miss it). The first pid observed could still be a stale host; a new one is
@@ -131,26 +128,13 @@ plug)
                     [ -z "$("$adb" -s "$serial" shell pidof "$host" 2>/dev/null | tr -d '[:space:]')" ] && break
                     sleep 0.1
                 done
-                printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token'" >/dev/null 2>&1 || true
+                write_window_token "$adb" "$serial" >/dev/null 2>&1 || true
                 printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'" >/dev/null 2>&1 || true
                 if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ]; then
                     # In rooms mode the app reads the token from platform::data_dir(), which is this run's device
                     # folder rather than the static folder beside dev.env.
                     printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > $E2E_ANDROID_DEVICE_DIR/agent-token.new && mv $E2E_ANDROID_DEVICE_DIR/agent-token.new $E2E_ANDROID_DEVICE_DIR/agent-token'" >/dev/null 2>&1 || true
                 fi
-                # Android can consume the one file before the window plane finishes its own start (and a later
-                # process death starts another reader). As on iOS, keep the private token present while this
-                # launcher lives; it is still mode-0600 inside the app's files and never crosses adb's arguments.
-                (
-                    while kill -0 "$launcher" 2>/dev/null; do
-                        printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token'" >/dev/null 2>&1 || true
-                        printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'" >/dev/null 2>&1 || true
-                        if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ]; then
-                            printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > $E2E_ANDROID_DEVICE_DIR/agent-token.new && mv $E2E_ANDROID_DEVICE_DIR/agent-token.new $E2E_ANDROID_DEVICE_DIR/agent-token'" >/dev/null 2>&1 || true
-                        fi
-                        sleep "${NSH_AGENT_TOKEN_PAUSE:-0.5}"
-                    done
-                ) &
                 # The window plane reads its switch and address from the launch intent's extras (AgentBridge
                 # .agentConfig): nsh's first launch carried none. Relaunch the activity on the same dev-server
                 # url. The first process was force-stopped above, before the replacement token was written.
@@ -160,14 +144,15 @@ plug)
                     --es GPUI_AGENT 1 \
                     --es GPUI_AGENT_ADDR "127.0.0.1:$port" >/dev/null 2>&1 || true
                 # The first extra-carrying process can still lose its one attach race (the replaced process's
-                # listener is closing while the dev server reconnects). Restart it once after that transient; the
-                # token writer above keeps the private token present, so this start is the deterministic one.
+                # listener is closing while the dev server reconnects). Restart it once after that transient; write
+                # the window token again because that process can already have consumed the first copy.
                 sleep "${NSH_AGENT_WINDOW_RESTART_PAUSE:-2}"
                 "$adb" -s "$serial" shell am force-stop "$host" >/dev/null 2>&1 || true
                 for _ in $(seq 50); do
                     [ -z "$("$adb" -s "$serial" shell pidof "$host" 2>/dev/null | tr -d '[:space:]')" ] && break
                     sleep 0.1
                 done
+                write_window_token "$adb" "$serial" >/dev/null 2>&1 || true
                 "$adb" -s "$serial" shell am start \
                     -n "$host/com.longbridge.nsh.DevActivity" \
                     --es url "ws://127.0.0.1:$devport/ws" \

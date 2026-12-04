@@ -1,0 +1,2 @@
+# Queue the prepared 2551Q for the positive control. A valid session can send it at once, so the runner—not a still-queued control—proves arrival.
+click fp-queue
