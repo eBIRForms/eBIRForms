@@ -119,6 +119,28 @@ test("account validation has floors, never flushes an edit, survives errors, is 
     await until(() => successes === 5, "the single-flight validation finish");
     hold = null;
 
+    // A backward wall-clock step must not mute validation until the clock catches up: negative elapsed wall time is
+    // unreliable, so the next focus return validates instead of waiting forever.
+    skew -= 120_000;
+    validateCloudAccountOnFocus();
+    await until(() => attempts === 7, "the validation after a backward clock step");
+    await until(() => successes === 6, "the backward-clock validation finish");
+
+    // A host call that never answers must not wedge the single-flight flag: after its bound, a later validation runs.
+    hold = new Promise<void>(() => {});
+    skew += 61_000;
+    validateCloudAccountOnFocus();
+    await until(() => attempts === 8, "the hung validation start");
+    hold = null;
+    const hungDeadline = realNow() + 12_000;
+    while (attempts === 8 && realNow() < hungDeadline) {
+      await pause(100);
+      skew += 61_000;
+      validateCloudAccountOnFocus();
+    }
+    expect(attempts).toBe(9);
+    await until(() => successes === 7, "the validation after the hung call timed out");
+
     // No call while a lock or the signed-out gate is in front.
     app.setCloudLocked(true);
     const lockedAttempts = attempts;
@@ -143,4 +165,4 @@ test("account validation has floors, never flushes an edit, survives errors, is 
     unhook();
     Date.now = realNow;
   }
-});
+}, 30_000);
