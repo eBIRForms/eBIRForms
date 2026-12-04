@@ -379,7 +379,11 @@ async function ownerPinAccepted(): Promise<void> {
   await accountOpened(bootStart);
   // Client entry put the owner's session away without any client credential passing. Every verified
   // owner proof restores it here, once the room gate is really open; a verified client never takes this path.
-  if (restoreClientEntry && ownerGate() === "open") startSession(lockedFrom ?? { kind: "open" });
+  if (restoreClientEntry && ownerGate() === "open") {
+    // A lock can hide a client frame, but a client frame is never the owner's place to restore.
+    const restore = lockedFrom?.kind === "taxpayer" ? { kind: "open" as const } : (lockedFrom ?? { kind: "open" as const });
+    startSession(restore);
+  }
 }
 
 
