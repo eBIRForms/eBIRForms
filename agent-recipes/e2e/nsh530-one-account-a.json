@@ -14,7 +14,7 @@
       "required": true,
       "macos": "nsh530-lock-a-owner-proof.json",
       "windows": "nsh530-lock-a-owner-proof.json",
-      "ios": "nsh530-lock-a-owner-proof.json"
+      "ios": "nsh530-lock-a-owner-proof-ios.json"
     }
   ]
 }

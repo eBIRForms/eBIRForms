@@ -43,7 +43,8 @@
     }
    },
    "linux": "sign-up-linux.wants",
-   "macos": "sign-up-macos.wants"
+   "macos": "sign-up-macos.wants",
+   "ios": "sign-up-phone.json"
   },
   {
    "name": "client-second-profile",
@@ -55,13 +56,15 @@
    "name": "enable-client-handoff",
    "required": true,
    "linux": "linux-enable-client-handoff.json",
-   "macos": "macos-enable-client-handoff.json"
+   "macos": "macos-enable-client-handoff.json",
+   "ios": "ios-enable-client-handoff.json"
   },
   {
    "name": "client-sign-in-open",
    "required": true,
    "linux": "linux-client-sign-in-open.json",
-   "macos": "macos-client-sign-in-open.json"
+   "macos": "macos-client-sign-in-open.json",
+   "ios": "linux-client-sign-in-open.json"
   },
   {
    "name": "client-sign-in-submit",
@@ -78,7 +81,8 @@
    "name": "owner-return-first-pin",
    "required": true,
    "file": "owner-return-first-pin.json",
-   "linux": "linux-owner-return-first-pin.json"
+   "linux": "linux-owner-return-first-pin.json",
+   "ios": "ios-owner-return-first-pin.json"
   }
  ]
 }
