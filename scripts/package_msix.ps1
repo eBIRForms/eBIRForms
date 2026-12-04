@@ -88,6 +88,12 @@ try {
         }
     }
 
+    & $Python (Join-Path $PSScriptRoot 'audit_msix_no_agent.py') --package-root $stage
+    $agentAuditExitCode = $LASTEXITCODE
+    if ($agentAuditExitCode -ne 0) {
+        throw "audit_msix_no_agent.py failed with exit code $agentAuditExitCode"
+    }
+
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (-not (Test-Path $vswhere)) {
         throw "vswhere.exe was not found: $vswhere"

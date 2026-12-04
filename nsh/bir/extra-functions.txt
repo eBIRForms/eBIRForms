@@ -57,6 +57,9 @@ open_taxpayer_with_admin_totp
 undo_last_import
 import_safety_copy_status
 
+# Idle account validation: the shared shell consumes a server-ended close generation on every platform.
+cloud_account_server_ended_notice
+
 # Accounts and lock package B: biometric availability, the Settings switch, unlock and Forgot-PIN owner proof.
 owner_biometric_state
 set_owner_biometrics

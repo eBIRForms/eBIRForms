@@ -30,6 +30,8 @@ export interface LockPresentation {
 export type VerifyResult =
   | { kind: "ok" }
   | { kind: "wrong" }
+  | { kind: "client-ended" }
+  | { kind: "retry" }
   | { kind: "wait"; secs: number }
   | { kind: "lost" };
 
@@ -37,13 +39,14 @@ export type MaybePromise<T> = T | Promise<T>;
 
 export interface LockInterface {
   lockState(): LockState & LockPresentation;
+  /** Live device biometric when the real adapter knows it asynchronously; the static state remains the test/simple fallback. */
+  biometricKind?(): BiometricKind;
   verify(pin: string): MaybePromise<VerifyResult>;
   verifyTotp(token: string): MaybePromise<VerifyResult>;
   set(pin: string): MaybePromise<void>;
   biometric(): void;
-  forgot(): void;
-  /** Whether the current platform has no owner-proof reset path, so Forgot PIN shows its plain fallback note. */
-  forgotShowsFallback(): boolean;
+  /** Ask for the platform owner proof. True only when the owner was verified and the reset may continue. */
+  forgot(): MaybePromise<boolean>;
   signOut(): MaybePromise<void>;
   clientSignIn(): void;
 }

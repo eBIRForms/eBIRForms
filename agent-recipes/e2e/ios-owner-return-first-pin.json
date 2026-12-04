@@ -1,0 +1,70 @@
+{
+ "v": 1,
+ "name": "ios-owner-return-first-pin",
+ "params": [
+  "pin",
+  "owner_tin_root"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "nb-avatar",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "nb-menu-lock",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "nb-menu-lock"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "owner-lock-pin",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s6",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "s7",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "s8",
+   "op": "assert",
+   "target": "owner-lock-error",
+   "exists": false
+  },
+  {
+   "id": "s9a",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 650
+  },
+  {
+   "id": "s10",
+   "op": "assert",
+   "target": "home-tp-$owner_tin_root",
+   "screenshot": true,
+   "visible": true
+  }
+ ]
+}

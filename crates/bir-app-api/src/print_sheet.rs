@@ -24,7 +24,7 @@ pub use bir_print::print_html::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, inject_override
 /// into the library ([`embedded`]) after `BIR_PRINT_OVERRIDES`.
 pub fn overrides_dir() -> std::path::PathBuf {
     overrides_dir_from(
-        std::env::var_os("BIR_PRINT_OVERRIDES"),
+        bir_core::test_env::var_os("BIR_PRINT_OVERRIDES"),
         std::env::current_exe().ok(),
     )
 }
@@ -81,7 +81,7 @@ pub(crate) mod embedded {
 /// the compiled-in copy, and elsewhere the file in [`overrides_dir`].
 fn override_css(slug: &str) -> Option<String> {
     let file = format!("{slug}.css");
-    if let Some(dir) = std::env::var_os("BIR_PRINT_OVERRIDES") {
+    if let Some(dir) = bir_core::test_env::var_os("BIR_PRINT_OVERRIDES") {
         return std::fs::read_to_string(std::path::Path::new(&dir).join(file)).ok();
     }
     #[cfg(target_os = "android")]

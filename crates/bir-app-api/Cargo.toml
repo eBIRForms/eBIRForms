@@ -41,17 +41,22 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["rt-multi-thread"] }
 tracing = "0.1"
 zip = { version = "2", default-features = false, features = ["deflate", "time"] }
+# The import undo restores the pre-import copy into the live database through SQLite's
+# online backup (crates/bir-core builds the same rusqlite; the features unify).
+rusqlite = { workspace = true, features = ["backup", "bundled"] }
 
 [target.'cfg(unix)'.dependencies]
 # The print-preview hand-off checks the folder is this user's own (print.rs's pattern).
 libc = "0.2"
 
+
 [dev-dependencies]
 tracing-subscriber = { workspace = true }
 # Tests produce a current authenticator code for a generated secret.
 totp-rs = "5.7.1"
-# A3a's launch-resume test writes a cut claim's migration row into a scratch device.db.
-rusqlite = { workspace = true, features = ["bundled"] }
+# A3a's launch-resume test writes a cut claim's migration row into a scratch device.db,
+# and the undo's restore test holds a live connection (production uses it for the
+# undo's online backup below).
 # Its raw sha256, as the claim records it.
 sha2 = { workspace = true }
 temp-env = "0.3"
