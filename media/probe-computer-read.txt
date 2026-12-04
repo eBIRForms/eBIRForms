@@ -1,0 +1,7 @@
+
+---err---
+error: unrecognized subcommand 'read'
+
+Usage: gpui-agent [OPTIONS] <COMMAND>
+
+For more information, try '--help'.

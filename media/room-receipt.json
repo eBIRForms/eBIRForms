@@ -1,0 +1,29 @@
+{
+ "cut": "room",
+ "ok": true,
+ "started": "20261204-112931",
+ "device": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-112931-8895408b",
+ "legacy_bytes": 134664192,
+ "first_signin": "signed-in",
+ "pin_entered": 1796383793.859055,
+ "kill_marker": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-112931-8895408b\\rooms\\ffd595710b203925b9b0de56ed23bc72\\bir_data.db-wal",
+ "kill_marker_bytes": 2591512,
+ "killed_at_offset": 19.87788224220276,
+ "legacy_exists_after_kill": true,
+ "relaunch_plane": true,
+ "second_signin": "already-past-sign-in",
+ "seconds_pin_to_frame": 20.871,
+ "final_frame": true,
+ "legacy_exists_final": false,
+ "room_files_final": [
+  "rooms\\ffd595710b203925b9b0de56ed23bc72\\bir_data.db",
+  "rooms\\ffd595710b203925b9b0de56ed23bc72\\bir_data.db-shm",
+  "rooms\\ffd595710b203925b9b0de56ed23bc72\\bir_data.db-wal",
+  "rooms\\ffd595710b203925b9b0de56ed23bc72\\bir_data.db.owner.lock",
+  "rooms\\ffd595710b203925b9b0de56ed23bc72\\bir_data.pre-rooms-20261204T113000470Z-62950a4176d0243a.zip"
+ ],
+ "migrated_asides": [
+  "bir_data.migrated-20261204T113047257Z.db"
+ ],
+ "records_final": {}
+}
