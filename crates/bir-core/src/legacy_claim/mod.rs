@@ -1319,6 +1319,78 @@ impl LegacyClaim {
 
     /// Steps 5–8 for a file already in `room`'s folder. Idempotent: each run picks up where the record says, and the
     /// hash check runs only before step 6 has changed the file.
+    /// A legacy credential the person did not type at the claim is never a credential of the
+    /// room afterwards: the filing file's admin rows move in with the data, and while no owner
+    /// PIN exists they would otherwise BE the lock the next launch asks for — a 4-digit PIN a
+    /// recovery-key or computer-login opener never knew, with the written-down key already
+    /// spent. `unlocked_by` travels in the record from the end of step 2, so a resume after a
+    /// kill decides exactly like the first run. A record written before this rule (no
+    /// `unlocked_by`) retires NOTHING and finishes exactly as it always did — the rows it leaves
+    /// are the pre-fix behaviour, never a new failure. Typed proofs survive: the PIN only when
+    /// the claim was opened by PIN (it is being adopted as the owner PIN), the authenticator
+    /// only when opened by authenticator. Client taxpayer rows are never touched: the solo
+    /// retirement is only the root taxpayer's row, the help-desk one only the two settings.
+    /// Solo or help desk is read from the room's own access_mode row, exactly as the host reads
+    /// it — the schema is this crate's own. A failure here never fails the move.
+    fn retire_untyped_legacy_credentials(
+        room_file: &std::path::Path,
+        unlocked_by: Option<UnlockedBy>,
+    ) {
+        let Some(opened_by) = unlocked_by else {
+            return;
+        };
+        let retire_pin = opened_by != UnlockedBy::Pin;
+        let retire_totp = opened_by != UnlockedBy::Authenticator;
+        let db = match crate::db::Database::open(room_file) {
+            Ok(db) => db,
+            Err(error) => {
+                tracing::warn!(
+                    "legacy claim: the room does not open for credential retirement: {error}"
+                );
+                return;
+            }
+        };
+        let result = (|| -> Result<(), String> {
+            match db
+                .get_setting("access_mode")
+                .map_err(|error| error.to_string())?
+                .as_deref()
+            {
+                Some("helpdesk") => {
+                    if retire_pin {
+                        db.delete_setting("app_lock_pin_hash")
+                            .map_err(|error| error.to_string())?;
+                    }
+                    if retire_totp {
+                        db.delete_setting("app_totp_secret")
+                            .map_err(|error| error.to_string())?;
+                    }
+                }
+                Some("solo") => {
+                    if let Some(root) = db
+                        .get_setting("admin_tin_root")
+                        .map_err(|error| error.to_string())?
+                    {
+                        if retire_pin {
+                            db.set_taxpayer_pin_hash(&root, None)
+                                .map_err(|error| error.to_string())?;
+                        }
+                        if retire_totp {
+                            db.set_taxpayer_totp_secret(&root, None)
+                                .map_err(|error| error.to_string())?;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            tracing::warn!("legacy claim: untyped credentials not retired: {error}");
+        }
+        db.close().unwrap_or(());
+    }
+
     fn finish_after_move(&self, room: &ClaimRoom, mut record: Record) -> Outcome {
         let room_file = self.layout.room_database(&room.room_id);
         // #521: a move resumed after a cut-off also moves the safety files beside the old
@@ -1488,6 +1560,7 @@ impl LegacyClaim {
         }
 
         // 8. Done. The accounts that said "Not mine" are forgotten: there is no legacy file left to say it to.
+        Self::retire_untyped_legacy_credentials(&room_file, record.unlocked_by);
         record.step = Step::Done;
         record.done_at = Some(now_text());
         record.owner_pin_phc = None;

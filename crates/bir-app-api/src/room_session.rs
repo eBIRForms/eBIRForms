@@ -261,27 +261,6 @@ fn unlock_after_legacy_success(locks_then: u64, epoch_then: u64) {
     }
 }
 
-/// A legacy credential the person did not type at the claim is never the owner's credential
-/// afterwards: the claim of a locked file moves the filing file's admin rows into the room
-/// unretired, and while no owner PIN exists those rows would otherwise BE the lock the next
-/// launch asks for — a 4-digit PIN a recovery-key or computer-login opener never knew, with the
-/// written-down key already spent. Typed proofs survive (the PIN is adopted as the owner PIN;
-/// an authenticator the person just used stays their authenticator); everything else is retired
-/// here, at the finish, so the room simply has no owner PIN and the next page is Set a PIN.
-/// A failure to retire degrades to the pre-fix behaviour, never to a failed claim.
-fn retire_legacy_credentials_not_typed_at_the_claim(kind: &str) {
-    if kind != "pin"
-        && let Err(error) = crate::bir_module::retire_legacy_admin_pin()
-    {
-        tracing::warn!("legacy admin PIN not retired after a {kind} claim: {error}");
-    }
-    if kind != "authenticator"
-        && let Err(error) = crate::bir_module::retire_legacy_admin_totp()
-    {
-        tracing::warn!("legacy authenticator not retired after a {kind} claim: {error}");
-    }
-}
-
 fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     // The proof belongs to the lock generation and session epoch standing when its verb starts.
     // A Lock, sign-out or account switch while the OS proof, probe or blocking move runs must
@@ -341,7 +320,6 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         // before the rename; a worker row after it is room data, not copy evidence.
         let outcome = ready.claim(&claim);
         if matches!(outcome, bir_core::legacy_claim::Outcome::Done { .. }) {
-            retire_legacy_credentials_not_typed_at_the_claim(kind);
             // The successful legacy credential is itself the owner's proof for this move. End the
             // migration note and unlock the already-open room in the same answer, so this launch
             // continues into the frame instead of returning to the legacy or owner-lock page.

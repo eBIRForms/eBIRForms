@@ -3332,6 +3332,242 @@ fn after_a_helpdesk_move_the_admin_pin_is_the_owner_pin_and_client_pins_stay_cli
     );
 }
 
+// ------------------------------------------------- the untyped credentials never survive the claim
+
+/// Drive a locked help-desk claim with `credential` and cut it at `point`, the way a kill leaves it.
+fn claim_cut_with(
+    install: &Install,
+    who: &Claimant,
+    credential: LegacyCredential<'static>,
+    point: Cut,
+) {
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(who) else {
+        panic!("not locked")
+    };
+    let ready = match locked.unlock(&claim, credential) {
+        Ok(ready) => ready,
+        Err(refused) => panic!("refused: {:?}", refused.reason()),
+    };
+    CUT_AT.with(|at| at.set(Some(point)));
+    let result = std::panic::catch_unwind(AssertUnwindSafe(|| ready.claim(&claim)));
+    CUT_AT.with(|at| at.set(None));
+    assert!(result.is_err(), "the claim was not cut at {point:?}");
+}
+
+fn room_setting(install: &Install, room: &RoomId, key: &str) -> Option<String> {
+    let db = crate::db::Database::open(install.room_file(room)).unwrap();
+    let value = db.get_setting(key).unwrap();
+    db.close().unwrap();
+    value
+}
+
+fn owner_pin_of(install: &Install, room: &RoomId) -> bool {
+    let store = crate::rooms::DeviceStoreRef::File(install.layout.clone());
+    crate::owner_lock::owner_lock(&store, room)
+        .unwrap()
+        .and_then(|lock| lock.pin_phc)
+        .is_some()
+}
+
+/// Resume the killed claim the way the next launch does: start() itself finishes the move.
+fn resume_finished(install: &Install, who: &Claimant) -> Outcome {
+    let claim = install.claim();
+    match claim.start(who) {
+        Start::Finished(outcome) => outcome,
+        other => panic!("the resume did not finish the killed claim: {other:?}"),
+    }
+}
+
+/// (1) A recovery-key claim killed after the copy, resumed at the next launch: the admin PIN and
+/// the authenticator the person never typed are gone, no owner PIN was written — the next page is
+/// Set a PIN, never a ghost lock asking for 1357.
+#[test]
+fn a_recovery_key_claim_resumed_after_a_copy_cut_retires_the_untyped_credentials() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterLink,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(
+        room_setting(&install, &room, "app_lock_pin_hash"),
+        None,
+        "the admin PIN the person never typed does not survive the claim"
+    );
+    assert_eq!(
+        room_setting(&install, &room, "app_totp_secret"),
+        None,
+        "nor the authenticator"
+    );
+    assert!(
+        !owner_pin_of(&install, &room),
+        "no owner PIN either: the next page is Set a PIN for this device"
+    );
+}
+
+/// (2) The same kill after the rename: the resume owns even more of the finish, same end state.
+#[test]
+fn a_recovery_key_claim_resumed_after_the_rename_retires_the_untyped_credentials() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterMoveRecorded,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(room_setting(&install, &room, "app_lock_pin_hash"), None);
+    assert_eq!(room_setting(&install, &room, "app_totp_secret"), None);
+    assert!(!owner_pin_of(&install, &room));
+}
+
+/// (3) The duplicate completion: the move already finished at the resume, and the person's
+/// retyped key meets Start::Finished — the end state is the same and nothing breaks.
+#[test]
+fn a_duplicate_completion_after_the_resume_changes_nothing() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterLink,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    let claim = install.claim();
+    let _ = claim.start(&who);
+    assert_eq!(room_setting(&install, &room, "app_lock_pin_hash"), None);
+    assert_eq!(room_setting(&install, &room, "app_totp_secret"), None);
+}
+
+/// (4) A PIN claim resumed after a kill: the PIN is adopted as the owner PIN exactly as today,
+/// and the authenticator — never typed — is retired.
+#[test]
+fn a_pin_claim_resumed_after_a_cut_adopts_the_pin_and_retires_the_authenticator() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::Pin("1357"))
+        .expect("the pin opens")
+        .with_owner_pin_phc(crate::pin::hash("1357").unwrap());
+    CUT_AT.with(|at| at.set(Some(Cut::AfterLink)));
+    let result = std::panic::catch_unwind(AssertUnwindSafe(|| ready.claim(&claim)));
+    CUT_AT.with(|at| at.set(None));
+    assert!(result.is_err(), "the claim was not cut");
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert!(
+        owner_pin_of(&install, &room),
+        "the typed PIN is adopted as the owner PIN exactly as today"
+    );
+    assert_eq!(
+        room_setting(&install, &room, "app_totp_secret"),
+        None,
+        "the authenticator the person never typed is retired"
+    );
+    assert!(
+        room_setting(&install, &room, "app_lock_pin_hash").is_some(),
+        "the PIN the person typed stays a credential of the room, as the rule says"
+    );
+}
+
+/// (5) An authenticator claim: the authenticator stays, the PIN goes.
+#[test]
+fn an_authenticator_claim_keeps_the_authenticator_and_retires_the_pin() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::AuthenticatorCode(Box::leak(totp_code(TOTP_SECRET).into_boxed_str())),
+        Cut::AfterLink,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(
+        room_setting(&install, &room, "app_lock_pin_hash"),
+        None,
+        "the PIN the person never typed is gone"
+    );
+    assert!(
+        room_setting(&install, &room, "app_totp_secret").is_some(),
+        "the authenticator they opened with stays theirs"
+    );
+}
+
+/// (6) A record written before this rule — no unlocked_by — retires NOTHING and fails nothing:
+/// an older build's claim in flight finishes exactly as it always did.
+#[test]
+fn a_record_without_unlocked_by_retires_nothing() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterLink,
+    );
+    let claim = install.claim();
+    let mut record = claim.record().unwrap().unwrap();
+    record.unlocked_by = None;
+    claim.write_record(&record).unwrap();
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert!(
+        room_setting(&install, &room, "app_lock_pin_hash").is_some(),
+        "an old record retires nothing"
+    );
+    assert!(
+        room_setting(&install, &room, "app_totp_secret").is_some(),
+        "nothing fails either"
+    );
+}
+
+/// (7) SIGN-OUT DURING THE BLOCKING CLAIM: the host-side retirement this replaces died with the
+/// session (its database handle wants a signed-in account), so the same unlucky person was stuck
+/// again. The core finish holds the room database itself and never asks who is signed in: the
+/// move finishes — here by the resume, exactly where a sign-out's lost answer lands — and the
+/// untyped credentials are retired all the same. The end state the next sign-in meets: no owner
+/// PIN, no legacy credential of any kind — Set a PIN, never the old one.
+#[test]
+fn a_claim_whose_session_died_mid_move_still_retires_the_untyped_credentials() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterLink,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(room_setting(&install, &room, "app_lock_pin_hash"), None);
+    assert_eq!(room_setting(&install, &room, "app_totp_secret"), None);
+    assert!(
+        !owner_pin_of(&install, &room),
+        "the next sign-in meets Set a PIN: no credential of any kind is left"
+    );
+}
+
 // ------------------------------------------------------------------------- L1, the orchestrator's ruling
 
 /// The mark protects nothing and can strand a person: after a kill during the copy (the record is
