@@ -9,6 +9,7 @@
 //   totpSecret an authenticator key (base32) to give the admin before the app starts; the test makes the code with screens/auth/testTotp
 //   pin       the admin PIN to set before the app starts ("1234"); needs solo. With a PIN the app starts at the sign-in screen,
 //             so a test that wants Settings passes signin too
+//   biometric "windows_hello": the host offers Windows Hello, at first off; the Settings switch flips the fake state
 //   signin    true: the admin is signed in (session admin) once the frame is up; "taxpayer": the demo taxpayer is (session taxpayer)
 //   jobs      true: a fake job table (a queued filing, a scheduled job, a failed one, an archived one, a completed one): delete,
 //             archive, purge and cancel_queued change it, and every call is listed in the readout
@@ -53,6 +54,7 @@ interface Params {
   helpdesk?: string;
   second?: boolean | "nopin";
   pin?: string;
+  biometric?: "windows_hello";
   totpSecret?: string;
   signin?: boolean | "taxpayer";
   google?: boolean | "unavailable" | "unavailable-connected" | "browser-fail";
@@ -311,6 +313,19 @@ function noteHotkey(): void {
   });
 }
 
+function fakeBiometric(): void {
+  let enabled = false;
+  swap("owner_biometric_state", () => async () => {
+    note("owner_biometric_state");
+    return { kind: "windows_hello", enabled };
+  });
+  swap("set_owner_biometrics", () => async (on) => {
+    enabled = on === true;
+    note(`set_owner_biometrics ${on}`);
+    return { kind: "windows_hello", enabled };
+  });
+}
+
 function seed(p: Params): void {
   const taxpayer = createDemoTaxpayer();
   const head = taxpayer.branches[0];
@@ -345,6 +360,7 @@ function Demo() {
   if (p.import) fakeImport(p.import);
   if (p.ebir) fakeEbir(p.ebir);
   if (p.update) fakeUpdate();
+  if (p.biometric) fakeBiometric();
   if (p.google) fakeGoogle(p.google === true || p.google === "browser-fail", p.google === "unavailable-connected", p.google === "browser-fail");
   if (p.hotkey === "refuse") fakeHotkeyRefusal();
   if (p.hotkey === "note") noteHotkey();
