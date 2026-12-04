@@ -1,0 +1,1222 @@
+{
+ "v": 2,
+ "id": "1",
+ "ok": true,
+ "tree": {
+  "app": "Native Shell",
+  "platform": "desktop",
+  "ready": true,
+  "nodes": [
+   {
+    "id": "n1",
+    "role": "generic",
+    "name": "",
+    "enabled": true,
+    "focused": false,
+    "bounds": {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 420.0,
+     "h": 844.0
+    },
+    "children": [
+     {
+      "id": "n2",
+      "role": "generic",
+      "name": "",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 0.0,
+       "w": 420.0,
+       "h": 844.0
+      },
+      "children": [
+       {
+        "id": "shell",
+        "role": "generic",
+        "name": "shell",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 0.0,
+         "y": 0.0,
+         "w": 420.0,
+         "h": 844.0
+        },
+        "children": [
+         {
+          "id": "frame",
+          "role": "generic",
+          "name": "frame",
+          "enabled": true,
+          "focused": false,
+          "bounds": {
+           "x": 0.0,
+           "y": 0.0,
+           "w": 420.0,
+           "h": 844.0
+          },
+          "children": [
+           {
+            "id": "narrow-bar",
+            "role": "generic",
+            "name": "narrow-bar",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 0.0,
+             "w": 420.0,
+             "h": 40.0
+            },
+            "children": [
+             {
+              "id": "n1280",
+              "role": "generic",
+              "name": "",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 8.0,
+               "y": 6.0,
+               "w": 28.0,
+               "h": 28.0
+              },
+              "children": [
+               {
+                "id": "nb-menu",
+                "role": "button",
+                "name": "Menu",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 8.0,
+                 "y": 6.0,
+                 "w": 28.0,
+                 "h": 28.0
+                },
+                "children": [
+                 {
+                  "id": "n1290",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 14.0,
+                   "y": 12.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "id": "nb-back",
+              "role": "button",
+              "name": "Back",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 40.0,
+               "y": 6.0,
+               "w": 28.0,
+               "h": 28.0
+              },
+              "children": [
+               {
+                "id": "n1510",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 46.0,
+                 "y": 12.0,
+                 "w": 16.0,
+                 "h": 16.0
+                }
+               }
+              ]
+             },
+             {
+              "id": "nb-title",
+              "role": "note",
+              "name": "Settings",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 72.0,
+               "y": 9.0,
+               "w": 95.0,
+               "h": 23.0
+              }
+             },
+             {
+              "id": "nb-new",
+              "role": "button",
+              "name": "New return",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 171.0,
+               "y": 6.0,
+               "w": 28.0,
+               "h": 28.0
+              },
+              "children": [
+               {
+                "id": "n1304",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 177.0,
+                 "y": 12.0,
+                 "w": 16.0,
+                 "h": 16.0
+                }
+               }
+              ]
+             },
+             {
+              "id": "nb-search",
+              "role": "button",
+              "name": "Search",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 203.0,
+               "y": 6.0,
+               "w": 28.0,
+               "h": 28.0
+              },
+              "children": [
+               {
+                "id": "n1314",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 209.0,
+                 "y": 12.0,
+                 "w": 16.0,
+                 "h": 16.0
+                }
+               }
+              ]
+             },
+             {
+              "id": "nb-account-menu",
+              "role": "generic",
+              "name": "nb-account-menu",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 235.0,
+               "y": 4.0,
+               "w": 32.0,
+               "h": 32.0
+              },
+              "children": [
+               {
+                "id": "n1322",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 235.0,
+                 "y": 4.0,
+                 "w": 32.0,
+                 "h": 32.0
+                },
+                "children": [
+                 {
+                  "id": "nb-avatar",
+                  "role": "button",
+                  "name": "Account",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 235.0,
+                   "y": 4.0,
+                   "w": 32.0,
+                   "h": 32.0
+                  },
+                  "states": [
+                   "collapsed"
+                  ],
+                  "children": [
+                   {
+                    "id": "n1318",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 243.0,
+                     "y": 12.0,
+                     "w": 16.0,
+                     "h": 16.0
+                    }
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "id": "frame-body",
+            "role": "generic",
+            "name": "frame-body",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 40.0,
+             "w": 420.0,
+             "h": 747.0
+            },
+            "children": [
+             {
+              "id": "main-surface",
+              "role": "generic",
+              "name": "main-surface",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 0.0,
+               "y": 40.0,
+               "w": 420.0,
+               "h": 747.0
+              },
+              "children": [
+               {
+                "id": "n1180",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 0.0,
+                 "y": 41.0,
+                 "w": 420.0,
+                 "h": 745.0
+                },
+                "children": [
+                 {
+                  "id": "n1512",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 0.0,
+                   "y": 41.0,
+                   "w": 420.0,
+                   "h": 745.0
+                  },
+                  "children": [
+                   {
+                    "id": "settings",
+                    "role": "generic",
+                    "name": "settings",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 0.0,
+                     "y": 41.0,
+                     "w": 420.0,
+                     "h": 745.0
+                    },
+                    "children": [
+                     {
+                      "id": "settings-list-scroll",
+                      "role": "scroll",
+                      "name": "settings-list-scroll",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                       "x": 0.0,
+                       "y": 41.0,
+                       "w": 420.0,
+                       "h": 745.0
+                      },
+                      "children": [
+                       {
+                        "id": "n1518",
+                        "role": "generic",
+                        "name": "",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                         "x": 0.0,
+                         "y": 41.0,
+                         "w": 420.0,
+                         "h": 456.0
+                        },
+                        "children": [
+                         {
+                          "id": "n1520",
+                          "role": "generic",
+                          "name": "",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 16.0,
+                           "y": 57.0,
+                           "w": 388.0,
+                           "h": 32.0
+                          },
+                          "children": [
+                           {
+                            "id": "n1522",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 16.0,
+                             "y": 57.0,
+                             "w": 388.0,
+                             "h": 32.0
+                            },
+                            "children": [
+                             {
+                              "id": "n1526",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 27.0,
+                               "y": 66.0,
+                               "w": 14.0,
+                               "h": 14.0
+                              }
+                             },
+                             {
+                              "id": "settings-search",
+                              "role": "textbox",
+                              "name": "Search settings",
+                              "value": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 47.0,
+                               "y": 58.0,
+                               "w": 346.0,
+                               "h": 30.0
+                              }
+                             }
+                            ]
+                           }
+                          ]
+                         },
+                         {
+                          "id": "settings-nav",
+                          "role": "generic",
+                          "name": "settings-nav",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 16.0,
+                           "y": 97.0,
+                           "w": 388.0,
+                           "h": 344.0
+                          },
+                          "children": [
+                           {
+                            "id": "n1530",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 16.0,
+                             "y": 97.0,
+                             "w": 388.0,
+                             "h": 104.0
+                            },
+                            "children": [
+                             {
+                              "id": "n1532",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 97.0,
+                               "w": 388.0,
+                               "h": 40.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1534",
+                                "role": "note",
+                                "name": "Personal",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 113.0,
+                                 "w": 372.0,
+                                 "h": 20.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "settings-nav-general",
+                              "role": "button",
+                              "name": "General",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 137.0,
+                               "w": 388.0,
+                               "h": 32.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1544",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 145.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               },
+                               {
+                                "id": "n1540",
+                                "role": "note",
+                                "name": "General",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 50.0,
+                                 "y": 142.0,
+                                 "w": 320.0,
+                                 "h": 22.0
+                                }
+                               },
+                               {
+                                "id": "n1546",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 380.0,
+                                 "y": 145.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "settings-nav-account",
+                              "role": "button",
+                              "name": "Account",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 169.0,
+                               "w": 388.0,
+                               "h": 32.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1554",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 177.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               },
+                               {
+                                "id": "n1550",
+                                "role": "note",
+                                "name": "Account",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 50.0,
+                                 "y": 174.0,
+                                 "w": 320.0,
+                                 "h": 22.0
+                                }
+                               },
+                               {
+                                "id": "n1556",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 380.0,
+                                 "y": 177.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               }
+                              ]
+                             }
+                            ]
+                           },
+                           {
+                            "id": "n1558",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 16.0,
+                             "y": 201.0,
+                             "w": 388.0,
+                             "h": 136.0
+                            },
+                            "children": [
+                             {
+                              "id": "n1560",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 201.0,
+                               "w": 388.0,
+                               "h": 40.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1562",
+                                "role": "note",
+                                "name": "Data",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 217.0,
+                                 "w": 372.0,
+                                 "h": 20.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "settings-nav-transfer",
+                              "role": "button",
+                              "name": "Import / Export",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 241.0,
+                               "w": 388.0,
+                               "h": 32.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1572",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 249.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               },
+                               {
+                                "id": "n1568",
+                                "role": "note",
+                                "name": "Import / Export",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 50.0,
+                                 "y": 246.0,
+                                 "w": 320.0,
+                                 "h": 22.0
+                                }
+                               },
+                               {
+                                "id": "n1574",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 380.0,
+                                 "y": 249.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "settings-nav-jobs",
+                              "role": "button",
+                              "name": "Jobs",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 273.0,
+                               "w": 388.0,
+                               "h": 32.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1582",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 281.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               },
+                               {
+                                "id": "n1578",
+                                "role": "note",
+                                "name": "Jobs",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 50.0,
+                                 "y": 278.0,
+                                 "w": 320.0,
+                                 "h": 22.0
+                                }
+                               },
+                               {
+                                "id": "n1584",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 380.0,
+                                 "y": 281.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "settings-nav-logs",
+                              "role": "button",
+                              "name": "Logs",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 305.0,
+                               "w": 388.0,
+                               "h": 32.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1592",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 313.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               },
+                               {
+                                "id": "n1588",
+                                "role": "note",
+                                "name": "Logs",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 50.0,
+                                 "y": 310.0,
+                                 "w": 320.0,
+                                 "h": 22.0
+                                }
+                               },
+                               {
+                                "id": "n1594",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 380.0,
+                                 "y": 313.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               }
+                              ]
+                             }
+                            ]
+                           },
+                           {
+                            "id": "n1596",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 16.0,
+                             "y": 337.0,
+                             "w": 388.0,
+                             "h": 104.0
+                            },
+                            "children": [
+                             {
+                              "id": "n1598",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 337.0,
+                               "w": 388.0,
+                               "h": 40.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1600",
+                                "role": "note",
+                                "name": "System",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 353.0,
+                                 "w": 372.0,
+                                 "h": 20.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "settings-nav-keyboard",
+                              "role": "button",
+                              "name": "Keyboard",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 377.0,
+                               "w": 388.0,
+                               "h": 32.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1610",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 385.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               },
+                               {
+                                "id": "n1606",
+                                "role": "note",
+                                "name": "Keyboard",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 50.0,
+                                 "y": 382.0,
+                                 "w": 320.0,
+                                 "h": 22.0
+                                }
+                               },
+                               {
+                                "id": "n1612",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 380.0,
+                                 "y": 385.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "settings-nav-computer",
+                              "role": "button",
+                              "name": "Computer",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": 409.0,
+                               "w": 388.0,
+                               "h": 32.0
+                              },
+                              "children": [
+                               {
+                                "id": "n1620",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 24.0,
+                                 "y": 417.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               },
+                               {
+                                "id": "n1616",
+                                "role": "note",
+                                "name": "Computer",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 50.0,
+                                 "y": 414.0,
+                                 "w": 320.0,
+                                 "h": 22.0
+                                }
+                               },
+                               {
+                                "id": "n1622",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 380.0,
+                                 "y": 417.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               }
+                              ]
+                             }
+                            ]
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "id": "tab-bar",
+            "role": "generic",
+            "name": "tab-bar",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 787.0,
+             "w": 420.0,
+             "h": 57.0
+            },
+            "children": [
+             {
+              "id": "tab-row",
+              "role": "generic",
+              "name": "tab-row",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 0.0,
+               "y": 788.0,
+               "w": 420.0,
+               "h": 56.0
+              },
+              "children": [
+               {
+                "id": "tab-home",
+                "role": "button",
+                "name": "Home",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 0.0,
+                 "y": 788.0,
+                 "w": 105.0,
+                 "h": 56.0
+                },
+                "children": [
+                 {
+                  "id": "n1330",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 45.0,
+                   "y": 798.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 },
+                 {
+                  "id": "n1332",
+                  "role": "note",
+                  "name": "Home",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 37.0,
+                   "y": 816.0,
+                   "w": 32.0,
+                   "h": 18.0
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "tab-library",
+                "role": "button",
+                "name": "Forms",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 105.0,
+                 "y": 788.0,
+                 "w": 105.0,
+                 "h": 56.0
+                },
+                "children": [
+                 {
+                  "id": "n1338",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 150.0,
+                   "y": 798.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 },
+                 {
+                  "id": "n1340",
+                  "role": "note",
+                  "name": "Forms",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 141.0,
+                   "y": 816.0,
+                   "w": 33.0,
+                   "h": 18.0
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "tab-filings",
+                "role": "button",
+                "name": "Filings",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 210.0,
+                 "y": 788.0,
+                 "w": 105.0,
+                 "h": 56.0
+                },
+                "children": [
+                 {
+                  "id": "n1346",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 255.0,
+                   "y": 798.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 },
+                 {
+                  "id": "n1348",
+                  "role": "note",
+                  "name": "Filings",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 245.0,
+                   "y": 816.0,
+                   "w": 35.0,
+                   "h": 18.0
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "tab-calendar",
+                "role": "button",
+                "name": "Calendar",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 315.0,
+                 "y": 788.0,
+                 "w": 105.0,
+                 "h": 56.0
+                },
+                "children": [
+                 {
+                  "id": "n1354",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 360.0,
+                   "y": 798.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 },
+                 {
+                  "id": "n1356",
+                  "role": "note",
+                  "name": "Calendar",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 344.0,
+                   "y": 816.0,
+                   "w": 48.0,
+                   "h": 18.0
+                  }
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "id": "sheet-profile",
+            "role": "generic",
+            "name": "sheet-profile",
+            "enabled": true,
+            "focused": false,
+            "visible": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 844.0,
+             "w": 420.0,
+             "h": 0.0
+            }
+           },
+           {
+            "id": "sheet-notifications",
+            "role": "generic",
+            "name": "sheet-notifications",
+            "enabled": true,
+            "focused": false,
+            "visible": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 844.0,
+             "w": 420.0,
+             "h": 0.0
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "toaster",
+      "role": "generic",
+      "name": "toaster",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 768.0,
+       "w": 420.0,
+       "h": 76.0
+      },
+      "children": [
+       {
+        "id": "n8",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 16.0,
+         "y": 768.0,
+         "w": 388.0,
+         "h": 0.0
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}
