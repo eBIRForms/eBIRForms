@@ -913,6 +913,7 @@ fn prove_device_owner_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostE
             && session_bound
         {
             crate::bir_module::with_account_database(|db| {
+                crate::account_gate::lock_room_unlocked();
                 crate::client_session::clear_taxpayer_sign_in(db)?;
                 Ok(())
             })?;
@@ -3134,6 +3135,65 @@ mod tests {
         .unwrap();
         assert_eq!(answer, HostValue::Bool(true));
         assert_first_pin_client_proof_state();
+    }
+
+    fn sign_plain_client_in(room: &Room) {
+        sign_first_pin_client_in(room);
+        rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
+            .unwrap()
+            .execute(
+                "DELETE FROM migration WHERE key = ?1",
+                params![bir_core::legacy_claim::RECORD_KEY],
+            )
+            .unwrap();
+    }
+
+    fn assert_client_proof_locked() {
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        assert!(!crate::account_gate::room_unlocked());
+        assert!(crate::account_gate::ensure_unlocked().is_err());
+    }
+
+    #[test]
+    fn device_owner_proof_in_an_open_client_session_ends_it_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-open-client-device-proof");
+        sign_plain_client_in(&room);
+        let proof = futures::executor::block_on(
+            prove_device_owner_with(FakeBiometricOs::windows(OwnerProofResult::Verified)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(crate::bir_module::to_json(&proof)["proof"], "verified");
+        assert_client_proof_locked();
+    }
+
+    #[test]
+    fn mac_login_in_an_open_client_session_ends_it_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        struct OsYes;
+        impl crate::hooks::Hooks for OsYes {
+            fn os_authenticate(&self, _reason: &str) -> bool {
+                true
+            }
+        }
+        crate::hooks::install_hooks(OsYes);
+        let room = Room::open("user-open-client-mac-login");
+        sign_plain_client_in(&room);
+        let answer = futures::executor::block_on(
+            crate::bir_module::module()
+                .begin(
+                    "mac_login",
+                    &HostArguments::new(vec![HostValue::Str("unlock".into())]),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(answer, HostValue::Bool(false));
+        assert_client_proof_locked();
     }
 
     #[test]

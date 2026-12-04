@@ -2638,6 +2638,7 @@ fn mac_login(
                 crate::owner_lock_module::prove_first_pin_outside_client_session(&room)?;
             } else if client_session {
                 crate::bir_module::with_account_database(|db| {
+                    crate::account_gate::lock_room_unlocked();
                     crate::client_session::clear_taxpayer_sign_in(db)?;
                     Ok(())
                 })?;
@@ -2648,6 +2649,7 @@ fn mac_login(
         // owner's room out of it: the owner still enters the PIN or recovery key next.
         if client_session {
             crate::bir_module::with_account_database(|db| {
+                crate::account_gate::lock_room_unlocked();
                 crate::client_session::clear_taxpayer_sign_in(db)?;
                 Ok(())
             })?;
