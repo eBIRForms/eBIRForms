@@ -1,0 +1,102 @@
+{
+ "suite": "client-handoff",
+ "target": "windows",
+ "started": "20261204-112546",
+ "out": "C:\\winhandoff-proof-record",
+ "cli_version": "0.5.0",
+ "app_commit": "a8801f0f",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-112546-03367d05",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-112546-03367d05\\rooms\\734251b419cfb3e0e3b46ab335ad1588\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4595,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 578,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 6693,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up-windows.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "status": "pass",
+   "ms": 162,
+   "note": null,
+   "file": "agent-recipes\\e2e\\client-second-profile.json"
+  },
+  {
+   "name": "linux-enable-client-handoff",
+   "status": "pass",
+   "ms": 6859,
+   "note": null,
+   "file": "agent-recipes\\e2e\\windows-enable-client-handoff.json"
+  },
+  {
+   "name": "linux-client-sign-in-open",
+   "status": "pass",
+   "ms": 2170,
+   "note": null,
+   "file": "agent-recipes\\e2e\\windows-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-back",
+   "status": "pass",
+   "ms": 1270,
+   "note": null,
+   "file": "agent-recipes\\e2e\\client-sign-in-back.json"
+  },
+  {
+   "name": "linux-client-sign-in-submit",
+   "status": "pass",
+   "ms": 1171,
+   "note": null,
+   "file": "agent-recipes\\e2e\\linux-client-sign-in-submit.json"
+  },
+  {
+   "name": "linux-client-scope-proof",
+   "status": "pass",
+   "ms": 1650,
+   "note": null,
+   "file": "agent-recipes\\e2e\\linux-client-scope-proof.json"
+  },
+  {
+   "name": "linux-owner-return",
+   "status": "pass",
+   "ms": 3189,
+   "note": null,
+   "file": "agent-recipes\\e2e\\windows-owner-return.json"
+  }
+ ]
+}
