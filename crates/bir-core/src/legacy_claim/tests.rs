@@ -2796,6 +2796,7 @@ fn the_non_empty_room_guard_runs_before_the_in_place_backup() {
         &install.legacy(),
         &room_id,
         &copy,
+        false,
         &mut mark_verified,
     ) {
         Err(error) => error,
