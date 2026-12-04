@@ -63,6 +63,8 @@ interface Params extends EmailParams {
   commitAfter?: number;
   flip?: "opening" | "moving" | "transient" | "permanent" | "offered";
   migrationBlocked?: "transient" | "moved_not_opened" | "permanent" | "offered";
+  /** An offer the owner lock hides until the room is owner-unlocked, as the real host answers it. */
+  ownerUnlockMigration?: "offered" | "legacy_unlock";
   /** The commit lands between the two host reads: the first gate read answers locked, every later one unlocked. */
   lateCommit?: boolean;
   /** Show the fake gate's host answer in the readout (migration-commit tests). */
@@ -245,9 +247,10 @@ function replaceWithSecondRoom(): void {
 
 function fakeAccount(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
-  type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered";
+  type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered" | "legacy_unlock";
   setFakeGateOpen(p.unlocked === true);
-  let migrationKind = (p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
+  let migrationKind = (p.ownerUnlockMigration ?? p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
+  let ownerMigrationLocked = () => false;
   if (p.keptThrow) {
     // A synchronous throw, not a rejection: the migration note's storage read inside loadKept is not
     // try-wrapped, so this lands before the admin-lock read exactly as an unexpected exception would.
@@ -356,7 +359,8 @@ function fakeAccount(p: Params): void {
     h.migration_state = () => {
       migrationReadCount += 1;
       migrationReads.set(migrationReadCount);
-      return { kind: migrationKind ?? "none", copy_saved: migrationKind === "transient", detail: migrationKind === "transient" || migrationKind === "moved_not_opened" || migrationKind === "permanent" ? "The move stopped here." : "" };
+      const hidden = p.ownerUnlockMigration !== undefined && ownerMigrationLocked();
+      return { kind: hidden ? "none" : (migrationKind ?? "none"), copy_saved: migrationKind === "transient", detail: migrationKind === "transient" || migrationKind === "moved_not_opened" || migrationKind === "permanent" ? "The move stopped here." : "" };
     };
     h.migration_try_again = () => {
       called("migration_try_again");
@@ -397,6 +401,7 @@ function fakeAccount(p: Params): void {
       failures: 0,
       wait_secs: 0,
     };
+    ownerMigrationLocked = () => !owner.unlocked;
     const realSignInPin = bir.sign_in_taxpayer_pin;
     h.sign_in_taxpayer_pin = (tinRoot: string, pin: string) => {
       const ok = realSignInPin(tinRoot, pin);
