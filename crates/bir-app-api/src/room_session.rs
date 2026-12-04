@@ -675,8 +675,8 @@ mod tests {
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
     use super::{
-        claim_read_error, legacy_unlock_try, legacy_unlock_try_work, offer_answer_error, register,
-        unlock_after_legacy_success,
+        claim_read_error, legacy_unlock_not_mine, legacy_unlock_try, legacy_unlock_try_work,
+        offer_answer_error, register, unlock_after_legacy_success,
     };
 
     /// The OS proof is held open inside the verb. The synchronous host call must already have returned a
@@ -1120,6 +1120,280 @@ mod tests {
             "the old profile opened in the claiming account"
         );
         room.close().unwrap();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
+
+
+    /// ATTACK REVIEW scratch: the first-claim shape with an owner PIN configured in the device
+    /// store and no owner proof given. The legacy file is PIN-locked, the room empty, the note
+    /// LegacyUnlock — everything the page needs, but the owner room is still locked.
+    struct AttackScratch {
+        layout: Layout,
+        room_id: bir_core::rooms::RoomId,
+        _folder: tempfile::TempDir,
+    }
+
+    fn attack_scratch_locked_first_claim() -> AttackScratch {
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        lock_legacy_with_pin(&layout, "723456788", "1357");
+        let owner = crate::session::Owner {
+            origin: bir_core::rooms::room_origin("https://buwiz.example.test").unwrap(),
+            user_id: "user-a".into(),
+            practice: false,
+        };
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
+        let device = rusqlite::Connection::open(layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![room_id.as_str(), "owner-pin-phc", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        drop(device);
+        let room_path = layout.room_database(&room_id);
+        let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::LegacyUnlock,
+                count_opened: false,
+            },
+            Some((room_handle, room_path)),
+        );
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "positive control: no owner proof was given before the verb"
+        );
+        AttackScratch {
+            layout,
+            room_id,
+            _folder: folder,
+        }
+    }
+
+    fn attack_scratch_end() {
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
+    /// ATTACK REVIEW: the old PIN is a legacy credential — it may act only where no owner proof
+    /// is owed. With an owner PIN configured and the owner room still locked, the first-claim
+    /// verb must refuse before touching anything.
+    #[test]
+    fn attack_first_claim_old_pin_refuses_while_the_owner_room_is_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = attack_scratch_locked_first_claim();
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future);
+        let merged = matches!(&answer, Ok(HostValue::Object(fields)) if fields.iter().any(|(key, value)| key == "kind" && matches!(value, HostValue::Str(s) if s == "ok")));
+        assert!(
+            !merged,
+            "RULE BREAK: the old PIN merged the older data while the owner room was locked"
+        );
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "RULE BREAK: the old PIN bound the owner unlock"
+        );
+        assert!(
+            scratch.layout.legacy_database().is_file(),
+            "a refused claim must leave the legacy file in place"
+        );
+        attack_scratch_end();
+    }
+
+    /// ATTACK REVIEW: "Not mine" writes a persistent mark against the account. Under the owner
+    /// lock nothing about older data may act, so the mark must not be written.
+    #[test]
+    fn attack_not_mine_writes_no_mark_while_the_owner_room_is_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = attack_scratch_locked_first_claim();
+        let answer = legacy_unlock_not_mine();
+        assert!(
+            answer.is_err(),
+            "RULE BREAK: not-mine acted while the owner room was locked"
+        );
+        let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        let mark: Option<String> = conn
+            .query_row(
+                "SELECT value FROM migration WHERE key = ?1",
+                [bir_core::legacy_claim::NOT_MINE_KEY],
+                |row| row.get(0),
+            )
+            .ok();
+        let rooms: Vec<String> = mark
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
+        assert!(
+            !rooms.iter().any(|id| id == scratch.room_id.as_str()),
+            "RULE BREAK: the not-mine mark was written under the owner lock"
+        );
+        attack_scratch_end();
+    }
+
+    /// ATTACK REVIEW (not for merge): the first-claim path is reached by `computer_login` while the
+    /// account HAS an owner PIN in the device store but an empty room file. The rule under test:
+    /// a device login may open only a room that holds nothing else, and it must never stand in for
+    /// the owner PIN. The break: the verb neither refuses nor asks the owner proof, and
+    /// `unlock_after_legacy_success` binds the full owner unlock — the session is owner-unlocked
+    /// without the owner PIN ever being presented.
+    #[test]
+    fn attack_computer_login_first_claim_binds_owner_unlock_with_a_pin_set() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        struct YesOs;
+        impl crate::hooks::Hooks for YesOs {
+            fn os_authenticate(&self, _reason: &str) -> bool {
+                true
+            }
+        }
+        assert!(crate::hooks::install_hooks(YesOs));
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        lock_legacy_with_pin(&layout, "723456788", "1357");
+        let owner = crate::session::Owner {
+            origin: bir_core::rooms::room_origin("https://buwiz.example.test").unwrap(),
+            user_id: "user-a".into(),
+            practice: false,
+        };
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
+        // The account HAS an owner PIN (the device-store owner_lock row), but the room file is
+        // still empty of the account's data: the first-claim shape.
+        let device = rusqlite::Connection::open(layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![room_id.as_str(), "owner-pin-phc", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        drop(device);
+        let room_path = layout.room_database(&room_id);
+        let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::LegacyUnlock,
+                count_opened: false,
+            },
+            Some((room_handle, room_path)),
+        );
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "positive control: no owner proof was given before the verb"
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("computer_login".into()),
+            HostValue::Str(String::new()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future);
+        let merged = matches!(&answer, Ok(HostValue::Object(fields)) if fields.iter().any(|(key, value)| key == "kind" && matches!(value, HostValue::Str(s) if s == "ok")));
+        assert!(
+            !merged || !crate::account_gate::room_unlocked(),
+            "RULE BREAK: a device login merged the older data and bound the owner unlock with no owner PIN ever presented (merged={merged}, room_unlocked={})",
+            crate::account_gate::room_unlocked()
+        );
         crate::open_room::reset_for_tests();
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);

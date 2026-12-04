@@ -4569,6 +4569,53 @@ mod tests {
         );
     }
 
+
+    /// ATTACK REVIEW: an UNLOCKED older file is silently claimed at the open decision with no
+    /// proof at all. When the account has an owner PIN and the room is not yet owner-unlocked,
+    /// that silent merge must wait for the owner's proof: the file stays put and nothing of it
+    /// reaches the room.
+    #[test]
+    fn attack_ready_first_claim_merges_before_the_owner_proof() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        std::fs::create_dir_all(scratch.layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&scratch.layout).unwrap());
+        let owner_a = seed_stored("user-a", false);
+        let legacy_db = Database::open(scratch.layout.legacy_database()).unwrap();
+        add_legacy_taxpayer(&legacy_db, "723456788", "Ready Profile");
+        legacy_db.close().unwrap();
+        let room_id = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
+        let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        conn.execute(
+            "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![room_id.as_str(), owner_a.origin.as_str(), "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+            rusqlite::params![room_id.as_str(), "owner-pin-phc", "2026-01-01T00:00:00Z"],
+        )
+        .unwrap();
+        drop(conn);
+        let _decided = decide_claim(&owner_a);
+        assert!(
+            scratch.layout.legacy_database().is_file(),
+            "RULE BREAK: the unlocked older file was silently moved before the owner's proof"
+        );
+        let room_file = scratch.layout.room_database(&room_id);
+        if room_file.is_file() {
+            let room = Database::open(&room_file).unwrap();
+            assert!(
+                room.get_profile_by_tin("72345678800000").unwrap().is_none(),
+                "RULE BREAK: the silent claim wrote the older data into the room before the owner's proof"
+            );
+            room.close().unwrap();
+        }
+    }
+
     /// LB5 through the production wiring: A's sign-in really runs decide_claim, where the Done
     /// record plus PIN-locked reappearance is OfferStart::Locked; that decision opens A's room with
     /// the locked-later note, and the already-queued copy in that room is what the worker sends.
