@@ -15,7 +15,7 @@
       "linux": "linux-nsh530-lock-b.json",
       "macos": "nsh530-lock-b-owner-proof.json",
       "windows": "nsh530-lock-b-owner-proof.json",
-      "ios": "nsh530-lock-b-owner-proof.json",
+      "ios": "nsh530-lock-b-owner-proof-ios.json",
       "android": "nsh530-lock-b-android.json"
     }
   ]

@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "nsh530-lock-b-ios",
+  "fingerprint": "fnv1a64:9d9284e9aebbecdd",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "lb1wait",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "lb1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 704
+    },
+    {
+      "id": "lb2",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "lb3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 457
+    },
+    {
+      "id": "lb4",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "lb5",
+      "ok": true,
+      "elapsed_ms": 182,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/1078-nsh530-b-run1/02-lock-b/006-lb5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lb6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 436
+    },
+    {
+      "id": "lb7note",
+      "ok": true,
+      "elapsed_ms": 147,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/1078-nsh530-b-run1/02-lock-b/008-lb7note.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/1078-nsh530-b-run1/02-lock-b/006-lb5.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/1078-nsh530-b-run1/02-lock-b/008-lb7note.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1952
+}
