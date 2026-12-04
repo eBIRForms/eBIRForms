@@ -1,13 +1,15 @@
 // Regression for #1044: the server's end can arrive while an amount is being typed. The pre-close save must put the
 // focused box's pending text in the room without taking the keys out of the box; the post-close generation then locks.
-// The end/notice calls are faked inside the form fixture's own engine; the shell watcher, input path and room writes are real.
+// The guarantee is the text read before the acknowledgement where the normal save path accepts it, never keystrokes
+// typed after that acknowledgement or a form whose finish() declines the save. The end/notice calls are faked inside
+// the form fixture's own engine; the shell watcher, input path and room writes are real.
 import { expect, open, test } from "nsh/test";
 
 const BOX = "id:fp-frm2551Qv2018:txt15";
 const KEY = "frm2551Qv2018:txt15";
 const readout = (page: { texts(): string[] }, name: string) => page.texts().find((t) => t.startsWith(`${name} `)) ?? `${name} `;
 
-test("typing across the server-ending notice saves every digit in the room when the gate comes up, without a blur", async () => {
+test("typing across the server-ending notice saves the digits read before acknowledgement, without a blur", async () => {
   const page = await open("../screens/form/FormPageAny.tsx", {
     width: 1440,
     height: 900,

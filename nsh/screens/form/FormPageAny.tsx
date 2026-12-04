@@ -117,7 +117,8 @@ function Fixture() {
     const fake = bir as unknown as Record<string, unknown>;
     fake.cloud_account_server_ending_notice = () => fixtureServerEnding;
     fake.cloud_account_server_ended_notice = () => fixtureServerEnded;
-    fake.cloud_account_server_ending_save_done = (generation: number) => {
+    fake.cloud_account_gate = () => ({ unlocked: fixtureServerEnded === 0, offline: false, server_url: "", email: null, detail: "" });
+    fake.cloud_account_server_ending_save_done = (_watcher: string, generation: number) => {
       // A skipped pre-close save cannot hide behind the page's memory: read the room through the host on this same
       // engine once the save turn is over. The probe must finish before the fixture publishes the acknowledgement,
       // because that acknowledgement releases the server-ended close in the real host. The read is asynchronous so

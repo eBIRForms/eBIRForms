@@ -511,7 +511,12 @@ export async function flushNowDetailed(): Promise<FlushNowResult> {
   return { ok: done.every((s) => s.ok), failures: done.flatMap((s) => (s.failure ? [s.failure] : [])) };
 }
 
-/** Every open form page: read and save the focused box's pending text without taking the keys out of it. */
+/**
+ * Every open form page: read the focused box's pending text without taking the keys out of it, then run the normal
+ * pending-edit save path. That path covers only the text read before the acknowledgement; later keystrokes can meet the
+ * closed room, and a form whose finish() declines the save (for example an unsaved amendment or an incomplete sample)
+ * has no saved-text guarantee.
+ */
 export async function saveNowDetailed(): Promise<FlushNowResult> {
   const done = await Promise.all(
     [...live].map(async (s) => {
@@ -5178,7 +5183,7 @@ export class FormSession {
     return !failed;
   }
 
-  /** The focused amount is read and saved with the keys still in its box: the server-ended close must lose no digit and never cut typing off. */
+  /** The focused amount is read with the keys still in its box, then the normal save path is attempted without cutting typing off. */
   async savePendingNow(): Promise<boolean> {
     if (this.disposed) return true;
     if (this.reopening || this.st.loading) await this.ready();
