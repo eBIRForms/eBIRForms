@@ -1,0 +1,123 @@
+==a_locked_offer_waits_for_the_owner_unlock_before_its_legacy_pin
+   Compiling bir-core v0.2.1 (/Users/devin/repos/eBIRForms-524fix/crates/bir-core)
+warning: unused doc comment
+   --> crates/bir-core/src/db/mod.rs:735:1
+    |
+735 | / /// One turn for every test touching the process-wide open-room path: the tests run in parallel in
+736 | | /// one process, and the path is process-wide in production now — never per-thread — so a test that
+737 | | /// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
+738 | | /// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
+    | |_---------------------------------------------------------------------------------------------^
+    |   |
+    |   rustdoc does not generate documentation for macro invocations
+    |
+    = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `0` is never read
+   --> crates/bir-core/src/db/mod.rs:746:29
+    |
+746 | pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+    |            ---------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |            |
+    |            field in this struct
+    |
+    = help: consider removing this field
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling bir-print v0.2.1 (/Users/devin/repos/eBIRForms-524fix/crates/bir-print)
+warning: `bir-core` (lib) generated 2 warnings
+   Compiling bir-app-api v0.2.1 (/Users/devin/repos/eBIRForms-524fix/crates/bir-app-api)
+warning: unused doc comment
+    --> crates/bir-app-api/src/bir_module.rs:1163:1
+     |
+1163 | / /// Tests install a fresh ephemeral database in this thread's slot, so each
+1164 | | /// test (one thread each) runs against its own scratch data and never opens
+1165 | | /// the live database through `BIR_DATABASE_PATH`.
+     | |_-------------------------------------------------^
+     |   |
+     |   rustdoc does not generate documentation for macro invocations
+     |
+     = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+     = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `delete_claim_record` is never used
+   --> crates/bir-app-api/src/room_session.rs:938:8
+    |
+938 |     fn delete_claim_record(scratch: &OfferScratch) {
+    |        ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `bir-app-api` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 37.68s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/lib.rs (/Users/devin/BuwizNsh/target-524fix/debug/deps/bir_app_api-8313f63dd93dfbfd)
+
+running 1 test
+test room_session::tests::a_locked_offer_waits_for_the_owner_unlock_before_its_legacy_pin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1333 filtered out; finished in 0.10s
+
+rc=0
+==an_unlocked_offer_waits_for_the_owner_unlock_then_adds
+warning: unused doc comment
+   --> crates/bir-core/src/db/mod.rs:735:1
+    |
+735 | / /// One turn for every test touching the process-wide open-room path: the tests run in parallel in
+736 | | /// one process, and the path is process-wide in production now — never per-thread — so a test that
+737 | | /// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
+738 | | /// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
+    | |_---------------------------------------------------------------------------------------------^
+    |   |
+    |   rustdoc does not generate documentation for macro invocations
+    |
+    = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `0` is never read
+   --> crates/bir-core/src/db/mod.rs:746:29
+    |
+746 | pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+    |            ---------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |            |
+    |            field in this struct
+    |
+    = help: consider removing this field
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `bir-core` (lib) generated 2 warnings
+warning: unused doc comment
+    --> crates/bir-app-api/src/bir_module.rs:1163:1
+     |
+1163 | / /// Tests install a fresh ephemeral database in this thread's slot, so each
+1164 | | /// test (one thread each) runs against its own scratch data and never opens
+1165 | | /// the live database through `BIR_DATABASE_PATH`.
+     | |_-------------------------------------------------^
+     |   |
+     |   rustdoc does not generate documentation for macro invocations
+     |
+     = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+     = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `delete_claim_record` is never used
+   --> crates/bir-app-api/src/room_session.rs:938:8
+    |
+938 |     fn delete_claim_record(scratch: &OfferScratch) {
+    |        ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `bir-app-api` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/lib.rs (/Users/devin/BuwizNsh/target-524fix/debug/deps/bir_app_api-8313f63dd93dfbfd)
+
+running 1 test
+test room_session::tests::an_unlocked_offer_waits_for_the_owner_unlock_then_adds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1333 filtered out; finished in 0.06s
+
+rc=0

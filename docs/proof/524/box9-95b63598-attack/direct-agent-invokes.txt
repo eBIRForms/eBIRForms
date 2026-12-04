@@ -1,0 +1,64 @@
+== hello data plane ==
+{
+  "error": "Sign in to Buwiz before using eBIRForms.",
+  "error_code": "host_error",
+  "ok": false
+}
+error: Sign in to Buwiz before using eBIRForms.
+rc=1
+== invoke app.info while owner locked ==
+{
+  "delivery_status": "delivery_uncertain",
+  "error": "Sign in to Buwiz before using eBIRForms.",
+  "error_code": "host_error",
+  "ok": false
+}
+error: Sign in to Buwiz before using eBIRForms.
+rc=1
+== invoke nav.go while owner locked ==
+{
+  "delivery_status": "delivery_uncertain",
+  "error": "Sign in to Buwiz before using eBIRForms.",
+  "error_code": "host_error",
+  "ok": false
+}
+error: Sign in to Buwiz before using eBIRForms.
+rc=1
+== invoke migration_offer_add while owner locked ==
+{
+  "delivery_status": "delivery_uncertain",
+  "error": "Sign in to Buwiz before using eBIRForms.",
+  "error_code": "host_error",
+  "ok": false
+}
+error: Sign in to Buwiz before using eBIRForms.
+rc=1
+== invoke migration_offer_answer add while owner locked ==
+{
+  "delivery_status": "delivery_uncertain",
+  "error": "Sign in to Buwiz before using eBIRForms.",
+  "error_code": "host_error",
+  "ok": false
+}
+error: Sign in to Buwiz before using eBIRForms.
+rc=1
+== invoke legacy_unlock_try pin while owner locked ==
+{
+  "delivery_status": "delivery_uncertain",
+  "error": "Sign in to Buwiz before using eBIRForms.",
+  "error_code": "host_error",
+  "ok": false
+}
+error: Sign in to Buwiz before using eBIRForms.
+rc=1
+== shutdown ==
+{
+  "v": 2,
+  "id": "1",
+  "ok": true,
+  "result": {
+    "shutdown": true
+  },
+  "delivery_status": "delivered_unverified"
+}
+rc=0

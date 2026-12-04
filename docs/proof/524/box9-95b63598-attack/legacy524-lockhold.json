@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "name": "legacy524-lockhold",
+ "app": "bir-shell",
+ "steps": [
+  {"id":"room-ready","op":"wait_until","target":"frame","timeout_ms":20000},
+  {"id":"first-relaunch","op":"relaunch"},
+  {"id":"owner-lock-first","op":"wait_until","target":"owner-lock-page","timeout_ms":20000,"screenshot":true},
+  {"id":"offer-hidden","op":"assert","target":"migration-offer","exists":false},
+  {"id":"legacy-unlock-hidden","op":"assert","target":"legacy-unlock","exists":false},
+  {"id":"frame-hidden","op":"assert","target":"frame","exists":false,"screenshot":true},
+  {"id":"hold-for-external-attacks","op":"wait_until","target":"attack-done","timeout_ms":45000}
+ ]
+}
