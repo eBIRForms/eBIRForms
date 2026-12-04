@@ -1,0 +1,59 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-unlock-one-pin",
+  "fingerprint": "fnv1a64:c73a56f197a100f8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 87,
+      "screenshot": {
+        "path": "legacy-unlock-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 727
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 366,
+      "screenshot": {
+        "path": "legacy-unlock-frame.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "legacy-unlock-pin.png",
+      "ok": true
+    },
+    {
+      "path": "legacy-unlock-frame.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1213
+}

@@ -170,6 +170,8 @@ type OwnerGate = "checking" | "open" | "locked" | "set" | "offer";
 const ownerGate = signal<OwnerGate>("checking");
 /** The open database is an account room (never a legacy/test single-room database). */
 const ownerLockApplies = signal(false);
+/** True only for the sign-in page entered through the owner lock's Client sign-in link. */
+const clientSignInEntry = signal(false);
 /** Counted signals packages B and C can subscribe to: the lock page came up / the owner PIN opened the room. */
 const ownerUnlockOffered = signal(0);
 const ownerUnlockSucceeded = signal(0);
@@ -294,6 +296,7 @@ function ownerAccountMasked(): string {
 
 /** The page-facing lock state: host facts plus presentation facts the host does not know. */
 function prefetchBiometricKind(): void {
+  biometricKind.set("none");
   void bir.owner_biometric_state()
     .then((state) => biometricKind.set(state.enabled ? state.kind : "none"))
     .catch(() => biometricKind.set("none"));
@@ -342,6 +345,7 @@ function ownerProofCanReset(): boolean {
 /** The real adapter behind the owner lock and Set PIN components. Packages B/C build on these host verbs and signals. */
 const ownerLockFace: LockInterface = {
   lockState: ownerLockPageState,
+  biometricKind: readOnly(biometricKind),
   verify: async (pin) => {
     try {
       const before = readOwnerLockState();
@@ -351,6 +355,9 @@ const ownerLockFace: LockInterface = {
       // A verified owner proof in a client session has already ended that session in the host;
       // mirror that here before opening the owner's room, or the frame keeps the client's scope.
       if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
+      // The owner came back from Client sign-in before any client credential passed: the proof restores
+      // exactly the session that link put away, rather than leaving the legacy sign-in page up.
+      if (matched && clientSignInEntry()) startSession(lockedFrom ?? { kind: "open" });
       if (matched) await ownerPinAccepted();
       if (matched) return { kind: "ok" as const };
       // owner_lock_state is redacted in a client session. A correct first proof clears that client record
@@ -437,9 +444,16 @@ const ownerLockFace: LockInterface = {
     endSession(undefined, true, true);
     // Only the page gate opens: the host room stays locked until the client's own verified PIN
     // signs in through sign_in_taxpayer_pin/totp, which writes exactly that client's scope.
+    clientSignInEntry.set(true);
     ownerGate.set("open");
   },
 };
+
+/** Leave the client sign-in page without opening anything: the host room never left its lock. */
+function backToOwnerPin(): void {
+  if (!clientSignInEntry()) return;
+  lockOwnerNow();
+}
 
 /** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
 function lockOwnerNow(): boolean {
@@ -455,6 +469,7 @@ function lockOwnerNow(): boolean {
     locked = true;
   }
   if (!locked) return false;
+  prefetchBiometricKind();
   return lockWithSessionReset(() => {
     if (!locked) return false;
     store.cancelRereads();
@@ -1370,9 +1385,12 @@ function watchUpdate(): void {
 export const ACCOUNT_VALIDATE_IDLE_MS = 5 * 60_000;
 export const ACCOUNT_VALIDATE_QUEUED_MS = 60_000;
 export const ACCOUNT_VALIDATE_FOCUS_MS = 60_000;
+/** One validation waits on the host for at most this long: a hung `/me` call must not wedge the single-flight flag. */
+export const ACCOUNT_VALIDATE_CALL_MS = 10_000;
 const ACCOUNT_VALIDATE_TICK_MS = 5_000;
 let accountValidateLast = 0;
 let accountValidateRunning = false;
+let accountValidateFlight = 0;
 
 /**
  * One cheap `/me` validation of the stored sign-in. The host closes a server-ended session; the shell's ordinary
@@ -1381,15 +1399,28 @@ let accountValidateRunning = false;
 async function validateCloudAccount(minMs: number): Promise<void> {
   if (!chromeVisible() || cloudLocked() || appLocked() || accountValidateRunning) return;
   const now = Date.now();
-  if (minMs > 0 && now - accountValidateLast < minMs) return;
+  const elapsed = now - accountValidateLast;
+  // A backward clock step makes the elapsed time negative, which is always under the floor: validation would mute
+  // until the clock caught up. Negative elapsed wall time is no evidence of freshness, so the sign-in validates.
+  if (minMs > 0 && elapsed >= 0 && elapsed < minMs) return;
   accountValidateLast = now;
   accountValidateRunning = true;
+  const flight = ++accountValidateFlight;
+  // A host call that never settles cannot be cancelled, but it must not wedge validation: past the call bound the
+  // flight is abandoned — its late finish no longer touches the flag — and the next due validation may start. The
+  // timer measures the call's own real time, never the wall clock, so a clock step cannot abandon a healthy call.
+  setTimeout(() => {
+    if (accountValidateFlight === flight && accountValidateRunning) {
+      accountValidateRunning = false;
+      store.logScreen("warn", `account validation: the host did not answer in ${ACCOUNT_VALIDATE_CALL_MS / 1000} seconds; validation goes on`);
+    }
+  }, ACCOUNT_VALIDATE_CALL_MS);
   try {
     await bir.cloud_account_refresh();
   } catch (error) {
     store.logScreen("warn", `account validation: ${errorText(error)}`);
   } finally {
-    accountValidateRunning = false;
+    if (accountValidateFlight === flight) accountValidateRunning = false;
   }
 }
 
@@ -1483,7 +1514,7 @@ export interface QueuedTiming {
 
 /** The ids of the Queued returns in the cached filed list (read now when it was dropped), as one sorted text; "" for none. Always "" behind a lock: nothing is read for nobody. */
 function queuedKey(): string {
-  if (cloudLocked() || appLocked()) return "";
+  if (!chromeVisible() || cloudLocked() || appLocked()) return "";
   return untracked(() => store.returns("filed"))
     .filter((r) => r.status === "Queued")
     .map((r) => r.id)
@@ -1492,8 +1523,8 @@ function queuedKey(): string {
 }
 
 /**
- * One look of the Queued watch. It does nothing until the frame is shown (booted, the account gate open, first-run setup done, no
- * sign-in in front). With a return Queued it reads the worker's lists (WORKER_KEYS) on each look for fastMs after the Queued set last
+ * One look of the Queued watch. It does nothing until the frame is shown (booted, the account and owner gates open,
+ * first-run setup done, no sign-in in front). With a return Queued it reads the worker's lists (WORKER_KEYS) on each look for fastMs after the Queued set last
  * changed or a queue action was made; a return that stays Queued (the worker is off, SFTP is down, the computer is offline) is then
  * read every slowMs even when the normal events poll is disabled. A change in the set, a new queue
  * action, or the frame coming back from a lock starts the fast phase again.
@@ -1600,6 +1631,7 @@ function endSession(message: string | undefined, keepClientBit: boolean, ownerLo
   }
   // The focused amount is part of the session being put away: leave it now, as quitting or navigating does, before the lock hides the page.
   formUi.leaveFocused();
+  clientSignInEntry.set(false);
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
@@ -1626,6 +1658,7 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
   const taxpayer = next.kind === "taxpayer";
   clientSessionRefusal.set(null);
   batch(() => {
+    clientSignInEntry.set(false);
     session.set(next);
     appLocked.set(false);
   });
@@ -1959,6 +1992,7 @@ function lockCloud(): void {
   ownerGate.set("checking");
   pinIsSetSeen.set(false);
   databaseRecoveryCopy.set(null);
+  clientSignInEntry.set(false);
   sessionChanged();
 }
 
@@ -2026,12 +2060,16 @@ export const app = {
   ownerUnlockSucceeded: readOnly(ownerUnlockSucceeded),
   pinIsSet: readOnly(pinIsSet),
   ownerLockFace,
+  /** The host has already accepted an owner proof outside the lock page: reload and enter the open account. */
+  ownerPinAccepted,
   biometricOffer: readOnly(biometricOffer),
   answerOwnerBiometricOffer,
   lockOwnerNow,
   /** Why the access state could not be read (the lock screen shows it with Retry), or null. */
   accessError: readOnly(accessError),
   clientSessionRefusal: readOnly(clientSessionRefusal),
+  clientSignInEntry: readOnly(clientSignInEntry),
+  backToOwnerPin,
   retryAccess,
   /** Whether the admin has a PIN or an authenticator, asked of the host now: null when it could not say. Never the cached read. */
   adminCodeNow: readAccess,

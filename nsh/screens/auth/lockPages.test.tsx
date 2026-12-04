@@ -14,6 +14,14 @@ test("phone: empty lock shows the account, PIN, links and no biometric slot", as
   expect(app.texts()).toContain("Client sign-in");
 });
 
+test("phone: a biometric answer arriving after the lock page opens adds its button", async () => {
+  const app = await open("./LockPagesDemo.tsx", { host: { params: { page: "lock", biometric: "none", auto: false } } });
+  expect(app.shows("id:lock-biometric")).toBe(false);
+  await app.press("id:fx-face");
+  await app.waitFor("id:lock-biometric", { timeout: 5000 });
+  expect(app.texts()).toContain("Unlock with Face ID");
+});
+
 test("phone: the interface's client switch decides whether Client sign-in is offered", async () => {
   const off = await open("./LockPagesDemo.tsx", { host: { params: { page: "lock", biometric: "none", client: false } } });
   expect(off.texts()).not.toContain("Client sign-in");
@@ -21,6 +29,13 @@ test("phone: the interface's client switch decides whether Client sign-in is off
   const on = await open("./LockPagesDemo.tsx", { host: { params: { page: "lock", biometric: "none", client: true } } });
   expect(on.texts()).toContain("Client sign-in");
   expect(on.shows("id:lock-client-sign-in")).toBe(true);
+});
+
+test("phone: a lost device store cannot enter client sign-in, so the link is hidden", async () => {
+  const app = await open("./LockPagesDemo.tsx", { host: { params: { page: "lock", biometric: "none", lost: true, client: true } } });
+  expect(app.texts()).toContain("This device's lock can't be read. Sign out and sign in again, or write to support@buwiz.com.");
+  expect(app.shows("id:lock-client-sign-in")).toBe(false);
+  expect(app.texts()).not.toContain("Client sign-in");
 });
 
 test("desktop: wrong PIN, wait and lost store states come only from the interface", async () => {
