@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "probe1",
+  "fingerprint": "fnv1a64:d03db3710f2e7010",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "choose-helpdesk",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 402
+    },
+    {
+      "id": "at-pin-step",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "page-before",
+      "ok": true,
+      "elapsed_ms": 31,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/s02-helpdesk-pin/02-probe1/003-page-before.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lock-came",
+      "ok": true,
+      "elapsed_ms": 1442,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/s02-helpdesk-pin/02-probe1/004-lock-came.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/sweep/out/s02-helpdesk-pin/02-probe1/003-page-before.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/sweep/out/s02-helpdesk-pin/02-probe1/004-lock-came.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1878
+}

@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "probe2",
+  "fingerprint": "fnv1a64:2e9f2c09f9572d06",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "probe-control",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 927
+    },
+    {
+      "id": "after-probe",
+      "ok": true,
+      "elapsed_ms": 43,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/after-probe.png"
+      }
+    }
+  ],
+  "elapsed_ms": 971
+}

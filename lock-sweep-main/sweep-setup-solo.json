@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "description": "lock sweep s01: setup-solo",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "probe1",
+   "file": "sweep-p1-setup-solo.json",
+   "required": false
+  },
+  {
+   "name": "probe2",
+   "file": "sweep-p2-setup-solo.json",
+   "required": true
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

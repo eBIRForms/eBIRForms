@@ -1,0 +1,20 @@
+{
+ "v": 1,
+ "name": "probe1",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "page-before",
+   "op": "assert",
+   "target": "setup-solo",
+   "screenshot": true
+  },
+  {
+   "id": "lock-came",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 15000,
+   "screenshot": true
+  }
+ ]
+}

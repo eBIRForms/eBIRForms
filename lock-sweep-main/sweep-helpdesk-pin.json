@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "description": "lock sweep s02-helpdesk-pin",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "probe1",
+   "file": "sweep-p1-helpdesk-pin.json",
+   "required": false
+  },
+  {
+   "name": "probe2",
+   "file": "sweep-p2-helpdesk-pin.json",
+   "required": true
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}
