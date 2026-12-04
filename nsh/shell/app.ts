@@ -531,7 +531,7 @@ function backToOwnerPin(): void {
   lockOwnerNow();
 }
 
-/** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
+/** Lock the account room now. False only where this database is not an account room or it has no credential to lock behind. */
 function lockOwnerNow(): boolean {
   // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
   // no-op there too; never reset the email page the person was typing into.
@@ -553,11 +553,13 @@ function lockOwnerNow(): boolean {
     batch(() => {
       panel.set(null);
       overlay.set(null);
-      setOwnerGate("locked");
+      // The host decides what the lock leaves in front: a room with only client credentials
+      // still has no owner PIN to type, so its owner proof page is "set", not "locked".
+      setOwnerGate(readOwnerGate());
       ownerUnlockOffered.update((n) => n + 1);
     });
     // The host now hides older data behind this lock; drop the cached migration page in the same
-    // reset, or its dead page stays in front of the owner PIN page until restart.
+    // reset, or its dead page stays in front of the owner gate until restart.
     rereadMigration();
     return true;
   }, sessionChanged);
