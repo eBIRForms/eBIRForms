@@ -2248,6 +2248,41 @@ class AccountsMockTests(unittest.TestCase):
                     else:
                         self.assertIn(expected, problems)
 
+    def test_planting_the_legacy_fixture_on_android_pushes_the_database_to_the_device(self):
+        """An Android device-path run folder cannot be written by the host binary: the fixture is generated in a
+        host staging folder and then written device-side through adb run-as, at exactly the run path."""
+        calls = []
+
+        def run(command, input=None, **kwargs):
+            command = list(map(str, command))
+            if command[:2] == ["just", "legacy-fixture"]:
+                from pathlib import Path as P
+                P(command[2]).parent.mkdir(parents=True, exist_ok=True)
+                P(command[2]).write_bytes(b"fixture-bytes")
+            calls.append((command, input))
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        folder = "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-x"
+        log = E2E.RunLog(None, echo=False)
+        with mock.patch.object(E2E, "just_has_recipe", return_value=True), \
+                mock.patch.object(E2E, "android_adb", return_value="adb"), \
+                mock.patch.object(E2E, "android_serial", return_value="emulator-5554"):
+            planted = E2E.plant_legacy_fixture("just", folder, log, run=run)
+        self.assertEqual(str(planted), folder + "/bir_data.db")
+        fixture_calls = [c for c, _ in calls if c[:2] == ["just", "legacy-fixture"]]
+        self.assertEqual(len(fixture_calls), 1)
+        self.assertNotIn("/data/data", fixture_calls[0][2], "the host binary never sees the device path")
+        adb_calls = [(c, i) for c, i in calls if c[0] == "adb"]
+        self.assertTrue(adb_calls, "the fixture bytes must reach the device through adb")
+        command, payload = adb_calls[-1]
+        text = " ".join(map(str, command))
+        self.assertIn("run-as", text)
+        self.assertIn("base64", text)
+        self.assertIn(folder + "/bir_data.db", text)
+        import base64
+        self.assertEqual(base64.b64decode((payload or "").encode()), b"fixture-bytes")
+
+
     def test_planting_the_legacy_fixture_uses_only_the_run_database_path(self):
         self.assertTrue(E2E.just_has_recipe("e2e"))
         self.assertTrue(E2E.just_has_recipe("legacy-fixture"), "the merged checkout has the app-side seam")

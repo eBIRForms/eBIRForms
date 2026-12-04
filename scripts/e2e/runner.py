@@ -37,6 +37,7 @@ Safety, enforced here (on every word of a step, camelCase split, and again on id
   pinned sign-in files removed, and a mock-written Android dev.env restored or removed.
 """
 import argparse
+import base64
 import datetime as dt
 from contextlib import contextmanager
 import hashlib
@@ -3052,7 +3053,7 @@ def run(args):
                 account_state = pin_account_state(env, db)
                 if not remove_files(account_state, log):
                     raise SuiteError("--accounts mock: stale sign-in state could not be removed")
-                if suite.get("plant"):
+                if suite.get("plant") and args.target != "android":
                     plant = suite.get("plant")
                     review_user = mock_practice_user_id(MOCK_REVIEW_ACCOUNT) if plant == "room-fixture" else None
                     plant_legacy_fixture(args.just, mock_db_folder, log,
@@ -3073,6 +3074,16 @@ def run(args):
                     if dev_env is not None:
                         env["E2E_ANDROID_DEV_ENV"] = dev_env
                     fresh_android(env, log, dev_env=dev_env, dev_env_state=android_dev_env_state)
+                if suite.get("plant") and args.accounts in ("mock", "test"):
+                    # Android plants after fresh_android: the emulator-side run folder must first be created by the
+                    # freshness step (it refuses a stale one); the push then writes the fixture into it.
+                    plant = suite.get("plant")
+                    review_user = mock_practice_user_id(MOCK_REVIEW_ACCOUNT) if plant == "room-fixture" else None
+                    plant_legacy_fixture(args.just, mock_db_folder, log,
+                                         solo=plant in ("solo-fixture", "room-fixture"),
+                                         room_user_id=review_user)
+                    if review_user:
+                        seed_mock_room_store(mock_db_folder, review_user, MOCK_REVIEW_ACCOUNT)
             proc = launch(args.target, db, env, out, log, args.just)
         window = Agent(args.cli, addr, env, log, args.reply_timeout_ms)
         hello = wait_for(window, proc, args.launch_timeout if proc else 30, log, "window plane")
@@ -3678,16 +3689,27 @@ CREATE TABLE migration (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 
 def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=run_child):
-    """Generate the pre-rooms database at exactly <run>/bir_data.db, or an existing room database for room_user_id."""
+    """Generate the pre-rooms database at exactly <run>/bir_data.db, or an existing room database for room_user_id.
+    An Android emulator-side run folder is not writable by the host binary: the fixture is generated in a host
+    staging folder and then written device-side through `adb shell run-as`, exactly as dev.env is."""
     if not just_has_recipe("legacy-fixture"):
         raise SuiteError('suite "plant" needs the app-side just recipe "legacy-fixture", which this checkout '
                          "does not have")
+    android = is_android_device_path(folder)
     if room_user_id:
         path = Path(folder) / "rooms" / mock_room_id(room_user_id) / "bir_data.db"
-        path.parent.mkdir(parents=True, exist_ok=True)
+        if not android:
+            path.parent.mkdir(parents=True, exist_ok=True)
     else:
         path = Path(folder) / "bir_data.db"
-    command = [str(just), "legacy-fixture", str(path)] + (["solo"] if solo else [])
+    staging = None
+    written = path
+    if android:
+        staging = tempfile.mkdtemp(prefix="e2e-legacy-fixture-")
+        written = Path(staging) / path.name
+        if room_user_id:
+            written = Path(staging) / "bir_data.db"
+    command = [str(just), "legacy-fixture", str(written)] + (["solo"] if solo else [])
     try:
         done = run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, env=launch_env(os.environ, "", ""))
     except subprocess.TimeoutExpired:
@@ -3695,6 +3717,25 @@ def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=r
     if done.returncode:
         raise SuiteError("just legacy-fixture failed: " +
                          log.redact((done.stderr or done.stdout).strip() or "no error text"))
+    if android:
+        adb = android_adb(os.environ)
+        if not adb:
+            raise SuiteError("suite \"plant\" on android needs adb: set ANDROID_HOME")
+        serial = os.environ.get("ANDROID_SERIAL") or android_serial(adb)
+        if not serial:
+            raise SuiteError("suite \"plant\" on android: no Android emulator is online (adb devices)")
+        device_path = str(PurePosixPath(str(folder)) / PurePosixPath(str(path)).relative_to(PurePosixPath(str(folder))))
+        parent = str(PurePosixPath(device_path).parent)
+        encoded = base64.b64encode(Path(written).read_bytes()).decode()
+        push = [adb, "-s", serial, "shell",
+                f"run-as {ANDROID_HOST} sh -c 'umask 077 && mkdir -p {parent} && base64 -d > {device_path}'"]
+        try:
+            pushed = run(push, input=encoded, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            raise SuiteError("the android fixture push did not finish within 60 s") from None
+        if pushed.returncode:
+            raise SuiteError("the android fixture push failed: " +
+                             log.redact((pushed.stderr or pushed.stdout).strip() or "no error text"))
     log.line("plant", path, "legacy fixture generated", 0)
     return path
 
