@@ -1,0 +1,185 @@
+{
+  "mode": "row2",
+  "run_id": "row2-1",
+  "suite": "C:/Users/Administrator/BuwizNsh/evidence/1072-windows-proof/recipes/row2-held-file.json",
+  "runner_exit": 1,
+  "report": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\runs\\row2-1\\out\\report.md",
+  "report_exists": true,
+  "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125422-d720437c",
+  "original_sha256": "b5f9f6e36079b0c8a253605c74a406e0d9e2fd475e78a8da98bd2192c8615a06",
+  "holder_used": true,
+  "holder_ready_seen": true,
+  "holder_released": true,
+  "held_capture": {
+    "label": "held-first-home",
+    "captured_at": "2026-12-04T12:54:35Z",
+    "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125422-d720437c",
+    "legacy_bir_data_present": true,
+    "original_sha256": "b5f9f6e36079b0c8a253605c74a406e0d9e2fd475e78a8da98bd2192c8615a06",
+    "device_root_entries": [
+      {
+        "path": ".ebirforms-test-device.json",
+        "type": "file",
+        "size": 150,
+        "sha256": "bbde2636b656701ba37e1cc158d71a44eace00ad27fd18b59247fe9f0f918fd3"
+      },
+      {
+        "path": "bir_data.db",
+        "type": "file",
+        "size": 266240,
+        "sha256": "bc04a57178021b2c9bb3a2d5d6812669cf6468a6384d03fbb1e80d89492edf5e"
+      },
+      {
+        "path": "bir_data.db.buwiz-cloud-account.json",
+        "type": "file",
+        "size": 328,
+        "sha256": "a5a3754783da2808693a9df5797101135326be7395c9abb95f47ea9003f3fc0f"
+      },
+      {
+        "path": "bir_data.db.buwiz-cloud-account.json.lock",
+        "type": "file",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "bir_data.db.owner.lock",
+        "type": "file",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "buwiz-install-id",
+        "type": "file",
+        "size": 32
+      },
+      {
+        "path": "device.db",
+        "type": "file",
+        "size": 49152,
+        "sha256": "b522573935a4e46f0e36e07eea4380ec7266a413ce54aaf6a94a7bb16ffc34ac"
+      },
+      {
+        "path": "device.db-shm",
+        "type": "file",
+        "size": 32768
+      },
+      {
+        "path": "device.db-wal",
+        "type": "file",
+        "size": 57712
+      },
+      {
+        "path": "device.instance.lock",
+        "type": "file",
+        "size": 0
+      },
+      {
+        "path": "rooms",
+        "type": "dir"
+      },
+      {
+        "path": "scratch",
+        "type": "dir"
+      }
+    ],
+    "device_wide_migrated": [],
+    "rooms": [
+      {
+        "room": "8224e5ca509563f8394be40a42feeee7",
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125422-d720437c\\rooms\\8224e5ca509563f8394be40a42feeee7",
+        "entries": [
+          {
+            "path": "bir_data.db",
+            "type": "file",
+            "size": 4096,
+            "sha256": "1fe8f6113488865c546d2faa55b21482662ce4be19d4f505eeefa09bc3131489"
+          },
+          {
+            "path": "bir_data.db-shm",
+            "type": "file",
+            "size": 32768,
+            "sha256": "4f6317048271f73b0d7d9b1be5c74bf1e777e0617108cdb13135c8bed4f0c996"
+          },
+          {
+            "path": "bir_data.db-wal",
+            "type": "file",
+            "size": 1409072,
+            "sha256": "59ba530c3c097942e16780f3b6c1e4cae22193c6d3c1eceed249cd88d5bafb35"
+          },
+          {
+            "path": "bir_data.db.owner.lock",
+            "type": "file",
+            "size": 0,
+            "sha256_error": "[Errno 13] Permission denied: 'C:\\\\Users\\\\Administrator\\\\BuwizNsh\\\\agents\\\\e2e-windows-20261204-125422-d720437c\\\\rooms\\\\8224e5ca509563f8394be40a42feeee7\\\\bir_data.db.owner.lock'"
+          },
+          {
+            "path": "bir_data.pre-rooms-20261204T125435128Z-bc04a57178021b2c.zip",
+            "type": "file",
+            "size": 9507,
+            "sha256": "838a3a3b8bd27ee2654a5252305f119ec013d75c2dc54fb09fbde3e8ddddfb2b",
+            "zip_entry_sha256": "bc04a57178021b2c9bb3a2d5d6812669cf6468a6384d03fbb1e80d89492edf5e"
+          }
+        ],
+        "migrated": [],
+        "zip_entry_sha256": [
+          "bc04a57178021b2c9bb3a2d5d6812669cf6468a6384d03fbb1e80d89492edf5e"
+        ]
+      }
+    ],
+    "matching_room_originals": [],
+    "matching_zip_raw_originals": [],
+    "exactly_one_matching_room_original": false,
+    "exactly_one_matching_zip_raw_original": false,
+    "no_device_wide_migrated": true,
+    "device_live": {
+      "migration_legacy": [
+        [
+          "{\"stamp\":\"2026-12-04T12:54:35.109226200+00:00\",\"room\":\"8224e5ca509563f8394be40a42feeee7\",\"origin\":\"http://127.0.0.1:3008\",\"user_id\":\"587bddd7-2737-414e-a783-dbfa0cdc88f4\",\"email\":\"account-a@example.com\",\"unlocked_by\":\"pin\",\"empty_room_aside\":true,\"empty_room_file\":null,\"os_login_used\":false,\"raw_user_version\":29,\"raw_sha256\":\"bc04a57178021b2c9bb3a2d5d6812669cf6468a6384d03fbb1e80d89492edf5e\",\"zip\":\"bir_data.pre-rooms-20261204T125435128Z-bc04a57178021b2c.zip\",\"zip_sha256\":\"838a3a3b8bd27ee2654a5252305f119ec013d75c2dc54fb09fbde3e8ddddfb2b\",\"copy_proof\":{\"user_version\":29,\"schema_sha256\":\"63e30e2682b8b45eb776dbd41146379f8e03e8c868de82df33b4ad907844b7f2\",\"row_counts\":{\"amendment_snapshots\":0,\"announcements\":0,\"app_alerts\":0,\"bir_notices\":0,\"data_providers\":0,\"form_drafts\":2,\"form_finalizations\":0,\"form_rule_migrations\":0,\"form_templates\":0,\"inbox_oauth_tokens\":1,\"job_queue\":0,\"legacy_filed_returns\":0,\"penalties_cache\":0,\"per_year_forms\":1,\"profile_calendar_events\":0,\"profile_calendar_links\":0,\"profiles\":2,\"receipt_mail_messages\":0,\"receipt_mail_skips\":0,\"schema_feature_gates\":1,\"settings\":3,\"setups\":0,\"sqlite_sequence\":4,\"submission_receipts\":0,\"submissions\":0,\"tax_deadlines\":0,\"taxpayers\":2,\"year_facts\":1}},\"legacy_aside_file\":\"\",\"hash_checked\":true,\"open_checked\":true,\"step\":\"done\",\"failure\":null,\"done_at\":\"2026-12-04T12:54:35.180816200+00:00\",\"launch_days\":[],\"room_opened_since\":false,\"zip_deleted_at\":null,\"legacy_file\":{\"volume\":918798797,\"index\":4222124651519540}}"
+        ]
+      ],
+      "owner_lock": [
+        [
+          "8224e5ca509563f8394be40a42feeee7",
+          "$argon2id$v=19$m=8,t=1,p=1$6d6Aq/MCkAiauh0huFrcuA$JUpGY5GtJ93s9XBOqYZueHVcPtE76mTPnsXZjwwwjUg",
+          "2026-12-04T12:54:35.174018900+00:00",
+          0,
+          null
+        ]
+      ]
+    }
+  },
+  "captured": null,
+  "events": [
+    {
+      "t": 4.16,
+      "event": "device-found",
+      "device": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125422-d720437c"
+    },
+    {
+      "t": 4.269,
+      "event": "holder-started",
+      "pid": 5188
+    },
+    {
+      "t": 4.275,
+      "event": "original-copied",
+      "sha256": "b5f9f6e36079b0c8a253605c74a406e0d9e2fd475e78a8da98bd2192c8615a06"
+    },
+    {
+      "t": 4.326,
+      "event": "holder-ready",
+      "pid": 5188
+    },
+    {
+      "t": 12.988,
+      "event": "held-captured",
+      "legacy_present": true,
+      "matching": false
+    },
+    {
+      "t": 12.988,
+      "event": "holder-released",
+      "trigger": "first-recipe-pass"
+    }
+  ]
+}

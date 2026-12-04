@@ -1,0 +1,135 @@
+{
+  "label": "final-recipe-pass",
+  "captured_at": "2026-12-04T12:29:35Z",
+  "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-122920-2d72bc3d",
+  "legacy_bir_data_present": false,
+  "original_sha256": "de19a498214347960553d1537230fabe0d630946274d7bd4da02c02c8637de07",
+  "device_root_entries": [
+    {
+      "path": ".ebirforms-test-device.json",
+      "type": "file",
+      "size": 150,
+      "sha256": "a8eac8213caa93bc95db34e4c1b99ea5aaf499c186f5d3aa5d533e4e39d3ee6e"
+    },
+    {
+      "path": "bir_data.db.buwiz-cloud-account.json",
+      "type": "file",
+      "size": 328,
+      "sha256": "bfaed7e9fe7b43875a723ae2b0cb23dc9e229b16e4ad5371073e8578fe283b6f"
+    },
+    {
+      "path": "bir_data.db.buwiz-cloud-account.json.lock",
+      "type": "file",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "bir_data.db.owner.lock",
+      "type": "file",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "buwiz-install-id",
+      "type": "file",
+      "size": 32
+    },
+    {
+      "path": "device.db",
+      "type": "file",
+      "size": 49152,
+      "sha256": "9b7206d072f65d1dd2637044f4a49924cde382b8a115f68c1533578ee8259281"
+    },
+    {
+      "path": "device.db-shm",
+      "type": "file",
+      "size": 32768
+    },
+    {
+      "path": "device.db-wal",
+      "type": "file",
+      "size": 57712
+    },
+    {
+      "path": "device.instance.lock",
+      "type": "file",
+      "size": 0
+    },
+    {
+      "path": "rooms",
+      "type": "dir"
+    },
+    {
+      "path": "scratch",
+      "type": "dir"
+    }
+  ],
+  "device_wide_migrated": [],
+  "rooms": [
+    {
+      "room": "8224e5ca509563f8394be40a42feeee7",
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-122920-2d72bc3d\\rooms\\8224e5ca509563f8394be40a42feeee7",
+      "entries": [
+        {
+          "path": "bir_data.db",
+          "type": "file",
+          "size": 4096,
+          "sha256": "1fe8f6113488865c546d2faa55b21482662ce4be19d4f505eeefa09bc3131489"
+        },
+        {
+          "path": "bir_data.db-shm",
+          "type": "file",
+          "size": 32768,
+          "sha256": "a2adcd462fc22a785f5598398107f1467c65cd5545525f6f57980a3f3ba23488"
+        },
+        {
+          "path": "bir_data.db-wal",
+          "type": "file",
+          "size": 1409072,
+          "sha256": "3e346d884357614067ab668649c12ae5c6f24c8423fac9b85a3fe71baeae30e3"
+        },
+        {
+          "path": "bir_data.db.owner.lock",
+          "type": "file",
+          "size": 0,
+          "sha256_error": "[Errno 13] Permission denied: 'C:\\\\Users\\\\Administrator\\\\BuwizNsh\\\\agents\\\\e2e-windows-20261204-122920-2d72bc3d\\\\rooms\\\\8224e5ca509563f8394be40a42feeee7\\\\bir_data.db.owner.lock'"
+        },
+        {
+          "path": "bir_data.migrated-20261204T122934277Z.db",
+          "type": "file",
+          "size": 266240,
+          "sha256": "ee4c33dd9a5c7b37d070f3370d47b49ee5035a73792a8c9f2f16b29d1ec1dd2b"
+        },
+        {
+          "path": "bir_data.pre-rooms-20261204T122934241Z-ee4c33dd9a5c7b37.zip",
+          "type": "file",
+          "size": 9511,
+          "sha256": "cc874461d51a0886f30b77bd234ee3927fcfa5db50b9fb54b32b88b305c7457c",
+          "zip_entry_sha256": "ee4c33dd9a5c7b37d070f3370d47b49ee5035a73792a8c9f2f16b29d1ec1dd2b"
+        }
+      ],
+      "migrated": [
+        {
+          "path": "bir_data.migrated-20261204T122934277Z.db",
+          "type": "file",
+          "size": 266240,
+          "sha256": "ee4c33dd9a5c7b37d070f3370d47b49ee5035a73792a8c9f2f16b29d1ec1dd2b"
+        }
+      ],
+      "zip_entry_sha256": [
+        "ee4c33dd9a5c7b37d070f3370d47b49ee5035a73792a8c9f2f16b29d1ec1dd2b"
+      ]
+    }
+  ],
+  "matching_room_originals": [],
+  "matching_zip_raw_originals": [
+    {
+      "room": "8224e5ca509563f8394be40a42feeee7",
+      "path": "bir_data.migrated-20261204T122934277Z.db",
+      "sha256": "ee4c33dd9a5c7b37d070f3370d47b49ee5035a73792a8c9f2f16b29d1ec1dd2b"
+    }
+  ],
+  "exactly_one_matching_room_original": false,
+  "exactly_one_matching_zip_raw_original": true,
+  "no_device_wide_migrated": true
+}

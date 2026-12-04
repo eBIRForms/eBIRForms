@@ -1,0 +1,53 @@
+{
+ "suite": "row1-one-pin-home",
+ "target": "windows",
+ "started": "20261204-122920",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\runs\\row1-2\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "877d5f5c",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-122920-2d72bc3d",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-122920-2d72bc3d\\rooms\\8224e5ca509563f8394be40a42feeee7\\bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 1960,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\recipes\\legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "legacy-unlock-one-pin",
+   "status": "pass",
+   "ms": 1108,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\recipes\\legacy-unlock-one-pin.wants"
+  },
+  {
+   "name": "home-proof",
+   "status": "pass",
+   "ms": 654,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\recipes\\home-proof.wants"
+  }
+ ]
+}

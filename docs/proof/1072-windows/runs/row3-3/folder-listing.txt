@@ -1,0 +1,25 @@
+DEVICE FOLDER C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-124155-fb289bef
+FILE .ebirforms-test-device.json size=150 sha256=cf5730c7ab8ea0841bb3ee7a5f60ba83adbff84f68071c7a497e688d97dd4306
+FILE bir_data.db.buwiz-cloud-account.json size=328 sha256=d8a2e083269173d4f438bcb0373ff2e310f2e9a00465798ce0c9e7d4d10edcf8
+FILE bir_data.db.buwiz-cloud-account.json.lock size=0 sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+FILE bir_data.db.owner.lock size=0 sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+FILE buwiz-install-id size=32 sha256=-
+FILE device.db size=49152 sha256=97a4a0f795f35a641f3c4bee3c901b34ca32aec316d6fb4c76607095a0aeb769
+FILE device.db-shm size=32768 sha256=-
+FILE device.db-wal size=57712 sha256=-
+FILE device.instance.lock size=0 sha256=-
+DIR  rooms/
+DIR  scratch/
+
+ROOM FOLDER C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-124155-fb289bef\rooms\8224e5ca509563f8394be40a42feeee7
+FILE bir_data.db size=4096 sha256=1fe8f6113488865c546d2faa55b21482662ce4be19d4f505eeefa09bc3131489
+FILE bir_data.db-shm size=32768 sha256=c9b5839a53dc763d033dd6801ee59d1f178792319441dd7e2dce1d640061e3c0
+FILE bir_data.db-wal size=1627432 sha256=0e2a92a1c818a8d7a2f72e80ecf6ea2ce29063dbb84aee72b0d92a81e3e74924
+FILE bir_data.db.owner.lock size=0 sha256=-
+FILE bir_data.migrated-20261204T124208647Z.db size=258048 sha256=2300e8626ff7128bc9e7cb9879e80a34618bad799395d89b0b8a5b2bf382ec58
+FILE bir_data.pre-rooms-20261204T124208608Z-2300e8626ff7128b.zip size=10823 sha256=c19919761cd91a622b05a9a914c971472e86fcb2850c23c43796be3e7364421c
+
+original_sha256=2300e8626ff7128bc9e7cb9879e80a34618bad799395d89b0b8a5b2bf382ec58
+device_wide_migrated_count=0
+matching_room_original_count=1
+matching_zip_raw_original_count=1

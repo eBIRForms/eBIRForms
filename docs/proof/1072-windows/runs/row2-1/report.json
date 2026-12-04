@@ -1,0 +1,71 @@
+{
+ "suite": "row2-held-file",
+ "target": "windows",
+ "started": "20261204-125422",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\runs\\row2-1\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "877d5f5c",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125422-d720437c",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125422-d720437c\\rooms\\8224e5ca509563f8394be40a42feeee7\\bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 2011,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\recipes\\legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "held-move-first",
+   "status": "pass",
+   "ms": 1360,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\recipes\\held-move-first.json"
+  },
+  {
+   "name": "held-move-second",
+   "status": "fail",
+   "ms": 19793,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\recipes\\held-move-second.json",
+   "step": null,
+   "error": "the relaunched app did not prove the same scratch device after the recipe: the info answer is missing device_dir, rooms_mode and database_path",
+   "error_code": null,
+   "line": null,
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\runs\\row2-1\\out\\03-held-move-second\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1072-windows-proof\\runs\\row2-1\\out\\03-held-move-second\\failure-tree.json"
+  },
+  {
+   "name": "held-room-sign-in",
+   "status": "not run",
+   "ms": 0,
+   "note": "held-move-second failed and the suite needs it"
+  },
+  {
+   "name": "held-room-proof",
+   "status": "not run",
+   "ms": 0,
+   "note": "held-move-second failed and the suite needs it"
+  }
+ ]
+}
