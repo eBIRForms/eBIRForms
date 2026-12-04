@@ -179,6 +179,19 @@ wait_for() {
     done
 }
 
+# simulate_launch PID: nsh's launch keeps answering pidof until the relaunch is on record. A one-shot write
+# races the watcher's first force-stop, which erases it whenever the machine spawns the watcher slowly; the
+# rewrite is what a real process does — it is there again after the stop, because nsh started it after.
+simulate_launch() {
+    (
+        end=$((SECONDS + 15))
+        while [ ! -e "$work/am-started" ] && [ "$SECONDS" -lt "$end" ]; do
+            printf '%s\n' "$1" >"$work/curpid"
+            sleep 0.05
+        done
+    ) &
+}
+
 # end_watcher PID: the launcher dies; the watcher must end on its own within a few seconds.
 end_watcher() {
     kill "$1" 2>/dev/null
@@ -194,8 +207,8 @@ sleep 300 &
 launcher=$!
 GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347 &
 watcher=$!
-# nsh's own launch appears a moment after the stale host is stopped.
-(sleep 0.4 && printf '222\n' >"$work/curpid") &
+# nsh's own launch appears once the stale host is stopped.
+simulate_launch 222
 check "a new pid relaunches the activity" wait_for "$work/am-started"
 check "with the agent extras and the dev port" grep -q "am start -n com.longbridge.nsh.host/com.longbridge.nsh.DevActivity --es url ws://127.0.0.1:8347/ws --es GPUI_AGENT 1 --es GPUI_AGENT_ADDR 127.0.0.1:17421" "$FAKE_LOG"
 check "and the window token was stored" [ -s "$work/writes" ]
@@ -236,7 +249,7 @@ rm -f "$work/device-dir-made" "$work/dev-env-written"
 sleep 300 &
 launcher=$!
 # nsh's own launch appears after the watcher's first force-stop of whatever was running before.
-(sleep 0.4 && printf '333\n' >"$work/curpid") &
+simulate_launch 333
 E2E_ANDROID_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run E2E_ANDROID_DEV_ENV=$'EBIR_TEST_ENV=1\nBIR_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run\n' GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347 &
 watcher=$!
 check "a mock run's first pid is relaunched" wait_for "$work/am-started"
