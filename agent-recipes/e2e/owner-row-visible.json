@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "name": "owner-row-visible",
+  "params": [
+    "owner_tin_root"
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "click",
+      "target": "nav-home"
+    },
+    {
+      "id": "s2",
+      "op": "wait_until",
+      "target": "frame",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s3",
+      "op": "scroll",
+      "target": "main-scroll",
+      "dy": 650
+    },
+    {
+      "id": "s4",
+      "op": "assert",
+      "target": "home-tp-$owner_tin_root",
+      "visible": true,
+      "screenshot": true
+    }
+  ]
+}
