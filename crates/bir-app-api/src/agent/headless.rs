@@ -1797,6 +1797,8 @@ mod tests {
             raw_sha256: None,
             zip: None,
             zip_sha256: None,
+            copy_proof: None,
+            legacy_aside_file: None,
             hash_checked: false,
             open_checked: false,
             step: bir_core::legacy_claim::Step::Copied,

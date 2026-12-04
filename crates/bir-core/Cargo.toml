@@ -102,7 +102,7 @@ russh-sftp = { workspace = true }
 tokio = { workspace = true }
 reqwest = { workspace = true }
 rss = { workspace = true }
-rusqlite = { workspace = true, features = ["bundled"] }
+rusqlite = { workspace = true, features = ["backup", "bundled"] }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
 openssl = { version = "0.10", features = ["vendored"] }
