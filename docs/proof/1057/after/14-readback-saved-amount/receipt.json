@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "readback-server-ending-1044",
+  "fingerprint": "fnv1a64:e53d92b0ef2dc143",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 139
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1013
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 813
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 234
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 328,
+      "screenshot": {
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/14-readback-saved-amount/005-s5.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/14-readback-saved-amount/005-s5.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2529
+}

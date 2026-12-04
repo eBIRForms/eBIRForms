@@ -41,12 +41,14 @@
           "name_regex": "^TIN, 9 digits",
           "before_first_use": true
         }
-      }
+      },
+      "phone": "sign-up-phone.json"
     },
     {
       "name": "tax-year",
       "file": "tax-year.wants",
-      "required": true
+      "required": true,
+      "phone": "tax-year-narrow.wants"
     },
     {
       "name": "profile-facts",
@@ -57,12 +59,14 @@
     {
       "name": "open-2551q",
       "desktop": "open-2551q.wants",
-      "required": true
+      "required": true,
+      "phone": "open-2551q-phone.wants"
     },
     {
       "name": "prepare-queue",
       "desktop": "queue-desktop.json",
-      "required": true
+      "required": true,
+      "phone": "queue-phone.json"
     },
     {
       "name": "queue-return",

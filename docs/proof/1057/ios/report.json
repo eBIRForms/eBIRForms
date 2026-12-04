@@ -1,0 +1,135 @@
+{
+ "suite": "1044-server-ending-save",
+ "target": "ios",
+ "started": "20261204-012530",
+ "out": "$HOME/repos/ebirforms-1053/docs/proof/1057/ios-recorded-pass",
+ "cli_version": "0.5.0",
+ "app_commit": "3bad433a",
+ "mock_relay_url": "http://127.0.0.1:53498",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-012530-4b0071ae",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-012530-4b0071ae/rooms/5d97d238f9447c2195ae3b2b4bf4de8c/bir_data.db",
+ "mock_relay_submissions": 0,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 8930,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 598,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 23621,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 8222,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 62,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "prepare-queue",
+   "status": "pass",
+   "ms": 24281,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-phone.json"
+  },
+  {
+   "name": "queue-return",
+   "status": "pass",
+   "ms": 1947,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-return-527.wants"
+  },
+  {
+   "name": "open-fresh-2551q",
+   "status": "pass",
+   "ms": 2591,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants"
+  },
+  {
+   "name": "type-pending-amount",
+   "status": "pass",
+   "ms": 5368,
+   "note": null,
+   "file": "agent-recipes/e2e/type-pending-server-ending-1044-phone.wants"
+  },
+  {
+   "name": "server-ends-session",
+   "status": "pass",
+   "ms": 1020,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "gate-over-form",
+   "status": "pass",
+   "ms": 16525,
+   "note": null,
+   "file": "agent-recipes/e2e/gate-over-form-1044.wants"
+  },
+  {
+   "name": "relay-count-unchanged",
+   "status": "pass",
+   "ms": 0,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "sign-in-again",
+   "status": "pass",
+   "ms": 7067,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-again-1044.wants"
+  },
+  {
+   "name": "readback-saved-amount",
+   "status": "pass",
+   "ms": 2658,
+   "note": null,
+   "file": "agent-recipes/e2e/readback-server-ending-1044-phone.wants"
+  }
+ ]
+}

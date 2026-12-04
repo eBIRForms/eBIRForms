@@ -3,7 +3,8 @@
   "description": "Issue #527 server-ended session proof: sign in against the loopback mock, queue a 2551Q, open Settings > Jobs, end the session through the mock account server's own logout route, then prove that the shell tick shows the gate without another click and that the loopback mock relay accepted zero submissions. Needs --accounts mock and --allow-send.",
   "runner_mock_relay": true,
   "runner_steps": [
-    "end-mock-session"
+    "end-mock-session",
+    "assert-mock-relay-count"
   ],
   "params": {
     "tin": "11111111400000",
@@ -100,6 +101,13 @@
       "name": "gate-over-jobs",
       "file": "server-ended-gate-527.wants",
       "required": true
+    },
+    {
+      "name": "nothing-sent-after-end",
+      "runner": "assert-mock-relay-count",
+      "required": true,
+      "accounts": "mock",
+      "precondition": "After the server-side end, the accepting replacement relay must still have exactly the count captured at the end; any later send fails this proof."
     }
   ]
 }
