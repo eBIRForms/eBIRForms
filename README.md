@@ -5,3 +5,5 @@ Ordered local proof tree, not pushed as source: main `df7f5c38f702739373df2a0d16
 gpui-agent, mock accounts without the auth bypass, dry-run/test environment. The two 527 suites are the `--allow-send` controlled mock-relay runs. `lock-forgot-mock` and `windows-hello-no-hardware` reports preserve the stale pre-#1120 recipe failures for comparison.
 
 `evidence/recipe-fix-windows/` contains the three Windows runs of each recipe-fixed suite on the ordered merged proof tree with scratch commit `781c2b868f2bf0846b2d2faeafe35ff8cb4d8b7e` applied.
+
+`evidence/pin-reset-expired-windows/` contains the Windows expired-code attack row on the ordered merged proof tree. The mock reset-code life is 600 seconds; the runner waited 610 seconds before submitting the original code.

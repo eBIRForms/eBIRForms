@@ -1,0 +1,58 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "pin-reset-expired-before",
+  "fingerprint": "fnv1a64:6607aba1ebf4577e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "home",
+      "ok": true,
+      "elapsed_ms": 44
+    },
+    {
+      "id": "menu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 341
+    },
+    {
+      "id": "lockitem",
+      "ok": true,
+      "elapsed_ms": 41
+    },
+    {
+      "id": "lock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 445
+    },
+    {
+      "id": "lockpage",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "forgot",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 477
+    },
+    {
+      "id": "codepage",
+      "ok": true,
+      "elapsed_ms": 157,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\02-pin-reset-expired-before\\007-codepage.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\02-pin-reset-expired-before\\007-codepage.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1518
+}

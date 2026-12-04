@@ -1,0 +1,113 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "pin-reset-expired-after",
+  "fingerprint": "fnv1a64:319abded969011af",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "expired-still-panel",
+      "ok": true,
+      "elapsed_ms": 149,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\001-expired-still-panel.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-expired",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 634
+    },
+    {
+      "id": "expired-message",
+      "ok": true,
+      "elapsed_ms": 145,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\003-expired-message.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "forgot-again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 407
+    },
+    {
+      "id": "fresh-code-page",
+      "ok": true,
+      "elapsed_ms": 141,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\005-fresh-code-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-fresh",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 634
+    },
+    {
+      "id": "set-pin",
+      "ok": true,
+      "elapsed_ms": 194,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\007-set-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pin-first",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 611
+    },
+    {
+      "id": "pin-again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 567
+    },
+    {
+      "id": "done",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 484
+    },
+    {
+      "id": "home-after",
+      "ok": true,
+      "elapsed_ms": 253,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\011-home-after.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\001-expired-still-panel.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\003-expired-message.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\005-fresh-code-page.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\007-set-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2\\04-pin-reset-expired-after\\011-home-after.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4224
+}

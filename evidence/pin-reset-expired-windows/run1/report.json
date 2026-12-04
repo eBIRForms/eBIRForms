@@ -1,0 +1,60 @@
+{
+ "suite": "pin-reset-expired-suite",
+ "target": "windows",
+ "started": "20261204-124457",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\win1120-expired2",
+ "cli_version": "0.5.0",
+ "app_commit": "b0c16367",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-124457-b8b0aad6",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-124457-b8b0aad6\\rooms\\a6a71c485ef500dd9905cea5310704ac\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5114,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock.wants"
+  },
+  {
+   "name": "pin-reset-expired-before",
+   "status": "pass",
+   "ms": 1540,
+   "note": null,
+   "file": "agent-recipes\\e2e\\pin-reset-expired-before.json"
+  },
+  {
+   "name": "wait-pin-reset-expiry",
+   "status": "pass",
+   "ms": 610001,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "pin-reset-expired-after",
+   "status": "pass",
+   "ms": 4244,
+   "note": null,
+   "file": "agent-recipes\\e2e\\pin-reset-expired-after.json"
+  }
+ ]
+}
