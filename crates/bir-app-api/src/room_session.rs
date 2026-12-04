@@ -342,7 +342,9 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         Ok(offer) => offer,
         Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
     };
-    let handle = crate::bir_module::database_handle()?;
+    // The legacy credential is already verified; it authorizes this one merge even while the
+    // ordinary room unlock page is still up. The session binding is written after the merge succeeds.
+    let handle = crate::bir_module::open_database_slot()?;
     let room = handle
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -1088,6 +1090,28 @@ mod tests {
         }
         let scratch = offer_scratch();
         lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        let device = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![scratch.room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![
+                    scratch.room_id.as_str(),
+                    "owner-pin-phc",
+                    "2026-01-01T00:00:00Z"
+                ],
+            )
+            .unwrap();
+        drop(device);
+        assert!(
+            crate::bir_module::database_handle().is_err(),
+            "positive control: the owner-locked room refuses data before the legacy proof"
+        );
         let future = legacy_unlock_try(&HostArguments::new(vec![
             HostValue::Str("pin".into()),
             HostValue::Str("1357".into()),
