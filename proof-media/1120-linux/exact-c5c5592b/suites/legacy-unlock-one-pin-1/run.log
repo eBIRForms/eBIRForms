@@ -1,0 +1,17 @@
+2026-12-04T13:35:28.407Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T13:35:29.408Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T13:35:29.694Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133528-73f9d761/bir_data.db	legacy fixture generated	0ms
+2026-12-04T13:35:29.695Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133528-73f9d761/bir_data.db	started	0ms
+2026-12-04T13:35:34.194Z	wait	window plane	ready	4499ms
+2026-12-04T13:35:34.195Z	device-marker	122	marker pid not alive at proof time: [Errno 3] No such process	0ms
+2026-12-04T13:35:34.195Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133528-73f9d761/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:35:36.736Z	recipe	legacy-unlock-sign-in	pass	2526ms
+2026-12-04T13:35:36.760Z	app.info	info	no answer: gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent) error: The app is locked. Sign in on the computer first, then ask again.	23ms
+2026-12-04T13:35:37.049Z	app.info	info	no answer: gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent) error: The app is locked. Sign in on the computer first, then ask again.	39ms
+2026-12-04T13:35:37.307Z	app.info	info	no answer: gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent) error: The app is locked. Sign in on the computer first, then ask again.	7ms
+2026-12-04T13:35:37.597Z	app.info	info	no answer: gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent) error: The app is locked. Sign in on the computer first, then ask again.	39ms
+2026-12-04T13:35:37.872Z	app.info	info	answered	25ms
+2026-12-04T13:35:38.969Z	recipe	legacy-unlock-one-pin	pass	1096ms
+2026-12-04T13:35:39.083Z	stop	app	stopped	113ms
+2026-12-04T13:35:39.086Z	stop	mock-account	stopped	3ms
+2026-12-04T13:35:39.088Z	clean	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133528-73f9d761	mock device store and scratch database removed	0ms

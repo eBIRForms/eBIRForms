@@ -1,0 +1,64 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock-quit-reopen",
+  "fingerprint": "fnv1a64:2e3e83e6991f10fc",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "pin-first",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "pin-page-proof",
+      "ok": true,
+      "elapsed_ms": 338,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-134040/02-lock-quit-reopen/relaunch-part-2-shots/002-pin-page-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "frame-absent",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "type-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 826
+    },
+    {
+      "id": "same-room-frame",
+      "ok": true,
+      "elapsed_ms": 35,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-134040/02-lock-quit-reopen/relaunch-part-2-shots/005-same-room-frame.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "not-first-run",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "not-sign-in",
+      "ok": true,
+      "elapsed_ms": 9
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-134040/02-lock-quit-reopen/relaunch-part-2-shots/002-pin-page-proof.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-134040/02-lock-quit-reopen/relaunch-part-2-shots/005-same-room-frame.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1225
+}

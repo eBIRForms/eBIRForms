@@ -1,0 +1,73 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "client-sign-in-back",
+  "fingerprint": "fnv1a64:026da082a6c59c1c",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 27,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133739/07-client-sign-in-back/002-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 452
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 26,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133739/07-client-sign-in-back/004-s4.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 471
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 26,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133739/07-client-sign-in-back/007-s7.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133739/07-client-sign-in-back/002-s2.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133739/07-client-sign-in-back/004-s4.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133739/07-client-sign-in-back/007-s7.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1012
+}

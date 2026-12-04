@@ -1,0 +1,12 @@
+2026-12-04T13:35:14.248Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T13:35:15.249Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T13:35:15.522Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133514-5b8cf05a/bir_data.db	legacy fixture generated	0ms
+2026-12-04T13:35:15.523Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133514-5b8cf05a/bir_data.db	started	0ms
+2026-12-04T13:35:19.759Z	wait	window plane	ready	4235ms
+2026-12-04T13:35:19.759Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133514-5b8cf05a/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:35:25.558Z	recipe	sign-in-mock	pass	5779ms
+2026-12-04T13:35:25.576Z	app.info	info	answered	18ms
+2026-12-04T13:35:27.990Z	recipe	sign-out-mock	pass	2413ms
+2026-12-04T13:35:28.204Z	stop	app	stopped	213ms
+2026-12-04T13:35:28.207Z	stop	mock-account	stopped	3ms
+2026-12-04T13:35:28.209Z	clean	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133514-5b8cf05a	mock device store and scratch database removed	0ms

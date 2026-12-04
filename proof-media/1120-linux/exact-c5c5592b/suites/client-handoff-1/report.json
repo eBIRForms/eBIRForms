@@ -1,0 +1,102 @@
+{
+ "suite": "client-handoff",
+ "target": "linux",
+ "started": "20261204-133632",
+ "out": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133632",
+ "cli_version": "0.5.0",
+ "app_commit": "c5c5592b",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133632-60f45587",
+ "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133632-60f45587/rooms/269d3e894bc719f4014725316ef74ae7/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 5242,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 568,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 9918,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-linux.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "status": "pass",
+   "ms": 150,
+   "note": null,
+   "file": "agent-recipes/e2e/client-second-profile.json"
+  },
+  {
+   "name": "linux-enable-client-handoff",
+   "status": "pass",
+   "ms": 3701,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-enable-client-handoff.json"
+  },
+  {
+   "name": "linux-client-sign-in-open",
+   "status": "pass",
+   "ms": 1921,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-back",
+   "status": "pass",
+   "ms": 1020,
+   "note": null,
+   "file": "agent-recipes/e2e/client-sign-in-back.json"
+  },
+  {
+   "name": "linux-client-sign-in-submit",
+   "status": "pass",
+   "ms": 1276,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-submit.json"
+  },
+  {
+   "name": "linux-client-scope-proof",
+   "status": "pass",
+   "ms": 919,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-scope-proof.json"
+  },
+  {
+   "name": "linux-owner-return",
+   "status": "pass",
+   "ms": 2662,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-owner-return.json"
+  }
+ ]
+}

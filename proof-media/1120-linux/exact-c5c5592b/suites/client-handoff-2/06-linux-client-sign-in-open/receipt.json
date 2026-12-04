@@ -1,0 +1,105 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "linux-client-sign-in-open",
+  "fingerprint": "fnv1a64:10af93e18f82ed4b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 436
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 23
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 383
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 435
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 26,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133705/06-linux-client-sign-in-open/007-s7.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 440
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 28,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133705/06-linux-client-sign-in-open/010-s10.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11-settle",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 28,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133705/06-linux-client-sign-in-open/012-s12.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 3
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133705/06-linux-client-sign-in-open/007-s7.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133705/06-linux-client-sign-in-open/010-s10.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133705/06-linux-client-sign-in-open/012-s12.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1826
+}

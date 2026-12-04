@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-v020-unlock",
+  "fingerprint": "fnv1a64:c7b98d628f3a861e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 33,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133600/02-legacy-v020-unlock/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 803
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 270,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133600/02-legacy-v020-unlock/003-s3.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 50,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133600/02-legacy-v020-unlock/004-s4.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133600/02-legacy-v020-unlock/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133600/02-legacy-v020-unlock/003-s3.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133600/02-legacy-v020-unlock/004-s4.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1158
+}

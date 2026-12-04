@@ -1,0 +1,91 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "linux-enable-client-handoff",
+  "fingerprint": "fnv1a64:14e62c77de6e32f8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 438
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 438
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 398
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1104
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 657
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 463
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 49,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133845/05-enable-client-handoff/013-s13.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133845/05-enable-client-handoff/013-s13.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3622
+}

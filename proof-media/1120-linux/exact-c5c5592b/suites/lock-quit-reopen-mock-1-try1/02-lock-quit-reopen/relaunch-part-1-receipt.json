@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "lock-quit-reopen",
+  "fingerprint": "fnv1a64:cafb1649a04f2ed6",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "frame-before-quit",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "quit",
+      "ok": false,
+      "error": "unknown binding `menu.eBIRForms/Quit eBIRForms#63`",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 166
+    }
+  ],
+  "elapsed_ms": 177
+}

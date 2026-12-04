@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "lock-quit-reopen",
+  "fingerprint": "fnv1a64:71b95beaa963e894",
+  "session_reused": false,
+  "steps": [
+    {
+      "id": "frame-before-quit",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "quit",
+      "ok": false,
+      "error": "connection closed",
+      "error_code": "no_reply",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 161
+    }
+  ],
+  "elapsed_ms": 170
+}

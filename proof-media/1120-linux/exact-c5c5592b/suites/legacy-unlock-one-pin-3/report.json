@@ -1,0 +1,46 @@
+{
+ "suite": "legacy-unlock-one-pin",
+ "target": "linux",
+ "started": "20261204-133549",
+ "out": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-133549",
+ "cli_version": "0.5.0",
+ "app_commit": "c5c5592b",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133549-32065424",
+ "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-133549-32065424/rooms/86373635ee8da054f220e4896d713161/bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 2562,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "legacy-unlock-one-pin",
+   "status": "pass",
+   "ms": 1010,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-one-pin.wants"
+  }
+ ]
+}
