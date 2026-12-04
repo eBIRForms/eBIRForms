@@ -10,7 +10,7 @@
       "ok": true,
       "elapsed_ms": 226,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/001-offer.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/001-offer.png",
         "ok": true
       }
     },
@@ -97,7 +97,7 @@
       "ok": true,
       "elapsed_ms": 203,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/016-security.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/016-security.png",
         "ok": true
       }
     },
@@ -127,7 +127,7 @@
       "ok": true,
       "elapsed_ms": 2507,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/021-enabled.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/021-enabled.png",
         "ok": true
       }
     },
@@ -160,26 +160,26 @@
       "error_code": "timeout",
       "elapsed_ms": 5881,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/026-biobutton.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/026-biobutton.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/001-offer.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/001-offer.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/016-security.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/016-security.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/021-enabled.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/021-enabled.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/026-biobutton.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/026-biobutton.png",
       "ok": true
     }
   ],
