@@ -344,6 +344,7 @@ function ownerLockPageState() {
     first_pin_proof_proven: false,
     recovery_key: false,
     device_proof: false,
+    reset_proven: false,
     set_at: null,
     unlocked: false,
     failures: 0,
@@ -450,7 +451,13 @@ const ownerLockFace: LockInterface = {
     }
   },
   set: async (pin) => {
-    await bir.set_owner_pin(pin);
+    try {
+      await bir.set_owner_pin(pin);
+    } catch (error) {
+      const message = errorText(error);
+      if (message.includes("Unlock with your current PIN first")) setOwnerGate("locked");
+      throw error;
+    }
     pinIsSet.update((n) => n + 1);
     const lockState = readOwnerLockState();
     if (lockState && !lockState.unlocked) {
@@ -487,8 +494,10 @@ const ownerLockFace: LockInterface = {
     try {
       const answer = await proveOwnerForForgotPin();
       if (answer.proof === "verified") {
-        if (readOwnerLockState()?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
-        else setOwnerGate("set");
+        const state = readOwnerLockState();
+        if (state?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
+        else if (state?.reset_proven === true) setOwnerGate("set");
+        else return false;
         return true;
       }
     } catch {
