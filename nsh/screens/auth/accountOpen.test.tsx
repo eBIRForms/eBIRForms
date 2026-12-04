@@ -787,6 +787,17 @@ test("desktop: a lock with only client PINs returns to Set PIN; a normal owner r
   await normal.waitFor("id:owner-lock-page", { timeout: 5000 });
 }, 30_000);
 
+test("desktop: a lock before the first owner PIN after a locked older file asks for proof and offers no client entry", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: false, ownerLocked: false, clientCredentialOnly: true, clientHandoff: true, firstPinProofRequired: true, firstPinRecoveryKey: "AAAA-BBBB-CCCC-DDDD" } } });
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:first-pin-proof-page", { timeout: 5000 });
+  expect(app.shows("id:set-pin-page")).toBe(false);
+  expect(app.shows("id:lock-client-sign-in")).toBe(false);
+  expect(app.texts()).not.toContain("Client sign-in");
+  expect(app.shows("id:first-pin-proof-key")).toBe(true);
+}, 30_000);
+
 test("desktop: client sign-in cannot replace the locked recovery-key step or finish it", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468", clientHandoff: true, setupActionProbe: true } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });

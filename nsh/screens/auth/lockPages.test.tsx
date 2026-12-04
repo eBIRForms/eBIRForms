@@ -214,3 +214,30 @@ test("desktop: the client-ended line for a PIN-only owner still says to enter th
   await app.type("id:owner-lock-pin", "0000");
   await app.waitFor("text:Client sign-in ended. Enter the owner PIN again to unlock.", { timeout: 5000 });
 });
+
+test("desktop: the first-owner-PIN proof page shows only existing proofs and accepts the recovery key", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "prove", recoveryKey: true, deviceProof: true } } });
+  expect(app.texts()).toContain("Prove this older data is yours");
+  expect(app.texts()).toContain("It was locked before it was moved here. Prove it is yours once, then choose this device’s PIN.");
+  expect(app.shows("id:first-pin-proof-key")).toBe(true);
+  expect(app.shows("id:first-pin-proof-device")).toBe(true);
+  expect(app.texts()).not.toContain("Client sign-in");
+  await app.type("id:first-pin-proof-key", "0000-0000-0000-0000");
+  await app.press("id:first-pin-proof-key-submit");
+  await app.waitFor("text:That recovery key does not match.");
+  await app.clear("id:first-pin-proof-key");
+  await app.type("id:first-pin-proof-key", "AAAA-BBBB-CCCC-DDDD");
+  await app.press("id:first-pin-proof-key-submit");
+  await app.waitFor("text:calls: useRecoveryKey 0000-0000-0000-0000,useRecoveryKey AAAA-BBBB-CCCC-DDDD");
+});
+
+test("desktop: when reset is unavailable the proof page still offers signing in again", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "prove" } } });
+  expect(app.shows("id:first-pin-proof-key")).toBe(false);
+  expect(app.shows("id:first-pin-proof-device")).toBe(false);
+  await app.press("id:first-pin-proof-email");
+  await app.waitFor("id:first-pin-proof-note");
+  expect(app.texts()).toContain("The email proof is not available right now. If this device is offline, connect it and try again, or sign in again below.");
+  await app.press("id:first-pin-proof-sign-in-again");
+  await app.waitFor("text:calls: startReset,signOut");
+});
