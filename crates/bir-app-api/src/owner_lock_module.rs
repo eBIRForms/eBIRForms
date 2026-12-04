@@ -2720,7 +2720,14 @@ mod tests {
         assert!(crate::account_gate::room_unlocked());
     }
 
-    fn assert_first_pin_client_proof_state() {
+    const COMPUTER_LOGIN_COMPILED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+    const DEVICE_PROOF_PLATFORM: bool = cfg!(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "ios"
+    ));
+
+    fn assert_first_pin_client_locked() {
         assert_eq!(
             crate::account_gate::client_scope().unwrap(),
             None,
@@ -2730,8 +2737,12 @@ mod tests {
             !crate::account_gate::room_unlocked(),
             "the owner proof left the room open"
         );
-        assert_eq!(state()["first_pin_proof_proven"], true);
         assert!(crate::account_gate::ensure_unlocked().is_err());
+    }
+
+    fn assert_first_pin_client_proof_state() {
+        assert_first_pin_client_locked();
+        assert_eq!(state()["first_pin_proof_proven"], true);
     }
 
     /// The end state of a locked older file opened with its recovery key: the claim record is durable,
@@ -3138,8 +3149,17 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(answer, HostValue::Bool(true));
-        assert_first_pin_client_proof_state();
+        assert_eq!(answer, HostValue::Bool(COMPUTER_LOGIN_COMPILED));
+        if COMPUTER_LOGIN_COMPILED {
+            assert_first_pin_client_proof_state();
+        } else {
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap().as_deref(),
+                Some("000123453")
+            );
+            assert!(crate::account_gate::room_unlocked());
+            assert_eq!(state()["first_pin_proof_proven"], false);
+        }
     }
 
     fn write_plain_client_room(room: &Room) {
@@ -3236,7 +3256,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(answer, HostValue::Bool(false));
-        assert_client_proof_locked();
+        if COMPUTER_LOGIN_COMPILED {
+            assert_client_proof_locked();
+        } else {
+            assert_open_client_scope();
+        }
     }
 
     #[test]
@@ -3268,8 +3292,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(answer, HostValue::Bool(false));
-        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        if COMPUTER_LOGIN_COMPILED {
+            assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        } else {
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap().as_deref(),
+                Some("000123453")
+            );
+        }
         assert!(!crate::account_gate::room_unlocked());
+        assert!(crate::account_gate::ensure_unlocked().is_err());
         assert_eq!(state()["first_pin_proof_proven"], false);
     }
 
@@ -3281,13 +3313,14 @@ mod tests {
         let room = Room::open("user-first-pin-client-device-proof");
         sign_first_pin_client_in(&room);
         assert_eq!(state()["first_pin_proof_required"], true);
-        assert_eq!(state()["device_proof"], true);
+        assert_eq!(state()["device_proof"], DEVICE_PROOF_PLATFORM);
         let proof = futures::executor::block_on(
             prove_device_owner_with(FakeBiometricOs::windows(OwnerProofResult::Verified)).unwrap(),
         )
         .unwrap();
         assert_eq!(crate::bir_module::to_json(&proof)["proof"], "verified");
-        assert_first_pin_client_proof_state();
+        assert_first_pin_client_locked();
+        assert_eq!(state()["first_pin_proof_proven"], DEVICE_PROOF_PLATFORM);
     }
 
     #[test]
