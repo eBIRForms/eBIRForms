@@ -3,7 +3,7 @@
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 
-use super::files::BACKUP_BUSY_LIMIT_MS;
+use super::files::{BACKUP_BUSY_LIMIT_MS, BACKUP_TIME_LIMIT_MS};
 use super::fixtures::*;
 use super::*;
 
@@ -2693,6 +2693,144 @@ fn a_busy_room_backup_is_transient_and_retries() {
     );
 }
 
+/// #1055: the room's owner lock is already held before SQLite's online backup may overwrite
+/// the room file. Another process must see that boundary at the first durable step of the move,
+/// not only after the copy is finished.
+#[test]
+fn the_room_owner_lock_is_held_before_the_overwrite() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    let room_file = install.room_file(&room);
+    let Start::Ready(ready) = claim.start(&who) else {
+        panic!("not ready")
+    };
+    let observed = std::rc::Rc::new(std::cell::Cell::new(None));
+    let seen = observed.clone();
+    at_point(Cut::AfterRoomDir, move || {
+        seen.set(Some(foreign_lock_free(&room_file)))
+    });
+    done_room(&ready.claim(&claim));
+    assert_eq!(
+        observed.get(),
+        Some(false),
+        "the room owner lock must be held before the overwrite"
+    );
+}
+
+/// #1055: the backup loop is bounded even when every step reports More. A large source needs
+/// more than one step; with the test's zero budget the move must end transiently instead of
+/// looping as though progress alone made the loop unbounded.
+#[test]
+fn the_backup_loop_has_a_deadline_even_while_pages_copy() {
+    let install = Install::new();
+    let db = unlocked(&install);
+    db.conn
+        .execute_batch(
+            "CREATE TABLE backup_padding(v BLOB NOT NULL);
+             INSERT INTO backup_padding(v) VALUES (randomblob(900000));",
+        )
+        .unwrap();
+    close(db);
+    BACKUP_TIME_LIMIT_MS.with(|limit| limit.set(Some(0)));
+    let outcome = claim_unlocked(&install, &account("a"));
+    BACKUP_TIME_LIMIT_MS.with(|limit| limit.set(None));
+    match outcome {
+        Outcome::Transient(transient) => {
+            assert_eq!(transient.cause, TransientCause::WalReturned);
+            assert!(transient.copy_saved);
+        }
+        other => panic!("an unbounded backup must not complete under a zero budget: {other:?}"),
+    }
+    assert!(install.legacy().exists(), "the original stays in place");
+}
+
+/// #1055: a table whose name merely matches the sqlite wildcard shape is user content. Only
+/// SQLite's own sqlite_ prefix is internal, with the LIKE escape made explicit.
+#[test]
+fn room_is_empty_does_not_hide_user_tables_behind_the_sqlite_wildcard() {
+    let scratch = tempfile::tempdir().unwrap();
+    let path = scratch.path().join("room.db");
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE sqliteXshield(v TEXT NOT NULL);
+         INSERT INTO sqliteXshield(v) VALUES ('kept');",
+    )
+    .unwrap();
+    drop(conn);
+    assert!(
+        !files::room_is_empty(&path),
+        "sqliteXshield is user data, not SQLite's internal prefix"
+    );
+}
+
+/// #1055: the move's non-empty-room guard has a direct test at the in-place backup boundary:
+/// the backup is never started and the room bytes are untouched.
+#[test]
+fn the_non_empty_room_guard_runs_before_the_in_place_backup() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let claim = install.claim();
+    let room_id = room_of(&claim, &who);
+    let claim_room = claim.claim_room(&who).unwrap();
+    let copy = match files::raw_safety_copy(&install.layout, &claim_room, &install.legacy()) {
+        Ok(copy) => copy,
+        Err(_) => panic!("the safety copy failed"),
+    };
+    install.layout.create_room_dir(&room_id).unwrap();
+    let room_file = install.room_file(&room_id);
+    let room = Database::open(&room_file).unwrap();
+    taxpayer(&room, "923456788", "A's own");
+    close(room);
+    let before = std::fs::read(&room_file).unwrap();
+    let mut verified = false;
+    let mut mark_verified = || {
+        verified = true;
+        Ok(())
+    };
+    let error = match files::move_into_room(
+        &install.layout,
+        &install.legacy(),
+        &room_id,
+        &copy,
+        &mut mark_verified,
+    ) {
+        Err(error) => error,
+        Ok(_) => panic!("the non-empty room was overwritten"),
+    };
+    assert_eq!(error.cause, TransientCause::RoomFileTaken);
+    assert!(!verified, "the copy gate never ran");
+    assert_eq!(std::fs::read(&room_file).unwrap(), before);
+}
+
+/// #1055: the logical proof is not just schema plus row counts. Updating a value without
+/// changing any count is still a different database and must restart the copy decision.
+#[test]
+fn copy_proof_sees_same_count_value_changes() {
+    let install = Install::new();
+    let db = unlocked(&install);
+    db.conn
+        .execute(
+            "INSERT INTO settings (key, value) VALUES ('proof.fixture', 'before')",
+            [],
+        )
+        .unwrap();
+    close(db);
+    let before = files::copy_proof_of(&install.legacy(), false).unwrap();
+    let conn = Connection::open(install.legacy()).unwrap();
+    conn.execute(
+        "UPDATE settings SET value = 'after' WHERE key = 'proof.fixture'",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let after = files::copy_proof_of(&install.legacy(), false).unwrap();
+    assert_ne!(before, after, "a same-count value change is copy evidence");
+}
+
 /// C3 (review of A2): a full disk at any step is transient (Try again), never "moved, not opened" for this build; the
 /// next launch finishes the claim with every row.
 #[test]
@@ -2885,6 +3023,9 @@ fn a_reused_inode_never_finishes_on_the_accounts_own_room() {
     close(unlocked(&install));
     let a = account("a");
     claim_cut_at(&install, &a, Cut::AfterCopyRecorded);
+    // The inode fallback exists only for pre-backup records, before copy proofs were
+    // recorded. Keep this test in that shape; otherwise it never reaches the path it names.
+    make_pre_backup_record(&install.claim());
     std::fs::remove_file(install.legacy()).unwrap();
     let claim = install.claim();
     let room = room_of(&claim, &a);
@@ -3272,6 +3413,325 @@ fn after_a_helpdesk_move_the_admin_pin_is_the_owner_pin_and_client_pins_stay_cli
     );
 }
 
+// ------------------------------------------------- the untyped credentials never survive the claim
+
+/// Drive a locked help-desk claim with `credential` and cut it at `point`, the way a kill leaves it.
+fn claim_cut_with(
+    install: &Install,
+    who: &Claimant,
+    credential: LegacyCredential<'static>,
+    point: Cut,
+) {
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(who) else {
+        panic!("not locked")
+    };
+    let ready = match locked.unlock(&claim, credential) {
+        Ok(ready) => ready,
+        Err(refused) => panic!("refused: {:?}", refused.reason()),
+    };
+    CUT_AT.with(|at| at.set(Some(point)));
+    let result = std::panic::catch_unwind(AssertUnwindSafe(|| ready.claim(&claim)));
+    CUT_AT.with(|at| at.set(None));
+    assert!(result.is_err(), "the claim was not cut at {point:?}");
+}
+
+fn room_setting(install: &Install, room: &RoomId, key: &str) -> Option<String> {
+    let db = crate::db::Database::open(install.room_file(room)).unwrap();
+    let value = db.get_setting(key).unwrap();
+    db.close().unwrap();
+    value
+}
+
+fn owner_pin_of(install: &Install, room: &RoomId) -> bool {
+    let store = crate::rooms::DeviceStoreRef::File(install.layout.clone());
+    crate::owner_lock::owner_lock(&store, room)
+        .unwrap()
+        .and_then(|lock| lock.pin_phc)
+        .is_some()
+}
+
+/// Resume the killed claim the way the next launch does: start() itself finishes the move.
+fn resume_finished(install: &Install, who: &Claimant) -> Outcome {
+    let claim = install.claim();
+    match claim.start(who) {
+        Start::Finished(outcome) => outcome,
+        other => panic!("the resume did not finish the killed claim: {other:?}"),
+    }
+}
+
+/// (1) A recovery-key claim killed after the copy, resumed at the next launch: the admin PIN and
+/// the authenticator the person never typed are gone, no owner PIN was written — the next page is
+/// Set a PIN, never a ghost lock asking for 1357.
+#[test]
+fn a_recovery_key_claim_resumed_after_a_copy_cut_retires_the_untyped_credentials() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterLink,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(
+        room_setting(&install, &room, "app_lock_pin_hash"),
+        None,
+        "the admin PIN the person never typed does not survive the claim"
+    );
+    assert_eq!(
+        room_setting(&install, &room, "app_totp_secret"),
+        None,
+        "nor the authenticator"
+    );
+    assert!(
+        !owner_pin_of(&install, &room),
+        "no owner PIN either: the next page is Set a PIN for this device"
+    );
+}
+
+/// (2) The same kill after the rename: the resume owns even more of the finish, same end state.
+#[test]
+fn a_recovery_key_claim_resumed_after_the_rename_retires_the_untyped_credentials() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterMoveRecorded,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(room_setting(&install, &room, "app_lock_pin_hash"), None);
+    assert_eq!(room_setting(&install, &room, "app_totp_secret"), None);
+    assert!(!owner_pin_of(&install, &room));
+}
+
+/// (3) The duplicate completion: the move already finished at the resume, and the person's
+/// retyped key meets Start::Finished — the end state is the same and nothing breaks.
+#[test]
+fn a_duplicate_completion_after_the_resume_changes_nothing() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterLink,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    let claim = install.claim();
+    let _ = claim.start(&who);
+    assert_eq!(room_setting(&install, &room, "app_lock_pin_hash"), None);
+    assert_eq!(room_setting(&install, &room, "app_totp_secret"), None);
+}
+
+/// (4) A PIN claim resumed after a kill: the PIN is adopted as the owner PIN exactly as today,
+/// and the authenticator — never typed — is retired.
+#[test]
+fn a_pin_claim_resumed_after_a_cut_adopts_the_pin_and_retires_the_authenticator() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::Pin("1357"))
+        .expect("the pin opens")
+        .with_owner_pin_phc(crate::pin::hash("1357").unwrap());
+    CUT_AT.with(|at| at.set(Some(Cut::AfterLink)));
+    let result = std::panic::catch_unwind(AssertUnwindSafe(|| ready.claim(&claim)));
+    CUT_AT.with(|at| at.set(None));
+    assert!(result.is_err(), "the claim was not cut");
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert!(
+        owner_pin_of(&install, &room),
+        "the typed PIN is adopted as the owner PIN exactly as today"
+    );
+    assert_eq!(
+        room_setting(&install, &room, "app_totp_secret"),
+        None,
+        "the authenticator the person never typed is retired"
+    );
+    assert!(
+        room_setting(&install, &room, "app_lock_pin_hash").is_some(),
+        "the PIN the person typed stays a credential of the room, as the rule says"
+    );
+}
+
+/// (5) An authenticator claim: BOTH credentials go — the authenticator is retired always, also
+/// when it was the one typed (the branch-secret trap: a kept secret can be one the person does not
+/// hold). The next page is Set a PIN.
+#[test]
+fn an_authenticator_claim_retires_both_credentials() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::AuthenticatorCode(Box::leak(totp_code(TOTP_SECRET).into_boxed_str())),
+        Cut::AfterLink,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(
+        room_setting(&install, &room, "app_lock_pin_hash"),
+        None,
+        "the PIN the person never typed is gone"
+    );
+    assert_eq!(
+        room_setting(&install, &room, "app_totp_secret"),
+        None,
+        "the authenticator is retired even though it was typed: the next page is Set a PIN"
+    );
+}
+
+/// (6) A record written before this rule — no unlocked_by — retires NOTHING and fails nothing:
+/// an older build's claim in flight finishes exactly as it always did.
+#[test]
+fn a_record_without_unlocked_by_retires_nothing() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterLink,
+    );
+    let claim = install.claim();
+    let mut record = claim.record().unwrap().unwrap();
+    record.unlocked_by = None;
+    claim.write_record(&record).unwrap();
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert!(
+        room_setting(&install, &room, "app_lock_pin_hash").is_some(),
+        "an old record retires nothing"
+    );
+    assert!(
+        room_setting(&install, &room, "app_totp_secret").is_some(),
+        "nothing fails either"
+    );
+}
+
+/// (7) SIGN-OUT DURING THE BLOCKING CLAIM: the host-side retirement this replaces died with the
+/// session (its database handle wants a signed-in account), so the same unlucky person was stuck
+/// again. The core finish holds the room database itself and never asks who is signed in: the
+/// move finishes — here by the resume, exactly where a sign-out's lost answer lands — and the
+/// untyped credentials are retired all the same. The end state the next sign-in meets: no owner
+/// PIN, no legacy credential of any kind — Set a PIN, never the old one.
+#[test]
+fn a_claim_whose_session_died_mid_move_still_retires_the_untyped_credentials() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    claim_cut_with(
+        &install,
+        &who,
+        LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"),
+        Cut::AfterLink,
+    );
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(room_setting(&install, &room, "app_lock_pin_hash"), None);
+    assert_eq!(room_setting(&install, &room, "app_totp_secret"), None);
+    assert!(
+        !owner_pin_of(&install, &room),
+        "the next sign-in meets Set a PIN: no credential of any kind is left"
+    );
+}
+
+/// (a, attacker's finding 2) A "Just me" file can carry a different authenticator secret on each
+/// branch profile of the same taxpayer, and the probe accepts ANY of them. Opened by the secret of
+/// a branch the migration does not keep, a kept root authenticator would be one the person does not
+/// hold — the lock-out again. The rule now: the authenticator retires ALWAYS, so after the finish
+/// there is no authenticator on the root and no owner PIN: the next page is Set a PIN.
+#[test]
+fn a_branch_authenticator_claim_leaves_no_authenticator_on_the_root() {
+    let install = Install::new();
+    close(solo(&install, None, Some(TOTP_SECRET)));
+    // An older build left a DIFFERENT authenticator on a branch profile of the same owner.
+    const BRANCH_SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ";
+    raw(
+        &install.legacy(),
+        "INSERT INTO profiles (tin, data_json)
+         SELECT '12345678800001', json_set(data_json, '$.totp_secret', ?1) FROM profiles
+         WHERE tin = '12345678800000'",
+        &[&BRANCH_SECRET],
+    );
+    let who = account("owner");
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(
+            &claim,
+            LegacyCredential::AuthenticatorCode(Box::leak(
+                totp_code(BRANCH_SECRET).into_boxed_str(),
+            )),
+        )
+        .expect("the branch secret opens the file: the probe accepts any same-root secret");
+    let outcome = ready.claim(&claim);
+    let room = done_room(&outcome);
+    let db = crate::db::Database::open(install.room_file(&room)).unwrap();
+    let credentials = db.taxpayer_credentials("123456788").unwrap();
+    db.close().unwrap();
+    assert_eq!(
+        credentials.totp_secret, None,
+        "no authenticator survives an authenticator claim, even the typed one"
+    );
+    assert!(
+        !owner_pin_of(&install, &room),
+        "no owner PIN either: the next page is Set a PIN"
+    );
+}
+
+/// (b, attacker's finding 1) A retire that cannot write must never become a permanent lock-out:
+/// the outcome is transient, the record is NOT Done — and the resume at the next start retries
+/// the retire and finishes. The room is never recorded Done with an untyped credential in it.
+#[test]
+fn a_failed_retire_is_transient_and_the_resume_retries_it() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"))
+        .unwrap();
+    INJECT_AT.with(|at| at.set(Some(Inject::Retire)));
+    let outcome = ready.claim(&claim);
+    match outcome {
+        Outcome::Transient(_) => {}
+        other => panic!("a failed retire is never Done: {other:?}"),
+    }
+    let record = claim.record().unwrap().unwrap();
+    assert_ne!(
+        record.step,
+        Step::Done,
+        "the room is never recorded Done with an untyped legacy credential still in it"
+    );
+    // The hold released, the resume through start() retires and finishes.
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(room_setting(&install, &room, "app_lock_pin_hash"), None);
+    assert_eq!(room_setting(&install, &room, "app_totp_secret"), None);
+}
+
 // ------------------------------------------------------------------------- L1, the orchestrator's ruling
 
 /// The mark protects nothing and can strand a person: after a kill during the copy (the record is
@@ -3617,4 +4077,55 @@ async fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
     assert_eq!(status, "Queued");
     assert_eq!(data["restored_send_hold"], true);
     assert_eq!(data["submission_claim_token"], "moved-expired-claim");
+}
+
+/// #1072 renames the proven original into the claiming room's own folder once the move is
+/// proven. A move killed in the copy or rename window and resumed must end exactly like an
+/// uninterrupted move: the original preserved inside the claiming room's folder, nothing
+/// device-wide, and exactly one copy of the data in the room.
+#[test]
+fn a_killed_and_resumed_move_preserves_the_original_inside_the_room() {
+    let reference = {
+        let install = Install::new();
+        close(unlocked(&install));
+        let room = done_room(&claim_unlocked(&install, &account("a")));
+        counts(&install.room_file(&room))
+    };
+    for point in [
+        Cut::AfterRoomDir,
+        Cut::AfterLink,
+        Cut::AfterUnlink,
+        Cut::AfterSafetyFiles,
+    ] {
+        let install = Install::new();
+        close(unlocked(&install));
+        let who = account("a");
+        claim_cut_at(&install, &who, point);
+        let claim = install.claim();
+        let room = match claim.start(&who) {
+            Start::Ready(ready) => done_room(&ready.claim(&claim)),
+            Start::Finished(outcome) => done_room(&outcome),
+            other => panic!("{point:?}: {other:?}"),
+        };
+        assert_eq!(
+            counts(&install.room_file(&room)),
+            reference,
+            "{point:?}: exactly one copy of the data in the room"
+        );
+        assert!(
+            !install.legacy().exists(),
+            "{point:?}: the legacy path is empty"
+        );
+        assert_eq!(
+            device_wide_migrated_aside_names(&install),
+            Vec::<String>::new(),
+            "{point:?}: no device-wide plaintext copy"
+        );
+        let asides = migrated_aside_paths(&install);
+        assert_eq!(asides.len(), 1, "{point:?}: one preserved original");
+        assert!(
+            asides[0].starts_with(install.layout.room_dir(&room)),
+            "{point:?}: the preserved original is inside the claiming room"
+        );
+    }
 }

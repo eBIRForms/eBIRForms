@@ -857,7 +857,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
             continue
-        if legacy_pin and any(str(described).strip() == "legacy-unlock-pin" for described in descriptions):
+        if legacy_pin and any(str(described).strip() in ("legacy-unlock-pin", "owner-lock-pin") for described in descriptions):
             continue
         if mock_pin and item == step.get("target"):
             continue
