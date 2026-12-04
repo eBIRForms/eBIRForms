@@ -1,0 +1,2 @@
+# After the server ends A's session: the shell's own tick raises the sign-in gate without a click.
+wait_until gate-start-continue visible=true --timeout-ms 400000 --screenshot

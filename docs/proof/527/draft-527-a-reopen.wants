@@ -1,0 +1,11 @@
+# Account A back in its own room: reopen the return from Filings. Both saves — the one before the server end
+# (item 16) and the one typed in the five-minute window after it (item 17) — must be in A's room.
+wait_until frame --timeout-ms 20000
+click nav-filings
+wait_until filings-search --timeout-ms 8000
+click $ret_row
+wait_until form-page --timeout-ms 20000
+click fp-part-2-toggle
+wait_until fp-frm2551Qv2018:txt16 --timeout-ms 8000
+assert fp-frm2551Qv2018:txt16 value=1,234.00 --screenshot
+assert fp-frm2551Qv2018:txt17 value=777.00 --screenshot

@@ -1,0 +1,213 @@
+{
+ "v": 1,
+ "description": "Scratch (never committed) issue #527 box-6 claim-b proof: a save from a page opened under account A never lands in account B's room. A signs in, types and commits an amount in 2551Q; the server ends A's session; B signs in through the gate and its own fresh 2551Q box must be empty; A signs back and the amount must still be in A's room. Needs --accounts mock.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E CROSS SAVE TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "year": "2026",
+  "amount": "1234"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "required": true
+  },
+  {
+   "name": "open-2551q",
+   "desktop": "open-2551q.wants",
+   "required": true
+  },
+  {
+   "name": "draft-type-commit",
+   "file": "draft-527-type-commit.wants",
+   "required": true,
+   "may_scroll": {
+    "macos": [
+     "s2"
+    ],
+    "desktop": [
+     "s2"
+    ]
+   }
+  },
+  {
+   "name": "server-ends-session",
+   "runner": "end-mock-session",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "window-save",
+   "file": "draft-527-window-save.wants",
+   "required": true,
+   "may_scroll": {
+    "macos": [
+     "s1",
+     "s2",
+     "s3",
+     "s4"
+    ],
+    "desktop": [
+     "s1",
+     "s2",
+     "s3",
+     "s4"
+    ]
+   }
+  },
+  {
+   "name": "gate-up",
+   "file": "draft-527-gate.wants",
+   "required": true
+  },
+  {
+   "name": "account-b-sign-in",
+   "file": "account-927-b.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start-b",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up-b",
+   "desktop": "sign-up.wants",
+   "required": true,
+   "set": {
+    "tin": "12345678800000",
+    "name": "E2E SECOND TAXPAYER",
+    "tin_root": "123456788"
+   },
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "tax-year-b",
+   "file": "tax-year.wants",
+   "required": true
+  },
+  {
+   "name": "open-2551q-b",
+   "desktop": "open-2551q.wants",
+   "required": true
+  },
+  {
+   "name": "b-box-empty",
+   "file": "draft-527-b-empty.wants",
+   "required": true,
+   "may_scroll": {
+    "macos": [
+     "s1",
+     "s2",
+     "s3",
+     "s4",
+     "s5"
+    ],
+    "desktop": [
+     "s1",
+     "s2",
+     "s3",
+     "s4",
+     "s5"
+    ]
+   }
+  },
+  {
+   "name": "sign-out-b",
+   "desktop": "sign-out-mock-desktop.wants",
+   "required": true
+  },
+  {
+   "name": "account-a-return",
+   "file": "account-927-a-return.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "a-reopen",
+   "file": "draft-527-a-reopen.wants",
+   "required": true,
+   "resolve": {
+    "ret_row": {
+     "id_regex": "^return-",
+     "role": [
+      "button"
+     ],
+     "before_first_use": true
+    }
+   },
+   "may_scroll": {
+    "macos": [
+     "s1",
+     "s2",
+     "s3",
+     "s4",
+     "s5",
+     "s6",
+     "s7",
+     "s8",
+     "s9"
+    ],
+    "desktop": [
+     "s1",
+     "s2",
+     "s3",
+     "s4",
+     "s5",
+     "s6",
+     "s7",
+     "s8",
+     "s9"
+    ]
+   }
+  }
+ ],
+ "runner_mock_relay": true,
+ "runner_steps": [
+  "end-mock-session"
+ ]
+}

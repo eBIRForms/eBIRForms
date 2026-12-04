@@ -1,0 +1,7 @@
+# 2551Q opened under account A: type one amount, leave the box so the commit cycle runs, assert the formatted value.
+click fp-frm2551Qv2018:amendedRtn_1
+click fp-part-2-toggle
+wait_until fp-frm2551Qv2018:txt16 --timeout-ms 5000
+type fp-frm2551Qv2018:txt16 $amount
+click fp-frm2551Qv2018:txt17
+wait_until fp-frm2551Qv2018:txt16 value=1,234.00 --timeout-ms 8000 --screenshot

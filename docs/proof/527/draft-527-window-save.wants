@@ -1,0 +1,7 @@
+# The server has ended A's session but the gate has not risen yet (the idle five-minute window): the form is
+# still editable. Type into item 17 and leave the box so the commit cycle runs. This save must land in A's own
+# room — never in B's — and must still be there when A signs back.
+wait_until fp-frm2551Qv2018:txt17 --timeout-ms 8000
+type fp-frm2551Qv2018:txt17 777
+click fp-frm2551Qv2018:txt16
+wait_until fp-frm2551Qv2018:txt17 value=777.00 --timeout-ms 8000 --screenshot

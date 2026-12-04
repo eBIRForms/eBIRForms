@@ -1,0 +1,8 @@
+# Account B's own fresh 2551Q: nothing typed under A may land in B's room. Answering the amended question Yes
+# unlocks item 16 so both credit boxes are readable: had A's 1,234.00 or 777.00 landed here they would read in
+# the boxes. Both must be empty.
+click fp-frm2551Qv2018:amendedRtn_1
+click fp-part-2-toggle
+wait_until fp-frm2551Qv2018:txt16 --timeout-ms 8000
+assert fp-frm2551Qv2018:txt16 value= --screenshot
+assert fp-frm2551Qv2018:txt17 value= --screenshot
