@@ -1,0 +1,251 @@
+{
+ "commit": "ec0c208bba0e6f6af24747d55759fa03a93504cd",
+ "generated_at": "2026-12-04T17:11:52Z",
+ "safety": "loopback mock accounts; runner mock mode with sign-in bypass off; dry-run/no-send; scratch devices only",
+ "iphone": {
+  "device": "iPhone 17 Pro",
+  "udid": "405F45A9-B471-47B7-A5D9-E545EA624713"
+ },
+ "offer_text": [
+  "Tax profiles from an older version of eBIRForms were found on this device.",
+  "Choose No only if this isn't yours. The older data stays untouched and won't be offered to this account again; there is no undo."
+ ],
+ "rows": {
+  "macos-rowA-firstclaim": {
+   "platform": "macos",
+   "row": "a",
+   "title": "Offer/Add realistic upgrade construction",
+   "folder": "macos-rowA-firstclaim",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "macos-rowA-firstclaim/00-before-signin.png",
+    "macos-rowA-firstclaim/02-initial-state.png",
+    "macos-rowA-firstclaim/02-offer.png",
+    "macos-rowA-firstclaim/03-before-add-click.png",
+    "macos-rowA-firstclaim/04-after-add-click.png",
+    "macos-rowA-firstclaim/05-after-add-pin.png",
+    "macos-rowA-firstclaim/06-home-immediate.png",
+    "macos-rowA-firstclaim/07-after-relaunch-initial.png",
+    "macos-rowA-firstclaim/08-home-after-relaunch.png"
+   ],
+   "recording": "macos-rowA-firstclaim/video/recording.mov",
+   "home_immediate": {
+    "own": true,
+    "legacy_111111114": true,
+    "legacy_123456788": true
+   },
+   "home_after_relaunch": {
+    "own": true,
+    "legacy_111111114": true,
+    "legacy_123456788": true
+   },
+   "stale_own_only_observed": false,
+   "actual_summary": "immediate Home already listed own plus both legacy taxpayers; relaunch also listed all three"
+  },
+  "ios-rowA-firstclaim": {
+   "platform": "iphone",
+   "row": "a",
+   "title": "Offer/Add realistic upgrade construction",
+   "folder": "ios-rowA-firstclaim",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "ios-rowA-firstclaim/00-before-signin.png",
+    "ios-rowA-firstclaim/02-initial-state.png",
+    "ios-rowA-firstclaim/02-offer.png",
+    "ios-rowA-firstclaim/03-before-add-click.png",
+    "ios-rowA-firstclaim/04-after-add-click.png",
+    "ios-rowA-firstclaim/05-after-add-pin.png",
+    "ios-rowA-firstclaim/06-home-immediate.png",
+    "ios-rowA-firstclaim/07-after-relaunch-initial.png",
+    "ios-rowA-firstclaim/08-home-after-relaunch.png"
+   ],
+   "recording": "ios-rowA-firstclaim/video/recording.mp4",
+   "home_immediate": {
+    "own": true,
+    "legacy_111111114": true,
+    "legacy_123456788": true
+   },
+   "home_after_relaunch": {
+    "own": true,
+    "legacy_111111114": true,
+    "legacy_123456788": true
+   },
+   "stale_own_only_observed": false,
+   "actual_summary": "immediate Home already listed own plus both legacy taxpayers; relaunch also listed all three"
+  },
+  "macos-rowB-secondadd": {
+   "platform": "macos",
+   "row": "b",
+   "title": "second Add of byte-identical older data",
+   "folder": "macos-rowB-secondadd",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "macos-rowB-secondadd/00-before-signin.png",
+    "macos-rowB-secondadd/02-initial-state.png",
+    "macos-rowB-secondadd/02-offer.png",
+    "macos-rowB-secondadd/03-before-add-click.png",
+    "macos-rowB-secondadd/04-after-add-click.png",
+    "macos-rowB-secondadd/05-after-add-pin.png",
+    "macos-rowB-secondadd/06-home-immediate.png",
+    "macos-rowB-secondadd/07-after-relaunch-initial.png",
+    "macos-rowB-secondadd/08-home-after-relaunch.png",
+    "macos-rowB-secondadd/09-second-relaunch-initial.png",
+    "macos-rowB-secondadd/11-second-offer.png",
+    "macos-rowB-secondadd/12-after-second-add.png"
+   ],
+   "recording": "macos-rowB-secondadd/video/recording.mov",
+   "second_relaunch_first_screen": "migration-offer",
+   "second_offer_reached": true,
+   "after_second_add": "migration-offer-error",
+   "zero_count_sentence_observed": false,
+   "visible_error": "Sign in to Buwiz before using eBIRForms.",
+   "home_after_second_add": null
+  },
+  "ios-rowB-secondadd": {
+   "platform": "iphone",
+   "row": "b",
+   "title": "second Add of byte-identical older data",
+   "folder": "ios-rowB-secondadd",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "ios-rowB-secondadd/00-before-signin.png",
+    "ios-rowB-secondadd/02-initial-state.png",
+    "ios-rowB-secondadd/02-offer.png",
+    "ios-rowB-secondadd/03-before-add-click.png",
+    "ios-rowB-secondadd/04-after-add-click.png",
+    "ios-rowB-secondadd/05-after-add-pin.png",
+    "ios-rowB-secondadd/06-home-immediate.png",
+    "ios-rowB-secondadd/07-after-relaunch-initial.png",
+    "ios-rowB-secondadd/08-home-after-relaunch.png",
+    "ios-rowB-secondadd/09-second-relaunch-initial.png",
+    "ios-rowB-secondadd/11-second-offer.png",
+    "ios-rowB-secondadd/12-after-second-add.png"
+   ],
+   "recording": "ios-rowB-secondadd/video/recording.mp4",
+   "second_relaunch_first_screen": "migration-offer",
+   "second_offer_reached": true,
+   "after_second_add": "migration-offer-error",
+   "zero_count_sentence_observed": false,
+   "visible_error": "Sign in to Buwiz before using eBIRForms.",
+   "home_after_second_add": null
+  },
+  "macos-row3": {
+   "platform": "macos",
+   "row": "c",
+   "title": "lock while older-data page is up",
+   "folder": "macos-row3",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "macos-row3/00-before-signin.png",
+    "macos-row3/02-initial-state.png",
+    "macos-row3/02-offer.png",
+    "macos-row3/03-older-data-before-lock.png",
+    "macos-row3/04-after-real-lock.png"
+   ],
+   "recording": "macos-row3/video/recording.mov",
+   "result_summary": "older-data offer remained in front after real lock/background return"
+  },
+  "ios-row3": {
+   "platform": "iphone",
+   "row": "c",
+   "title": "lock while older-data page is up",
+   "folder": "ios-row3",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "ios-row3/00-before-signin.png",
+    "ios-row3/02-initial-state.png",
+    "ios-row3/02-offer.png",
+    "ios-row3/03-older-data-before-lock.png",
+    "ios-row3/04-after-real-lock.png"
+   ],
+   "recording": "ios-row3/video/recording.mp4",
+   "result_summary": "older-data offer remained in front after real lock/background return"
+  },
+  "macos-row4": {
+   "platform": "macos",
+   "row": "d",
+   "title": "lock key on older-data page",
+   "folder": "macos-row4",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "macos-row4/00-before-signin.png",
+    "macos-row4/02-initial-state.png",
+    "macos-row4/02-offer.png",
+    "macos-row4/03-older-data-before-lock-key.png",
+    "macos-row4/04-after-lock-key.png"
+   ],
+   "recording": "macos-row4/video/recording.mov",
+   "result_summary": "older-data offer remained unchanged after lock-key attempt or documented N/A",
+   "lock_key_id": "keymap.8.cmd-l"
+  },
+  "ios-row4": {
+   "platform": "iphone",
+   "row": "d",
+   "title": "lock key on older-data page",
+   "folder": "ios-row4",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "ios-row4/00-before-signin.png",
+    "ios-row4/02-initial-state.png",
+    "ios-row4/02-offer.png",
+    "ios-row4/03-older-data-before-lock-key.png",
+    "ios-row4/04-after-lock-key.png"
+   ],
+   "recording": "ios-row4/video/recording.mp4",
+   "result_summary": "older-data offer remained unchanged after lock-key attempt or documented N/A",
+   "lock_key_id": null
+  },
+  "macos-row2": {
+   "platform": "macos",
+   "row": "e",
+   "title": "first-run pages after a claim",
+   "folder": "macos-row2",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "macos-row2/00-before-signin.png",
+    "macos-row2/01-after-owner-pin-immediate.png",
+    "macos-row2/02-after-owner-pin-settled.png"
+   ],
+   "recording": "macos-row2/video/recording.mov",
+   "result_summary": "first-run question appeared after owner PIN rather than Home"
+  },
+  "ios-row2": {
+   "platform": "iphone",
+   "row": "e",
+   "title": "first-run pages after a claim",
+   "folder": "ios-row2",
+   "captured": true,
+   "ok": true,
+   "error": null,
+   "screenshots": [
+    "ios-row2/00-before-signin.png",
+    "ios-row2/01-after-owner-pin-immediate.png",
+    "ios-row2/02-after-owner-pin-settled.png"
+   ],
+   "recording": "ios-row2/video/recording.mp4",
+   "result_summary": "first-run question appeared after owner PIN rather than Home"
+  }
+ },
+ "superseded_or_raw": {
+  "macos-rowA-locked-refusal": "raw security-door evidence: owner PIN preexisted, offer suppressed PIN entry, Add refused; not the requested stale-list construction",
+  "macos-row1-ownerpin/ios-row1-ownerpin": "earlier established-room/relaunch raw security-door evidence, superseded as row A"
+ }
+}
