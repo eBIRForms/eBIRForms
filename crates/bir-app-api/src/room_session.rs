@@ -1217,6 +1217,70 @@ mod tests {
         );
     }
 
+    /// The legacy proof is room-scoped. If the account changes after that proof but before the
+    /// merge chooses the open slot, the merge must refuse rather than write A's offered data into B.
+    #[test]
+    fn a_verified_offer_never_merges_into_a_switched_accounts_open_slot() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        let stored_a = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .expect("A is signed in");
+        let claimant_a = bir_core::legacy_claim::Claimant {
+            server_url: stored_a.server_url,
+            user_id: stored_a.user_id,
+            email: stored_a.email,
+            practice: stored_a.practice,
+        };
+        let claim = bir_core::legacy_claim::LegacyClaim::at(scratch.layout.clone()).unwrap();
+        let locked = match claim.start(&claimant_a) {
+            bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(
+                locked,
+            )) => locked,
+            started => panic!("A's occupied room must produce a locked offer: {started:?}"),
+        };
+        let offer = locked
+            .unlock(
+                &claim,
+                bir_core::legacy_claim::LegacyCredential::Pin("1357"),
+            )
+            .expect("the correct legacy PIN verifies");
+
+        crate::session::sign_out();
+        let stored_b = write_stored("user-b");
+        let owner_b = crate::session::Owner::of_stored(&stored_b).unwrap();
+        crate::session::begin_open(owner_b, 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        let b_room_id = bir_core::rooms::room_id_for("https://buwiz.example.test", "user-b");
+        std::fs::create_dir_all(scratch.layout.room_dir(&b_room_id)).unwrap();
+        let b_path = scratch.layout.room_database(&b_room_id);
+        let b_handle = Arc::new(Mutex::new(Database::open(&b_path).unwrap()));
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: b_room_id.clone(),
+                note: crate::session::Note::None,
+                count_opened: false,
+            },
+            Some((b_handle.clone(), b_path)),
+        );
+        assert_ne!(b_room_id, scratch.room_id);
+
+        let slot = crate::bir_module::open_database_slot().expect("B's open slot");
+        let b_db = slot.lock().unwrap();
+        assert!(
+            offer.add(&claim, &b_db).is_err(),
+            "A's verified legacy credential wrote into B's open room slot"
+        );
+        assert!(
+            b_db.get_profile_by_tin("72345678800000").unwrap().is_none(),
+            "B's room received A's offered profile"
+        );
+    }
+
     /// A copy of a file the claim record says A already moved is nothing for B: never Ready, never offered.
     #[test]
     fn b2removal_a_moved_files_copy_is_never_offered_to_another_account() {
