@@ -1,0 +1,7 @@
+build: app b52efc73 (with uncommitted changes), nsh 88cc9f24 beside it, tool nsh 0.6.1 (88cc9f2), cargo 1.99.0 (5f94df478 2026-08-27) (/Users/devin/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/cargo), folder /Users/devin/BuwizNsh/target-nsh
+nsh-run-agent: window plane on 127.0.0.1:17421, data plane on 127.0.0.1:17422
+✓ built the Rust crate nsh-app-ebirforms (1.8s, 7 warnings: -v shows them)
+✓ built App.tsx (1.7 MB js, 6.2 MB bytecode, 214ms)
+✓ built the development host for the iOS simulator (1.1s, 9 warnings: -v shows them)
+• iOS Simulator (ebir-535-ipad3) connected, build 1
+error: recipe `nsh-run-agent` was terminated by signal 2

@@ -1,0 +1,61 @@
+{
+ "v": 1,
+ "name": "pin-reset-background-ios",
+ "params": [
+  "code_2",
+  "owner_pin_reset"
+ ],
+ "steps": [
+  {
+   "id": "codepageafter",
+   "op": "wait_until",
+   "target": "lock-reset-code",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "covergone",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "exists": false,
+   "timeout_ms": 5000
+  },
+  {
+   "id": "code",
+   "op": "type",
+   "target": "lock-reset-code",
+   "text": "$code_2"
+  },
+  {
+   "id": "setpin",
+   "op": "wait_until",
+   "target": "set-pin-page",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "pin1",
+   "op": "type",
+   "target": "set-pin-first",
+   "text": "$owner_pin_reset"
+  },
+  {
+   "id": "pin2",
+   "op": "type",
+   "target": "set-pin-again",
+   "text": "$owner_pin_reset"
+  },
+  {
+   "id": "done",
+   "op": "click",
+   "target": "set-pin-done"
+  },
+  {
+   "id": "home",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000,
+   "screenshot": true
+  }
+ ]
+}

@@ -1,0 +1,66 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "pin-reset-background-ios",
+  "fingerprint": "fnv1a64:7fa4146bc6b8e62b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "frame",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "avatar",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 405
+    },
+    {
+      "id": "menu",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "locktap",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 421
+    },
+    {
+      "id": "lockpage",
+      "ok": true,
+      "elapsed_ms": 197,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/1120-ipad-background/02-pin-reset-background-ios/system-slice-1-shots/005-lockpage.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "forgot",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 377
+    },
+    {
+      "id": "codepage",
+      "ok": true,
+      "elapsed_ms": 155,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/1120-ipad-background/02-pin-reset-background-ios/system-slice-1-shots/007-codepage.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/1120-ipad-background/02-pin-reset-background-ios/system-slice-1-shots/005-lockpage.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/1120-ipad-background/02-pin-reset-background-ios/system-slice-1-shots/007-codepage.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1581
+}

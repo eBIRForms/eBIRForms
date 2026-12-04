@@ -1,0 +1,48 @@
+{
+ "v": 1,
+ "name": "pin-reset-background-ios",
+ "params": [],
+ "steps": [
+  {
+   "id": "frame",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "avatar",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "menu",
+   "op": "wait_until",
+   "target": "nb-menu-lock",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "locktap",
+   "op": "click",
+   "target": "nb-menu-lock"
+  },
+  {
+   "id": "lockpage",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "forgot",
+   "op": "click",
+   "target": "lock-forgot"
+  },
+  {
+   "id": "codepage",
+   "op": "wait_until",
+   "target": "lock-reset-code",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}

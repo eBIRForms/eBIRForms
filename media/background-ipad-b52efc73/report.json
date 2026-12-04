@@ -1,0 +1,49 @@
+{
+ "suite": "pin-reset-background-ios-suite",
+ "target": "ios",
+ "started": "20261204-043858",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/1120-ipad-background",
+ "cli_version": "0.5.0",
+ "app_commit": "b52efc73",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-043858-5ee608c5",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-043858-5ee608c5/rooms/7bec871db218cf68b2c0e0535b82ed8e/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 9330,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock.wants"
+  },
+  {
+   "name": "pin-reset-background-ios",
+   "status": "pass",
+   "ms": 50348,
+   "note": null,
+   "file": "agent-recipes/e2e/pin-reset-background-ios.json"
+  }
+ ]
+}

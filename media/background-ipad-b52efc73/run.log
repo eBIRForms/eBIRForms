@@ -1,0 +1,28 @@
+2026-12-04T12:38:58.475Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T12:39:00.485Z	mock-account	127.0.0.1:3008	listening	2010ms
+2026-12-04T12:39:00.758Z	plant	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-043858-5ee608c5/bir_data.db	legacy fixture generated	0ms
+2026-12-04T12:39:00.758Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-043858-5ee608c5/bir_data.db	started	0ms
+2026-12-04T12:39:10.788Z	wait	window plane	ready	10028ms
+2026-12-04T12:39:10.789Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-043858-5ee608c5/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T12:39:20.334Z	recipe	sign-in-mock	pass	9330ms
+2026-12-04T12:39:20.374Z	app.info	info	answered	39ms
+2026-12-04T12:39:22.204Z	ios-system	background	done	0ms
+2026-12-04T12:39:24.444Z	ios-system	background	done	0ms
+2026-12-04T12:39:26.683Z	ios-system	background	done	0ms
+2026-12-04T12:39:28.961Z	ios-system	background	done	0ms
+2026-12-04T12:39:31.215Z	ios-system	background	done	0ms
+2026-12-04T12:39:33.469Z	ios-system	background	done	0ms
+2026-12-04T12:39:35.696Z	ios-system	background	done	0ms
+2026-12-04T12:39:37.984Z	ios-system	background	done	0ms
+2026-12-04T12:39:40.502Z	ios-system	background	done	0ms
+2026-12-04T12:39:42.750Z	ios-system	background	done	0ms
+2026-12-04T12:39:45.011Z	ios-system	background	done	0ms
+2026-12-04T12:39:47.269Z	ios-system	background	done	0ms
+2026-12-04T12:39:49.476Z	ios-system	background	done	0ms
+2026-12-04T12:39:51.706Z	ios-system	background	done	0ms
+2026-12-04T12:39:54.021Z	ios-system	background	done	0ms
+2026-12-04T12:40:10.723Z	recipe	pin-reset-background-ios	pass	50348ms
+2026-12-04T12:40:11.198Z	stop	app	stopped	473ms
+2026-12-04T12:40:11.665Z	close	ios	the app stopped on the device	465ms
+2026-12-04T12:40:11.670Z	stop	mock-account	stopped	5ms
+2026-12-04T12:40:11.677Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-043858-5ee608c5	mock device store and scratch database removed	0ms
