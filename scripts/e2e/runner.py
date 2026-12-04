@@ -161,7 +161,8 @@ MOCK_ACCOUNT_CODE_COUNT = 8
 # inside the same evidence log and report boundary as a recipe.
 RUNNER_STEP_END_MOCK_SESSION = "end-mock-session"
 RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION = "await-mock-relay-submission"
-RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION}
+RUNNER_STEP_ASSERT_PIN_RESET_MAILS = "assert-mock-pin-reset-mails"
+RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS}
 MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
@@ -785,8 +786,8 @@ def is_runner_code_key_probe(text, params):
 
 
 def is_runner_owner_pin_fixture(text, params):
-    """Exactly the runner's invented first-sign-in owner-PIN fixture."""
-    return is_runner_fixture(text, params, "owner_pin")
+    """Exactly one of the runner's invented owner-PIN fixtures."""
+    return is_runner_fixture(text, params, "owner_pin") or is_runner_fixture(text, params, "owner_pin_reset")
 
 
 def carries_code_digits(value):
@@ -1040,7 +1041,7 @@ def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_C
     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
     params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com",
               "account_alpha": "alpha@example.com", "account_bravo": "bravo@example.com",
-              "owner_pin": "1357", "account_review": MOCK_REVIEW_ACCOUNT}
+              "owner_pin": "1357", "owner_pin_reset": "2468", "account_review": MOCK_REVIEW_ACCOUNT}
     for number in range(1, count + 1):
         params[f"code_{number}"] = f"{first + number - 1:06d}"
     return params
@@ -1326,7 +1327,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             problems.append('suite "plant" may name only "legacy-fixture", "solo-fixture" or "room-fixture"')
     runner_allowances = suite.get("runner_steps", [])
     if not isinstance(runner_allowances, list) or any(item not in RUNNER_STEPS for item in runner_allowances):
-        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission)')
+        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails)')
         runner_allowances = []
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
@@ -1368,7 +1369,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 problems.append(f"{where}: unknown runner step {runner_step!r}")
             elif runner_step not in runner_allowances:
                 problems.append(f'{where}: runner step {runner_step!r} is not in the suite\'s "runner_steps" allowance')
-            if runner_step in (RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION) and accounts != "mock":
+            if runner_step in RUNNER_STEPS and accounts != "mock":
                 problems.append(f"{where}: {runner_step} needs --accounts mock")
             if runner_step == RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION and not suite.get("runner_mock_relay"):
                 problems.append(f"{where}: {runner_step} needs the suite's mock relay")
@@ -2234,6 +2235,25 @@ def await_mock_relay_submission_now(entry, context, log):
     return f"the mock relay accepted {mock_relay_submission_count(root)} submission(s), fewer than the positive control's {wanted}"
 
 
+def assert_mock_pin_reset_mails_now(context, log):
+    """Pass when the mock account recorded the PIN-reset code mail and the no-code notice mail."""
+    path = Path(context.get("out") or "") / "mock-account.log"
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        return f"the mock account log cannot be read for its PIN-reset mails: {error}"
+    email = mock_account_params()["account_a"]
+    wanted = [
+        f"[mock-account] PIN reset mail for {email}: Your eBIRForms PIN reset code",
+        f"[mock-account] PIN reset mail for {email}: A PIN reset was asked for in eBIRForms",
+    ]
+    missing = [line for line in wanted if line not in text]
+    if missing:
+        return "the mock account did not record both PIN-reset mails"
+    log.line("runner", RUNNER_STEP_ASSERT_PIN_RESET_MAILS, "mock account recorded the code mail and the notice mail", 0)
+    return None
+
+
 def run_runner_entry(entry, context, log):
     """Run one runner-owned suite step."""
     started = time.monotonic()
@@ -2242,6 +2262,8 @@ def run_runner_entry(entry, context, log):
         error = end_mock_session_now(context, log)
     elif entry.get("runner") == RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION:
         error = await_mock_relay_submission_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_ASSERT_PIN_RESET_MAILS:
+        error = assert_mock_pin_reset_mails_now(context, log)
     else:
         error = f"unknown runner step {entry.get('runner')!r}"
     result["status"] = "fail" if error else "pass"
@@ -3279,6 +3301,7 @@ def run(args):
         fixtures = mock_account_params()
         secret_values.extend(fixtures[f"code_{number}"] for number in range(1, 9))
         secret_values.append(fixtures["owner_pin"])
+        secret_values.append(fixtures["owner_pin_reset"])
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}

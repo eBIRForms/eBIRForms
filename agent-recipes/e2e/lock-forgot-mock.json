@@ -2,6 +2,7 @@
  "v": 1,
  "description": "No-bypass mock-account sign-in, then the owner lock page and its platform-specific Forgot PIN outcome. Mock mode pins every account call to loopback; the legacy fixture is seeded into this run's scratch database.",
  "plant": "legacy-fixture",
+ "runner_steps": ["assert-mock-pin-reset-mails"],
  "recipes": [
   {
    "name": "sign-in-mock",
@@ -29,6 +30,11 @@
      "before_first_use": true
     }
    }
+  },
+  {
+   "name": "pin-reset-mails",
+   "runner": "assert-mock-pin-reset-mails",
+   "accounts": "mock"
   }
  ]
 }

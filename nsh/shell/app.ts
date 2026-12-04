@@ -427,7 +427,30 @@ const ownerLockFace: LockInterface = {
     }
     return false;
   },
+  startReset: async () => {
+    try {
+      const answer = await bir.cloud_pin_reset_start(null);
+      return answer.step === "code"
+        ? { kind: "code" as const, expires_in: answer.expires_in }
+        : { kind: "unavailable" as const, message: answer.message };
+    } catch {
+      return { kind: "unavailable" as const, message: null };
+    }
+  },
+  verifyReset: async (code) => {
+    try {
+      const answer = await bir.cloud_pin_reset_verify(code);
+      if (answer.outcome === "verified") {
+        ownerGate.set("set");
+        return { kind: "verified" as const };
+      }
+      return { kind: answer.outcome, message: answer.message };
+    } catch {
+      return { kind: "unavailable" as const, message: null };
+    }
+  },
   signOut: async () => {
+    bir.cloud_pin_reset_cancel();
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();
     lockCloud();

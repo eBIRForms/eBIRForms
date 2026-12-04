@@ -5477,6 +5477,7 @@ pub fn module() -> HostModule {
         .function("shell_set_chrome", shell_set_chrome);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
+    let module = crate::cloud_pin_reset::register(module);
     let module = crate::client_handoff_module::register(module);
     let module = crate::client_session::register(module);
     let module = crate::tax_profile_module::register(module);
@@ -5489,9 +5490,10 @@ pub fn module() -> HostModule {
     module
         .hook_functions(crate::client_scope::before, crate::client_scope::after)
         .declarations(format!(
-            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}",
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}",
             crate::cloud_account::DECLARATIONS,
             crate::cloud_email::DECLARATIONS,
+            crate::cloud_pin_reset::DECLARATIONS,
             crate::client_handoff_module::DECLARATIONS,
             crate::client_session::DECLARATIONS,
             crate::tax_profile_module::DECLARATIONS,

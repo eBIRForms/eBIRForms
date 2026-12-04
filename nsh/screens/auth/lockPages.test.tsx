@@ -42,7 +42,7 @@ test("desktop: every lock action calls the interface", async () => {
   await app.press("id:lock-forgot");
   await app.press("id:lock-sign-out");
   await app.press("id:lock-client-sign-in");
-  await app.waitFor("text:calls: biometric,forgot,signOut,clientSignIn");
+  await app.waitFor("text:calls: biometric,forgot,startReset,signOut,clientSignIn");
 });
 
 test("desktop: Forgot PIN shows the plain note when the owner proof is not verified", async () => {
@@ -51,6 +51,39 @@ test("desktop: Forgot PIN shows the plain note when the owner proof is not verif
   await app.press("id:lock-forgot");
   await app.waitFor("id:lock-forgot-note");
   expect(app.texts()).toContain("PIN reset is not available yet. Try again later.");
+});
+
+
+test("desktop: a started email reset reuses the code boxes and only verified opens the reset", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetCode: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-reset-code");
+  expect(app.texts()).toContain("We sent a 6-digit reset code to an•••@example.com");
+  expect(app.shows("id:lock-forgot-note")).toBe(false);
+  await app.type("id:lock-reset-code", "246810");
+  await app.waitFor("text:calls: forgot,startReset,verifyReset 246810");
+  expect(app.shows("id:lock-reset-code")).toBe(false);
+});
+
+test("desktop: a wrong reset code shows plain words and never touches the old PIN boxes", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetCode: true, resetWrong: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-reset-code");
+  await app.type("id:lock-reset-code", "000000");
+  await app.waitFor("text:That code is not right.");
+  expect(app.shows("id:owner-lock-pin")).toBe(true);
+  expect(app.value("id:owner-lock-pin")).toBe("");
+});
+
+
+test("desktop: an expired reset code leaves the owner PIN path in place", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetCode: true, resetExpired: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-reset-code");
+  await app.type("id:lock-reset-code", "000000");
+  await app.waitFor("text:That reset code has expired. Ask for a new one.");
+  expect(app.shows("id:owner-lock-pin")).toBe(true);
+  expect(app.value("id:owner-lock-pin")).toBe("");
 });
 
 test("desktop: Forgot PIN keeps the note closed when the owner proof is verified", async () => {

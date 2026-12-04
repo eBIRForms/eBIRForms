@@ -3045,6 +3045,21 @@ class FileTests(unittest.TestCase):
             error = E2E.await_mock_relay_submission_now({"count": 2, "timeout_ms": 1}, context, E2E.RunLog(None, echo=False))
             self.assertIn("fewer than the positive control's 2", error)
 
+
+    def test_the_pin_reset_mail_step_reads_the_mock_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            log_path = folder / "mock-account.log"
+            context = {"out": folder}
+            error = E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False))
+            self.assertIn("cannot be read", error)
+            log_path.write_text("[mock-account] PIN reset mail for account-a@example.com: Your eBIRForms PIN reset code\n", encoding="utf-8")
+            error = E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False))
+            self.assertIn("did not record both", error)
+            with log_path.open("a", encoding="utf-8") as out:
+                out.write("[mock-account] PIN reset mail for account-a@example.com: A PIN reset was asked for in eBIRForms\n")
+            self.assertIsNone(E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False)))
+
     def test_starting_the_mock_relay_can_hold_its_first_answers_unavailable(self):
         class Alive:
             pid = 4321
