@@ -786,10 +786,33 @@ pub(super) fn rename_legacy_aside(legacy: &Path, device_dir: &Path) -> Result<St
     }
     let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
     let name = format!("bir_data.migrated-{stamp}.db");
-    crate::safe_fs::rename_no_replace(legacy, &device_dir.join(&name))
-        .map_err(|error| io_transient("legacy aside", &error, true))?;
+    match crate::safe_fs::rename_no_replace(legacy, &device_dir.join(&name)) {
+        Ok(()) => {}
+        Err(error) if cfg!(windows) && matches!(error.raw_os_error(), Some(32) | Some(5)) => {
+            // Windows: SQLite opens its files without FILE_SHARE_DELETE, so a live holder — another
+            // program, or a connection the test keeps — makes renaming the original aside impossible
+            // for anyone. The move's proof is already durable in the room and the zip, so nothing is
+            // lost by leaving the original where it is: the move record governs its reappearance, and
+            // `finish_deferred_aside` sets it aside once the holder lets go.
+            tracing::warn!(file = %legacy.display(), "legacy file held open; the aside finishes when it is released: {error}");
+            return Ok(String::new());
+        }
+        Err(error) => return Err(io_transient("legacy aside", &error, true)),
+    }
     crate::safe_fs::sync_dir(device_dir).map_err(|error| io_transient("fsync", &error, true))?;
     Ok(name)
+}
+
+/// Set a move-finished legacy file aside when its original rename fell to the Windows fallback
+/// above: the bytes are still exactly the move record's, so the data is provably preserved in the
+/// room and the zip and renaming it now loses nothing. Best-effort — a holder still open means the
+/// next start tries again; any other outcome leaves the file for the record to govern.
+pub(super) fn finish_deferred_aside(legacy: &Path, device_dir: &Path) {
+    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
+    let name = format!("bir_data.migrated-{stamp}.db");
+    if crate::safe_fs::rename_no_replace(legacy, &device_dir.join(&name)).is_ok() {
+        let _ = crate::safe_fs::sync_dir(device_dir);
+    }
 }
 
 /// Rows the direct move carries into the room, counted in the units the migration result line
