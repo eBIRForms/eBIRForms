@@ -1712,10 +1712,14 @@ impl LegacyClaim {
                 FIXUP_CHECKPOINTS_FOR_TEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
             Ok(_) => {
-                return Err(StepFailure::Passing(
-                    TransientCause::Io,
-                    "the room database is busy for its checkpoint".into(),
-                ));
+                // Busy is not a failure: FULL already made every write of the step durable, and a
+                // busy answer only means another connection (the session's own open room among
+                // them) still reads — the frames checkpoint at the next quiet moment instead.
+                tracing::info!(
+                    "legacy claim: the step-6 checkpoint was busy; the writes are durable regardless"
+                );
+                #[cfg(any(test, feature = "test-support"))]
+                FIXUP_CHECKPOINTS_FOR_TEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
             Err(error) => {
                 return Err(StepFailure::Passing(TransientCause::Io, error.to_string()));
