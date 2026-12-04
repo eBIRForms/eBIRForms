@@ -4215,7 +4215,9 @@ def android_mock_dev_env(addr, device_dir=None, captures=True):
         f"BUWIZ_ACCOUNT_URL={MOCK_ACCOUNT_URL}",
         "GPUI_AGENT=1",
         f"GPUI_AGENT_ADDR={addr}",
-    ) + (("BIR_ANDROID_CAPTURES=1",) if captures else ())
+    # Explicit both ways: the development build can carry a baked captures=1, and the private file overrides per
+    # key, so leaving the key out entirely would keep the baked value instead of turning captures off.
+    ) + (("BIR_ANDROID_CAPTURES=1" if captures else "BIR_ANDROID_CAPTURES=0",))
     + (("BIR_DEVICE_DIR=" + str(device_dir),) if device_dir is not None else ())) + "\n"
 
 

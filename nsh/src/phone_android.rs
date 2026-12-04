@@ -12,7 +12,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::{c_int, c_void};
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Mutex, Once};
 use std::time::Duration;
@@ -61,12 +61,12 @@ unsafe extern "C" {
 
 /// Jobs for the UI thread, run in order.
 static JOBS: Mutex<VecDeque<(Work, Done)>> = Mutex::new(VecDeque::new());
+/// The last time `protect_window` posted, milliseconds since the epoch; the post is rate-limited.
+static LAST_PROTECT_POST: AtomicU64 = AtomicU64::new(0);
 /// The pipe's writing end once the UI thread's looper watches it; -1 before.
 static WAKE: AtomicI32 = AtomicI32::new(-1);
 /// Whether a send is in flight, as bir-core said last. The UI thread applies the latest value.
 static AWAKE: AtomicBool = AtomicBool::new(false);
-/// Whether the secure-window job has reached a window.
-static SECURED: AtomicBool = AtomicBool::new(false);
 /// The window the flag was set on (UI thread only), so it is cleared there even when another Activity is in front.
 static FLAGGED: Mutex<Option<GlobalRef>> = Mutex::new(None);
 
@@ -82,13 +82,22 @@ pub(crate) fn register() {
 pub(crate) fn install() {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {
-        // Not awaited: the closure runs on the UI thread after this turn's commit.
-        drop(nsh_core::prelude::run_on_main_thread(|| {
-            // SAFETY: on the UI thread, which has a looper (Android's main thread always does).
-            if let Err(error) = unsafe { watch_pipe() } {
-                tracing::warn!(%error, "Android: the UI thread's job pipe could not be set up");
-            }
-        }));
+        // A panic here must never escape: a panicking `call_once` closure poisons the Once, and because install
+        // runs inside every door call the poison would turn every later door call into the same "Once instance
+        // has previously been poisoned" error — the whole app dead behind a sign-in error.
+        if std::panic::catch_unwind(|| {
+            // Not awaited: the closure runs on the UI thread after this turn's commit.
+            drop(nsh_core::prelude::run_on_main_thread(|| {
+                // SAFETY: on the UI thread, which has a looper (Android's main thread always does).
+                if let Err(error) = unsafe { watch_pipe() } {
+                    tracing::warn!(%error, "Android: the UI thread's job pipe could not be set up");
+                }
+            }));
+        })
+        .is_err()
+        {
+            tracing::error!("Android: the UI-thread job pipe setup panicked; window protection is unavailable");
+        }
     });
     protect_window();
 }
@@ -255,32 +264,75 @@ fn android_id() -> Option<String> {
     found.and_then(|found| found.map_err(|error| tracing::warn!(%error, "Android: ANDROID_ID could not be read")).ok()).flatten()
 }
 
-/// Applies the app-switcher privacy flag unless this test environment explicitly asks for captures. Retried by
-/// later door calls when the first install runs before the foreground activity is visible.
+/// Applies the app-switcher privacy flag unless this test environment explicitly asks for captures. Runs on
+/// every door call: the first calls can predate the foreground activity, and the activity can be recreated
+/// (rotation, backgrounding) with a fresh window that starts without the flag, so the wish is re-asserted every
+/// time. The job itself no-ops while the window it secured is still the foreground one, so a steady state costs
+/// one cheap UI-thread round trip per door call and no window writes.
 fn protect_window() {
+    if std::panic::catch_unwind(protect_window_inner).is_err() {
+        tracing::error!("Android privacy: the protect-window check panicked");
+    }
+}
+
+fn protect_window_inner() {
     let captures = matches!(bir_core::config::var("BIR_ANDROID_CAPTURES").as_deref(), Ok("1" | "true"));
-    if SECURED.load(Ordering::SeqCst)
-        || !crate::android_privacy_policy::secure_window_wanted(crate::door::test_environment(), captures)
+    if !crate::android_privacy_policy::secure_window_wanted(crate::door::test_environment(), captures) {
+        return;
+    }
+    // Door calls come in bursts of dozens while a page works, and every post is a UI-thread round trip: one post a
+    // second keeps the re-apply timely (a recreated window is secured again within a second of the next door call)
+    // without ever queueing a storm the UI thread has to chew through instead of drawing.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    let last = LAST_PROTECT_POST.load(Ordering::SeqCst);
+    if now.saturating_sub(last) < 1_000
+        || LAST_PROTECT_POST
+            .compare_exchange(last, now, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
     {
         return;
     }
-    post(secure_window, |result| {
-        if let Err(error) = result {
-            tracing::warn!(%error, "Android privacy: FLAG_SECURE did not change");
-        }
-    });
+    match secure_window_now() {
+        Ok(()) => tracing::info!("Android privacy: the window is secure"),
+        Err(error) => tracing::error!(%error, "Android privacy: FLAG_SECURE did not change; filing data must not be shown"),
+    }
 }
 
-/// `activity.getWindow().addFlags(FLAG_SECURE)` on the foreground Activity. UI thread only.
+/// Secures the foreground activity window from this thread. The job pipe ([`install`]) exists for work that
+/// must pump the UI-thread looper; a flag write is a field update on the window lock, and the system server reads
+/// the secure flag when it composes or snapshots. Failures are logged; the rate-limited re-assert retries.
+fn secure_window_now() -> Result<()> {
+    let mut env = java(vm()?.attach_current_thread())?;
+    if java(env.exception_check())? {
+        let _ = env.exception_clear();
+    }
+    secure_window(&mut env)
+}
+
+/// `activity.getWindow().addFlags(FLAG_SECURE)` on the foreground Activity. UI thread only. The window is
+/// remembered so a later door call can tell a recreated activity's new window from the secured one.
 fn secure_window(env: &mut JNIEnv<'_>) -> Result<()> {
     let activity = foreground_activity(env)?;
     let window = java(env.call_method(activity, "getWindow", "()Landroid/view/Window;", &[]))?
         .l()
         .map_err(|error| error.to_string())?;
-    java(env.call_method(window, "addFlags", "(I)V", &[JValue::Int(FLAG_SECURE)]))?;
-    SECURED.store(true, Ordering::SeqCst);
+    {
+        let mut secured = SECURED_WINDOW.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let same_window = secured
+            .as_ref()
+            .is_some_and(|kept| env.is_same_object(kept.as_obj(), &window).unwrap_or(false));
+        // The flag persists on the window once set: the same window needs no write, a recreated one does.
+        if !reapply_needed(true, same_window) {
+            return Ok(());
+        }
+        java(env.call_method(&window, "addFlags", "(I)V", &[JValue::Int(FLAG_SECURE)]))?;
+        *secured = Some(java(env.new_global_ref(&window))?);
+    }
     Ok(())
 }
+
+/// The window `secure_window` last secured (UI thread writes, any thread clears when the foreground window differs).
+static SECURED_WINDOW: Mutex<Option<GlobalRef>> = Mutex::new(None);
 
 /// bir-core's "send in flight" hook: records the wish and hands it to the UI thread, which applies the latest one.
 fn send_in_flight(on: bool) {
@@ -316,4 +368,24 @@ fn keep_screen_on(env: &mut JNIEnv<'_>) -> Result<()> {
 fn set_flag(env: &mut JNIEnv<'_>, window: &JObject<'_>, method: &str) -> Result<()> {
     java(env.call_method(window, method, "(I)V", &[JValue::Int(FLAG_KEEP_SCREEN_ON)]))?;
     Ok(())
+}
+
+/// The re-apply decision, factored out for tests: secure when the policy wants it and this window is not the one
+/// already secured. `wanted` is always true at the call sites that reach it (the policy gates the post); the
+/// parameter keeps the decision complete and testable.
+fn reapply_needed(wanted: bool, same_window_already_secured: bool) -> bool {
+    wanted && !same_window_already_secured
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reapply_needed;
+
+    #[test]
+    fn a_recreated_window_is_secured_again_and_the_same_window_is_not_rewritten() {
+        assert!(reapply_needed(true, false));
+        assert!(!reapply_needed(true, true));
+        assert!(!reapply_needed(false, false));
+        assert!(!reapply_needed(false, true));
+    }
 }

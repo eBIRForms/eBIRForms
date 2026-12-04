@@ -1067,6 +1067,8 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn("BIR_ANDROID_CAPTURES=1", lines)
         self.assertIn("BIR_DEVICE_DIR=/device/e2e-run", lines)
         protected = E2E.android_mock_dev_env("127.0.0.1:17421", "/device/e2e-run", captures=False)
+        # Explicit 0, not an omitted key: a baked captures=1 survives an omitted key because the file overrides per key.
+        self.assertIn("BIR_ANDROID_CAPTURES=0", protected.splitlines())
         self.assertNotIn("BIR_ANDROID_CAPTURES=1", protected.splitlines())
 
     def test_android_mock_mode_overwrites_dev_env_with_the_pinned_set(self):

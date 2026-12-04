@@ -184,6 +184,10 @@ impl Door {
     /// as an Error with the host's message; an async function, or an unknown name, throws too.
     pub fn call(name: String, args: Vec<JsonValue>, system: System) -> Result<JsonValue, String> {
         prepare_door(system)?;
+        // On the engine thread, like the async path: the window privacy flag is re-asserted on every call,
+        // sync ones included, so a page that only ever calls synchronously is covered too.
+        #[cfg(target_os = "android")]
+        phone_android::install();
         door::call(&name, args)
     }
 

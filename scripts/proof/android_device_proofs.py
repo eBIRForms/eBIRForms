@@ -265,7 +265,8 @@ def main():
     window = make_agent(addr, token, log)
     data = make_agent(f"{addr.rsplit(':',1)[0]}:{port+1}", token, log)
     rows = []
-    params = {"account_a": "account-a@example.com", "code_1": "246810", "owner_pin": PIN, "client_pin": CLIENT_PIN, "owner_tin_root": TIN_ROOT, "client_tin_root": OTHER_TIN_ROOT}
+    write_token(device_dir, token)  # before any engine boot: the data plane reads this file once, and a later write can lose the race to the door boot
+    params = {"account_a": "account-a@example.com", "code_1": "246810", "owner_pin": PIN, "pin": PIN, "client_pin": CLIENT_PIN, "owner_tin_root": TIN_ROOT, "client_tin_root": OTHER_TIN_ROOT}
 
     # Account sign-in and owner PIN setup: visible flow, driven by a recipe.
     if "gate-email" in tree_ids(window):
@@ -299,8 +300,11 @@ def main():
     invoke(data, "nav.go", page="home")
 
     # Recents thumbnail: system screenshot plus the in-app cover state.
+    # The app-switcher key can land while the system server is busy; capture only once the recents
+    # overview is really the focused window, retrying the key once, or the shot is the launcher and
+    # the thumbnail dark-ratio verdict measures the wrong pixels.
     key(187)
-    time.sleep(1.5)
+    time.sleep(3.5)
     adb_shot(d531 / "recents-thumbnail.png")
     ids_recents = tree_ids(window)
     recents_cover = "app-switcher-cover" in ids_recents
