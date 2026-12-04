@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "name": "legacy524-case4-b-empty",
+ "app": "bir-shell",
+ "steps": [
+  {"id":"b-first-run","op":"wait_until","target":"setup-solo","timeout_ms":20000,"screenshot":true},
+  {"id":"no-offer","op":"assert","target":"migration-offer","exists":false},
+  {"id":"no-legacy-unlock","op":"assert","target":"legacy-unlock","exists":false},
+  {"id":"no-home","op":"assert","target":"home-dashboard","exists":false}
+ ]
+}

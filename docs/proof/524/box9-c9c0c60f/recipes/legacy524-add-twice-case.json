@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "name": "legacy524-add-twice-case",
+ "app": "bir-shell",
+ "steps": [
+  {"id":"room-ready","op":"wait_until","target":"frame","timeout_ms":20000},
+  {"id":"first-relaunch","op":"relaunch"},
+  {"id":"first-offer","op":"wait_until","target":"migration-offer","timeout_ms":20000,"screenshot":true},
+  {"id":"first-not-now","op":"click","target":"migration-offer-not-now"},
+  {"id":"first-owner-lock","op":"wait_until","target":"owner-lock-page","timeout_ms":20000,"screenshot":true},
+  {"id":"first-owner-pin","op":"type","target":"owner-lock-pin","text":"$owner_pin"},
+  {"id":"first-offer-after-unlock","op":"wait_until","target":"migration-offer","timeout_ms":20000,"screenshot":true},
+  {"id":"first-add","op":"click","target":"migration-offer-add"},
+  {"id":"first-added","op":"wait_until","target":"frame","timeout_ms":30000,"screenshot":true},
+  {"id":"existing-visible","op":"assert","target":"home-tp-000123453","exists":true},
+  {"id":"legacy-one-visible","op":"assert","target":"home-tp-111111114","exists":true},
+  {"id":"legacy-two-visible","op":"assert","target":"home-tp-123456788","exists":true,"screenshot":true},
+  {"id":"second-relaunch","op":"relaunch"},
+  {"id":"second-owner-lock","op":"wait_until","target":"owner-lock-page","timeout_ms":20000},
+  {"id":"second-owner-pin","op":"type","target":"owner-lock-pin","text":"$owner_pin"},
+  {"id":"second-offer","op":"wait_until","target":"migration-offer","timeout_ms":20000,"screenshot":true},
+  {"id":"second-add","op":"click","target":"migration-offer-add"},
+  {"id":"second-added","op":"wait_until","target":"frame","timeout_ms":30000,"screenshot":true},
+  {"id":"second-existing-visible","op":"assert","target":"home-tp-000123453","exists":true},
+  {"id":"second-legacy-one-visible","op":"assert","target":"home-tp-111111114","exists":true},
+  {"id":"second-legacy-two-visible","op":"assert","target":"home-tp-123456788","exists":true,"screenshot":true}
+ ],
+ "params": ["owner_pin"]
+}

@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "description": "#524 box 9 case 4: account A claims the locked generated older data with its old PIN, signs out, then account B signs in on the same device. B must reach empty first-run setup with no older-data offer and none of A's data.",
+ "plant": "locked-fixture",
+ "params": {"owner_pin":"1357"},
+ "recipes": [
+  {"name":"legacy-unlock-sign-in","file":"legacy-unlock-sign-in.wants","sign_in":true,"required":true,"accounts":"mock"},
+  {"name":"legacy-unlock-one-pin","file":"legacy-unlock-one-pin.wants","required":true},
+  {"name":"sign-out-a","desktop":"sign-out-mock-desktop.wants","required":true},
+  {"name":"account-b-sign-in","file":"account-927-b.wants","sign_in":true,"required":true,"accounts":"mock"},
+  {"name":"legacy524-case4-b-empty","file":"legacy524-case4-b-empty.json","required":true}
+ ]
+}
