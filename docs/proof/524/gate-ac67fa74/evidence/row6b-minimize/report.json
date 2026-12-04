@@ -1,0 +1,53 @@
+{
+ "suite": "windows-524-row6-minimize-suite",
+ "target": "windows",
+ "started": "20261204-134422",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422",
+ "cli_version": "0.5.0",
+ "app_commit": "ac67fa74",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-134422-a9f2ad7c",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-134422-a9f2ad7c\\rooms\\176c478462f218c5092023fd91cb3d50\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh-pin",
+   "status": "pass",
+   "ms": 4810,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\sign-in-mock-fresh-pin.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 793,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\setup-start.wants"
+  },
+  {
+   "name": "gate524-row6-minimize",
+   "status": "pass",
+   "ms": 15861,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\gate524-row6-minimize.json"
+  }
+ ]
+}

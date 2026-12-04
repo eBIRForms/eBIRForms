@@ -1,0 +1,66 @@
+{
+ "suite": "windows-524-row7-close-suite",
+ "target": "windows",
+ "started": "20261204-132632",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132632",
+ "cli_version": "0.5.0",
+ "app_commit": "ac67fa74",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-132632-076797aa",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-132632-076797aa\\rooms\\26cd9d05a71a661ad87fde7130ef6e25\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh-pin",
+   "status": "pass",
+   "ms": 4575,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\sign-in-mock-fresh-pin.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 913,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7609,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\sign-up.wants"
+  },
+  {
+   "name": "gate524-row7-close",
+   "status": "fail",
+   "ms": 33788,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\gate524-row7-close.json",
+   "step": "offer-after-owner-pin",
+   "error": "wait_until timed out: node `migration-offer` not found",
+   "error_code": "timeout",
+   "line": null,
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132632\\04-gate524-row7-close\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132632\\04-gate524-row7-close\\failure-tree.json"
+  }
+ ]
+}

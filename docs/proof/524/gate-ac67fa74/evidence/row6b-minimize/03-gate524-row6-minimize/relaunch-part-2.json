@@ -1,0 +1,99 @@
+{
+ "v": 1,
+ "name": "gate524-row6-minimize",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "legacy-after-owner-pin",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "stall-1",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "stall-2",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "stall-3",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "stall-4",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "stall-5",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "stall-6",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "stall-7",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "stall-8",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "restored-window",
+   "op": "wait_until",
+   "target": "shell",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "page-after-restore",
+   "op": "assert",
+   "target": "shell",
+   "exists": true,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "pin"
+ ]
+}

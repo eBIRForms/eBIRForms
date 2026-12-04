@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-none",
+  "fingerprint": "fnv1a64:72cc97534a989a29",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 269,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131122\\04-legacy524-none\\relaunch-part-2-shots\\001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "offer-not-first",
+      "ok": true,
+      "elapsed_ms": 62
+    },
+    {
+      "id": "legacy-not-first",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "frame-not-behind",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 585
+    },
+    {
+      "id": "home-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 435,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131122\\04-legacy524-none\\relaunch-part-2-shots\\006-home-after-owner-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "offer-never-empty",
+      "ok": true,
+      "elapsed_ms": 55
+    },
+    {
+      "id": "legacy-never-empty",
+      "ok": true,
+      "elapsed_ms": 60
+    },
+    {
+      "id": "own-taxpayer",
+      "ok": true,
+      "elapsed_ms": 326,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131122\\04-legacy524-none\\relaunch-part-2-shots\\009-own-taxpayer.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131122\\04-legacy524-none\\relaunch-part-2-shots\\001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131122\\04-legacy524-none\\relaunch-part-2-shots\\006-home-after-owner-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131122\\04-legacy524-none\\relaunch-part-2-shots\\009-own-taxpayer.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1818
+}

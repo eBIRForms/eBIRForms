@@ -1,0 +1,15 @@
+{
+ "v": 1,
+ "name": "gate524-row6-close",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-lock-after-quit",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  }
+ ],
+ "params": []
+}

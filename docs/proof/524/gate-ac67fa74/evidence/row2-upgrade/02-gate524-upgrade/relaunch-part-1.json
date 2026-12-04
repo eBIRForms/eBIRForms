@@ -1,0 +1,61 @@
+{
+ "v": 1,
+ "name": "gate524-upgrade",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "legacy-first",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "owner-lock-not-first",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false
+  },
+  {
+   "id": "set-pin-not-first",
+   "op": "assert",
+   "target": "set-pin-page",
+   "exists": false
+  },
+  {
+   "id": "frame-not-behind",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  },
+  {
+   "id": "old-pin",
+   "op": "type",
+   "target": "legacy-unlock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "home-after-old-pin",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "legacy-one",
+   "op": "assert",
+   "target": "home-tp-111111114",
+   "exists": true
+  },
+  {
+   "id": "legacy-two",
+   "op": "assert",
+   "target": "home-tp-123456788",
+   "exists": true,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

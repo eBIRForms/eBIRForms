@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate524-door-closed",
+  "fingerprint": "fnv1a64:a2bfdf47eaccfcff",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "setup-never-answered",
+      "ok": true,
+      "elapsed_ms": 13
+    }
+  ],
+  "elapsed_ms": 13
+}

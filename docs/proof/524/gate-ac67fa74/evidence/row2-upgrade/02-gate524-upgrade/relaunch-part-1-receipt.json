@@ -1,0 +1,77 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate524-upgrade",
+  "fingerprint": "fnv1a64:39b06f9c3cb27e9a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "legacy-first",
+      "ok": true,
+      "elapsed_ms": 275,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-1-shots\\001-legacy-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-lock-not-first",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "set-pin-not-first",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "frame-not-behind",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 572
+    },
+    {
+      "id": "home-after-old-pin",
+      "ok": true,
+      "elapsed_ms": 826,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-1-shots\\006-home-after-old-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-one",
+      "ok": true,
+      "elapsed_ms": 116
+    },
+    {
+      "id": "legacy-two",
+      "ok": true,
+      "elapsed_ms": 318,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-1-shots\\008-legacy-two.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-1-shots\\001-legacy-first.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-1-shots\\006-home-after-old-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-1-shots\\008-legacy-two.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2147
+}

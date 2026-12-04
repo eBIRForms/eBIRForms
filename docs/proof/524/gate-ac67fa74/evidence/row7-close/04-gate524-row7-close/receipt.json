@@ -1,0 +1,56 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:b36c2aedaa5ec93e",
+ "session_reused": true,
+ "elapsed_ms": 21276,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132632\\04-gate524-row7-close\\relaunch-part-2-shots\\001-owner-lock-first.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132632\\04-gate524-row7-close\\relaunch-part-2-shots\\003-offer-after-owner-pin.png",
+   "ok": true
+  }
+ ],
+ "recipe": "gate524-row7-close.json",
+ "steps": [
+  {
+   "id": "room-ready",
+   "ok": true,
+   "elapsed_ms": 61
+  },
+  {
+   "id": "owner-lock-first",
+   "ok": true,
+   "elapsed_ms": 257,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132632\\04-gate524-row7-close\\relaunch-part-2-shots\\001-owner-lock-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "owner-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 702
+  },
+  {
+   "id": "offer-after-owner-pin",
+   "ok": false,
+   "error": "wait_until timed out: node `migration-offer` not found",
+   "error_code": "timeout",
+   "elapsed_ms": 20254,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132632\\04-gate524-row7-close\\relaunch-part-2-shots\\003-offer-after-owner-pin.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:23f44e942753d0ed",
+  "fnv1a64:b36c2aedaa5ec93e"
+ ],
+ "split": true,
+ "ok": false
+}

@@ -1,0 +1,119 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-locked-add",
+  "fingerprint": "fnv1a64:e79f2d87c064c53c",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 247,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-not-first",
+      "ok": true,
+      "elapsed_ms": 88
+    },
+    {
+      "id": "offer-not-first",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "frame-not-behind",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 664
+    },
+    {
+      "id": "legacy-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 257,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\006-legacy-after-owner-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-pin-control",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 573
+    },
+    {
+      "id": "move-sentence",
+      "ok": true,
+      "elapsed_ms": 786,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\009-move-sentence.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "home-after-old-pin",
+      "ok": true,
+      "elapsed_ms": 329,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\010-home-after-old-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "own-taxpayer",
+      "ok": true,
+      "elapsed_ms": 65
+    },
+    {
+      "id": "legacy-one",
+      "ok": true,
+      "elapsed_ms": 62
+    },
+    {
+      "id": "legacy-two",
+      "ok": true,
+      "elapsed_ms": 337,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\013-legacy-two.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\006-legacy-after-owner-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\009-move-sentence.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\010-home-after-old-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131037\\04-legacy524-locked-add\\relaunch-part-2-shots\\013-legacy-two.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3446
+}

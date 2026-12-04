@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "name": "gate524-door-closed",
+ "app": "bir-shell",
+ "steps": [
+  {"id":"setup-never-answered","op":"wait_until","target":"setup-solo","timeout_ms":20000},
+  {"id":"relaunch","op":"relaunch"},
+  {"id":"owner-lock-first","op":"wait_until","target":"owner-lock-page","timeout_ms":20000,"screenshot":true},
+  {"id":"legacy-not-first","op":"assert","target":"legacy-unlock","exists":false},
+  {"id":"frame-not-behind","op":"assert","target":"frame","exists":false},
+  {"id":"wrong-owner-pin","op":"type","target":"owner-lock-pin","text":"$owner_pin"},
+  {"id":"wrong-refused","op":"wait_until","target":"owner-lock-error","timeout_ms":8000,"screenshot":true},
+  {"id":"owner-pin","op":"type","target":"owner-lock-pin","text":"$pin"},
+  {"id":"legacy-after-owner-pin","op":"wait_until","target":"legacy-unlock","timeout_ms":20000,"screenshot":true},
+  {"id":"old-pin","op":"type","target":"legacy-unlock-pin","text":"$owner_pin"},
+  {"id":"home-after-old-pin","op":"wait_until","target":"frame","timeout_ms":30000,"screenshot":true},
+  {"id":"legacy-one","op":"assert","target":"home-tp-111111114","exists":true},
+  {"id":"legacy-two","op":"assert","target":"home-tp-123456788","exists":true,"screenshot":true}
+ ],
+ "params": ["pin", "owner_pin"]
+}

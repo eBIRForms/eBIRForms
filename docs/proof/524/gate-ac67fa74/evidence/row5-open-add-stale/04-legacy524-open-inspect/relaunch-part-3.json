@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "legacy524-open-inspect",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-lock-again",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "owner-pin-again",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "home-after-restart",
+   "op": "wait_until",
+   "target": "home-dashboard",
+   "timeout_ms": 30000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "pin"
+ ]
+}

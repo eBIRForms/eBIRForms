@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate524-row6-close",
+  "fingerprint": "fnv1a64:e02796d807f06e69",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-after-quit",
+      "ok": true,
+      "elapsed_ms": 251,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-3-shots\\001-owner-lock-after-quit.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-3-shots\\001-owner-lock-after-quit.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 251
+}

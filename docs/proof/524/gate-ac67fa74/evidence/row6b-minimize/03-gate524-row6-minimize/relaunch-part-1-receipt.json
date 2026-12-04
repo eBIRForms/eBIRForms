@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate524-row6-minimize",
+  "fingerprint": "fnv1a64:ac54d1341eaf853a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "empty-room-ready",
+      "ok": true,
+      "elapsed_ms": 36
+    }
+  ],
+  "elapsed_ms": 36
+}

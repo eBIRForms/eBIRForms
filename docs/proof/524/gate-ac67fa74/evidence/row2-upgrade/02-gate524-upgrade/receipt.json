@@ -1,0 +1,112 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:28508ee824011944",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-2-shots\\001-owner-lock-after-relaunch.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-2-shots\\005-owner-lock-opened.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 3533,
+ "recipe": "gate524-upgrade.json",
+ "steps": [
+  {
+   "id": "legacy-first",
+   "ok": true,
+   "elapsed_ms": 275,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-1-shots\\001-legacy-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "owner-lock-not-first",
+   "ok": true,
+   "elapsed_ms": 12
+  },
+  {
+   "id": "set-pin-not-first",
+   "ok": true,
+   "elapsed_ms": 12
+  },
+  {
+   "id": "frame-not-behind",
+   "ok": true,
+   "elapsed_ms": 12
+  },
+  {
+   "id": "old-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 572
+  },
+  {
+   "id": "home-after-old-pin",
+   "ok": true,
+   "elapsed_ms": 826,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-1-shots\\006-home-after-old-pin.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "legacy-one",
+   "ok": true,
+   "elapsed_ms": 116
+  },
+  {
+   "id": "legacy-two",
+   "ok": true,
+   "elapsed_ms": 318,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-1-shots\\008-legacy-two.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "owner-lock-after-relaunch",
+   "ok": true,
+   "elapsed_ms": 262,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-2-shots\\001-owner-lock-after-relaunch.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "legacy-not-after-relaunch",
+   "ok": true,
+   "elapsed_ms": 63
+  },
+  {
+   "id": "frame-not-behind-relaunch",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "owner-pin-is-old-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 588
+  },
+  {
+   "id": "owner-lock-opened",
+   "ok": true,
+   "elapsed_ms": 458,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-2-shots\\005-owner-lock-opened.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:39b06f9c3cb27e9a",
+  "fnv1a64:28508ee824011944"
+ ],
+ "split": true,
+ "ok": true
+}

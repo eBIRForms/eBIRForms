@@ -1,0 +1,94 @@
+{
+ "v": 1,
+ "name": "gate524-row7-close",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "room-ready",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "offer-after-owner-pin",
+   "op": "wait_until",
+   "target": "migration-offer",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "native-x-close-pause",
+   "op": "wait",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "close-ask",
+   "op": "wait_until",
+   "target": "close-ask",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "choose-hide",
+   "op": "click",
+   "target": "close-ask-hide"
+  },
+  {
+   "id": "hidden-pause",
+   "op": "wait",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "reopen",
+   "op": "keybinding",
+   "binding": "$reopen_key",
+   "scope": "focused",
+   "activate": true
+  },
+  {
+   "id": "after-reopen-pause",
+   "op": "wait",
+   "timeout_ms": 1500
+  },
+  {
+   "id": "page-after-reopen",
+   "op": "assert",
+   "target": "shell",
+   "exists": true,
+   "screenshot": true
+  },
+  {
+   "id": "not-now-if-offer-still-up",
+   "op": "click",
+   "target": "migration-offer-not-now"
+  },
+  {
+   "id": "home-without-owner-pin",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "pin",
+  "reopen_key"
+ ]
+}

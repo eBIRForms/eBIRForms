@@ -1,0 +1,46 @@
+{
+ "suite": "windows-524-gate-row1-door-suite",
+ "target": "windows",
+ "started": "20261204-125645",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645",
+ "cli_version": "0.5.0",
+ "app_commit": "ac67fa74",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125645-6c0c7663",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125645-6c0c7663\\rooms\\80897816dbb7470c6d9e0b16b925ace8\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-empty-b-pin",
+   "status": "pass",
+   "ms": 4788,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\sign-in-mock-empty-b-pin.wants"
+  },
+  {
+   "name": "gate524-door-closed",
+   "status": "pass",
+   "ms": 20220,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\gate524-door-closed.json"
+  }
+ ]
+}

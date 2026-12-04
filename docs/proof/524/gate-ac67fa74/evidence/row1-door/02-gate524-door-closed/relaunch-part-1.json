@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "name": "gate524-door-closed",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "setup-never-answered",
+   "op": "wait_until",
+   "target": "setup-solo",
+   "timeout_ms": 20000
+  }
+ ],
+ "params": []
+}

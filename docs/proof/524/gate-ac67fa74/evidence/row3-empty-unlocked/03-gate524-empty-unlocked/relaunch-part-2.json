@@ -1,0 +1,55 @@
+{
+ "v": 1,
+ "name": "gate524-empty-unlocked",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-not-first",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-not-first",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "frame-not-behind",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  },
+  {
+   "id": "owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "home-after-owner-pin",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "home-dashboard",
+   "op": "wait_until",
+   "target": "home-dashboard",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "pin"
+ ]
+}

@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate524-upgrade",
+  "fingerprint": "fnv1a64:28508ee824011944",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-after-relaunch",
+      "ok": true,
+      "elapsed_ms": 262,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-2-shots\\001-owner-lock-after-relaunch.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-not-after-relaunch",
+      "ok": true,
+      "elapsed_ms": 63
+    },
+    {
+      "id": "frame-not-behind-relaunch",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "owner-pin-is-old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 588
+    },
+    {
+      "id": "owner-lock-opened",
+      "ok": true,
+      "elapsed_ms": 458,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-2-shots\\005-owner-lock-opened.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-2-shots\\001-owner-lock-after-relaunch.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\relaunch-part-2-shots\\005-owner-lock-opened.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1386
+}

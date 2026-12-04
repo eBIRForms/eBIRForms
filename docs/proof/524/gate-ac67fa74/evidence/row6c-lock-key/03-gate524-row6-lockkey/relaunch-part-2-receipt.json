@@ -1,0 +1,68 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate524-row6-lockkey",
+  "fingerprint": "fnv1a64:7f26fcd44bdd6379",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 248,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-133154\\03-gate524-row6-lockkey\\relaunch-part-2-shots\\001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 785
+    },
+    {
+      "id": "legacy-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 291,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-133154\\03-gate524-row6-lockkey\\relaunch-part-2-shots\\003-legacy-after-owner-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lock-key",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 220
+    },
+    {
+      "id": "after-lock-key-pause",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "page-after-lock-key",
+      "ok": true,
+      "elapsed_ms": 263,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-133154\\03-gate524-row6-lockkey\\relaunch-part-2-shots\\006-page-after-lock-key.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-133154\\03-gate524-row6-lockkey\\relaunch-part-2-shots\\001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-133154\\03-gate524-row6-lockkey\\relaunch-part-2-shots\\003-legacy-after-owner-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-133154\\03-gate524-row6-lockkey\\relaunch-part-2-shots\\006-page-after-lock-key.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1810
+}

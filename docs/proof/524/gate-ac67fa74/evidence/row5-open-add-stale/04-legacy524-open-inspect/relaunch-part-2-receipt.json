@@ -1,0 +1,149 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-open-inspect",
+  "fingerprint": "fnv1a64:bc79052dcc21bff8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 268,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "offer-not-first",
+      "ok": true,
+      "elapsed_ms": 69
+    },
+    {
+      "id": "frame-not-behind",
+      "ok": true,
+      "elapsed_ms": 21
+    },
+    {
+      "id": "owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 631
+    },
+    {
+      "id": "offer-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 257,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\005-offer-after-owner-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "add",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 332
+    },
+    {
+      "id": "move-sentence",
+      "ok": true,
+      "elapsed_ms": 578,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\007-move-sentence.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "home-after-add",
+      "ok": true,
+      "elapsed_ms": 342,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\008-home-after-add.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-profile-picker",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 368
+    },
+    {
+      "id": "profile-picker",
+      "ok": true,
+      "elapsed_ms": 400,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\010-profile-picker.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "close-profile-picker",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 359
+    },
+    {
+      "id": "go-library",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 322
+    },
+    {
+      "id": "library-page",
+      "ok": true,
+      "elapsed_ms": 693,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\013-library-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "go-home",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 384
+    },
+    {
+      "id": "home-after-return",
+      "ok": true,
+      "elapsed_ms": 341,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\015-home-after-return.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\005-offer-after-owner-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\007-move-sentence.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\008-home-after-add.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\010-profile-picker.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\013-library-page.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131205\\04-legacy524-open-inspect\\relaunch-part-2-shots\\015-home-after-return.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5371
+}

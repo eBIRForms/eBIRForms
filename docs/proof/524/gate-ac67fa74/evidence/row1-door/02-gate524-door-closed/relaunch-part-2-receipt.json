@@ -1,0 +1,110 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate524-door-closed",
+  "fingerprint": "fnv1a64:4f8d5d701233d4cf",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 937,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-not-first",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "frame-not-behind",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "wrong-owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 767
+    },
+    {
+      "id": "wrong-refused",
+      "ok": true,
+      "elapsed_ms": 255,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\005-wrong-refused.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 358
+    },
+    {
+      "id": "legacy-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 592,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\007-legacy-after-owner-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 592
+    },
+    {
+      "id": "home-after-old-pin",
+      "ok": true,
+      "elapsed_ms": 3723,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\009-home-after-old-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-one",
+      "ok": true,
+      "elapsed_ms": 59
+    },
+    {
+      "id": "legacy-two",
+      "ok": true,
+      "elapsed_ms": 350,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\011-legacy-two.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\005-wrong-refused.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\007-legacy-after-owner-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\009-home-after-old-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-125645\\02-gate524-door-closed\\relaunch-part-2-shots\\011-legacy-two.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 7662
+}

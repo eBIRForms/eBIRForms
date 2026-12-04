@@ -1,0 +1,188 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:7417464f4f09fc43",
+ "session_reused": true,
+ "elapsed_ms": 3281,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\001-owner-lock-first.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\003-legacy-after-owner-pin.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\004-stall-1.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\005-stall-2.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\006-stall-3.png",
+   "ok": false,
+   "error": "the viewport is not laid out yet"
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\007-stall-4.png",
+   "ok": false,
+   "error": "the viewport is not laid out yet"
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\008-stall-5.png",
+   "ok": false,
+   "error": "the viewport is not laid out yet"
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\009-stall-6.png",
+   "ok": false,
+   "error": "the viewport is not laid out yet"
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\010-stall-7.png",
+   "ok": false,
+   "error": "the viewport is not laid out yet"
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\011-stall-8.png",
+   "ok": false,
+   "error": "the viewport is not laid out yet"
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\013-page-after-restore.png",
+   "ok": true
+  }
+ ],
+ "recipe": "gate524-row6-minimize.json",
+ "steps": [
+  {
+   "id": "empty-room-ready",
+   "ok": true,
+   "elapsed_ms": 36
+  },
+  {
+   "id": "owner-lock-first",
+   "ok": true,
+   "elapsed_ms": 255,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\001-owner-lock-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "owner-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 647
+  },
+  {
+   "id": "legacy-after-owner-pin",
+   "ok": true,
+   "elapsed_ms": 244,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\003-legacy-after-owner-pin.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "stall-1",
+   "ok": true,
+   "elapsed_ms": 254,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\004-stall-1.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "stall-2",
+   "ok": true,
+   "elapsed_ms": 241,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\005-stall-2.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "stall-3",
+   "ok": true,
+   "elapsed_ms": 11,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\006-stall-3.png",
+    "ok": false,
+    "error": "the viewport is not laid out yet"
+   }
+  },
+  {
+   "id": "stall-4",
+   "ok": true,
+   "elapsed_ms": 1,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\007-stall-4.png",
+    "ok": false,
+    "error": "the viewport is not laid out yet"
+   }
+  },
+  {
+   "id": "stall-5",
+   "ok": true,
+   "elapsed_ms": 3,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\008-stall-5.png",
+    "ok": false,
+    "error": "the viewport is not laid out yet"
+   }
+  },
+  {
+   "id": "stall-6",
+   "ok": true,
+   "elapsed_ms": 0,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\009-stall-6.png",
+    "ok": false,
+    "error": "the viewport is not laid out yet"
+   }
+  },
+  {
+   "id": "stall-7",
+   "ok": true,
+   "elapsed_ms": 1,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\010-stall-7.png",
+    "ok": false,
+    "error": "the viewport is not laid out yet"
+   }
+  },
+  {
+   "id": "stall-8",
+   "ok": true,
+   "elapsed_ms": 2,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\011-stall-8.png",
+    "ok": false,
+    "error": "the viewport is not laid out yet"
+   }
+  },
+  {
+   "id": "restored-window",
+   "ok": true,
+   "elapsed_ms": 1339
+  },
+  {
+   "id": "page-after-restore",
+   "ok": true,
+   "elapsed_ms": 242,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-134422\\03-gate524-row6-minimize\\relaunch-part-2-shots\\013-page-after-restore.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:ac54d1341eaf853a",
+  "fnv1a64:7417464f4f09fc43"
+ ],
+ "split": true,
+ "ok": true
+}

@@ -1,0 +1,60 @@
+{
+ "v": 1,
+ "name": "gate524-row6-lockkey",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "empty-room-ready",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "legacy-after-owner-pin",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "lock-key",
+   "op": "keybinding",
+   "binding": "$lock_key",
+   "scope": "focused",
+   "activate": true
+  },
+  {
+   "id": "after-lock-key-pause",
+   "op": "wait",
+   "timeout_ms": 1500
+  },
+  {
+   "id": "page-after-lock-key",
+   "op": "assert",
+   "target": "shell",
+   "exists": true,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "pin",
+  "lock_key"
+ ]
+}

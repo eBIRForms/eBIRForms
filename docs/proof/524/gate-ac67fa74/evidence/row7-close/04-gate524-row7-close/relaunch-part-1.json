@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "name": "gate524-row7-close",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "room-ready",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  }
+ ],
+ "params": []
+}

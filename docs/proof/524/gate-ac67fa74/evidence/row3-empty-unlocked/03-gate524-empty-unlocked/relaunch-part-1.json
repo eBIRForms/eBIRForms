@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "name": "gate524-empty-unlocked",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "empty-room-ready",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 20000
+  }
+ ],
+ "params": []
+}

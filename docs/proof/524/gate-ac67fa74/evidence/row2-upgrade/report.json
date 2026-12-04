@@ -1,0 +1,58 @@
+{
+ "suite": "windows-524-gate-row2-upgrade-suite",
+ "target": "windows",
+ "started": "20261204-130731",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731",
+ "cli_version": "0.5.0",
+ "app_commit": "ac67fa74",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-130731-1e5c3735",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-130731-1e5c3735\\rooms\\b30a67cca992743620b84fc17decd1de\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-no-pin-a",
+   "status": "pass",
+   "ms": 1988,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\sign-in-mock-no-pin-a.wants"
+  },
+  {
+   "name": "gate524-upgrade",
+   "status": "fail",
+   "ms": 26016,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\gate524-upgrade.json",
+   "step": null,
+   "error": "the relaunched app did not prove the same scratch device after the recipe: the info answer is missing device_dir, rooms_mode and database_path",
+   "error_code": null,
+   "line": null,
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-130731\\02-gate524-upgrade\\failure-tree.json"
+  },
+  {
+   "name": "legacy-admin-sign-in",
+   "status": "not run",
+   "ms": 0,
+   "note": "gate524-upgrade failed and the suite needs it"
+  }
+ ]
+}

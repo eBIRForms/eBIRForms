@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "name": "gate524-upgrade",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-lock-after-relaunch",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "legacy-not-after-relaunch",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "frame-not-behind-relaunch",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  },
+  {
+   "id": "owner-pin-is-old-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "owner-lock-opened",
+   "op": "wait_until",
+   "target": "sign-in",
+   "timeout_ms": 30000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

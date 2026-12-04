@@ -1,0 +1,71 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:2d14ca4f59c1f9bd",
+ "session_reused": true,
+ "elapsed_ms": 31216,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131614\\03-gate524-empty-unlocked\\relaunch-part-2-shots\\001-owner-lock-first.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131614\\03-gate524-empty-unlocked\\relaunch-part-2-shots\\006-home-after-owner-pin.png",
+   "ok": true
+  }
+ ],
+ "recipe": "gate524-empty-unlocked.json",
+ "steps": [
+  {
+   "id": "empty-room-ready",
+   "ok": true,
+   "elapsed_ms": 35
+  },
+  {
+   "id": "owner-lock-first",
+   "ok": true,
+   "elapsed_ms": 287,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131614\\03-gate524-empty-unlocked\\relaunch-part-2-shots\\001-owner-lock-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-not-first",
+   "ok": true,
+   "elapsed_ms": 42
+  },
+  {
+   "id": "legacy-not-first",
+   "ok": true,
+   "elapsed_ms": 12
+  },
+  {
+   "id": "frame-not-behind",
+   "ok": true,
+   "elapsed_ms": 13
+  },
+  {
+   "id": "owner-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 571
+  },
+  {
+   "id": "home-after-owner-pin",
+   "ok": false,
+   "error": "wait_until timed out: node `frame` not found",
+   "error_code": "timeout",
+   "elapsed_ms": 30253,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-131614\\03-gate524-empty-unlocked\\relaunch-part-2-shots\\006-home-after-owner-pin.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:1cc84e09ffcee902",
+  "fnv1a64:2d14ca4f59c1f9bd"
+ ],
+ "split": true,
+ "ok": false
+}

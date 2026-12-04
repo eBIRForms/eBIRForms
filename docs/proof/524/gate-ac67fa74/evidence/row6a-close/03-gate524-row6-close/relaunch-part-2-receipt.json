@@ -1,0 +1,116 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate524-row6-close",
+  "fingerprint": "fnv1a64:aa9c0d0dbe65f828",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 236,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 700
+    },
+    {
+      "id": "legacy-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 252,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\003-legacy-after-owner-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "native-x-close-pause",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "close-ask",
+      "ok": true,
+      "elapsed_ms": 2502,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\005-close-ask.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "choose-hide",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 583
+    },
+    {
+      "id": "hidden-pause",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "reopen",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 230
+    },
+    {
+      "id": "after-reopen-pause",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "page-after-reopen",
+      "ok": true,
+      "elapsed_ms": 205,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\010-page-after-reopen.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "old-pin-if-page-still-up",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 601
+    },
+    {
+      "id": "old-pin-refusal",
+      "ok": true,
+      "elapsed_ms": 213,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\012-old-pin-refusal.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\003-legacy-after-owner-pin.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\005-close-ask.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\010-page-after-reopen.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-132736\\03-gate524-row6-close\\relaunch-part-2-shots\\012-old-pin-refusal.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5529
+}
