@@ -52,10 +52,33 @@
    "screenshot": true
   },
   {
+   "id": "open-taxpayer-picker",
+   "op": "click",
+   "target": "context-pill"
+  },
+  {
    "id": "admin-new-taxpayer",
-   "op": "assert",
-   "target": "panel-new-taxpayer",
+   "op": "wait_until",
+   "target": "panel-new-tp",
+   "timeout_ms": 10000,
    "screenshot": true
+  },
+  {
+   "id": "admin-add-branch",
+   "op": "assert",
+   "target": "panel-add-branch",
+   "screenshot": true
+  },
+  {
+   "id": "close-picker",
+   "op": "click",
+   "target": "context-pill"
+  },
+  {
+   "id": "home-final",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 10000
   },
   {
    "id": "no-sign-in-page",
