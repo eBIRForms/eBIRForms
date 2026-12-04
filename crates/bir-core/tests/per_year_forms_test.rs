@@ -133,7 +133,7 @@ fn closest_prior_forms_year_is_hidden_when_destination_has_entries() {
 
 #[test]
 fn profile_save_preserves_existing_atc_codes_when_editor_omits_them() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let mut profile = create_test_profile("010558054000");
@@ -157,7 +157,7 @@ fn profile_save_preserves_existing_atc_codes_when_editor_omits_them() {
 /// re-sources a form.
 #[test]
 fn profile_saves_never_add_or_remove_a_form() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let mut profile = create_test_profile("010558054000");
@@ -220,7 +220,7 @@ fn profile_saves_never_add_or_remove_a_form() {
 /// version changes, and no year is generated.
 #[test]
 fn confirmed_profile_change_leaves_every_stored_year_as_picked() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let current_year = current_local_reconciliation_year();
@@ -303,7 +303,7 @@ fn confirmed_profile_change_leaves_every_stored_year_as_picked() {
 /// is untouched.
 #[test]
 fn a_reviewed_profile_save_writes_no_forms_set_row() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let current_year = current_local_reconciliation_year();
@@ -385,7 +385,7 @@ fn a_reviewed_profile_save_writes_no_forms_set_row() {
 
 #[test]
 fn undated_migration_backfill_preserves_existing_forms_set() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let mut profile = create_test_profile("010558054000");
@@ -420,7 +420,7 @@ fn undated_migration_backfill_preserves_existing_forms_set() {
 /// and the forms list is untouched.
 #[test]
 fn profile_save_no_longer_checks_the_version_timeline() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let mut profile = create_test_profile("010558054000");
@@ -455,7 +455,7 @@ fn profile_save_no_longer_checks_the_version_timeline() {
 
 #[test]
 fn missing_per_year_forms_set_fails_closed_until_user_saves_one() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
 
@@ -509,7 +509,7 @@ fn missing_per_year_forms_set_fails_closed_until_user_saves_one() {
 
 #[test]
 fn test_custom_form_added_and_removed() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
 
@@ -563,7 +563,7 @@ fn test_custom_form_added_and_removed() {
 
 #[test]
 fn test_cor_confirmation_flow_adds_no_forms_set() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
 
@@ -751,7 +751,7 @@ fn protected_version_fact_mutations(
 
 #[test]
 fn initial_exact_migration_backfill_can_save_without_reviewed_plan() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let profile = create_test_profile("010558054000");
@@ -774,7 +774,7 @@ fn initial_exact_migration_backfill_can_save_without_reviewed_plan() {
 
 #[test]
 fn initial_confirmed_cor_sources_require_an_exact_reviewed_plan() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         for source in [
             TaxProfileVersionSource::ManualCor,
             TaxProfileVersionSource::OcrCor,
@@ -807,7 +807,7 @@ fn initial_confirmed_cor_sources_require_an_exact_reviewed_plan() {
 
 #[test]
 fn confirmed_profile_version_facts_are_immutable_except_label() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let saved = save_profile_with_open_prior_and_draft(&db, "010558054000");
@@ -842,7 +842,7 @@ fn confirmed_profile_version_facts_are_immutable_except_label() {
 
 #[test]
 fn archived_profile_version_facts_are_immutable_except_label() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let mut profile = create_test_profile("010558054000");
@@ -882,7 +882,7 @@ fn archived_profile_version_facts_are_immutable_except_label() {
 
 #[test]
 fn profile_save_cannot_bypass_reviewed_prior_version_closure() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let saved = save_profile_with_open_prior_and_draft(&db, "010558054000");
@@ -923,7 +923,7 @@ fn profile_save_cannot_bypass_reviewed_prior_version_closure() {
 
 #[test]
 fn profile_save_rejects_two_step_manual_close_then_planless_confirmation_bypass() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let close_temp_file = NamedTempFile::new().unwrap();
         let close_db = Database::open(close_temp_file.path()).expect("Failed to open DB");
         let saved = save_profile_with_open_prior_and_draft(&close_db, "010558054000");
@@ -984,7 +984,7 @@ fn profile_save_rejects_two_step_manual_close_then_planless_confirmation_bypass(
 
 #[test]
 fn ordinary_profile_save_rejects_direct_confirmed_timeline_edits() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let saved = save_profile_with_open_prior_and_draft(&db, "010558054000");
@@ -1029,7 +1029,7 @@ fn ordinary_profile_save_rejects_direct_confirmed_timeline_edits() {
 
 #[test]
 fn reviewed_confirmation_plan_cannot_authorize_extra_timeline_edits() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let saved = save_profile_with_open_prior_and_draft(&db, "010558054000");
@@ -1065,7 +1065,7 @@ fn reviewed_confirmation_plan_cannot_authorize_extra_timeline_edits() {
 
 #[test]
 fn reviewed_confirmation_plan_cannot_resurrect_an_archived_version() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let mut profile = profile_with_open_prior_and_draft("010558054000");
@@ -1104,7 +1104,7 @@ fn reviewed_confirmation_plan_cannot_resurrect_an_archived_version() {
 
 #[test]
 fn profile_save_rejects_stale_reviewed_confirmation_plan() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
         let original = save_profile_with_open_prior_and_draft(&db, "010558054000");
@@ -1144,7 +1144,7 @@ fn profile_save_rejects_stale_reviewed_confirmation_plan() {
 
 #[test]
 fn test_obligation_filtering_individual_vs_corporate_and_vat() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open DB");
 

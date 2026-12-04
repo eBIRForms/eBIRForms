@@ -343,9 +343,25 @@ const ownerLockFace: LockInterface = {
   lockState: ownerLockPageState,
   verify: async (pin) => {
     try {
+      const before = readOwnerLockState();
+      // A failed first read proves nothing either way: it must never turn into "Wrong PIN".
+      const clientBefore = session().kind === "taxpayer" || before === null || (before?.has_pin as boolean | null) === null;
       const matched = await bir.verify_owner_pin(pin);
+      // A verified owner proof in a client session has already ended that session in the host;
+      // mirror that here before opening the owner's room, or the frame keeps the client's scope.
+      if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
       if (matched) await ownerPinAccepted();
-      return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
+      if (matched) return { kind: "ok" as const };
+      // owner_lock_state is redacted in a client session. A correct first proof clears that client record
+      // in the host but still answers false, so the credential facts becoming readable is the host's own
+      // sign that this was the client-ending proof rather than a wrong PIN.
+      if (clientBefore) {
+        const after = readOwnerLockState();
+        if (after?.has_pin === true) return { kind: "client-ended" as const };
+        // A read failure anywhere in the check is never a wrong PIN: say to try again.
+        if (before === null || after === null) return { kind: "retry" as const };
+      }
+      return { kind: "wrong" as const };
     } catch (error) {
       const state = readOwnerLockState();
       if (!state || state.store_lost) return { kind: "lost" as const };
@@ -389,23 +405,35 @@ const ownerLockFace: LockInterface = {
     unlockSucceeded: () => {
       void ownerPinAccepted();
     },
+    clientEnded: () => {
+      // The host ended the client record but deliberately kept the owner room locked. Drop the
+      // frame's stale taxpayer session without opening the room; the owner proof is asked next.
+      if (session().kind === "taxpayer") startSession({ kind: "open" });
+      toast("Client sign-in ended. Enter the owner PIN or recovery key to open eBIRForms.", "lock");
+    },
   }),
-  forgot: () => {
+  forgot: async () => {
     // Linux has no OS owner check. Where the OS can check the owner, the proof may use a fresh
-    // email sign-in's one locked reset; everywhere else LockPage keeps its plain fallback.
-    if (!ownerProofCanReset()) return;
-    void proveOwnerForForgotPin().then((answer) => {
-      if (answer.proof === "verified") ownerGate.set("set");
-    });
+    // email sign-in's one locked reset; every unavailable or unverified answer keeps the plain fallback.
+    if (!ownerProofCanReset()) return false;
+    try {
+      const answer = await proveOwnerForForgotPin();
+      if (answer.proof === "verified") {
+        ownerGate.set("set");
+        return true;
+      }
+    } catch {
+      // A host error is not an owner proof; the page keeps its plain fallback.
+    }
+    return false;
   },
-  forgotShowsFallback: () => !ownerProofCanReset(),
   signOut: async () => {
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();
     lockCloud();
   },
   clientSignIn: () => {
-    endSession(undefined, true);
+    endSession(undefined, true, true);
     // Only the page gate opens: the host room stays locked until the client's own verified PIN
     // signs in through sign_in_taxpayer_pin/totp, which writes exactly that client's scope.
     ownerGate.set("open");
@@ -417,6 +445,8 @@ function lockOwnerNow(): boolean {
   // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
   // no-op there too; never reset the email page the person was typing into.
   if (cloudLocked()) return false;
+  // A typed amount can still be inside the form's debounce: save it before the host closes the room.
+  formUi.leaveFocused();
   let locked = false;
   try {
     locked = bir.lock_now();
@@ -426,7 +456,6 @@ function lockOwnerNow(): boolean {
   if (!locked) return false;
   return lockWithSessionReset(() => {
     if (!locked) return false;
-    formUi.leaveFocused();
     store.cancelRereads();
     dismissToast();
     batch(() => {
@@ -1336,6 +1365,71 @@ function watchUpdate(): void {
   updateStatus.set(next);
 }
 
+/** A focus return validates the sign-in at most once a minute; a continuously open window validates at these bounds. */
+export const ACCOUNT_VALIDATE_IDLE_MS = 5 * 60_000;
+export const ACCOUNT_VALIDATE_QUEUED_MS = 60_000;
+export const ACCOUNT_VALIDATE_FOCUS_MS = 60_000;
+const ACCOUNT_VALIDATE_TICK_MS = 5_000;
+let accountValidateLast = 0;
+let accountValidateRunning = false;
+
+/**
+ * One cheap `/me` validation of the stored sign-in. The host closes a server-ended session; the shell's ordinary
+ * notice tick then puts the account gate up without a click. Nothing is read or written while a lock is in front.
+ */
+async function validateCloudAccount(minMs: number): Promise<void> {
+  if (!chromeVisible() || cloudLocked() || appLocked() || accountValidateRunning) return;
+  const now = Date.now();
+  if (minMs > 0 && now - accountValidateLast < minMs) return;
+  accountValidateLast = now;
+  accountValidateRunning = true;
+  try {
+    await bir.cloud_account_refresh();
+  } catch (error) {
+    store.logScreen("warn", `account validation: ${errorText(error)}`);
+  } finally {
+    accountValidateRunning = false;
+  }
+}
+
+/** The window came back to the foreground or focus: validate this focus return inside the one-minute focus floor. */
+export function validateCloudAccountOnFocus(): void {
+  void validateCloudAccount(ACCOUNT_VALIDATE_FOCUS_MS);
+}
+
+/** The idle account-validation bound: five minutes signed in, one minute while a send is Queued. */
+export function startAccountValidationWatch(tickMs = ACCOUNT_VALIDATE_TICK_MS): () => void {
+  return startPolls(
+    [{
+      name: "account-validation",
+      every: tickMs,
+      first: tickMs,
+      run: () => validateCloudAccount(queuedKey() !== "" ? ACCOUNT_VALIDATE_QUEUED_MS : ACCOUNT_VALIDATE_IDLE_MS),
+    }],
+    (name, error) => store.logScreen("warn", `poll ${name}: ${errorText(error)}`),
+  );
+}
+
+/** The server-ended close generation, consumed by the shared shell on every platform. */
+export function startServerEndedNoticeWatch(tickMs = 1_000): () => void {
+  let seen = 0;
+  return startPolls(
+    [{
+      name: "server-ended-notice",
+      every: tickMs,
+      first: tickMs,
+      run: () => {
+        const now = bir.cloud_account_server_ended_notice();
+        if (now !== seen) {
+          seen = now;
+          if (!cloudLocked()) lockCloud();
+        }
+      },
+    }],
+    (name, error) => store.logScreen("warn", `poll ${name}: ${errorText(error)}`),
+  );
+}
+
 /** How often the lists are read again while a return is Queued (instead of the events poll's 30 s). */
 export const QUEUED_POLL_MS = 3000;
 /** How long after the Queued set last changed (or a queue action) the watch keeps its fast pace. */
@@ -1458,10 +1552,11 @@ export function startPolling(): () => void {
 // ---------------------------------------------------------------- session (the seam for wave 4)
 
 /** Nobody can sign back in without a code: with no admin code a taxpayer-less session cannot lock. */
-function endSession(message: string | undefined, keepClientBit: boolean): void {
+function endSession(message: string | undefined, keepClientBit: boolean, ownerLockAlreadyProven = false): void {
   const s = session();
   // Asked of the host now: a read that fails locks anyway (the lock screen says why and offers Retry), never opens.
-  if (s.kind !== "taxpayer" && readAccess() === false) {
+  // Client sign-in starts from the owner lock itself, so that page's existence is already the proof of a PIN.
+  if (!ownerLockAlreadyProven && s.kind !== "taxpayer" && readAccess() === false) {
     toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
     return;
   }

@@ -1483,6 +1483,8 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     set -euo pipefail
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || { echo "nsh-run-agent: set GPUI_AGENT_TOKEN first"; exit 1; }
     root="$(pwd -P)"
+    # A Linux nsh2404 wrapper is written for one checkout; make it refuse another worktree rather than silently build it.
+    export NSH_APP_DIR="$root/nsh"
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
@@ -1567,9 +1569,23 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     # device folder and account files a mock or test sign-in needs, the agent caller's token — are kept exactly as
     # set; every other listed name dotenv-load exported is removed (#751).
     keep="$(grep -v '^#' scripts/test-guard-keep-agent.txt | tr '\n' ' ')"
+    mock_relay_child=""
     if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ "${BUWIZ_RELAY_SEND:-}" = 1 ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
         keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"
     fi
+    if [ -n "${E2E_MOCK_RELAY:-}" ]; then
+        if [[ "${BIR_RELAY_URL:-}" == *@* ]] || [[ ! "${BIR_RELAY_URL:-}" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+(/|$) ]]; then
+            echo "nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback" >&2
+            exit 1
+        fi
+        if [ "$E2E_MOCK_RELAY" != "${BIR_RELAY_URL:-}" ]; then
+            echo "nsh-run-agent: E2E_MOCK_RELAY does not match the runner-started BIR_RELAY_URL" >&2
+            exit 1
+        fi
+        keep="$keep BIR_RELAY_URL"
+        mock_relay_child="$BIR_RELAY_URL"
+    fi
+    unset E2E_MOCK_RELAY
     export BIR_GUARD_KEEP="$keep"
     source scripts/dotenv-skip-guard.sh
     port="${GPUI_AGENT_ADDR##*:}"
@@ -1647,7 +1663,11 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
             export SIMCTL_CHILD_BIR_AUTH_BYPASS=0
             export SIMCTL_CHILD_BIR_DEVICE_DIR="${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR}"
             export SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
-            unset SIMCTL_CHILD_BIR_RELAY_URL
+            case "$mock_relay_child" in
+                "") unset SIMCTL_CHILD_BIR_RELAY_URL ;;
+                *) export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child" ;;
+            esac
+            unset SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS
             if [ -n "$db" ]; then
                 export SIMCTL_CHILD_BUWIZ_CLOUD_ACCOUNT_FILE="$db.buwiz-cloud-account.json" SIMCTL_CHILD_BUWIZ_PENDING_SIGN_IN_FILE="$db.buwiz-pending-sign-in.json"
             fi
@@ -1816,7 +1836,20 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     # other listed name dotenv-load exported is removed (#751).
     $keep = @((Get-Content scripts/test-guard-keep-agent.txt | Where-Object { $_ -and -not $_.StartsWith('#') }))
     if ($env:E2E_ACCOUNTS -eq 'mock' -and $env:BUWIZ_RELAY_SEND -eq '1' -and $env:BUWIZ_TRUST_KEYS) { $keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS') }
-    $env:BIR_GUARD_KEEP = $keep -join ' '
+    $guardKeep = $keep -join ' '
+    if ($env:E2E_MOCK_RELAY) {
+        if ($env:BIR_RELAY_URL.Contains('@') -or $env:BIR_RELAY_URL -notmatch '^http://(localhost|127\.0\.0\.1|\[::1\]):\d+(/|$)') {
+            [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback')
+            exit 1
+        }
+        if ($env:E2E_MOCK_RELAY -cne $env:BIR_RELAY_URL) {
+            [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_RELAY does not match the runner-started BIR_RELAY_URL')
+            exit 1
+        }
+        $guardKeep = "$guardKeep BIR_RELAY_URL"
+    }
+    Remove-Item Env:E2E_MOCK_RELAY -ErrorAction SilentlyContinue
+    $env:BIR_GUARD_KEEP = $guardKeep
     . ./scripts/test-guard-prologue.ps1
     if ('{{target}}' -eq 'android') {
         # Same Android hand-off as the Unix recipe: the dry-run switches and the data plane's switch and address are baked

@@ -1,0 +1,9 @@
+# #535 no-biometrics fallback, narrow Linux: the account badge menu, not the wide sidebar row.
+# After the owner PIN is set the lock page shows the PIN and never a biometric button or offer.
+click nb-avatar
+wait_until nb-menu-lock --timeout-ms 5000
+click nb-menu-lock
+wait_until owner-lock-page --timeout-ms 10000
+assert owner-lock-pin --visible --screenshot
+assert lock-biometric --absent
+assert biometric-offer-page --absent

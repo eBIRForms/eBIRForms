@@ -1107,7 +1107,7 @@ mod tests {
     fn the_print_preview_folder_is_the_layouts_and_test_scratch_folder() {
         let scratch = tempfile::tempdir().unwrap();
         let database = scratch.path().join("room").join("bir_data.db");
-        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
             crate::db::capture_database_path_override().run(|| {
                 crate::db::set_database_path_override(Some(database.clone()));
                 assert_eq!(
@@ -1314,14 +1314,14 @@ mod tests {
 
     #[test]
     fn keychain_disabled_follows_buwiz_no_keychain() {
-        temp_env::with_var(NO_KEYCHAIN_ENV, Some("1"), || {
+        crate::test_env::with_var(NO_KEYCHAIN_ENV, Some("1"), || {
             assert!(keychain_disabled());
         });
     }
 
     #[test]
     fn a_test_build_has_the_keychain_off_even_when_the_switch_is_off() {
-        temp_env::with_var(NO_KEYCHAIN_ENV, Some("0"), || {
+        crate::test_env::with_var(NO_KEYCHAIN_ENV, Some("0"), || {
             assert!(keychain_disabled());
         });
     }
@@ -1347,7 +1347,7 @@ mod tests {
         );
 
         let home = tempfile::tempdir().unwrap();
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("HOME", Some(home.path().as_os_str())),
                 ("XDG_DATA_HOME", None),
@@ -1362,7 +1362,7 @@ mod tests {
     #[test]
     fn the_system_data_folder_is_named_without_being_made() {
         let home = tempfile::tempdir().unwrap();
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("HOME", Some(home.path().as_os_str())),
                 ("XDG_DATA_HOME", None),
@@ -1458,7 +1458,7 @@ mod tests {
     #[cfg(target_os = "android")]
     #[test]
     fn android_keychain_is_disabled_even_when_the_switch_is_off() {
-        temp_env::with_var(NO_KEYCHAIN_ENV, Some("0"), || {
+        crate::test_env::with_var(NO_KEYCHAIN_ENV, Some("0"), || {
             assert!(keychain_disabled());
         });
     }
