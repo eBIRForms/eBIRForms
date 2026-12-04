@@ -1,2 +1,2 @@
-# The 2551Q year facts the walkthrough does not itself ask about. Line of business is deliberately left unset so Queue still asks its one confirmation question before the dry-run send.
-invoke profile.save tin=$tin year=$year tax_classification=SelfEmployed income_tax_election=EightPercent eopt_tier=Micro business_start_date=2020-01-01
+# The 2551Q year facts the walkthrough does not itself ask about. Line of business is not used by 2551Q; graduated rates keep the nonzero Schedule 1 row valid.
+invoke profile.save tin=$tin year=$year tax_classification=SelfEmployed income_tax_election=GraduatedUnspecified eopt_tier=Micro business_start_date=2020-01-01

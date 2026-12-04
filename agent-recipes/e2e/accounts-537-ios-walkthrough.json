@@ -62,7 +62,19 @@
    "accounts": "mock",
    "send": true,
    "precondition": "Explicit dry-run queue rehearsal. Without --allow-send the runner reports this entry skipped; with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
-   "needs_cli": "0.4.1"
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "phone": [
+     "s19",
+     "s23"
+    ]
+   },
+   "may_scroll_reason": {
+    "phone": {
+     "s19": "the floating to-do pager can cover the contact field on the phone layout",
+     "s23": "the floating to-do pager can cover the tax-relief choice on the phone layout"
+    }
+   }
   },
   {
    "name": "sign-out-a",
