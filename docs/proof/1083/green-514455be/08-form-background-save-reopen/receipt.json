@@ -1,0 +1,68 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:3db6522962c487a2",
+ "session_reused": true,
+ "elapsed_ms": 3006,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-222644/08-form-background-save-reopen/slice-2-shots/005-s5.png",
+   "ok": true
+  }
+ ],
+ "recipe": "form-background-save-reopen.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 18
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 509
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 420
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 98
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1755
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "elapsed_ms": 17
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "elapsed_ms": 184,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-222644/08-form-background-save-reopen/slice-2-shots/005-s5.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:61dc08ec868ac396",
+  "fnv1a64:3db6522962c487a2"
+ ],
+ "split": true,
+ "ok": true
+}

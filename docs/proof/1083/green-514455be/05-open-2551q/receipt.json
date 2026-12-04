@@ -1,0 +1,56 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "open-2551q-phone",
+  "fingerprint": "fnv1a64:f3d4a0e21f11a476",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1000
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 159,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-222644/05-open-2551q/002-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 421
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1059
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 162,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-222644/05-open-2551q/005-s5.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-222644/05-open-2551q/002-s2.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-222644/05-open-2551q/005-s5.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2804
+}

@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "draft-tight",
+  "fingerprint": "fnv1a64:05fb7f800aa080d2",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "type-amount",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1663
+    }
+  ],
+  "elapsed_ms": 1663
+}

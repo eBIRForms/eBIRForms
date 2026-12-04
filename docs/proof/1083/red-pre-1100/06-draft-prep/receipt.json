@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "draft-prep",
+  "fingerprint": "fnv1a64:e434585077eb87a1",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1378,
+      "result": {
+        "scrolled": 1
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1016
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 22
+    }
+  ],
+  "elapsed_ms": 2432
+}

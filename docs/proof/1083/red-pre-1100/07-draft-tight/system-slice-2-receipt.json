@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "draft-tight",
+  "fingerprint": "fnv1a64:8e32ac353dc9be40",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "pin-first",
+      "ok": true,
+      "elapsed_ms": 148,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-221219/07-draft-tight/system-slice-2-shots/001-pin-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "unlock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1273
+    },
+    {
+      "id": "frame-after",
+      "ok": true,
+      "elapsed_ms": 8
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-221219/07-draft-tight/system-slice-2-shots/001-pin-first.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1431
+}

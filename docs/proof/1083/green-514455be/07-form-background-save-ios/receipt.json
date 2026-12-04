@@ -1,0 +1,47 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:548b75eeb75dda87",
+ "session_reused": true,
+ "elapsed_ms": 3535,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-222644/07-form-background-save-ios/system-slice-2-shots/001-pin-first.png",
+   "ok": true
+  }
+ ],
+ "recipe": "form-background-save-ios.json",
+ "steps": [
+  {
+   "id": "type-amount",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1683
+  },
+  {
+   "id": "pin-first",
+   "ok": true,
+   "elapsed_ms": 148,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-222644/07-form-background-save-ios/system-slice-2-shots/001-pin-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "unlock",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1270
+  },
+  {
+   "id": "frame-after",
+   "ok": true,
+   "elapsed_ms": 433
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:9b5e8734ea686f05",
+  "fnv1a64:548b75eeb75dda87"
+ ],
+ "split": true,
+ "ok": true
+}

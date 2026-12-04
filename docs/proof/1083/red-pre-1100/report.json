@@ -1,0 +1,100 @@
+{
+ "suite": "draft-proof-tight",
+ "target": "ios",
+ "started": "20261203-221219",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-221219",
+ "cli_version": "0.5.0",
+ "app_commit": "97801b3a",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-221219-b0c3b83f",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-221219-b0c3b83f/rooms/b268bbd6293d7f35bc616730d21ada7f/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 9017,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 637,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 22421,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 8338,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 2743,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants"
+  },
+  {
+   "name": "draft-prep",
+   "status": "pass",
+   "ms": 2449,
+   "note": null,
+   "file": "agent-recipes/e2e/draft-prep.wants",
+   "scrolled": {
+    "s2": 1
+   }
+  },
+  {
+   "name": "draft-tight",
+   "status": "pass",
+   "ms": 14607,
+   "note": null,
+   "file": "agent-recipes/e2e/draft-tight.json"
+  },
+  {
+   "name": "draft-read",
+   "status": "fail",
+   "ms": 3087,
+   "note": null,
+   "file": "agent-recipes/e2e/draft-read.wants",
+   "step": "s8",
+   "error": "node `fp-frm2551Qv2018:txt16` value: expected \"1,234.00\", got Some(\"\")",
+   "error_code": "assert_failed",
+   "line": "assert fp-frm2551Qv2018:txt16 value=1,234.00 --screenshot",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-221219/08-draft-read/failure.png",
+   "tree": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-221219/08-draft-read/failure-tree.json"
+  }
+ ]
+}

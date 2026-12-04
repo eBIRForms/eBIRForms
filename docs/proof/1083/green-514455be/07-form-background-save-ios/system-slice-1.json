@@ -1,0 +1,16 @@
+{
+ "v": 1,
+ "name": "form-background-save-ios",
+ "app": "bir-shell",
+ "params": [
+  "amount"
+ ],
+ "steps": [
+  {
+   "id": "type-amount",
+   "op": "type",
+   "target": "fp-frm2551Qv2018:txt16",
+   "text": "$amount"
+  }
+ ]
+}

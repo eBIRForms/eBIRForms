@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "form-background-save-ios",
+  "fingerprint": "fnv1a64:9b5e8734ea686f05",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "type-amount",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1683
+    }
+  ],
+  "elapsed_ms": 1683
+}
