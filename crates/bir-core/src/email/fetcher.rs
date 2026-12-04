@@ -1447,11 +1447,17 @@ mod tests {
         );
     }
 
-    /// A self-signed localhost certificate in memory. The client trusts this exact certificate; no certificate
-    /// or key is written anywhere.
+    /// A self-signed localhost certificate in memory. The client trusts this exact certificate.
+    /// Windows SChannel can lose the private-key association when many PKCS#12 imports race, so one
+    /// process shares one imported test identity rather than importing one in every parallel test.
     fn local_tls() -> (native_tls::TlsConnector, native_tls::Identity) {
-        // Schannel imports a PKCS#12 identity. OpenSSL makes the localhost certificate and key in
-        // memory; nothing is written or added to a certificate store.
+        static LOCAL_TLS: std::sync::OnceLock<(native_tls::TlsConnector, native_tls::Identity)> =
+            std::sync::OnceLock::new();
+        LOCAL_TLS.get_or_init(new_local_tls).clone()
+    }
+
+    fn new_local_tls() -> (native_tls::TlsConnector, native_tls::Identity) {
+        // Schannel imports a PKCS#12 identity. OpenSSL makes the localhost certificate and key in memory.
         use openssl::asn1::Asn1Time;
         use openssl::bn::BigNum;
         use openssl::hash::MessageDigest;
