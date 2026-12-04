@@ -1,0 +1,71 @@
+{
+ "v": 1,
+ "description": "#890 cancel coverage: on a restored held row no send ever started for, the person cancels the queue themselves. Both rows that state covers \u2014 the unclaimed held row and the claimed-but-never-started held row \u2014 show the same held line and Cancel queue; pressing it returns the row to an editable draft, the send line is gone, the claim is cleared and nothing is sent. The claimed row whose upload did start is not cancelable by design: it keeps the resolution answers instead (restore-hold suite). Run `just e2e linux restore-hold-cancel --accounts mock` (or another target).",
+ "params": {
+  "tin": "12345678800000",
+  "name": "Legacy Fixture Taxpayer",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": "2025",
+  "period": 1,
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "prior": "500.25",
+  "tin_root": "123456788",
+  "bstart": "01/01/2020",
+  "period2": 2
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "restore-hold-setup",
+   "file": "restore-hold-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "restore-hold-unclaimed",
+   "file": "restore-hold-held.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "cancel-unclaimed-before",
+   "file": "restore-hold-cancel-unclaimed.wants",
+   "required": true
+  },
+  {
+   "name": "cancel-unclaimed",
+   "file": "restore-hold-cancel-unclaimed.json",
+   "required": true,
+   "send": true,
+   "precondition": "Cancel queue on a held row; the send rehearsal guard applies because the control sits in the send path. Without --allow-send the runner reports this entry skipped; the worker is paused the whole run, so nothing is ever sent."
+  },
+  {
+   "name": "restore-hold-claimed-unstarted",
+   "file": "restore-hold-cancel-claimed-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "cancel-claimed-before",
+   "file": "restore-hold-cancel-claimed.wants",
+   "required": true
+  },
+  {
+   "name": "cancel-claimed",
+   "file": "restore-hold-cancel-claimed.json",
+   "required": true,
+   "send": true,
+   "precondition": "Cancel queue on a claimed-but-never-started held row; the send rehearsal guard applies because the control sits in the send path. Without --allow-send the runner reports this entry skipped; the worker is paused the whole run, so nothing is ever sent."
+  }
+ ],
+ "plant": "legacy-fixture"
+}
