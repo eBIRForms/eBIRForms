@@ -11,6 +11,7 @@
   {
    "name": "lock-no-biometric",
    "file": "lock-no-biometric.wants",
+   "linux": "lock-no-biometric-linux.wants",
    "required": true
   }
  ],
