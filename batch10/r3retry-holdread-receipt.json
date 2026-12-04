@@ -1,0 +1,58 @@
+{
+ "row": "retry-holdread",
+ "device": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125728-8cd9d5e4",
+ "relaunch_unlock_shown": true,
+ "seconds_pin_to_frame": 0.165,
+ "frame_reached": true,
+ "disk_checks": {
+  "no_root_aside": true,
+  "legacy_still_at_root": false,
+  "exactly_one_room": false,
+  "room_files": [
+   "bir_data.db",
+   "bir_data.db-shm",
+   "bir_data.db-wal",
+   "bir_data.db.owner.lock"
+  ],
+  "record_step": "done",
+  "record_hash_checked": true,
+  "record_raw_sha256": "d57e8297aff88b8b0ccc9c081ee8253bbee12ff9b3aeb67e73125e3aad6ef605",
+  "record_failure": null,
+  "counts_diff": {
+   "inbox_oauth_tokens": [
+    1,
+    0
+   ],
+   "per_year_forms": [
+    1,
+    0
+   ],
+   "settings": [
+    3,
+    2
+   ],
+   "taxpayers": [
+    2,
+    0
+   ],
+   "form_drafts": [
+    2,
+    0
+   ],
+   "year_facts": [
+    1,
+    0
+   ],
+   "profiles": [
+    2,
+    0
+   ],
+   "sqlite_sequence": [
+    4,
+    1
+   ]
+  },
+  "counts_equal": false
+ },
+ "ok": true
+}

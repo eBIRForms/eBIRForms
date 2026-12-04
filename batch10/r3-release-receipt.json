@@ -1,0 +1,125 @@
+{
+ "row": "release",
+ "ok": true,
+ "device": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125301-fbcdc601",
+ "release_bytes": 258048,
+ "release_sha256": "2300e8626ff7128bc9e7cb9879e80a34618bad799395d89b0b8a5b2bf382ec58",
+ "counts_before": {
+  "tax_deadlines": 0,
+  "sqlite_sequence": 4,
+  "announcements": 0,
+  "bir_notices": 0,
+  "penalties_cache": 0,
+  "profiles": 1,
+  "submissions": 0,
+  "form_drafts": 1,
+  "submission_receipts": 0,
+  "app_alerts": 0,
+  "job_queue": 0,
+  "settings": 6,
+  "data_providers": 0,
+  "per_year_forms": 1,
+  "profile_calendar_links": 0,
+  "profile_calendar_events": 0,
+  "form_finalizations": 0,
+  "form_rule_migrations": 0,
+  "inbox_oauth_tokens": 0,
+  "amendment_snapshots": 0,
+  "taxpayers": 1,
+  "form_templates": 0,
+  "legacy_filed_returns": 0,
+  "year_facts": 0,
+  "setups": 0
+ },
+ "pin_entered": 1796388793.003367,
+ "seconds_pin_to_frame": 0.236,
+ "frame_reached": true,
+ "disk_checks": {
+  "no_root_aside": true,
+  "root_asides_seen": [],
+  "exactly_one_room": true,
+  "room_count": 1,
+  "room_files": [
+   "bir_data.db",
+   "bir_data.db-shm",
+   "bir_data.db-wal",
+   "bir_data.db.owner.lock",
+   "bir_data.migrated-20261204T125312999Z.db",
+   "bir_data.pre-rooms-20261204T125312958Z-2300e8626ff7128b.zip"
+  ],
+  "aside_candidates": [
+   "bir_data.migrated-20261204T125312999Z.db",
+   "bir_data.pre-rooms-20261204T125312958Z-2300e8626ff7128b.zip"
+  ],
+  "nonlive_room_files": [
+   "bir_data.migrated-20261204T125312999Z.db",
+   "bir_data.pre-rooms-20261204T125312958Z-2300e8626ff7128b.zip"
+  ],
+  "record_step": "done",
+  "record_hash_checked": true,
+  "record_open_checked": true,
+  "record_raw_sha256": "2300e8626ff7128bc9e7cb9879e80a34618bad799395d89b0b8a5b2bf382ec58",
+  "record_zip_sha256": "2d36f5f4bc9e302d2a2c34649226129164d909b44b9226f2311cb0061da20bae",
+  "record_failure": null,
+  "rooms_table_count": 1,
+  "aside_file": "bir_data.migrated-20261204T125312999Z.db",
+  "aside_sha256": "2300e8626ff7128bc9e7cb9879e80a34618bad799395d89b0b8a5b2bf382ec58",
+  "aside_sha_matches_record": true,
+  "aside_size": 258048,
+  "source_size": 258048,
+  "aside_byte_identical_to_source": true
+ },
+ "counts_after": {
+  "tax_deadlines": 0,
+  "sqlite_sequence": 5,
+  "announcements": 0,
+  "bir_notices": 0,
+  "penalties_cache": 0,
+  "profiles": 1,
+  "submissions": 0,
+  "form_drafts": 1,
+  "app_alerts": 0,
+  "job_queue": 0,
+  "settings": 9,
+  "data_providers": 0,
+  "per_year_forms": 1,
+  "profile_calendar_links": 0,
+  "profile_calendar_events": 0,
+  "form_finalizations": 0,
+  "form_rule_migrations": 0,
+  "inbox_oauth_tokens": 0,
+  "amendment_snapshots": 0,
+  "taxpayers": 1,
+  "form_templates": 0,
+  "legacy_filed_returns": 0,
+  "year_facts": 0,
+  "setups": 0,
+  "receipt_mail_messages": 0,
+  "receipt_mail_skips": 0,
+  "submission_receipts": 0,
+  "schema_feature_gates": 1
+ },
+ "counts_equal": true,
+ "counts_diff": {
+  "receipt_mail_skips": [
+   null,
+   0
+  ],
+  "receipt_mail_messages": [
+   null,
+   0
+  ],
+  "schema_feature_gates": [
+   null,
+   1
+  ],
+  "settings": [
+   6,
+   9
+  ],
+  "sqlite_sequence": [
+   4,
+   5
+  ]
+ }
+}

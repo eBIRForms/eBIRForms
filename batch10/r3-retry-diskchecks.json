@@ -1,0 +1,26 @@
+{
+ "hold": {
+  "aside_sha_matches_record": true,
+  "counts_diff": {
+   "settings": [
+    3,
+    6
+   ]
+  },
+  "step": "done",
+  "hash_checked": true,
+  "move_finished_on_relaunch": true
+ },
+ "holdread": {
+  "aside_sha_matches_record": true,
+  "counts_diff": {
+   "settings": [
+    3,
+    6
+   ]
+  },
+  "step": "done",
+  "hash_checked": true,
+  "move_finished_on_relaunch": true
+ }
+}

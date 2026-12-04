@@ -1,0 +1,137 @@
+{
+ "row": "holdread",
+ "ok": false,
+ "device": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125728-8cd9d5e4",
+ "legacy_bytes": 266240,
+ "counts_before": {
+  "tax_deadlines": 0,
+  "sqlite_sequence": 4,
+  "announcements": 0,
+  "bir_notices": 0,
+  "penalties_cache": 0,
+  "profiles": 2,
+  "submissions": 0,
+  "form_drafts": 2,
+  "submission_receipts": 0,
+  "receipt_mail_messages": 0,
+  "receipt_mail_skips": 0,
+  "app_alerts": 0,
+  "job_queue": 0,
+  "settings": 3,
+  "data_providers": 0,
+  "per_year_forms": 1,
+  "profile_calendar_links": 0,
+  "profile_calendar_events": 0,
+  "form_finalizations": 0,
+  "form_rule_migrations": 0,
+  "inbox_oauth_tokens": 1,
+  "amendment_snapshots": 0,
+  "taxpayers": 2,
+  "form_templates": 0,
+  "legacy_filed_returns": 0,
+  "year_facts": 1,
+  "setups": 0,
+  "schema_feature_gates": 1
+ },
+ "held": "FileShare.Read",
+ "pin_entered": 1796389063.6000476,
+ "hold_seen_ids": {
+  "legacy-unlock-error": 39
+ },
+ "hold_phrases": [
+  "locked-frame",
+  "locked-screen",
+  "open-back-row",
+  "open-page"
+ ],
+ "hold_released": true,
+ "pin_retyped_after_release": true,
+ "seconds_pin_to_frame_after_release": null,
+ "frame_after_release": false,
+ "disk_checks": {
+  "no_root_aside": true,
+  "root_asides_seen": [],
+  "exactly_one_room": true,
+  "room_count": 1,
+  "room_files": [
+   "bir_data.db",
+   "bir_data.db-shm",
+   "bir_data.db-wal",
+   "bir_data.db.owner.lock"
+  ],
+  "aside_candidates": [],
+  "nonlive_room_files": [],
+  "record_step": null,
+  "record_hash_checked": null,
+  "record_open_checked": null,
+  "record_raw_sha256": null,
+  "record_zip_sha256": null,
+  "record_failure": null,
+  "rooms_table_count": 1
+ },
+ "counts_after": {
+  "tax_deadlines": 0,
+  "sqlite_sequence": 1,
+  "announcements": 0,
+  "bir_notices": 0,
+  "penalties_cache": 0,
+  "profiles": 0,
+  "submissions": 0,
+  "form_drafts": 0,
+  "submission_receipts": 0,
+  "receipt_mail_messages": 0,
+  "receipt_mail_skips": 0,
+  "app_alerts": 0,
+  "job_queue": 0,
+  "settings": 2,
+  "data_providers": 0,
+  "per_year_forms": 0,
+  "profile_calendar_links": 0,
+  "profile_calendar_events": 0,
+  "form_finalizations": 0,
+  "form_rule_migrations": 0,
+  "inbox_oauth_tokens": 0,
+  "amendment_snapshots": 0,
+  "taxpayers": 0,
+  "form_templates": 0,
+  "legacy_filed_returns": 0,
+  "year_facts": 0,
+  "setups": 0,
+  "schema_feature_gates": 1
+ },
+ "counts_equal": false,
+ "counts_diff": {
+  "taxpayers": [
+   2,
+   0
+  ],
+  "inbox_oauth_tokens": [
+   1,
+   0
+  ],
+  "per_year_forms": [
+   1,
+   0
+  ],
+  "form_drafts": [
+   2,
+   0
+  ],
+  "year_facts": [
+   1,
+   0
+  ],
+  "profiles": [
+   2,
+   0
+  ],
+  "sqlite_sequence": [
+   4,
+   1
+  ],
+  "settings": [
+   3,
+   2
+  ]
+ }
+}

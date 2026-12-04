@@ -1,0 +1,35 @@
+{
+ "row": "retry-hold",
+ "device": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-125459-de4aded7",
+ "relaunch_unlock_shown": true,
+ "seconds_pin_to_frame": 0.174,
+ "frame_reached": true,
+ "disk_checks": {
+  "no_root_aside": true,
+  "legacy_still_at_root": false,
+  "exactly_one_room": false,
+  "room_files": [
+   "bir_data.db",
+   "bir_data.db-shm",
+   "bir_data.db-wal",
+   "bir_data.db.owner.lock",
+   "bir_data.migrated-20261204T131017040Z.db",
+   "bir_data.pre-rooms-20261204T131017004Z-2cd956c88b15037d.zip"
+  ],
+  "aside_file": "bir_data.migrated-20261204T131017040Z.db",
+  "aside_sha256": "2cd956c88b15037dfe41f00c0aac3b3c1ed09d6e52fc753855108c7aa730abe4",
+  "record_step": "done",
+  "record_hash_checked": true,
+  "record_raw_sha256": "2cd956c88b15037dfe41f00c0aac3b3c1ed09d6e52fc753855108c7aa730abe4",
+  "record_failure": null,
+  "aside_sha_matches_record": true,
+  "counts_diff": {
+   "settings": [
+    3,
+    6
+   ]
+  },
+  "counts_equal": true
+ },
+ "ok": true
+}

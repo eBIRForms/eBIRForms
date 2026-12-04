@@ -1,0 +1,23 @@
+{
+ "row": "zip kill (rehearse/batch10-pre 6c7d70121, harness round-2 shape, disk checks post-hoc)",
+ "kill_marker_bytes": 1545403,
+ "seconds_pin_to_frame": 34.833,
+ "frame_reached": true,
+ "record_step": "done",
+ "record_hash_checked": true,
+ "record_open_checked": true,
+ "record_raw_sha256": "066359c592002119cc84f3aa7abe3318448584469b3520d34ff94e5fd9b4a8dc",
+ "aside_file": "bir_data.migrated-20261204T124400128Z.db (inside rooms/93b8e6b1...)",
+ "aside_sha256": "066359c592002119cc84f3aa7abe3318448584469b3520d34ff94e5fd9b4a8dc",
+ "aside_sha_matches_record": true,
+ "no_root_aside": true,
+ "exactly_one_room": true,
+ "counts_diff_proof_vs_room": {
+  "settings": [
+   3,
+   6
+  ]
+ },
+ "unlocked_by": "pin",
+ "empty_room_aside": true
+}
