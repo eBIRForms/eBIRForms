@@ -32,14 +32,14 @@
       "ok": true,
       "elapsed_ms": 489,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261203-114354/14-readback-saved-amount/005-s5.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261203-114354/14-readback-saved-amount/005-s5.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261203-114354/14-readback-saved-amount/005-s5.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261203-114354/14-readback-saved-amount/005-s5.png",
       "ok": true
     }
   ],
