@@ -1,0 +1,89 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:f01f32686133d4b8",
+ "session_reused": true,
+ "elapsed_ms": 1725,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053154/02-draft-gate-row7d-steps/relaunch-part-2-shots/003-legacy-page.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053154/02-draft-gate-row7d-steps/relaunch-part-2-shots/005-after-lock.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053154/02-draft-gate-row7d-steps/relaunch-part-2-shots/006-owner-back.png",
+   "ok": true
+  }
+ ],
+ "recipe": "draft-gate-row7d-steps.json",
+ "steps": [
+  {
+   "id": "setup-unanswered",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 298,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-first",
+   "ok": true,
+   "elapsed_ms": 17
+  },
+  {
+   "id": "right-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 850
+  },
+  {
+   "id": "legacy-page",
+   "ok": true,
+   "elapsed_ms": 94,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053154/02-draft-gate-row7d-steps/relaunch-part-2-shots/003-legacy-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "lock-key",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 277
+  },
+  {
+   "id": "after-lock",
+   "ok": true,
+   "elapsed_ms": 86,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053154/02-draft-gate-row7d-steps/relaunch-part-2-shots/005-after-lock.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "owner-back",
+   "ok": false,
+   "error": "node `owner-lock-page` not found",
+   "error_code": "not_found",
+   "elapsed_ms": 91,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053154/02-draft-gate-row7d-steps/relaunch-part-2-shots/006-owner-back.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:1d015b055a0cb84f",
+  "fnv1a64:f01f32686133d4b8"
+ ],
+ "split": true,
+ "ok": false
+}

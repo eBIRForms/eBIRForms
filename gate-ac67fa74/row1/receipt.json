@@ -1,0 +1,143 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:722d298d8c065076",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/001-owner-first.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/005-refused.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/009-legacy-page.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/012-home.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/013-older-taxpayers.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 3274,
+ "recipe": "draft-gate-row1-steps.json",
+ "steps": [
+  {
+   "id": "setup-unanswered",
+   "ok": true,
+   "elapsed_ms": 94,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-1-shots/001-setup-unanswered.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 189,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-first",
+   "ok": true,
+   "elapsed_ms": 102,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/001-owner-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "no-legacy-page",
+   "ok": true,
+   "elapsed_ms": 221
+  },
+  {
+   "id": "no-frame",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "wrong-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 673
+  },
+  {
+   "id": "refused",
+   "ok": true,
+   "elapsed_ms": 98,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/005-refused.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "still-locked",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "still-no-legacy",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "right-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 487
+  },
+  {
+   "id": "legacy-page",
+   "ok": true,
+   "elapsed_ms": 87,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/009-legacy-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "no-frame-yet",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "old-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 674
+  },
+  {
+   "id": "home",
+   "ok": true,
+   "elapsed_ms": 416,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/012-home.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "older-taxpayers",
+   "ok": true,
+   "elapsed_ms": 187,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-050338/02-draft-gate-row1-steps/relaunch-part-2-shots/013-older-taxpayers.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:848d54d381b7223c",
+  "fnv1a64:722d298d8c065076"
+ ],
+ "split": true,
+ "ok": true
+}

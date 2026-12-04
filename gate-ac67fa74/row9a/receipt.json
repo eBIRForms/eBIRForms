@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "draft-gate-row9a-steps",
+  "fingerprint": "fnv1a64:3d7cdd63410c78bb",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "home-own",
+      "ok": true,
+      "elapsed_ms": 42
+    },
+    {
+      "id": "control-lock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 517
+    },
+    {
+      "id": "control-owner-page",
+      "ok": true,
+      "elapsed_ms": 95,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055429/04-draft-gate-row9a-steps/003-control-owner-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "control-unlock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 659
+    },
+    {
+      "id": "control-home",
+      "ok": true,
+      "elapsed_ms": 113,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055429/04-draft-gate-row9a-steps/005-control-home.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055429/04-draft-gate-row9a-steps/003-control-owner-page.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055429/04-draft-gate-row9a-steps/005-control-home.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1429
+}
