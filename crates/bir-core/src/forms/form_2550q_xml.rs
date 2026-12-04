@@ -2869,7 +2869,7 @@ mod tests {
     #[test]
     #[ignore = "requires EBIRFORMS_2550Q_SOURCE_DIR pointing to the reviewed external source pack"]
     fn locked_external_sources_match_hashes_and_roundtrip_all_160_fields() {
-        let source_dir = std::env::var("EBIRFORMS_2550Q_SOURCE_DIR")
+        let source_dir = crate::test_env::var("EBIRFORMS_2550Q_SOURCE_DIR")
             .expect("set EBIRFORMS_2550Q_SOURCE_DIR to the exact reviewed 2550Qv2024 folder");
         let plain_path =
             std::path::Path::new(&source_dir).join("00000000000000-2550Qv2024-122025Q1.xml");

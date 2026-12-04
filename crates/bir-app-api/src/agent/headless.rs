@@ -2,8 +2,8 @@
 //!
 //! Mirrors gpui-agent `apps/todo-headless`: clap `serve` (default) / `status` /
 //! `shutdown` / `logs`, `from_env` + `spawn_mailbox_named`, no GPU window. Opens
-//! the room of the account in the saved sign-in, or the legacy file while no room
-//! exists ([`serve_database_path`]; or `BIR_DATABASE_PATH` in a debug or test
+//! the room of the account in the saved sign-in, or the legacy file only while
+//! the saved account's own claim names it ([`serve_database_path`]; or `BIR_DATABASE_PATH` in a debug or test
 //! run), not `Database::open_ephemeral()`. Starts the same in-process SFTP submission cron as shell GUI.
 //! There is no protocol `Op::Yield`. Exclusivity is TCP bind + live-DB owner
 //! lock. `serve --wait` (also `bir --wait`) polls until both are free.
@@ -107,8 +107,8 @@ enum Command {
 /// release binary carries no reference to the hook and it can never be armed there.
 fn test_panic_on_start_armed() -> Option<String> {
     #[cfg(debug_assertions)]
-    if std::env::var_os("EBIR_TEST_ENV").is_some()
-        && let Ok(message) = std::env::var("BIR_TEST_PANIC_ON_START")
+    if bir_core::test_env::var_os("EBIR_TEST_ENV").is_some()
+        && let Ok(message) = bir_core::test_env::var("BIR_TEST_PANIC_ON_START")
     {
         return Some(message);
     }
@@ -181,7 +181,7 @@ pub const NOT_SIGNED_IN: &str = "Sign in in the eBIRForms app first.";
 ///   `BIR_DATABASE_PATH` names, as before; a debug build's separate dev database;
 /// - the room of the account in the saved sign-in, found through `device.db`'s `rooms`;
 /// - while no room exists yet (no `rooms/` folder: every install until A3a), the legacy `data_dir()/bir_data.db`
-///   when that file is there, so A1 changes nothing for a headless run.
+///   only when the durable claim record names the saved account as its claimant.
 ///
 /// Otherwise it refuses with [`NOT_SIGNED_IN`]. It never creates `data_dir()/bir_data.db` or a room, and it never
 /// makes `device.db`.
@@ -248,17 +248,43 @@ pub(crate) fn serve_database_for(
         return room;
     }
     let legacy = layout.legacy_database();
-    // #648: the legacy file is the account-less single database from before rooms. Opening it
-    // with NO account signed in would serve whoever's data it holds with no account check
-    // ever passing — fail closed. Signed in, it is the migration path the rooms layout
-    // documents.
-    if legacy.is_file() && stored.is_some() {
-        Ok(legacy)
-    } else if legacy.is_file() {
-        Err("refusing to start: the legacy single database exists but nobody is signed in; serve does not open account-less data".to_owned())
-    } else {
-        Err(NOT_SIGNED_IN.to_owned())
+    // #648 + #527 box 13: the legacy file is the account-less single database from before
+    // rooms. A sign-in alone is not ownership of it. Serve may open it only while the durable
+    // claim record names this account as the claimant; before that claim exists it is nobody's
+    // to serve, and after another account's claim it is never this account's.
+    if !legacy.is_file() {
+        return Err(NOT_SIGNED_IN.to_owned());
     }
+    let Some(stored) = stored else {
+        return Err("refusing to start: the legacy single database exists but nobody is signed in; serve does not open account-less data".to_owned());
+    };
+    if legacy_claimed_by(layout, stored) {
+        Ok(legacy)
+    } else {
+        Err("refusing to start: the legacy single database exists but this account has not claimed it; serve does not open another account's data".to_owned())
+    }
+}
+
+/// Whether the durable legacy-claim record names `stored` as the account that claimed the older
+/// install's data. Any missing or unreadable proof is false: the server fails closed.
+fn legacy_claimed_by(
+    layout: &bir_core::rooms::Layout,
+    stored: &bir_core::cloud_account::StoredAccount,
+) -> bool {
+    if !layout.device_db().is_file() {
+        return false;
+    }
+    let Ok(origin) = bir_core::rooms::room_origin(&stored.server_url) else {
+        return false;
+    };
+    let Ok(claim) = bir_core::legacy_claim::LegacyClaim::at(layout.clone()) else {
+        return false;
+    };
+    let Ok(Some(record)) = claim.record() else {
+        return false;
+    };
+    record.origin.as_deref() == Some(origin.as_str())
+        && record.user_id.as_deref() == Some(stored.user_id.as_str())
 }
 
 /// The room file of `stored`'s account under `layout`, if `rooms` has it and the file is there.
@@ -1172,7 +1198,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
 }
 
 fn connect_running() -> Result<AgentClient, ExitCode> {
-    let addr = std::env::var("GPUI_AGENT_ADDR")
+    let addr = bir_core::test_env::var("GPUI_AGENT_ADDR")
         .unwrap_or_else(|_| {
             let root = gpui_agent::discovery::runtime_root();
             gpui_agent::discovery::resolve_id(&root, RECORD_EXECUTABLE)
@@ -1185,7 +1211,7 @@ fn connect_running() -> Result<AgentClient, ExitCode> {
             redacted_eprintln!("invalid GPUI_AGENT_ADDR: {error}");
             ExitCode::from(2)
         })?;
-    let token = std::env::var("GPUI_AGENT_TOKEN")
+    let token = bir_core::test_env::var("GPUI_AGENT_TOKEN")
         .ok()
         .filter(|value| !value.is_empty());
     let allow_remote = gpui_agent::security::truthy_env("GPUI_AGENT_ALLOW_REMOTE");
@@ -1228,7 +1254,7 @@ mod tests {
     /// release build: run in either configuration, the answer matches the build mode.
     #[test]
     fn the_start_up_panic_hook_arms_only_in_debug_builds() {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", Some("1")),
                 ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
@@ -1250,7 +1276,7 @@ mod tests {
     /// Without the test environment the hook never arms, whatever the build mode.
     #[test]
     fn the_start_up_panic_hook_needs_the_test_environment() {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", None::<&str>),
                 ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
@@ -1284,7 +1310,7 @@ mod tests {
         let _turn = crate::session::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (
@@ -1399,11 +1425,13 @@ mod tests {
             err.contains("refusing to start") && err.contains("nobody is signed in"),
             "the refusal is a plain line, got: {err}"
         );
-        // Positive control: signed in, the legacy file is the migration path and opens.
+        // #527 box 13: a sign-in alone is not ownership of the account-less file. Until this
+        // account's claim names it, serve never opens the older install's data for it.
         let jane = signed_in("https://api.buwiz.com/", "user-1");
-        assert_eq!(
-            serve_database_for(&layout, Some(&jane)).unwrap(),
-            layout.legacy_database()
+        let err = serve_database_for(&layout, Some(&jane)).unwrap_err();
+        assert!(
+            err.contains("has not claimed"),
+            "the unclaimed legacy file refuses, got: {err}"
         );
     }
 
@@ -1414,7 +1442,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let not_a_file = folder.path().join("account.json");
         std::fs::create_dir(&not_a_file).unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [(
                 bir_core::cloud_account::ENV_ACCOUNT_FILE,
                 Some(not_a_file.to_str().unwrap()),
@@ -1532,12 +1560,12 @@ mod tests {
         if cfg!(debug_assertions) {
             let folder = tempfile::tempdir().unwrap();
             let path = folder.path().join("bir_data.db");
-            temp_env::with_var("BIR_DATABASE_PATH", Some(&path), || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", Some(&path), || {
                 assert_eq!(bir_core::db::ignored_database_path(), None);
                 assert_eq!(super::serve_database_path().unwrap(), path);
             });
         } else {
-            temp_env::with_vars(
+            bir_core::test_env::with_vars(
                 [
                     ("EBIR_TEST_ENV", None),
                     ("BIR_DATABASE_PATH", Some("/tmp/named/bir_data.db")),
@@ -1632,7 +1660,7 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::cloud_account::ENV_ACCOUNT_FILE,
@@ -1726,32 +1754,81 @@ mod tests {
         );
     }
 
-    /// Accounts-and-lock A1: until a room exists (no `rooms/` folder, every install before A3a), `serve` opens the
-    /// legacy `bir_data.db` when it is there, signed in or not, as before A1. It makes nothing. Once any room exists,
-    /// the legacy file is never the answer: it may be waiting for another account.
+    /// #527 box 13: until the account's own claim record names it, the legacy `bir_data.db` is
+    /// not the background server's to open. A record for the signed-in account is the positive
+    /// control: that account has claimed the file, so the in-progress move may still be served.
     #[test]
-    fn headless_uses_the_legacy_file_before_rooms_exist() {
+    fn headless_opens_legacy_only_for_the_account_that_claimed_it() {
         use super::{NOT_SIGNED_IN, serve_database_for};
-        use bir_core::rooms::{Layout, room_id_for};
+        use bir_core::rooms::{DeviceStore, Layout, room_id_for};
         let folder = tempfile::tempdir().unwrap();
         let layout = Layout::at(folder.path());
         std::fs::write(layout.legacy_database(), b"").unwrap();
         let jane = signed_in("https://api.buwiz.com", "user-1");
+        let other = signed_in("https://api.buwiz.com", "user-2");
 
-        // #648: with nobody signed in the legacy file no longer opens — account-less data is
-        // nobody's to serve. Signed in, it is the migration path before rooms exist.
         assert!(
             serve_database_for(&layout, None)
                 .unwrap_err()
                 .contains("nobody is signed in"),
             "the legacy file refuses with no account"
         );
-        assert_eq!(
-            serve_database_for(&layout, Some(&jane)).unwrap(),
-            layout.legacy_database()
+        let err = serve_database_for(&layout, Some(&jane)).unwrap_err();
+        assert!(
+            err.contains("has not claimed"),
+            "a sign-in alone opens the legacy file: {err}"
         );
         assert!(!layout.device_db().exists(), "no device.db made");
         assert!(!layout.rooms_dir().exists(), "no room made");
+
+        let store = DeviceStore::open(&layout).unwrap();
+        let room = room_id_for("https://api.buwiz.com", "user-1");
+        let record = bir_core::legacy_claim::Record {
+            stamp: "stamp".into(),
+            room: Some(room.as_str().to_owned()),
+            origin: Some("https://api.buwiz.com".into()),
+            user_id: Some("user-1".into()),
+            email: None,
+            unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
+            empty_room_aside: false,
+            empty_room_file: None,
+            os_login_used: false,
+            raw_user_version: None,
+            raw_sha256: None,
+            zip: None,
+            zip_sha256: None,
+            hash_checked: false,
+            open_checked: false,
+            step: bir_core::legacy_claim::Step::Copied,
+            failure: None,
+            done_at: None,
+            launch_days: Vec::new(),
+            room_opened_since: false,
+            zip_deleted_at: None,
+            legacy_file: None,
+            owner_pin_phc: None,
+        };
+        drop(store);
+        let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+        conn.execute(
+            "INSERT INTO migration (key, value) VALUES (?1, ?2)",
+            rusqlite::params![
+                bir_core::legacy_claim::RECORD_KEY,
+                serde_json::to_string(&record).unwrap()
+            ],
+        )
+        .unwrap();
+        drop(conn);
+        assert_eq!(
+            serve_database_for(&layout, Some(&jane)).unwrap(),
+            layout.legacy_database(),
+            "the claiming account's in-progress move is the positive control"
+        );
+        let err = serve_database_for(&layout, Some(&other)).unwrap_err();
+        assert!(
+            err.contains("has not claimed"),
+            "another account opens the claimant's legacy file: {err}"
+        );
 
         // Another account's room exists: the legacy file is no longer opened.
         layout
@@ -1844,7 +1921,7 @@ mod tests {
                         Some(runtime_dir.to_str().unwrap().to_owned()),
                     ),
                 ];
-                temp_env::with_vars(env, || {
+                bir_core::test_env::with_vars_scoped(env, || {
                     let _guards = ProofGuards::arm();
                     // Panic-safe: a failing assert must not leak this install's device folder into the
                     // tests sharing this thread.
@@ -2310,7 +2387,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::background_cron::use_token_fetching_transport(true);
@@ -2508,7 +2585,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::background_cron::use_token_fetching_transport(true);
@@ -2670,7 +2747,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2741,7 +2818,7 @@ mod tests {
     fn the_account_check_compares_the_owner_not_the_raw_url() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_var(
+        bir_core::test_env::with_var(
             bir_core::cloud_account::ENV_ACCOUNT_FILE,
             Some(path.to_str().unwrap()),
             || {
@@ -2810,7 +2887,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2900,7 +2977,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2986,7 +3063,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -3067,7 +3144,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -3182,7 +3259,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();

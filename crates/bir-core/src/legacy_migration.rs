@@ -136,7 +136,7 @@ impl_pii_format!(
 pub fn discover_legacy_roots() -> Vec<PathBuf> {
     #[cfg(target_os = "windows")]
     {
-        let system_drive = std::env::var_os("SystemDrive")
+        let system_drive = crate::test_env::var_os("SystemDrive")
             .unwrap_or_else(|| "C:".into())
             .to_string_lossy()
             .trim_end_matches(['\\', '/'])
