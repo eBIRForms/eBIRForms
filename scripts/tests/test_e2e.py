@@ -154,6 +154,31 @@ class RealSuitesTests(unittest.TestCase):
                         problems.append(f"{path.name}: {entry.get('name')}: {error}")
         self.assertEqual(problems, [])
 
+    def test_a_recipe_with_a_linux_variant_in_one_suite_is_not_plain_desktop_in_another(self):
+        """527-server-ended-positive failed 3 of 3 on narrow Linux: its sign-up row ran the desktop recipe
+        while the gate suite wired sign-up-linux.wants for the same recipe name. Platform-bound suites (their
+        names carry ios, android, windows, apple, store, probe, switcher or a device size) never run on Linux,
+        so only the platform-neutral accounts-and-lock suites must wire every row the same way."""
+        import collections
+        platform_bound = ("ios", "android", "windows", "apple", "store", "probe", "switcher", "420", "hello")
+        uses = collections.defaultdict(list)
+        for path in E2E.suite_files():
+            suite = E2E.load_suite(str(path))
+            for entry in suite["recipes"]:
+                if entry.get("runner") or not E2E.entry_files(entry):
+                    continue
+                uses[entry.get("name")].append((path.name, bool(entry.get("linux"))))
+        problems = []
+        for name, rows in sorted(uses.items()):
+            if len(rows) < 2 or not any(linux for _, linux in rows):
+                continue
+            missing = [suite for suite, linux in rows
+                       if not linux and not any(tag in suite.lower() for tag in platform_bound)]
+            if missing:
+                wired = [suite for suite, linux in rows if linux]
+                problems.append(f"{name}: linux wired in {wired} but plain desktop in {missing}")
+        self.assertEqual(problems, [])
+
     def test_check_suite_reports_a_missing_file_whatever_the_mode(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "here.wants", "wait_until frame\n")
