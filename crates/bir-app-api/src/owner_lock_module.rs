@@ -216,6 +216,11 @@ pub(crate) fn first_pin_proof_required_for_open_room() -> Option<RoomId> {
     first_pin_proof_required(&room).then_some(room)
 }
 
+pub(crate) fn first_pin_proof_pending_for_open_room() -> Option<RoomId> {
+    let room = open_room().ok()?;
+    (first_pin_proof_required(&room) && !first_pin_proof_matches(&room)).then_some(room)
+}
+
 pub(crate) fn is_unlocked(_room: &RoomId) -> bool {
     crate::account_gate::room_unlocked()
 }
@@ -3361,5 +3366,157 @@ mod tests {
             call("verify_owner_pin", pin("0817")).unwrap(),
             HostValue::Bool(true)
         );
+    }
+    fn first_pin_current_code(secret: &str) -> String {
+        use totp_rs::{Algorithm, Secret, TOTP};
+        let bytes = Secret::Encoded(secret.to_string()).to_bytes().unwrap();
+        TOTP::new(Algorithm::SHA1, 6, 1, 30, bytes, None, String::new())
+            .unwrap()
+            .generate_current()
+            .unwrap()
+    }
+
+    const FIRST_PIN_TOTP_SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+
+    fn write_first_pin_helpdesk(room: &Room) {
+        write_first_pin_claim(room, bir_core::legacy_claim::UnlockedBy::RecoveryKey);
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("access_mode", "helpdesk")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn first_pin_admin_pin_does_not_open_a_proof_required_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-admin-pin");
+        sign_first_pin_client_in(&room);
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("app_lock_pin_hash", &bir_core::crypto::hash_pin("0817"))
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        crate::account_gate::lock_room_unlocked();
+        assert_eq!(state()["first_pin_proof_required"], true);
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+        let answer = crate::bir_module::module()
+            .call(
+                "verify_admin_pin",
+                &HostArguments::new(vec![HostValue::Str("0817".into())]),
+            )
+            .unwrap();
+        assert_eq!(answer, HostValue::Bool(false));
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+        assert!(!crate::account_gate::room_unlocked());
+        assert!(crate::account_gate::ensure_unlocked().is_err());
+    }
+
+    #[test]
+    fn first_pin_admin_totp_does_not_open_a_proof_required_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-admin-totp");
+        sign_first_pin_client_in(&room);
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("app_totp_secret", FIRST_PIN_TOTP_SECRET)
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        crate::account_gate::lock_room_unlocked();
+        assert_eq!(state()["first_pin_proof_required"], true);
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+        let answer = crate::bir_module::module()
+            .call(
+                "verify_admin_totp",
+                &HostArguments::new(vec![HostValue::Str(
+                    first_pin_current_code(FIRST_PIN_TOTP_SECRET).into(),
+                )]),
+            )
+            .unwrap();
+        assert_eq!(answer, HostValue::Bool(false));
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+        assert!(!crate::account_gate::room_unlocked());
+        assert!(crate::account_gate::ensure_unlocked().is_err());
+    }
+
+    #[test]
+    fn first_pin_admin_pin_is_not_written_in_a_proof_required_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-set-admin-pin");
+        write_first_pin_helpdesk(&room);
+        assert_eq!(state()["first_pin_proof_required"], true);
+        assert!(
+            crate::account_gate::unlock_room(
+                crate::account_gate::room_lock_generation(),
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .unwrap()
+        );
+        let result = crate::bir_module::module().call(
+            "set_admin_pin",
+            &HostArguments::new(vec![HostValue::Str("0817".into())]),
+        );
+        assert_eq!(
+            result.unwrap_err().message(),
+            "Set the owner PIN for this device first."
+        );
+        let written = crate::bir_module::with_lock_database(|db| {
+            db.get_setting("app_lock_pin_hash")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(written, None);
+    }
+
+    #[test]
+    fn first_pin_admin_totp_is_not_written_in_a_proof_required_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-set-admin-totp");
+        write_first_pin_helpdesk(&room);
+        assert_eq!(state()["first_pin_proof_required"], true);
+        assert!(
+            crate::account_gate::unlock_room(
+                crate::account_gate::room_lock_generation(),
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .unwrap()
+        );
+        let result = crate::bir_module::module().call(
+            "set_admin_totp",
+            &HostArguments::new(vec![
+                HostValue::Str(FIRST_PIN_TOTP_SECRET.into()),
+                HostValue::Str(first_pin_current_code(FIRST_PIN_TOTP_SECRET).into()),
+            ]),
+        );
+        assert_eq!(
+            result.unwrap_err().message(),
+            "Set the owner PIN for this device first."
+        );
+        let written = crate::bir_module::with_lock_database(|db| {
+            db.get_setting("app_totp_secret")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(written, None);
     }
 }
