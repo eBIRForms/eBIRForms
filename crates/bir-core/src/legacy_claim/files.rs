@@ -376,8 +376,10 @@ fn write_zip(
         .create_new(true)
         .open(out)?;
     let mut zip = zip::ZipWriter::new(file);
+    // Stored keeps the safety copy fast even for a large legacy file in an unoptimized build:
+    // deflating one can take minutes, while the copy is the step that must finish before a kill.
     let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_method(zip::CompressionMethod::Stored)
         .large_file(size >= u64::from(u32::MAX) / 2);
     zip.start_file(ROOM_DB_FILE, options)
         .map_err(std::io::Error::other)?;
@@ -908,6 +910,7 @@ pub(super) fn move_into_room(
     legacy: &Path,
     room: &RoomId,
     copy: &SafetyCopy,
+    partial_copy_may_exist: bool,
     mark_verified: &mut dyn FnMut() -> Result<(), Transient>,
 ) -> Result<String, Transient> {
     let io = |what: &'static str| move |error: std::io::Error| io_transient(what, &error, true);
@@ -949,16 +952,16 @@ pub(super) fn move_into_room(
     let mut room_exists = exists(&room_file).map_err(io("room file"))?;
     let copied_already = room_exists && logical_copy_matches(&room_file, &proof);
     if room_exists && !copied_already && !room_is_empty(&room_file) {
-        if !is_truncated_copy_of(&room_file, legacy) {
+        if !partial_copy_may_exist && !is_truncated_copy_of(&room_file, legacy) {
             return Err(transient(
                 TransientCause::RoomFileTaken,
                 true,
                 "a room file with data is already where the legacy file would go",
             ));
         }
-        // A pre-backup build could leave exactly a truncated prefix of this same legacy file.
-        // It is not data, but nothing is deleted: park it beside the room before the backup
-        // overwrites the live room path through SQLite.
+        // A real kill in the online-backup window leaves SQLite output that is not a byte prefix
+        // of the source (much of it can still be in the room WAL). The durable Copied step is what
+        // marks it as this claim's copy output, never pre-claim room data. Park it, never delete it.
         park_partial_room_copy(&room_file, &room_dir)
             .map_err(|error| io_transient("partial room aside", &error, true))?;
         room_exists = false;
@@ -1078,6 +1081,38 @@ pub fn cut_next_offer_after_importing_mark_for_test() {
 
 /// §A.3.6 Add: the whole-profile export imported into `room`, then the legacy file renamed aside.
 /// The consumption record is content-keyed, so the same file is never imported twice.
+fn database_main_file(room: &crate::db::Database) -> Result<Option<PathBuf>, rusqlite::Error> {
+    let mut statement = room.conn.prepare("PRAGMA database_list")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == "main" {
+            let file: String = row.get(2)?;
+            return Ok((!file.is_empty()).then_some(PathBuf::from(file)));
+        }
+    }
+    Ok(None)
+}
+
+fn room_is_the_claim_room(
+    layout: &Layout,
+    room: &crate::db::Database,
+    claim_room: &ClaimRoom,
+) -> Result<bool, Transient> {
+    let opened = database_main_file(room)
+        .map_err(|error| sqlite_transient("database list", &error, false))?;
+    let expected = layout.room_database(&claim_room.room_id);
+    Ok(opened.is_some_and(|opened| {
+        match (
+            crate::safe_fs::file_id(&expected),
+            crate::safe_fs::file_id(&opened),
+        ) {
+            (Ok(expected), Ok(opened)) => expected == opened,
+            _ => false,
+        }
+    }))
+}
+
 pub(super) fn add_offered(
     claim: &super::LegacyClaim,
     room: &crate::db::Database,
@@ -1087,6 +1122,13 @@ pub(super) fn add_offered(
     let layout = &claim.layout;
     let legacy = layout.legacy_database();
     let fail = |transient: Transient| Failure::Transient(transient);
+    if !room_is_the_claim_room(layout, room, claim_room).map_err(fail)? {
+        return Err(fail(transient(
+            TransientCause::FileChanged,
+            false,
+            "the verified older data belongs to another account",
+        )));
+    }
     if crate::safe_fs::file_id(&legacy).ok() != probed || probed.is_none() {
         return Err(fail(transient(
             TransientCause::FileChanged,

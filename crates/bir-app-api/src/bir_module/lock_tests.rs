@@ -838,6 +838,50 @@ fn an_owner_pin_change_revokes_the_existing_unlock() {
 }
 
 #[test]
+fn a_client_pin_lock_without_an_owner_credential_can_set_and_verify_the_first_owner_pin() {
+    isolated(
+        "a_client_pin_lock_without_an_owner_credential_can_set_and_verify_the_first_owner_pin",
+        || {
+            let room = LegacyRoom::open();
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_helpdesk(&args(vec![text("1111")])).unwrap();
+            set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
+            with_database(|db| {
+                db.delete_setting(ADMIN_PIN_HASH).map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            mark_account_room(&room);
+
+            assert!(
+                lock_now(),
+                "a client PIN is still a lock the room can apply"
+            );
+            assert!(!crate::account_gate::room_unlocked());
+            locked(list_profiles(), "bir list_profiles");
+            let before = owner_state();
+            assert_eq!(before["has_pin"], false);
+            assert_eq!(before["has_credential"], false);
+            assert_eq!(
+                before["unlocked"], true,
+                "with no owner credential the state maps to Set PIN even while the process lock refuses data"
+            );
+
+            owner_async("set_owner_pin", "1357").unwrap();
+            assert!(
+                crate::account_gate::room_unlocked(),
+                "the first owner PIN is itself the owner proof and opens the room"
+            );
+            assert_eq!(
+                owner_async("verify_owner_pin", "1357").unwrap(),
+                HostValue::Bool(true)
+            );
+            assert!(crate::account_gate::room_unlocked());
+        },
+    );
+}
+
+#[test]
 fn a_client_unlock_is_locked_by_lock_now() {
     isolated("a_client_unlock_is_locked_by_lock_now", || {
         let _room = locked_account_room_with_filing_pin();
