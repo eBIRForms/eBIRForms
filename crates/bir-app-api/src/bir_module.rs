@@ -162,6 +162,31 @@ pub fn database_handle() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, H
     open_database_slot()
 }
 
+/// Whether the open room has an owner credential and that lock is still up.
+pub(crate) fn owner_room_lock_up() -> bool {
+    !open_room_has_no_lock_configured().unwrap_or(false) && !crate::account_gate::room_unlocked()
+}
+
+/// Whether the named room already has an owner PIN in this device's lock store. A read failure
+/// fails shut (treated as configured): the older-data gate errs on the side of the owner proof.
+pub(crate) fn owner_pin_configured_for(room: &bir_core::rooms::RoomId) -> bool {
+    let store = bir_core::rooms::device_store_here();
+    match bir_core::owner_lock::owner_lock(&store, room) {
+        Ok(lock) => lock.is_some_and(|lock| lock.pin_phc.is_some()),
+        Err(_) => true,
+    }
+}
+
+/// The one older-data gate: the account HAS an owner PIN and the room is not yet unlocked by the
+/// owner. While it holds, nothing about older data is reachable or acts — no first claim of any
+/// credential kind, no silent claim, no not-mine mark; the offers already wait the same way.
+pub(crate) fn owner_pin_lock_up() -> bool {
+    match bir_core::db::open_room_id() {
+        Some(room) => owner_pin_configured_for(&room) && !crate::account_gate::room_unlocked(),
+        None => false,
+    }
+}
+
 /// Whether a room — the machine's open room, or legacy mode's single-room slot — is open.
 pub(crate) fn room_is_open() -> bool {
     crate::session::snapshot().room.is_some()
@@ -1909,12 +1934,24 @@ fn auth_state() -> HostResult {
             ),
             None => (HostValue::Null, HostValue::Null),
         };
+        // The owner PIN replaces every legacy administrator code (PIN and authenticator alike):
+        // once one exists the verify verbs already refuse them, so the state the shell reads must
+        // say they are gone — an upgraded room whose unretired rows still sit in the filing file
+        // heals here, at its next unlock, with no migration. The recovery key is not a sign-in
+        // code (it is the written-down owner proof) and keeps its own fact.
+        let legacy_admin_retired = open_room_owner_pin_exists()?;
         Ok(HostObject::new()
             .field("setup_complete", mode.is_some())
             .field("mode", mode_name)
             .field("admin_root", admin_root)
-            .field("has_admin_pin", credentials.pin_hash.is_some())
-            .field("has_admin_totp", credentials.totp_secret.is_some())
+            .field(
+                "has_admin_pin",
+                credentials.pin_hash.is_some() && !legacy_admin_retired,
+            )
+            .field(
+                "has_admin_totp",
+                credentials.totp_secret.is_some() && !legacy_admin_retired,
+            )
             .field(
                 "has_recovery_key",
                 setting(db, RECOVERY_KEY_HASH)?.is_some(),
@@ -10823,8 +10860,6 @@ mod tests {
             user_id: Some(user_id.into()),
             email: None,
             unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-            empty_room_aside: false,
-            empty_room_file: None,
             os_login_used: false,
             raw_user_version: None,
             raw_sha256,
