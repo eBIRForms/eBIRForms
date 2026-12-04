@@ -4,7 +4,7 @@
 kit_repository = "hexuria/nsh"
 kit_branch = "line/0.8.0"
 kit_version = "0.8.0"
-kit_ref = "4d5ab5f90ded5503b97cab8d1e437c3586aa080d"
+kit_ref = "a6cb1428b11f9706053a1e6c8df435114e547a43"
 plug_repository = "hexuria/nsh-gpui-agent"
 plug_ref = "6b931d050a8fd1d4cd3266f5b0dc74098a1bc54a"
 gpui_agent_version = "0.5.0"
