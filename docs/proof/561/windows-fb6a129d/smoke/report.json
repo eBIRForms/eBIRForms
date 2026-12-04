@@ -1,0 +1,130 @@
+{
+ "suite": "smoke",
+ "target": "windows",
+ "started": "20261204-090330",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-090330",
+ "cli_version": "0.5.0",
+ "app_commit": "fb6a129d",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-090330-fe5ee5cf",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-090330-fe5ee5cf\\rooms\\51aac690b690e383eed9933482144345\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4495,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 741,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7426,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 4208,
+   "note": null,
+   "file": "agent-recipes\\e2e\\tax-year.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 67,
+   "note": null,
+   "file": "agent-recipes\\e2e\\profile-facts.wants"
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 10217,
+   "note": null,
+   "file": "agent-recipes\\ui\\ui-navigate-app.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 2590,
+   "note": null,
+   "file": "agent-recipes\\e2e\\open-2551q-windows.wants"
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 18218,
+   "note": null,
+   "file": "agent-recipes\\e2e\\money-boxes-paced.json"
+  },
+  {
+   "name": "sheet-press",
+   "status": "pass",
+   "ms": 12865,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sheet-press.json"
+  },
+  {
+   "name": "delete-row",
+   "status": "pass",
+   "ms": 12424,
+   "note": null,
+   "file": "agent-recipes\\e2e\\delete-row-desktop.json"
+  },
+  {
+   "name": "queue-send",
+   "status": "skipped (needs --allow-send)",
+   "ms": 0,
+   "note": "needs --allow-send",
+   "file": null
+  },
+  {
+   "name": "queue",
+   "status": "pass",
+   "ms": 19401,
+   "note": null,
+   "file": "agent-recipes\\e2e\\queue-windows.wants"
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 4079,
+   "note": null,
+   "file": "agent-recipes\\e2e\\birth-date.wants"
+  },
+  {
+   "name": "sign-out",
+   "status": "pass",
+   "ms": 3111,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-out-mock-desktop.wants"
+  }
+ ]
+}

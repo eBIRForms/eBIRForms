@@ -1,0 +1,15 @@
+{
+ "started_utc": "2026-12-04T09:03:27.106739+00:00",
+ "ended_utc": "2026-12-04T09:05:25.552591+00:00",
+ "command": [
+  "just",
+  "e2e",
+  "windows",
+  "smoke",
+  "--accounts",
+  "mock"
+ ],
+ "run_exit": 0,
+ "ffmpeg_exit": 0,
+ "recording": "C:\\Users\\Administrator\\proof-logs\\fb6a129d-smoke-recorded.mp4"
+}

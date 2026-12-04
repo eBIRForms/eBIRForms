@@ -1,0 +1,155 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:69eea6161522113a",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-090330\\10-delete-row\\slice-2-shots\\003-s6.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-090330\\10-delete-row\\slice-2-shots\\010-s12.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 12230,
+ "recipe": "delete-row-desktop.json",
+ "steps": [
+  {
+   "id": "s0a",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 579
+  },
+  {
+   "id": "s0b",
+   "ok": true,
+   "elapsed_ms": 141
+  },
+  {
+   "id": "s0c",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 360
+  },
+  {
+   "id": "s0d",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 372
+  },
+  {
+   "id": "s0e",
+   "ok": true,
+   "elapsed_ms": 144
+  },
+  {
+   "id": "s0f",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 375
+  },
+  {
+   "id": "s0g",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 627
+  },
+  {
+   "id": "s0h",
+   "ok": true,
+   "elapsed_ms": 358,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-090330\\10-delete-row\\slice-1-shots\\008-s0h.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2440
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 384
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1656
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "elapsed_ms": 98
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 351
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "elapsed_ms": 387,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-090330\\10-delete-row\\slice-2-shots\\003-s6.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "elapsed_ms": 105
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 359
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 364
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 418
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2235
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "elapsed_ms": 102
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "elapsed_ms": 364,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-090330\\10-delete-row\\slice-2-shots\\010-s12.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:a856e8c05cf8e8d6",
+  "fnv1a64:69eea6161522113a"
+ ],
+ "split": true,
+ "ok": true
+}
