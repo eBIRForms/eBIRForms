@@ -26,6 +26,15 @@ export function frameOpen(): boolean {
   return !app.agentLocked() && app.session().kind !== "taxpayer";
 }
 
+/**
+ * Whether the shell may call the owner-scoped `agent_take` host verb at all. The account gate is closed while no owner
+ * room is open, and the host refuses every agent tool in a taxpayer's session; polling there only spams the log. The owner
+ * PIN lock is different: the room is still open, so the poll continues and drops screen commands while letting quit through.
+ */
+export function agentHostOpen(): boolean {
+  return app.booted() && !app.cloudLocked() && app.session().kind !== "taxpayer";
+}
+
 /** The frame's side of the commands: its navigation, its store, the open form page. */
 export function frameDeps(): FrameDeps {
   return {
@@ -63,6 +72,8 @@ export interface BridgeOptions {
   drainEvery?: number;
   /** Whether the frame takes screen commands now (default `frameOpen`). */
   open?: () => boolean;
+  /** Whether the owner-scoped host verb may be polled now (default `agentHostOpen`). */
+  hostOpen?: () => boolean;
   onError?: (error: unknown) => void;
 }
 
@@ -84,19 +95,46 @@ export function startAgentBridge(options: BridgeOptions = {}): () => void {
   const drain = options.drain ?? drainAgent;
   const deps = options.deps ?? frameDeps();
   const state: AgentState = { form: null };
+  const open = options.open ?? frameOpen;
+  let wasOpen = open();
+  let quitting = false;
   return startPolls(
     [
       // The host's side: the listener's requests are answered on this thread, which owns the database.
-      { name: "agent-drain", every: options.drainEvery ?? AGENT_DRAIN_MS, run: () => void drain() },
+      // Shutdown is dataless and passes the host lock: end the run here rather than polling the
+      // owner-scoped command queue for a quit the closed frame may never read.
+      {
+        name: "agent-drain",
+        every: options.drainEvery ?? AGENT_DRAIN_MS,
+        run: () => {
+          if (quitting || !drain()) return;
+          quitting = true;
+          void deps.quit();
+        },
+      },
       // The frame's side: the commands those requests queued.
       {
         name: "agent",
         every: options.every ?? AGENT_POLL_MS,
         run: async () => {
+          // No owner room, not booted, or a taxpayer signed in: the host refuses this owner-scoped verb, so do not call it.
+          if (!(options.hostOpen ?? agentHostOpen)()) return;
+          // Locked: do not even ask for a command. Asking would log one refusal per poll,
+          // and popping would risk holding a stale room command.
+          if (!open()) {
+            wasOpen = false;
+            return;
+          }
+          // Reopening starts a new room for the agent. Anything that waited behind the closed
+          // frame belongs to the screen that was in front then: pop and drop it before the first
+          // command of the open frame, or a sign-in-time navigation would run in the signed-in room.
+          if (!wasOpen) {
+            while (take() !== null) {}
+            wasOpen = true;
+            return;
+          }
           const cmd = parseCommand(take());
           if (!cmd) return;
-          // Locked, or a taxpayer signed in: the command is dropped, not held for whoever signs in next. A quit still ends the run.
-          if (cmd.op !== "quit" && !(options.open ?? frameOpen)()) return;
           await applyCommand(cmd, deps, state);
         },
       },

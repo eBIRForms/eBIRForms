@@ -213,11 +213,18 @@ test("a card's send chip: Checking, Held, Retrying, Needs attention and Not sent
   const send = (stage: SendState["stage"], line = `line of ${stage}`): SendState => ({ stage, line, code: null, next_try_at: null, can_resolve: stage === "needs_attention" });
   expect(sendChip(row({ status: "Queued", send: send("held") }))).toEqual({ label: "Held", tone: "neutral", line: "line of held" });
   expect(sendChip(row({ status: "Queued", send: send("waiting") }))).toEqual({ label: "Retrying", tone: "warning", line: "line of waiting" });
+  const serverLeft = { ...send("waiting", "Waiting for the server you left."), can_resolve: true };
+  expect(sendChip(row({ status: "Queued", send: serverLeft }))).toEqual({ label: "Server left", tone: "warning", line: "Waiting for the server you left." });
   expect(sendChip(row({ status: "Queued", send: send("needs_attention") }))).toEqual({ label: "Needs attention", tone: "warning", line: "line of needs_attention" });
   expect(sendChip(row({ status: "Queued", send: send("checking") }))).toEqual({ label: "Checking", tone: "neutral", line: "line of checking" });
   expect(sendChip(row({ status: "Draft", send: send("refused") }))).toEqual({ label: "Not sent", tone: "danger", line: "line of refused" });
   for (const stage of ["queued", "sending", "sent"] as const) expect(sendChip(row({ send: send(stage) }))).toBe(null);
   expect(sendChip(row({ status: "Submitted", send: sendState("test_sent") }))).toBe(null);
+  expect(sendChip(row({ status: "Submitted", send: send("receipt_unverified", "Receipt email received, not verified: x.") }))).toEqual({
+    label: "Receipt not verified",
+    tone: "warning",
+    line: "Receipt email received, not verified: x.",
+  });
   expect(sendChip(row({}))).toBe(null);
 });
 

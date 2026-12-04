@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "plant": "legacy-fixture",
+  "recipes": [
+    {
+      "name": "sign-in-b",
+      "file": "nsh530-sign-in-b-fresh.wants",
+      "sign_in": true,
+      "required": true
+    },
+    {
+      "name": "lock-b",
+      "file": "nsh530-lock-b.json",
+      "required": true,
+      "macos": "nsh530-lock-b-owner-proof.json",
+      "windows": "nsh530-lock-b-owner-proof.json",
+      "ios": "nsh530-lock-b-owner-proof.json"
+    }
+  ]
+}

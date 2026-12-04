@@ -7225,6 +7225,8 @@ pub struct ReceiptPage {
     /// When the email arrived, already formatted for display; falls back to
     /// `received_at` (BIR's stamp) when the row predates the column.
     pub email_received_at: Option<String>,
+    /// Sender-authentication verdict in person-readable words, when the row carries evidence.
+    pub authentication_line: Option<String>,
     pub body_text: String,
     pub body_html: Option<String>,
 }
@@ -7402,6 +7404,12 @@ fn receipt_page_html(receipt: &ReceiptPage, width: &str, height: &str) -> String
         "<div style=\"margin:0 0 14pt 0\">To: {}</div>",
         html_escape(&receipt.to)
     ));
+    if let Some(authentication_line) = &receipt.authentication_line {
+        html.push_str(&format!(
+            "<div style=\"margin:0 0 14pt 0;padding:7pt 9pt;border:1px solid #a16207;background:#fffbeb;color:#713f12;font-weight:700\">{}</div>",
+            html_escape(authentication_line)
+        ));
+    }
     // The email as BIR sent it when its HTML survived ingest; the plain text
     // only as a fallback. Both said the same thing, and printing both read
     // as a duplicate.
@@ -9126,8 +9134,8 @@ mod tests {
     #[test]
     #[ignore = "writes the group table report"]
     fn uniform_amount_group_table() {
-        let path =
-            std::env::var("GROUP_TABLE_OUT").unwrap_or_else(|_| "../../group-table.md".to_string());
+        let path = bir_core::test_env::var("GROUP_TABLE_OUT")
+            .unwrap_or_else(|_| "../../group-table.md".to_string());
         let out = uniform_amount_group_table_markdown();
         std::fs::write(&path, &out).expect("write group table");
         eprintln!("wrote {path} ({} bytes)", out.len());
@@ -10660,6 +10668,7 @@ no bundle
             to: "filer@example.com".into(),
             received_at: "12 September 2026, 02:52 PM".into(),
             email_received_at: Some("12 September 2026, 02:59 PM".into()),
+            authentication_line: None,
             body_text: "This confirms receipt <of> your submission".into(),
             body_html: Some("<p>This confirms <b>receipt</b></p>".into()),
         };
@@ -10712,6 +10721,20 @@ no bundle
         );
         assert!(!with_text.contains("class=\"receipt-html\""));
         assert!(with_text.contains("class=\"receipt-text\""));
+
+        let unverified = super::ReceiptPage {
+            authentication_line: Some(
+                "Receipt email received, not verified: the mailbox provider did not verify the sender."
+                    .into(),
+            ),
+            ..receipt
+        };
+        let unverified_html =
+            super::filled_document_with_receipt("1601c-2018", &fields, Some(&unverified))
+                .expect("form + unverified receipt");
+        assert!(unverified_html.contains(
+            "Receipt email received, not verified: the mailbox provider did not verify the sender."
+        ));
     }
 
     #[test]
@@ -13496,8 +13519,8 @@ no bundle
     #[ignore = "writes the overflow probe's documents for a diff"]
     fn write_overflow_probe_documents() {
         let (Some(out), Some(sheets)) = (
-            std::env::var_os("OVERFLOW_PROBE_OUT"),
-            std::env::var("OVERFLOW_PROBE_SHEETS").ok(),
+            bir_core::test_env::var_os("OVERFLOW_PROBE_OUT"),
+            bir_core::test_env::var("OVERFLOW_PROBE_SHEETS").ok(),
         ) else {
             return;
         };
@@ -14508,7 +14531,7 @@ no bundle
             env!("CARGO_MANIFEST_DIR"),
             "/src/fixtures/overflow-goldens.json"
         );
-        if std::env::var_os("BIR_PRINT_BLESS_OVERFLOW").is_some() {
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_OVERFLOW").is_some() {
             std::fs::write(path, serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
             return;
         }
@@ -14986,7 +15009,7 @@ no bundle
             })
             .collect();
         assert!(keys > 100, "{keys} plain-box keys filled to fit");
-        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
             let root = concat!(env!("CARGO_MANIFEST_DIR"), "/src/fixtures/");
             std::fs::write(
                 format!("{root}fitting-goldens.json"),
@@ -15132,7 +15155,7 @@ no bundle
             band_fields("1706-2018").contains_key("frm1706:txtBuyerName"),
             "1706's buyer name is filled"
         );
-        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
             std::fs::write(
                 concat!(
                     env!("CARGO_MANIFEST_DIR"),
@@ -15294,8 +15317,8 @@ no bundle
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
         assert_eq!(total, 1433, "band boxes");
-        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
-            || std::env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
+            || bir_core::test_env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
         {
             std::fs::write(
                 concat!(

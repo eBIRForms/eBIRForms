@@ -16,6 +16,7 @@ export interface DebugLockParams {
   account?: string;
   client?: boolean;
   auto?: boolean;
+  forgotVerified?: boolean;
   clientEnded?: boolean;
   totp?: boolean;
   retry?: boolean;
@@ -86,8 +87,10 @@ const stub: LockInterface = {
     if (current.refuseSet === true) throw new Error("Unlock with your current PIN first.");
   },
   biometric: () => calls.set([...calls(), "biometric"]),
-  forgot: () => calls.set([...calls(), "forgot"]),
-  forgotShowsFallback: () => true,
+  forgot: async () => {
+    calls.set([...calls(), "forgot"]);
+    return current.forgotVerified === true;
+  },
   signOut: () => calls.set([...calls(), "signOut"]),
   clientSignIn: () => calls.set([...calls(), "clientSignIn"]),
 };

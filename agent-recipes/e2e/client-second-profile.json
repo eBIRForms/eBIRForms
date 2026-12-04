@@ -5,9 +5,20 @@
   "params": [
     "client_tin",
     "client_name",
-    "client_pin"
+    "client_pin",
+    "tin",
+    "pin"
   ],
   "steps": [
+    {
+      "id": "seed-owner-pin",
+      "op": "invoke",
+      "name": "profile.save",
+      "args": {
+        "tin": "$tin",
+        "pin": "$pin"
+      }
+    },
     {
       "id": "save-client",
       "op": "invoke",
@@ -20,6 +31,14 @@
         "registered_address": "2 TEST ST",
         "zip_code": "1000",
         "pin": "$client_pin"
+      }
+    },
+    {
+      "id": "select-owner",
+      "op": "invoke",
+      "name": "profile.set",
+      "args": {
+        "tin": "$tin"
       }
     }
   ]

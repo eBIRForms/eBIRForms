@@ -1063,8 +1063,10 @@ mod tests {
     /// Run in a child process by the two tests below; a plain test run skips it.
     #[test]
     fn child_counts_tries() {
-        let (Ok(folder), Ok(role)) = (std::env::var(CHILD_FOLDER), std::env::var(CHILD_ROLE))
-        else {
+        let (Ok(folder), Ok(role)) = (
+            crate::test_env::var(CHILD_FOLDER),
+            crate::test_env::var(CHILD_ROLE),
+        ) else {
             return;
         };
         let store = file_store(std::path::Path::new(&folder));
