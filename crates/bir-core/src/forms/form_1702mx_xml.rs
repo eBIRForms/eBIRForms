@@ -1464,7 +1464,7 @@ mod tests {
 
     #[test]
     fn reviewed_source_hash_and_exact_field_round_trip() {
-        let Ok(source_dir) = std::env::var("EBIRFORMS_1702MX_SOURCE_DIR") else {
+        let Ok(source_dir) = crate::test_env::var("EBIRFORMS_1702MX_SOURCE_DIR") else {
             eprintln!("EBIRFORMS_1702MX_SOURCE_DIR not set; skipping external-source test");
             return;
         };

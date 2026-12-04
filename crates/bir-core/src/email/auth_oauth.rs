@@ -17,10 +17,10 @@ use tracing::{info, warn};
 /// person would only meet "GOOGLE_CLIENT_ID must be set".
 pub fn google_sign_in_available() -> bool {
     configured(
-        std::env::var("GOOGLE_CLIENT_ID").ok(),
+        crate::test_env::var("GOOGLE_CLIENT_ID").ok(),
         option_env!("GOOGLE_CLIENT_ID"),
     ) && configured(
-        std::env::var("GOOGLE_CLIENT_SECRET").ok(),
+        crate::test_env::var("GOOGLE_CLIENT_SECRET").ok(),
         option_env!("GOOGLE_CLIENT_SECRET"),
     )
 }
@@ -52,14 +52,14 @@ fn xoauth2_error_for_log(error_text: &str) -> String {
 }
 
 fn get_google_client_id() -> Result<String, anyhow::Error> {
-    std::env::var("GOOGLE_CLIENT_ID")
+    crate::test_env::var("GOOGLE_CLIENT_ID")
         .ok()
         .or_else(|| option_env!("GOOGLE_CLIENT_ID").map(String::from))
         .ok_or_else(|| anyhow::anyhow!("GOOGLE_CLIENT_ID must be set in .env"))
 }
 
 fn get_google_client_secret() -> Result<String, anyhow::Error> {
-    std::env::var("GOOGLE_CLIENT_SECRET")
+    crate::test_env::var("GOOGLE_CLIENT_SECRET")
         .ok()
         .or_else(|| option_env!("GOOGLE_CLIENT_SECRET").map(String::from))
         .ok_or_else(|| anyhow::anyhow!("GOOGLE_CLIENT_SECRET must be set in .env"))
