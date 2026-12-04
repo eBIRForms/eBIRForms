@@ -158,6 +158,12 @@
    "dy": 600
   },
   {
+   "id": "eoptr0",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1200
+  },
+  {
    "id": "eoptn-visible",
    "op": "scroll_until",
    "target": "form-scroll",
