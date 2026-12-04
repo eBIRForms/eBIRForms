@@ -1879,6 +1879,17 @@ class AccountsMockTests(unittest.TestCase):
         wrong["owner_pin"] = "0000"
         self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
 
+    def test_mock_mode_allows_the_runner_legacy_pin_only_in_the_legacy_pin_box(self):
+        params = E2E.mock_account_params()
+        fixture = {"op": "type", "target": "legacy-unlock-pin", "text": "$legacy_pin"}
+        self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
+        self.assertTrue(E2E.is_secret_entry({**fixture, "target": "settings-pin-cells"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({**fixture, "text": "2468"}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["legacy_pin"] = "0000"
+        self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
+
     def test_sign_in_screenshots_stop_after_any_secret_entry(self):
         shot = {"op": "wait_until", "target": "gate-email", "screenshot": True}
         self.assertIsNone(E2E.sign_in_recipe_problem(shot, secret_started=False))
@@ -2339,6 +2350,7 @@ class AccountsMockTests(unittest.TestCase):
                 ("legacy-fixture", "bypass", "without mock"),
                 ("other-generator", "mock", "legacy-fixture"),
                 ("legacy-fixture", "mock", None),
+                ("released-v020-lock", "mock", None),
             ):
                 with self.subTest(plant=plant, accounts=accounts):
                     suite = suite_of(folder, [{"name": "x", "file": "x.wants", "sign_in": True}])

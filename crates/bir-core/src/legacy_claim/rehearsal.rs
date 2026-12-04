@@ -707,9 +707,9 @@ fn a2_rehearsal() {
 
     results.push(rehearse(
         "15",
-        "the released v0.2.0 macOS app's own database (one taxpayer, one edited 0619E draft)",
+        "the released v0.2.0 macOS app's own PIN-locked database (one taxpayer, one edited 0619E draft)",
         released_v020_fixture,
-        |install| run_claim(install, &account("owner"), None),
+        |install| run_claim(install, &account("owner"), Some(LegacyCredential::Pin("2468"))),
     ));
 
     // Shape 11b: the encrypted painted-era file is a permanent failure, left in place.
