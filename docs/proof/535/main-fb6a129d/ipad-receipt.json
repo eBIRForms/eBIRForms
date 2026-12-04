@@ -1,0 +1,187 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "faceid-535-positive-phone",
+  "fingerprint": "fnv1a64:af76f4cb85ba26e4",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "offer",
+      "ok": true,
+      "elapsed_ms": 226,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/001-offer.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "notnow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 567
+    },
+    {
+      "id": "setup",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "helpdesk",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 431
+    },
+    {
+      "id": "adminpinwait",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "adminpin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1794
+    },
+    {
+      "id": "adminsubmit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 949
+    },
+    {
+      "id": "keydonewait",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "keydone",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 518
+    },
+    {
+      "id": "frame",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "menu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 415
+    },
+    {
+      "id": "settingsmenu",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "settings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 483
+    },
+    {
+      "id": "accountnav",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "account",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 451
+    },
+    {
+      "id": "security",
+      "ok": true,
+      "elapsed_ms": 203,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/016-security.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "switchrow",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "enable",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "enableoswindow",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "enabled",
+      "ok": true,
+      "elapsed_ms": 2507,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/021-enabled.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lockmenu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1478
+    },
+    {
+      "id": "lockitem",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "lock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 656
+    },
+    {
+      "id": "lockpage",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "biobutton",
+      "ok": false,
+      "error": "wait_until timed out: node `lock-biometric` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 5881,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/026-biobutton.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/001-offer.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/016-security.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/021-enabled.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/535-ipad3-run2/02-faceid-535-positive-phone/026-biobutton.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 17041
+}

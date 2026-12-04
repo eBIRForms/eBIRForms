@@ -1,0 +1,4 @@
+LocalAuthentication probe on this Mac build host, 2026-12-04:
+canEvaluateBiometrics=false biometryType=1 error=-7 domain=com.apple.LocalAuthentication
+
+Meaning: Touch ID hardware is present (biometryType 1), but no biometric credential is enrolled (LA error -7). The positive macOS Touch ID prompt therefore cannot be driven on this VM.
