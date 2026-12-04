@@ -588,6 +588,13 @@ class SafetyTests(unittest.TestCase):
                      "BIR_DATABASE_PATH"):
             self.assertIn(name, names)
 
+    def test_the_guard_unsets_the_test_panel_and_runtime_seams(self):
+        names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8").split()
+        for name in ("EBIR_TEST_FILE_OPEN_PATH", "EBIR_TEST_FILE_SAVE_PATH", "EBIR_TEST_OS_LOGIN",
+                     "BIR_SHELL_POLL", "BIR_SEED_EXAMPLE_ALERTS", "BIR_TEST_PANIC_ON_START",
+                     "BIR_HEADLESS_DETACHED", "BIR_HEADLESS_LOG", "BIR_HEADLESS_PID"):
+            self.assertIn(name, names)
+
     def test_the_linux_agent_recipe_uses_the_wrapper_only_when_it_exists(self):
         """#913 follow-up: the pinned 24.04 wrapper is used when scripts/setup-linux-nsh.sh wrote it,
         mandatory only under NSH_LINUX_WRAPPER=1, and without it the agent runs natively as main does —
@@ -1864,6 +1871,23 @@ class AccountsMockTests(unittest.TestCase):
         wrong["owner_pin"] = "0000"
         self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
 
+    def test_sign_in_screenshots_stop_after_any_secret_entry(self):
+        shot = {"op": "wait_until", "target": "gate-email", "screenshot": True}
+        self.assertIsNone(E2E.sign_in_recipe_problem(shot, secret_started=False))
+        self.assertEqual(E2E.sign_in_recipe_problem(shot, secret_started=True), "flag 'screenshot'")
+        secret = {"op": "type", "target": "gate-email", "text": "1234"}
+        names = {"gate-email": "gate-email Enter your PIN textbox"}
+        self.assertTrue(E2E.enters_sign_in_secret(secret, names=names))
+        problems = E2E.step_problems([shot, secret, shot], {}, "sign-in.wants", {"sign_in": True}, names)
+        self.assertEqual(sum("flag 'screenshot'" in problem for problem in problems), 1, problems)
+
+    def test_the_sign_in_secret_latch_includes_the_mock_exceptions(self):
+        params = E2E.mock_account_params()
+        for fixture in ({"op": "type", "target": "gate-code-boxes", "text": "$code_1"},
+                        {"op": "type", "target": "set-pin-first", "text": "$owner_pin"}):
+            self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+            self.assertTrue(E2E.enters_sign_in_secret(fixture, params), fixture)
+
     def test_the_first_sign_in_owner_pin_boundary_is_explicit(self):
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "set-pin-page"}))
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-first", "text": "$owner_pin"}))
@@ -1918,7 +1942,7 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.sign_in_recipe_problem(step), "flag 'key-delay-ms'")
         shot = {"op": "wait_until", "target": "gate-code-said", "name": "wrong", "screenshot": True}
         self.assertIsNone(E2E.sign_in_recipe_problem(shot, accounts="mock"))
-        self.assertEqual(E2E.sign_in_recipe_problem(shot), "flag 'screenshot'")
+        self.assertIsNone(E2E.sign_in_recipe_problem(shot), "screenshots before secret entry are not mock-only")
         self.assertEqual(
             E2E.sign_in_recipe_problem({"op": "type", "target": "gate-code-boxes", "text": "$code_1", "screenshot": True},
                                        accounts="mock"),
@@ -2664,6 +2688,8 @@ class SignInBoundaryParserTests(unittest.TestCase):
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
 
     def test_json_sign_in_assertions_refuse_unmodeled_assertion_fields(self):
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "assert", "target": "gate-root", "screenshot": True},
+                                                    secret_started=True), "flag 'screenshot'")
         for field in ("value", "role", "checked", "exists", "visible", "in_viewport", "absent", "state",
                       "states", "fp", "key_delay_ms"):
             step = {"op": "assert", "target": "gate-root", field: True}
