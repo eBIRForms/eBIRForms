@@ -860,6 +860,7 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
         let client_ended = proof == OwnerProofResult::Verified && client_session && session_bound;
         if client_ended {
             crate::bir_module::with_account_database(|db| {
+                crate::account_gate::lock_room_unlocked();
                 crate::client_session::clear_taxpayer_sign_in(db)?;
                 Ok(())
             })?;
@@ -2697,8 +2698,7 @@ mod tests {
         .unwrap();
     }
 
-    fn sign_first_pin_client_in(room: &Room) {
-        write_first_pin_client_room(room);
+    fn sign_fixture_client_in() {
         let bir = crate::bir_module::module();
         assert_eq!(
             bir.call(
@@ -2711,6 +2711,11 @@ mod tests {
             .unwrap(),
             HostValue::Bool(true)
         );
+    }
+
+    fn sign_first_pin_client_in(room: &Room) {
+        write_first_pin_client_room(room);
+        sign_fixture_client_in();
         assert!(crate::client_session::client_session_active_here());
         assert!(crate::account_gate::room_unlocked());
     }
@@ -3137,8 +3142,8 @@ mod tests {
         assert_first_pin_client_proof_state();
     }
 
-    fn sign_plain_client_in(room: &Room) {
-        sign_first_pin_client_in(room);
+    fn write_plain_client_room(room: &Room) {
+        write_first_pin_client_room(room);
         rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
             .unwrap()
             .execute(
@@ -3148,10 +3153,46 @@ mod tests {
             .unwrap();
     }
 
+    fn sign_plain_client_in(room: &Room) {
+        write_plain_client_room(room);
+        sign_fixture_client_in();
+    }
+
+    fn assert_open_client_scope() {
+        assert!(crate::account_gate::room_unlocked());
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+    }
+
     fn assert_client_proof_locked() {
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
         assert!(!crate::account_gate::room_unlocked());
         assert!(crate::account_gate::ensure_unlocked().is_err());
+    }
+
+    #[test]
+    fn biometric_unlock_in_an_open_client_session_ends_it_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-open-client-biometric");
+        write_plain_client_room(&room);
+        call("set_owner_pin", pin("0817")).unwrap();
+        enable_windows_biometrics(&room.id);
+        sign_fixture_client_in();
+        assert_open_client_scope();
+        let answer = futures::executor::block_on(
+            unlock_owner_biometric_with(FakeBiometricOs::windows(OwnerProofResult::Verified))
+                .unwrap(),
+        )
+        .unwrap();
+        let answer = crate::bir_module::to_json(&answer);
+        assert_eq!(answer["proof"], "verified");
+        assert_eq!(answer["client_ended"], true);
+        assert_eq!(answer["unlocked"], false);
+        assert_client_proof_locked();
     }
 
     #[test]
@@ -3161,6 +3202,7 @@ mod tests {
         }
         let room = Room::open("user-open-client-device-proof");
         sign_plain_client_in(&room);
+        assert_open_client_scope();
         let proof = futures::executor::block_on(
             prove_device_owner_with(FakeBiometricOs::windows(OwnerProofResult::Verified)).unwrap(),
         )
@@ -3183,6 +3225,7 @@ mod tests {
         crate::hooks::install_hooks(OsYes);
         let room = Room::open("user-open-client-mac-login");
         sign_plain_client_in(&room);
+        assert_open_client_scope();
         let answer = futures::executor::block_on(
             crate::bir_module::module()
                 .begin(
