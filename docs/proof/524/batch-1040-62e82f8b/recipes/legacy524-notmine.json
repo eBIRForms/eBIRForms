@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "name": "legacy524-notmine",
+ "app": "bir-shell",
+ "steps": [
+  {"id":"unlock-page","op":"wait_until","target":"legacy-unlock","timeout_ms":20000,"screenshot":true},
+  {"id":"not-mine","op":"click","target":"legacy-unlock-not-mine"},
+  {"id":"empty-room-setup","op":"wait_until","target":"set-pin-page","timeout_ms":20000,"screenshot":true},
+  {"id":"no-frame","op":"assert","target":"frame","exists":false}
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "v": 1,
+ "description": "#524 proof harness: locked older data, Not mine leaves it behind and the account starts with an empty room. Local proof-only runner augmentation adds fixed invented authenticator/recovery credentials to the generated locked fixture.",
+ "plant": "locked-fixture",
+ "recipes": [
+  {"name":"legacy-unlock-sign-in","file":"legacy-unlock-sign-in.wants","sign_in":true,"required":true},
+  {"name":"legacy524-notmine","file":"legacy524-notmine.json","required":true}
+ ]
+}
