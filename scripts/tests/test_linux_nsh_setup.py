@@ -426,6 +426,13 @@ class WrapperAccountsMockTextTests(unittest.TestCase):
         safety_line = next(line for line in docker.splitlines() if "-e BUWIZ_NO_KEYCHAIN=1" in line)
         self.assertNotIn("BIR_AUTH_BYPASS", safety_line)
 
+    def test_the_file_panel_seams_are_forwarded(self):
+        """Without them a Linux Docker import/export never sees the seam path: the proof is vacuous."""
+        text = SCRIPT.read_text(encoding="utf-8")
+        docker = text[text.index("exec docker run"):]
+        self.assertIn("-e EBIR_TEST_FILE_SAVE_PATH", docker)
+        self.assertIn("-e EBIR_TEST_FILE_OPEN_PATH", docker)
+
 
 if __name__ == "__main__":
     unittest.main()
