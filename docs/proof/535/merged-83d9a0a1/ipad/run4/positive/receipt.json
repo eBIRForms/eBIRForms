@@ -1,0 +1,389 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "faceid-535-positive-phone",
+  "fingerprint": "fnv1a64:a414fe356900d3e5",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "offer",
+      "ok": true,
+      "elapsed_ms": 182,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/001-offer.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "notnow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "setup",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "helpdesk",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 435
+    },
+    {
+      "id": "adminpinwait",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "adminpin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1719
+    },
+    {
+      "id": "adminsubmit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 927
+    },
+    {
+      "id": "keydonewait",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "keydone",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 481
+    },
+    {
+      "id": "frame",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "menu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "settingsmenu",
+      "ok": true,
+      "elapsed_ms": 53
+    },
+    {
+      "id": "settings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 446
+    },
+    {
+      "id": "accountnav",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "account",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "security",
+      "ok": true,
+      "elapsed_ms": 181,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/016-security.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "switchrow",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "enable",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 433
+    },
+    {
+      "id": "enableoswindow",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "enabled",
+      "ok": true,
+      "elapsed_ms": 689,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/021-enabled.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "covergoneenable",
+      "ok": true,
+      "elapsed_ms": 1254,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/022-covergoneenable.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lockmenu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 460
+    },
+    {
+      "id": "lockitem",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "lock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 665
+    },
+    {
+      "id": "lockpage",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "biobutton",
+      "ok": true,
+      "elapsed_ms": 173,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/027-biobutton.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "biounlock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 428
+    },
+    {
+      "id": "unlockoswindow",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "unlocked",
+      "ok": true,
+      "elapsed_ms": 275,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/030-unlocked.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "covergone",
+      "ok": true,
+      "elapsed_ms": 1536,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/031-covergone.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lockmenu2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "lockitem2",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "lock2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 431
+    },
+    {
+      "id": "pinlock",
+      "ok": true,
+      "elapsed_ms": 165,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/035-pinlock.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1768
+    },
+    {
+      "id": "pinunlocked",
+      "ok": true,
+      "elapsed_ms": 197,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/037-pinunlocked.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "settingsmenu3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 429
+    },
+    {
+      "id": "settingsitem3",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "settings3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 428
+    },
+    {
+      "id": "accountnav3",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "account3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 425
+    },
+    {
+      "id": "securityoff",
+      "ok": true,
+      "elapsed_ms": 175,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/043-securityoff.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "switchoffrow",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2314
+    },
+    {
+      "id": "offwait",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "lockmenu3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1931
+    },
+    {
+      "id": "lockitem3",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "lock3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 718
+    },
+    {
+      "id": "lockpageoff",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "biobuttongone",
+      "ok": true,
+      "elapsed_ms": 164,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/051-biobuttongone.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pinlockoff",
+      "ok": true,
+      "elapsed_ms": 161,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/052-pinlockoff.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/001-offer.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/016-security.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/021-enabled.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/022-covergoneenable.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/027-biobutton.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/030-unlocked.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/031-covergone.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/035-pinlock.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/037-pinunlocked.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/043-securityoff.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/051-biobuttongone.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/535-merge-ipad-run4/02-faceid-535-positive-phone/052-pinlockoff.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 21430
+}

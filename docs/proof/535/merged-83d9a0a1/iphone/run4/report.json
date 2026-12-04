@@ -1,0 +1,51 @@
+{
+ "suite": "faceid-535-proof",
+ "target": "ios",
+ "started": "20261204-020353",
+ "out": "$HOME/BuwizNsh/evidence/e2e/535-merge-iphone-run4",
+ "cli_version": "0.5.0",
+ "app_commit": "83d9a0a1",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-020353-6ee6c93f",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-020353-6ee6c93f/rooms/4ea44e91891615bce3eb48e4c5e331d5/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-faceid-offer",
+   "status": "pass",
+   "ms": 12094,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-faceid-offer.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/535-merge-iphone-run4/01-sign-in-faceid-offer/recording.mp4"
+  },
+  {
+   "name": "faceid-535-positive-phone",
+   "status": "pass",
+   "ms": 23486,
+   "note": null,
+   "file": "agent-recipes/e2e/faceid-535-positive-phone.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/535-merge-iphone-run4/02-faceid-535-positive-phone/recording.mp4"
+  }
+ ]
+}
