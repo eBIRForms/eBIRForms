@@ -159,7 +159,6 @@ fn original_bytes_are_preserved_somewhere(install: &Install, original: &[u8]) ->
     visit(install.dir(), original)
 }
 
-
 /// #1055: once the move is proven, the plaintext original is preserved only inside the
 /// claiming account's own room. Nothing device-wide may keep one account's plaintext data.
 #[test]

@@ -29,6 +29,7 @@ import { bir } from "./bir";
 import { createDemoTaxpayer } from "./bir/testing";
 import { lastOpenFit } from "./screens/auth/parts";
 import { signInFlow } from "./screens/auth/signInFlow";
+import { auth } from "./screens/auth/state";
 import { type EmailParams, fakeEmail, SIGNED_IN } from "./screens/auth/testEmail";
 import { totpCode } from "./screens/auth/testTotp";
 import { app, pollSteps } from "./shell/app";
@@ -63,6 +64,12 @@ interface Params extends EmailParams {
   commitAfter?: number;
   flip?: "opening" | "moving" | "transient" | "permanent" | "offered";
   migrationBlocked?: "transient" | "moved_not_opened" | "permanent" | "offered";
+  /** An offer the owner lock hides until the room is owner-unlocked, as the real host answers it. */
+  ownerUnlockMigration?: "offered" | "legacy_unlock";
+  /** Add of the unlocked offer writes one older profile directly in the room, as the host import does behind the shell. */
+  offerAddsProfile?: boolean;
+  /** The deferred first claim runs inside the owner proof: its data and first-run answer appear before the proof returns. */
+  deferredClaim?: "solo" | "fail";
   /** The commit lands between the two host reads: the first gate read answers locked, every later one unlocked. */
   lateCommit?: boolean;
   /** Show the fake gate's host answer in the readout (migration-commit tests). */
@@ -75,6 +82,8 @@ interface Params extends EmailParams {
   ownerRoomAfterSignIn?: boolean;
   ownerPin?: string;
   ownerPinSet?: boolean;
+  /** A TOTP-only owner lock (the pre-owner-PIN upgrade): this is the correct six-digit code. */
+  ownerTotp?: string;
   ownerLocked?: boolean;
   ownerProof?: "verified" | "unavailable";
   /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
@@ -88,6 +97,8 @@ interface Params extends EmailParams {
   ownerBiometricOffer?: boolean;
   /** Which biometric the fake device offers; face_id unless named. */
   ownerBiometricKind?: "face_id" | "touch_id" | "windows_hello";
+  /** Show a fixture button that directly calls first-run setup's finish action inside this app engine. */
+  setupActionProbe?: boolean;
   /** Delay the fake biometric proof this many milliseconds, so a test can inspect the prompt-pending state. */
   ownerBiometricUnlockMs?: number;
   /** Delay the fake biometric availability read this many milliseconds, as a host round trip can arrive after the lock page. */
@@ -245,9 +256,10 @@ function replaceWithSecondRoom(): void {
 
 function fakeAccount(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
-  type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered";
+  type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered" | "legacy_unlock";
   setFakeGateOpen(p.unlocked === true);
-  let migrationKind = (p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
+  let migrationKind = (p.ownerUnlockMigration ?? p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
+  let ownerMigrationLocked = () => false;
   if (p.keptThrow) {
     // A synchronous throw, not a rejection: the migration note's storage read inside loadKept is not
     // try-wrapped, so this lands before the admin-lock read exactly as an unexpected exception would.
@@ -356,7 +368,8 @@ function fakeAccount(p: Params): void {
     h.migration_state = () => {
       migrationReadCount += 1;
       migrationReads.set(migrationReadCount);
-      return { kind: migrationKind ?? "none", copy_saved: migrationKind === "transient", detail: migrationKind === "transient" || migrationKind === "moved_not_opened" || migrationKind === "permanent" ? "The move stopped here." : "" };
+      const hidden = p.ownerUnlockMigration !== undefined && ownerMigrationLocked();
+      return { kind: hidden ? "none" : (migrationKind ?? "none"), copy_saved: migrationKind === "transient", detail: migrationKind === "transient" || migrationKind === "moved_not_opened" || migrationKind === "permanent" ? "The move stopped here." : "" };
     };
     h.migration_try_again = () => {
       called("migration_try_again");
@@ -364,10 +377,23 @@ function fakeAccount(p: Params): void {
       migrationKind = "moving";
       return null;
     };
+    h.legacy_unlock_state = () => {
+      const offered = migrationKind === "legacy_unlock";
+      return { offered, pin: offered, authenticator: false, recovery_key: false, computer_login: false };
+    };
+    h.legacy_unlock_try = async () => ({ kind: "wrong" as const, wait_secs: 0, profiles: 0, restored: 0, kept: 0, skipped: 0 });
     h.migration_offer_answer = (answer: string) => {
       called(`migration_offer_answer ${answer}`);
+      if (answer === "add" && p.offerAddsProfile === true) {
+        if (!bir.list_taxpayers().some((t) => t.tin_root === "123456788")) {
+          bir.create_taxpayer({ tin_root: "123-456-788", name: "Legacy Fixture Taxpayer", taxpayer_type: "Corporation", head_office: { rdo_code: "039", registered_address: "Pasig", zip_code: "1600" } });
+        }
+        migrationKind = null;
+        return { restored: 1, kept: 0, skipped: 0 };
+      }
       if (answer !== "not_now" && answer !== "no") throw new Error("the offer answer is not_now, no, or add");
       migrationKind = null;
+      return { restored: 0, kept: 0, skipped: 0 };
     };
     h.cloud_account_session_opened = () => {
       called("cloud_account_session_opened");
@@ -391,12 +417,14 @@ function fakeAccount(p: Params): void {
       room_open: p.ownerRoom === true,
       store_lost: false,
       has_pin: p.ownerPinSet === true,
-      has_credential: p.ownerPinSet === true,
+      has_credential: p.ownerPinSet === true || p.ownerTotp !== undefined,
       set_at: null,
+      totp_proven: false,
       unlocked: p.ownerLocked !== true,
       failures: 0,
       wait_secs: 0,
     };
+    ownerMigrationLocked = () => owner.has_pin === true && !owner.unlocked;
     const realSignInPin = bir.sign_in_taxpayer_pin;
     h.sign_in_taxpayer_pin = (tinRoot: string, pin: string) => {
       const ok = realSignInPin(tinRoot, pin);
@@ -429,8 +457,8 @@ function fakeAccount(p: Params): void {
         room_open: p.ownerRoom === true || gateOpen,
         has_pin: redacted ? null : owner.has_pin,
         has_credential: redacted ? null : owner.has_credential,
-        needs_totp: redacted ? null : false,
-        totp_proven: redacted ? null : false,
+        needs_totp: redacted ? null : p.ownerTotp !== undefined && !owner.has_pin,
+        totp_proven: redacted ? null : owner.totp_proven,
         set_at: redacted ? null : owner.set_at,
       };
     };
@@ -443,6 +471,14 @@ function fakeAccount(p: Params): void {
       expected = pin;
       return null;
     };
+    h.verify_owner_totp = (token: string) => {
+      called("verify_owner_totp");
+      if (token === p.ownerTotp) {
+        owner.totp_proven = true;
+        return true;
+      }
+      return false;
+    };
     h.verify_owner_pin = async (pin: string) => {
       called("verify_owner_pin");
       if (pin === expected) {
@@ -450,6 +486,13 @@ function fakeAccount(p: Params): void {
         // opens the owner's frame directly, and the client record clears because the owner is back.
         if (ownerClientRecord) writeOwnerClientRecord(false);
         owner.unlocked = true;
+        if (p.deferredClaim === "solo") {
+          createDemoTaxpayer();
+          if (!bir.auth_state().setup_complete) bir.setup_solo("000123453");
+        }
+        if (p.deferredClaim === "fail") {
+          bir.record_screen_log("warn", "deferred silent legacy claim did not finish: Transient");
+        }
         return true;
       }
       owner.failures += 1;
@@ -458,7 +501,7 @@ function fakeAccount(p: Params): void {
     h.lock_now = () => {
       called("lock_now");
       lockNowSeen = true;
-      if (!owner.has_pin) return false;
+      if (!owner.has_credential) return false;
       owner.unlocked = false;
       return true;
     };
@@ -482,6 +525,10 @@ function fakeAccount(p: Params): void {
     h.unlock_owner_biometric = async () => {
       called("unlock_owner_biometric");
       if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
+      if (ownerClientRecord) {
+        writeOwnerClientRecord(false);
+        return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: false, client_ended: true };
+      }
       owner.unlocked = true;
       return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: true, client_ended: false };
     };
@@ -534,6 +581,7 @@ function Readout() {
       <Text testID="demo-migration-reads">{`migration reads: ${migrationReads()}`}</Text>
       <Text testID="demo-fit">{fitLine()}</Text>
       <Text testID="demo-key">{`key: ${recoveryKey}`}</Text>
+      <Text testID="demo-setup-state">{`setup state: step=${app.setup().step} pending=${app.setup().pending ?? "none"} key=${auth.setupKey() === null ? "none" : "held"}`}</Text>
       <Text testID="demo-rooms-backing">{`rooms backing ${backingSummary()}`}</Text>
     </View>
   );
@@ -706,6 +754,10 @@ function Demo() {
             }}
           />
           <Text testID="demo-probe-result">{probeResult()}</Text>
+        </If>
+        <If when={p.setupActionProbe === true}>
+          <AppButton testID="demo-finish-helpdesk" label="Test: finish helpdesk" size="sm" onPress={() => auth.finishHelpdeskSetup()} />
+          <AppButton testID="demo-client-sign-in" label="Test: client sign-in" size="sm" onPress={() => app.ownerLockFace.clientSignIn()} />
         </If>
         <If when={p.signOut === true}>
           <AppButton
