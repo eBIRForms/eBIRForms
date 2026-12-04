@@ -1,0 +1,104 @@
+{
+ "suite": "client-handoff",
+ "target": "macos",
+ "started": "20261204-091325",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/kit081-macos-client-handoff",
+ "cli_version": "0.5.0",
+ "app_commit": "6cad6883",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-091325-8fdabb5b",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-091325-8fdabb5b/rooms/bc1bde8ceb6cdf2cd348e06abccae9fa/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4790,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 607,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 8477,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-macos.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "status": "pass",
+   "ms": 188,
+   "note": null,
+   "file": "agent-recipes/e2e/client-second-profile.json"
+  },
+  {
+   "name": "linux-enable-client-handoff",
+   "status": "pass",
+   "ms": 4839,
+   "note": null,
+   "file": "agent-recipes/e2e/macos-enable-client-handoff.json"
+  },
+  {
+   "name": "linux-client-sign-in-open",
+   "status": "pass",
+   "ms": 1911,
+   "note": null,
+   "file": "agent-recipes/e2e/macos-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-back",
+   "status": "pass",
+   "ms": 1248,
+   "note": null,
+   "file": "agent-recipes/e2e/client-sign-in-back.json"
+  },
+  {
+   "name": "linux-client-sign-in-submit",
+   "status": "pass",
+   "ms": 1284,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-submit.json"
+  },
+  {
+   "name": "linux-client-scope-proof",
+   "status": "pass",
+   "ms": 1644,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-scope-proof.json"
+  },
+  {
+   "name": "linux-owner-return",
+   "status": "pass",
+   "ms": 3406,
+   "note": null,
+   "file": "agent-recipes/e2e/macos-owner-return.json"
+  }
+ ]
+}

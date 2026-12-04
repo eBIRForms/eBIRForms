@@ -1,0 +1,83 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-delete-row",
+  "fingerprint": "fnv1a64:51ab0a0f07111ea8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1184
+    },
+    {
+      "id": "s0b",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "s0c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 413
+    },
+    {
+      "id": "s0d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 681
+    },
+    {
+      "id": "s0e",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "s0f",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 645
+    },
+    {
+      "id": "s0g",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 996
+    },
+    {
+      "id": "s0h",
+      "ok": true,
+      "elapsed_ms": 159,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/10-delete-row/slice-1-shots/008-s0h.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2431
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 473
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1392
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/10-delete-row/slice-1-shots/008-s0h.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 8407
+}

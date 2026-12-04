@@ -1,0 +1,113 @@
+{
+ "suite": "second-account",
+ "target": "ios",
+ "started": "20261204-093601",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account",
+ "cli_version": "0.5.0",
+ "app_commit": "6cad6883",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-093601-b8db7a30",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-093601-b8db7a30/rooms/a4286b560eb16e81910918491d687ea2/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-a",
+   "status": "pass",
+   "ms": 12866,
+   "note": null,
+   "file": "agent-recipes/e2e/second-account-sign-in-a.wants"
+  },
+  {
+   "name": "setup-a",
+   "status": "pass",
+   "ms": 700,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "taxpayer-a",
+   "status": "pass",
+   "ms": 25665,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "pass",
+   "ms": 5159,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants"
+  },
+  {
+   "name": "sign-in-b",
+   "status": "pass",
+   "ms": 11938,
+   "note": null,
+   "file": "agent-recipes/e2e/second-account-sign-in-b.wants"
+  },
+  {
+   "name": "setup-b",
+   "status": "pass",
+   "ms": 656,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "taxpayer-b",
+   "status": "pass",
+   "ms": 25135,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  },
+  {
+   "name": "sign-out-b",
+   "status": "pass",
+   "ms": 3968,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants"
+  },
+  {
+   "name": "sign-in-a-return",
+   "status": "pass",
+   "ms": 9299,
+   "note": null,
+   "file": "agent-recipes/e2e/second-account-sign-in-a-return.wants"
+  },
+  {
+   "name": "a-sees-a-not-b",
+   "status": "fail",
+   "ms": 176,
+   "note": null,
+   "file": "agent-recipes/e2e/second-account-a-only.wants",
+   "step": "s2",
+   "error": "node `context-pill` not found",
+   "error_code": "not_found",
+   "line": "assert context-pill name=\"Tax profile: $name_a\" --screenshot",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/10-a-sees-a-not-b/failure.png",
+   "tree": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/10-a-sees-a-not-b/failure-tree.json"
+  }
+ ]
+}

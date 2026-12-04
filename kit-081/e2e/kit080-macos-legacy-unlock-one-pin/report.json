@@ -1,0 +1,48 @@
+{
+ "suite": "legacy-unlock-one-pin",
+ "target": "macos",
+ "started": "20261204-095856",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/kit080-macos-legacy-unlock-one-pin",
+ "cli_version": "0.5.0",
+ "app_commit": "c7054724",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-095856-411eb9ec",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-095856-411eb9ec/rooms/19662d1e9855b8439a4af082f830f211/bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 2104,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "legacy-unlock-one-pin",
+   "status": "pass",
+   "ms": 1498,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-one-pin.wants"
+  }
+ ]
+}
