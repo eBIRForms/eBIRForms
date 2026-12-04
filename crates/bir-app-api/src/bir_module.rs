@@ -562,7 +562,16 @@ fn take_worker(engine: Option<u64>) -> TakenWorker {
 }
 
 /// Wait for a taken worker to stop and drop it (see [`SubmissionWorker::stop_and_drop`]).
+/// Test-only: the next finish_worker panics, reproducing a dying finisher for #1033's proof.
+#[cfg(test)]
+pub(crate) static FINISH_WORKER_PANIC_FOR_TEST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 fn finish_worker(taken: TakenWorker, ended: u64) {
+    #[cfg(test)]
+    if FINISH_WORKER_PANIC_FOR_TEST.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        panic!("the test's injected finish panic");
+    }
     match taken {
         TakenWorker::None => {}
         TakenWorker::Others(owner) => tracing::info!(
