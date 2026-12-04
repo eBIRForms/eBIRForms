@@ -34,6 +34,30 @@ macro_rules! redacted_eprintln {
     };
 }
 
+/// One start-up failure line into the daemon log beside the stderr report. A serve running
+/// in-process or in a foreground terminal keeps no capture of that stderr, so a dead start-up
+/// otherwise reads as a bare refusal with an empty log — the matrix failure that could not
+/// explain itself. A detached child already writes its stderr into the log; teeing there
+/// would double every line. The line passes the same secret mask as every log write, and the
+/// person's home folder never reaches it.
+fn tee_startup_failure(line: &str) {
+    if std::env::var_os(headless_daemon::DETACHED_ENV).is_some() {
+        return;
+    }
+    use std::io::Write;
+    let mut text = bir_core::logging::redact_secrets(line);
+    for variable in ["HOME", "USERPROFILE"] {
+        if let Some(home) = std::env::var_os(variable)
+            && !home.is_empty()
+        {
+            text = text.replace(&home.to_string_lossy().into_owned(), "~");
+        }
+    }
+    if let Ok(mut file) = headless_daemon::ensure_log_file(&headless_daemon::log_path()) {
+        let _ = writeln!(file, "{text}");
+    }
+}
+
 /// The executable the discovery record names. The binary is `bir`, as is the NSH app's record, so the daemon keeps
 /// the old name here: `bir-mcp` reads it as headless mode and `connect_running` finds the daemon by it.
 const RECORD_EXECUTABLE: &str = "bir-headless";
@@ -458,24 +482,26 @@ fn load_serve_config() -> Result<gpui_agent::security::AgentConfig, ExitCode> {
     // First: a named database this build would not obey opens nothing (accounts-and-lock I3).
     if let Some(why) = ignored_override_refusal(db::ignored_database_path().as_deref()) {
         redacted_eprintln!("{why}");
+        tee_startup_failure(&why);
         return Err(ExitCode::from(2));
     }
     let config = match from_env() {
         Ok(Some(config)) => config,
         Ok(None) => {
-            redacted_eprintln!(
-                "bir serve is an automation host. Start it with GPUI_AGENT=1.\n\
+            let message = "bir serve is an automation host. Start it with GPUI_AGENT=1.\n\
                  Example:\n\
                  export GPUI_AGENT=1\n\
                  export GPUI_AGENT_TOKEN=dev-secret\n\
                  export GPUI_AGENT_ADDR=127.0.0.1:17421\n\
                  cargo run --locked -p bir-cli -- serve\n\
-                 (GPUI_AGENT_INSECURE_NO_TOKEN=1 is demo-only; never against the live DB)"
-            );
+                 (GPUI_AGENT_INSECURE_NO_TOKEN=1 is demo-only; never against the live DB)";
+            redacted_eprintln!("{message}");
+            tee_startup_failure(message);
             return Err(ExitCode::from(2));
         }
         Err(error) => {
             redacted_eprintln!("refusing to start automation: {error}");
+            tee_startup_failure(&format!("refusing to start automation: {error}"));
             return Err(ExitCode::from(2));
         }
     };
@@ -485,11 +511,11 @@ fn load_serve_config() -> Result<gpui_agent::security::AgentConfig, ExitCode> {
     // ignored, so the signed-in account's room is the live database and the token is required.
     let using_path_override = db::single_room_database().is_some();
     if live_database_token_required(token_set, using_path_override) {
-        redacted_eprintln!(
-            "refusing to open the live app database (the signed-in account's room) without GPUI_AGENT_TOKEN.\n\
+        let message = "refusing to open the live app database (the signed-in account's room) without GPUI_AGENT_TOKEN.\n\
              export GPUI_AGENT_TOKEN=... (never log the value). \
-             CI may set BIR_DATABASE_PATH to a temp file."
-        );
+             CI may set BIR_DATABASE_PATH to a temp file.";
+        redacted_eprintln!("{message}");
+        tee_startup_failure(message);
         return Err(ExitCode::from(2));
     }
     Ok(config)
@@ -942,6 +968,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             }
             Err(error) => {
                 redacted_eprintln!("{error}");
+                tee_startup_failure(&error);
                 return Err(ExitCode::from(1));
             }
         };
@@ -974,7 +1001,9 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 continue;
             }
             Err(error) => {
-                redacted_eprintln!("{}", bind_failure_message(config.addr, &error));
+                let message = bind_failure_message(config.addr, &error);
+                redacted_eprintln!("{message}");
+                tee_startup_failure(&message);
                 return Err(ExitCode::from(2));
             }
         };
@@ -988,9 +1017,11 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 thread::sleep(Duration::from_millis(200));
                 continue;
             }
-            redacted_eprintln!(
+            let message = format!(
                 "gpui-agent bind {addr} accepted no connections. Quit shell GUI                  or the previous headless process and retry.                  `bir serve --wait` polls until a handshake succeeds."
             );
+            redacted_eprintln!("{message}");
+            tee_startup_failure(&message);
             return Err(ExitCode::from(2));
         }
 
@@ -2070,7 +2101,7 @@ mod tests {
                             "user-c".to_owned()
                         ]
                     );
-                    let outcome_b = spawn_serve(false);
+                    let outcome_b = spawn_serve(true);
                     wait_for_hello(&outcome_b);
                     assert!(
                         bir_core::db::open_serve_database_at(&layout.room_database(&room_b))
@@ -2087,7 +2118,7 @@ mod tests {
                     wait_for_serve_exit(&outcome_b);
                     assert!(!pid_path.exists(), "the pid file is gone after B's exit");
 
-                    let outcome_c = spawn_serve(false);
+                    let outcome_c = spawn_serve(true);
                     wait_for_hello(&outcome_c);
                     assert!(
                         bir_core::db::open_serve_database_at(&layout.room_database(&room_c))
@@ -2160,6 +2191,135 @@ mod tests {
                         super::NOT_SIGNED_IN,
                         "the signed-out refusal is the sign-in line"
                     );
+                });
+            },
+        );
+    }
+
+    /// A start-up failure explains itself in the daemon log even when serve runs in-process,
+    /// the matrix's shape: before the tee the file stayed empty because start-up errors only
+    /// went to stderr, and a dead serve read as `serve died; log:` with nothing after it.
+    /// The port-held contrast the matrix relies on since rounds two and three spawn with the
+    /// wait: with the port held, `serve(false)` dies at once while `serve(true)` waits and
+    /// then serves — so a rebind that loses a scheduling race is a wait, never a death.
+    #[test]
+    fn serve_startup_errors_reach_the_log_and_the_wait_survives_a_held_port() {
+        crate::test_isolation::run_in_child(
+            "agent::headless::tests::serve_startup_errors_reach_the_log_and_the_wait_survives_a_held_port",
+            || {
+                let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
+                use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
+                use gpui_agent::Op;
+                let dir = tempfile::tempdir().unwrap();
+                let layout = Layout::at(dir.path().join("device"));
+                std::fs::create_dir_all(layout.device_dir()).unwrap();
+                let server = "http://localhost:3008";
+                let room = room_id_for(server, "user-a");
+                let store = DeviceStore::open(&layout).unwrap();
+                layout.create_room_dir(&room).unwrap();
+                drop(bir_core::db::open_serve_database_at(&layout.room_database(&room)).unwrap());
+                store
+                    .add_room(&RoomRecord {
+                        room_id: room.clone(),
+                        origin: server.to_owned(),
+                        user_id: "user-a".to_owned(),
+                        email: Some("user-a@example.test".to_owned()),
+                        created_at: "2026-12-02T00:00:00+00:00".to_owned(),
+                        from_legacy: false,
+                    })
+                    .unwrap();
+
+                let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                let serve_addr = holder.local_addr().unwrap().to_string();
+                let log_file = dir.path().join("serve.log");
+                let env: Vec<(&str, Option<String>)> = vec![
+                    ("EBIR_TEST_ENV", Some("1".into())),
+                    ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+                    ("GPUI_AGENT", Some("1".into())),
+                    ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+                    ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+                    (
+                        "BIR_HEADLESS_LOG",
+                        Some(log_file.to_str().unwrap().to_owned()),
+                    ),
+                    (
+                        "BIR_HEADLESS_PID",
+                        Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+                    ),
+                    (
+                        "GPUI_AGENT_RUNTIME_DIR",
+                        Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+                    ),
+                ];
+                bir_core::test_env::with_vars_scoped(env, || {
+                    let _guards = ProofGuards::arm();
+                    struct DeviceDirReset;
+                    impl Drop for DeviceDirReset {
+                        fn drop(&mut self) {
+                            bir_core::platform::set_device_dir_override(None);
+                        }
+                    }
+                    let _device_reset = DeviceDirReset;
+                    bir_core::platform::set_device_dir_override(Some(
+                        layout.device_dir().to_path_buf(),
+                    ));
+                    bir_core::account_session::save_stored(&stored_for(server, "user-a")).unwrap();
+
+                    // The port is held: serve without the wait dies at once — the death the
+                    // matrix's rounds two and three risked on a lost rebind race — and the
+                    // refusal explains itself in the daemon log, never in prose on stderr alone.
+                    let died = super::serve(false);
+                    assert!(died.is_err(), "a held port kills the no-wait serve");
+                    let written = std::fs::read_to_string(&log_file).unwrap_or_default();
+                    assert!(
+                        written.contains("in use") || written.contains("failed to bind"),
+                        "the start-up failure explains itself in the daemon log, got: {written:?}"
+                    );
+
+                    // The wait instead outlives the held port and serves once it frees.
+                    let device = bir_core::platform::capture_device_dir_override();
+                    let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+                    let outcome_in_thread = outcome.clone();
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        tx.send(()).unwrap();
+                        *outcome_in_thread.lock().unwrap() =
+                            Some(device.run(|| super::serve(true)));
+                    });
+                    rx.recv().unwrap();
+                    std::thread::sleep(std::time::Duration::from_millis(1200));
+                    assert!(
+                        outcome.lock().unwrap().is_none(),
+                        "the waiting serve outlives the held port"
+                    );
+                    drop(holder);
+                    let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                        .with_timeout(std::time::Duration::from_secs(3))
+                        .with_token("proof-token".to_owned());
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                    loop {
+                        if client.expect_ok(Op::Hello).is_ok() {
+                            break;
+                        }
+                        assert!(
+                            outcome.lock().unwrap().is_none(),
+                            "the waiting serve died; log: {}",
+                            std::fs::read_to_string(&log_file).unwrap_or_default()
+                        );
+                        assert!(std::time::Instant::now() < deadline, "never answered");
+                        std::thread::sleep(std::time::Duration::from_millis(150));
+                    }
+                    // sign out so the serve exits and the thread joins the test's end cleanly
+                    let account_path = layout.device_dir().join("buwiz-cloud-account.json");
+                    let _ = std::fs::remove_file(&account_path);
+                    bir_core::account_session::cache_owner(None);
+                    for _ in 0..40 {
+                        if client.expect_ok(Op::Hello).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                    wait_for_serve_exit(&outcome);
                 });
             },
         );

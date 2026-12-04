@@ -20,6 +20,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   const pin = signal("");
   const wrong = signal(false);
   const clientEnded = signal(false);
+  const readRetry = signal(false);
   const forgotNote = signal(false);
   const signOutAsk = signal(false);
   const reread = () => state.set(props.face.lockState());
@@ -56,6 +57,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
       pin.set("");
       wrong.set(result.kind === "wrong");
       clientEnded.set(result.kind === "client-ended");
+      readRetry.set(result.kind === "retry");
       if (result.kind === "wait") {
         state.set({ ...state(), wait_secs: result.secs });
       } else if (result.kind === "lost") {
@@ -95,7 +97,10 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
             <ErrorLine message={state().needs_totp && !state().totp_proven ? "Wrong PIN or code." : "Wrong PIN."} testID="owner-lock-error" />
           </If>
           <If when={clientEnded()}>
-            <Text variant="meta" tone="fg2" class="text-center" testID="owner-lock-client-ended">Client sign-in ended. Enter the owner PIN again to unlock.</Text>
+            <Text variant="meta" tone="fg2" class="text-center" testID="owner-lock-client-ended">{state().needs_totp && !state().totp_proven ? "Client sign-in ended. Enter your authenticator code, then the owner PIN, to unlock." : "Client sign-in ended. Enter the owner PIN again to unlock."}</Text>
+          </If>
+          <If when={readRetry()}>
+            <Text variant="meta" tone="fg2" class="text-center" testID="owner-lock-read-retry">The lock could not be read just then. Try again.</Text>
           </If>
           <If when={biometric() !== "none"}>
             <PageButton testID="lock-biometric" label={BIOMETRIC_LABEL[biometric() as keyof typeof BIOMETRIC_LABEL]} icon="lock" onPress={props.face.biometric} />

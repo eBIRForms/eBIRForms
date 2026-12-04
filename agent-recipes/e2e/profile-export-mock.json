@@ -14,15 +14,15 @@
  "recipes": [
   {
    "name": "sign-in-mock-fresh",
-   "file": "sign-in-mock-fresh.wants",
    "sign_in": true,
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "desktop": "sign-in-mock-fresh.wants"
   },
   {
    "name": "setup-start",
-   "file": "setup-start.wants",
-   "required": true
+   "required": true,
+   "desktop": "setup-start.wants"
   },
   {
    "name": "sign-up",
@@ -42,14 +42,14 @@
   },
   {
    "name": "seed-export-draft",
-   "file": "seed-export-draft.json",
    "required": true,
-   "plane": "data"
+   "plane": "data",
+   "desktop": "seed-export-draft.json"
   },
   {
    "name": "export-profile-seam",
-   "file": "export-profile-seam.wants",
    "required": true,
+   "desktop": "export-profile-seam.wants",
    "linux": "export-profile-seam-narrow.wants"
   }
  ]
