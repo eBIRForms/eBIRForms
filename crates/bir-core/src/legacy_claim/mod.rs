@@ -1618,7 +1618,19 @@ impl LegacyClaim {
         }
         let db = Database::open(room_file)
             .map_err(|error| db_failure(MovedNotOpenedReason::Open, error))?;
-        let fixed = (|| -> Result<Vec<(String, String)>, crate::db::DbError> {
+        // Power loss, not process death, is the danger here: the room runs at synchronous = NORMAL
+        // (db/mod.rs), so commits can sit in the WAL unsynced while the claim record — device.db, at
+        // FULL — already calls step 6 done. A cut in that window loses the fix-ups and the retire
+        // for good. This connection therefore commits at FULL: what step 6 writes is on disk before
+        // the record may advance, and the checkpoint below puts the bytes in the database file
+        // itself. Process kills are unaffected either way (the WAL survives them).
+        if let Err(error) = db.conn.execute_batch("PRAGMA synchronous = FULL") {
+            return Err(db_failure(
+                MovedNotOpenedReason::Open,
+                crate::db::DbError::Sqlite(error),
+            ));
+        }
+        let fixed = (|| -> Result<(Vec<(String, String)>, bool), crate::db::DbError> {
             #[cfg(test)]
             if injected(Inject::Fixups).is_some() {
                 return Err(sqlite_full());
@@ -1661,22 +1673,57 @@ impl LegacyClaim {
             crate::restore_guard::mark_restored_rows_pending(room_file)
                 .map_err(crate::db::DbError::Io)?;
             crate::import::demote_restored_queued_returns(&db)?;
-            if crate::import::queued_send_evidence_pending(&db)? {
+            // The marker's unlink is the LAST room-side act of the step, after the durability
+            // checkpoint below: a power cut may never lose the demotion while the marker that
+            // would repeat it is already gone. Holding it past the checkpoint is always safe —
+            // a surviving marker only repeats the demotion at the next worker launch.
+            let clear_marker = !crate::import::queued_send_evidence_pending(&db)?;
+            if !clear_marker {
                 tracing::info!("legacy claim: moved queued rows carry send evidence; sending stays held for reconciliation");
-            } else {
-                let _ = crate::restore_guard::clear_restored_rows_pending(room_file);
             }
-            Ok(device_values)
+            Ok((device_values, clear_marker))
         })()
         .map_err(|error| {
             db_failure(MovedNotOpenedReason::Fixups, error)
         })?;
+        let (fixed, clear_marker) = fixed;
         // The untyped legacy credentials retire in this same fix-ups write into the room, ahead of
         // every Done: a failure is passing — transient, the record not Done, the resume retries —
         // exactly what a failed adoption of the typed PIN below answers today. The two writes
         // cannot share one transaction: the adoption is a device-store row, this is the room file.
         if let Err(detail) = Self::retire_untyped_legacy_credentials(&db, record.unlocked_by) {
             return Err(StepFailure::Passing(TransientCause::Io, detail));
+        }
+        // The retire is the step's last room write: checkpoint the WAL into the database file and
+        // truncate it, so even a close that no other connection outlives cannot leave the step's
+        // bytes only in a side file. The result row is checked — busy or an error is the same
+        // passing failure as the retire's: transient, not Done, retried at the resume.
+        if let Some(error) = injected(Inject::Checkpoint) {
+            return Err(StepFailure::Passing(TransientCause::Io, error.to_string()));
+        }
+        let checkpoint = db
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                row.get::<_, i64>(0)
+            });
+        match checkpoint {
+            Ok(0) => {
+                #[cfg(any(test, feature = "test-support"))]
+                FIXUP_CHECKPOINTS_FOR_TEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            Ok(_) => {
+                return Err(StepFailure::Passing(
+                    TransientCause::Io,
+                    "the room database is busy for its checkpoint".into(),
+                ));
+            }
+            Err(error) => {
+                return Err(StepFailure::Passing(TransientCause::Io, error.to_string()));
+            }
+        }
+        // Durable now: the marker may go.
+        if clear_marker {
+            let _ = crate::restore_guard::clear_restored_rows_pending(room_file);
         }
         drop(db);
 
@@ -2664,6 +2711,9 @@ pub(crate) enum Inject {
     /// Step 6: the room file's transaction (made as SQLite's own `SQLITE_FULL`, only in tests).
     #[cfg_attr(not(test), allow(dead_code))]
     Fixups,
+    /// Step 6: the durability checkpoint of the room write.
+    #[cfg_attr(not(test), allow(dead_code))]
+    Checkpoint,
     /// Step 6: the retirement of the untyped legacy credentials.
     #[cfg_attr(not(test), allow(dead_code))]
     Retire,
@@ -2698,6 +2748,11 @@ pub(crate) fn injected(point: Inject) -> Option<std::io::Error> {
     let _ = point;
     None
 }
+
+/// Counts the completed step-6 checkpoints; a test reads it to prove the finish ran one.
+#[cfg(any(test, feature = "test-support"))]
+pub static FIXUP_CHECKPOINTS_FOR_TEST: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
 
 #[cfg(feature = "test-support")]
 static FAIL_DEVICE_ROWS_FOR_TEST: std::sync::atomic::AtomicBool =

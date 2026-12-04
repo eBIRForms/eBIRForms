@@ -3597,6 +3597,73 @@ fn an_authenticator_claim_retires_both_credentials() {
     );
 }
 
+/// (power-cut) The room writes of step 6 must be durable before the record may advance: the room
+/// runs at synchronous = NORMAL, so without the step's own FULL commit and checkpoint a power cut
+/// after the record passes step 6 loses the retire for good. Red on the un-fixed tree: no
+/// checkpoint runs in the finish at all.
+#[test]
+fn step_six_checkpoints_the_room_before_the_record_advances() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    let before = super::FIXUP_CHECKPOINTS_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst);
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"))
+        .unwrap();
+    let outcome = ready.claim(&claim);
+    done_room(&outcome);
+    let after = super::FIXUP_CHECKPOINTS_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        after > before,
+        "step 6 never checkpoints the room: a power cut after the record passes it loses the retire"
+    );
+}
+
+/// (power-cut, the order) The durability step sits ahead of BOTH the record's advance and the
+/// restored-rows marker's unlink: an injected failure of the checkpoint leaves the marker in
+/// place — so the next worker launch repeats the demotion — and the record is never Done.
+#[test]
+fn a_failed_checkpoint_leaves_the_marker_and_the_record_not_done() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"))
+        .unwrap();
+    INJECT_AT.with(|at| at.set(Some(Inject::Checkpoint)));
+    let outcome = ready.claim(&claim);
+    match outcome {
+        Outcome::Transient(_) => {}
+        other => panic!("a failed durability step is never Done: {other:?}"),
+    }
+    let record = claim.record().unwrap().unwrap();
+    assert_ne!(
+        record.step,
+        Step::Done,
+        "the record did not advance past a failed durability step"
+    );
+    let room = crate::rooms::RoomId::parse(&record.room.clone().unwrap_or_default()).unwrap();
+    assert!(
+        crate::restore_guard::restored_rows_pending(&install.room_file(&room)),
+        "the marker survives a failed checkpoint: the demotion is repeated at the next worker launch"
+    );
+    // The hold released, the resume checkpoints, finishes and NOW the marker may go.
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert!(
+        !crate::restore_guard::restored_rows_pending(&install.room_file(&room)),
+        "after the durable finish the marker is cleared"
+    );
+}
+
 /// (6) A record written before this rule — no unlocked_by — retires NOTHING and fails nothing:
 /// an older build's claim in flight finishes exactly as it always did.
 #[test]
