@@ -525,6 +525,63 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         agent = next(line for line in features.splitlines() if line.startswith("agent"))
         self.assertIn("dep:gpui-agent", agent)
 
+    def test_the_justfile_store_recipes_carry_no_development_settings(self) -> None:
+        # #556 box 3 for the owner-run store builds: the justfile's store and upload recipes
+        # (there is no iOS or Google Play workflow; these recipes ARE those builds) never touch the
+        # development environment and never pass a dev/agent feature. The one designed exception is
+        # the MAS recipe's NSH_MAS_AGENT mechanism for internal TestFlight, defaulting off and refused
+        # at upload without the explicit testflight-agent path — covered by test_agent_upload_guard.py.
+        def recipe(name):
+            # A justfile recipe's body: from its header line to the next line that starts a new
+            # recipe, an attribute line or the file's end (a non-indented, non-empty line).
+            lines = self.justfile.splitlines(keepends=True)
+            start = next(
+                k for k, line in enumerate(lines)
+                if re.match(rf"^{re.escape(name)}(?:\s[^:\n]*)?:(\s.*)?$", line)
+            )
+            end = len(lines)
+            for k in range(start + 1, len(lines)):
+                line = lines[k]
+                if line.strip() and not line[0].isspace() and not line.startswith("#"):
+                    end = k
+                    break
+            return "".join(lines[start:end])
+
+        recipes = {}
+        for name in (
+            "app",
+            "_package-mac-appstore",
+            "testflight-upload",
+            "ios-appstore",
+            "ios-appstore-upload",
+            "play-bundle",
+            "play-sign",
+        ):
+            recipes[name] = recipe(name)
+        for name, body in recipes.items():
+            with self.subTest(recipe=name):
+                self.assertTrue(body, f"recipe {name} not found")
+                self.assertNotIn("BIR_AUTH_BYPASS", body)
+                self.assertNotIn("BIR_SFTP_DRY_RUN", body)
+                for line in body.splitlines():
+                    if "--features" in line:
+                        features = line.split("--features", maxsplit=1)[1]
+                        self.assertNotRegex(features, r"(^|[\s,\"'])dev([\s,\"']|$)")
+                        self.assertNotRegex(features, r"(^|[\s,\"'])agent([\s,\"']|$)")
+
+    def test_the_mas_agent_mechanism_defaults_off_and_is_upload_guarded(self) -> None:
+        # The one intentional agent path of any store build: internal TestFlight only. The recipe
+        # must default the switch off, and both upload recipes must run the guard that refuses an
+        # agent build without the explicit testflight-agent allowance.
+        match = re.search(r"(?ms)^_package-mac-appstore\s.*?(?=^[a-z_\[]|\Z)", self.justfile)
+        body = match.group(0) if match else ""
+        self.assertIn("export NSH_MAS_AGENT=0", body)
+        for upload in ("testflight-upload", "ios-appstore-upload"):
+            match = re.search(rf"(?ms)^{upload}.*?(?=^[a-z_\[]|\Z)", self.justfile)
+            body = match.group(0) if match else ""
+            with self.subTest(recipe=upload):
+                self.assertIn("agent_upload_guard.py check", body)
+
     def test_setup_scripts_keep_the_gpui_agent_version_pinned(self) -> None:
         self.assertIn('prebuilt_pin GPUI_AGENT_CLI_VERSION', self.linux_setup)
         self.assertIn(
