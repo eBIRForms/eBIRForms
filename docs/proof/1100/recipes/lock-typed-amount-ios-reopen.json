@@ -1,0 +1,58 @@
+{
+ "v": 1,
+ "name": "lock-typed-amount-ios-reopen",
+ "app": "bir-shell",
+ "params": [
+  "amount_shown",
+  "draft_card"
+ ],
+ "steps": [
+  {
+   "id": "to-filings",
+   "op": "click",
+   "target": "tab-filings"
+  },
+  {
+   "id": "filings",
+   "op": "wait_until",
+   "target": "filings",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "reopen-draft",
+   "op": "click",
+   "target": "$draft_card"
+  },
+  {
+   "id": "same-room",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "scroll-part2-after",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 400
+  },
+  {
+   "id": "open-part2-after",
+   "op": "click",
+   "target": "fp-part-2-toggle"
+  },
+  {
+   "id": "amount-after",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt15",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "amount-survived",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt15",
+   "value": "$amount_shown",
+   "screenshot": true
+  }
+ ]
+}

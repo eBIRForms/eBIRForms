@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock-typed-amount-desktop",
+  "fingerprint": "fnv1a64:d9ab8afcc0fa5e95",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "reopen-draft",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 492
+    },
+    {
+      "id": "same-room",
+      "ok": true,
+      "elapsed_ms": 119
+    },
+    {
+      "id": "scroll-part2-after",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 838
+    },
+    {
+      "id": "open-part2-after",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 548
+    },
+    {
+      "id": "amount-after",
+      "ok": true,
+      "elapsed_ms": 275
+    },
+    {
+      "id": "amount-survived",
+      "ok": true,
+      "elapsed_ms": 282,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/1100/after-mac/report/06-lock-typed-amount-desktop/slice-2-shots/006-amount-survived.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/1100/after-mac/report/06-lock-typed-amount-desktop/slice-2-shots/006-amount-survived.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2557
+}

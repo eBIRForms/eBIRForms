@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "lock-typed-amount-desktop",
+  "fingerprint": "fnv1a64:d9ab8afcc0fa5e95",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "reopen-draft",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 522
+    },
+    {
+      "id": "same-room",
+      "ok": true,
+      "elapsed_ms": 174
+    },
+    {
+      "id": "scroll-part2-after",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 838
+    },
+    {
+      "id": "open-part2-after",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 777
+    },
+    {
+      "id": "amount-after",
+      "ok": true,
+      "elapsed_ms": 293
+    },
+    {
+      "id": "amount-survived",
+      "ok": false,
+      "error": "node `fp-frm2551Qv2018:txt15` value: expected \"1,234.56\", got Some(\"\")",
+      "error_code": "assert_failed",
+      "elapsed_ms": 384,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/1100/before-mac/report/06-lock-typed-amount-desktop/slice-2-shots/006-amount-survived.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/1100/before-mac/report/06-lock-typed-amount-desktop/slice-2-shots/006-amount-survived.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2992
+}

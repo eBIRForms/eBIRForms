@@ -1,0 +1,87 @@
+{
+ "v": 1,
+ "description": "Local PR #1100 proof: a typed 2551Q money amount is locked while the money box still has the keys, then the saved return is reopened through Filings and the amount is checked.",
+ "params": {
+  "tin": "11111111400000",
+  "tin_root": "111111114",
+  "name": "E2E SMOKE TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "year": "2026",
+  "amount": "1234.56",
+  "amount_shown": "1,234.56"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "phone": "sign-up-phone.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "phone": "tax-year-narrow.wants",
+   "required": true
+  },
+  {
+   "name": "open-2551q",
+   "desktop": "open-2551q.wants",
+   "phone": "open-2551q-phone.wants",
+   "required": true
+  },
+  {
+   "name": "lock-typed-amount-desktop",
+   "desktop": "lock-typed-amount-desktop.json",
+   "required": true,
+   "resolve": {
+    "draft_card": {
+     "id_regex": "^return-\\d+$",
+     "after": "filings"
+    }
+   },
+   "needs_cli": "0.4.1"
+  },
+  {
+   "name": "lock-typed-amount-ios",
+   "ios": "lock-typed-amount-ios.json",
+   "required": true,
+   "needs_cli": "0.4.1"
+  },
+  {
+   "name": "lock-typed-amount-ios-reopen",
+   "ios": "lock-typed-amount-ios-reopen.json",
+   "required": true,
+   "resolve": {
+    "draft_card": {
+     "id_regex": "^return-\\d+$",
+     "after": "filings"
+    }
+   }
+  }
+ ]
+}

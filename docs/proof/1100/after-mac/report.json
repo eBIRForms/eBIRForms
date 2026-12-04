@@ -1,0 +1,88 @@
+{
+ "suite": "lock-typed-amount-proof",
+ "target": "macos",
+ "started": "20261203-171343",
+ "out": "/Users/devin/BuwizNsh/evidence/1100/after-mac/report",
+ "cli_version": "0.5.0",
+ "app_commit": "b4cb3ba0",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-171343-4fb4344f",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-171343-4fb4344f/rooms/ec29e78297e3a4c0433582b498dccb2f/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4965,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 831,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7825,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6464,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 2003,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q.wants"
+  },
+  {
+   "name": "lock-typed-amount-desktop",
+   "status": "pass",
+   "ms": 16298,
+   "note": null,
+   "file": "agent-recipes/e2e/lock-typed-amount-desktop.json"
+  },
+  {
+   "name": "lock-typed-amount-ios",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  },
+  {
+   "name": "lock-typed-amount-ios-reopen",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  }
+ ]
+}

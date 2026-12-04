@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock-typed-amount-ios-reopen",
+  "fingerprint": "fnv1a64:be2db3db705ab03c",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "reopen-draft",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 430
+    },
+    {
+      "id": "same-room",
+      "ok": true,
+      "elapsed_ms": 106
+    },
+    {
+      "id": "scroll-part2-after",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 773
+    },
+    {
+      "id": "open-part2-after",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 991
+    },
+    {
+      "id": "amount-after",
+      "ok": true,
+      "elapsed_ms": 27
+    },
+    {
+      "id": "amount-survived",
+      "ok": true,
+      "elapsed_ms": 204,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/1100/after-ios/report/08-lock-typed-amount-ios-reopen/slice-2-shots/006-amount-survived.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/1100/after-ios/report/08-lock-typed-amount-ios-reopen/slice-2-shots/006-amount-survived.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2534
+}

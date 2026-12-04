@@ -1,0 +1,104 @@
+{
+ "suite": "lock-typed-amount-proof",
+ "target": "ios",
+ "started": "20261203-170505",
+ "out": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report",
+ "cli_version": "0.5.0",
+ "app_commit": "6645df2e",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-170505-f243028a",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-170505-f243028a/rooms/f645dffbad2eb2cf24f27a6fe1aa5656/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 18542,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1794,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report/02-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 24387,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report/03-sign-up/recording.mp4"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 13595,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report/04-tax-year/recording.mp4"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 3404,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report/05-open-2551q/recording.mp4"
+  },
+  {
+   "name": "lock-typed-amount-desktop",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no phone variant",
+   "file": null
+  },
+  {
+   "name": "lock-typed-amount-ios",
+   "status": "pass",
+   "ms": 34537,
+   "note": null,
+   "file": "agent-recipes/e2e/lock-typed-amount-ios.json",
+   "video": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report/07-lock-typed-amount-ios/recording.mp4"
+  },
+  {
+   "name": "lock-typed-amount-ios-reopen",
+   "status": "fail",
+   "ms": 4403,
+   "note": null,
+   "file": "agent-recipes/e2e/lock-typed-amount-ios-reopen.json",
+   "video": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report/08-lock-typed-amount-ios-reopen/recording.mp4",
+   "step": "amount-survived",
+   "error": "node `fp-frm2551Qv2018:txt15` value: expected \"1,234.56\", got Some(\"\")",
+   "error_code": "assert_failed",
+   "line": null,
+   "screenshot": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report/08-lock-typed-amount-ios-reopen/failure.png",
+   "tree": "/Users/devin/BuwizNsh/evidence/1100/before-ios/report/08-lock-typed-amount-ios-reopen/failure-tree.json"
+  }
+ ]
+}
