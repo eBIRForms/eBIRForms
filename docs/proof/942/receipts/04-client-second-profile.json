@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "client-second-profile",
+  "fingerprint": "fnv1a64:185ccae6a3fb6993",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "save-client",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 34,
+      "result": {
+        "created": true,
+        "name": "E2E CLIENT TAXPAYER",
+        "status": "ok",
+        "tin": "00065432100000"
+      }
+    }
+  ],
+  "elapsed_ms": 34
+}

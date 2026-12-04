@@ -78,6 +78,8 @@ interface Params extends EmailParams {
   ownerLocked?: boolean;
   ownerProof?: "verified" | "unavailable";
   ownerWaiting?: number;
+  /** The client-handoff switch a locked owner page offers. */
+  clientHandoff?: boolean;
   /** The fake room has biometric unlock switched on. */
   ownerBiometric?: boolean;
   /** Delay the fake biometric proof this many milliseconds, so a test can inspect the prompt-pending state. */
@@ -117,6 +119,20 @@ const ROOM_EXTRA = [
   { root: "123456788", input: { tin_root: "123-456-788", name: "Invented Ventures Corp", taxpayer_type: "Corporation" as const, head_office: { rdo_code: "039", registered_address: "Pasig", zip_code: "1600" } } },
 ];
 let roomReadsLive = false;
+
+/** The owner-room fake's persisted host-side client record. Process death keeps device storage, not this engine's memory. */
+const OWNER_CLIENT_RECORD_KEY = "fixture.owner-client-record";
+let ownerClientRecord = false;
+const ownerClientRecordRead = Storage.getItem(OWNER_CLIENT_RECORD_KEY)
+  .then((value) => {
+    ownerClientRecord = value === "1";
+  })
+  .catch(() => {});
+
+function writeOwnerClientRecord(active: boolean): void {
+  ownerClientRecord = active;
+  void (active ? Storage.setItem(OWNER_CLIENT_RECORD_KEY, "1") : Storage.removeItem(OWNER_CLIENT_RECORD_KEY)).catch(() => {});
+}
 
 /** The host functions the app called that this fixture answers (the readout lists them). */
 const calls = signal<string[]>([]);
@@ -360,6 +376,7 @@ function fakeAccount(p: Params): void {
       return realClosed();
     };
   }
+  if (p.clientHandoff === true) h.client_handoff_state = () => ({ enabled: true });
   if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
     let expected = p.ownerPin ?? "1234";
     const owner = {
@@ -372,7 +389,30 @@ function fakeAccount(p: Params): void {
       failures: 0,
       wait_secs: 0,
     };
-    h.owner_lock_state = () => ({ ...owner, room_open: p.ownerRoom === true || gateOpen });
+    const realSignInPin = bir.sign_in_taxpayer_pin;
+    h.sign_in_taxpayer_pin = (tinRoot: string, pin: string) => {
+      const ok = realSignInPin(tinRoot, pin);
+      if (ok) writeOwnerClientRecord(true);
+      return ok;
+    };
+    const realSignInTotp = bir.sign_in_taxpayer_totp;
+    h.sign_in_taxpayer_totp = (tinRoot: string, token: string) => {
+      const ok = realSignInTotp(tinRoot, token);
+      if (ok) writeOwnerClientRecord(true);
+      return ok;
+    };
+    h.owner_lock_state = () => {
+      const redacted = ownerClientRecord;
+      return {
+        ...owner,
+        room_open: p.ownerRoom === true || gateOpen,
+        has_pin: redacted ? null : owner.has_pin,
+        has_credential: redacted ? null : owner.has_credential,
+        needs_totp: redacted ? null : false,
+        totp_proven: redacted ? null : false,
+        set_at: redacted ? null : owner.set_at,
+      };
+    };
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
       owner.has_pin = true;
@@ -385,6 +425,9 @@ function fakeAccount(p: Params): void {
     h.verify_owner_pin = async (pin: string) => {
       called("verify_owner_pin");
       if (pin === expected) {
+        // The host's one-step client-session rule (#1058): a correct owner PIN after a client session
+        // opens the owner's frame directly, and the client record clears because the owner is back.
+        if (ownerClientRecord) writeOwnerClientRecord(false);
         owner.unlocked = true;
         return true;
       }
@@ -658,4 +701,4 @@ function Demo() {
   );
 }
 
-mount(Demo);
+void ownerClientRecordRead.then(() => mount(Demo));
