@@ -449,7 +449,7 @@ test("desktop: a lock over the recovery-key step hides the key until the owner u
   if (key) expect(app.texts()).toContain(key);
 }, 30_000);
 
-test("desktop: a lock over solo first-run setup hides it until the owner unlock", async () => {
+test("desktop: soloPending with the gate locked puts no solo-taxpayer node in the tree until the owner unlock", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468" } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   await app.type("id:owner-lock-pin", "2468");
@@ -714,4 +714,105 @@ test("phone: a lock-read failure inside the client-ending PIN check is a plain r
   expect(app.shows("id:owner-lock-read-retry")).toBe(true);
   await app.type("id:owner-lock-pin", "1234");
   await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: a direct setup finish is dead while the owner gate is locked, and the same key finishes after the unlock", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468", setupActionProbe: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:setup-card", { timeout: 5000 });
+  await app.press("id:setup-helpdesk");
+  await app.type("id:setup-admin-pin", "1357");
+  await app.press("id:setup-pin-submit");
+  await app.waitFor("id:setup-key-card", { timeout: 5000 });
+  const key = app.texts().find((text) => /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(text));
+  expect(key).toBeTruthy();
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:demo-finish-helpdesk");
+  await app.wait(100);
+
+  expect(app.texts()).toContain("setup state: step=helpdesk-key pending=helpdesk key=held");
+  expect(app.texts()).toContain("session: open");
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:setup-key-card", { timeout: 5000 });
+  if (key) expect(app.texts()).toContain(key);
+  await app.press("id:setup-key-done");
+  await app.waitFor("text:session: admin", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: the owner PIN page's focus order has only its own controls while setup is locked away", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468", clientHandoff: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:setup-card", { timeout: 5000 });
+  await app.press("id:setup-helpdesk");
+  await app.type("id:setup-admin-pin", "1357");
+  await app.press("id:setup-pin-submit");
+  await app.waitFor("id:setup-key-card", { timeout: 5000 });
+  const key = app.texts().find((text) => /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(text));
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+
+  await app.keyboard.press("tab");
+  await app.keyboard.press("7");
+  expect(app.value("id:owner-lock-pin")).toBe("7");
+  await app.keyboard.press("Backspace");
+  expect(app.value("id:owner-lock-pin")).toBe("");
+  await app.keyboard.press("tab");
+  await app.keyboard.press("7");
+  expect(app.value("id:owner-lock-pin")).toBe("");
+  await app.keyboard.press("tab");
+  await app.keyboard.press("7");
+  expect(app.value("id:owner-lock-pin")).toBe("");
+  await app.keyboard.press("tab");
+  await app.keyboard.press("7");
+  expect(app.value("id:owner-lock-pin")).toBe("7");
+
+  expect(app.texts()).toContain("setup state: step=helpdesk-key pending=helpdesk key=held");
+  expect(app.shows("id:owner-lock-page")).toBe(true);
+}, 30_000);
+
+test("desktop: client sign-in cannot replace the locked recovery-key step or finish it", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468", clientHandoff: true, setupActionProbe: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "2468");
+  await app.waitFor("id:setup-card", { timeout: 5000 });
+  await app.press("id:setup-helpdesk");
+  await app.type("id:setup-admin-pin", "1357");
+  await app.press("id:setup-pin-submit");
+  await app.waitFor("id:setup-key-card", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+
+  expect(app.shows("id:lock-client-sign-in")).toBe(false);
+  await app.press("id:demo-client-sign-in");
+  await app.wait(100);
+  expect(app.shows("id:owner-lock-page")).toBe(true);
+  expect(app.shows("id:sign-in")).toBe(false);
+  expect(app.shows("id:setup-key-card")).toBe(false);
+  await app.press("id:demo-finish-helpdesk");
+  await app.wait(100);
+  expect(app.texts()).toContain("setup state: step=helpdesk-key pending=helpdesk key=held");
+  expect(app.texts()).toContain("session: open");
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+test("desktop: client sign-in cannot replace a locked older-data page", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true, ownerUnlockMigration: "offered", setupActionProbe: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:migration-offer", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+
+  expect(app.shows("id:migration-offer")).toBe(false);
+  expect(app.shows("id:lock-client-sign-in")).toBe(false);
+  await app.press("id:demo-client-sign-in");
+  await app.wait(100);
+  expect(app.shows("id:owner-lock-page")).toBe(true);
+  expect(app.shows("id:sign-in")).toBe(false);
+  expect(app.shows("id:migration-offer")).toBe(false);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:migration-offer", { timeout: 5000 });
 }, 30_000);

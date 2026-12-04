@@ -171,6 +171,14 @@ const ownerGate = signal<OwnerGate>("checking");
 const ownerLockApplies = signal(false);
 /** True only for the sign-in page entered through the owner lock's Client sign-in link. */
 const clientSignInEntry = signal(false);
+/** The owner is proven only when the room gate is really open; the client page gate is never owner proof. */
+const ownerProven = () => !ownerLockApplies() || (ownerGate() === "open" && !clientSignInEntry());
+/** Older data the shell saw before the owner lock hid it; cleared only once owner-proven migration state says none. */
+const migrationSeenBehindOwnerLock = signal(false);
+effect(() => {
+  if (migrationPage() !== null) migrationSeenBehindOwnerLock.set(true);
+  else if (ownerProven()) migrationSeenBehindOwnerLock.set(false);
+});
 /** Counted signals packages B and C can subscribe to: the lock page came up / the owner PIN opened the room. */
 const ownerUnlockOffered = signal(0);
 const ownerUnlockSucceeded = signal(0);
@@ -293,6 +301,16 @@ function ownerAccountMasked(): string {
   }
 }
 
+/** A first-run step is incomplete even while the owner lock hides it. */
+function setupStepPending(): boolean {
+  return (FIRST_RUN_GATE() && !authState().setup_complete) || setup().pending !== null || setup().step !== "choose";
+}
+
+/** Older data is pending while visible, and still pending after a lock hid a page this shell saw. */
+function olderDataPendingForClientGate(): boolean {
+  return migrationPage() !== null || migrationSeenBehindOwnerLock();
+}
+
 /** The page-facing lock state: host facts plus presentation facts the host does not know. */
 function prefetchBiometricKind(): void {
   biometricKind.set("none");
@@ -326,7 +344,8 @@ function ownerLockPageState() {
   } catch {
     clientSignIn = false;
   }
-  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn };
+  const preAppPagePending = olderDataPendingForClientGate() || setupStepPending();
+  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn && !preAppPagePending };
 }
 
 /** The account room is open now: reload/enter the app through the ordinary account-open path. */
@@ -341,6 +360,19 @@ async function ownerPinAccepted(): Promise<void> {
   await accountOpened(bootStart);
 }
 
+
+/** Drop a client frame after the host ends its record while the owner room stays locked; this is not an owner session start. */
+function dropTaxpayerSessionForLockedOwner(): void {
+  if (session().kind !== "taxpayer") return;
+  batch(() => {
+    session.set({ kind: "open" });
+    appLocked.set(true);
+  });
+  lockedFrom = null;
+  sessionChanged();
+  store.bump();
+  applyScope();
+}
 
 /** The platforms whose OS owner proof can use a fresh email sign-in's one locked reset. */
 function ownerProofCanReset(): boolean {
@@ -357,6 +389,10 @@ const ownerLockFace: LockInterface = {
       // A failed first read proves nothing either way: it must never turn into "Wrong PIN".
       const clientBefore = session().kind === "taxpayer" || before === null || (before?.has_pin as boolean | null) === null;
       const matched = await bir.verify_owner_pin(pin);
+      if (matched) {
+        ownerGate.set(readOwnerGate());
+        clientSignInEntry.set(false);
+      }
       // A verified owner proof in a client session has already ended that session in the host;
       // mirror that here before opening the owner's room, or the frame keeps the client's scope.
       if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
@@ -421,7 +457,7 @@ const ownerLockFace: LockInterface = {
     clientEnded: () => {
       // The host ended the client record but deliberately kept the owner room locked. Drop the
       // frame's stale taxpayer session without opening the room; the owner proof is asked next.
-      if (session().kind === "taxpayer") startSession({ kind: "open" });
+      dropTaxpayerSessionForLockedOwner();
       toast("Client sign-in ended. Enter the owner PIN or recovery key to open eBIRForms.", "lock");
     },
   }),
@@ -469,6 +505,7 @@ const ownerLockFace: LockInterface = {
     lockCloud();
   },
   clientSignIn: () => {
+    if (olderDataPendingForClientGate() || setupStepPending()) return;
     endSession(undefined, true, true);
     // Only the page gate opens: the host room stays locked until the client's own verified PIN
     // signs in through sign_in_taxpayer_pin/totp, which writes exactly that client's scope.
@@ -480,6 +517,7 @@ const ownerLockFace: LockInterface = {
 /** Leave the client sign-in page without opening anything: the host room never left its lock. */
 function backToOwnerPin(): void {
   if (!clientSignInEntry()) return;
+  clientSignInEntry.set(false);
   lockOwnerNow();
 }
 
@@ -520,7 +558,7 @@ const chromeVisible = computed(
   () =>
     booted() &&
     migrationPage() === null &&
-    (ownerGate() === "open" || !ownerLockApplies()) &&
+    ownerProven() &&
     shellChromeVisible({
       booted: true,
       cloudLocked: cloudLocked(),
@@ -532,7 +570,7 @@ const chromeVisible = computed(
 );
 
 /** First launch has not picked "Just me" or "I help other taxpayers" yet (only where first-run setup is on). */
-const needsSetup = () => FIRST_RUN_GATE() && !authState().setup_complete && (ownerGate() === "open" || !ownerLockApplies());
+const needsSetup = () => FIRST_RUN_GATE() && !authState().setup_complete && ownerProven();
 
 function applyScope(): void {
   const s = session();
@@ -1648,6 +1686,8 @@ function endSession(message: string | undefined, keepClientBit: boolean, ownerLo
 
 /** Sign-in succeeded (wave 4's sign-in screens call it): a different person starts from Home, with nothing of the last session. */
 function startSession(next: Session, hostRecordWritten = false): boolean {
+  const verifiedClient = next.kind === "taxpayer" && hostRecordWritten;
+  if (!verifiedClient && !ownerProven()) return false;
   const same = lockedFrom !== null && lockedFrom.kind === next.kind && (lockedFrom as { root?: string }).root === (next as { root?: string }).root;
   const taxpayer = next.kind === "taxpayer";
   clientSessionRefusal.set(null);
@@ -2051,6 +2091,7 @@ export const app = {
   cloudLocked: readOnly(cloudLocked),
   ownerGate: readOnly(ownerGate),
   ownerLockApplies: readOnly(ownerLockApplies),
+  ownerProven,
   ownerUnlockOffered: readOnly(ownerUnlockOffered),
   ownerUnlockSucceeded: readOnly(ownerUnlockSucceeded),
   pinIsSet: readOnly(pinIsSet),

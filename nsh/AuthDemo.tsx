@@ -29,6 +29,7 @@ import { bir } from "./bir";
 import { createDemoTaxpayer } from "./bir/testing";
 import { lastOpenFit } from "./screens/auth/parts";
 import { signInFlow } from "./screens/auth/signInFlow";
+import { auth } from "./screens/auth/state";
 import { type EmailParams, fakeEmail, SIGNED_IN } from "./screens/auth/testEmail";
 import { totpCode } from "./screens/auth/testTotp";
 import { app, pollSteps } from "./shell/app";
@@ -94,6 +95,8 @@ interface Params extends EmailParams {
   ownerBiometricOffer?: boolean;
   /** Which biometric the fake device offers; face_id unless named. */
   ownerBiometricKind?: "face_id" | "touch_id" | "windows_hello";
+  /** Show a fixture button that directly calls first-run setup's finish action inside this app engine. */
+  setupActionProbe?: boolean;
   /** Delay the fake biometric proof this many milliseconds, so a test can inspect the prompt-pending state. */
   ownerBiometricUnlockMs?: number;
   /** Delay the fake biometric availability read this many milliseconds, as a host round trip can arrive after the lock page. */
@@ -563,6 +566,7 @@ function Readout() {
       <Text testID="demo-migration-reads">{`migration reads: ${migrationReads()}`}</Text>
       <Text testID="demo-fit">{fitLine()}</Text>
       <Text testID="demo-key">{`key: ${recoveryKey}`}</Text>
+      <Text testID="demo-setup-state">{`setup state: step=${app.setup().step} pending=${app.setup().pending ?? "none"} key=${auth.setupKey() === null ? "none" : "held"}`}</Text>
       <Text testID="demo-rooms-backing">{`rooms backing ${backingSummary()}`}</Text>
     </View>
   );
@@ -735,6 +739,10 @@ function Demo() {
             }}
           />
           <Text testID="demo-probe-result">{probeResult()}</Text>
+        </If>
+        <If when={p.setupActionProbe === true}>
+          <AppButton testID="demo-finish-helpdesk" label="Test: finish helpdesk" size="sm" onPress={() => auth.finishHelpdeskSetup()} />
+          <AppButton testID="demo-client-sign-in" label="Test: client sign-in" size="sm" onPress={() => app.ownerLockFace.clientSignIn()} />
         </If>
         <If when={p.signOut === true}>
           <AppButton

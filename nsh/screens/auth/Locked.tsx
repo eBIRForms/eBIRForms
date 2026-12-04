@@ -24,10 +24,10 @@ const setupShows = () =>
  */
 const soloPending = () => app.setup().pending === "solo" && (setupShows() || !app.appLocked());
 
-/** An owner-gate page owns the locked column: nothing under it may stay readable or clickable. */
-const ownerGateCoversColumn = () => app.ownerLockApplies() && app.ownerGate() !== "open";
-/** Older data has one exception: with no owner PIN yet, its page is the upgrade flow itself. A real lock still covers it. */
-const migrationCovered = () => ownerGateCoversColumn() && app.ownerGate() === "locked";
+/** An unproven owner gate owns the locked column: nothing under it may stay readable or clickable. */
+const ownerGateCoversColumn = () => app.ownerLockApplies() && !app.ownerProven();
+/** Older data has one exception: with no owner PIN yet, its page is the upgrade flow itself. A real lock or a client page gate covers it. */
+const migrationCovered = () => ownerGateCoversColumn() && (app.ownerGate() === "locked" || app.clientSignInEntry());
 const migrationVisible = () => migrationPage() !== null && !migrationCovered();
 const columnCovered = () => ownerGateCoversColumn();
 
@@ -51,6 +51,9 @@ export function LockedScreen() {
       <If when={!migrationVisible() && !app.cloudLocked() && app.ownerGate() === "locked"}>
         <LockPage face={app.ownerLockFace} />
       </If>
+      <If when={!migrationVisible() && !app.cloudLocked() && app.clientSignInEntry()}>
+        <SignIn />
+      </If>
       <If when={!migrationVisible() && !app.cloudLocked() && !columnCovered() && app.accessError() !== null}>
         <AccessError />
       </If>
@@ -60,7 +63,7 @@ export function LockedScreen() {
       <If when={!migrationVisible() && !app.cloudLocked() && !columnCovered() && app.accessError() === null && setupShows() && app.setup().pending !== "solo"}>
         <Setup />
       </If>
-      <If when={!migrationVisible() && !app.cloudLocked() && !columnCovered() && app.accessError() === null && !setupShows() && app.appLocked()}>
+      <If when={!migrationVisible() && !app.cloudLocked() && !columnCovered() && app.accessError() === null && !setupShows() && app.appLocked() && !app.clientSignInEntry()}>
         <SignIn />
       </If>
     </View>
