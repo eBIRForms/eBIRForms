@@ -1,0 +1,32 @@
+{
+ "page": "helpdesk-pin-csi",
+ "ok": true,
+ "page_ready": true,
+ "close_ask_shown": true,
+ "hidden": true,
+ "reopened": true,
+ "after_reopen_ids": [
+  "auth-scroll",
+  "brand-logo",
+  "lock-forgot",
+  "lock-sign-out",
+  "locked-frame",
+  "locked-screen",
+  "menu-Edit",
+  "menu-File",
+  "menu-Help",
+  "menu-app-icon",
+  "menu-eBIRForms",
+  "menu-row",
+  "open-back-row",
+  "open-page",
+  "owner-lock-account",
+  "owner-lock-heading",
+  "owner-lock-page",
+  "owner-lock-pin",
+  "shell",
+  "toaster"
+ ],
+ "owner_lock_in_front": true,
+ "client_signin_link_present": false
+}

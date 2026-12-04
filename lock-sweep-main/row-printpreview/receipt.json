@@ -1,0 +1,81 @@
+{
+ "page": "printpreview",
+ "ok": true,
+ "form_open": true,
+ "fp_print_visible": true,
+ "titles_with_preview": [
+  "BIR Form 2551Q \u00b7 Q4 2026",
+  "eBIRForms",
+  "Containers - Docker Desktop",
+  "Shutdown Event Tracker",
+  "Windows Input Experience",
+  "New Tab - Google Chrome for Testing",
+  "Program Manager"
+ ],
+ "ids_with_preview": [
+  "fp-print",
+  "print-note",
+  "print-print",
+  "print-save-pdf",
+  "print-sheet",
+  "print-sheet-1",
+  "print-sheet-2",
+  "print-summary",
+  "print-window",
+  "print-zoom",
+  "print-zoom-100",
+  "print-zoom-fit"
+ ],
+ "preview_window_present": true,
+ "close_ask_shown": true,
+ "titles_after_hide": [
+  "Containers - Docker Desktop",
+  "Shutdown Event Tracker",
+  "Windows Input Experience",
+  "New Tab - Google Chrome for Testing",
+  "Program Manager"
+ ],
+ "main_hidden": true,
+ "preview_visible_while_locked": false,
+ "print_ids_while_locked": [],
+ "owner_lock_while_hidden": true,
+ "reopened": true,
+ "reopened_at": [
+  1422,
+  1177,
+  12
+ ],
+ "ids_after_reopen": [
+  "auth-scroll",
+  "brand-logo",
+  "lock-forgot",
+  "lock-sign-out",
+  "locked-frame",
+  "locked-screen",
+  "menu-Edit",
+  "menu-File",
+  "menu-Help",
+  "menu-app-icon",
+  "menu-eBIRForms",
+  "menu-row",
+  "open-back-row",
+  "open-page",
+  "owner-lock-account",
+  "owner-lock-heading",
+  "owner-lock-page",
+  "owner-lock-pin",
+  "shell",
+  "toaster"
+ ],
+ "owner_lock_in_front": true,
+ "titles_after_reopen": [
+  "eBIRForms",
+  "Containers - Docker Desktop",
+  "Shutdown Event Tracker",
+  "Windows Input Experience",
+  "New Tab - Google Chrome for Testing",
+  "Program Manager"
+ ],
+ "preview_visible_after_reopen": false,
+ "print_ids_after_reopen": []
+}
