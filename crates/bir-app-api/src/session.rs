@@ -357,20 +357,44 @@ fn end_closing_worker() {
     CLOSING_WORKERS_CHANGED.notify_all();
 }
 
+/// The handoff's release as a drop guard (#1033): the finisher's `after` carries it, so a
+/// panic anywhere between registering the close and running the release — the finisher
+/// thread's own unwinding included — still drops the count, and no later sign-in parks on
+/// a dead close.
+struct ClosingWorkerRelease;
+
+impl Drop for ClosingWorkerRelease {
+    fn drop(&mut self) {
+        end_closing_worker();
+    }
+}
+
 /// Wait while an owner-ending close is finishing its worker. Claims and worker starts run
 /// outside SESSION, so this wait never holds the machine's lock open.
 pub(crate) fn wait_for_closing_worker() {
+    // The wait is bounded (#1033): past the bound the next account is admitted while the old
+    // runtime may still be ending — its stragglers are fenced by epoch and owner, so the
+    // bound costs a slow finish its ordering, never a later sign-in its liveness. A release
+    // that never comes (a finisher dying before the drop guard existed) can no longer park
+    // every later sign-in forever.
+    const BOUND: std::time::Duration = std::time::Duration::from_millis(5500);
     let closing = lock(&CLOSING_WORKERS).closing > 0;
     if closing {
         hooks::at("submission_close.waiting");
+        let deadline = std::time::Instant::now() + BOUND;
         let mut closing = lock(&CLOSING_WORKERS);
         if closing.closing > 0 {
             closing.waiting += 1;
             CLOSING_WORKERS_CHANGED.notify_all();
             while closing.closing > 0 {
-                closing = CLOSING_WORKERS_CHANGED
-                    .wait(closing)
+                let left = deadline.saturating_duration_since(std::time::Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                let (guard, _) = CLOSING_WORKERS_CHANGED
+                    .wait_timeout(closing, left)
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
+                closing = guard;
             }
             closing.waiting -= 1;
         }
@@ -422,6 +446,10 @@ fn close_locked(
     // A held legacy scan is room-scoped state: no close — sign-out, server-ended, replacement —
     // may leave one behind for the next session to import from.
     crate::legacy_import_module::forget_scan();
+    // Agent navigation, selection and form commands are room-scoped state too: closing this
+    // session must never replay them for the next owner or room.
+    #[cfg(feature = "agent")]
+    crate::agent::clear_installed_command_queue();
     // The owner-ending steps run when the owner really ends. When the phase never left
     // SignedOut, the cache the close just cleared is the evidence the owner existed at all;
     // without it the forget, the TIN invalidate and the listeners would never run on a real
@@ -520,10 +548,9 @@ fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
         // later return, and nothing of it can run under the next account.
         let worker_close_tracked = outcome.worker_close_tracked;
         if let Some(worker) = outcome.worker.take() {
+            let release = worker_close_tracked.then_some(ClosingWorkerRelease);
             crate::bir_module::finish_taken_submission_worker(worker, move || {
-                if worker_close_tracked {
-                    end_closing_worker();
-                }
+                drop(release);
             });
             outcome.worker_close_tracked = false;
         } else if worker_close_tracked {
@@ -1185,7 +1212,7 @@ pub fn server_ended(
         close_locked(&mut session, &CloseKind::OwnerEnds, cache_key)
     };
     // The real path's close, as in sign_out (F2): the old slot's room goes and the menu shows it.
-    post_menu_notice();
+    post_server_ended_notice();
     finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
@@ -1546,9 +1573,41 @@ fn outcome_target(layout: &Layout, owner: &Owner, outcome: Outcome) -> (Target, 
     }
 }
 
+const DEVICE_STORE_TRIES_BEFORE_SUPPORT: u32 = 3;
+static DEVICE_STORE_OPEN_FAILURES: std::sync::Mutex<std::collections::BTreeMap<String, u32>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn device_store_retry_key(error: &bir_core::rooms::DeviceStoreError) -> Option<String> {
+    if !error.is_sqlite_io_or_cantopen() {
+        return None;
+    }
+    let path = Layout::here().device_db();
+    Some(format!("{}:{error}", path.display()))
+}
+
+fn note_device_store_open_failure(error: &bir_core::rooms::DeviceStoreError) -> u32 {
+    let Some(key) = device_store_retry_key(error) else {
+        return 1;
+    };
+    let mut failures = DEVICE_STORE_OPEN_FAILURES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let count = failures.entry(key).or_insert(0);
+    *count += 1;
+    *count
+}
+
+fn clear_device_store_open_failures() {
+    DEVICE_STORE_OPEN_FAILURES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
+}
+
 /// A locked legacy file that cannot be claimed in this version, said without any account's data.
-/// L3/B1(a): the device store's own unusable cases (lost, unreadable, newer) are the store-error
-/// page; I/O and SQLite moments — busy and locked included — are transient. Neither opens the
+/// L3/B1(a) + #527 box 30: the device store's durable/unusable cases and non-retryable SQLite or
+/// I/O failures are the support page; the passing moments named by [`DeviceStoreError::is_transient`]
+/// are Try again, except SQLITE_IOERR and CANTOPEN after repeated failed tries. Neither opens the
 /// legacy file in place; the room-open evidence rule survives for the process.
 fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target {
     // The log receives the full error, path included; the page never does — the path contains the
@@ -1565,13 +1624,14 @@ fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target 
             error.to_string()
         }
     };
-    if error.is_unusable() {
-        Target::Blocked(Blocked::DeviceStore { detail })
-    } else {
+    let tries = note_device_store_open_failure(error);
+    if error.is_transient() && tries < DEVICE_STORE_TRIES_BEFORE_SUPPORT {
         Target::Blocked(Blocked::Transient {
             copy_saved: false,
             detail,
         })
+    } else {
+        Target::Blocked(Blocked::DeviceStore { detail })
     }
 }
 
@@ -1676,7 +1736,10 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
         }
     }
     let claim = match opened {
-        Ok(claim) => claim,
+        Ok(claim) => {
+            clear_device_store_open_failures();
+            claim
+        }
         Err(error) => {
             tracing::warn!("legacy claim not opened ({error})");
             return (claim_open_error_target(&error), None);
@@ -2225,6 +2288,9 @@ pub fn clear_offer_note() {
 /// thread tracks the generation it last drained, and a dispatch that finds a newer one runs
 /// the refresh and the chrome sync HERE, on that thread.
 static MENU_NOTICE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Counts the server-ended sign-ins whose credential-matched close ran. The shell's own tick
+/// reads this generation directly: the gate must not depend on a later host function dispatch.
+static SERVER_ENDED_NOTICE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 thread_local! {
     static MENU_NOTICE_SEEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -2233,6 +2299,18 @@ thread_local! {
 /// Post the menu-and-chrome notice: every engine thread drains it at its next dispatch.
 pub(crate) fn post_menu_notice() {
     MENU_NOTICE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Post the shell's explicit server-ended notice beside the menu/chrome notice.
+fn post_server_ended_notice() {
+    SERVER_ENDED_NOTICE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    post_menu_notice();
+}
+
+/// The server-ended close generation the desktop shell polls. It is a process-local count,
+/// never a timestamp or credential, and grows only after the close really ran.
+pub fn server_ended_notice() -> u64 {
+    SERVER_ENDED_NOTICE.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// The drain, installed in the door's dispatch hook: a newer notice runs the menu refresh and
@@ -2565,10 +2643,9 @@ pub(crate) fn reset_for_tests() {
         )
     };
     if let Some(worker) = worker {
+        let release = worker_close_tracked.then_some(ClosingWorkerRelease);
         crate::bir_module::finish_taken_submission_worker(worker, move || {
-            if worker_close_tracked {
-                end_closing_worker();
-            }
+            drop(release);
         });
     } else if worker_close_tracked {
         end_closing_worker();
@@ -3238,6 +3315,7 @@ mod tests {
         begin_open(owner_a.clone(), 1, OpenWhy::TryAgain);
         assert!(snapshot().epoch > epoch_one, "the retry bumped the epoch");
         // A's InvalidGrant sent at e1 arrives now: the disk still holds the exact credential.
+        let notice_before = server_ended_notice();
         server_ended(
             bir_core::account_session::OwnerKey {
                 origin: owner_a.origin.clone(),
@@ -3250,6 +3328,11 @@ mod tests {
             snapshot().phase_kind,
             PhaseKind::SignedOut,
             "the credential-matched ending was refused for its stale epoch — the session is stranded"
+        );
+        assert_eq!(
+            server_ended_notice(),
+            notice_before + 1,
+            "the shell's explicit server-ended generation did not move with the close"
         );
         assert!(
             bir_core::cloud_account::load_stored_account()
@@ -3707,26 +3790,133 @@ mod tests {
         assert!(refusal.contains("start() has not run"), "{refusal}");
     }
 
-    /// B1(a)'s transient half: busy and locked SQLite answers classify as Transient, never as a
-    /// dead store.
+    /// #527 box 30: every device-store error class lands on exactly one page. Retryable moments
+    /// are the Try again page; a lost, damaged, newer or otherwise inconsistent store is the
+    /// support page. The raw SQLite code list is exercised rather than only busy/locked.
     #[test]
-    fn b1_busy_and_locked_store_errors_are_transient() {
+    fn every_device_store_error_class_is_try_again_or_needs_support() {
         if crate::test_isolation::isolate() {
             return;
         }
-        for code in [5, 6] {
-            let error = bir_core::rooms::DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(
-                rusqlite::ffi::Error::new(code),
-                Some("database is busy or locked".to_owned()),
-            ));
+        let _turn = test_turn();
+        clear_device_store_open_failures();
+        let support = |error| {
+            assert!(
+                matches!(
+                    claim_open_error_target(&error),
+                    Target::Blocked(Blocked::DeviceStore { .. })
+                ),
+                "{error:?} is not the support page"
+            );
+        };
+        let try_again = |error| {
             assert!(
                 matches!(
                     claim_open_error_target(&error),
                     Target::Blocked(Blocked::Transient { .. })
                 ),
-                "SQLite code {code} is not transient"
+                "{error:?} is not the Try again page"
+            );
+        };
+        let sqlite = |code| {
+            bir_core::rooms::DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(code),
+                None,
+            ))
+        };
+
+        for error in [
+            bir_core::rooms::DeviceStoreError::Lost("device.db".into()),
+            bir_core::rooms::DeviceStoreError::Unreadable {
+                path: "device.db".into(),
+                reason: "not sqlite".into(),
+            },
+            bir_core::rooms::DeviceStoreError::Newer {
+                path: "device.db".into(),
+                version: 99,
+            },
+        ] {
+            support(error);
+        }
+        // busy, locked, out of memory, interrupted, I/O error, disk full and cannot-open are
+        // moments the same store can recover from. Every other SQLite primary code is support.
+        for code in [5, 6, 7, 9, 10, 13, 14] {
+            try_again(sqlite(code));
+        }
+        for code in [
+            0, 1, 2, 3, 4, 8, 11, 12, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+        ] {
+            support(sqlite(code));
+        }
+        support(bir_core::rooms::DeviceStoreError::Sqlite(
+            rusqlite::Error::QueryReturnedNoRows,
+        ));
+
+        for kind in [
+            std::io::ErrorKind::Interrupted,
+            std::io::ErrorKind::WouldBlock,
+            std::io::ErrorKind::TimedOut,
+            std::io::ErrorKind::StorageFull,
+        ] {
+            try_again(bir_core::rooms::DeviceStoreError::Io(std::io::Error::new(
+                kind,
+                "a passing moment",
+            )));
+        }
+        for kind in [
+            std::io::ErrorKind::NotFound,
+            std::io::ErrorKind::PermissionDenied,
+            std::io::ErrorKind::ReadOnlyFilesystem,
+            std::io::ErrorKind::InvalidData,
+            std::io::ErrorKind::UnexpectedEof,
+        ] {
+            support(bir_core::rooms::DeviceStoreError::Io(std::io::Error::new(
+                kind,
+                "not a passing moment",
+            )));
+        }
+        clear_device_store_open_failures();
+    }
+
+    /// SQLITE_IOERR and CANTOPEN may be a passing moment, but after repeated failed tries the
+    /// person needs the support page rather than another loop through Try again.
+    #[test]
+    fn repeated_ioerr_and_cantopen_open_failures_become_needs_support() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        clear_device_store_open_failures();
+        for code in [10, 14] {
+            let error = || {
+                bir_core::rooms::DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(
+                    rusqlite::ffi::Error::new(code),
+                    None,
+                ))
+            };
+            assert!(
+                matches!(
+                    claim_open_error_target(&error()),
+                    Target::Blocked(Blocked::Transient { .. })
+                ),
+                "code {code} first failure is Try again"
+            );
+            assert!(
+                matches!(
+                    claim_open_error_target(&error()),
+                    Target::Blocked(Blocked::Transient { .. })
+                ),
+                "code {code} second failure is Try again"
+            );
+            assert!(
+                matches!(
+                    claim_open_error_target(&error()),
+                    Target::Blocked(Blocked::DeviceStore { .. })
+                ),
+                "code {code} third failure is needs support"
             );
         }
+        clear_device_store_open_failures();
     }
 
     /// B1(b): with rooms present, a locked legacy file is only a note in the account's own room —
@@ -4222,7 +4412,7 @@ mod tests {
             return;
         }
         const CHILD: &str = "BIR_APP_API_LB5_CHILD";
-        if std::env::var_os(CHILD).is_none() {
+        if bir_core::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -5371,6 +5561,96 @@ mod tests {
                 assert!(
                     crate::bir_module::submission_worker_started(),
                     "B's worker started after the ordered handoff"
+                );
+            },
+        );
+    }
+
+    /// #1033 (a): a finisher that panics must still release the handoff — the release rides
+    /// the unwinding drop, so B's sign-in opens instead of parking on the dead close forever.
+    #[test]
+    fn a_panicking_finisher_still_releases_the_sign_in_handoff() {
+        crate::test_isolation::run_in_child(
+            "session::tests::a_panicking_finisher_still_releases_the_sign_in_handoff",
+            || {
+                let _turn = test_turn();
+                let _scratch = scratch();
+                permit_claim_threads();
+                let owner_a = seed_stored("user-a", false);
+                begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+                join_claim_threads();
+                assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+                assert!(
+                    crate::bir_module::submission_worker_started(),
+                    "A's commit started the worker"
+                );
+
+                // Pause the close after its SESSION half: the phase is already SignedOut when B
+                // opens, so no replacement close of B's own consumes the panic hook — the
+                // panicking finisher is the ender's, as in production.
+                let close_gate = hooks::pause("finish_close.before_worker_stop");
+                crate::bir_module::FINISH_WORKER_PANIC_FOR_TEST
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                let key_a = bir_core::account_session::OwnerKey {
+                    origin: owner_a.origin.clone(),
+                    user_id: owner_a.user_id.clone(),
+                };
+                let epoch_a = snapshot().epoch;
+                let credential = format!("refresh-{}", owner_a.user_id);
+                let device = bir_core::platform::capture_device_dir_override();
+                let database = bir_core::db::capture_database_path_override();
+                let ender = std::thread::spawn(move || {
+                    database
+                        .run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
+                });
+                close_gate.reached();
+
+                let owner_b = seed_stored("user-b", false);
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                close_gate.release();
+                // Bounded on purpose: before the fix B parks forever on the dead close — the red
+                // proof must fail, not hang.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while snapshot().phase_kind != PhaseKind::Open {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "B never opened: the panicking finisher took the handoff release with it"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                let _ = ender.join();
+            },
+        );
+    }
+
+    /// #1033 (b): a release that never comes must not park a later claim forever — the wait
+    /// is bounded, because past the bound the stragglers are fenced by epoch and owner.
+    #[test]
+    fn the_sign_in_handoff_wait_is_bounded() {
+        crate::test_isolation::run_in_child(
+            "session::tests::the_sign_in_handoff_wait_is_bounded",
+            || {
+                begin_closing_worker();
+                let waiter = std::thread::spawn(|| {
+                    let started = std::time::Instant::now();
+                    wait_for_closing_worker();
+                    started.elapsed()
+                });
+                // Bounded on purpose: before the fix the waiter never returns — the red proof
+                // must fail here, not hang.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while !waiter.is_finished() {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the wait never returned: a release that never comes parks the claim forever"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                let waited = waiter.join().unwrap();
+                end_closing_worker();
+                assert!(
+                    waited >= std::time::Duration::from_secs(5),
+                    "the wait gave up too early at {waited:?} — a real finish needs its time"
                 );
             },
         );
@@ -7101,6 +7381,7 @@ mod tests {
         // rotated or re-signed-in since — so nothing is cleared and nothing closes, whatever the
         // epoch (F5: the credential match is the condition; a match closes whatever the epoch, a
         // mismatch never does).
+        let notice_before = server_ended_notice();
         server_ended(
             bir_core::account_session::OwnerKey {
                 origin: owner_a.origin.clone(),
@@ -7108,6 +7389,11 @@ mod tests {
             },
             epoch + 99,
             "refresh-rotated-away".to_string(),
+        );
+        assert_eq!(
+            server_ended_notice(),
+            notice_before,
+            "a credential mismatch still posted the shell's server-ended generation"
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::Open, "the phase holds");
         assert!(
@@ -7147,6 +7433,23 @@ mod tests {
             _ => panic!("another owner's ending changed this sign-in"),
         }
         assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+
+        // The exact stored credential is the real ending: the shell's explicit generation moves once,
+        // even though no host function dispatch follows the close.
+        server_ended(
+            bir_core::account_session::OwnerKey {
+                origin: owner_a.origin.clone(),
+                user_id: owner_a.user_id.clone(),
+            },
+            epoch,
+            "refresh-user-a".to_string(),
+        );
+        assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
+        assert_eq!(
+            server_ended_notice(),
+            notice_before + 1,
+            "the credential-matched close did not post exactly one shell notice"
+        );
         assert_invariants();
     }
 
@@ -7830,7 +8133,7 @@ mod tests {
             return;
         }
         use std::io::Read as _;
-        let Some(dir) = std::env::var_os("D4C_CHILD_DEVICE_DIR") else {
+        let Some(dir) = bir_core::test_env::var_os("D4C_CHILD_DEVICE_DIR") else {
             return;
         };
         let _guard = bir_core::db::take_device_instance_lock(std::path::Path::new(&dir)).unwrap();

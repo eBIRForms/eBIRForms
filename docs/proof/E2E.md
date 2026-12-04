@@ -8,6 +8,8 @@ platform, so that no machine writes a driver of its own. A run starts the app, r
 just e2e check smoke                                                   # no app: is every recipe of the suite sound?
 just e2e macos smoke --allow-send                                      # the whole smoke suite in a real window
 just e2e android smoke --only sign-up --only navigate                  # a part of it (no Queue: no --allow-send)
+just store-shots windows                                               # the Microsoft Store captures through the mock sign-in
+just store-shots-apple ios                                            # the App Store captures through the mock sign-in
 ```
 
 `target` is `macos`, `linux`, `windows`, `ios` (the Simulator) or `android` (the emulator). The command is

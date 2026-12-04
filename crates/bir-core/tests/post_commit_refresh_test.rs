@@ -56,7 +56,7 @@ fn install_refresh_request_failure(path: &std::path::Path) {
 
 #[test]
 fn profile_save_reports_recorded_post_commit_refresh_request() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let file = NamedTempFile::new().expect("temporary database should open");
         let db = Database::open(file.path()).expect("database should initialize");
 
@@ -80,7 +80,7 @@ fn profile_save_reports_recorded_post_commit_refresh_request() {
 
 #[test]
 fn profile_refresh_failure_warns_without_rolling_back_committed_profile() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         let file = NamedTempFile::new().expect("temporary database should open");
         let db = Database::open(file.path()).expect("database should initialize");
         install_refresh_request_failure(file.path());

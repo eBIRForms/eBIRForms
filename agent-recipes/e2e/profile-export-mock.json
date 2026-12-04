@@ -37,7 +37,8 @@
      "name_regex": "^TIN, 9 digits",
      "before_first_use": true
     }
-   }
+   },
+   "linux": "sign-up-linux.wants"
   },
   {
    "name": "seed-export-draft",
@@ -48,7 +49,8 @@
   {
    "name": "export-profile-seam",
    "required": true,
-   "desktop": "export-profile-seam.wants"
+   "desktop": "export-profile-seam.wants",
+   "linux": "export-profile-seam-narrow.wants"
   }
  ]
 }

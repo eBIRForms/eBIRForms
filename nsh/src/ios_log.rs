@@ -20,7 +20,7 @@ struct MaskingLogger;
 #[cfg(target_os = "ios")]
 fn development() -> bool {
     static DEVELOPMENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *DEVELOPMENT.get_or_init(|| std::env::var_os("NSH_DEVELOPMENT").is_some())
+    *DEVELOPMENT.get_or_init(|| bir_core::test_env::var_os("NSH_DEVELOPMENT").is_some())
 }
 
 /// Forward one facade record after the app's masking. Tracing sees every

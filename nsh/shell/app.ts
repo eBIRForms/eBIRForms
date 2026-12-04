@@ -344,6 +344,9 @@ const ownerLockFace: LockInterface = {
   verify: async (pin) => {
     try {
       const matched = await bir.verify_owner_pin(pin);
+      // A verified owner proof in a client session has already ended that session in the host;
+      // mirror that here before opening the owner's room, or the frame keeps the client's scope.
+      if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
       if (matched) await ownerPinAccepted();
       return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
     } catch (error) {
@@ -389,23 +392,35 @@ const ownerLockFace: LockInterface = {
     unlockSucceeded: () => {
       void ownerPinAccepted();
     },
+    clientEnded: () => {
+      // The host ended the client record but deliberately kept the owner room locked. Drop the
+      // frame's stale taxpayer session without opening the room; the owner proof is asked next.
+      if (session().kind === "taxpayer") startSession({ kind: "open" });
+      toast("Client sign-in ended. Enter the owner PIN or recovery key to open eBIRForms.", "lock");
+    },
   }),
-  forgot: () => {
+  forgot: async () => {
     // Linux has no OS owner check. Where the OS can check the owner, the proof may use a fresh
-    // email sign-in's one locked reset; everywhere else LockPage keeps its plain fallback.
-    if (!ownerProofCanReset()) return;
-    void proveOwnerForForgotPin().then((answer) => {
-      if (answer.proof === "verified") ownerGate.set("set");
-    });
+    // email sign-in's one locked reset; every unavailable or unverified answer keeps the plain fallback.
+    if (!ownerProofCanReset()) return false;
+    try {
+      const answer = await proveOwnerForForgotPin();
+      if (answer.proof === "verified") {
+        ownerGate.set("set");
+        return true;
+      }
+    } catch {
+      // A host error is not an owner proof; the page keeps its plain fallback.
+    }
+    return false;
   },
-  forgotShowsFallback: () => !ownerProofCanReset(),
   signOut: async () => {
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();
     lockCloud();
   },
   clientSignIn: () => {
-    endSession(undefined, true);
+    endSession(undefined, true, true);
     // Only the page gate opens: the host room stays locked until the client's own verified PIN
     // signs in through sign_in_taxpayer_pin/totp, which writes exactly that client's scope.
     ownerGate.set("open");
@@ -417,6 +432,8 @@ function lockOwnerNow(): boolean {
   // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
   // no-op there too; never reset the email page the person was typing into.
   if (cloudLocked()) return false;
+  // A typed amount can still be inside the form's debounce: save it before the host closes the room.
+  formUi.leaveFocused();
   let locked = false;
   try {
     locked = bir.lock_now();
@@ -426,7 +443,6 @@ function lockOwnerNow(): boolean {
   if (!locked) return false;
   return lockWithSessionReset(() => {
     if (!locked) return false;
-    formUi.leaveFocused();
     store.cancelRereads();
     dismissToast();
     batch(() => {
@@ -1458,10 +1474,11 @@ export function startPolling(): () => void {
 // ---------------------------------------------------------------- session (the seam for wave 4)
 
 /** Nobody can sign back in without a code: with no admin code a taxpayer-less session cannot lock. */
-function endSession(message: string | undefined, keepClientBit: boolean): void {
+function endSession(message: string | undefined, keepClientBit: boolean, ownerLockAlreadyProven = false): void {
   const s = session();
   // Asked of the host now: a read that fails locks anyway (the lock screen says why and offers Retry), never opens.
-  if (s.kind !== "taxpayer" && readAccess() === false) {
+  // Client sign-in starts from the owner lock itself, so that page's existence is already the proof of a PIN.
+  if (!ownerLockAlreadyProven && s.kind !== "taxpayer" && readAccess() === false) {
     toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
     return;
   }

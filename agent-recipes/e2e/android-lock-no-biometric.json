@@ -1,0 +1,8 @@
+{
+ "v": 1,
+ "name": "android-lock-no-biometric",
+ "steps": [
+  {"id":"s1","op":"wait_until","target":"owner-lock-page","timeout_ms":10000},
+  {"id":"s2","op":"assert","target":"lock-biometric","exists":false,"screenshot":true}
+ ]
+}

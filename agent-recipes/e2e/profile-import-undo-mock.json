@@ -27,12 +27,14 @@
   {
    "name": "import-profile-seam",
    "required": true,
-   "desktop": "import-profile-seam.wants"
+   "desktop": "import-profile-seam.wants",
+   "linux": "import-profile-seam-narrow.wants"
   },
   {
    "name": "undo-import-seam",
    "required": true,
-   "desktop": "undo-import-seam.wants"
+   "desktop": "undo-import-seam.wants",
+   "linux": "undo-import-seam-narrow.wants"
   }
  ]
 }

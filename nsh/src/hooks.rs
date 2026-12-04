@@ -192,7 +192,7 @@ fn test_file_panel_path(name: &str) -> Option<PathBuf> {
     if !bir_core::db::test_environment() {
         return None;
     }
-    std::env::var_os(name)
+    bir_core::test_env::var_os(name)
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
 }
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn test_file_panel_paths_answer_only_in_a_debug_test_environment() {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", Some("1")),
                 (TEST_FILE_OPEN_PATH, Some("/tmp/invented-import.zip")),
@@ -282,7 +282,7 @@ mod tests {
                 );
             },
         );
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", None::<&str>),
                 (TEST_FILE_OPEN_PATH, Some("/tmp/invented-import.zip")),
