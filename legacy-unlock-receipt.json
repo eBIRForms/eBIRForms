@@ -1,0 +1,187 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-unlock-wrong-pin",
+  "fingerprint": "fnv1a64:1641be33ceb9b44b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 47,
+      "screenshot": {
+        "path": "<local-path>",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 388
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 426
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 440
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 447
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 48,
+      "screenshot": {
+        "path": "<local-path>",
+        "ok": true
+      }
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 478
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 426
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 426
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 429
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 451
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 37,
+      "screenshot": {
+        "path": "<local-path>",
+        "ok": true
+      }
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 476
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 426
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 426
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 428
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 387
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s24",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "s25",
+      "ok": true,
+      "elapsed_ms": 304,
+      "screenshot": {
+        "path": "<local-path>",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<local-path>",
+      "ok": true
+    },
+    {
+      "path": "<local-path>",
+      "ok": true
+    },
+    {
+      "path": "<local-path>",
+      "ok": true
+    },
+    {
+      "path": "<local-path>",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 8216
+}
