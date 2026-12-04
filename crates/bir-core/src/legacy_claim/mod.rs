@@ -45,6 +45,16 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, OwnerLock};
+/// Lowercase hex SHA-256 of a file, as the pre-rooms backup record stores it.
+pub fn file_sha256(path: &std::path::Path) -> std::io::Result<String> {
+    files::sha256_file(path)
+}
+
+/// Lowercase hex SHA-256 of the one `bir_data.db` inside a pre-rooms safety zip.
+pub fn zip_entry_sha256(path: &std::path::Path) -> std::io::Result<String> {
+    files::zip_entry_sha256(path)
+}
+
 use crate::rooms::{DeviceStore, DeviceStoreError, Layout, RoomId, RoomLookup, RoomRecord};
 
 pub use probe::{CredentialKinds, LegacyProbe, probe_legacy};
@@ -1127,6 +1137,29 @@ impl LegacyClaim {
         // room's offer so the cut-off rename can finish. This also closes the race in which an
         // import commits after Ready was returned but before ReadyClaim::claim moves the file.
         let content_sha256 = files::sha256_file(&legacy).map_err(io_failure)?;
+        // Windows finish: a file whose move already finished but whose rename aside was impossible
+        // while a holder kept it open (SQLite opens without FILE_SHARE_DELETE) is set aside here once
+        // it is free — the bytes still match the move record exactly, so nothing is lost either way.
+        if let Some(record) = &record
+            && record.step == Step::Done
+            && matches!(record.legacy_aside_file.as_deref(), Some(""))
+            && record.raw_sha256.as_deref() == Some(content_sha256.as_str())
+        {
+            if let Some(room_id) = record.room_id()
+                && let Some(aside) = files::finish_deferred_aside(
+                    &legacy,
+                    self.layout.device_dir(),
+                    &self.layout.room_dir(&room_id),
+                )
+            {
+                let mut finished = record.clone();
+                finished.legacy_aside_file = Some(aside);
+                if let Err(error) = self.write_record(&finished) {
+                    tracing::warn!("finished deferred legacy aside not recorded: {error}");
+                }
+                return Ok(Start::Nothing);
+            }
+        }
         // A file A already moved is marked by the claim record's room and raw content hash. A
         // byte-for-byte reappearance is therefore nothing for every other account: never Ready,
         // never offered, even when no Add-consumption mark exists.

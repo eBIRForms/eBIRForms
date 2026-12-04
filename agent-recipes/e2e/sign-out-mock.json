@@ -12,7 +12,8 @@
   {
    "name": "sign-out-mock",
    "desktop": "sign-out-mock-desktop.wants",
-   "phone": "sign-out-mock-phone.wants"
+   "phone": "sign-out-mock-phone.wants",
+   "linux": "sign-out-mock-phone.wants"
   }
  ]
 }

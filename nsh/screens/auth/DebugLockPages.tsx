@@ -16,6 +16,10 @@ export interface DebugLockParams {
   account?: string;
   client?: boolean;
   auto?: boolean;
+  forgotVerified?: boolean;
+  clientEnded?: boolean;
+  totp?: boolean;
+  retry?: boolean;
 }
 
 const calls = signal<string[]>([]);
@@ -50,7 +54,7 @@ export function resetDebugLock(params: DebugLockParams): void {
     store_lost: params.lost === true,
     has_pin: true,
     has_credential: true,
-    needs_totp: false,
+    needs_totp: params.totp === true,
     totp_proven: false,
     set_at: null,
     unlocked: false,
@@ -66,10 +70,16 @@ export function resetDebugLock(params: DebugLockParams): void {
 
 const stub: LockInterface = {
   lockState: () => state(),
-  verifyTotp: async (_token) => ({ kind: "wrong" }),
+  verifyTotp: async (_token) => (current.clientEnded ? { kind: "client-ended" } : { kind: "wrong" }),
   verify: async (_pin) => {
     calls.set([...calls(), "verify"]);
-    const result: VerifyResult = current.wrong ? { kind: "wrong" } : { kind: "ok" };
+    const result: VerifyResult = current.retry
+      ? { kind: "retry" }
+      : current.clientEnded
+        ? { kind: "client-ended" }
+        : current.wrong
+          ? { kind: "wrong" }
+          : { kind: "ok" };
     return result;
   },
   set: async (_pin) => {
@@ -77,8 +87,10 @@ const stub: LockInterface = {
     if (current.refuseSet === true) throw new Error("Unlock with your current PIN first.");
   },
   biometric: () => calls.set([...calls(), "biometric"]),
-  forgot: () => calls.set([...calls(), "forgot"]),
-  forgotShowsFallback: () => true,
+  forgot: async () => {
+    calls.set([...calls(), "forgot"]);
+    return current.forgotVerified === true;
+  },
   signOut: () => calls.set([...calls(), "signOut"]),
   clientSignIn: () => calls.set([...calls(), "clientSignIn"]),
 };

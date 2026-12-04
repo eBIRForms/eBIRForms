@@ -1,0 +1,91 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-ios-04-library-form",
+  "fingerprint": "fnv1a64:49302f137c704253",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 435
+    },
+    {
+      "id": "library-ready",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "all",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 460
+    },
+    {
+      "id": "all-count",
+      "ok": true,
+      "elapsed_ms": 24
+    },
+    {
+      "id": "quiet",
+      "ok": true,
+      "elapsed_ms": 2908
+    },
+    {
+      "id": "shot03",
+      "ok": true,
+      "elapsed_ms": 218,
+      "screenshot": {
+        "path": "<home>/BuwizNsh/evidence/store570-final-dark/report/06-store-06-library-form/006-shot03.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 470
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 448
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 24
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 882
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1043
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 11
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>/BuwizNsh/evidence/store570-final-dark/report/06-store-06-library-form/006-shot03.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6942
+}
