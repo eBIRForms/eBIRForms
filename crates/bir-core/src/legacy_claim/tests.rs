@@ -3487,9 +3487,11 @@ fn a_pin_claim_resumed_after_a_cut_adopts_the_pin_and_retires_the_authenticator(
     );
 }
 
-/// (5) An authenticator claim: the authenticator stays, the PIN goes.
+/// (5) An authenticator claim: BOTH credentials go — the authenticator is retired always, also
+/// when it was the one typed (the branch-secret trap: a kept secret can be one the person does not
+/// hold). The next page is Set a PIN.
 #[test]
-fn an_authenticator_claim_keeps_the_authenticator_and_retires_the_pin() {
+fn an_authenticator_claim_retires_both_credentials() {
     let install = Install::new();
     close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
     let who = account("owner");
@@ -3506,9 +3508,10 @@ fn an_authenticator_claim_keeps_the_authenticator_and_retires_the_pin() {
         None,
         "the PIN the person never typed is gone"
     );
-    assert!(
-        room_setting(&install, &room, "app_totp_secret").is_some(),
-        "the authenticator they opened with stays theirs"
+    assert_eq!(
+        room_setting(&install, &room, "app_totp_secret"),
+        None,
+        "the authenticator is retired even though it was typed: the next page is Set a PIN"
     );
 }
 
@@ -3566,6 +3569,86 @@ fn a_claim_whose_session_died_mid_move_still_retires_the_untyped_credentials() {
         !owner_pin_of(&install, &room),
         "the next sign-in meets Set a PIN: no credential of any kind is left"
     );
+}
+
+/// (a, attacker's finding 2) A "Just me" file can carry a different authenticator secret on each
+/// branch profile of the same taxpayer, and the probe accepts ANY of them. Opened by the secret of
+/// a branch the migration does not keep, a kept root authenticator would be one the person does not
+/// hold — the lock-out again. The rule now: the authenticator retires ALWAYS, so after the finish
+/// there is no authenticator on the root and no owner PIN: the next page is Set a PIN.
+#[test]
+fn a_branch_authenticator_claim_leaves_no_authenticator_on_the_root() {
+    let install = Install::new();
+    close(solo(&install, None, Some(TOTP_SECRET)));
+    // An older build left a DIFFERENT authenticator on a branch profile of the same owner.
+    const BRANCH_SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ";
+    raw(
+        &install.legacy(),
+        "INSERT INTO profiles (tin, data_json)
+         SELECT '12345678800001', json_set(data_json, '$.totp_secret', ?1) FROM profiles
+         WHERE tin = '12345678800000'",
+        &[&BRANCH_SECRET],
+    );
+    let who = account("owner");
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(
+            &claim,
+            LegacyCredential::AuthenticatorCode(Box::leak(
+                totp_code(BRANCH_SECRET).into_boxed_str(),
+            )),
+        )
+        .expect("the branch secret opens the file: the probe accepts any same-root secret");
+    let outcome = ready.claim(&claim);
+    let room = done_room(&outcome);
+    let db = crate::db::Database::open(install.room_file(&room)).unwrap();
+    let credentials = db.taxpayer_credentials("123456788").unwrap();
+    db.close().unwrap();
+    assert_eq!(
+        credentials.totp_secret, None,
+        "no authenticator survives an authenticator claim, even the typed one"
+    );
+    assert!(
+        !owner_pin_of(&install, &room),
+        "no owner PIN either: the next page is Set a PIN"
+    );
+}
+
+/// (b, attacker's finding 1) A retire that cannot write must never become a permanent lock-out:
+/// the outcome is transient, the record is NOT Done — and the resume at the next start retries
+/// the retire and finishes. The room is never recorded Done with an untyped credential in it.
+#[test]
+fn a_failed_retire_is_transient_and_the_resume_retries_it() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", Some("ABCD-EFGH-JKMN-PQRS")));
+    let who = account("owner");
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::RecoveryKey("ABCD-EFGH-JKMN-PQRS"))
+        .unwrap();
+    INJECT_AT.with(|at| at.set(Some(Inject::Retire)));
+    let outcome = ready.claim(&claim);
+    match outcome {
+        Outcome::Transient(_) => {}
+        other => panic!("a failed retire is never Done: {other:?}"),
+    }
+    let record = claim.record().unwrap().unwrap();
+    assert_ne!(
+        record.step,
+        Step::Done,
+        "the room is never recorded Done with an untyped legacy credential still in it"
+    );
+    // The hold released, the resume through start() retires and finishes.
+    let outcome = resume_finished(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(room_setting(&install, &room, "app_lock_pin_hash"), None);
+    assert_eq!(room_setting(&install, &room, "app_totp_secret"), None);
 }
 
 // ------------------------------------------------------------------------- L1, the orchestrator's ruling

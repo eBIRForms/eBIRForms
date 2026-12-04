@@ -1330,63 +1330,55 @@ impl LegacyClaim {
     /// retirement is only the root taxpayer's row, the help-desk one only the two settings.
     /// Solo or help desk is read from the room's own access_mode row, exactly as the host reads
     /// it — the schema is this crate's own. A failure here never fails the move.
+    /// The rule after a claim of a locked file: the ONLY old credential that survives is a PIN the
+    /// person typed at the claim (it is adopted as the owner PIN). The authenticator is retired
+    /// always — also when it was the one typed: it proved the person once, and keeping it is never
+    /// safe (a "Just me" file can carry a different secret on each branch profile of the same
+    /// taxpayer, the probe accepts any of them, and the v22 migration keeps only the head-office
+    /// one: a kept secret can be one the person does not hold). A record without `unlocked_by`
+    /// (written by an older build) retires NOTHING. Client rows are never touched. Failure is a
+    /// passing error of the fix-ups step: the finish then answers transient, the record is never
+    /// written Done with an untyped credential still in the room, and the resume retries.
     fn retire_untyped_legacy_credentials(
-        room_file: &std::path::Path,
+        db: &crate::db::Database,
         unlocked_by: Option<UnlockedBy>,
-    ) {
+    ) -> Result<(), String> {
         let Some(opened_by) = unlocked_by else {
-            return;
+            return Ok(());
         };
-        let retire_pin = opened_by != UnlockedBy::Pin;
-        let retire_totp = opened_by != UnlockedBy::Authenticator;
-        let db = match crate::db::Database::open(room_file) {
-            Ok(db) => db,
-            Err(error) => {
-                tracing::warn!(
-                    "legacy claim: the room does not open for credential retirement: {error}"
-                );
-                return;
-            }
-        };
-        let result = (|| -> Result<(), String> {
-            match db
-                .get_setting("access_mode")
-                .map_err(|error| error.to_string())?
-                .as_deref()
-            {
-                Some("helpdesk") => {
-                    if retire_pin {
-                        db.delete_setting("app_lock_pin_hash")
-                            .map_err(|error| error.to_string())?;
-                    }
-                    if retire_totp {
-                        db.delete_setting("app_totp_secret")
-                            .map_err(|error| error.to_string())?;
-                    }
-                }
-                Some("solo") => {
-                    if let Some(root) = db
-                        .get_setting("admin_tin_root")
-                        .map_err(|error| error.to_string())?
-                    {
-                        if retire_pin {
-                            db.set_taxpayer_pin_hash(&root, None)
-                                .map_err(|error| error.to_string())?;
-                        }
-                        if retire_totp {
-                            db.set_taxpayer_totp_secret(&root, None)
-                                .map_err(|error| error.to_string())?;
-                        }
-                    }
-                }
-                _ => {}
-            }
-            Ok(())
-        })();
-        if let Err(error) = result {
-            tracing::warn!("legacy claim: untyped credentials not retired: {error}");
+        if let Some(error) = injected(Inject::Retire) {
+            return Err(error.to_string());
         }
-        db.close().unwrap_or(());
+        let retire_pin = opened_by != UnlockedBy::Pin;
+        match db
+            .get_setting("access_mode")
+            .map_err(|error| error.to_string())?
+            .as_deref()
+        {
+            Some("helpdesk") => {
+                if retire_pin {
+                    db.delete_setting("app_lock_pin_hash")
+                        .map_err(|error| error.to_string())?;
+                }
+                db.delete_setting("app_totp_secret")
+                    .map_err(|error| error.to_string())?;
+            }
+            Some("solo") => {
+                if let Some(root) = db
+                    .get_setting("admin_tin_root")
+                    .map_err(|error| error.to_string())?
+                {
+                    if retire_pin {
+                        db.set_taxpayer_pin_hash(&root, None)
+                            .map_err(|error| error.to_string())?;
+                    }
+                    db.set_taxpayer_totp_secret(&root, None)
+                        .map_err(|error| error.to_string())?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     /// Steps 5–8 for a file already in `room`'s folder. Idempotent: each run picks up where the record says, and the
@@ -1560,7 +1552,6 @@ impl LegacyClaim {
         }
 
         // 8. Done. The accounts that said "Not mine" are forgotten: there is no legacy file left to say it to.
-        Self::retire_untyped_legacy_credentials(&room_file, record.unlocked_by);
         record.step = Step::Done;
         record.done_at = Some(now_text());
         record.owner_pin_phc = None;
@@ -1677,6 +1668,13 @@ impl LegacyClaim {
         .map_err(|error| {
             db_failure(MovedNotOpenedReason::Fixups, error)
         })?;
+        // The untyped legacy credentials retire in this same fix-ups write into the room, ahead of
+        // every Done: a failure is passing — transient, the record not Done, the resume retries —
+        // exactly what a failed adoption of the typed PIN below answers today. The two writes
+        // cannot share one transaction: the adoption is a device-store row, this is the room file.
+        if let Err(detail) = Self::retire_untyped_legacy_credentials(&db, record.unlocked_by) {
+            return Err(StepFailure::Passing(TransientCause::Io, detail));
+        }
         drop(db);
 
         let device = (|| -> Result<(), DeviceStoreError> {
@@ -2650,6 +2648,9 @@ pub(crate) enum Inject {
     /// Step 6: the room file's transaction (made as SQLite's own `SQLITE_FULL`, only in tests).
     #[cfg_attr(not(test), allow(dead_code))]
     Fixups,
+    /// Step 6: the retirement of the untyped legacy credentials.
+    #[cfg_attr(not(test), allow(dead_code))]
+    Retire,
     /// Step 6: the device store's rows.
     DeviceRows,
     /// Step 7: the open check.
