@@ -94,9 +94,22 @@ mock-relay *args="":
 
 # The BIR_DEVICE_DIR contract's generator (test env, debug only): an unlocked pre-rooms
 # database with one taxpayer profile and one Queued return, written only inside the run folder
-# (the target's parent).
+# (the target's parent). Guarded like the test recipes: the four safety pins and the emptied
+# environment, so the repository .env cannot reach the generator (#751).
+[unix]
 legacy-fixture target extra="":
-    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + if extra == "" { "" } else { " " + extra } } else { "EBIR_TEST_ENV=1 cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + if extra == "" { "" } else { " " + extra } } }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/test-env-prologue.sh
+    cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- {{quote(target)}} {{extra}}
+
+[windows]
+legacy-fixture target extra="":
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    . ./scripts/test-env-prologue.ps1
+    cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- {{quote(target)}} {{extra}}
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # In-memory development accounts on localhost:3008 (docs/cloud-account.md).
 mock-account *args="":
@@ -1637,11 +1650,16 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # The guard already removed every SIMCTL_CHILD_ twin dotenv-load exported; this block re-pins the
         # ones the child must carry and nothing else.
         export SIMCTL_CHILD_BUWIZ_NO_KEYCHAIN=1 SIMCTL_CHILD_EBIR_TEST_ENV=1 SIMCTL_CHILD_BIR_SFTP_DRY_RUN=1
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ "${BUWIZ_RELAY_SEND:-}" = 1 ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
+            export SIMCTL_CHILD_BUWIZ_RELAY_SEND=1 SIMCTL_CHILD_BUWIZ_TRUST_KEYS="$BUWIZ_TRUST_KEYS"
+        else
+            unset SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS
+        fi
         if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
             export SIMCTL_CHILD_BIR_AUTH_BYPASS=0
             export SIMCTL_CHILD_BIR_DEVICE_DIR="${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR}"
             export SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
-            unset SIMCTL_CHILD_BIR_RELAY_URL SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS
+            unset SIMCTL_CHILD_BIR_RELAY_URL
             if [ -n "$db" ]; then
                 export SIMCTL_CHILD_BUWIZ_CLOUD_ACCOUNT_FILE="$db.buwiz-cloud-account.json" SIMCTL_CHILD_BUWIZ_PENDING_SIGN_IN_FILE="$db.buwiz-pending-sign-in.json"
             fi
@@ -2006,6 +2024,14 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
 # End to end: run a suite of gpui-agent recipes against the real app (just e2e <target> [suite] [--allow-send])
 e2e target="check" suite="smoke" *args="":
     {{PYTHON}} scripts/e2e {{quote(target)}} {{quote(suite)}} {{args}}
+
+# Microsoft Store screenshots on a seeded scratch device; default Windows, pass another target only for a port of the suite.
+store-shots target="windows" *args="":
+    {{PYTHON}} scripts/e2e {{quote(target)}} store-shots --accounts mock {{args}}
+
+# App Store screenshots on a seeded scratch device; default iOS, pass macos/linux/windows/android for another target.
+store-shots-apple target="ios" *args="":
+    {{PYTHON}} scripts/e2e {{quote(target)}} store-shots-apple --accounts mock {{args}}
 
 # NSH: the Android device choice and token hand-off of nsh-run-agent, against a stand-in adb (no device needed).
 [unix]

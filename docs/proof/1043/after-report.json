@@ -1,0 +1,95 @@
+{
+ "suite": "owner-return-handoff",
+ "target": "macos",
+ "started": "20261203-104232",
+ "out": "<home>/proof1043-after-final",
+ "cli_version": "0.5.0",
+ "app_commit": "f135cb6e",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "<home>/BuwizNsh/agents/e2e-macos-20261203-104232-8c4f5dce",
+ "database_path": "<home>/BuwizNsh/agents/e2e-macos-20261203-104232-8c4f5dce/rooms/ebc6cecaee022902904750e7fe951001/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4745,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 624,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7844,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-macos.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "status": "pass",
+   "ms": 188,
+   "note": null,
+   "file": "agent-recipes/e2e/client-second-profile.json"
+  },
+  {
+   "name": "enable-client-handoff",
+   "status": "pass",
+   "ms": 4797,
+   "note": null,
+   "file": "agent-recipes/e2e/macos-enable-client-handoff.json"
+  },
+  {
+   "name": "client-sign-in-open",
+   "status": "pass",
+   "ms": 1803,
+   "note": null,
+   "file": "agent-recipes/e2e/macos-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "pass",
+   "ms": 1248,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-submit.json"
+  },
+  {
+   "name": "client-scope-proof",
+   "status": "pass",
+   "ms": 1540,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-scope-proof.json"
+  },
+  {
+   "name": "owner-return-first-pin",
+   "status": "pass",
+   "ms": 3015,
+   "note": null,
+   "file": "agent-recipes/e2e/owner-return-first-pin.json"
+  }
+ ]
+}

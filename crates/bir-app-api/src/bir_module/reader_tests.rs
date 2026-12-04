@@ -55,6 +55,7 @@ fn in_scratch_child(test: &str, body: fn(&Path)) {
             bir_core::db::test_environment(),
             "the key stays off the keychain"
         );
+        super::tests::write_neutral_legacy_claim_record(&layout);
         body(&scratch);
         std::fs::write(scratch.join("child-done"), "ok").unwrap();
         return;
