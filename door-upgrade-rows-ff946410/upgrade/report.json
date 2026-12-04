@@ -1,0 +1,54 @@
+{
+ "suite": "real-upgrade-row",
+ "target": "linux",
+ "started": "20261204-140124",
+ "out": "/home/ubuntu/rows/out/upgrade",
+ "cli_version": "0.5.0",
+ "app_commit": "ff946410",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-140124-6ca97af0",
+ "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-140124-6ca97af0/rooms/7df1fd151d34b7d8640180947d912975/bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 2563,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-sign-in.wants",
+   "video": null
+  },
+  {
+   "name": "real-upgrade-proof",
+   "status": "fail",
+   "ms": 37974,
+   "note": null,
+   "file": "agent-recipes/e2e/real-upgrade-proof.json",
+   "video": null,
+   "step": "home-again",
+   "error": "wait_until timed out: node `frame` not found",
+   "error_code": "timeout",
+   "line": null,
+   "screenshot": "/home/ubuntu/rows/out/upgrade/02-real-upgrade-proof/failure.png",
+   "tree": "/home/ubuntu/rows/out/upgrade/02-real-upgrade-proof/failure-tree.json"
+  }
+ ]
+}

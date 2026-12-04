@@ -1,0 +1,77 @@
+{
+ "v": 1,
+ "name": "real-upgrade-proof",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "legacy-first",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "legacy-proof",
+   "op": "assert",
+   "target": "legacy-unlock-pin",
+   "screenshot": true
+  },
+  {
+   "id": "no-owner-page",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false
+  },
+  {
+   "id": "no-set-pin",
+   "op": "assert",
+   "target": "set-pin-page",
+   "exists": false
+  },
+  {
+   "id": "type-old-pin",
+   "op": "type",
+   "target": "legacy-unlock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "home-first",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "legacy-hidden",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "type-owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "home-again",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

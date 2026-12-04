@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "description": "#524 real upgrade row: no owner PIN yet, a locked older file (helpdesk PIN 1357). The old-file page comes first, the old PIN opens it and binds the owner proof; after a relaunch the owner PIN page comes first and the same PIN opens the room. Mock accounts, no auth bypass.",
+ "plant": "locked-fixture",
+ "params": {
+  "owner_pin": "1357"
+ },
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "file": "legacy-unlock-sign-in.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "real-upgrade-proof",
+   "file": "real-upgrade-proof.json",
+   "required": true
+  }
+ ]
+}

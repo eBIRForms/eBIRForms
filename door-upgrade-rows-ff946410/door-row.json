@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "description": "#524 door row: owner PIN 2468 set, setup never answered, nothing saved, a LOCKED older file with old PIN 1357 planted before the relaunch. The owner PIN page must come first; 1357 there is refused; 2468 opens; then the old-file page takes 1357 to Home.",
+ "recipes": [
+  {
+   "name": "door-setup-signin",
+   "file": "door-setup-signin.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "door-proof",
+   "file": "door-proof.json",
+   "required": true
+  }
+ ],
+ "params": {
+  "pin": "2468",
+  "owner_pin": "1357"
+ }
+}

@@ -1,0 +1,119 @@
+{
+ "v": 1,
+ "name": "door-proof",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "plant-window",
+   "op": "wait",
+   "timeout_ms": 15000
+  },
+  {
+   "id": "setup-unanswered",
+   "op": "wait_until",
+   "target": "setup-solo",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "no-frame-yet",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "legacy-hidden",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "wrong-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "still-locked",
+   "op": "wait",
+   "timeout_ms": 2500
+  },
+  {
+   "id": "still-locked-shot",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "screenshot": true
+  },
+  {
+   "id": "frame-still-absent",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  },
+  {
+   "id": "clear1",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Backspace"
+  },
+  {
+   "id": "clear2",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Backspace"
+  },
+  {
+   "id": "clear3",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Backspace"
+  },
+  {
+   "id": "clear4",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Backspace"
+  },
+  {
+   "id": "right-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "legacy-appears",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "legacy-pin",
+   "op": "type",
+   "target": "legacy-unlock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "home",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "pin",
+  "owner_pin"
+ ]
+}

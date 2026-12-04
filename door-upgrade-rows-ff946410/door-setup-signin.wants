@@ -1,0 +1,16 @@
+# Row A setup half: a fresh mock sign-in sets the owner PIN to the suite's invented
+# four-digit pin fixture 2468 (the runner's sanctioned $pin param), then stops at the
+# solo/business choice: setup never answered, nothing saved. The locked older file is
+# planted into this same device folder while the proof recipe's opening wait runs,
+# before its relaunch: operator file setup, never a runner change.
+click gate-start-continue
+wait_until gate-email --timeout-ms 5000
+type gate-email $account_alpha
+click gate-continue
+wait_until gate-code-boxes --timeout-ms 20000
+type gate-code-boxes $code_1
+wait_until set-pin-page --timeout-ms 20000
+type set-pin-first $pin
+type set-pin-again $pin
+click set-pin-done
+wait_until setup-solo --timeout-ms 20000
