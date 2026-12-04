@@ -9,6 +9,13 @@
  ],
  "steps": [
   {
+   "id": "shot-start",
+   "op": "wait_until",
+   "target": "gate-start-continue",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
    "id": "g1",
    "op": "click",
    "target": "gate-start-continue"
@@ -17,7 +24,8 @@
    "id": "g2",
    "op": "wait_until",
    "target": "gate-email",
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "screenshot": true
   },
   {
    "id": "g3",
@@ -34,7 +42,8 @@
    "id": "g5",
    "op": "wait_until",
    "target": "gate-code-boxes",
-   "timeout_ms": 20000
+   "timeout_ms": 20000,
+   "screenshot": true
   },
   {
    "id": "g6",

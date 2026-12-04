@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "store-00-window",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "vp",
+   "op": "viewport",
+   "width": 1600,
+   "height": 900
+  }
+ ]
+}
