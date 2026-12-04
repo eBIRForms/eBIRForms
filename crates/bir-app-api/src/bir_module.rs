@@ -10709,6 +10709,8 @@ mod tests {
             raw_sha256,
             zip: Some("bir_data.pre-rooms-test-deadbeef.zip".into()),
             zip_sha256,
+            copy_proof: None,
+            legacy_aside_file: None,
             hash_checked: false,
             open_checked: false,
             step: bir_core::legacy_claim::Step::Done,
