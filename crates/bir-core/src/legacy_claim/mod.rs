@@ -1148,7 +1148,13 @@ impl LegacyClaim {
             && matches!(record.legacy_aside_file.as_deref(), Some(""))
             && record.raw_sha256.as_deref() == Some(content_sha256.as_str())
         {
-            if let Some(aside) = files::finish_deferred_aside(&legacy, self.layout.device_dir()) {
+            if let Some(room_id) = record.room_id()
+                && let Some(aside) = files::finish_deferred_aside(
+                    &legacy,
+                    self.layout.device_dir(),
+                    &self.layout.room_dir(&room_id),
+                )
+            {
                 let mut finished = record.clone();
                 finished.legacy_aside_file = Some(aside);
                 if let Err(error) = self.write_record(&finished) {
@@ -1459,7 +1465,11 @@ impl LegacyClaim {
         // a rename, never a delete.
         let legacy = self.layout.legacy_database();
         if files::exists(&legacy).unwrap_or(false) {
-            match files::rename_legacy_aside(&legacy, self.layout.device_dir()) {
+            match files::rename_legacy_aside(
+                &legacy,
+                self.layout.device_dir(),
+                &self.layout.room_dir(&room.room_id),
+            ) {
                 Ok(aside) => {
                     if record.legacy_aside_file.is_none() {
                         record.legacy_aside_file = Some(aside);

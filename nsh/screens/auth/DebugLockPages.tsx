@@ -17,6 +17,9 @@ export interface DebugLockParams {
   client?: boolean;
   auto?: boolean;
   forgotVerified?: boolean;
+  resetCode?: boolean;
+  resetWrong?: boolean;
+  resetExpired?: boolean;
   clientEnded?: boolean;
   totp?: boolean;
   retry?: boolean;
@@ -70,6 +73,7 @@ export function resetDebugLock(params: DebugLockParams): void {
 
 const stub: LockInterface = {
   lockState: () => state(),
+  biometricKind: () => state().biometric,
   verifyTotp: async (_token) => (current.clientEnded ? { kind: "client-ended" } : { kind: "wrong" }),
   verify: async (_pin) => {
     calls.set([...calls(), "verify"]);
@@ -90,6 +94,16 @@ const stub: LockInterface = {
   forgot: async () => {
     calls.set([...calls(), "forgot"]);
     return current.forgotVerified === true;
+  },
+  startReset: async () => {
+    calls.set([...calls(), "startReset"]);
+    return current.resetCode === true ? { kind: "code", expires_in: 600 } : { kind: "unavailable", message: null };
+  },
+  verifyReset: async (code) => {
+    calls.set([...calls(), `verifyReset ${code}`]);
+    if (current.resetWrong === true) return { kind: "wrong", message: "That code is not right." };
+    if (current.resetExpired === true) return { kind: "expired", message: "That reset code has expired. Ask for a new one." };
+    return { kind: "verified" };
   },
   signOut: () => calls.set([...calls(), "signOut"]),
   clientSignIn: () => calls.set([...calls(), "clientSignIn"]),
@@ -138,6 +152,7 @@ export function DebugLockPages(props: DebugLockParams & { controls?: boolean }) 
           <Button testID="fx-set" onPress={() => { page.set("set"); version.set(version() + 1); }}><Text>set</Text></Button>
           <Button testID="fx-wait" onPress={() => remount({ wait_secs: 65, store_lost: false })}><Text>wait</Text></Button>
           <Button testID="fx-lost" onPress={() => remount({ store_lost: true, wait_secs: 0 })}><Text>lost</Text></Button>
+          <Button testID="fx-face" onPress={() => state.set({ ...state(), biometric: "face_id" })}><Text>face</Text></Button>
           <Text testID="fx-calls">{`calls: ${calls().join(",")}`}</Text>
         </View>
       </If>

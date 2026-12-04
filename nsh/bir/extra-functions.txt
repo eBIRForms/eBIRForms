@@ -65,3 +65,7 @@ owner_biometric_state
 set_owner_biometrics
 unlock_owner_biometric
 prove_device_owner
+
+cloud_pin_reset_start
+cloud_pin_reset_verify
+cloud_pin_reset_cancel

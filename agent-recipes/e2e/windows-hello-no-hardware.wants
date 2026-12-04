@@ -8,8 +8,6 @@ wait_until owner-lock-page --timeout-ms 5000 --screenshot
 assert owner-lock-pin --visible
 assert lock-biometric --absent
 assert biometric-offer-page --absent
-click lock-forgot
-wait_until lock-forgot-note --timeout-ms 5000 --screenshot
 type owner-lock-pin $owner_pin
 wait_until nav-home --timeout-ms 5000 --screenshot
 click account-row
