@@ -49,7 +49,7 @@
       "ok": true,
       "elapsed_ms": 177,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\008-s8.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\008-s8.png",
         "ok": true
       }
     },
@@ -64,7 +64,7 @@
       "ok": true,
       "elapsed_ms": 164,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\010-s10.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\010-s10.png",
         "ok": true
       }
     },
@@ -76,11 +76,11 @@
   ],
   "screenshots": [
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\008-s8.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\008-s8.png",
       "ok": true
     },
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\010-s10.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261204-030408\\04-undo-import-seam\\010-s10.png",
       "ok": true
     }
   ],
