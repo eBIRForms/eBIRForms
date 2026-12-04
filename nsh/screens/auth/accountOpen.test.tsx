@@ -465,3 +465,26 @@ test("phone: a missed Android background still locks a client session on return"
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
 }, 30_000);
+
+
+test("phone: a lock-read failure inside the client-ending PIN check is a plain retry or the client-ended message, never Wrong PIN (#1056)", async () => {
+  const params = { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true, ownerLockReadFailAfterLockNow: 2 };
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "android", host: { params } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.setLifecycle("background");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  // #1058's one-step flow: a correct owner PIN opens the frame directly, so the read-failure surface
+  // is what a wrong PIN meets — the injected failure inside the check is a plain retry, never Wrong PIN.
+  await app.type("id:owner-lock-pin", "9999");
+  await app.wait(1500);
+  expect(app.shows("id:owner-lock-error")).toBe(false);
+  expect(app.texts()).not.toContain("Wrong PIN.");
+  expect(app.shows("id:owner-lock-read-retry")).toBe(true);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);

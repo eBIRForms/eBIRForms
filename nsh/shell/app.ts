@@ -343,12 +343,25 @@ const ownerLockFace: LockInterface = {
   lockState: ownerLockPageState,
   verify: async (pin) => {
     try {
+      const before = readOwnerLockState();
+      // A failed first read proves nothing either way: it must never turn into "Wrong PIN".
+      const clientBefore = session().kind === "taxpayer" || before === null || (before?.has_pin as boolean | null) === null;
       const matched = await bir.verify_owner_pin(pin);
       // A verified owner proof in a client session has already ended that session in the host;
       // mirror that here before opening the owner's room, or the frame keeps the client's scope.
       if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
       if (matched) await ownerPinAccepted();
-      return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
+      if (matched) return { kind: "ok" as const };
+      // owner_lock_state is redacted in a client session. A correct first proof clears that client record
+      // in the host but still answers false, so the credential facts becoming readable is the host's own
+      // sign that this was the client-ending proof rather than a wrong PIN.
+      if (clientBefore) {
+        const after = readOwnerLockState();
+        if (after?.has_pin === true) return { kind: "client-ended" as const };
+        // A read failure anywhere in the check is never a wrong PIN: say to try again.
+        if (before === null || after === null) return { kind: "retry" as const };
+      }
+      return { kind: "wrong" as const };
     } catch (error) {
       const state = readOwnerLockState();
       if (!state || state.store_lost) return { kind: "lost" as const };
