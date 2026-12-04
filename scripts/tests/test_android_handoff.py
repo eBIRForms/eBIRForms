@@ -1,4 +1,5 @@
 """nsh/agent/android-handoff.sh regression checks that do not need a device."""
+import os
 import subprocess
 import unittest
 from pathlib import Path
@@ -13,6 +14,7 @@ class AndroidHandoffTest(unittest.TestCase):
         self.assertEqual(text.count("cat > files/gpui-agent-token.new"), 1)
         self.assertIn('if [ -z "$window_token" ]; then', text)
 
+    @unittest.skipIf(os.name == "nt", "the handoff shell suite needs a POSIX bash, not Windows WSL")
     def test_the_no_device_handoff_suite_passes(self):
         done = subprocess.run(["bash", str(ROOT / "nsh" / "agent" / "android-handoff.test.sh")], cwd=ROOT,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
