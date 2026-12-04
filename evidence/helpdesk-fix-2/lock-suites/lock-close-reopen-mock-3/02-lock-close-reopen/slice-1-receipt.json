@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "slice-1",
+  "fingerprint": "fnv1a64:c0ad2506c7a74dd1",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 38
+    }
+  ],
+  "elapsed_ms": 38
+}

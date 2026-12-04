@@ -1,0 +1,15 @@
+[
+ {
+  "mode": "early",
+  "click_ms": 348.4758999943733,
+  "trigger_ms": 348.48219998925924,
+  "room_before": [
+   [
+    "C:\\Users\\Administrator\\BuwizNsh\\agents\\hd2-kill-early-1-6974f3\\rooms\\5ccb7981b5616dd07a945c9029166b39\\bir_data.db",
+    4096
+   ]
+  ],
+  "legacy_exists_at_kill": true,
+  "early_delay": 0.0
+ }
+]

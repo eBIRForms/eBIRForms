@@ -1,0 +1,67 @@
+warning: patch `nsh-cli v0.6.1 (C:\Users\Administrator\repos\nsh\crates\nsh-cli)` was not used in the crate graph
+warning: patch `nsh-ios-host v0.6.1 (C:\Users\Administrator\repos\nsh\crates\nsh-ios-host)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling bir-core v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-core)
+    Checking bir-submit v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-submit)
+    Checking bir-rules v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-rules)
+   Compiling bir-print v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-print)
+   Compiling bir-app-api v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-app-api)
+   Compiling nsh-macros v0.6.1 (C:\Users\Administrator\repos\nsh\crates\nsh-macros)
+   Compiling nsh-app-ebirforms v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\nsh)
+    Checking bir-host-shim v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-host-shim)
+    Checking nsh-core v0.6.1 (C:\Users\Administrator\repos\nsh\crates\nsh-core)
+warning: unused doc comment
+   --> C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-core\src\db\mod.rs:731:1
+    |
+731 | / /// One turn for every test touching the process-wide open-room path: the tests run in parallel in
+732 | | /// one process, and the path is process-wide in production now — never per-thread — so a test that
+733 | | /// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
+734 | | /// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
+    | |_---------------------------------------------------------------------------------------------^
+    |   |
+    |   rustdoc does not generate documentation for macro invocations
+    |
+    = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `0` is never read
+   --> C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-core\src\db\mod.rs:742:29
+    |
+742 | pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+    |            ---------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |            |
+    |            field in this struct
+    |
+    = help: consider removing this field
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `bir-core` (lib) generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 36.81s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+✓ checked nsh-app-ebirforms (36.9s)
+warning: patch `nsh-bundler v0.6.1 (C:\Users\Administrator\repos\nsh\crates\nsh-bundler)` was not used in the crate graph
+warning: patch `nsh-bundler v0.6.1 (C:\Users\Administrator\repos\nsh\crates\nsh-bundler)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling bir-core v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-core)
+   Compiling bir-rules v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-rules)
+   Compiling bir-submit v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-submit)
+   Compiling nsh-macros v0.6.1 (C:\Users\Administrator\repos\nsh\crates\nsh-macros)
+   Compiling nsh-app-ebirforms v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\nsh)
+   Compiling bir-host-shim v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-host-shim)
+   Compiling nsh-app-nsh-app-ebirforms-hack v0.0.0 (C:\Users\Administrator\repos\ebirforms-helpdesk2\nsh\.nsh\rust\hack)
+   Compiling nsh-core v0.6.1 (C:\Users\Administrator\repos\nsh\crates\nsh-core)
+   Compiling bir-print v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-print)
+   Compiling bir-app-api v0.2.1 (C:\Users\Administrator\repos\ebirforms-helpdesk2\crates\bir-app-api)
+   Compiling nsh-app-nsh-app-ebirforms-describe v0.0.0 (C:\Users\Administrator\repos\ebirforms-helpdesk2\nsh\.nsh\rust\describe)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 34s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+✓ built the Rust crate nsh-app-ebirforms (2m 34s)
+ info cli::check no type errors in C:\Users\Administrator\repos\ebirforms-helpdesk2\nsh

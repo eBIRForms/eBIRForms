@@ -1,0 +1,26 @@
+2026-12-04T20:13:00.675Z	plant	C:\Users\Administrator\BuwizNsh\agents\hd2-pre4-after-1e4cdf\bir_data.db	locked fixture ready, 266240 bytes	0ms
+2026-12-04T20:13:00.988Z	mock-account	127.0.0.1:3008	listening	0ms
+2026-12-04T20:13:00.989Z	launch	app-1.log	started	0ms
+2026-12-04T20:17:43.467Z	wait	window plane	ready	282478ms
+2026-12-04T20:17:45.640Z	sign-in	mock	sign-in 1 submitted	0ms
+2026-12-04T20:17:48.568Z	claim	recovery-key	submitted	0ms
+2026-12-04T20:17:53.446Z	screenshot	after-1-recovery-setpin.png	error: screenshot path must be a relative .png name under the host screenshot dir	0ms
+2026-12-04T20:17:55.579Z	row	after-recovery-setpin	pass: recovery-key upgrade reaches Set a PIN	0ms
+2026-12-04T20:18:59.542Z	screenshot	after-2-hide-reopen-setpin.png	error: screenshot path must be a relative .png name under the host screenshot dir	0ms
+2026-12-04T20:19:01.492Z	row	after-hide-reopen-setpin	pass: still Set a PIN	0ms
+2026-12-04T20:19:03.675Z	screenshot	after-3-altf4-cancel-setpin.png	error: screenshot path must be a relative .png name under the host screenshot dir	0ms
+2026-12-04T20:19:05.642Z	row	after-altf4-cancel-setpin	pass: still Set a PIN	0ms
+2026-12-04T20:19:08.611Z	screenshot	after-4-home-moved-data.png	error: screenshot path must be a relative .png name under the host screenshot dir	0ms
+2026-12-04T20:19:10.727Z	row	after-setpin-home-data	pass: chosen PIN reaches Home with moved fixture taxpayer data	0ms
+2026-12-04T20:19:11.179Z	quit	app	exit 0	0ms
+2026-12-04T20:19:11.179Z	launch	app-after-choice-relaunch.log	started	0ms
+2026-12-04T20:19:17.340Z	wait	window plane	ready	6159ms
+2026-12-04T20:19:17.503Z	screenshot	after-5-relaunch-owner-lock.png	error: screenshot path must be a relative .png name under the host screenshot dir	0ms
+2026-12-04T20:19:19.481Z	row	after-relaunch-owner-lock	pass: quit/reopen shows owner PIN page	0ms
+2026-12-04T20:19:23.264Z	screenshot	after-6-old-pin-refused.png	error: screenshot path must be a relative .png name under the host screenshot dir	0ms
+2026-12-04T20:19:25.272Z	row	after-old-pin-refused	pass: old admin PIN refused with visible Wrong PIN line	0ms
+2026-12-04T20:19:27.045Z	screenshot	after-7-new-pin-admin-home.png	error: screenshot path must be a relative .png name under the host screenshot dir	0ms
+2026-12-04T20:19:29.800Z	screenshot	after-8-admin-picker.png	error: screenshot path must be a relative .png name under the host screenshot dir	0ms
+2026-12-04T20:19:31.812Z	row	after-new-pin-admin-home	pass: new PIN reaches Home/admin picker directly; no second sign-in; texts: shell | frame | menu-row | menu-app-icon | eBIRForms menu | eBIRForms | File menu | File | Edit menu | Edit | View menu | View | Window menu | Window | Help menu | Help | Profiles menu | Profiles | title-bar | Hide sidebar | Back | Forward | Tax profile: Legacy Fixture Taxpayer | Legacy Fixture Taxpayer [grouped] | Legacy Fixture Taxpayer | 111-111-114-00000 | Notifications | Theme: system, press to change | Show tax profile | frame-body	0ms
+2026-12-04T20:19:31.905Z	kill	5704	taskkill /T /F	0ms
+2026-12-04T20:19:31.948Z	stop	mock-account	stopped	42ms

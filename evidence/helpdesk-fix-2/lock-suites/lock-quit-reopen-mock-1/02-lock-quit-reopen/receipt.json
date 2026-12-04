@@ -1,0 +1,83 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:2e3e83e6991f10fc",
+ "session_reused": true,
+ "elapsed_ms": 1565,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-lock-quit-reopen-mock-valid-1\\02-lock-quit-reopen\\relaunch-part-2-shots\\002-pin-page-proof.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-lock-quit-reopen-mock-valid-1\\02-lock-quit-reopen\\relaunch-part-2-shots\\005-same-room-frame.png",
+   "ok": true
+  }
+ ],
+ "recipe": "lock-quit-reopen.json",
+ "steps": [
+  {
+   "id": "frame-before-quit",
+   "ok": true,
+   "elapsed_ms": 36
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 174,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "pin-first",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "pin-page-proof",
+   "ok": true,
+   "elapsed_ms": 454,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-lock-quit-reopen-mock-valid-1\\02-lock-quit-reopen\\relaunch-part-2-shots\\002-pin-page-proof.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "frame-absent",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "type-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 637
+  },
+  {
+   "id": "same-room-frame",
+   "ok": true,
+   "elapsed_ms": 180,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-lock-quit-reopen-mock-valid-1\\02-lock-quit-reopen\\relaunch-part-2-shots\\005-same-room-frame.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "not-first-run",
+   "ok": true,
+   "elapsed_ms": 33
+  },
+  {
+   "id": "not-sign-in",
+   "ok": true,
+   "elapsed_ms": 32
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:a2f62fc95c998a2d",
+  "fnv1a64:2e3e83e6991f10fc"
+ ],
+ "split": true,
+ "ok": true
+}

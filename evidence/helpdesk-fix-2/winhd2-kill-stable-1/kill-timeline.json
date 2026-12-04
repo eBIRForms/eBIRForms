@@ -1,0 +1,15 @@
+[
+ {
+  "mode": "stable",
+  "click_ms": 352.5139999985695,
+  "trigger_ms": 22531.476800002158,
+  "room_before": [
+   [
+    "C:\\Users\\Administrator\\BuwizNsh\\agents\\hd2-kill-stable-1-181bff\\rooms\\4e7664a0e270d3655877dc59c173fd5a\\bir_data.db",
+    4096
+   ]
+  ],
+  "legacy_exists_at_kill": true,
+  "early_delay": 0.0
+ }
+]

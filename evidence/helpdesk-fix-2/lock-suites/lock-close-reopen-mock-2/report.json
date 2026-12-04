@@ -1,0 +1,46 @@
+{
+ "suite": "lock-close-reopen-mock",
+ "target": "windows",
+ "started": "20261204-210549",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-lock-close-reopen-mock-valid-2",
+ "cli_version": "0.5.0",
+ "app_commit": "db379a49",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-210549-8a0e1981",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-210549-8a0e1981\\rooms\\87b0feace7e78a9ebf05d9427b6d74f9\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5299,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock.wants"
+  },
+  {
+   "name": "lock-close-reopen",
+   "status": "pass",
+   "ms": 905,
+   "note": null,
+   "file": "agent-recipes\\e2e\\lock-close-reopen.wants"
+  }
+ ]
+}

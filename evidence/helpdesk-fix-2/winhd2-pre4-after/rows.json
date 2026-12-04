@@ -1,0 +1,44 @@
+[
+ {
+  "name": "after-recovery-setpin",
+  "status": "pass",
+  "detail": "recovery-key upgrade reaches Set a PIN",
+  "at": "2026-12-04T20:17:55Z"
+ },
+ {
+  "name": "after-hide-reopen-setpin",
+  "status": "pass",
+  "detail": "still Set a PIN",
+  "at": "2026-12-04T20:19:01Z"
+ },
+ {
+  "name": "after-altf4-cancel-setpin",
+  "status": "pass",
+  "detail": "still Set a PIN",
+  "at": "2026-12-04T20:19:05Z"
+ },
+ {
+  "name": "after-setpin-home-data",
+  "status": "pass",
+  "detail": "chosen PIN reaches Home with moved fixture taxpayer data",
+  "at": "2026-12-04T20:19:10Z"
+ },
+ {
+  "name": "after-relaunch-owner-lock",
+  "status": "pass",
+  "detail": "quit/reopen shows owner PIN page",
+  "at": "2026-12-04T20:19:19Z"
+ },
+ {
+  "name": "after-old-pin-refused",
+  "status": "pass",
+  "detail": "old admin PIN refused with visible Wrong PIN line",
+  "at": "2026-12-04T20:19:25Z"
+ },
+ {
+  "name": "after-new-pin-admin-home",
+  "status": "pass",
+  "detail": "new PIN reaches Home/admin picker directly; no second sign-in; texts: shell | frame | menu-row | menu-app-icon | eBIRForms menu | eBIRForms | File menu | File | Edit menu | Edit | View menu | View | Window menu | Window | Help menu | Help | Profiles menu | Profiles | title-bar | Hide sidebar | Back | Forward | Tax profile: Legacy Fixture Taxpayer | Legacy Fixture Taxpayer [grouped] | Legacy Fixture Taxpayer | 111-111-114-00000 | Notifications | Theme: system, press to change | Show tax profile | frame-body",
+  "at": "2026-12-04T20:19:31Z"
+ }
+]

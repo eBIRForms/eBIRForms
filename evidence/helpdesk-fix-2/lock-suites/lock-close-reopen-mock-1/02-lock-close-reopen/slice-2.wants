@@ -1,0 +1,2 @@
+keybinding --id "$hide_key" --scope global
+wait 1000

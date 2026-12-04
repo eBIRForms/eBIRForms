@@ -1,0 +1,18 @@
+2026-12-04T21:07:50.017Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T21:07:51.537Z	mock-account	127.0.0.1:3008	listening	1519ms
+2026-12-04T21:07:52.580Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-210748-43350e88\bir_data.db	legacy fixture generated	0ms
+2026-12-04T21:07:52.580Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-210748-43350e88\bir_data.db	started	0ms
+2026-12-04T21:07:58.711Z	wait	window plane	ready	6129ms
+2026-12-04T21:07:58.712Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-210748-43350e88\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T21:08:04.046Z	recipe	sign-in-mock	pass	5300ms
+2026-12-04T21:08:04.081Z	app.info	info	answered	33ms
+2026-12-04T21:08:04.102Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#92	19ms
+2026-12-04T21:08:04.369Z	stop	app	stopped	56ms
+2026-12-04T21:08:06.398Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-210748-43350e88\bir_data.db	started	0ms
+2026-12-04T21:08:12.539Z	wait	window plane after relaunch	ready	6139ms
+2026-12-04T21:08:12.540Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-210748-43350e88	same scratch device and data	0ms
+2026-12-04T21:08:14.018Z	app.info	info	answered	64ms
+2026-12-04T21:08:14.019Z	recipe	lock-quit-reopen	pass	9937ms
+2026-12-04T21:08:14.077Z	stop	app	stopped	57ms
+2026-12-04T21:08:14.139Z	stop	mock-account	stopped	62ms
+2026-12-04T21:08:14.142Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-210748-43350e88	mock device store and scratch database removed	0ms

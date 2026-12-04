@@ -1,0 +1,63 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:58cdc16656ee637b",
+ "session_reused": true,
+ "elapsed_ms": 1285,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-close-valid-1\\02-lock-close-reopen\\slice-3-shots\\003-s3.png",
+   "ok": true
+  }
+ ],
+ "recipe": "lock-close-reopen.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 38
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 328
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 228
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "elapsed_ms": 673,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winpre4-close-valid-1\\02-lock-close-reopen\\slice-3-shots\\003-s3.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "elapsed_ms": 8
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:c0ad2506c7a74dd1",
+  "fnv1a64:3c3685c1dca625b3",
+  "fnv1a64:58cdc16656ee637b"
+ ],
+ "split": true,
+ "ok": true
+}

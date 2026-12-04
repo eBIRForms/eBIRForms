@@ -1,0 +1,12 @@
+2026-12-04T20:24:50.351Z	plant	C:\Users\Administrator\BuwizNsh\agents\hd2-kill-stable-1-181bff\bir_data.db	locked fixture ready, 104960000 bytes	0ms
+2026-12-04T20:24:50.674Z	mock-account	127.0.0.1:3008	listening	0ms
+2026-12-04T20:24:50.674Z	launch	app-1.log	started	0ms
+2026-12-04T20:24:57.260Z	wait	window plane	ready	6584ms
+2026-12-04T20:24:59.540Z	sign-in	mock	sign-in 1 submitted	0ms
+2026-12-04T20:25:26.526Z	kill	3212	taskkill /T /F	0ms
+2026-12-04T20:25:26.527Z	launch	app-after-kill-1.log	started	0ms
+2026-12-04T20:25:32.738Z	wait	window plane	ready	6209ms
+2026-12-04T20:25:45.523Z	row	kill-stable-1	pass: relaunch completed the move itself; trigger={"mode":"stable","click_ms":352.5139999985695,"trigger_ms":22531.476800002158,"room_before":[["C:\\Users\\Administrator\\BuwizNsh\\agents\\hd2-kill-stable-1-181bff\\rooms\\4e7664a0e270d3655877dc59c173fd5a\\bir_data.db",4096]],"legacy_exists_at_kill":true,"early_delay":0.0}	0ms
+2026-12-04T20:25:45.659Z	screenshot	kill-stable-1-final.png	error: screenshot path must be a relative .png name under the host screenshot dir	0ms
+2026-12-04T20:25:48.387Z	kill	6652	taskkill /T /F	0ms
+2026-12-04T20:25:48.439Z	stop	mock-account	stopped	51ms
