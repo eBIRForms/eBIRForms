@@ -898,25 +898,25 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
     # `--exists`, `--absent`, `--visible`, `--in-viewport`/`--in_viewport` and key=value forms (including
     # `state`/`states`) at lines 2323-2424, and wait_until's timeout at lines 2446-2475. In a sign_in recipe the
     # runner models target selection plus wait_until's visibility/absence check; the remaining assertion state,
-    # fingerprints and pacing hide semantics this boundary does not check, so they are refused. Mock mode uses
-    # only invented example.com accounts and runner-supplied codes, so unambiguous JSON evidence may pace typing
-    # and screenshot the observation points before a secret has been typed.
+    # fingerprints and pacing hide semantics this boundary does not check, so they are refused. Unambiguous JSON evidence may
+    # carry a screenshot before a secret has been typed; mock mode uses only invented example.com accounts and
+    # runner-supplied codes, so it may also pace typing.
     mock_evidence = accounts == "mock" and not step.get("tokens")
     mock_pace = mock_evidence and op == "type"
-    mock_shot = mock_evidence and op in ("assert", "wait_until") and not secret_started
+    screenshot_allowed = not step.get("tokens") and not secret_started and op in ("assert", "wait_until")
     for flag in ("--screenshot", "--fp", "--key-delay-ms"):
-        allowed = (flag == "--key-delay-ms" and mock_pace) or (flag == "--screenshot" and mock_shot)
+        allowed = (flag == "--key-delay-ms" and mock_pace) or (flag == "--screenshot" and screenshot_allowed)
         if flag in tokens and not allowed:
             return f"flag {flag!r}"
     for field in ("screenshot", "key_delay_ms", "expect_fingerprint"):
-        allowed = (field == "key_delay_ms" and mock_pace) or (field == "screenshot" and mock_shot)
+        allowed = (field == "key_delay_ms" and mock_pace) or (field == "screenshot" and screenshot_allowed)
         if field in step and not allowed:
             return f"flag {field.replace('_', '-')!r}"
     if op in ("assert", "wait_until"):
         allowed = {"--id", "--target", "--name"}
         if op == "wait_until":
             allowed |= {"--timeout-ms", "--timeout_ms", "--absent"}
-        if mock_evidence:
+        if screenshot_allowed:
             allowed.add("--screenshot")
         for token in tokens:
             if token.startswith("--") and token not in allowed:
@@ -930,7 +930,7 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
                     return f"flag {key!r}"
         unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
                      "state", "states", "fp", "key_delay_ms"}
-        if not mock_shot:
+        if not screenshot_allowed:
             unmodeled.add("screenshot")
         for field in unmodeled & set(step):
             visible_wait_field = op == "wait_until" and field in ("visible", "absent") and isinstance(step.get(field), bool)
@@ -979,12 +979,14 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
     return None
 
 
-def enters_sign_in_secret(step):
-    """Whether this step types into a code/PIN/secret control; later screenshots could expose what was typed."""
-    if step.get("op") not in TYPING_OPS:
-        return False
-    haystack = " ".join(str(step.get(key) or "") for key in ("target", "name", "text", "value", "key")).lower()
-    return any(word in haystack for word in ("code", "pin", "password", "passcode", "secret", "token"))
+def enters_sign_in_secret(step, params=None, names=None):
+    """Whether this step enters a secret control; later screenshots could expose what was typed.
+
+    This deliberately uses the bypass-mode reading of `is_secret_entry`: the mock account
+    exceptions make typing the runner's own code or first PIN legal, but they are still secrets
+    after which screenshots must stop.
+    """
+    return is_secret_entry(step, params, names, accounts="bypass")
 
 
 def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
@@ -999,7 +1001,7 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
                                 f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "
                                 "first-run setup boundary")
-        if entry.get("sign_in") and enters_sign_in_secret(step):
+        if entry.get("sign_in") and enters_sign_in_secret(step, params, names):
             secret_started = True
         if is_send_step(step, params) and not entry.get("send"):
             problems.append(f"{file} presses {what!r}, a send step, but the suite does not mark the recipe "
