@@ -261,6 +261,27 @@ fn unlock_after_legacy_success(locks_then: u64, epoch_then: u64) {
     }
 }
 
+/// A legacy credential the person did not type at the claim is never the owner's credential
+/// afterwards: the claim of a locked file moves the filing file's admin rows into the room
+/// unretired, and while no owner PIN exists those rows would otherwise BE the lock the next
+/// launch asks for — a 4-digit PIN a recovery-key or computer-login opener never knew, with the
+/// written-down key already spent. Typed proofs survive (the PIN is adopted as the owner PIN;
+/// an authenticator the person just used stays their authenticator); everything else is retired
+/// here, at the finish, so the room simply has no owner PIN and the next page is Set a PIN.
+/// A failure to retire degrades to the pre-fix behaviour, never to a failed claim.
+fn retire_legacy_credentials_not_typed_at_the_claim(kind: &str) {
+    if kind != "pin"
+        && let Err(error) = crate::bir_module::retire_legacy_admin_pin()
+    {
+        tracing::warn!("legacy admin PIN not retired after a {kind} claim: {error}");
+    }
+    if kind != "authenticator"
+        && let Err(error) = crate::bir_module::retire_legacy_admin_totp()
+    {
+        tracing::warn!("legacy authenticator not retired after a {kind} claim: {error}");
+    }
+}
+
 fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     // The proof belongs to the lock generation and session epoch standing when its verb starts.
     // A Lock, sign-out or account switch while the OS proof, probe or blocking move runs must
@@ -320,6 +341,7 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         // before the rename; a worker row after it is room data, not copy evidence.
         let outcome = ready.claim(&claim);
         if matches!(outcome, bir_core::legacy_claim::Outcome::Done { .. }) {
+            retire_legacy_credentials_not_typed_at_the_claim(kind);
             // The successful legacy credential is itself the owner's proof for this move. End the
             // migration note and unlock the already-open room in the same answer, so this launch
             // continues into the frame instead of returning to the legacy or owner-lock page.
@@ -1061,6 +1083,120 @@ mod tests {
             "the old profile opened in the claiming account"
         );
         room.close().unwrap();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
+    /// The stuck cell the matrix machine found, red first: a PIN-bearing older file opened with
+    /// the RECOVERY KEY (the person no longer knows the old PIN). The claim writes no owner PIN,
+    /// so if the legacy PIN rows survive, the next launch asks for a 4-digit PIN nobody knows and
+    /// the written-down key is used up. The RULE: a legacy PIN the person did not type at the claim
+    /// is never the owner's credential afterwards — its rows do not survive the claim.
+    #[test]
+    fn claim_by_recovery_key_retires_the_legacy_pin_the_person_never_typed() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        lock_legacy_with_pin(&layout, "723456788", "1357");
+        // The written-down key the person still holds, in the file exactly as the old install wrote it.
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        legacy_db
+            .set_setting(
+                "admin_recovery_key_hash",
+                &bir_core::crypto::hash_recovery_key("ABCD-EFGH-JKLM-NPQR"),
+            )
+            .unwrap();
+        legacy_db.close().unwrap();
+        let owner = crate::session::Owner {
+            origin: bir_core::rooms::room_origin("https://buwiz.example.test").unwrap(),
+            user_id: "user-a".into(),
+            practice: false,
+        };
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
+        let room_path = layout.room_database(&room_id);
+        let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::LegacyUnlock,
+                count_opened: false,
+            },
+            Some((room_handle, room_path)),
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("recovery_key".into()),
+            HostValue::Str("ABCD-EFGH-JKLM-NPQR".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future).expect("the recovery-key claim completes");
+        let HostValue::Object(fields) = answer else {
+            panic!("the claim answers an object: {answer:?}");
+        };
+        assert_eq!(
+            fields
+                .iter()
+                .find(|(key, _)| key == "kind")
+                .map(|(_, value)| value),
+            Some(&HostValue::Str("ok".into())),
+            "the recovery key opens the older data: {fields:?}"
+        );
+        // The claim end state, read as the next launch reads it: no owner PIN was written
+        // (the key is no PIN), and the legacy PIN the person never typed is GONE — so the
+        // lock page has no 4-digit ghost to ask for.
+        let room_db = Database::open(layout.room_database(&room_id)).unwrap();
+        let leftover_pin = room_db.taxpayer_credentials("723456788").unwrap().pin_hash;
+        assert!(
+            leftover_pin.is_none(),
+            "a legacy PIN the person did not type at the claim never survives it"
+        );
+        let store = bir_core::rooms::device_store_here();
+        let lock = bir_core::owner_lock::owner_lock(&store, &room_id).unwrap();
+        assert!(
+            lock.and_then(|lock| lock.pin_phc).is_none(),
+            "no owner PIN either: the next page is Set a PIN for this device, not a ghost lock"
+        );
+        room_db.close().unwrap();
         crate::open_room::reset_for_tests();
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
