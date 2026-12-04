@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-no-pending",
+  "fingerprint": "fnv1a64:880716d2d20ff350",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "room-ready",
+      "ok": true,
+      "elapsed_ms": 43
+    }
+  ],
+  "elapsed_ms": 43
+}

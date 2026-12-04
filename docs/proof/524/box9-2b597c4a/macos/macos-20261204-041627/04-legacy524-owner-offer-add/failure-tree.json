@@ -1,0 +1,2889 @@
+{
+ "v": 2,
+ "id": "1",
+ "ok": true,
+ "tree": {
+  "app": "Native Shell",
+  "platform": "desktop",
+  "ready": true,
+  "nodes": [
+   {
+    "id": "n1",
+    "role": "generic",
+    "name": "",
+    "enabled": true,
+    "focused": false,
+    "bounds": {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 1200.0,
+     "h": 800.0
+    },
+    "children": [
+     {
+      "id": "n2",
+      "role": "generic",
+      "name": "",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 0.0,
+       "w": 1200.0,
+       "h": 800.0
+      },
+      "children": [
+       {
+        "id": "shell",
+        "role": "generic",
+        "name": "shell",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 0.0,
+         "y": 0.0,
+         "w": 1200.0,
+         "h": 800.0
+        },
+        "children": [
+         {
+          "id": "frame",
+          "role": "generic",
+          "name": "frame",
+          "enabled": true,
+          "focused": false,
+          "bounds": {
+           "x": 0.0,
+           "y": 0.0,
+           "w": 1200.0,
+           "h": 800.0
+          },
+          "children": [
+           {
+            "id": "title-bar",
+            "role": "generic",
+            "name": "title-bar",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 0.0,
+             "w": 1200.0,
+             "h": 40.0
+            },
+            "children": [
+             {
+              "id": "n940",
+              "role": "generic",
+              "name": "",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 0.0,
+               "y": 6.0,
+               "w": 434.0,
+               "h": 28.0
+              },
+              "children": [
+               {
+                "id": "tb-sidebar",
+                "role": "button",
+                "name": "Hide sidebar",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 87.0,
+                 "y": 6.0,
+                 "w": 28.0,
+                 "h": 28.0
+                },
+                "children": [
+                 {
+                  "id": "n954",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 93.0,
+                   "y": 12.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "tb-back",
+                "role": "button",
+                "name": "Back",
+                "enabled": false,
+                "focused": false,
+                "bounds": {
+                 "x": 119.0,
+                 "y": 6.0,
+                 "w": 28.0,
+                 "h": 28.0
+                },
+                "states": [
+                 "disabled"
+                ],
+                "children": [
+                 {
+                  "id": "n968",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": false,
+                  "focused": false,
+                  "bounds": {
+                   "x": 125.0,
+                   "y": 12.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  },
+                  "states": [
+                   "disabled"
+                  ]
+                 }
+                ]
+               },
+               {
+                "id": "tb-forward",
+                "role": "button",
+                "name": "Forward",
+                "enabled": false,
+                "focused": false,
+                "bounds": {
+                 "x": 151.0,
+                 "y": 6.0,
+                 "w": 28.0,
+                 "h": 28.0
+                },
+                "states": [
+                 "disabled"
+                ],
+                "children": [
+                 {
+                  "id": "n982",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": false,
+                  "focused": false,
+                  "bounds": {
+                   "x": 157.0,
+                   "y": 12.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  },
+                  "states": [
+                   "disabled"
+                  ]
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "id": "n984",
+              "role": "generic",
+              "name": "",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 434.0,
+               "y": 5.0,
+               "w": 409.0,
+               "h": 30.0
+              },
+              "children": [
+               {
+                "id": "context-pill",
+                "role": "button",
+                "name": "Tax profile: EXISTING ACCOUNT TAXPAYER",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 434.0,
+                 "y": 5.0,
+                 "w": 409.0,
+                 "h": 30.0
+                },
+                "children": [
+                 {
+                  "id": "n988",
+                  "role": "image",
+                  "name": "EXISTING ACCOUNT TAXPAYER [grouped]",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 439.0,
+                   "y": 10.0,
+                   "w": 20.0,
+                   "h": 20.0
+                  },
+                  "states": [
+                   "grouped"
+                  ]
+                 },
+                 {
+                  "id": "n996",
+                  "role": "note",
+                  "name": "EXISTING ACCOUNT TAXPAYER",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 467.0,
+                   "y": 9.0,
+                   "w": 202.0,
+                   "h": 22.0
+                  }
+                 },
+                 {
+                  "id": "context-pill-tin",
+                  "role": "note",
+                  "name": "000-123-453-00000",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 677.0,
+                   "y": 10.0,
+                   "w": 133.0,
+                   "h": 20.0
+                  }
+                 },
+                 {
+                  "id": "n1004",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 818.0,
+                   "y": 13.0,
+                   "w": 14.0,
+                   "h": 14.0
+                  }
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "id": "n1006",
+              "role": "generic",
+              "name": "",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 843.0,
+               "y": 6.0,
+               "w": 357.0,
+               "h": 28.0
+              },
+              "children": [
+               {
+                "id": "tb-notifications",
+                "role": "button",
+                "name": "Notifications",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 1098.0,
+                 "y": 6.0,
+                 "w": 28.0,
+                 "h": 28.0
+                },
+                "children": [
+                 {
+                  "id": "n1020",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 1104.0,
+                   "y": 12.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "tb-theme",
+                "role": "button",
+                "name": "Theme: system, press to change",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 1130.0,
+                 "y": 6.0,
+                 "w": 28.0,
+                 "h": 28.0
+                },
+                "children": [
+                 {
+                  "id": "n1034",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 1136.0,
+                   "y": 12.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "tb-panel",
+                "role": "button",
+                "name": "Show tax profile",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 1162.0,
+                 "y": 6.0,
+                 "w": 28.0,
+                 "h": 28.0
+                },
+                "children": [
+                 {
+                  "id": "n1048",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 1168.0,
+                   "y": 12.0,
+                   "w": 16.0,
+                   "h": 16.0
+                  }
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "id": "frame-body",
+            "role": "generic",
+            "name": "frame-body",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 40.0,
+             "w": 1200.0,
+             "h": 760.0
+            },
+            "children": [
+             {
+              "id": "sidebar",
+              "role": "generic",
+              "name": "sidebar",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 0.0,
+               "y": 40.0,
+               "w": 248.0,
+               "h": 760.0
+              },
+              "children": [
+               {
+                "id": "n250",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 8.0,
+                 "y": 44.0,
+                 "w": 232.0,
+                 "h": 32.0
+                },
+                "children": [
+                 {
+                  "id": "sb-search",
+                  "role": "button",
+                  "name": "Search",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 8.0,
+                   "y": 44.0,
+                   "w": 200.0,
+                   "h": 32.0
+                  },
+                  "children": [
+                   {
+                    "id": "n254",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 19.0,
+                     "y": 52.0,
+                     "w": 16.0,
+                     "h": 16.0
+                    }
+                   },
+                   {
+                    "id": "n256",
+                    "role": "note",
+                    "name": "Search",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 43.0,
+                     "y": 49.0,
+                     "w": 119.0,
+                     "h": 22.0
+                    }
+                   },
+                   {
+                    "id": "n260",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 170.0,
+                     "y": 51.0,
+                     "w": 29.0,
+                     "h": 18.0
+                    },
+                    "children": [
+                     {
+                      "id": "n262",
+                      "role": "note",
+                      "name": "\u2318K",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                       "x": 175.0,
+                       "y": 51.0,
+                       "w": 19.0,
+                       "h": 18.0
+                      }
+                     }
+                    ]
+                   }
+                  ]
+                 },
+                 {
+                  "id": "sb-new",
+                  "role": "button",
+                  "name": "New return",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 212.0,
+                   "y": 46.0,
+                   "w": 28.0,
+                   "h": 28.0
+                  },
+                  "children": [
+                   {
+                    "id": "n274",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 218.0,
+                     "y": 52.0,
+                     "w": 16.0,
+                     "h": 16.0
+                    }
+                   }
+                  ]
+                 }
+                ]
+               },
+               {
+                "id": "sb-nav",
+                "role": "generic",
+                "name": "sb-nav",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 8.0,
+                 "y": 76.0,
+                 "w": 232.0,
+                 "h": 146.0
+                },
+                "children": [
+                 {
+                  "id": "nav-home",
+                  "role": "button",
+                  "name": "Home",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 8.0,
+                   "y": 88.0,
+                   "w": 232.0,
+                   "h": 32.0
+                  },
+                  "states": [
+                   "selected"
+                  ],
+                  "children": [
+                   {
+                    "id": "n284",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 16.0,
+                     "y": 96.0,
+                     "w": 16.0,
+                     "h": 16.0
+                    }
+                   },
+                   {
+                    "id": "n280",
+                    "role": "note",
+                    "name": "Home",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 42.0,
+                     "y": 93.0,
+                     "w": 190.0,
+                     "h": 22.0
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "nav-library",
+                  "role": "button",
+                  "name": "Form library",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 8.0,
+                   "y": 122.0,
+                   "w": 232.0,
+                   "h": 32.0
+                  },
+                  "children": [
+                   {
+                    "id": "n292",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 16.0,
+                     "y": 130.0,
+                     "w": 16.0,
+                     "h": 16.0
+                    }
+                   },
+                   {
+                    "id": "n288",
+                    "role": "note",
+                    "name": "Form library",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 42.0,
+                     "y": 127.0,
+                     "w": 190.0,
+                     "h": 22.0
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "nav-calendar",
+                  "role": "button",
+                  "name": "Calendar",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 8.0,
+                   "y": 156.0,
+                   "w": 232.0,
+                   "h": 32.0
+                  },
+                  "children": [
+                   {
+                    "id": "n300",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 16.0,
+                     "y": 164.0,
+                     "w": 16.0,
+                     "h": 16.0
+                    }
+                   },
+                   {
+                    "id": "n296",
+                    "role": "note",
+                    "name": "Calendar",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 42.0,
+                     "y": 161.0,
+                     "w": 190.0,
+                     "h": 22.0
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "nav-filings",
+                  "role": "button",
+                  "name": "Filings",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 8.0,
+                   "y": 190.0,
+                   "w": 232.0,
+                   "h": 32.0
+                  },
+                  "children": [
+                   {
+                    "id": "n308",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 16.0,
+                     "y": 198.0,
+                     "w": 16.0,
+                     "h": 16.0
+                    }
+                   },
+                   {
+                    "id": "n304",
+                    "role": "note",
+                    "name": "Filings",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 42.0,
+                     "y": 195.0,
+                     "w": 190.0,
+                     "h": 22.0
+                    }
+                   }
+                  ]
+                 }
+                ]
+               },
+               {
+                "id": "sb-recent",
+                "role": "scroll",
+                "name": "sb-recent",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 8.0,
+                 "y": 222.0,
+                 "w": 232.0,
+                 "h": 508.0
+                },
+                "children": [
+                 {
+                  "id": "n312",
+                  "role": "generic",
+                  "name": "",
+                  "enabled": true,
+                  "focused": false,
+                  "visible": false,
+                  "bounds": {
+                   "x": 8.0,
+                   "y": 222.0,
+                   "w": 232.0,
+                   "h": 0.0
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "sb-foot",
+                "role": "generic",
+                "name": "sb-foot",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 8.0,
+                 "y": 730.0,
+                 "w": 232.0,
+                 "h": 62.0
+                },
+                "children": [
+                 {
+                  "id": "account-menu",
+                  "role": "generic",
+                  "name": "account-menu",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 8.0,
+                   "y": 738.0,
+                   "w": 232.0,
+                   "h": 54.0
+                  },
+                  "children": [
+                   {
+                    "id": "n340",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 8.0,
+                     "y": 738.0,
+                     "w": 232.0,
+                     "h": 54.0
+                    },
+                    "children": [
+                     {
+                      "id": "account-row",
+                      "role": "button",
+                      "name": "Account menu",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                       "x": 8.0,
+                       "y": 738.0,
+                       "w": 232.0,
+                       "h": 54.0
+                      },
+                      "states": [
+                       "collapsed"
+                      ],
+                      "children": [
+                       {
+                        "id": "n318",
+                        "role": "image",
+                        "name": "EXISTING ACCOUNT TAXPAYER [grouped]",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                         "x": 16.0,
+                         "y": 751.0,
+                         "w": 28.0,
+                         "h": 28.0
+                        },
+                        "states": [
+                         "grouped"
+                        ]
+                       },
+                       {
+                        "id": "n326",
+                        "role": "generic",
+                        "name": "",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                         "x": 54.0,
+                         "y": 744.0,
+                         "w": 152.0,
+                         "h": 42.0
+                        },
+                        "children": [
+                         {
+                          "id": "n328",
+                          "role": "note",
+                          "name": "EXISTING ACCOUNT TAXPAYER",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 54.0,
+                           "y": 744.0,
+                           "w": 152.0,
+                           "h": 22.0
+                          }
+                         },
+                         {
+                          "id": "n332",
+                          "role": "note",
+                          "name": "Admin \u00b7 this computer",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 54.0,
+                           "y": 766.0,
+                           "w": 152.0,
+                           "h": 20.0
+                          }
+                         }
+                        ]
+                       },
+                       {
+                        "id": "n336",
+                        "role": "generic",
+                        "name": "",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                         "x": 216.0,
+                         "y": 757.0,
+                         "w": 16.0,
+                         "h": 16.0
+                        }
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "id": "main-surface",
+              "role": "generic",
+              "name": "main-surface",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 248.0,
+               "y": 40.0,
+               "w": 944.0,
+               "h": 752.0
+              },
+              "children": [
+               {
+                "id": "n344",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 249.0,
+                 "y": 41.0,
+                 "w": 942.0,
+                 "h": 750.0
+                },
+                "children": [
+                 {
+                  "id": "main-scroll",
+                  "role": "scroll",
+                  "name": "main-scroll",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 249.0,
+                   "y": 41.0,
+                   "w": 942.0,
+                   "h": 750.0
+                  },
+                  "children": [
+                   {
+                    "id": "n348",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 249.0,
+                     "y": 41.0,
+                     "w": 942.0,
+                     "h": 874.0
+                    },
+                    "children": [
+                     {
+                      "id": "content-column",
+                      "role": "generic",
+                      "name": "content-column",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                       "x": 312.0,
+                       "y": 69.0,
+                       "w": 816.0,
+                       "h": 790.0
+                      },
+                      "children": [
+                       {
+                        "id": "home",
+                        "role": "generic",
+                        "name": "home",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                         "x": 312.0,
+                         "y": 69.0,
+                         "w": 816.0,
+                         "h": 790.0
+                        },
+                        "children": [
+                         {
+                          "id": "home-dashboard",
+                          "role": "generic",
+                          "name": "home-dashboard",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 312.0,
+                           "y": 69.0,
+                           "w": 816.0,
+                           "h": 790.0
+                          },
+                          "children": [
+                           {
+                            "id": "n450",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 69.0,
+                             "w": 816.0,
+                             "h": 61.0
+                            },
+                            "children": [
+                             {
+                              "id": "n452",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 312.0,
+                               "y": 69.0,
+                               "w": 816.0,
+                               "h": 61.0
+                              },
+                              "children": [
+                               {
+                                "id": "n454",
+                                "role": "note",
+                                "name": "Good morning",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 312.0,
+                                 "y": 69.0,
+                                 "w": 816.0,
+                                 "h": 33.0
+                                }
+                               },
+                               {
+                                "id": "n458",
+                                "role": "note",
+                                "name": "Friday, December 4, 2026.",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 312.0,
+                                 "y": 108.0,
+                                 "w": 816.0,
+                                 "h": 22.0
+                                }
+                               }
+                              ]
+                             }
+                            ]
+                           },
+                           {
+                            "id": "home-tiles",
+                            "role": "generic",
+                            "name": "home-tiles",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 154.0,
+                             "w": 816.0,
+                             "h": 107.0
+                            },
+                            "children": [
+                             {
+                              "id": "home-tile-overdue",
+                              "role": "button",
+                              "name": "Overdue: 10",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 312.0,
+                               "y": 154.0,
+                               "w": 198.0,
+                               "h": 107.0
+                              },
+                              "children": [
+                               {
+                                "id": "n360",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 329.0,
+                                 "y": 169.0,
+                                 "w": 164.0,
+                                 "h": 20.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n362",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 329.0,
+                                   "y": 171.0,
+                                   "w": 16.0,
+                                   "h": 16.0
+                                  }
+                                 },
+                                 {
+                                  "id": "n364",
+                                  "role": "note",
+                                  "name": "Overdue",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 351.0,
+                                   "y": 169.0,
+                                   "w": 142.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n368",
+                                "role": "note",
+                                "name": "10",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 329.0,
+                                 "y": 191.0,
+                                 "w": 26.0,
+                                 "h": 33.0
+                                }
+                               },
+                               {
+                                "id": "n372",
+                                "role": "note",
+                                "name": "past the due date",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 329.0,
+                                 "y": 226.0,
+                                 "w": 164.0,
+                                 "h": 20.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "home-tile-week",
+                              "role": "button",
+                              "name": "Due in 7 days: 1",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 518.0,
+                               "y": 154.0,
+                               "w": 198.0,
+                               "h": 107.0
+                              },
+                              "children": [
+                               {
+                                "id": "n378",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 535.0,
+                                 "y": 169.0,
+                                 "w": 164.0,
+                                 "h": 20.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n380",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 535.0,
+                                   "y": 171.0,
+                                   "w": 16.0,
+                                   "h": 16.0
+                                  }
+                                 },
+                                 {
+                                  "id": "n382",
+                                  "role": "note",
+                                  "name": "Due in 7 days",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 557.0,
+                                   "y": 169.0,
+                                   "w": 142.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n386",
+                                "role": "note",
+                                "name": "1",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 535.0,
+                                 "y": 191.0,
+                                 "w": 13.0,
+                                 "h": 33.0
+                                }
+                               },
+                               {
+                                "id": "n390",
+                                "role": "note",
+                                "name": "by Dec 11",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 535.0,
+                                 "y": 226.0,
+                                 "w": 164.0,
+                                 "h": 20.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "home-tile-drafts",
+                              "role": "button",
+                              "name": "Drafts: 2",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 724.0,
+                               "y": 154.0,
+                               "w": 198.0,
+                               "h": 107.0
+                              },
+                              "children": [
+                               {
+                                "id": "n396",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 741.0,
+                                 "y": 169.0,
+                                 "w": 164.0,
+                                 "h": 20.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n398",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 741.0,
+                                   "y": 171.0,
+                                   "w": 16.0,
+                                   "h": 16.0
+                                  }
+                                 },
+                                 {
+                                  "id": "n400",
+                                  "role": "note",
+                                  "name": "Drafts",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 763.0,
+                                   "y": 169.0,
+                                   "w": 142.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n404",
+                                "role": "note",
+                                "name": "2",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 741.0,
+                                 "y": 191.0,
+                                 "w": 13.0,
+                                 "h": 33.0
+                                }
+                               },
+                               {
+                                "id": "n408",
+                                "role": "note",
+                                "name": "started, not queued",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 741.0,
+                                 "y": 226.0,
+                                 "w": 164.0,
+                                 "h": 20.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "home-tile-waiting",
+                              "role": "button",
+                              "name": "Waiting to send: 0",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 930.0,
+                               "y": 154.0,
+                               "w": 198.0,
+                               "h": 107.0
+                              },
+                              "children": [
+                               {
+                                "id": "n414",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 947.0,
+                                 "y": 169.0,
+                                 "w": 164.0,
+                                 "h": 20.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n416",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 947.0,
+                                   "y": 171.0,
+                                   "w": 16.0,
+                                   "h": 16.0
+                                  }
+                                 },
+                                 {
+                                  "id": "n418",
+                                  "role": "note",
+                                  "name": "Waiting to send",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 969.0,
+                                   "y": 169.0,
+                                   "w": 142.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n422",
+                                "role": "note",
+                                "name": "0",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 947.0,
+                                 "y": 191.0,
+                                 "w": 13.0,
+                                 "h": 33.0
+                                }
+                               },
+                               {
+                                "id": "n426",
+                                "role": "note",
+                                "name": "queued to send",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 947.0,
+                                 "y": 226.0,
+                                 "w": 164.0,
+                                 "h": 20.0
+                                }
+                               }
+                              ]
+                             }
+                            ]
+                           },
+                           {
+                            "id": "n430",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 289.0,
+                             "w": 816.0,
+                             "h": 38.0
+                            },
+                            "children": [
+                             {
+                              "id": "n432",
+                              "role": "note",
+                              "name": "Next 30 days",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 312.0,
+                               "y": 289.0,
+                               "w": 816.0,
+                               "h": 26.0
+                              }
+                             }
+                            ]
+                           },
+                           {
+                            "id": "n462",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 327.0,
+                             "w": 816.0,
+                             "h": 114.0
+                            },
+                            "children": [
+                             {
+                              "id": "home-strip",
+                              "role": "generic",
+                              "name": "home-strip",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 312.0,
+                               "y": 327.0,
+                               "w": 816.0,
+                               "h": 92.0
+                              },
+                              "children": [
+                               {
+                                "id": "home-strip-2026-12-04",
+                                "role": "button",
+                                "name": "Today, Dec 4: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 325.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n484",
+                                  "role": "note",
+                                  "name": "4",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 333.0,
+                                   "y": 391.0,
+                                   "w": 8.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-05",
+                                "role": "button",
+                                "name": "Dec 5: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 351.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n496",
+                                  "role": "note",
+                                  "name": "5",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 359.0,
+                                   "y": 391.0,
+                                   "w": 8.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-06",
+                                "role": "button",
+                                "name": "Dec 6: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 378.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n508",
+                                  "role": "note",
+                                  "name": "6",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 386.0,
+                                   "y": 391.0,
+                                   "w": 8.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-07",
+                                "role": "button",
+                                "name": "Dec 7: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 404.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n520",
+                                  "role": "note",
+                                  "name": "7",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 412.0,
+                                   "y": 391.0,
+                                   "w": 8.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-08",
+                                "role": "button",
+                                "name": "Dec 8: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 431.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n532",
+                                  "role": "note",
+                                  "name": "8",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 438.0,
+                                   "y": 391.0,
+                                   "w": 8.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-09",
+                                "role": "button",
+                                "name": "Dec 9: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 457.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n544",
+                                  "role": "note",
+                                  "name": "9",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 465.0,
+                                   "y": 391.0,
+                                   "w": 8.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-10",
+                                "role": "button",
+                                "name": "Dec 10: 1 deadline",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 484.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n556",
+                                  "role": "note",
+                                  "name": "10",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 488.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 },
+                                 {
+                                  "id": "n560",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 491.0,
+                                   "y": 380.0,
+                                   "w": 8.0,
+                                   "h": 8.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-11",
+                                "role": "button",
+                                "name": "Dec 11: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 510.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n570",
+                                  "role": "note",
+                                  "name": "11",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 514.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-12",
+                                "role": "button",
+                                "name": "Dec 12: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 536.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n582",
+                                  "role": "note",
+                                  "name": "12",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 541.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-13",
+                                "role": "button",
+                                "name": "Dec 13: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 563.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n594",
+                                  "role": "note",
+                                  "name": "13",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 567.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-14",
+                                "role": "button",
+                                "name": "Dec 14: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 589.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n606",
+                                  "role": "note",
+                                  "name": "14",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 594.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-15",
+                                "role": "button",
+                                "name": "Dec 15: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 616.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n618",
+                                  "role": "note",
+                                  "name": "15",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 620.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-16",
+                                "role": "button",
+                                "name": "Dec 16: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 642.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n630",
+                                  "role": "note",
+                                  "name": "16",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 646.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-17",
+                                "role": "button",
+                                "name": "Dec 17: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 669.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n642",
+                                  "role": "note",
+                                  "name": "17",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 673.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-18",
+                                "role": "button",
+                                "name": "Dec 18: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 695.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n654",
+                                  "role": "note",
+                                  "name": "18",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 699.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-19",
+                                "role": "button",
+                                "name": "Dec 19: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 722.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n666",
+                                  "role": "note",
+                                  "name": "19",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 726.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-20",
+                                "role": "button",
+                                "name": "Dec 20: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 748.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n678",
+                                  "role": "note",
+                                  "name": "20",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 752.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-21",
+                                "role": "button",
+                                "name": "Dec 21: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 774.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n690",
+                                  "role": "note",
+                                  "name": "21",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 779.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-22",
+                                "role": "button",
+                                "name": "Dec 22: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 801.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n702",
+                                  "role": "note",
+                                  "name": "22",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 805.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-23",
+                                "role": "button",
+                                "name": "Dec 23: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 827.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n714",
+                                  "role": "note",
+                                  "name": "23",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 831.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-24",
+                                "role": "button",
+                                "name": "Dec 24: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 854.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n726",
+                                  "role": "note",
+                                  "name": "24",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 858.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-25",
+                                "role": "button",
+                                "name": "Dec 25: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 880.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n738",
+                                  "role": "note",
+                                  "name": "25",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 884.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-26",
+                                "role": "button",
+                                "name": "Dec 26: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 907.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n750",
+                                  "role": "note",
+                                  "name": "26",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 911.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-27",
+                                "role": "button",
+                                "name": "Dec 27: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 933.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n762",
+                                  "role": "note",
+                                  "name": "27",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 937.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-28",
+                                "role": "button",
+                                "name": "Dec 28: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 959.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n774",
+                                  "role": "note",
+                                  "name": "28",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 964.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-29",
+                                "role": "button",
+                                "name": "Dec 29: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 986.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n786",
+                                  "role": "note",
+                                  "name": "29",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 990.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-30",
+                                "role": "button",
+                                "name": "Dec 30: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 1012.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n798",
+                                  "role": "note",
+                                  "name": "30",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 1016.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2026-12-31",
+                                "role": "button",
+                                "name": "Dec 31: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 1039.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n810",
+                                  "role": "note",
+                                  "name": "31",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 1043.0,
+                                   "y": 391.0,
+                                   "w": 15.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2027-01-01",
+                                "role": "button",
+                                "name": "Jan 1: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 1065.0,
+                                 "y": 338.0,
+                                 "w": 24.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n822",
+                                  "role": "note",
+                                  "name": "1",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 1073.0,
+                                   "y": 391.0,
+                                   "w": 8.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "home-strip-2027-01-02",
+                                "role": "button",
+                                "name": "Jan 2: nothing due",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 1092.0,
+                                 "y": 338.0,
+                                 "w": 23.0,
+                                 "h": 80.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n834",
+                                  "role": "note",
+                                  "name": "2",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 1099.0,
+                                   "y": 391.0,
+                                   "w": 8.0,
+                                   "h": 18.0
+                                  }
+                                 }
+                                ]
+                               }
+                              ]
+                             },
+                             {
+                              "id": "n464",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 312.0,
+                               "y": 419.0,
+                               "w": 816.0,
+                               "h": 22.0
+                              },
+                              "children": [
+                               {
+                                "id": "n466",
+                                "role": "note",
+                                "name": "Today, Dec 4",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 324.0,
+                                 "y": 423.0,
+                                 "w": 69.0,
+                                 "h": 18.0
+                                }
+                               },
+                               {
+                                "id": "n470",
+                                "role": "note",
+                                "name": "Jan 2",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 1087.0,
+                                 "y": 423.0,
+                                 "w": 29.0,
+                                 "h": 18.0
+                                }
+                               }
+                              ]
+                             }
+                            ]
+                           },
+                           {
+                            "id": "n436",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 457.0,
+                             "w": 816.0,
+                             "h": 28.0
+                            },
+                            "children": [
+                             {
+                              "id": "n438",
+                              "role": "note",
+                              "name": "Open deadlines",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 312.0,
+                               "y": 460.0,
+                               "w": 670.0,
+                               "h": 23.0
+                              }
+                             },
+                             {
+                              "id": "home-open-calendar",
+                              "role": "button",
+                              "name": "Open Calendar",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 990.0,
+                               "y": 457.0,
+                               "w": 138.0,
+                               "h": 28.0
+                              },
+                              "children": [
+                               {
+                                "id": "n448",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 1001.0,
+                                 "y": 463.0,
+                                 "w": 16.0,
+                                 "h": 16.0
+                                }
+                               },
+                               {
+                                "id": "n444",
+                                "role": "note",
+                                "name": "Open Calendar",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 1023.0,
+                                 "y": 460.0,
+                                 "w": 94.0,
+                                 "h": 22.0
+                                }
+                               }
+                              ]
+                             }
+                            ]
+                           },
+                           {
+                            "id": "home-due",
+                            "role": "generic",
+                            "name": "home-due",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 493.0,
+                             "w": 816.0,
+                             "h": 62.0
+                            },
+                            "children": [
+                             {
+                              "id": "due-11111111400000-0619E-2026-11",
+                              "role": "button",
+                              "name": "0619E November 2026, Legacy Fixture Taxpayer",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 313.0,
+                               "y": 494.0,
+                               "w": 814.0,
+                               "h": 60.0
+                              },
+                              "children": [
+                               {
+                                "id": "n842",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 329.0,
+                                 "y": 502.0,
+                                 "w": 44.0,
+                                 "h": 44.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n844",
+                                  "role": "note",
+                                  "name": "DEC",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 340.0,
+                                   "y": 502.0,
+                                   "w": 23.0,
+                                   "h": 18.0
+                                  }
+                                 },
+                                 {
+                                  "id": "n848",
+                                  "role": "note",
+                                  "name": "10",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 341.0,
+                                   "y": 520.0,
+                                   "w": 21.0,
+                                   "h": 26.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n852",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 385.0,
+                                 "y": 514.0,
+                                 "w": 68.0,
+                                 "h": 20.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n854",
+                                  "role": "note",
+                                  "name": "0619E",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 385.0,
+                                   "y": 514.0,
+                                   "w": 68.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n858",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 465.0,
+                                 "y": 503.0,
+                                 "w": 438.0,
+                                 "h": 42.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n860",
+                                  "role": "note",
+                                  "name": "0619E \u00b7 November 2026",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 465.0,
+                                   "y": 503.0,
+                                   "w": 438.0,
+                                   "h": 22.0
+                                  }
+                                 },
+                                 {
+                                  "id": "n864",
+                                  "role": "note",
+                                  "name": "Legacy Fixture Taxpayer",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 465.0,
+                                   "y": 525.0,
+                                   "w": 438.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n868",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 915.0,
+                                 "y": 514.0,
+                                 "w": 96.0,
+                                 "h": 20.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n870",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 915.0,
+                                   "y": 514.0,
+                                   "w": 64.0,
+                                   "h": 20.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n872",
+                                    "role": "note",
+                                    "name": "In 6 days",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 923.0,
+                                     "y": 515.0,
+                                     "w": 48.0,
+                                     "h": 18.0
+                                    }
+                                   }
+                                  ]
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n876",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 1023.0,
+                                 "y": 514.0,
+                                 "w": 88.0,
+                                 "h": 20.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n878",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 1069.0,
+                                   "y": 514.0,
+                                   "w": 42.0,
+                                   "h": 20.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n880",
+                                    "role": "note",
+                                    "name": "Draft",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 1077.0,
+                                     "y": 515.0,
+                                     "w": 26.0,
+                                     "h": 18.0
+                                    }
+                                   }
+                                  ]
+                                 }
+                                ]
+                               }
+                              ]
+                             }
+                            ]
+                           },
+                           {
+                            "id": "n884",
+                            "role": "note",
+                            "name": "Each taxpayer at a glance",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 587.0,
+                             "w": 816.0,
+                             "h": 26.0
+                            }
+                           },
+                           {
+                            "id": "home-taxpayers",
+                            "role": "generic",
+                            "name": "home-taxpayers",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 625.0,
+                             "w": 816.0,
+                             "h": 60.0
+                            },
+                            "children": [
+                             {
+                              "id": "home-tp-000123453",
+                              "role": "generic",
+                              "name": "home-tp-000123453",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 313.0,
+                               "y": 626.0,
+                               "w": 814.0,
+                               "h": 58.0
+                              },
+                              "children": [
+                               {
+                                "id": "n892",
+                                "role": "image",
+                                "name": "EXISTING ACCOUNT TAXPAYER [grouped]",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 329.0,
+                                 "y": 641.0,
+                                 "w": 28.0,
+                                 "h": 28.0
+                                },
+                                "states": [
+                                 "grouped"
+                                ]
+                               },
+                               {
+                                "id": "n900",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 369.0,
+                                 "y": 634.0,
+                                 "w": 210.0,
+                                 "h": 42.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n902",
+                                  "role": "note",
+                                  "name": "EXISTING ACCOUNT TAXPAYER",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 369.0,
+                                   "y": 634.0,
+                                   "w": 210.0,
+                                   "h": 22.0
+                                  }
+                                 },
+                                 {
+                                  "id": "n906",
+                                  "role": "note",
+                                  "name": "000-123-453",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 369.0,
+                                   "y": 656.0,
+                                   "w": 210.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n910",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 591.0,
+                                 "y": 640.0,
+                                 "w": 338.0,
+                                 "h": 30.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "home-tp-000123453-bar",
+                                  "role": "generic",
+                                  "name": "home-tp-000123453-bar",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 591.0,
+                                   "y": 640.0,
+                                   "w": 120.0,
+                                   "h": 6.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n914",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "visible": false,
+                                    "bounds": {
+                                     "x": 591.0,
+                                     "y": 640.0,
+                                     "w": 0.0,
+                                     "h": 6.0
+                                    }
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "n916",
+                                  "role": "note",
+                                  "name": "Nothing was due yet this year",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 591.0,
+                                   "y": 650.0,
+                                   "w": 338.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n920",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 941.0,
+                                 "y": 645.0,
+                                 "w": 170.0,
+                                 "h": 20.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n922",
+                                  "role": "note",
+                                  "name": "Nothing due in 60 days",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 941.0,
+                                   "y": 645.0,
+                                   "w": 170.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               }
+                              ]
+                             }
+                            ]
+                           },
+                           {
+                            "id": "n926",
+                            "role": "note",
+                            "name": "Recently filed",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 717.0,
+                             "w": 816.0,
+                             "h": 26.0
+                            }
+                           },
+                           {
+                            "id": "home-filed",
+                            "role": "generic",
+                            "name": "home-filed",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 312.0,
+                             "y": 755.0,
+                             "w": 816.0,
+                             "h": 104.0
+                            },
+                            "children": [
+                             {
+                              "id": "home-filed-empty",
+                              "role": "generic",
+                              "name": "home-filed-empty",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 313.0,
+                               "y": 756.0,
+                               "w": 814.0,
+                               "h": 102.0
+                              },
+                              "children": [
+                               {
+                                "id": "n934",
+                                "role": "note",
+                                "name": "Filed returns show here.",
+                                "enabled": true,
+                                "focused": false,
+                                "visible": false,
+                                "bounds": {
+                                 "x": 646.0,
+                                 "y": 796.0,
+                                 "w": 149.0,
+                                 "h": 22.0
+                                }
+                               }
+                              ]
+                             }
+                            ]
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "toaster",
+      "role": "generic",
+      "name": "toaster",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 780.0,
+       "w": 1200.0,
+       "h": 20.0
+      },
+      "children": [
+       {
+        "id": "n8",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 380.0,
+         "y": 780.0,
+         "w": 440.0,
+         "h": 0.0
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

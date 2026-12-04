@@ -1,0 +1,54 @@
+{
+ "v": 1,
+ "name": "legacy524-no-pending",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "offer-never",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-never",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "home-direct",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-still-absent",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-still-absent",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

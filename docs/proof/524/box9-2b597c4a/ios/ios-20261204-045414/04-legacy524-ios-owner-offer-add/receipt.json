@@ -1,0 +1,108 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:23ab0e765255331c",
+ "session_reused": true,
+ "elapsed_ms": 8650,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/system-slice-2-shots/001-owner-lock-first.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/system-slice-2-shots/004-offer-after-unlock.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/system-slice-2-shots/007-home-after-add.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/system-slice-2-shots/008-counts-toast.png",
+   "ok": true
+  }
+ ],
+ "recipe": "legacy524-ios-owner-offer-add.json",
+ "steps": [
+  {
+   "id": "let-watcher-plant",
+   "ok": true,
+   "elapsed_ms": 0
+  },
+  {
+   "id": "owner-lock-first",
+   "ok": true,
+   "elapsed_ms": 174,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/system-slice-2-shots/001-owner-lock-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-hidden-locked",
+   "ok": true,
+   "elapsed_ms": 146
+  },
+  {
+   "id": "owner-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2222
+  },
+  {
+   "id": "offer-after-unlock",
+   "ok": true,
+   "elapsed_ms": 166,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/system-slice-2-shots/004-offer-after-unlock.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-title",
+   "ok": true,
+   "elapsed_ms": 3
+  },
+  {
+   "id": "add",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 446
+  },
+  {
+   "id": "home-after-add",
+   "ok": true,
+   "elapsed_ms": 264,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/system-slice-2-shots/007-home-after-add.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "counts-toast",
+   "ok": true,
+   "elapsed_ms": 195,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/system-slice-2-shots/008-counts-toast.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "existing-visible",
+   "ok": true,
+   "elapsed_ms": 15
+  },
+  {
+   "id": "legacy-one-visible",
+   "ok": false,
+   "error": "wait_until timed out: node `home-tp-111111114` not found",
+   "error_code": "timeout",
+   "elapsed_ms": 5015
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:c5cc1f1abd594323",
+  "fnv1a64:23ab0e765255331c"
+ ],
+ "split": true,
+ "ok": false
+}

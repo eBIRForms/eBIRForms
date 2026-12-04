@@ -1,0 +1,75 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "legacy524-owner-offer-add",
+  "fingerprint": "fnv1a64:da21b1fb3a19d9ec",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 101,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-045020/03-legacy524-owner-offer-add/relaunch-part-2-shots/001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "offer-hidden-locked",
+      "ok": true,
+      "elapsed_ms": 224
+    },
+    {
+      "id": "owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 740
+    },
+    {
+      "id": "offer-after-unlock",
+      "ok": true,
+      "elapsed_ms": 98,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-045020/03-legacy524-owner-offer-add/relaunch-part-2-shots/004-offer-after-unlock.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "offer-title",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "add",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 796
+    },
+    {
+      "id": "home-after-add",
+      "ok": false,
+      "error": "wait_until timed out: node `frame` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 30103,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-045020/03-legacy524-owner-offer-add/relaunch-part-2-shots/007-home-after-add.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-045020/03-legacy524-owner-offer-add/relaunch-part-2-shots/001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-045020/03-legacy524-owner-offer-add/relaunch-part-2-shots/004-offer-after-unlock.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-045020/03-legacy524-owner-offer-add/relaunch-part-2-shots/007-home-after-add.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 32075
+}

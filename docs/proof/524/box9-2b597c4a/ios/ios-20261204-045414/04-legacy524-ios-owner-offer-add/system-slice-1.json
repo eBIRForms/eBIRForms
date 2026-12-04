@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "legacy524-ios-owner-offer-add",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "let-watcher-plant",
+   "op": "wait",
+   "timeout_ms": 4000
+  }
+ ],
+ "params": []
+}

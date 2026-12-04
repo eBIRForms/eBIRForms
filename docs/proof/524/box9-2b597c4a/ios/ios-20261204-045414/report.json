@@ -1,0 +1,73 @@
+{
+ "suite": "legacy524-ios-owner-offer-suite",
+ "target": "ios",
+ "started": "20261204-045414",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414",
+ "cli_version": "0.5.0",
+ "app_commit": "2b597c4a",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-045414-c272d0e4",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-045414-c272d0e4/rooms/3960edcd2747d41da378f2f6a95d1389/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 12552,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1728,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/02-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 27433,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/03-sign-up/recording.mp4"
+  },
+  {
+   "name": "legacy524-ios-owner-offer-add",
+   "status": "fail",
+   "ms": 21856,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-ios-owner-offer-add.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/recording.mp4",
+   "step": "legacy-one-visible",
+   "error": "wait_until timed out: node `home-tp-111111114` not found",
+   "error_code": "timeout",
+   "line": null,
+   "screenshot": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/failure.png",
+   "tree": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045414/04-legacy524-ios-owner-offer-add/failure-tree.json"
+  }
+ ]
+}

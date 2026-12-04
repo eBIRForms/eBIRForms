@@ -1,0 +1,113 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:da21b1fb3a19d9ec",
+ "session_reused": true,
+ "elapsed_ms": 7172,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-041627/04-legacy524-owner-offer-add/relaunch-part-2-shots/001-owner-lock-first.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-041627/04-legacy524-owner-offer-add/relaunch-part-2-shots/004-offer-after-unlock.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-041627/04-legacy524-owner-offer-add/relaunch-part-2-shots/007-home-after-add.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-041627/04-legacy524-owner-offer-add/relaunch-part-2-shots/008-counts-toast.png",
+   "ok": true
+  }
+ ],
+ "recipe": "legacy524-owner-offer-add.json",
+ "steps": [
+  {
+   "id": "room-ready",
+   "ok": true,
+   "elapsed_ms": 54
+  },
+  {
+   "id": "let-watcher-plant",
+   "ok": true,
+   "elapsed_ms": 0
+  },
+  {
+   "id": "owner-lock-first",
+   "ok": true,
+   "elapsed_ms": 102,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-041627/04-legacy524-owner-offer-add/relaunch-part-2-shots/001-owner-lock-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-hidden-locked",
+   "ok": true,
+   "elapsed_ms": 230
+  },
+  {
+   "id": "owner-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 729
+  },
+  {
+   "id": "offer-after-unlock",
+   "ok": true,
+   "elapsed_ms": 94,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-041627/04-legacy524-owner-offer-add/relaunch-part-2-shots/004-offer-after-unlock.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-title",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "add",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 385
+  },
+  {
+   "id": "home-after-add",
+   "ok": true,
+   "elapsed_ms": 298,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-041627/04-legacy524-owner-offer-add/relaunch-part-2-shots/007-home-after-add.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "counts-toast",
+   "ok": true,
+   "elapsed_ms": 159,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-041627/04-legacy524-owner-offer-add/relaunch-part-2-shots/008-counts-toast.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "existing-visible",
+   "ok": true,
+   "elapsed_ms": 77
+  },
+  {
+   "id": "legacy-one-visible",
+   "ok": false,
+   "error": "wait_until timed out: node `home-tp-111111114` not found",
+   "error_code": "timeout",
+   "elapsed_ms": 5030
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:38a212926d081b27",
+  "fnv1a64:da21b1fb3a19d9ec"
+ ],
+ "split": true,
+ "ok": false
+}

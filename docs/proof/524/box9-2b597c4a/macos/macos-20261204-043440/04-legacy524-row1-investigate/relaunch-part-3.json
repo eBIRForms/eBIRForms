@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "name": "legacy524-row1-investigate",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-pin-after-relaunch",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "type-owner-pin-after-relaunch",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "home-after-relaunch",
+   "op": "wait_until",
+   "target": "home-taxpayers",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "home-relaunch-legacy-one",
+   "op": "wait_until",
+   "target": "home-tp-111111114",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "home-relaunch-legacy-two",
+   "op": "wait_until",
+   "target": "home-tp-123456788",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

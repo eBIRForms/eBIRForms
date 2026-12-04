@@ -1,0 +1,83 @@
+{
+ "v": 1,
+ "name": "legacy524-ios-owner-offer-add",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-hidden-locked",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "offer-after-unlock",
+   "op": "wait_until",
+   "target": "migration-offer",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-title",
+   "op": "assert",
+   "target": "migration-offer-title",
+   "exists": true
+  },
+  {
+   "id": "add",
+   "op": "click",
+   "target": "migration-offer-add"
+  },
+  {
+   "id": "home-after-add",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "counts-toast",
+   "op": "assert",
+   "target": "toast",
+   "exists": true,
+   "screenshot": true
+  },
+  {
+   "id": "existing-visible",
+   "op": "wait_until",
+   "target": "home-tp-000123453",
+   "exists": true,
+   "timeout_ms": 5000
+  },
+  {
+   "id": "legacy-one-visible",
+   "op": "wait_until",
+   "target": "home-tp-111111114",
+   "exists": true,
+   "timeout_ms": 5000
+  },
+  {
+   "id": "legacy-two-visible",
+   "op": "wait_until",
+   "target": "home-tp-123456788",
+   "exists": true,
+   "screenshot": true,
+   "timeout_ms": 5000
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

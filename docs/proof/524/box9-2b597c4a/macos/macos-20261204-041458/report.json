@@ -1,0 +1,60 @@
+{
+ "suite": "legacy524-no-pending-suite",
+ "target": "macos",
+ "started": "20261204-041458",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-041458",
+ "cli_version": "0.5.0",
+ "app_commit": "2b597c4a",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-041458-be7baa6e",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-041458-be7baa6e/rooms/29055cd3104047775ffbcd88849ead4c/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4805,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 592,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 8180,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "legacy524-no-pending",
+   "status": "pass",
+   "ms": 5616,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-no-pending.json"
+  }
+ ]
+}

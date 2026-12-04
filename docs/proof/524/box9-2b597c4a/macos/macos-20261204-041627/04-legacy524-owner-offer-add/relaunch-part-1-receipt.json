@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-owner-offer-add",
+  "fingerprint": "fnv1a64:38a212926d081b27",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "room-ready",
+      "ok": true,
+      "elapsed_ms": 54
+    },
+    {
+      "id": "let-watcher-plant",
+      "ok": true,
+      "elapsed_ms": 0
+    }
+  ],
+  "elapsed_ms": 55
+}

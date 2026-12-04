@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-row1-investigate",
+  "fingerprint": "fnv1a64:8af7dce932c4bed7",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-pin-after-relaunch",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "type-owner-pin-after-relaunch",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 949
+    },
+    {
+      "id": "home-after-relaunch",
+      "ok": true,
+      "elapsed_ms": 173,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-3-shots/003-home-after-relaunch.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "home-relaunch-legacy-one",
+      "ok": true,
+      "elapsed_ms": 81
+    },
+    {
+      "id": "home-relaunch-legacy-two",
+      "ok": true,
+      "elapsed_ms": 166,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-3-shots/005-home-relaunch-legacy-two.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-3-shots/003-home-after-relaunch.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-3-shots/005-home-relaunch-legacy-two.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1383
+}

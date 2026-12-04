@@ -1,0 +1,129 @@
+{
+ "v": 1,
+ "name": "legacy524-row1-investigate",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-hidden-locked",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "offer-after-unlock",
+   "op": "wait_until",
+   "target": "migration-offer",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-title",
+   "op": "assert",
+   "target": "migration-offer-title",
+   "exists": true
+  },
+  {
+   "id": "add",
+   "op": "click",
+   "target": "migration-offer-add"
+  },
+  {
+   "id": "home-after-add",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "counts-toast",
+   "op": "assert",
+   "target": "toast",
+   "exists": true,
+   "screenshot": true
+  },
+  {
+   "id": "open-taxpayer-picker",
+   "op": "click",
+   "target": "context-pill"
+  },
+  {
+   "id": "picker-open",
+   "op": "wait_until",
+   "target": "panel-profile",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "picker-legacy-one",
+   "op": "assert",
+   "target": "panel-tp-111111114",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "picker-legacy-two",
+   "op": "assert",
+   "target": "panel-tp-123456788",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "close-picker",
+   "op": "click",
+   "target": "context-pill"
+  },
+  {
+   "id": "away-calendar",
+   "op": "click",
+   "target": "nav-calendar"
+  },
+  {
+   "id": "calendar-page",
+   "op": "wait_until",
+   "target": "calendar",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "back-home",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "home-again",
+   "op": "wait_until",
+   "target": "home-taxpayers",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "home-again-legacy-one",
+   "op": "assert",
+   "target": "home-tp-111111114",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "home-again-legacy-two",
+   "op": "assert",
+   "target": "home-tp-123456788",
+   "screenshot": true,
+   "exists": false
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

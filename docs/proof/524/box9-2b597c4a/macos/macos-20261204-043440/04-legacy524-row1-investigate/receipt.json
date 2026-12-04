@@ -1,0 +1,211 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:8af7dce932c4bed7",
+ "session_reused": true,
+ "elapsed_ms": 6469,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-3-shots/003-home-after-relaunch.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-3-shots/005-home-relaunch-legacy-two.png",
+   "ok": true
+  }
+ ],
+ "recipe": "legacy524-row1-investigate.json",
+ "steps": [
+  {
+   "id": "room-ready",
+   "ok": true,
+   "elapsed_ms": 35
+  },
+  {
+   "id": "let-watcher-plant",
+   "ok": true,
+   "elapsed_ms": 0
+  },
+  {
+   "id": "owner-lock-first",
+   "ok": true,
+   "elapsed_ms": 113,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/001-owner-lock-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-hidden-locked",
+   "ok": true,
+   "elapsed_ms": 227
+  },
+  {
+   "id": "owner-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 741
+  },
+  {
+   "id": "offer-after-unlock",
+   "ok": true,
+   "elapsed_ms": 99,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/004-offer-after-unlock.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-title",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "add",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 390
+  },
+  {
+   "id": "home-after-add",
+   "ok": true,
+   "elapsed_ms": 283,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/007-home-after-add.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "counts-toast",
+   "ok": true,
+   "elapsed_ms": 156,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/008-counts-toast.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "open-taxpayer-picker",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 445
+  },
+  {
+   "id": "picker-open",
+   "ok": true,
+   "elapsed_ms": 163,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/010-picker-open.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "picker-legacy-one",
+   "ok": true,
+   "elapsed_ms": 175,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/011-picker-legacy-one.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "picker-legacy-two",
+   "ok": true,
+   "elapsed_ms": 163,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/012-picker-legacy-two.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "close-picker",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 411
+  },
+  {
+   "id": "away-calendar",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 468
+  },
+  {
+   "id": "calendar-page",
+   "ok": true,
+   "elapsed_ms": 93
+  },
+  {
+   "id": "back-home",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 421
+  },
+  {
+   "id": "home-again",
+   "ok": true,
+   "elapsed_ms": 158,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/017-home-again.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "home-again-legacy-one",
+   "ok": true,
+   "elapsed_ms": 162,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/018-home-again-legacy-one.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "home-again-legacy-two",
+   "ok": true,
+   "elapsed_ms": 366,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-2-shots/019-home-again-legacy-two.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "owner-pin-after-relaunch",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "type-owner-pin-after-relaunch",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 949
+  },
+  {
+   "id": "home-after-relaunch",
+   "ok": true,
+   "elapsed_ms": 173,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-3-shots/003-home-after-relaunch.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "home-relaunch-legacy-one",
+   "ok": true,
+   "elapsed_ms": 81
+  },
+  {
+   "id": "home-relaunch-legacy-two",
+   "ok": true,
+   "elapsed_ms": 166,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-043440/04-legacy524-row1-investigate/relaunch-part-3-shots/005-home-relaunch-legacy-two.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:50882ba69afbb6ee",
+  "fnv1a64:78c0378c112277ba",
+  "fnv1a64:8af7dce932c4bed7"
+ ],
+ "split": true,
+ "ok": true
+}

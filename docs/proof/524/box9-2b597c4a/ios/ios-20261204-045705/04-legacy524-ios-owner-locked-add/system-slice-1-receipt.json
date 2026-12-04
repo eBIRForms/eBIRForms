@@ -1,0 +1,109 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-ios-owner-locked-add",
+  "fingerprint": "fnv1a64:9a62ccba1af7f4d5",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 174,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-hidden-locked",
+      "ok": true,
+      "elapsed_ms": 139
+    },
+    {
+      "id": "owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2288
+    },
+    {
+      "id": "legacy-after-unlock",
+      "ok": true,
+      "elapsed_ms": 169,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/004-legacy-after-unlock.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-title",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1701
+    },
+    {
+      "id": "home-after-add",
+      "ok": true,
+      "elapsed_ms": 362,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/007-home-after-add.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "counts-toast",
+      "ok": true,
+      "elapsed_ms": 251,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/008-counts-toast.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "existing-visible",
+      "ok": true,
+      "elapsed_ms": 19
+    },
+    {
+      "id": "legacy-one-visible",
+      "ok": true,
+      "elapsed_ms": 20
+    },
+    {
+      "id": "legacy-two-visible",
+      "ok": true,
+      "elapsed_ms": 257,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/011-legacy-two-visible.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/004-legacy-after-unlock.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/007-home-after-add.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/008-counts-toast.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/system-slice-1-shots/011-legacy-two-visible.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5390
+}

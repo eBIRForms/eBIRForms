@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy524-owner-locked-add",
+  "fingerprint": "fnv1a64:24ce8cb8c05fb05b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "room-ready",
+      "ok": true,
+      "elapsed_ms": 40
+    }
+  ],
+  "elapsed_ms": 40
+}

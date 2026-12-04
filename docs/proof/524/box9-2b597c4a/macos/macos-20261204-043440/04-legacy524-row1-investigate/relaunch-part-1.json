@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "legacy524-row1-investigate",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "room-ready",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "let-watcher-plant",
+   "op": "wait",
+   "timeout_ms": 4000
+  }
+ ],
+ "params": []
+}

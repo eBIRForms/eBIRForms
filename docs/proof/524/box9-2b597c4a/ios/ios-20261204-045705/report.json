@@ -1,0 +1,67 @@
+{
+ "suite": "legacy524-ios-owner-locked-suite",
+ "target": "ios",
+ "started": "20261204-045705",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705",
+ "cli_version": "0.5.0",
+ "app_commit": "2b597c4a",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-045705-da425064",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-045705-da425064/rooms/28f4c859c53a9fc5fad562c626faa9fb/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 12483,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1711,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/02-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 27507,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/03-sign-up/recording.mp4"
+  },
+  {
+   "name": "legacy524-ios-owner-locked-add",
+   "status": "pass",
+   "ms": 18795,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-ios-owner-locked-add.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-045705/04-legacy524-ios-owner-locked-add/recording.mp4"
+  }
+ ]
+}
