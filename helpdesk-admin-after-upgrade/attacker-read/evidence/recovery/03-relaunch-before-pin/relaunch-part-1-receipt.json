@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "help096-relaunch-before-pin",
+  "fingerprint": "fnv1a64:8d53df5c8b28ceaa",
+  "session_reused": false,
+  "steps": [
+    {
+      "id": "quit",
+      "ok": false,
+      "error": "connection closed",
+      "error_code": "no_reply",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 245
+    }
+  ],
+  "elapsed_ms": 245
+}

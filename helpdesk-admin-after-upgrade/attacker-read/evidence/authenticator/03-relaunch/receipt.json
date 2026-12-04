@@ -1,0 +1,63 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:8c33aa3cbf0a01d5",
+ "session_reused": true,
+ "elapsed_ms": 1434,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/03-relaunch/relaunch-part-2-shots/001-owner-lock.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/03-relaunch/relaunch-part-2-shots/003-home.png",
+   "ok": true
+  }
+ ],
+ "recipe": "help096-totp-relaunch.json",
+ "steps": [
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 179,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-lock",
+   "ok": true,
+   "elapsed_ms": 92,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/03-relaunch/relaunch-part-2-shots/001-owner-lock.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "type-owner-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 817
+  },
+  {
+   "id": "home",
+   "ok": true,
+   "elapsed_ms": 263,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/03-relaunch/relaunch-part-2-shots/003-home.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "no-sign-in",
+   "ok": true,
+   "elapsed_ms": 82
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:17c6944ba3504229",
+  "fnv1a64:8c33aa3cbf0a01d5"
+ ],
+ "split": true,
+ "ok": true
+}

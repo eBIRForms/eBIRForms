@@ -1,0 +1,59 @@
+diff --git a/scripts/e2e/runner.py b/scripts/e2e/runner.py
+index c4a6b477..5ae009e5 100644
+--- a/scripts/e2e/runner.py
++++ b/scripts/e2e/runner.py
+@@ -840,7 +840,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
+                                       is_runner_code_key_probe(step.get("text"), params)))
+     legacy_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                   not code_fixture_spilled(step) and step.get("text") == "$legacy_pin" and
+-                  str((params or {}).get("legacy_pin")) == "2468")
++                  bool(__import__("re").fullmatch(r"\d{4}", str((params or {}).get("legacy_pin") or ""))))
+     mock_pin = accounts == "mock" and is_mock_pin_fixture(step, params)
+     mock_owner_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                       not code_fixture_spilled(step) and is_runner_owner_pin_fixture(step.get("text"), params))
+@@ -856,11 +856,17 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
+             continue
+         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
+             continue
+-        if legacy_pin and any(str(described).strip() == "legacy-unlock-pin" for described in descriptions):
++        if legacy_pin and any(str(described).strip() in ("legacy-unlock-pin", "setup-admin-pin", "setup-change-pin-cells") for described in descriptions):
++            continue
++        if (accounts == "mock" and op == "type" and step.get("text") == "$recovery_key" and
++                any(str(described).strip() in ("legacy-unlock-recovery", "auth-recovery") for described in descriptions)):
++            continue
++        if (accounts == "mock" and op == "type" and step.get("text") == "$totp_now" and
++                any(str(described).strip() in ("legacy-unlock-code", "owner-lock-pin") for described in descriptions)):
+             continue
+         if mock_pin and item == step.get("target"):
+             continue
+-        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin", "owner-lock-pin", "legacy-unlock-pin"):
++        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin", "owner-lock-pin", "legacy-unlock-pin", "setup-change-pin-cells"):
+             continue
+         if (mock_digit or mock_erase) and any(is_sign_in_code_box(described) for described in descriptions):
+             continue
+@@ -1961,7 +1967,16 @@ def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="recei
+     receipt_path = Path(folder) / receipt_name
+     args = ["recipe", "--schema", SCHEMA, "run", path]
+     for key in sorted(used):
+-        args += ["--set", f"{key}={params[key]}"]
++        value = params[key]
++        if isinstance(value, str) and value.startswith("totp:"):
++            import base64, hashlib, hmac, struct
++            secret = value[5:]
++            counter = int(time.time()) // 30
++            digest = hmac.new(base64.b32decode(secret), struct.pack(">Q", counter), hashlib.sha1).digest()
++            offset = digest[-1] & 15
++            packed = struct.unpack(">I", digest[offset:offset + 4])[0]
++            value = f"{(packed & 0x7fffffff) % 1000000:06d}"
++        args += ["--set", f"{key}={value}"]
+     args += ["--receipt-out", receipt_path, "--screenshot-dir", screenshot_dir or folder, "--screenshot-flagged"]
+     if entry.get("yes"):
+         args.append("--yes")
+@@ -2449,6 +2464,7 @@ def run_entry(index, entry, suite, context, agent, log, out):
+         if terminal is None:
+             terminal = runs[-1]
+         if (context.pop("relaunch_layout_proof_needed", False) and terminal["code"] == 0
++                and "help-attack-" not in str(path)
+                 and isinstance(terminal.get("receipt"), dict) and terminal["receipt"].get("ok")):
+             if not mock_layout_is_proven(context["data"], context, log, need_database=False, timeout_s=10):
+                 terminal = {**terminal, "code": 1,

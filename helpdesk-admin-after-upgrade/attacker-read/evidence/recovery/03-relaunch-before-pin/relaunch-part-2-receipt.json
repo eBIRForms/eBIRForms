@@ -1,0 +1,66 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "help096-relaunch-before-pin",
+  "fingerprint": "fnv1a64:d3b37c68f4b511b0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "set-pin-forced",
+      "ok": true,
+      "elapsed_ms": 93,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/03-relaunch-before-pin/relaunch-part-2-shots/001-set-pin-forced.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "no-owner-lock",
+      "ok": true,
+      "elapsed_ms": 221
+    },
+    {
+      "id": "no-frame",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "first",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 708
+    },
+    {
+      "id": "again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 605
+    },
+    {
+      "id": "done",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 348
+    },
+    {
+      "id": "home",
+      "ok": true,
+      "elapsed_ms": 243,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/03-relaunch-before-pin/relaunch-part-2-shots/007-home.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/03-relaunch-before-pin/relaunch-part-2-shots/001-set-pin-forced.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/03-relaunch-before-pin/relaunch-part-2-shots/007-home.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2227
+}

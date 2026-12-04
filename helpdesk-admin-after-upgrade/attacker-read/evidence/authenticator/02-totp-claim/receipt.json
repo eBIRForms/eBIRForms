@@ -1,0 +1,128 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "help096-totp-claim",
+  "fingerprint": "fnv1a64:955d5733b07a0dc2",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "legacy-page",
+      "ok": true,
+      "elapsed_ms": 94,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/001-legacy-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "pin-offered",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "totp-offered",
+      "ok": true,
+      "elapsed_ms": 94,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/003-totp-offered.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-totp",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 682
+    },
+    {
+      "id": "use-totp",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 416
+    },
+    {
+      "id": "owner-lock-after-claim",
+      "ok": true,
+      "elapsed_ms": 156,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/006-owner-lock-after-claim.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "not-set-pin-yet",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "not-home",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "prove-totp-again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 765
+    },
+    {
+      "id": "set-pin-after-totp",
+      "ok": true,
+      "elapsed_ms": 85,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/010-set-pin-after-totp.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "first",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 689
+    },
+    {
+      "id": "again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 607
+    },
+    {
+      "id": "done",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 532
+    },
+    {
+      "id": "home",
+      "ok": true,
+      "elapsed_ms": 157,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/014-home.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/001-legacy-page.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/003-totp-offered.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/006-owner-lock-after-claim.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/010-set-pin-after-totp.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911/02-totp-claim/014-home.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4324
+}

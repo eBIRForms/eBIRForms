@@ -1,0 +1,36 @@
+{
+ "v": 1,
+ "name": "help096-totp-relaunch",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "owner-lock",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "type-owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "home",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 15000,
+   "screenshot": true
+  },
+  {
+   "id": "no-sign-in",
+   "op": "assert",
+   "target": "sign-in",
+   "exists": false
+  }
+ ]
+}

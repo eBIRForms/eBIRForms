@@ -1,0 +1,56 @@
+{
+ "suite": "help096-totp-suite",
+ "target": "macos",
+ "started": "20261204-075911",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-075911",
+ "cli_version": "0.5.0",
+ "app_commit": "096d9c77",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-075911-ac98b550",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-075911-ac98b550/rooms/d1609986e8a7c744c108339ec0a49eca/bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 2109,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-sign-in.wants",
+   "video": null
+  },
+  {
+   "name": "totp-claim",
+   "status": "pass",
+   "ms": 4349,
+   "note": null,
+   "file": "agent-recipes/e2e/help096-totp-claim.json",
+   "video": null
+  },
+  {
+   "name": "relaunch",
+   "status": "pass",
+   "ms": 5583,
+   "note": null,
+   "file": "agent-recipes/e2e/help096-totp-relaunch.json",
+   "video": null
+  }
+ ]
+}

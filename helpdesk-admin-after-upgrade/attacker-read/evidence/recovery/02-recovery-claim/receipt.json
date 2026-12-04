@@ -1,0 +1,73 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "help096-recovery-claim",
+  "fingerprint": "fnv1a64:542491a952d179ae",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "legacy-page",
+      "ok": true,
+      "elapsed_ms": 92,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/02-recovery-claim/001-legacy-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "recovery-shown",
+      "ok": true,
+      "elapsed_ms": 86,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/02-recovery-claim/002-recovery-shown.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-recovery",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 700
+    },
+    {
+      "id": "use-recovery",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 371
+    },
+    {
+      "id": "set-pin-same-launch",
+      "ok": true,
+      "elapsed_ms": 214,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/02-recovery-claim/005-set-pin-same-launch.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "not-home",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "not-owner-lock",
+      "ok": true,
+      "elapsed_ms": 10
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/02-recovery-claim/001-legacy-page.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/02-recovery-claim/002-recovery-shown.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203/02-recovery-claim/005-set-pin-same-launch.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1488
+}

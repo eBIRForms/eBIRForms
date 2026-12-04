@@ -1,0 +1,53 @@
+{
+ "v": 1,
+ "name": "help096-relaunch-before-pin",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "set-pin-forced",
+   "op": "wait_until",
+   "target": "set-pin-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "no-owner-lock",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false
+  },
+  {
+   "id": "no-frame",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  },
+  {
+   "id": "first",
+   "op": "type",
+   "target": "set-pin-first",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "again",
+   "op": "type",
+   "target": "set-pin-again",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "done",
+   "op": "click",
+   "target": "set-pin-done"
+  },
+  {
+   "id": "home",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 15000,
+   "screenshot": true
+  }
+ ]
+}

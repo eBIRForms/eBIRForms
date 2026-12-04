@@ -1,0 +1,56 @@
+{
+ "suite": "help096-recovery-suite",
+ "target": "macos",
+ "started": "20261204-073203",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-073203",
+ "cli_version": "0.5.0",
+ "app_commit": "096d9c77",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-073203-5ca5a007",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-073203-5ca5a007/rooms/55c1a1d3739ddc0bbb9ddfe3c54f19ed/bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 2082,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-sign-in.wants",
+   "video": null
+  },
+  {
+   "name": "recovery-claim",
+   "status": "pass",
+   "ms": 1502,
+   "note": null,
+   "file": "agent-recipes/e2e/help096-recovery-claim.json",
+   "video": null
+  },
+  {
+   "name": "relaunch-before-pin",
+   "status": "pass",
+   "ms": 6782,
+   "note": null,
+   "file": "agent-recipes/e2e/help096-relaunch-before-pin.json",
+   "video": null
+  }
+ ]
+}

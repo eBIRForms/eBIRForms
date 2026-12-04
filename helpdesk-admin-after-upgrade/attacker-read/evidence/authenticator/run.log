@@ -1,0 +1,22 @@
+2026-12-04T15:59:11.253Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T15:59:12.265Z	mock-account	127.0.0.1:3008	listening	1011ms
+2026-12-04T15:59:12.523Z	plant	/Users/devin/BuwizNsh/agents/e2e-macos-20261204-075911-ac98b550/bir_data.db	legacy fixture generated	0ms
+2026-12-04T15:59:12.523Z	launch	nsh-run-agent macos /Users/devin/BuwizNsh/agents/e2e-macos-20261204-075911-ac98b550/bir_data.db	started	0ms
+2026-12-04T15:59:16.445Z	wait	window plane	ready	3919ms
+2026-12-04T15:59:16.445Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-macos-20261204-075911-ac98b550/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:59:18.585Z	recipe	legacy-unlock-sign-in	pass	2109ms
+2026-12-04T15:59:18.621Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	35ms
+2026-12-04T15:59:18.915Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	42ms
+2026-12-04T15:59:19.202Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	34ms
+2026-12-04T15:59:19.476Z	app.info	info	answered	15ms
+2026-12-04T15:59:23.825Z	recipe	totp-claim	pass	4349ms
+2026-12-04T15:59:23.836Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#77	9ms
+2026-12-04T15:59:24.116Z	stop	app	stopped	83ms
+2026-12-04T15:59:24.117Z	launch	nsh-run-agent macos /Users/devin/BuwizNsh/agents/e2e-macos-20261204-075911-ac98b550/bir_data.db	started	0ms
+2026-12-04T15:59:28.121Z	wait	window plane after relaunch	ready	4002ms
+2026-12-04T15:59:28.121Z	relaunch	/Users/devin/BuwizNsh/agents/e2e-macos-20261204-075911-ac98b550	same scratch device and data	0ms
+2026-12-04T15:59:29.408Z	app.info	info	answered	16ms
+2026-12-04T15:59:29.409Z	recipe	relaunch	pass	5583ms
+2026-12-04T15:59:29.655Z	stop	app	stopped	246ms
+2026-12-04T15:59:29.657Z	stop	mock-account	stopped	1ms
+2026-12-04T15:59:29.659Z	clean	/Users/devin/BuwizNsh/agents/e2e-macos-20261204-075911-ac98b550	mock device store and scratch database removed	0ms
