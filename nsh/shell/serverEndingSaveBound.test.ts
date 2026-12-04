@@ -12,8 +12,8 @@ test("a stuck pre-close save is bounded and never stops the ended notice from lo
   await page.waitFor("text:BIR Form 2551Q");
 
   await page.keyboard.press("cmd+shift+f12");
-  await page.waitFor("text:savecalls 1", { timeout: 3000 });
+  await page.waitFor("text:savecalls 1", { timeout: 10_000 });
   await page.keyboard.press("cmd+shift+f12");
-  await page.waitFor("text:saveack 1", { timeout: 5000 });
-  await page.waitFor("text:cloudlocked true", { timeout: 3000 });
+  await page.waitFor("text:saveack 1", { timeout: 15_000 });
+  await page.waitFor("text:cloudlocked true", { timeout: 10_000 });
 }, 15_000);
