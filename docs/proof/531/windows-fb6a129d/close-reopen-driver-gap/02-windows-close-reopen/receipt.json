@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:c0ad2506c7a74dd1",
+ "session_reused": true,
+ "elapsed_ms": 63,
+ "recipe": "windows-close-reopen.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 63
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:c0ad2506c7a74dd1"
+ ],
+ "split": true,
+ "ok": false
+}

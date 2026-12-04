@@ -1,0 +1,15 @@
+{
+ "started_utc": "2026-12-04T09:13:13.356307+00:00",
+ "ended_utc": "2026-12-04T09:13:38.810903+00:00",
+ "command": [
+  "just",
+  "e2e",
+  "windows",
+  "lock-close-reopen-mock",
+  "--accounts",
+  "mock"
+ ],
+ "run_exit": 0,
+ "ffmpeg_exit": 0,
+ "recording": "C:\\Users\\Administrator\\proof-logs\\fb6a129d-531-hide.mp4"
+}

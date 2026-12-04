@@ -1,0 +1,4 @@
+keybinding --id "$close_key" --scope global
+wait_until close-ask --timeout-ms 5000 --screenshot
+click close-ask-hide
+wait 1000

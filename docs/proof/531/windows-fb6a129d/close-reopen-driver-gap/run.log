@@ -1,0 +1,13 @@
+2026-12-04T09:10:03.293Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T09:10:06.325Z	mock-account	127.0.0.1:3008	listening	3031ms
+2026-12-04T09:10:08.403Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-091001-d45804d6\bir_data.db	legacy fixture generated	0ms
+2026-12-04T09:10:08.404Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-091001-d45804d6\bir_data.db	started	0ms
+2026-12-04T09:10:18.437Z	wait	window plane	ready	10031ms
+2026-12-04T09:10:18.439Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-091001-d45804d6\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T09:10:23.543Z	recipe	sign-in-mock	pass	5059ms
+2026-12-04T09:10:23.589Z	app.info	info	answered	45ms
+2026-12-04T09:10:23.701Z	resolve	$close_key	no keybinding has chord cmd-w/ctrl-w	18ms
+2026-12-04T09:10:24.117Z	recipe	windows-close-reopen	setup at s1: $close_key: after s1: no keybinding has chord cmd-w/ctrl-w	111ms
+2026-12-04T09:10:24.249Z	stop	app	stopped	131ms
+2026-12-04T09:10:24.353Z	stop	mock-account	stopped	103ms
+2026-12-04T09:10:24.357Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-091001-d45804d6	mock device store and scratch database removed	0ms

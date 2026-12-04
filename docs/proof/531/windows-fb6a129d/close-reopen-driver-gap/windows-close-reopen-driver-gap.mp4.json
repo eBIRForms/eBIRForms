@@ -1,0 +1,15 @@
+{
+ "started_utc": "2026-12-04T09:09:58.601762+00:00",
+ "ended_utc": "2026-12-04T09:10:24.429145+00:00",
+ "command": [
+  "just",
+  "e2e",
+  "windows",
+  "C:\\Users\\Administrator\\proof-logs\\531\\windows-close-reopen-mock.json",
+  "--accounts",
+  "mock"
+ ],
+ "run_exit": 1,
+ "ffmpeg_exit": 0,
+ "recording": "C:\\Users\\Administrator\\proof-logs\\fb6a129d-531-close.mp4"
+}

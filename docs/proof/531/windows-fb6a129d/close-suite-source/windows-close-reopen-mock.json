@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "description": "#531 Windows close/reopen lock proof: sign in through the loopback mock, press the real Close Window accelerator, choose Hide to tray in the close question, reactivate the same process, and prove the owner PIN page is first. Never locks or sleeps the machine.",
+ "plant": "legacy-fixture",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "windows-close-reopen",
+   "file": "windows-close-reopen.wants",
+   "required": true,
+   "resolve": {
+    "close_key": {
+     "keybinding_chords": ["cmd-w", "ctrl-w"],
+     "before_first_use": true
+    },
+    "reopen_key": {
+     "keybinding_chords": ["cmd-b", "ctrl-b"],
+     "before_first_use": true
+    }
+   }
+  }
+ ]
+}

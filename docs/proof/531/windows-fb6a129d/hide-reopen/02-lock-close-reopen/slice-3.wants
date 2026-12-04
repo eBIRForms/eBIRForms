@@ -1,0 +1,4 @@
+keybinding --id "$reopen_key" --scope focused --activate
+wait_until owner-lock-page --timeout-ms 10000
+assert owner-lock-pin --visible --screenshot
+assert frame --absent

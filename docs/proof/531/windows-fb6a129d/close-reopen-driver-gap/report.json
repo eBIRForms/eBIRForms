@@ -1,0 +1,51 @@
+{
+ "suite": "windows-close-reopen-mock",
+ "target": "windows",
+ "started": "20261204-091001",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-091001",
+ "cli_version": "0.5.0",
+ "app_commit": "fb6a129d",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-091001-d45804d6",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-091001-d45804d6\\rooms\\9c2c761c752b213f3f2f4550496fcc14\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5059,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\531\\sign-in-mock.wants"
+  },
+  {
+   "name": "windows-close-reopen",
+   "status": "setup",
+   "ms": 111,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\531\\windows-close-reopen.wants",
+   "step": "s1",
+   "error": "$close_key: after s1: no keybinding has chord cmd-w/ctrl-w",
+   "line": "wait_until frame --timeout-ms 20000",
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-091001\\02-windows-close-reopen\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-091001\\02-windows-close-reopen\\failure-tree.json"
+  }
+ ]
+}

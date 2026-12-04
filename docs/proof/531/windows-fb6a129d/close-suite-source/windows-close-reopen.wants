@@ -1,0 +1,12 @@
+# #531 Windows close/reopen proof: Ctrl+W is the real File > Close Window accelerator. Windows asks whether
+# to hide or quit; choose Hide to tray. The close action itself locks before that choice, so reactivating
+# the same process must show the owner PIN page first and no unlocked frame.
+wait_until frame --timeout-ms 20000
+keybinding --id "$close_key" --scope global
+wait_until close-ask --timeout-ms 5000 --screenshot
+click close-ask-hide
+wait 1000
+keybinding --id "$reopen_key" --scope focused --activate
+wait_until owner-lock-page --timeout-ms 10000
+assert owner-lock-pin --visible --screenshot
+assert frame --absent

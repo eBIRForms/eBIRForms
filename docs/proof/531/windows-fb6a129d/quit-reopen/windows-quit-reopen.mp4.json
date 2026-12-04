@@ -1,0 +1,17 @@
+{
+ "started_utc": "2026-12-04T09:14:42.771885+00:00",
+ "ended_utc": "2026-12-04T09:15:22.594411+00:00",
+ "command": [
+  "just",
+  "e2e",
+  "windows",
+  "lock-quit-reopen-mock",
+  "--accounts",
+  "mock",
+  "--mock-state",
+  "C:\\Users\\Administrator\\proof-logs\\mock-state-531-quit"
+ ],
+ "run_exit": 0,
+ "ffmpeg_exit": 0,
+ "recording": "C:\\Users\\Administrator\\proof-logs\\fb6a129d-531-quit.mp4"
+}
