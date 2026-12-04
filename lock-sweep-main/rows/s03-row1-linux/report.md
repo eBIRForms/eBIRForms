@@ -75,3 +75,14 @@ Host-verbs after the full bypass chain: taxpayer SAVE refused "Sign in to Buwiz 
 eBIRForms."; no security/PIN surface reachable in Settings; export-start unmeasured.
 Tab order: 1 Tab+Enter = nothing; the drop reproduces at 2 Tabs+Enter (cumulative count,
 focus never visible in the tree; direct click on lock-client-sign-in reproduces with no Tabs).
+
+
+## Rows 9/10 final (wide window; the narrow form picker path does not apply — measured wide)
+
+| 9 | form half-typed (2551Q open, digit typed) | PIN page, fullscreen | nothing readable (only a neutral toast) | not reachable (target_gone) | not present |
+| 10 | print preview open | PIN page, fullscreen | nothing readable, not printable | not reachable | not present |
+
+The export probe is answered without a run: export needs a taxpayer, the only creation path is
+host-refused in the bypassed shell ("Sign in to Buwiz before using eBIRForms."), and the transfer
+page renders its empty state — no export can start. Older-data variant and over-Home contrast
+dropped per conductor (covered by other machines).
