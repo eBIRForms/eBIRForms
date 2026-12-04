@@ -93,6 +93,12 @@ interface Params extends EmailParams {
   /** Count the owner-proof verbs and answer them as passed, without an OS prompt or a real one-time key. */
   ownerProofProbe?: boolean;
   ownerProof?: "verified" | "unavailable";
+  /** The account email proof a fresh sign-in or verified reset code would have left; false also models its ten-minute expiry. */
+  ownerResetProof?: boolean;
+  /** The email reset can send the invented fixture code 246810. */
+  ownerResetCode?: boolean;
+  /** The proof is present when Set PIN opens but has expired by the time Done is pressed. */
+  ownerProofExpiresBeforeSet?: boolean;
   /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
   ownerLockReadFailAfterLockNow?: number;
   ownerWaiting?: number;
@@ -267,6 +273,7 @@ function fakeAccount(p: Params): void {
   setFakeGateOpen(p.unlocked === true);
   let migrationKind = (p.ownerUnlockMigration ?? p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
   let ownerMigrationLocked = () => false;
+  let ownerResetProof = false;
   if (p.keptThrow) {
     // A synchronous throw, not a rejection: the migration note's storage read inside loadKept is not
     // try-wrapped, so this lands before the admin-lock read exactly as an unexpected exception would.
@@ -404,6 +411,7 @@ function fakeAccount(p: Params): void {
     };
     h.cloud_account_session_opened = () => {
       called("cloud_account_session_opened");
+      ownerResetProof = true;
       gateReads = 0;
       roomSignIns += 1;
       if (p.rooms && roomSignIns === 2) replaceWithSecondRoom();
@@ -419,6 +427,7 @@ function fakeAccount(p: Params): void {
   }
   if (p.clientHandoff === true) h.client_handoff_state = () => ({ enabled: true });
   if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
+    ownerResetProof = p.ownerResetProof === true;
     let expected = p.ownerPin ?? "1234";
     const owner = {
       room_open: p.ownerRoom === true,
@@ -472,16 +481,24 @@ function fakeAccount(p: Params): void {
         needs_totp: redacted ? null : p.ownerTotp !== undefined && !owner.has_pin,
         totp_proven: redacted ? null : owner.totp_proven,
         first_pin_proof_required: redacted ? null : owner.first_pin_proof_required,
-        first_pin_proof_proven: redacted ? null : owner.first_pin_proof_proven,
+        first_pin_proof_proven: redacted ? null : owner.first_pin_proof_proven || (owner.first_pin_proof_required && ownerResetProof),
         recovery_key: redacted ? null : owner.recovery_key,
         device_proof: redacted ? null : owner.device_proof,
+        reset_proven: redacted ? null : ownerResetProof,
         set_at: redacted ? null : owner.set_at,
       };
     };
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
-      if (owner.first_pin_proof_required && !owner.unlocked && !owner.first_pin_proof_proven) throw new Error("Prove this older data is yours first.");
+      if (p.ownerProofExpiresBeforeSet === true) ownerResetProof = false;
+      const firstProof = owner.first_pin_proof_proven || ownerResetProof;
+      if (owner.first_pin_proof_required && !owner.unlocked && !firstProof) throw new Error("Prove this older data is yours first.");
+      const adoptingTotp = !owner.has_pin && p.ownerTotp !== undefined && owner.totp_proven;
+      if (!owner.first_pin_proof_required && owner.has_credential && !owner.unlocked && !ownerResetProof && !adoptingTotp) {
+        throw new Error("Unlock with your current PIN first.");
+      }
       owner.first_pin_proof_proven = false;
+      ownerResetProof = false;
       owner.has_pin = true;
       owner.has_credential = true;
       // The real host writes the PIN and nothing more: the room opens only through verify_owner_pin, so a
@@ -525,8 +542,23 @@ function fakeAccount(p: Params): void {
       called("lock_now");
       lockNowSeen = true;
       if (!owner.has_credential && p.clientCredentialOnly !== true) return false;
+      if (owner.unlocked) ownerResetProof = false;
       owner.unlocked = false;
       return true;
+    };
+    h.cloud_pin_reset_start = async () => {
+      called("cloud_pin_reset_start");
+      return p.ownerResetCode === true ? { step: "code" as const, expires_in: 600 } : { step: "unavailable" as const, message: null };
+    };
+    h.cloud_pin_reset_verify = async (code: string) => {
+      called(`cloud_pin_reset_verify ${code}`);
+      if (code !== "246810") return { outcome: "wrong" as const, message: "That code is not right." };
+      ownerResetProof = true;
+      return { outcome: "verified" as const, message: null };
+    };
+    h.cloud_pin_reset_cancel = () => {
+      called("cloud_pin_reset_cancel");
+      return null;
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
     const biometricKind = p.ownerBiometricKind ?? ("face_id" as const);

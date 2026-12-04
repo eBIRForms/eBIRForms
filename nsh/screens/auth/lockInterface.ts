@@ -15,6 +15,8 @@ export interface LockState {
   first_pin_proof_proven: boolean;
   recovery_key: boolean;
   device_proof: boolean;
+  /** Whether a fresh account email proof will currently let a locked reset write the PIN. */
+  reset_proven: boolean;
   set_at: string | null;
   unlocked: boolean;
   failures: number;

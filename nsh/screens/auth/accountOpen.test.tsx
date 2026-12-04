@@ -269,7 +269,7 @@ test("phone: a relaunch with a persisted client record opens locked, never Set P
 }, 30_000);
 
 test("desktop: Forgot PIN's owner proof resets the PIN and the room opens straight from Set PIN", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234" } } });
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerResetProof: true } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   await app.press("id:lock-forgot");
   await app.waitFor("id:set-pin-page", { timeout: 5000 });
@@ -280,16 +280,32 @@ test("desktop: Forgot PIN's owner proof resets the PIN and the room opens straig
 }, 30_000);
 
 for (const os of ["macos", "windows", "ios"] as const) {
-  test(`desktop: Forgot PIN uses the owner-proof reset path on ${os}, without the unavailable note`, async () => {
-    const app = await open(ENTRY, { ...WIDE, platform: os, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  test(`desktop: Forgot PIN after a lock since sign-in continues to the email reset on ${os}`, async () => {
+    const app = await open(ENTRY, { ...WIDE, platform: os, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", ownerResetCode: true } } });
     await app.waitFor("id:frame", { timeout: 5000 });
     await app.keyboard.press("mod+l");
     await app.waitFor("id:owner-lock-page", { timeout: 5000 });
     await app.press("id:lock-forgot");
-    await app.waitFor("id:set-pin-page", { timeout: 5000 });
+    await app.waitFor("id:lock-reset-panel", { timeout: 5000 });
+    expect(app.shows("id:set-pin-page")).toBe(false);
     expect(app.texts()).not.toContain("PIN reset is not available yet. Try again later.");
+    await app.type("id:lock-reset-code", "246810");
+    await app.waitFor("id:set-pin-page", { timeout: 5000 });
   }, 30_000);
 }
+
+test("desktop: a refused reset PIN returns to the owner PIN page", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerResetProof: true, ownerProofExpiresBeforeSet: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.type("id:set-pin-first", "2468");
+  await app.type("id:set-pin-again", "2468");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:set-pin-page")).toBe(false);
+  expect(app.shows("id:lock-forgot")).toBe(true);
+}, 30_000);
 
 test("desktop: Not you? Sign out asks first with the waiting count, then returns to the account gate", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, signOut: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerWaiting: 2 } } });
