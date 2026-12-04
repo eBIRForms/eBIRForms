@@ -175,6 +175,15 @@ NSH_EOF
         "$REPO/nsh" "$ANDROID_HOME" "$NDK_VERSION" "$TOOLS" >> "$out"
     cat >> "$out" <<'NSH_EOF'
 cd "$app_dir"
+# The agent recipe names the checkout it is driving. A wrapper is written once and hard-codes its own checkout;
+# using it from another worktree would build and run that other tree while the runner reports this one's commit.
+if [ -n "${NSH_APP_DIR:-}" ]; then
+  wanted="$(cd "$NSH_APP_DIR" 2>/dev/null && pwd -P)" || wanted=""
+  if [ -z "$wanted" ] || [ "$wanted" != "$(pwd -P)" ]; then
+    echo "nsh2404: this wrapper is for $(pwd -P), not ${NSH_APP_DIR}; run scripts/setup-linux-nsh.sh from that checkout" >&2
+    exit 1
+  fi
+fi
 display="${DISPLAY:-:0}"
 DISPLAY="$display" xhost +SI:localuser:"$(id -un)" >/dev/null 2>&1 || true
 tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-t)
