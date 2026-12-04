@@ -63,7 +63,7 @@ export function FirstPinProofPage(props: { face: LockInterface }) {
         <Labelled label="Recovery key">
           <TextField testID="first-pin-proof-key" accessibilityLabel="Recovery key" placeholder="XXXX-XXXX-XXXX-XXXX" autoCapitalize="characters" tabular value={key()} onChange={(v) => { key.set(v); keyWrong.set(false); }} onSubmit={useKey} error={keyWrong()} />
         </Labelled>
-        <PageButton testID="first-pin-proof-key-submit" label="Use recovery key" onPress={useKey} />
+        <PageButton testID="first-pin-proof-key-go" label="Use recovery key" onPress={useKey} />
         <If when={keyWrong()}>
           <ErrorLine message="That recovery key does not match." testID="first-pin-proof-key-error" />
         </If>

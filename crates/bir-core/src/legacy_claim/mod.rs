@@ -3004,6 +3004,19 @@ pub mod fixture {
         Ok(())
     }
 
+    /// The locked planted file with one fixed invented recovery key. The key is only a scratch
+    /// fixture value, typed by the driven tests into the recovery-key boxes they own.
+    pub fn write_locked_recovery_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_locked_fixture(run_folder, target)?;
+        let db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
+        db.set_setting(
+            "admin_recovery_key_hash",
+            &crate::crypto::hash_recovery_key("AAAA-BBBB-CCCC-DDDD"),
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     fn write_one_draft_return(db: &mut crate::db::Database) -> Result<(), String> {
         let profile = db
             .get_profile("11111111400000")
@@ -3109,6 +3122,29 @@ pub mod fixture {
             assert_eq!(
                 pin_hash.as_deref(),
                 Some(crate::crypto::hash_pin("2222").as_str())
+            );
+            assert_eq!(db.get_setting("admin_recovery_key_hash").unwrap(), None);
+        }
+
+        #[test]
+        fn the_locked_recovery_fixture_carries_the_fixed_legacy_recovery_key() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_locked_recovery_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            assert_eq!(
+                db.get_setting("access_mode").unwrap().as_deref(),
+                Some("helpdesk")
+            );
+            assert_eq!(
+                db.get_setting("app_lock_pin_hash").unwrap().as_deref(),
+                Some(crate::crypto::hash_pin("1357").as_str())
+            );
+            assert_eq!(
+                db.get_setting("admin_recovery_key_hash")
+                    .unwrap()
+                    .as_deref(),
+                Some(crate::crypto::hash_recovery_key("AAAA-BBBB-CCCC-DDDD").as_str())
             );
         }
 

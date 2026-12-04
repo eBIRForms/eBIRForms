@@ -1917,6 +1917,28 @@ class AccountsMockTests(unittest.TestCase):
         wrong["legacy_pin"] = "0000"
         self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
 
+    def test_mock_mode_allows_the_runner_legacy_recovery_key_only_in_the_two_key_boxes(self):
+        params = E2E.mock_account_params()
+        fixture = {"op": "type", "target": "legacy-unlock-recovery", "text": "$legacy_recovery_key"}
+        self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        self.assertFalse(E2E.is_secret_entry({**fixture, "target": "first-pin-proof-key"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the recovery-key box")
+        self.assertTrue(E2E.is_secret_entry(fixture, params, accounts="test"),
+                        "production-test mode still refuses the recovery-key box")
+        for target in ("owner-lock-pin", "legacy-unlock-pin", "gate-code-boxes", "first-pin-proof-reset-code"):
+            with self.subTest(target=target):
+                self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
+        for text in ("AAAA-BBBB-CCCC-DDDD", "$legacy_pin", "$owner_pin", "${legacy_recovery_key}x", ""):
+            with self.subTest(text=text):
+                self.assertTrue(E2E.is_secret_entry({**fixture, "text": text}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["legacy_recovery_key"] = "0000-0000-0000-0000"
+        self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
+        for extra in ({"value": "AAAA-BBBB-CCCC-DDDD"}, {"key": "a"}, {"args": {"text": "AAAA-BBBB-CCCC-DDDD"}},
+                      {"note": "not a type field"}):
+            with self.subTest(extra=extra):
+                self.assertTrue(E2E.is_secret_entry({**fixture, **extra}, params, accounts="mock"))
+
     def test_sign_in_screenshots_stop_after_any_secret_entry(self):
         shot = {"op": "wait_until", "target": "gate-email", "screenshot": True}
         self.assertIsNone(E2E.sign_in_recipe_problem(shot, secret_started=False))
@@ -2378,6 +2400,7 @@ class AccountsMockTests(unittest.TestCase):
                 ("other-generator", "mock", "legacy-fixture"),
                 ("legacy-fixture", "mock", None),
                 ("released-v020-lock", "mock", None),
+                ("locked-recovery-fixture", "mock", None),
             ):
                 with self.subTest(plant=plant, accounts=accounts):
                     suite = suite_of(folder, [{"name": "x", "file": "x.wants", "sign_in": True}])
@@ -2445,6 +2468,10 @@ class AccountsMockTests(unittest.TestCase):
             with mock.patch.object(E2E, "just_has_recipe", return_value=True):
                 E2E.plant_legacy_fixture("just", device, log, locked=True, run=run)
             self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db"), "locked"]])
+            calls.clear()
+            with mock.patch.object(E2E, "just_has_recipe", return_value=True):
+                E2E.plant_legacy_fixture("just", device, log, locked_recovery=True, run=run)
+            self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db"), "locked-recovery"]])
             with mock.patch.object(E2E, "just_has_recipe", return_value=False), \
                     self.assertRaises(E2E.SuiteError) as missing:
                 E2E.plant_legacy_fixture("just", device, log, run=run)
