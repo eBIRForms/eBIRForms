@@ -2,8 +2,8 @@
 //!
 //! Mirrors gpui-agent `apps/todo-headless`: clap `serve` (default) / `status` /
 //! `shutdown` / `logs`, `from_env` + `spawn_mailbox_named`, no GPU window. Opens
-//! the room of the account in the saved sign-in, or the legacy file while no room
-//! exists ([`serve_database_path`]; or `BIR_DATABASE_PATH` in a debug or test
+//! the room of the account in the saved sign-in, or the legacy file only while
+//! the saved account's own claim names it ([`serve_database_path`]; or `BIR_DATABASE_PATH` in a debug or test
 //! run), not `Database::open_ephemeral()`. Starts the same in-process SFTP submission cron as shell GUI.
 //! There is no protocol `Op::Yield`. Exclusivity is TCP bind + live-DB owner
 //! lock. `serve --wait` (also `bir --wait`) polls until both are free.
@@ -157,7 +157,7 @@ pub const NOT_SIGNED_IN: &str = "Sign in in the eBIRForms app first.";
 ///   `BIR_DATABASE_PATH` names, as before; a debug build's separate dev database;
 /// - the room of the account in the saved sign-in, found through `device.db`'s `rooms`;
 /// - while no room exists yet (no `rooms/` folder: every install until A3a), the legacy `data_dir()/bir_data.db`
-///   when that file is there, so A1 changes nothing for a headless run.
+///   only when the durable claim record names the saved account as its claimant.
 ///
 /// Otherwise it refuses with [`NOT_SIGNED_IN`]. It never creates `data_dir()/bir_data.db` or a room, and it never
 /// makes `device.db`.
@@ -224,17 +224,43 @@ pub(crate) fn serve_database_for(
         return room;
     }
     let legacy = layout.legacy_database();
-    // #648: the legacy file is the account-less single database from before rooms. Opening it
-    // with NO account signed in would serve whoever's data it holds with no account check
-    // ever passing — fail closed. Signed in, it is the migration path the rooms layout
-    // documents.
-    if legacy.is_file() && stored.is_some() {
-        Ok(legacy)
-    } else if legacy.is_file() {
-        Err("refusing to start: the legacy single database exists but nobody is signed in; serve does not open account-less data".to_owned())
-    } else {
-        Err(NOT_SIGNED_IN.to_owned())
+    // #648 + #527 box 13: the legacy file is the account-less single database from before
+    // rooms. A sign-in alone is not ownership of it. Serve may open it only while the durable
+    // claim record names this account as the claimant; before that claim exists it is nobody's
+    // to serve, and after another account's claim it is never this account's.
+    if !legacy.is_file() {
+        return Err(NOT_SIGNED_IN.to_owned());
     }
+    let Some(stored) = stored else {
+        return Err("refusing to start: the legacy single database exists but nobody is signed in; serve does not open account-less data".to_owned());
+    };
+    if legacy_claimed_by(layout, stored) {
+        Ok(legacy)
+    } else {
+        Err("refusing to start: the legacy single database exists but this account has not claimed it; serve does not open another account's data".to_owned())
+    }
+}
+
+/// Whether the durable legacy-claim record names `stored` as the account that claimed the older
+/// install's data. Any missing or unreadable proof is false: the server fails closed.
+fn legacy_claimed_by(
+    layout: &bir_core::rooms::Layout,
+    stored: &bir_core::cloud_account::StoredAccount,
+) -> bool {
+    if !layout.device_db().is_file() {
+        return false;
+    }
+    let Ok(origin) = bir_core::rooms::room_origin(&stored.server_url) else {
+        return false;
+    };
+    let Ok(claim) = bir_core::legacy_claim::LegacyClaim::at(layout.clone()) else {
+        return false;
+    };
+    let Ok(Some(record)) = claim.record() else {
+        return false;
+    };
+    record.origin.as_deref() == Some(origin.as_str())
+        && record.user_id.as_deref() == Some(stored.user_id.as_str())
 }
 
 /// The room file of `stored`'s account under `layout`, if `rooms` has it and the file is there.
@@ -1368,11 +1394,13 @@ mod tests {
             err.contains("refusing to start") && err.contains("nobody is signed in"),
             "the refusal is a plain line, got: {err}"
         );
-        // Positive control: signed in, the legacy file is the migration path and opens.
+        // #527 box 13: a sign-in alone is not ownership of the account-less file. Until this
+        // account's claim names it, serve never opens the older install's data for it.
         let jane = signed_in("https://api.buwiz.com/", "user-1");
-        assert_eq!(
-            serve_database_for(&layout, Some(&jane)).unwrap(),
-            layout.legacy_database()
+        let err = serve_database_for(&layout, Some(&jane)).unwrap_err();
+        assert!(
+            err.contains("has not claimed"),
+            "the unclaimed legacy file refuses, got: {err}"
         );
     }
 
@@ -1695,32 +1723,81 @@ mod tests {
         );
     }
 
-    /// Accounts-and-lock A1: until a room exists (no `rooms/` folder, every install before A3a), `serve` opens the
-    /// legacy `bir_data.db` when it is there, signed in or not, as before A1. It makes nothing. Once any room exists,
-    /// the legacy file is never the answer: it may be waiting for another account.
+    /// #527 box 13: until the account's own claim record names it, the legacy `bir_data.db` is
+    /// not the background server's to open. A record for the signed-in account is the positive
+    /// control: that account has claimed the file, so the in-progress move may still be served.
     #[test]
-    fn headless_uses_the_legacy_file_before_rooms_exist() {
+    fn headless_opens_legacy_only_for_the_account_that_claimed_it() {
         use super::{NOT_SIGNED_IN, serve_database_for};
-        use bir_core::rooms::{Layout, room_id_for};
+        use bir_core::rooms::{DeviceStore, Layout, room_id_for};
         let folder = tempfile::tempdir().unwrap();
         let layout = Layout::at(folder.path());
         std::fs::write(layout.legacy_database(), b"").unwrap();
         let jane = signed_in("https://api.buwiz.com", "user-1");
+        let other = signed_in("https://api.buwiz.com", "user-2");
 
-        // #648: with nobody signed in the legacy file no longer opens — account-less data is
-        // nobody's to serve. Signed in, it is the migration path before rooms exist.
         assert!(
             serve_database_for(&layout, None)
                 .unwrap_err()
                 .contains("nobody is signed in"),
             "the legacy file refuses with no account"
         );
-        assert_eq!(
-            serve_database_for(&layout, Some(&jane)).unwrap(),
-            layout.legacy_database()
+        let err = serve_database_for(&layout, Some(&jane)).unwrap_err();
+        assert!(
+            err.contains("has not claimed"),
+            "a sign-in alone opens the legacy file: {err}"
         );
         assert!(!layout.device_db().exists(), "no device.db made");
         assert!(!layout.rooms_dir().exists(), "no room made");
+
+        let store = DeviceStore::open(&layout).unwrap();
+        let room = room_id_for("https://api.buwiz.com", "user-1");
+        let record = bir_core::legacy_claim::Record {
+            stamp: "stamp".into(),
+            room: Some(room.as_str().to_owned()),
+            origin: Some("https://api.buwiz.com".into()),
+            user_id: Some("user-1".into()),
+            email: None,
+            unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
+            empty_room_aside: false,
+            empty_room_file: None,
+            os_login_used: false,
+            raw_user_version: None,
+            raw_sha256: None,
+            zip: None,
+            zip_sha256: None,
+            hash_checked: false,
+            open_checked: false,
+            step: bir_core::legacy_claim::Step::Copied,
+            failure: None,
+            done_at: None,
+            launch_days: Vec::new(),
+            room_opened_since: false,
+            zip_deleted_at: None,
+            legacy_file: None,
+            owner_pin_phc: None,
+        };
+        drop(store);
+        let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+        conn.execute(
+            "INSERT INTO migration (key, value) VALUES (?1, ?2)",
+            rusqlite::params![
+                bir_core::legacy_claim::RECORD_KEY,
+                serde_json::to_string(&record).unwrap()
+            ],
+        )
+        .unwrap();
+        drop(conn);
+        assert_eq!(
+            serve_database_for(&layout, Some(&jane)).unwrap(),
+            layout.legacy_database(),
+            "the claiming account's in-progress move is the positive control"
+        );
+        let err = serve_database_for(&layout, Some(&other)).unwrap_err();
+        assert!(
+            err.contains("has not claimed"),
+            "another account opens the claimant's legacy file: {err}"
+        );
 
         // Another account's room exists: the legacy file is no longer opened.
         layout

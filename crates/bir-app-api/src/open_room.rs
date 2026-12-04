@@ -270,7 +270,7 @@ pub fn release_all_for_quit() {
 /// turn is bir-core's room test turn, so bir-core's room tests serialise with these and no two
 /// turns can deadlock.
 #[cfg(test)]
-pub(crate) fn room_test_turn() -> std::sync::MutexGuard<'static, ()> {
+pub(crate) fn room_test_turn() -> bir_core::db::RoomPathTestTurn {
     bir_core::db::room_path_test_turn()
 }
 
