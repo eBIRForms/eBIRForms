@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Android account-lock device proofs. Visible app behavior is driven by gpui-agent recipes; adb is used only for Android OS events a recipe cannot perform."""
-import json, os, re, shutil, signal, subprocess, sys, time
+import argparse, json, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -8,11 +8,11 @@ sys.path.insert(0, str(ROOT))
 from scripts.e2e import runner as R
 
 ADB = str(Path(os.environ.get("ANDROID_HOME", Path.home() / "Android" / "Sdk")) / "platform-tools" / "adb")
-CLI = str(Path.home() / ".local" / "bin" / "gpui-agent")
-SERIAL = "emulator-5554"
+CLI = os.environ.get("GPUI_AGENT_CLI") or shutil.which("gpui-agent") or str(Path.home() / ".local" / "bin" / "gpui-agent")
+SERIAL = os.environ.get("ANDROID_SERIAL", "")
 HOST = "com.longbridge.nsh.host"
 ACTIVITY = f"{HOST}/com.longbridge.nsh.DevActivity"
-PIN = "1234"
+PIN = "1357"
 CLIENT_PIN = "4321"
 TIN = "00012345600000"
 TIN_ROOT = "000123456"
@@ -21,6 +21,43 @@ OTHER_TIN_ROOT = "000654321"
 NAME = "Android Proof Taxpayer"
 ADDRESS = "1 Example Street, Makati"
 RECIPES = ROOT / "agent-recipes" / "e2e"
+
+
+def resolve_serial(adb, requested=None, devices_output=None):
+    """The device adb drives: the explicit serial, or the one online device adb itself reports."""
+    if requested:
+        return requested
+    if devices_output is None:
+        done = run([adb, "devices"], timeout=20)
+        if done.returncode:
+            raise RuntimeError("adb devices failed: " + scrub(done.stderr))
+        devices_output = done.stdout.decode(errors="replace")
+    online = []
+    for line in devices_output.splitlines():
+        if line.startswith("List of devices"):
+            continue
+        parts = line.strip().split()
+        if len(parts) == 2 and parts[1] == "device":
+            online.append(parts[0])
+    if len(online) != 1:
+        raise RuntimeError(f"exactly one Android device must be online, or pass --serial; adb reports {len(online)}")
+    return online[0]
+
+
+def output_dirs(base, now=time.time):
+    """Fresh per-run proof folders under BASE; existing committed proof is never removed."""
+    base = Path(base)
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now() if callable(now) else now))
+    root = base / stamp
+    suffix = 1
+    while root.exists():
+        suffix += 1
+        root = base / f"{stamp}-{suffix}"
+    d531 = root / "531" / "android"
+    d535 = root / "535" / "android"
+    d531.mkdir(parents=True, exist_ok=False)
+    d535.mkdir(parents=True, exist_ok=False)
+    return d531, d535, root
 
 
 def scrub(text):
@@ -210,12 +247,15 @@ def write_reports(d531, d535, receipt):
 
 
 def main():
-    state_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.environ.get("ANDROID_DEVICE_PROOF_STATE", Path.home() / "BuwizNsh" / "evidence" / "android-device-proof-boot3" / "state.json"))
-    d531 = ROOT / "docs" / "proof" / "531" / "android"
-    d535 = ROOT / "docs" / "proof" / "535" / "android"
-    for folder in (d531, d535):
-        if folder.exists(): shutil.rmtree(folder)
-        folder.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("state", nargs="?", default=os.environ.get("ANDROID_DEVICE_PROOF_STATE", str(Path.home() / "BuwizNsh" / "evidence" / "android-device-proof-boot3" / "state.json")))
+    parser.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL"), help="adb serial; default: the one online device adb reports")
+    parser.add_argument("--out", type=Path, default=Path(os.environ.get("ANDROID_DEVICE_PROOF_OUT", Path.home() / "BuwizNsh" / "evidence" / "android-device-proofs")), help="parent for this run's fresh proof folder")
+    args = parser.parse_args()
+    global SERIAL
+    SERIAL = resolve_serial(ADB, args.serial)
+    state_path = Path(args.state)
+    d531, d535, run_root = output_dirs(args.out)
     state = json.loads(state_path.read_text())
     token, addr = state["token"], state["addr"]
     port = int(addr.rsplit(":", 1)[1])
@@ -225,7 +265,7 @@ def main():
     window = make_agent(addr, token, log)
     data = make_agent(f"{addr.rsplit(':',1)[0]}:{port+1}", token, log)
     rows = []
-    params = {"account_a": "account-a@example.com", "code_1": "246810", "pin": PIN, "client_pin": CLIENT_PIN, "owner_tin_root": TIN_ROOT, "client_tin_root": OTHER_TIN_ROOT}
+    params = {"account_a": "account-a@example.com", "code_1": "246810", "owner_pin": PIN, "client_pin": CLIENT_PIN, "owner_tin_root": TIN_ROOT, "client_tin_root": OTHER_TIN_ROOT}
 
     # Account sign-in and owner PIN setup: visible flow, driven by a recipe.
     if "gate-email" in tree_ids(window):
@@ -378,6 +418,7 @@ def main():
                 file.write_text(file.read_text(encoding="utf-8", errors="replace").replace(str(ROOT), "<proof>").replace(str(Path.home()), "<home>"), encoding="utf-8")
     write_reports(d531, d535, receipt)
     print(json.dumps(receipt, indent=1))
+    print(f"proof folder: {run_root}")
 
 
 if __name__ == "__main__":

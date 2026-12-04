@@ -1,0 +1,118 @@
+{
+ "v": 1,
+ "description": "#537 box 2, iPhone mock-account walkthrough: A signs in, creates a tax profile, fills and prints a 2551Q, queues it in the forced dry run, signs out; B signs in and reaches an empty help-desk Home without creating a taxpayer, proving zero of A's profiles, drafts and filings; B signs out; A returns and A's profile and return remain. Every visible step is a gpui-agent recipe. The send entry is still gated by --allow-send and the runner's dry-run/test-environment checks.",
+ "params": {
+  "start_option": "new-tp-start-opt-none",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "name": "AlphaTaxpayer",
+  "tin": "11111111400000",
+  "tin_root": "111111114",
+  "year": "2026",
+  "amount": "1234.56"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-a",
+   "file": "second-account-sign-in-a.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-a",
+   "file": "setup-start.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "taxpayer-a",
+   "phone": "sign-up-phone.json",
+   "required": true,
+   "accounts": "mock",
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "tax-year-a",
+   "phone": "tax-year-narrow.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "profile-prerequisites-a",
+   "file": "537-profile-prerequisites.wants",
+   "plane": "data",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "a-fill-print-queue-2551q",
+   "phone": "537-ios-walkthrough-form.json",
+   "required": true,
+   "accounts": "mock",
+   "send": true,
+   "precondition": "Explicit dry-run queue rehearsal. Without --allow-send the runner reports this entry skipped; with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "phone": [
+     "s19",
+     "s23"
+    ]
+   },
+   "may_scroll_reason": {
+    "phone": {
+     "s19": "the floating to-do pager can cover the contact field on the phone layout",
+     "s23": "the floating to-do pager can cover the tax-relief choice on the phone layout"
+    }
+   }
+  },
+  {
+   "name": "sign-out-a",
+   "phone": "sign-out-mock-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "sign-in-b",
+   "file": "second-account-sign-in-b.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "b-zero-profiles-drafts-filings",
+   "file": "537-b-helpdesk-zero.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "sign-out-b",
+   "phone": "sign-out-mock-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "sign-in-a-return",
+   "file": "second-account-sign-in-a-return.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "a-profile-and-return-intact",
+   "file": "537-a-intact.wants",
+   "required": true,
+   "accounts": "mock"
+  }
+ ]
+}

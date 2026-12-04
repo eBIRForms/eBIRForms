@@ -16,6 +16,7 @@
    "required": true,
    "macos": "lock-no-biometric-macos.wants",
    "ios": "lock-no-biometric-phone.wants",
+   "phone": "lock-no-biometric-phone.wants",
    "accounts": "mock"
   }
  ],

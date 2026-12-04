@@ -1569,6 +1569,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     # device folder and account files a mock or test sign-in needs, the agent caller's token — are kept exactly as
     # set; every other listed name dotenv-load exported is removed (#751).
     keep="$(grep -v '^#' scripts/test-guard-keep-agent.txt | tr '\n' ' ')"
+    mock_relay_child=""
     if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ "${BUWIZ_RELAY_SEND:-}" = 1 ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
         keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"
     fi
@@ -1582,6 +1583,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
             exit 1
         fi
         keep="$keep BIR_RELAY_URL"
+        mock_relay_child="$BIR_RELAY_URL"
     fi
     unset E2E_MOCK_RELAY
     export BIR_GUARD_KEEP="$keep"
@@ -1661,7 +1663,11 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
             export SIMCTL_CHILD_BIR_AUTH_BYPASS=0
             export SIMCTL_CHILD_BIR_DEVICE_DIR="${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR}"
             export SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
-            unset SIMCTL_CHILD_BIR_RELAY_URL
+            case "$mock_relay_child" in
+                "") unset SIMCTL_CHILD_BIR_RELAY_URL ;;
+                *) export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child" ;;
+            esac
+            unset SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS
             if [ -n "$db" ]; then
                 export SIMCTL_CHILD_BUWIZ_CLOUD_ACCOUNT_FILE="$db.buwiz-cloud-account.json" SIMCTL_CHILD_BUWIZ_PENDING_SIGN_IN_FILE="$db.buwiz-pending-sign-in.json"
             fi
