@@ -13,4 +13,4 @@ The new owner-lock ordering is present, but the visible offer does not return af
 
 The host-side gate test `room_session::tests::an_unlocked_offer_waits_for_the_owner_unlock_then_adds` passed at the same head (`host-gate-test.log`), so the failure is the NSH shell's refresh path rather than the host rule itself. On boot `readAccountOpen()` reads migration state while the owner room is still locked and receives `none`; the poll stops. After `verify_owner_pin` succeeds, `ownerPinAccepted()`/`accountOpened()` opens Home without calling `rereadMigration()` again.
 
-Files: `case1-report.md`, `case1-receipt.json`, the screenshots above, and the proof-only recipes/watchers under `recipes/`.
+Files: `owner-lock-offer-missing.mp4`; `case1-report.md`, `case1-recorded-report.md`, `case1-receipt.json`, the screenshots above, focused in-process results in `core-tests.log`, and the proof-only recipes/watchers under `recipes/`. In-process tests passed: `a_crash_mid_add_is_finished_by_the_retry`, `a_file_added_to_another_account_is_not_offered_to_this_one`, `an_earlier_record_of_the_move_governs_a_reappearance`, and `a_cut_at_every_step_resumes_to_the_same_end`.
