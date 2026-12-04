@@ -298,6 +298,7 @@ function TypedBox(props: { p: FieldInput }) {
         hint={p.box.note?.() || undefined}
         onOutsideKept={(typed, shown) => p.onOutsideKept?.(typed, shown)}
         leaveRef={(leave) => p.leaveRef?.(leave)}
+        readRef={(read) => p.readRef?.(read)}
         width={widthOf(p)}
         error={p.box.message?.() || p.box.invalid()}
         whole={!!p.field.w}
@@ -323,6 +324,7 @@ export function FieldControl(props: FieldInput) {
   cleanup(() => {
     props.blurRef?.(null);
     props.leaveRef?.(null);
+    props.readRef?.(null);
   });
   return (
     <View class="min-w-0 gap-1" style={{ opacity: props.box.off() ? OFF_OPACITY : 1 }}>

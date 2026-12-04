@@ -27,6 +27,7 @@ import { DRY_RUN_WORD, isDryRun } from "../lib/statusWord";
 import { POLL, startPolls } from "../lib/poll";
 import { addRecent, bumpRecent, loadRecent, recentEntry, recentOpenOptions, type RecentEntry, type RecentInput } from "../lib/recent";
 import type { FormTarget } from "../screens/form/FormPage";
+import { saveNowDetailed } from "../screens/form/session";
 import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
@@ -1410,18 +1411,43 @@ export function startAccountValidationWatch(tickMs = ACCOUNT_VALIDATE_TICK_MS): 
   );
 }
 
-/** The server-ended close generation, consumed by the shared shell on every platform. */
-export function startServerEndedNoticeWatch(tickMs = 1_000): () => void {
-  let seen = 0;
+/** The most the server-ending poll waits for the focused edit's save before it acknowledges and reads "ended". */
+const SERVER_ENDING_SAVE_CAP_MS = 2500;
+
+/** The server-ending and server-ended generations, consumed by the shared shell on every platform. */
+export function startServerEndedNoticeWatch(tickMs = 250): () => void {
+  let endingSeen = 0;
+  let endedSeen = 0;
   return startPolls(
     [{
       name: "server-ended-notice",
       every: tickMs,
       first: tickMs,
-      run: () => {
-        const now = bir.cloud_account_server_ended_notice();
-        if (now !== seen) {
-          seen = now;
+      run: async () => {
+        const ending = bir.cloud_account_server_ending_notice();
+        if (ending !== endingSeen) {
+          endingSeen = ending;
+          try {
+            if (chromeVisible() && !cloudLocked() && !appLocked()) {
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              const cap = new Promise<"capped">((done) => {
+                timer = setTimeout(() => done("capped"), SERVER_ENDING_SAVE_CAP_MS);
+              });
+              const finished = saveNowDetailed().then(() => "finished" as const);
+              if ((await Promise.race([finished, cap])) === "capped") {
+                store.logScreen("warn", `server-ending save: still running after ${SERVER_ENDING_SAVE_CAP_MS / 1000} seconds; the close moved on`);
+              }
+              clearTimeout(timer);
+            }
+          } catch (error) {
+            store.logScreen("warn", `server-ending save: ${errorText(error)}`);
+          } finally {
+            bir.cloud_account_server_ending_save_done(ending);
+          }
+        }
+        const ended = bir.cloud_account_server_ended_notice();
+        if (ended !== endedSeen) {
+          endedSeen = ended;
           if (!cloudLocked()) lockCloud();
         }
       },
