@@ -64,6 +64,8 @@ interface Params {
   serverEndingSave?: boolean;
   /** The fixture watcher's tick (long enough for the test to type across the armed notice). */
   serverNoticeMs?: number;
+  /** Arm the ending generation on the first notice key but hold the watcher until the second, so a test can finish typing across the armed notice deterministically. */
+  serverNoticeHold?: boolean;
   /** Make the form session's pre-close save never answer, as a wedged ready/idle save would. */
   serverEndingSaveHang?: boolean;
 }
@@ -139,6 +141,8 @@ function Fixture() {
     keymap.bind("cmd+shift+f12", () => {
       if (fixtureServerEnding === 0) {
         fixtureServerEnding = 1;
+        if (!p.serverNoticeHold) stopNoticeWatch = startServerEndedNoticeWatch(p.serverNoticeMs ?? 1000);
+      } else if (p.serverNoticeHold && stopNoticeWatch === undefined) {
         stopNoticeWatch = startServerEndedNoticeWatch(p.serverNoticeMs ?? 1000);
       } else fixtureServerEnded = 1;
       serverEndingReadout.set(fixtureServerEnding);

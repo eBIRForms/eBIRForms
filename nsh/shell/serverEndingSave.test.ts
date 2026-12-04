@@ -12,21 +12,24 @@ const BOX = "id:fp-frm2551Qv2018:txt15";
 const KEY = "frm2551Qv2018:txt15";
 const readout = (page: { texts(): string[] }, name: string) => page.texts().find((t) => t.startsWith(`${name} `)) ?? `${name} `;
 
-test("a focused amount typed before the server-ending notice is saved before acknowledgement, without a blur", async () => {
+test("typing across the server-ending notice saves every digit in the room when the gate comes up, without a blur", async () => {
   const page = await open("../screens/form/FormPageAny.tsx", {
     width: 1440,
     height: 900,
     platform: "macos",
-    host: { params: { formCode: "2551Q", year: 2025, period: 3, probeKey: KEY, observeLeave: true, serverEndingSave: true, serverNoticeMs: 1500 } },
+    host: { params: { formCode: "2551Q", year: 2025, period: 3, probeKey: KEY, observeLeave: true, serverEndingSave: true, serverNoticeHold: true, serverNoticeMs: 250 } },
   });
   await page.waitFor("text:BIR Form 2551Q");
   await page.press("id:fp-nav-2");
   await page.waitFor(BOX, { timeout: 15_000 });
   await page.press(BOX);
   await page.clear(BOX);
-  // The guaranteed cutoff is the pre-close read's acknowledgement. Put the whole number in the box first, then arm
-  // the server's end: arming earlier would let a slow machine acknowledge an empty or partial prefix still being typed.
-  await page.type(BOX, "1234567.89");
+  // Arm the server's end in the middle of typing. The fixture holds the watcher until the whole number is in the
+  // box, then the second key starts the notice poll: the typing really crosses the armed end, while the acknowledgement
+  // cutoff stays deterministic instead of depending on whether a loaded machine finished typing before a poll.
+  await page.type(BOX, "1234");
+  await page.keyboard.press("cmd+shift+f12");
+  await page.type(BOX, "567.89");
   await page.waitUntil(() => page.value(BOX) === "1234567.89", { timeout: 3000 });
   await page.keyboard.press("cmd+shift+f12");
 
