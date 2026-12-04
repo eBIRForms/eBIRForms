@@ -5193,4 +5193,71 @@ mod tests {
             );
         }
     }
+    /// #524 box 7: the database the released public v0.2.0 app wrote (committed at
+    /// `docs/proof/524/v0.2.0-release-produced.db`, invented fixture data only) opens the way the
+    /// app opens an older database: the schema migrations carry it from v0.2.0's version 24 to
+    /// today's version and its rows survive — the one taxpayer, the one draft and the six
+    /// settings readable through the app's own read calls. The test works on a copy: the
+    /// committed file is never opened for writing.
+    #[test]
+    fn the_released_v020_database_migrates_to_today_with_its_rows_readable() {
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/proof/524/v0.2.0-release-produced.db");
+        let committed_bytes = std::fs::read(&source).unwrap();
+
+        let folder = tempfile::tempdir().unwrap();
+        let copy = folder.path().join("bir_data.db");
+        std::fs::write(&copy, &committed_bytes).unwrap();
+        let before: i64 = rusqlite::Connection::open(&copy)
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(before, 24, "the committed file is v0.2.0's schema");
+
+        let db = crate::db::Database::open(&copy).unwrap();
+        let version: i64 = rusqlite::Connection::open(&copy)
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(
+            version,
+            super::CURRENT_MIGRATION_VERSION as i64,
+            "the migrations finish at today's version"
+        );
+
+        let profile = db
+            .get_profile("12345678800000")
+            .unwrap()
+            .expect("the v0.2.0 taxpayer is readable after the migration");
+        assert_eq!(profile.full_name, "Owner Trading");
+
+        let drafts = db.list_draft_summaries("12345678800000", 2026).unwrap();
+        assert_eq!(drafts.len(), 1, "the one v0.2.0 draft survives");
+        assert_eq!(drafts[0].form_code, "0619E");
+
+        for key in [
+            "deadline_overrides",
+            "official_holidays_seeded",
+            "google_calendar_sync_requested",
+            "admin_tin_root",
+            "access_mode",
+            "admin_recovery_key_hash",
+        ] {
+            assert!(
+                db.get_setting(key).unwrap().is_some(),
+                "setting {key} is readable after the migration"
+            );
+        }
+        assert_eq!(
+            db.get_setting("access_mode").unwrap().as_deref(),
+            Some("solo")
+        );
+
+        drop(db);
+        assert_eq!(
+            std::fs::read(&source).unwrap(),
+            committed_bytes,
+            "the committed fixture file is untouched"
+        );
+    }
 }
