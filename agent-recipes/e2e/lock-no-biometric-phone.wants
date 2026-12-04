@@ -1,0 +1,9 @@
+# #535 no-biometrics fallback, the narrow route (phones and narrow Linux): the account menu is nb-avatar and
+# Lock app is nb-menu-lock (nsh/shell/Narrow.tsx). Same proof as the desktop file: PIN lock page, no biometric.
+click nb-avatar
+wait_until nb-menu-lock --timeout-ms 5000
+click nb-menu-lock
+wait_until owner-lock-page --timeout-ms 10000
+assert owner-lock-pin --visible --screenshot
+assert lock-biometric --absent
+assert biometric-offer-page --absent

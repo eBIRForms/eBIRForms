@@ -26,13 +26,13 @@
   },
   {
    "name": "import-profile-seam",
-   "file": "import-profile-seam.wants",
-   "required": true
+   "required": true,
+   "desktop": "import-profile-seam.wants"
   },
   {
    "name": "undo-import-seam",
-   "file": "undo-import-seam.wants",
-   "required": true
+   "required": true,
+   "desktop": "undo-import-seam.wants"
   }
  ]
 }

@@ -19,12 +19,11 @@
   },
   {
    "name": "setup-start",
-   "file": "setup-start.wants",
-   "required": true
+   "required": true,
+   "windows": "setup-start.wants"
   },
   {
    "name": "sign-up",
-   "file": "sign-up.wants",
    "required": true,
    "resolve": {
     "tin_field": {
@@ -35,12 +34,13 @@
      "name_regex": "^TIN, 9 digits",
      "before_first_use": true
     }
-   }
+   },
+   "windows": "sign-up.wants"
   },
   {
    "name": "windows-hello-no-hardware",
-   "file": "windows-hello-no-hardware.wants",
-   "required": true
+   "required": true,
+   "windows": "windows-hello-no-hardware.wants"
   }
  ]
 }

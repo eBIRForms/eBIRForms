@@ -10,8 +10,9 @@
   },
   {
    "name": "lock-no-biometric",
-   "file": "lock-no-biometric.wants",
-   "required": true
+   "required": true,
+   "desktop": "lock-no-biometric.wants",
+   "phone": "lock-no-biometric-phone.wants"
   }
  ],
  "plant": "legacy-fixture"

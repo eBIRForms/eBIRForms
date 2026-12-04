@@ -15,7 +15,8 @@
    "macos": "lock-forgot-owner-proof.wants",
    "windows": "lock-forgot-owner-proof.wants",
    "ios": "lock-forgot-owner-proof.wants",
-   "required": true
+   "required": true,
+   "android": "lock-forgot-mock-android.wants"
   }
  ]
 }

@@ -47,8 +47,8 @@
   },
   {
    "name": "export-profile-seam",
-   "file": "export-profile-seam.wants",
-   "required": true
+   "required": true,
+   "desktop": "export-profile-seam.wants"
   }
  ]
 }
