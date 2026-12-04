@@ -10821,8 +10821,6 @@ mod tests {
             user_id: Some(user_id.into()),
             email: None,
             unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-            empty_room_aside: false,
-            empty_room_file: None,
             os_login_used: false,
             raw_user_version: None,
             raw_sha256,
