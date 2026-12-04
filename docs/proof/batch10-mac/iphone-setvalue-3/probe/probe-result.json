@@ -1,0 +1,284 @@
+{
+ "method": "setvalue",
+ "captures": {
+  "before_row": {
+   "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/01-before-row.json",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/01-before-row.png"
+  },
+  "before_input": {
+   "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/02-before-input.json",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/02-before-input.png"
+  },
+  "after_input": {
+   "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/03-after-input.json",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/03-after-input.png"
+  },
+  "after_turn_click": {
+   "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/04-after-turn-click.json",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/04-after-turn-click.png"
+  },
+  "final": {
+   "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/05-final.json",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/05-final.png"
+  },
+  "diagnostic_second_click": {
+   "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/06-diagnostic-second-click.json",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/06-diagnostic-second-click.png"
+  },
+  "diagnostic_final": {
+   "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/07-diagnostic-final.json",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-setvalue-3/probe/07-diagnostic-final.png"
+  }
+ },
+ "actions": [
+  {
+   "label": "open account menu",
+   "args": [
+    "click",
+    "nb-avatar"
+   ],
+   "code": 0,
+   "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_unverified\",\n  \"after\": {\n    \"exists\": true,\n    \"focused\": false,\n    \"enabled\": true,\n    \"changed\": false\n  }\n}\n",
+   "stderr_tail": ""
+  },
+  {
+   "label": "open settings",
+   "args": [
+    "click",
+    "nb-menu-settings"
+   ],
+   "code": 0,
+   "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_verified\",\n  \"after\": {\n    \"exists\": false,\n    \"changed\": true\n  }\n}\n",
+   "stderr_tail": ""
+  },
+  {
+   "label": "open account settings",
+   "args": [
+    "click",
+    "settings-nav-account"
+   ],
+   "code": 0,
+   "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_verified\",\n  \"after\": {\n    \"exists\": false,\n    \"changed\": true\n  }\n}\n",
+   "stderr_tail": ""
+  },
+  {
+   "label": "open handoff owner pin",
+   "args": [
+    "click",
+    "settings-client-handoff-switch"
+   ],
+   "code": 0,
+   "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_unverified\",\n  \"after\": {\n    \"exists\": true,\n    \"checked\": false,\n    \"focused\": false,\n    \"enabled\": true,\n    \"changed\": false\n  }\n}\n",
+   "stderr_tail": ""
+  },
+  {
+   "label": "set owner pin value",
+   "args": [
+    "set-value",
+    "settings-client-handoff-owner-cells",
+    "1357"
+   ],
+   "code": 0,
+   "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_verified\",\n  \"after\": {\n    \"exists\": true,\n    \"value\": \"\u2022\u2022\u2022\u2022\",\n    \"focused\": false,\n    \"enabled\": true,\n    \"changed\": true\n  }\n}\n",
+   "stderr_tail": ""
+  },
+  {
+   "label": "tap turn on",
+   "args": [
+    "click",
+    "settings-client-handoff-off"
+   ],
+   "code": 0,
+   "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_unverified\",\n  \"after\": {\n    \"exists\": true,\n    \"focused\": false,\n    \"enabled\": true,\n    \"changed\": false\n  }\n}\n",
+   "stderr_tail": ""
+  },
+  {
+   "label": "diagnostic second tap turn on",
+   "args": [
+    "click",
+    "settings-client-handoff-off"
+   ],
+   "code": 0,
+   "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_verified\",\n  \"after\": {\n    \"exists\": false,\n    \"changed\": true\n  }\n}\n",
+   "stderr_tail": ""
+  }
+ ],
+ "states": {
+  "before_input": {
+   "owner_row_present": true,
+   "input_present": true,
+   "input_value": "",
+   "input_value_length": 0,
+   "input_focused": false,
+   "input_states": [
+    "masked"
+   ],
+   "turn_button_enabled": true,
+   "switch_checked": false,
+   "switch_states": [
+    "unchecked"
+   ],
+   "interesting_texts": [
+    "I hand this device to clients",
+    "Clients sign in with their own tax profile PIN",
+    "I hand this device to clients",
+    "Owner PIN",
+    "Turning this on needs the owner's PIN",
+    "Owner PIN, 4 digits",
+    "Turn on",
+    "Turn on",
+    "Cancel",
+    "Cancel",
+    "My PIN",
+    "My PIN, 4 digits",
+    "Set PIN",
+    "Set PIN",
+    "Use a 6-digit code from an authenticator app instead of the PIN"
+   ]
+  },
+  "after_input": {
+   "owner_row_present": true,
+   "input_present": true,
+   "input_value": "\u2022\u2022\u2022\u2022",
+   "input_value_length": 4,
+   "input_focused": false,
+   "input_states": [
+    "masked"
+   ],
+   "turn_button_enabled": true,
+   "switch_checked": false,
+   "switch_states": [
+    "unchecked"
+   ],
+   "interesting_texts": [
+    "I hand this device to clients",
+    "Clients sign in with their own tax profile PIN",
+    "I hand this device to clients",
+    "Owner PIN",
+    "Turning this on needs the owner's PIN",
+    "Owner PIN, 4 digits",
+    "Turn on",
+    "Turn on",
+    "Cancel",
+    "Cancel",
+    "My PIN",
+    "My PIN, 4 digits",
+    "Set PIN",
+    "Set PIN",
+    "Use a 6-digit code from an authenticator app instead of the PIN"
+   ]
+  },
+  "after_turn_click": {
+   "owner_row_present": true,
+   "input_present": true,
+   "input_value": "\u2022\u2022\u2022\u2022",
+   "input_value_length": 4,
+   "input_focused": false,
+   "input_states": [
+    "masked"
+   ],
+   "turn_button_enabled": true,
+   "switch_checked": false,
+   "switch_states": [
+    "unchecked"
+   ],
+   "interesting_texts": [
+    "I hand this device to clients",
+    "Clients sign in with their own tax profile PIN",
+    "I hand this device to clients",
+    "Owner PIN",
+    "Turning this on needs the owner's PIN",
+    "Owner PIN, 4 digits",
+    "Turn on",
+    "Turn on",
+    "Cancel",
+    "Cancel",
+    "My PIN",
+    "My PIN, 4 digits",
+    "Set PIN",
+    "Set PIN",
+    "Use a 6-digit code from an authenticator app instead of the PIN"
+   ]
+  },
+  "final": {
+   "owner_row_present": true,
+   "input_present": true,
+   "input_value": "\u2022\u2022\u2022\u2022",
+   "input_value_length": 4,
+   "input_focused": false,
+   "input_states": [
+    "masked"
+   ],
+   "turn_button_enabled": true,
+   "switch_checked": false,
+   "switch_states": [
+    "unchecked"
+   ],
+   "interesting_texts": [
+    "I hand this device to clients",
+    "Clients sign in with their own tax profile PIN",
+    "I hand this device to clients",
+    "Owner PIN",
+    "Turning this on needs the owner's PIN",
+    "Owner PIN, 4 digits",
+    "Turn on",
+    "Turn on",
+    "Cancel",
+    "Cancel",
+    "My PIN",
+    "My PIN, 4 digits",
+    "Set PIN",
+    "Set PIN",
+    "Use a 6-digit code from an authenticator app instead of the PIN"
+   ]
+  },
+  "diagnostic_second_click": {
+   "owner_row_present": false,
+   "input_present": false,
+   "input_value": null,
+   "input_value_length": 0,
+   "input_focused": null,
+   "input_states": null,
+   "turn_button_enabled": null,
+   "switch_checked": true,
+   "switch_states": [
+    "checked"
+   ],
+   "interesting_texts": [
+    "I hand this device to clients",
+    "Clients sign in with their own tax profile PIN",
+    "I hand this device to clients",
+    "Client PIN",
+    "Client PIN, 4 digits",
+    "Set PIN",
+    "Set PIN",
+    "Use a 6-digit code from an authenticator app instead of the PIN"
+   ]
+  },
+  "diagnostic_final": {
+   "owner_row_present": false,
+   "input_present": false,
+   "input_value": null,
+   "input_value_length": 0,
+   "input_focused": null,
+   "input_states": null,
+   "turn_button_enabled": null,
+   "switch_checked": true,
+   "switch_states": [
+    "checked"
+   ],
+   "interesting_texts": [
+    "I hand this device to clients",
+    "Clients sign in with their own tax profile PIN",
+    "I hand this device to clients",
+    "Client PIN",
+    "Client PIN, 4 digits",
+    "Set PIN",
+    "Set PIN",
+    "Use a 6-digit code from an authenticator app instead of the PIN"
+   ]
+  }
+ },
+ "completed": false,
+ "completed_after_second_click": true
+}

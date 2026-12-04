@@ -1,0 +1,680 @@
+{
+ "method": "type",
+ "index": "1",
+ "out": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1",
+ "started": "20261204-055332",
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-055332-07f23333",
+ "db": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-055332-07f23333/bir_data.db",
+ "sign_in": {
+  "v": 1,
+  "ok": true,
+  "recipe": "sign-in-mock-fresh",
+  "fingerprint": "fnv1a64:539dcfa21c3f477f",
+  "session_reused": true,
+  "steps": [
+   {
+    "id": "s1",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 532
+   },
+   {
+    "id": "s2",
+    "ok": true,
+    "elapsed_ms": 2
+   },
+   {
+    "id": "s3",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 3849
+   },
+   {
+    "id": "s4",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1048
+   },
+   {
+    "id": "s5",
+    "ok": true,
+    "elapsed_ms": 3
+   },
+   {
+    "id": "s6",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1520
+   },
+   {
+    "id": "s7",
+    "ok": true,
+    "elapsed_ms": 431
+   },
+   {
+    "id": "s8",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1698
+   },
+   {
+    "id": "s9",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1191
+   },
+   {
+    "id": "s10",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 909
+   },
+   {
+    "id": "s11",
+    "ok": true,
+    "elapsed_ms": 2
+   }
+  ],
+  "elapsed_ms": 11191
+ },
+ "setup_start": {
+  "v": 1,
+  "ok": true,
+  "recipe": "setup-start",
+  "fingerprint": "fnv1a64:a5ae325163b8df07",
+  "session_reused": true,
+  "steps": [
+   {
+    "id": "s1",
+    "ok": true,
+    "elapsed_ms": 146,
+    "screenshot": {
+     "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/02-setup-start/001-s1.png",
+     "ok": true
+    }
+   },
+   {
+    "id": "s2",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 440
+   },
+   {
+    "id": "s3",
+    "ok": true,
+    "elapsed_ms": 4
+   }
+  ],
+  "screenshots": [
+   {
+    "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/02-setup-start/001-s1.png",
+    "ok": true
+   }
+  ],
+  "elapsed_ms": 592
+ },
+ "tin_field": "new-tp-tin",
+ "sign_up": {
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-sign-up-phone",
+  "fingerprint": "fnv1a64:197b1ddc4c31fba3",
+  "session_reused": true,
+  "steps": [
+   {
+    "id": "s1",
+    "ok": true,
+    "elapsed_ms": 5
+   },
+   {
+    "id": "s2",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 722
+   },
+   {
+    "id": "s3",
+    "ok": true,
+    "elapsed_ms": 18
+   },
+   {
+    "id": "s4",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 653
+   },
+   {
+    "id": "s5",
+    "ok": true,
+    "elapsed_ms": 4
+   },
+   {
+    "id": "s6",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 5794
+   },
+   {
+    "id": "s7",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 3319
+   },
+   {
+    "id": "s8",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 2030
+   },
+   {
+    "id": "s8e",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 670
+   },
+   {
+    "id": "s8f",
+    "ok": true,
+    "elapsed_ms": 15
+   },
+   {
+    "id": "s9",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1035
+   },
+   {
+    "id": "s9a",
+    "ok": true,
+    "elapsed_ms": 10
+   },
+   {
+    "id": "s9b",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 823
+   },
+   {
+    "id": "s10",
+    "ok": true,
+    "elapsed_ms": 12
+   },
+   {
+    "id": "s11",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1323,
+    "screenshot": {
+     "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/03-sign-up/015-s11.png",
+     "ok": true
+    }
+   },
+   {
+    "id": "s12",
+    "ok": true,
+    "elapsed_ms": 8
+   },
+   {
+    "id": "s13",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 974
+   },
+   {
+    "id": "s13a",
+    "ok": true,
+    "elapsed_ms": 13
+   },
+   {
+    "id": "s13b",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 700
+   },
+   {
+    "id": "s14",
+    "ok": true,
+    "elapsed_ms": 7
+   },
+   {
+    "id": "s15",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1649
+   },
+   {
+    "id": "s16",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1635
+   },
+   {
+    "id": "s17",
+    "ok": true,
+    "elapsed_ms": 9
+   },
+   {
+    "id": "s18",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1328,
+    "screenshot": {
+     "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/03-sign-up/024-s18.png",
+     "ok": true
+    }
+   },
+   {
+    "id": "s19",
+    "ok": true,
+    "elapsed_ms": 9
+   },
+   {
+    "id": "s19x",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 664
+   },
+   {
+    "id": "s19y",
+    "ok": true,
+    "elapsed_ms": 6
+   },
+   {
+    "id": "s20",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 1066,
+    "screenshot": {
+     "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/03-sign-up/028-s20.png",
+     "ok": true
+    }
+   },
+   {
+    "id": "s21",
+    "ok": true,
+    "elapsed_ms": 145,
+    "screenshot": {
+     "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/03-sign-up/029-s21.png",
+     "ok": true
+    }
+   },
+   {
+    "id": "s22",
+    "ok": true,
+    "elapsed_ms": 3
+   }
+  ],
+  "screenshots": [
+   {
+    "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/03-sign-up/015-s11.png",
+    "ok": true
+   },
+   {
+    "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/03-sign-up/024-s18.png",
+    "ok": true
+   },
+   {
+    "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/03-sign-up/028-s20.png",
+    "ok": true
+   },
+   {
+    "path": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/03-sign-up/029-s21.png",
+    "ok": true
+   }
+  ],
+  "elapsed_ms": 24664
+ },
+ "client_second_profile": {
+  "v": 1,
+  "ok": true,
+  "recipe": "client-second-profile",
+  "fingerprint": "fnv1a64:71d6d7c3ef0ae50c",
+  "session_reused": true,
+  "steps": [
+   {
+    "id": "seed-owner-pin",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 40,
+    "result": {
+     "created": false,
+     "name": "E2E OWNER TAXPAYER",
+     "status": "ok",
+     "tin": "11111111400000"
+    }
+   },
+   {
+    "id": "save-client",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 35,
+    "result": {
+     "created": true,
+     "name": "E2E CLIENT TAXPAYER",
+     "status": "ok",
+     "tin": "00065432100000"
+    }
+   },
+   {
+    "id": "select-owner",
+    "ok": true,
+    "delivery_status": "delivered_unverified",
+    "elapsed_ms": 38,
+    "result": {
+     "candidates": [
+      {
+       "archived": false,
+       "branch": "00000",
+       "last4": "0000",
+       "name": "E2E OWNER TAXPAYER",
+       "rdo": "040",
+       "selected": false,
+       "tin": "11111111400000"
+      }
+     ],
+     "selected": {
+      "tin": "11111111400000"
+     },
+     "status": "ok"
+    }
+   }
+  ],
+  "elapsed_ms": 114
+ },
+ "probe": {
+  "method": "type",
+  "captures": {
+   "before_row": {
+    "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/01-before-row.json",
+    "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/01-before-row.png"
+   },
+   "before_input": {
+    "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/02-before-input.json",
+    "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/02-before-input.png"
+   },
+   "after_input": {
+    "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/03-after-input.json",
+    "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/03-after-input.png"
+   },
+   "after_turn_click": {
+    "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/04-after-turn-click.json",
+    "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/04-after-turn-click.png"
+   },
+   "final": {
+    "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/05-final.json",
+    "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/05-final.png"
+   },
+   "diagnostic_second_click": {
+    "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/06-diagnostic-second-click.json",
+    "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/06-diagnostic-second-click.png"
+   },
+   "diagnostic_final": {
+    "tree": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/07-diagnostic-final.json",
+    "screenshot": "/Users/devin/BuwizNsh/evidence/main403-handoff-probe/iphone-type-1/probe/07-diagnostic-final.png"
+   }
+  },
+  "actions": [
+   {
+    "label": "open account menu",
+    "args": [
+     "click",
+     "nb-avatar"
+    ],
+    "code": 0,
+    "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_unverified\",\n  \"after\": {\n    \"exists\": true,\n    \"focused\": false,\n    \"enabled\": true,\n    \"changed\": false\n  }\n}\n",
+    "stderr_tail": ""
+   },
+   {
+    "label": "open settings",
+    "args": [
+     "click",
+     "nb-menu-settings"
+    ],
+    "code": 0,
+    "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_verified\",\n  \"after\": {\n    \"exists\": false,\n    \"changed\": true\n  }\n}\n",
+    "stderr_tail": ""
+   },
+   {
+    "label": "open account settings",
+    "args": [
+     "click",
+     "settings-nav-account"
+    ],
+    "code": 0,
+    "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_verified\",\n  \"after\": {\n    \"exists\": false,\n    \"changed\": true\n  }\n}\n",
+    "stderr_tail": ""
+   },
+   {
+    "label": "open handoff owner pin",
+    "args": [
+     "click",
+     "settings-client-handoff-switch"
+    ],
+    "code": 0,
+    "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_unverified\",\n  \"after\": {\n    \"exists\": true,\n    \"checked\": false,\n    \"focused\": false,\n    \"enabled\": true,\n    \"changed\": false\n  }\n}\n",
+    "stderr_tail": ""
+   },
+   {
+    "label": "focus pin cells",
+    "args": [
+     "press",
+     "settings-client-handoff-owner-cells"
+    ],
+    "code": 0,
+    "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"3\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_unverified\",\n  \"after\": {\n    \"exists\": true,\n    \"value\": \"\",\n    \"focused\": false,\n    \"enabled\": true,\n    \"changed\": false\n  }\n}\n",
+    "stderr_tail": ""
+   },
+   {
+    "label": "type owner pin",
+    "args": [
+     "type",
+     "settings-client-handoff-owner-cells",
+     "1357"
+    ],
+    "code": 0,
+    "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_verified\",\n  \"after\": {\n    \"exists\": true,\n    \"value\": \"\u2022\u2022\u2022\u2022\",\n    \"focused\": false,\n    \"enabled\": true,\n    \"changed\": true\n  }\n}\n",
+    "stderr_tail": ""
+   },
+   {
+    "label": "tap turn on",
+    "args": [
+     "click",
+     "settings-client-handoff-off"
+    ],
+    "code": 0,
+    "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_unverified\",\n  \"after\": {\n    \"exists\": true,\n    \"focused\": false,\n    \"enabled\": true,\n    \"changed\": false\n  }\n}\n",
+    "stderr_tail": ""
+   },
+   {
+    "label": "diagnostic second tap turn on",
+    "args": [
+     "click",
+     "settings-client-handoff-off"
+    ],
+    "code": 0,
+    "stdout_tail": "{\n  \"v\": 2,\n  \"id\": \"2\",\n  \"ok\": true,\n  \"delivery_status\": \"delivered_verified\",\n  \"after\": {\n    \"exists\": false,\n    \"changed\": true\n  }\n}\n",
+    "stderr_tail": ""
+   }
+  ],
+  "states": {
+   "before_input": {
+    "owner_row_present": true,
+    "input_present": true,
+    "input_value": "",
+    "input_value_length": 0,
+    "input_focused": false,
+    "input_states": [
+     "masked"
+    ],
+    "turn_button_enabled": true,
+    "switch_checked": false,
+    "switch_states": [
+     "unchecked"
+    ],
+    "interesting_texts": [
+     "I hand this device to clients",
+     "Clients sign in with their own tax profile PIN",
+     "I hand this device to clients",
+     "Owner PIN",
+     "Turning this on needs the owner's PIN",
+     "Owner PIN, 4 digits",
+     "Turn on",
+     "Turn on",
+     "Cancel",
+     "Cancel",
+     "My PIN",
+     "My PIN, 4 digits",
+     "Set PIN",
+     "Set PIN",
+     "Use a 6-digit code from an authenticator app instead of the PIN"
+    ]
+   },
+   "after_input": {
+    "owner_row_present": true,
+    "input_present": true,
+    "input_value": "\u2022\u2022\u2022\u2022",
+    "input_value_length": 4,
+    "input_focused": false,
+    "input_states": [
+     "masked"
+    ],
+    "turn_button_enabled": true,
+    "switch_checked": false,
+    "switch_states": [
+     "unchecked"
+    ],
+    "interesting_texts": [
+     "I hand this device to clients",
+     "Clients sign in with their own tax profile PIN",
+     "I hand this device to clients",
+     "Owner PIN",
+     "Turning this on needs the owner's PIN",
+     "Owner PIN, 4 digits",
+     "Turn on",
+     "Turn on",
+     "Cancel",
+     "Cancel",
+     "My PIN",
+     "My PIN, 4 digits",
+     "Set PIN",
+     "Set PIN",
+     "Use a 6-digit code from an authenticator app instead of the PIN"
+    ]
+   },
+   "after_turn_click": {
+    "owner_row_present": true,
+    "input_present": true,
+    "input_value": "\u2022\u2022\u2022\u2022",
+    "input_value_length": 4,
+    "input_focused": false,
+    "input_states": [
+     "masked"
+    ],
+    "turn_button_enabled": true,
+    "switch_checked": false,
+    "switch_states": [
+     "unchecked"
+    ],
+    "interesting_texts": [
+     "I hand this device to clients",
+     "Clients sign in with their own tax profile PIN",
+     "I hand this device to clients",
+     "Owner PIN",
+     "Turning this on needs the owner's PIN",
+     "Owner PIN, 4 digits",
+     "Turn on",
+     "Turn on",
+     "Cancel",
+     "Cancel",
+     "My PIN",
+     "My PIN, 4 digits",
+     "Set PIN",
+     "Set PIN",
+     "Use a 6-digit code from an authenticator app instead of the PIN"
+    ]
+   },
+   "final": {
+    "owner_row_present": true,
+    "input_present": true,
+    "input_value": "\u2022\u2022\u2022\u2022",
+    "input_value_length": 4,
+    "input_focused": false,
+    "input_states": [
+     "masked"
+    ],
+    "turn_button_enabled": true,
+    "switch_checked": false,
+    "switch_states": [
+     "unchecked"
+    ],
+    "interesting_texts": [
+     "I hand this device to clients",
+     "Clients sign in with their own tax profile PIN",
+     "I hand this device to clients",
+     "Owner PIN",
+     "Turning this on needs the owner's PIN",
+     "Owner PIN, 4 digits",
+     "Turn on",
+     "Turn on",
+     "Cancel",
+     "Cancel",
+     "My PIN",
+     "My PIN, 4 digits",
+     "Set PIN",
+     "Set PIN",
+     "Use a 6-digit code from an authenticator app instead of the PIN"
+    ]
+   },
+   "diagnostic_second_click": {
+    "owner_row_present": false,
+    "input_present": false,
+    "input_value": null,
+    "input_value_length": 0,
+    "input_focused": null,
+    "input_states": null,
+    "turn_button_enabled": null,
+    "switch_checked": true,
+    "switch_states": [
+     "checked"
+    ],
+    "interesting_texts": [
+     "I hand this device to clients",
+     "Clients sign in with their own tax profile PIN",
+     "I hand this device to clients",
+     "Client PIN",
+     "Client PIN, 4 digits",
+     "Set PIN",
+     "Set PIN",
+     "Use a 6-digit code from an authenticator app instead of the PIN"
+    ]
+   },
+   "diagnostic_final": {
+    "owner_row_present": false,
+    "input_present": false,
+    "input_value": null,
+    "input_value_length": 0,
+    "input_focused": null,
+    "input_states": null,
+    "turn_button_enabled": null,
+    "switch_checked": true,
+    "switch_states": [
+     "checked"
+    ],
+    "interesting_texts": [
+     "I hand this device to clients",
+     "Clients sign in with their own tax profile PIN",
+     "I hand this device to clients",
+     "Client PIN",
+     "Client PIN, 4 digits",
+     "Set PIN",
+     "Set PIN",
+     "Use a 6-digit code from an authenticator app instead of the PIN"
+    ]
+   }
+  },
+  "completed": false,
+  "completed_after_second_click": true
+ },
+ "recording": null,
+ "ok": true
+}
