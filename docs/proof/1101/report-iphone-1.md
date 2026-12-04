@@ -1,0 +1,13 @@
+# e2e lock-background-ios-suite on ios
+
+App a249eec5, gpui-agent-cli 0.5.0, host mobile (phone), features: press, scroll, drag, swipe, long_press, system.back, software_keyboard, paste, press_within, assert_states, snapshot_since, snapshot_compact, expect_fingerprint, secret_redaction, screenshot_inline.
+
+| # | recipe | result | ms | failing step | error / note |
+|---|---|---|---|---|---|
+| 1 | sign-in-mock-fresh | pass | 12232 |  |  |
+| 2 | setup-start | pass | 905 |  |  |
+| 3 | sign-up | pass | 23668 |  |  |
+| 4 | tax-year | pass | 8766 |  |  |
+| 5 | open-2551q | pass | 2910 |  |  |
+| 6 | lock-background-ios | pass | 18993 |  |  |
+| 7 | lock-background-ios-reopen | pass | 2804 |  |  |
