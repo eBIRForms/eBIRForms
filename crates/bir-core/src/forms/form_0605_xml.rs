@@ -1153,7 +1153,7 @@ mod tests {
     #[test]
     #[ignore = "requires EBIRFORMS_0605_SOURCE_DIR pointing to the reviewed external source pack"]
     fn locked_external_pdf_plain_and_encrypted_sources_match_and_semantically_replay() {
-        let source_dir = std::env::var("EBIRFORMS_0605_SOURCE_DIR")
+        let source_dir = crate::test_env::var("EBIRFORMS_0605_SOURCE_DIR")
             .expect("set EBIRFORMS_0605_SOURCE_DIR to the exact reviewed 0605 folder");
         let directory = std::path::Path::new(&source_dir);
         for (plain_filename, plain_sha256, encrypted_filename, encrypted_sha256) in [

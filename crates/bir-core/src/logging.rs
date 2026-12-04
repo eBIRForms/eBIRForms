@@ -50,7 +50,7 @@ pub fn log_line_level(line: &str) -> LogLineLevel {
 /// before the database is open, so it takes effect at startup).
 pub fn developer_mode_enabled() -> bool {
     let _ = crate::env_file::load_dotenv();
-    std::env::var("DEVELOPER_MODE")
+    crate::test_env::var("DEVELOPER_MODE")
         .map(|value| value.eq_ignore_ascii_case("true"))
         .unwrap_or(false)
         || crate::dev_mode::verbose_logs().value
@@ -145,7 +145,7 @@ pub(crate) fn log_text_after(body: impl FnOnce()) -> String {
         developer_mode: false,
         default_filter: shell_filter(false),
     };
-    temp_env::with_vars(
+    crate::test_env::with_vars(
         [
             ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
             ("RUST_LOG", None),
@@ -253,7 +253,7 @@ masked backtrace:
 /// A backtrace is included only when the caller asked Rust for one. Its text is passed through the same
 /// secret and TIN masker as the panic message before it reaches the report.
 fn masked_panic_backtrace() -> Option<String> {
-    let requested = std::env::var("RUST_BACKTRACE").is_ok_and(|value| value != "0");
+    let requested = crate::test_env::var("RUST_BACKTRACE").is_ok_and(|value| value != "0");
     requested
         .then(|| mask_backtrace_for_log(&std::backtrace::Backtrace::force_capture().to_string()))
 }
@@ -2926,14 +2926,14 @@ fn fourth(tin: String) {
 
     #[test]
     fn a_requested_panic_backtrace_is_included_only_when_asked_and_masked() {
-        temp_env::with_var("RUST_BACKTRACE", Some("1"), || {
+        crate::test_env::with_var("RUST_BACKTRACE", Some("1"), || {
             let masked = mask_backtrace_for_log("frame helper TIN 1234567890000 password=hunter2");
             assert!(masked.contains("***-***-789-0000"), "{masked}");
             assert!(masked.contains("[redacted]"), "{masked}");
             assert!(!masked.contains("1234567890000"), "{masked}");
             assert!(!masked.contains("hunter2"), "{masked}");
         });
-        temp_env::with_var("RUST_BACKTRACE", None::<&str>, || {
+        crate::test_env::with_var("RUST_BACKTRACE", None::<&str>, || {
             assert!(masked_panic_backtrace().is_none());
         });
     }
@@ -2960,7 +2960,7 @@ fn fourth(tin: String) {
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -3173,7 +3173,7 @@ fn fourth(tin: String) {
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -3217,13 +3217,20 @@ fn fourth(tin: String) {
     fn shell_job_output_masks_tins_in_output_log_and_warn_line() {
         use std::sync::{Arc, Mutex};
 
+        let _queue_turn = crate::background_cron::queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let owner = crate::account_session::OwnerKey {
+            origin: "https://api.buwiz.com".into(),
+            user_id: "shell-job-test".into(),
+        };
+        crate::account_session::cache_owner(Some(owner));
         let dir = tempfile::tempdir().unwrap();
         let options = InstallOptions {
             stdout: true,
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -3252,7 +3259,14 @@ fn fourth(tin: String) {
                         .build()
                         .expect("runtime");
                     runtime.block_on(async {
-                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        crate::background_cron::process_generic_jobs_until(
+                            db.clone(),
+                            &crate::background_cron::CronStop::new(),
+                            crate::background_cron::FIXED_ROOM_KEY,
+                            crate::account_session::stored_owner(),
+                            crate::session_epoch::current(),
+                        )
+                        .await;
                         let mut failed = false;
                         for _ in 0..60 {
                             failed = db
@@ -3280,6 +3294,7 @@ fn fourth(tin: String) {
                 assert!(cron_line.contains("***-***-789-0002"), "{cron_line}");
                 assert!(!cron_line.contains("1234567890002"), "{cron_line}");
                 assert!(!text.contains("1234567890001"), "{text}");
+                crate::account_session::cache_owner(None);
             },
         );
     }
@@ -3294,13 +3309,20 @@ fn fourth(tin: String) {
     fn shell_job_secret_spanning_a_newline_is_masked() {
         use std::sync::{Arc, Mutex};
 
+        let _queue_turn = crate::background_cron::queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let owner = crate::account_session::OwnerKey {
+            origin: "https://api.buwiz.com".into(),
+            user_id: "shell-job-test".into(),
+        };
+        crate::account_session::cache_owner(Some(owner));
         let dir = tempfile::tempdir().unwrap();
         let options = InstallOptions {
             stdout: true,
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -3329,7 +3351,14 @@ fn fourth(tin: String) {
                         .build()
                         .expect("runtime");
                     runtime.block_on(async {
-                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        crate::background_cron::process_generic_jobs_until(
+                            db.clone(),
+                            &crate::background_cron::CronStop::new(),
+                            crate::background_cron::FIXED_ROOM_KEY,
+                            crate::account_session::stored_owner(),
+                            crate::session_epoch::current(),
+                        )
+                        .await;
                         let mut output_log = None;
                         for _ in 0..60 {
                             output_log = db
@@ -3360,6 +3389,7 @@ fn fourth(tin: String) {
                     .expect("the cron failure warning");
                 assert!(!text.contains("hunter2"), "{text}");
                 assert!(warn_line.contains("stderr: password:"), "{warn_line}");
+                crate::account_session::cache_owner(None);
             },
         );
     }
@@ -3412,7 +3442,7 @@ fn fourth(tin: String) {
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -3511,7 +3541,7 @@ fn fourth(tin: String) {
             "BIR_SFTP_DRY_RUN",
             "BIR_SFTP_LIVE",
         ];
-        if std::env::var_os(CHILD).is_none() {
+        if crate::test_env::var_os(CHILD).is_none() {
             let folder = tempfile::tempdir().unwrap();
             std::fs::write(
                 folder.path().join(".env"),
@@ -3545,11 +3575,11 @@ fn fourth(tin: String) {
             );
             return;
         }
-        std::env::set_current_dir(std::env::var_os(DIR).unwrap()).unwrap();
+        std::env::set_current_dir(crate::test_env::var_os(DIR).unwrap()).unwrap();
         let _ = developer_mode_enabled();
         for name in GUARDED {
             assert!(
-                std::env::var_os(name).is_none(),
+                crate::test_env::var_os(name).is_none(),
                 "the planted .env put {name} back: the launch guard is defeated"
             );
         }

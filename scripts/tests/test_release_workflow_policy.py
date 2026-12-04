@@ -28,6 +28,7 @@ FINAL_SETUP_AUDIT_PATH = REPOSITORY_ROOT / "scripts/audit_final_setup.ps1"
 PACKAGE_MSIX_PATH = REPOSITORY_ROOT / "scripts/package_msix.ps1"
 NSH_WINDOWS_PACKAGE_PATH = REPOSITORY_ROOT / "scripts/package_nsh_windows.ps1"
 SMOKE_MSIX_PATH = REPOSITORY_ROOT / "scripts/smoke_msix.ps1"
+NSH_CARGO_PATH = REPOSITORY_ROOT / "nsh/Cargo.toml"
 
 
 class ReleaseWorkflowPolicyTests(unittest.TestCase):
@@ -51,6 +52,7 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         cls.package_msix = PACKAGE_MSIX_PATH.read_text(encoding="utf-8")
         cls.nsh_windows_package = NSH_WINDOWS_PACKAGE_PATH.read_text(encoding="utf-8")
         cls.smoke_msix = SMOKE_MSIX_PATH.read_text(encoding="utf-8")
+        cls.nsh_cargo = NSH_CARGO_PATH.read_text(encoding="utf-8")
 
     def job(self, name: str, workflow: str | None = None) -> str:
         match = re.search(
@@ -462,6 +464,123 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertNotIn("secrets: inherit", setup)
         self.assertIn("needs.changes.outputs.installer", setup)
         self.assertNotIn("check_pe_stack_reserve.py", check)
+
+    def test_no_store_build_passes_a_dev_or_agent_feature(self) -> None:
+        # #556 box 3 (a)+(b): nothing in a store/release build path may compile in a `dev` or `agent`
+        # feature. `mas_build` is the one feature a store build legitimately passes. The scan covers
+        # every release workflow and every packaging script: a future edit that adds `--features dev`
+        # or `--features agent` to any of them fails here first.
+        scanned = {
+            "release.yml": self.workflow,
+            "release-linux.yml": self.linux_release_workflow,
+            "release-windows.yml": self.windows_workflow,
+            "release-macos.yml": self.macos_workflow,
+            "package_macos_release.sh": self.macos_package_script,
+            "build-packages.sh": self.linux_build_script,
+            "package_msix.ps1": self.package_msix,
+            "package_nsh_windows.ps1": self.nsh_windows_package,
+        }
+        for name, text in scanned.items():
+            for line in text.splitlines():
+                if "--features" not in line:
+                    continue
+                features = line.split("--features", maxsplit=1)[1]
+                with self.subTest(file=name, line=line.strip()):
+                    self.assertNotRegex(features, r"(^|[\s,\"'])dev([\s,\"']|$)")
+                    self.assertNotRegex(features, r"(^|[\s,\"'])agent([\s,\"']|$)")
+
+    def test_packaging_never_reads_the_development_environment(self) -> None:
+        # #556 box 3 (b)+(c): the scripts that build the artifacts a store ships never read the
+        # development environment. A compile-time bake is the real vector (nsh/src/dev_env.rs reads
+        # BUWIZ_ANDROID_DEV* with option_env!): a packaging script that exported or consumed any of
+        # these would put development settings into the artifact. The job-level copies in
+        # release-windows.yml/release-linux.yml feed that job's test steps only; release binaries
+        # ignore BIR_AUTH_BYPASS and the file-panel seam is compiled out of them.
+        scanned = {
+            "package_macos_release.sh": self.macos_package_script,
+            "build-packages.sh": self.linux_build_script,
+            "package_msix.ps1": self.package_msix,
+            "package_nsh_windows.ps1": self.nsh_windows_package,
+        }
+        # smoke_msix.ps1 is deliberately not scanned: it RUNS the finished artifact, and a run of it
+        # with the dry-run sender is this repository's safety rule, not a development setting in the build.
+        for name, text in scanned.items():
+            with self.subTest(file=name):
+                for dev_setting in (
+                    "BIR_AUTH_BYPASS",
+                    "BIR_SFTP_DRY_RUN",
+                    "BUWIZ_ANDROID_DEV",
+                    "GPUI_AGENT",
+                    "gpui-agent-cli",
+                ):
+                    self.assertNotIn(dev_setting, text)
+
+    def test_the_agent_feature_stays_out_of_the_default_build(self) -> None:
+        # #556 box 3 (b): gpui-agent reaches a binary only through the opt-in `agent` cargo feature.
+        # The default feature set must stay empty so `nsh package` — which never names features —
+        # can never link the control plane into a store build.
+        features = re.split(r"(?m)^\[", self.nsh_cargo.split("[features]", maxsplit=1)[1], maxsplit=1)[0]
+        default = next(line for line in features.splitlines() if line.startswith("default"))
+        self.assertEqual(default.strip(), 'default = []')
+        agent = next(line for line in features.splitlines() if line.startswith("agent"))
+        self.assertIn("dep:gpui-agent", agent)
+
+    def test_the_justfile_store_recipes_carry_no_development_settings(self) -> None:
+        # #556 box 3 for the owner-run store builds: the justfile's store and upload recipes
+        # (there is no iOS or Google Play workflow; these recipes ARE those builds) never touch the
+        # development environment and never pass a dev/agent feature. The one designed exception is
+        # the MAS recipe's NSH_MAS_AGENT mechanism for internal TestFlight, defaulting off and refused
+        # at upload without the explicit testflight-agent path — covered by test_agent_upload_guard.py.
+        def recipe(name):
+            # A justfile recipe's body: from its header line to the next line that starts a new
+            # recipe, an attribute line or the file's end (a non-indented, non-empty line).
+            lines = self.justfile.splitlines(keepends=True)
+            start = next(
+                k for k, line in enumerate(lines)
+                if re.match(rf"^{re.escape(name)}(?:\s[^:\n]*)?:(\s.*)?$", line)
+            )
+            end = len(lines)
+            for k in range(start + 1, len(lines)):
+                line = lines[k]
+                if line.strip() and not line[0].isspace() and not line.startswith("#"):
+                    end = k
+                    break
+            return "".join(lines[start:end])
+
+        recipes = {}
+        for name in (
+            "app",
+            "_package-mac-appstore",
+            "testflight-upload",
+            "ios-appstore",
+            "ios-appstore-upload",
+            "play-bundle",
+            "play-sign",
+        ):
+            recipes[name] = recipe(name)
+        for name, body in recipes.items():
+            with self.subTest(recipe=name):
+                self.assertTrue(body, f"recipe {name} not found")
+                self.assertNotIn("BIR_AUTH_BYPASS", body)
+                self.assertNotIn("BIR_SFTP_DRY_RUN", body)
+                for line in body.splitlines():
+                    if "--features" in line:
+                        features = line.split("--features", maxsplit=1)[1]
+                        self.assertNotRegex(features, r"(^|[\s,\"'])dev([\s,\"']|$)")
+                        self.assertNotRegex(features, r"(^|[\s,\"'])agent([\s,\"']|$)")
+
+    def test_the_mas_agent_mechanism_defaults_off_and_is_upload_guarded(self) -> None:
+        # The one intentional agent path of any store build: internal TestFlight only. The recipe
+        # must default the switch off, and both upload recipes must run the guard that refuses an
+        # agent build without the explicit testflight-agent allowance.
+        match = re.search(r"(?ms)^_package-mac-appstore\s.*?(?=^[a-z_\[]|\Z)", self.justfile)
+        body = match.group(0) if match else ""
+        self.assertIn("export NSH_MAS_AGENT=0", body)
+        for upload in ("testflight-upload", "ios-appstore-upload"):
+            match = re.search(rf"(?ms)^{upload}.*?(?=^[a-z_\[]|\Z)", self.justfile)
+            body = match.group(0) if match else ""
+            with self.subTest(recipe=upload):
+                self.assertIn("agent_upload_guard.py check", body)
 
     def test_setup_scripts_keep_the_gpui_agent_version_pinned(self) -> None:
         self.assertIn('prebuilt_pin GPUI_AGENT_CLI_VERSION', self.linux_setup)

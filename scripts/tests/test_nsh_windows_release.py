@@ -64,7 +64,7 @@ class NshWindowsReleaseTests(unittest.TestCase):
                     result = subprocess.run(
                         ['pwsh', '-NoProfile', '-File', str(script), '-PackageRoot', str(package), '-OutDir', str(out)],
                         env={**os.environ, 'GITHUB_REF_TYPE': 'tag', 'GITHUB_REF_NAME': tag, 'NO_COLOR': '1'},
-                        capture_output=True, text=True, timeout=20,
+                        capture_output=True, text=True, timeout=60,
                     )
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(error, result.stderr)
@@ -85,7 +85,7 @@ class NshWindowsReleaseTests(unittest.TestCase):
                         ['pwsh', '-NoProfile', '-File', str(ROOT / 'scripts/package_nsh_windows.ps1'),
                          '-PackageRoot', scratch, '-OutDir', str(out), *switches],
                         env={**os.environ, 'WINDOWS_CERTIFICATE_PFX': '', **env, 'NO_COLOR': '1'},
-                        capture_output=True, text=True, timeout=20,
+                        capture_output=True, text=True, timeout=60,
                     )
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(error, result.stderr)

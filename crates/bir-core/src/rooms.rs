@@ -403,6 +403,64 @@ impl DeviceStoreError {
             Self::Lost(_) | Self::Unreadable { .. } | Self::Newer { .. }
         )
     }
+
+    /// SQLITE_IOERR or SQLITE_CANTOPEN: perhaps transient once, permanent when it keeps failing.
+    pub fn is_sqlite_io_or_cantopen(&self) -> bool {
+        matches!(
+            self,
+            Self::Sqlite(rusqlite::Error::SqliteFailure(failure, _))
+                if matches!(
+                    failure.code,
+                    rusqlite::ErrorCode::SystemIoFailure | rusqlite::ErrorCode::CannotOpen
+                )
+        )
+    }
+
+    /// #527 box 30: whether this is a passing moment the person may try again, or a store state
+    /// support must sort out. The durable states are never transient. Of SQLite's own answers,
+    /// only contention, interruption, memory pressure and OS/storage moments are retryable; a
+    /// corrupt, read-only, schema-inconsistent or otherwise inconsistent store is not. Of I/O,
+    /// only interruption, contention, timeout and a full disk are retryable.
+    pub fn is_transient(&self) -> bool {
+        match self {
+            Self::Lost(_) | Self::Unreadable { .. } | Self::Newer { .. } => false,
+            Self::Sqlite(error) => match error {
+                rusqlite::Error::SqliteFailure(failure, _) => matches!(
+                    failure.code,
+                    rusqlite::ErrorCode::DatabaseBusy
+                        | rusqlite::ErrorCode::DatabaseLocked
+                        | rusqlite::ErrorCode::OutOfMemory
+                        | rusqlite::ErrorCode::OperationInterrupted
+                        | rusqlite::ErrorCode::SystemIoFailure
+                        | rusqlite::ErrorCode::DiskFull
+                        | rusqlite::ErrorCode::CannotOpen
+                ),
+                _ => false,
+            },
+            Self::Io(error) => {
+                matches!(
+                    error.kind(),
+                    std::io::ErrorKind::Interrupted
+                        | std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::StorageFull
+                ) || {
+                    #[cfg(unix)]
+                    {
+                        error.raw_os_error() == Some(libc::ENOSPC)
+                    }
+                    #[cfg(windows)]
+                    {
+                        matches!(error.raw_os_error(), Some(39) | Some(112))
+                    }
+                    #[cfg(not(any(unix, windows)))]
+                    {
+                        false
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl From<rusqlite::Error> for DeviceStoreError {
@@ -1654,7 +1712,7 @@ mod tests {
     fn the_new_folders_are_created_under_the_backup_excluded_folder() {
         let home = tempfile::tempdir().unwrap();
         let home_path = home.path().to_str().unwrap().to_owned();
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("HOME", Some(home_path.as_str())),
                 ("XDG_DATA_HOME", None),
@@ -1699,7 +1757,7 @@ mod tests {
     fn device_files_do_not_move_when_a_room_opens() {
         let home = tempfile::tempdir().unwrap();
         let home_path = home.path().to_str().unwrap().to_owned();
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("HOME", Some(home_path.as_str())),
                 ("XDG_DATA_HOME", None),
@@ -2104,6 +2162,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_recreated_device_db_gets_the_next_write() {
+        let _turn = crate::db::room_path_test_turn();
         let folder = tempfile::tempdir().unwrap();
         crate::db::set_database_path_override(Some(folder.path().join("bir_data.db")));
         forget_ephemeral_device_store();

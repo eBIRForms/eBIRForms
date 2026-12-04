@@ -41,6 +41,8 @@ function recorder(overrides: Partial<FrameDeps> = {}) {
 const ACTIVE: AgentStatus = { built: true, active: true, address: "127.0.0.1:1", note: null };
 /** There is no frame here: it stands as signed in and unlocked (F8-3: the bridge drops commands while the real frame is locked; lock.test.ts). */
 const OPEN = () => true;
+/** These harnesses never boot the app, so the default room gate (agentHostOpen) is closed: a test that proves polling states the owner room open, as lock.test.ts does. */
+const HOST_OPEN = () => true;
 
 test("a command is read from the JSON text the host hands over, as the old app read it", () => {
   expect(parseCommand('{"op":"refresh","tin_root":"000123453"}')).toEqual({ op: "refresh", tinRoot: "000123453" });
@@ -130,7 +132,7 @@ test("a build without the agent, or an app not opted in, polls nothing", async (
 test("a listening agent is drained on the host's thread as well as polled", async () => {
   let drains = 0;
   let takes = 0;
-  const stop = startAgentBridge({ start: () => ACTIVE, drain: () => (drains++, false), take: () => (takes++, null), drainEvery: 5, every: 5 });
+  const stop = startAgentBridge({ start: () => ACTIVE, drain: () => (drains++, false), take: () => (takes++, null), drainEvery: 5, every: 5, open: OPEN, hostOpen: HOST_OPEN });
   await until(() => drains > 2 && takes > 2, "the host drained and polled more than twice");
   stop();
   expect(drains).toBeGreaterThan(2);
@@ -143,7 +145,7 @@ test("a listening agent is drained on the host's thread as well as polled", asyn
 test("a listening agent is polled and its commands are applied one at a time, in order", async () => {
   const { deps, said } = recorder();
   const queue = ['{"op":"go","view":"filings"}', "garbage", '{"op":"open","tin":"00012345300000","code":"2551Q","year":2025,"period":1}', '{"op":"choose","edits":{"k":"v"}}'];
-  const stop = startAgentBridge({ start: () => ACTIVE, drain: () => false, take: () => queue.shift() ?? null, deps, every: 5, open: OPEN });
+  const stop = startAgentBridge({ start: () => ACTIVE, drain: () => false, take: () => queue.shift() ?? null, deps, every: 5, open: OPEN, hostOpen: HOST_OPEN });
   try {
     await until(() => said.length >= 4, "the four commands applied");
     await sleep(60); // and nothing more
@@ -168,7 +170,7 @@ test("a command that throws is reported and the poll goes on", async () => {
   });
   const queue = ['{"op":"go","view":"boom"}', '{"op":"go","view":"home"}'];
   const errors: string[] = [];
-  const stop = startAgentBridge({ start: () => ACTIVE, drain: () => false, take: () => queue.shift() ?? null, deps, every: 5, open: OPEN, onError: (e) => void errors.push(String((e as Error).message)) });
+  const stop = startAgentBridge({ start: () => ACTIVE, drain: () => false, take: () => queue.shift() ?? null, deps, every: 5, open: OPEN, hostOpen: HOST_OPEN, onError: (e) => void errors.push(String((e as Error).message)) });
   try {
     await until(() => errors.length >= 1 && said.length >= 1, "the failing command reported and the next one applied");
     await sleep(60); // and nothing more
@@ -177,6 +179,16 @@ test("a command that throws is reported and the poll goes on", async () => {
   }
   expect(errors).toEqual(["no such view"]);
   expect(said).toEqual(["go home"]);
+});
+
+test("the default gate is closed before the app boots, so nothing is polled", async () => {
+  let takes = 0;
+  // No hostOpen here: the default agentHostOpen answers false until boot finishes
+  // (the harness never boots), and the tick must not call the host at all.
+  const stop = startAgentBridge({ start: () => ACTIVE, drain: () => false, take: () => (takes++, null), deps: recorder().deps, every: 5, open: OPEN });
+  await sleep(60);
+  stop();
+  expect(takes).toBe(0);
 });
 
 test("the host refusing to start is a quiet no-op", async () => {
