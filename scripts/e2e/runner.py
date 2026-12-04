@@ -115,6 +115,9 @@ SIGN_IN_OWNER_PIN_IDS = (
     "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done",
     "owner-lock-page", "owner-lock-pin",
 )
+# The taxpayer-client hand-off boundary is part of a mock sign-in recipe: it uses the runner's invented
+# client TIN/PIN fixtures and never a person's credentials.
+SIGN_IN_CLIENT_IDS = ("lock-client-sign-in", "sign-in", "auth-tin", "auth-tp-pin")
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
@@ -776,6 +779,11 @@ def is_runner_owner_pin_fixture(text, params):
     return is_runner_fixture(text, params, "owner_pin")
 
 
+def is_runner_client_pin_fixture(text, params):
+    """Exactly the runner's invented taxpayer-client PIN fixture."""
+    return is_runner_fixture(text, params, "client_pin")
+
+
 def carries_code_digits(value):
     """A six-or-more digit run inside a string field: enough to carry the mock-code fixture outside `text`."""
     if isinstance(value, str):
@@ -811,6 +819,8 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
                                       is_runner_code_key_probe(step.get("text"), params)))
     mock_owner_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                       not code_fixture_spilled(step) and is_runner_owner_pin_fixture(step.get("text"), params))
+    mock_client_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                       not code_fixture_spilled(step) and is_runner_client_pin_fixture(step.get("text"), params))
     # A race probe may put one digit (never a whole code) into the mock gate and delete it again. One digit is not a
     # sign-in secret, and Backspace/Delete type no digits at all; production accounts keep the full refusal.
     mock_digit = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
@@ -824,6 +834,8 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
             continue
         if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin", "owner-lock-pin"):
+            continue
+        if mock_client_pin and item == "auth-tp-pin":
             continue
         if (mock_digit or mock_erase) and any(is_sign_in_code_box(described) for described in descriptions):
             continue
@@ -933,7 +945,7 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
         if placeholders_in_text(item):
             continue
         allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS or
-                   item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS)
+                   item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS or item in SIGN_IN_CLIENT_IDS)
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
             allowed = False
         if item == SIGN_IN_SETUP_SOLO and op not in ("assert", "click", "press", "wait_until"):
@@ -949,6 +961,12 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
         if item == "owner-lock-page" and op not in ("assert", "wait_until"):
             allowed = False
         if item == "owner-lock-pin" and op not in ("assert", "type", "wait_until"):
+            allowed = False
+        if item == "lock-client-sign-in" and op not in ("assert", "click", "press", "wait_until"):
+            allowed = False
+        if item == "sign-in" and op not in ("assert", "wait_until"):
+            allowed = False
+        if item in ("auth-tin", "auth-tp-pin") and op not in ("assert", "type", "wait_until"):
             allowed = False
         if not allowed:
             return f"node {item!r}"
@@ -1004,7 +1022,7 @@ def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_C
     """The invented sign-in fixtures a mock run exposes to recipes: two example.com accounts and the mock's first
     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
     params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com",
-              "owner_pin": "1357", "account_review": MOCK_REVIEW_ACCOUNT}
+              "owner_pin": "1357", "client_pin": "4321", "account_review": MOCK_REVIEW_ACCOUNT}
     for number in range(1, count + 1):
         params[f"code_{number}"] = f"{first + number - 1:06d}"
     return params

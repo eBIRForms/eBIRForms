@@ -1797,6 +1797,18 @@ class AccountsMockTests(unittest.TestCase):
         wrong["owner_pin"] = "0000"
         self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
 
+    def test_mock_mode_allows_the_runner_client_pin_only_in_the_taxpayer_pin_box(self):
+        params = E2E.mock_account_params()
+        fixture = {"op": "type", "target": "auth-tp-pin", "text": "$client_pin"}
+        self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
+        self.assertTrue(E2E.is_secret_entry({**fixture, "target": "owner-lock-pin"}, params, accounts="mock"))
+        for text in ("4321", "${client_pin}x", "$owner_pin", ""):
+            self.assertTrue(E2E.is_secret_entry({**fixture, "text": text}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["client_pin"] = "0000"
+        self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
+
     def test_the_first_sign_in_owner_pin_boundary_is_explicit(self):
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "set-pin-page"}))
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-first", "text": "$owner_pin"}))
@@ -1812,6 +1824,14 @@ class AccountsMockTests(unittest.TestCase):
                          "node 'owner-lock-page'")
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-pin"}),
                          "node 'owner-lock-pin'")
+
+    def test_the_mock_taxpayer_client_sign_in_boundary_is_explicit(self):
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": "lock-client-sign-in"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "sign-in"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "auth-tin", "text": "$client_tin_root"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "auth-tp-pin", "text": "$client_pin"}))
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "type", "target": "sign-in"}), "node 'sign-in'")
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "auth-tin"}), "node 'auth-tin'")
 
     def test_sign_in_wait_until_may_check_visibility_and_absence(self):
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "setup-solo", "visible": True}))
