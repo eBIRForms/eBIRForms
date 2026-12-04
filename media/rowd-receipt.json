@@ -1,0 +1,23 @@
+{
+ "cut": "rowd",
+ "ok": true,
+ "device": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-122636-389ba24c",
+ "after_signin_page": "set-pin-page",
+ "owner_pin_set": "set-pin-page",
+ "after_pin_page": "setup-solo",
+ "legacy_bytes": 134664192,
+ "relaunch_first_page": "legacy-unlock",
+ "after_owner_pin_page": "legacy-unlock",
+ "ownerpin_on_legacy": true,
+ "ownerpin_on_legacy_error_text": "",
+ "pin_entered": 1796387236.032077,
+ "kill_marker": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-122636-389ba24c\\rooms\\ae3941432dd4303dc10ca26676c7dbf7\\bir_data.db-wal",
+ "kill_marker_bytes": 4540272,
+ "killed_at_offset": 19.44913125038147,
+ "postkill_first_page": "legacy-unlock",
+ "seconds_to_frame": 22.929,
+ "frame_reached": true,
+ "final_has_taxpayers": true,
+ "final_toast_restored": true,
+ "final_toast_nothing": false
+}
