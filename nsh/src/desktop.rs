@@ -942,6 +942,9 @@ pub struct DesktopPoll {
     /// Counts the screen locks and unlocks reported since the process started (macOS distributed notices,
     /// Linux logind session notices, Windows session reports; other desktops report nothing yet).
     pub screen_locks: u64,
+    /// Counts the server-ended sign-ins whose close ran in this process. The shell compares generations,
+    /// so an open page need not make another host call before the account gate returns.
+    pub server_ended_notice: u64,
 }
 
 /// How the one-copy guard stands in this process.
@@ -1018,6 +1021,7 @@ fn poll_with_screen_locks(screen_locks: u64) -> DesktopPoll {
         menu_revision: mailbox.menu_revision,
         chrome_open: mailbox.chrome_open,
         screen_locks,
+        server_ended_notice: bir_app_api::session::server_ended_notice(),
     })
 }
 
@@ -1363,6 +1367,11 @@ mod tests {
                     let seen = poll_with_screen_locks(0);
                     assert_eq!(seen.update_commands, ["check", "install", "dismiss"]);
                     assert!(seen.chrome_open);
+                    assert_eq!(
+                        seen.server_ended_notice,
+                        bir_app_api::session::server_ended_notice(),
+                        "the recurring shell tick must carry the server-ended generation even when no host call follows"
+                    );
                     assert!(
                         seen.menu_revision >= 1,
                         "the chrome switch and the refresh were counted"

@@ -25,7 +25,7 @@ fn current_code(secret: &str) -> String {
 }
 
 struct LegacyRoom {
-    _turn: std::sync::MutexGuard<'static, ()>,
+    _turn: bir_core::db::RoomPathTestTurn,
     folder: tempfile::TempDir,
     handle: Arc<Mutex<Database>>,
 }
@@ -1268,6 +1268,26 @@ fn use_recovery_key_reports_a_lock_that_refuses_the_unlock() {
                 "a correct recovery key whose unlock is refused answers false"
             );
             assert!(!crate::account_gate::room_unlocked());
+            assert!(
+                with_lock_database(|db| setting(db, RECOVERY_KEY_HASH))
+                    .unwrap()
+                    .is_some(),
+                "a refused recovery unlock must not burn the key"
+            );
+            assert_eq!(
+                module()
+                    .call("use_recovery_key", &args(vec![text("recovery words")]))
+                    .unwrap(),
+                HostValue::Bool(true),
+                "the same key still answers the retry"
+            );
+            assert!(crate::account_gate::room_unlocked());
+            assert!(
+                with_lock_database(|db| setting(db, RECOVERY_KEY_HASH))
+                    .unwrap()
+                    .is_none(),
+                "the successful recovery unlock burns the one-use key"
+            );
         },
     );
 }
@@ -1380,9 +1400,36 @@ fn recovery_key_in_a_stale_client_session_clears_it_and_unlocks() {
 }
 
 #[test]
-fn computer_login_in_a_stale_client_session_clears_it_and_unlocks() {
+fn a_wrong_computer_login_in_a_client_session_neither_clears_nor_unlocks() {
     isolated(
-        "computer_login_in_a_stale_client_session_clears_it_and_unlocks",
+        "a_wrong_computer_login_in_a_client_session_neither_clears_nor_unlocks",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            sign_other_client_in();
+            crate::account_gate::lock_room_unlocked();
+            let future = module()
+                .begin("mac_login", &args(vec![text("unlock")]))
+                .unwrap();
+            assert_eq!(
+                futures::executor::block_on(future).unwrap(),
+                HostValue::Bool(false)
+            );
+            assert!(
+                crate::account_gate::client_scope().unwrap().is_some(),
+                "a wrong computer login cleared the client"
+            );
+            assert!(
+                !crate::account_gate::room_unlocked(),
+                "a wrong computer login opened the owner's room"
+            );
+        },
+    );
+}
+
+#[test]
+fn computer_login_in_a_stale_client_session_ends_it_locked() {
+    isolated(
+        "computer_login_in_a_stale_client_session_ends_it_locked",
         || {
             let _room = locked_account_room_with_filing_pin();
             sign_other_client_in();
@@ -1393,10 +1440,19 @@ fn computer_login_in_a_stale_client_session_clears_it_and_unlocks() {
                 .unwrap();
             assert_eq!(
                 futures::executor::block_on(future).unwrap(),
-                HostValue::Bool(true)
+                HostValue::Bool(false),
+                "a device login ends the client session but does not open the owner's room"
             );
             MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(false));
-            assert_owner_proof_cleared_client_and_unlocked("mac_login");
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap(),
+                None,
+                "mac_login did not end the client"
+            );
+            assert!(
+                !crate::account_gate::room_unlocked(),
+                "mac_login opened the owner's room out of a client session"
+            );
         },
     );
 }

@@ -3217,6 +3217,13 @@ fn fourth(tin: String) {
     fn shell_job_output_masks_tins_in_output_log_and_warn_line() {
         use std::sync::{Arc, Mutex};
 
+        let _queue_turn = crate::background_cron::queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let owner = crate::account_session::OwnerKey {
+            origin: "https://api.buwiz.com".into(),
+            user_id: "shell-job-test".into(),
+        };
+        crate::account_session::cache_owner(Some(owner));
         let dir = tempfile::tempdir().unwrap();
         let options = InstallOptions {
             stdout: true,
@@ -3252,7 +3259,14 @@ fn fourth(tin: String) {
                         .build()
                         .expect("runtime");
                     runtime.block_on(async {
-                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        crate::background_cron::process_generic_jobs_until(
+                            db.clone(),
+                            &crate::background_cron::CronStop::new(),
+                            crate::background_cron::FIXED_ROOM_KEY,
+                            crate::account_session::stored_owner(),
+                            crate::session_epoch::current(),
+                        )
+                        .await;
                         let mut failed = false;
                         for _ in 0..60 {
                             failed = db
@@ -3280,6 +3294,7 @@ fn fourth(tin: String) {
                 assert!(cron_line.contains("***-***-789-0002"), "{cron_line}");
                 assert!(!cron_line.contains("1234567890002"), "{cron_line}");
                 assert!(!text.contains("1234567890001"), "{text}");
+                crate::account_session::cache_owner(None);
             },
         );
     }
@@ -3294,6 +3309,13 @@ fn fourth(tin: String) {
     fn shell_job_secret_spanning_a_newline_is_masked() {
         use std::sync::{Arc, Mutex};
 
+        let _queue_turn = crate::background_cron::queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let owner = crate::account_session::OwnerKey {
+            origin: "https://api.buwiz.com".into(),
+            user_id: "shell-job-test".into(),
+        };
+        crate::account_session::cache_owner(Some(owner));
         let dir = tempfile::tempdir().unwrap();
         let options = InstallOptions {
             stdout: true,
@@ -3329,7 +3351,14 @@ fn fourth(tin: String) {
                         .build()
                         .expect("runtime");
                     runtime.block_on(async {
-                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        crate::background_cron::process_generic_jobs_until(
+                            db.clone(),
+                            &crate::background_cron::CronStop::new(),
+                            crate::background_cron::FIXED_ROOM_KEY,
+                            crate::account_session::stored_owner(),
+                            crate::session_epoch::current(),
+                        )
+                        .await;
                         let mut output_log = None;
                         for _ in 0..60 {
                             output_log = db
@@ -3360,6 +3389,7 @@ fn fourth(tin: String) {
                     .expect("the cron failure warning");
                 assert!(!text.contains("hunter2"), "{text}");
                 assert!(warn_line.contains("stderr: password:"), "{warn_line}");
+                crate::account_session::cache_owner(None);
             },
         );
     }

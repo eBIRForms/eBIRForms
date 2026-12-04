@@ -85,6 +85,12 @@ impl UiQueue {
             }
         }
     }
+
+    /// Drop everything still waiting. A close or room switch makes a queued command stale: it was
+    /// issued against the room that is gone and must never run in the next one.
+    pub fn clear(&self) {
+        self.inner.lock().expect("agent ui queue").clear();
+    }
 }
 
 impl Default for UiQueue {
@@ -175,6 +181,7 @@ impl Session {
         self.db_generation = None;
         self.selected_tin = None;
         self.open = None;
+        self.commands.clear();
     }
 
     pub fn needs_db(&self) -> bool {
@@ -1016,6 +1023,71 @@ impl Session {
         Ok(DispatchResult::json(result))
     }
 
+    /// Test-driver fixture for the receipt-authenticity screens: store one unverified
+    /// receipt beside an already Submitted return. This is deliberately unavailable
+    /// outside the e2e/test environment; it writes no mail and never confirms anything.
+    fn test_store_unverified_receipt(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if std::env::var("EBIR_TEST_ENV").ok().as_deref() != Some("1") {
+            return Err(
+                "test.store_unverified_receipt is available only in the test environment".into(),
+            );
+        }
+        let code = args
+            .get("code")
+            .and_then(Value::as_str)
+            .ok_or("test.store_unverified_receipt requires args.code")?;
+        let year = require_year(args, "test.store_unverified_receipt")?;
+        let period = optional_u8(args, "period").unwrap_or(0);
+        let tin = self.taxpayer(args, "test.store_unverified_receipt")?;
+        let db = self.lock_db()?;
+        let draft: Value = db
+            .get_form_draft(&tin, code, year, Some(period))
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| {
+                format!(
+                    "test.store_unverified_receipt found no stored {code} return for the period"
+                )
+            })?;
+        let status = draft
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if status != "Submitted" {
+            return Err(format!(
+                "test.store_unverified_receipt needs a Submitted return, not {status}"
+            ));
+        }
+        let filename = draft
+            .get("submission_filename")
+            .and_then(Value::as_str)
+            .ok_or("the Submitted return has no submission filename")?;
+        let now = chrono::Utc::now();
+        let confirmation = bir_core::receipt::BirReceiptConfirmation {
+            filename: filename.to_string(),
+            date_received: now.date_naive(),
+            time_received: now.time(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: format!("Test fixture receipt for {filename}"),
+            raw_html: None,
+        };
+        let (receipt, _) = db
+            .save_submission_receipt_with_email_date_and_authentication(
+                &confirmation,
+                Some(&now.to_rfc3339()),
+                Some(&bir_core::receipt_auth::ReceiptAuthenticationVerdict::default()),
+            )
+            .map_err(|error| error.to_string())?;
+        let (_, root) = tin_parts(&tin)?;
+        drop(db);
+        self.commands
+            .push(json!({"op": "refresh", "tin_root": root}));
+        Ok(DispatchResult::json(json!({
+            "stored": true,
+            "receipt_id": receipt.id,
+            "authenticity": "NoEvidence",
+        })))
+    }
+
     fn form_needs_you(&mut self) -> Result<DispatchResult, String> {
         let open = self
             .open
@@ -1577,6 +1649,10 @@ impl Session {
         bir_core::background_cron::set_submission_paused(true);
         let hold = args.get("hold").and_then(Value::as_bool) != Some(false);
         let claimed = args.get("claimed").and_then(Value::as_bool) == Some(true);
+        // `started: false` leaves the fixture's own claim unstarted: the restore-held row a
+        // crash leaves when the worker had the claim but the upload never began. Nothing
+        // reached the relay, so there is nothing to resolve and the person cancels the queue.
+        let started = args.get("started").and_then(Value::as_bool) != Some(false);
         let (kind, draft_value) = {
             let open = self.open.as_ref().ok_or("open a 2551Q first (form.open)")?;
             (open.kind, open.draft.clone())
@@ -1678,14 +1754,15 @@ impl Session {
             let bir_core::db::Claim2551QSubmissionResult::Claimed { draft, token } = claim else {
                 return Err("the fixture's queued row could not be claimed".into());
             };
-            if !db
-                .mark_claimed_2551q_put_started(
-                    &typed.tin,
-                    typed.taxable_year,
-                    typed.quarter,
-                    &token,
-                )
-                .map_err(|error| error.to_string())?
+            if started
+                && !db
+                    .mark_claimed_2551q_put_started(
+                        &typed.tin,
+                        typed.taxable_year,
+                        typed.quarter,
+                        &token,
+                    )
+                    .map_err(|error| error.to_string())?
             {
                 return Err("the fixture's claim could not be marked mid-upload".into());
             }
@@ -1853,6 +1930,9 @@ const INVOKES: &[Invoke] = &[
     }),
     invoke("test.restore_hold", |session, args| {
         session.test_restore_hold(args)
+    }),
+    invoke("test.store_unverified_receipt", |session, args| {
+        session.test_store_unverified_receipt(args)
     }),
     invoke("form.save_draft", |session, _| session.form_save_draft()),
     invoke("form.dismiss", |session, args| session.form_dismiss(args)),
@@ -2620,6 +2700,21 @@ mod tests {
         session
     }
 
+    #[test]
+    fn rebuild_clears_commands_queued_against_the_old_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let commands = UiQueue::new();
+        commands.push(json!({"op": "go", "view": "filings"}));
+        let mut session = Session::new(commands.clone());
+        session.rebuild();
+        assert!(
+            commands.pop().is_none(),
+            "a room rebuild drops stale UI commands"
+        );
+    }
+
     /// Every top-level argument each invoke's handler reads. `call` refuses
     /// an argument that is not here, so this cannot fall behind the handlers
     /// without a test noticing, and the schema test below compares the file
@@ -2667,7 +2762,11 @@ mod tests {
         ("form.review_in_app", &[]),
         ("form.send", &[]),
         ("test.pause_submission", &[]),
-        ("test.restore_hold", &["hold", "claimed"]),
+        ("test.restore_hold", &["hold", "claimed", "started"]),
+        (
+            "test.store_unverified_receipt",
+            &["code", "year", "period", "tin"],
+        ),
         ("form.save_draft", &[]),
         ("form.dismiss", &["discard"]),
         ("form.file", &[]),

@@ -31,7 +31,15 @@ static TOTP_PROVEN: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
 
 /// A completed email-code sign-in permits exactly one locked Set PIN for the same account.
 /// It is not a room unlock, and a device-owner prompt never creates one.
-static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<(String, String, u64, u64)>> = Mutex::new(None);
+struct AccountSignInProof {
+    origin: String,
+    user_id: String,
+    epoch: u64,
+    locks: u64,
+    at: std::time::Instant,
+}
+
+static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<AccountSignInProof>> = Mutex::new(None);
 
 pub(crate) fn record_email_sign_in_for_reset() {
     let snapshot = crate::session::snapshot();
@@ -43,15 +51,20 @@ pub(crate) fn record_email_sign_in_for_reset() {
     };
     *ACCOUNT_SIGN_IN_PROOF
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
-        owner.origin,
-        owner.user_id,
-        snapshot.epoch,
-        crate::account_gate::room_lock_generation(),
-    ));
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(AccountSignInProof {
+        origin: owner.origin,
+        user_id: owner.user_id,
+        epoch: snapshot.epoch,
+        locks: crate::account_gate::room_lock_generation(),
+        at: std::time::Instant::now(),
+    });
 }
 
-fn take_email_sign_in_proof_for_reset(room: &RoomId) -> bool {
+fn email_sign_in_proof_state(
+    room: &RoomId,
+    proof: &Option<AccountSignInProof>,
+) -> (bool, bool, bool) {
+    const RESET_PROOF_LIFE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
     let snapshot = crate::session::snapshot();
     let same_room = snapshot
         .room
@@ -59,24 +72,37 @@ fn take_email_sign_in_proof_for_reset(room: &RoomId) -> bool {
         .and_then(|room_snap| room_snap.2.clone())
         .as_ref()
         == Some(room);
+    let matches = same_room
+        && proof.as_ref().is_some_and(|proof| {
+            snapshot.owner.as_ref().is_some_and(|owner| {
+                owner.origin == proof.origin
+                    && owner.user_id == proof.user_id
+                    && proof.epoch == snapshot.epoch
+                    && proof.locks == crate::account_gate::room_lock_generation()
+                    && proof.at.elapsed() < RESET_PROOF_LIFE
+            })
+        });
+    (same_room, proof.is_some(), matches)
+}
+
+fn email_sign_in_proof_matches(room: &RoomId) -> bool {
+    let proof = ACCOUNT_SIGN_IN_PROOF
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    email_sign_in_proof_state(room, &proof).2
+}
+
+fn take_email_sign_in_proof_for_reset(room: &RoomId) -> bool {
     let mut proof = ACCOUNT_SIGN_IN_PROOF
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let matches = same_room
-        && proof.as_ref().is_some_and(|(origin, user, epoch, locks)| {
-            snapshot.owner.as_ref().is_some_and(|owner| {
-                owner.origin == *origin
-                    && owner.user_id == *user
-                    && *epoch == snapshot.epoch
-                    && *locks == crate::account_gate::room_lock_generation()
-            })
-        });
+    let (same_room, proof_present, matches) = email_sign_in_proof_state(room, &proof);
     if matches {
         *proof = None;
     } else {
         tracing::warn!(
             same_room,
-            proof_present = proof.is_some(),
+            proof_present,
             "owner-PIN reset refused: no matching account sign-in proof"
         );
     }
@@ -167,6 +193,7 @@ fn owner_lock_state() -> HostResult {
             .field("has_credential", false)
             .field("needs_totp", false)
             .field("totp_proven", false)
+            .field("reset_proven", false)
             .field("biometrics_on", false)
             .field("set_at", HostValue::Null)
             .field("unlocked", false)
@@ -199,6 +226,7 @@ fn owner_lock_state() -> HostResult {
         .field("has_credential", has_credential)
         .field("needs_totp", needs_totp)
         .field("totp_proven", proven_totp)
+        .field("reset_proven", email_sign_in_proof_matches(&room))
         .field(
             "biometrics_on",
             lock.as_ref().is_some_and(|lock| lock.biometrics_on),
@@ -681,13 +709,25 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
                 .field("kind", biometric_kind_name(check.kind))
                 .field("proof", "unavailable")
                 .field("unlocked", false)
+                .field("client_ended", false)
                 .into());
         }
         let proof = proof_with_timeout(move || os.prove_biometric("Unlock eBIRForms"));
         let session_bound = same_signed_in_room(&room)
             && crate::session::snapshot().epoch == epoch_then
             && crate::account_gate::room_lock_generation() == locks_then;
+        let client_session = crate::client_session::client_session_active_here();
+        let client_ended = proof == OwnerProofResult::Verified && client_session && session_bound;
+        if client_ended {
+            crate::bir_module::with_account_database(|db| {
+                crate::client_session::clear_taxpayer_sign_in(db)?;
+                Ok(())
+            })?;
+        }
+        // Biometry is enough to end a stale client session, but not enough to open the owner's
+        // room out of it: the owner still enters the PIN or recovery key next.
         let unlocked = proof == OwnerProofResult::Verified
+            && !client_session
             && session_bound
             && crate::account_gate::unlock_room(
                 locks_then,
@@ -698,6 +738,7 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
             .field("kind", biometric_kind_name(check.kind))
             .field("proof", proof_name(proof))
             .field("unlocked", unlocked)
+            .field("client_ended", client_ended)
             .into())
     })
 }
@@ -763,6 +804,8 @@ export interface OwnerLockState {
     needs_totp: boolean;
     /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
     totp_proven: boolean;
+    /** A fresh email-code sign-in for this same account succeeded in this session; the next Set PIN is the reset. */
+    reset_proven: boolean;
     /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
     biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
@@ -806,8 +849,10 @@ export function set_owner_biometrics(enabled: boolean): Promise<OwnerBiometricAn
 
 export interface OwnerBiometricUnlock extends OwnerBiometricState {
     proof: OwnerProof;
-    /** True only after the OS verified the enrolled biometry; exactly what a correct owner PIN would release. */
+    /** True only after the OS verified the enrolled biometry outside a client session; exactly what a correct owner PIN would release. */
     unlocked: boolean;
+    /** True when the proof ended a stale client session and left the owner's room locked for the PIN or recovery key. */
+    client_ended: boolean;
 }
 /** Unlock the open room with its enrolled biometry; cancelled or unavailable changes nothing. */
 export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
@@ -828,7 +873,7 @@ mod tests {
     struct Room {
         _folder: tempfile::TempDir,
         id: RoomId,
-        _turn: std::sync::MutexGuard<'static, ()>,
+        _turn: bir_core::db::RoomPathTestTurn,
     }
 
     impl Room {
@@ -888,31 +933,10 @@ mod tests {
             bir_core::db::set_database_path_override(None);
             bir_core::platform::set_device_dir_override(None);
             crate::account_gate::lock_room_unlocked();
+            *ACCOUNT_SIGN_IN_PROOF
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
         }
-    }
-
-    /// The real email sign-in moves the process-wide account session, so this test runs in a child.
-    fn isolated(name: &str, body: impl FnOnce()) {
-        const CHILD: &str = "BIR_OWNER_LOCK_TEST_CHILD";
-        if std::env::var_os(CHILD).is_some_and(|running| running == name) {
-            body();
-            return;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                &format!("owner_lock_module::tests::{name}"),
-                "--nocapture",
-            ])
-            .env(CHILD, name)
-            .env("EBIR_TEST_ENV", "1")
-            .env("BIR_AUTH_BYPASS", "1")
-            .env("BUWIZ_NO_KEYCHAIN", "1")
-            .env("BIR_SFTP_DRY_RUN", "1")
-            .env_remove("BIR_SFTP_LIVE")
-            .status()
-            .unwrap();
-        assert!(status.success(), "{name}: the child failed");
     }
 
     fn call(name: &str, values: Vec<HostValue>) -> HostResult {
@@ -1194,13 +1218,105 @@ mod tests {
         );
     }
 
+    struct ResetEmailFake;
+
+    impl bir_core::cloud_account::Http for ResetEmailFake {
+        fn exchange(
+            &mut self,
+            request: &bir_core::cloud_account::HttpRequest,
+        ) -> Result<bir_core::cloud_account::HttpResponse, bir_core::cloud_account::CloudError>
+        {
+            const SERVER: &str = "https://api.buwiz.com";
+            let path = request.url.trim_start_matches(SERVER);
+            let body = match path {
+                "/auth/email/start" => {
+                    r#"{"request_id":"reset-request","expires_in":300,"resend_after":300,"code_length":6}"#
+                }
+                "/auth/email/verify" => {
+                    r#"{"access_token":"access-reset","refresh_token":"refresh-reset","expires_in":900}"#
+                }
+                "/me" => r#"{"user_id":"user-account-reset","email":"owner@example.test"}"#,
+                _ => {
+                    return Err(bir_core::cloud_account::CloudError::Network(format!(
+                        "no fake answer for {path}"
+                    )));
+                }
+            };
+            Ok(bir_core::cloud_account::HttpResponse {
+                status: 200,
+                body: body.to_owned(),
+            })
+        }
+    }
+
+    /// The Forgot-PIN proof is a fresh email-code sign-in for the SAME account, through the
+    /// real start/verify host path against a mock account server. It is bound to this room,
+    /// account, sign-in epoch and lock generation, and it is consumed by the next Set PIN.
+    #[test]
+    fn a_fresh_same_account_email_code_sign_in_permits_one_locked_pin_reset() {
+        crate::test_isolation::run_in_child(
+            "owner_lock_module::tests::a_fresh_same_account_email_code_sign_in_permits_one_locked_pin_reset",
+            || {
+                let _room = Room::open("user-account-reset");
+                call("set_owner_pin", pin("0817")).unwrap();
+                call("lock_now", vec![]).unwrap();
+                assert_eq!(
+                    call("set_owner_pin", pin("2468")).unwrap_err().message(),
+                    "Unlock with your current PIN first."
+                );
+
+                let mut fake = ResetEmailFake;
+                crate::cloud_email::start_with(
+                    &mut fake,
+                    "https://api.buwiz.com",
+                    "owner@example.test",
+                    1_000,
+                )
+                .unwrap();
+                let checked = crate::cloud_email::verify_with(&mut fake, "246810", 1_010).unwrap();
+                assert_eq!(
+                    crate::bir_module::to_json(&checked)["outcome"],
+                    "approved",
+                    "mock host only: the account server's email-code sign-in approved the same account"
+                );
+                assert_eq!(
+                    state()["unlocked"],
+                    false,
+                    "the email proof itself never opens the room"
+                );
+                assert_eq!(
+                    state()["reset_proven"],
+                    true,
+                    "the lock state names the fresh account proof"
+                );
+                call("set_owner_pin", pin("2468")).unwrap();
+                assert_eq!(
+                    state()["unlocked"],
+                    false,
+                    "replacing the forgotten PIN still does not reuse the old unlock"
+                );
+                assert_eq!(
+                    state()["reset_proven"],
+                    false,
+                    "the next Set PIN consumed the proof"
+                );
+                assert_eq!(
+                    call("set_owner_pin", pin("9999")).unwrap_err().message(),
+                    "Unlock with your current PIN first.",
+                    "the account proof is single-use and the lock generation moved"
+                );
+                assert_eq!(
+                    call("verify_owner_pin", pin("2468")).unwrap(),
+                    HostValue::Bool(true)
+                );
+            },
+        );
+    }
+
     #[test]
     fn a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset() {
-        if crate::test_isolation::isolate() {
-            return;
-        }
-        isolated(
-            "a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset",
+        crate::test_isolation::run_in_child(
+            "owner_lock_module::tests::a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset",
             || {
                 let room = Room::open("user-email-proof-reset");
                 call("set_owner_pin", pin("0817")).unwrap();
@@ -1461,7 +1577,7 @@ mod tests {
     }
 
     #[test]
-    fn a_windows_hello_proof_in_a_stale_client_session_clears_it_and_unlocks() {
+    fn a_windows_hello_proof_in_a_stale_client_session_ends_it_locked() {
         if crate::test_isolation::isolate() {
             return;
         }
@@ -1477,9 +1593,10 @@ mod tests {
         let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
         let answer = crate::bir_module::to_json(&answer);
         assert_eq!(answer["proof"], "verified");
-        assert_eq!(answer["unlocked"], true);
+        assert_eq!(answer["unlocked"], false);
+        assert_eq!(answer["client_ended"], true);
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
-        assert_eq!(state()["unlocked"], true);
+        assert_eq!(state()["unlocked"], false);
     }
 
     #[test]
@@ -1500,6 +1617,7 @@ mod tests {
         let answer = crate::bir_module::to_json(&answer);
         assert_eq!(answer["proof"], "cancelled");
         assert_eq!(answer["unlocked"], false);
+        assert_eq!(answer["client_ended"], false);
         assert_eq!(
             crate::account_gate::client_scope().unwrap().as_deref(),
             Some("000123453"),
