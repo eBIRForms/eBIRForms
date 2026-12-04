@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 /// exactly one place.
 pub const BIR_RECEIPT_AUTHENTICATED_DOMAIN: &str = "bir.gov.ph";
 
+/// Version of the parser/provider/policy shape used to evaluate receipt mail.
+/// Bump it whenever a fix can change the verdict of an already stored unverified mail;
+/// the poll then allows one fresh re-read even inside its ordinary backoff.
+pub const RECEIPT_AUTHENTICATION_RULE_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Authenticity {
     Verified,

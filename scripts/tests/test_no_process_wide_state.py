@@ -51,6 +51,7 @@ MACHINERY_TESTS = {
     ("nsh/src/guards.rs", "sending_env"),
     ("crates/bir-app-api/src/owner_lock_module.rs", "verify_email_code_for_reset"),
     ("crates/bir-app-api/src/agent/headless.rs", "the_multi_account_matrix_two_and_three_accounts"),
+    ("crates/bir-app-api/src/agent/headless.rs", "serve_startup_errors_reach_the_log_and_the_wait_survives_a_held_port"),
     ("crates/bir-app-api/src/agent/headless.rs", "a_read_error_refuses_the_batch_but_the_daemon_keeps_running"),
     ("crates/bir-app-api/src/agent/headless.rs", "an_old_empty_file_is_a_read_error_and_the_backstop_ends_it"),
     ("crates/bir-app-api/src/agent/headless.rs", "headless_room_source_sends_for_a_then_refuses_b_and_closes_the_room"),
