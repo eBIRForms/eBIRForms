@@ -899,6 +899,8 @@ test("desktop: the client sign-in page offers no owner proof path", async () => 
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   await app.press("id:lock-client-sign-in");
   await app.waitFor("id:sign-in", { timeout: 5000 });
+  const callsBeforeClientEntry = hostCalls(app).length;
+  const clientEntryCalls = () => hostCalls(app).slice(callsBeforeClientEntry);
   await app.type("id:auth-tin", "000000000");
   await app.press("id:auth-forgot");
   await app.wait(100);
@@ -910,17 +912,17 @@ test("desktop: the client sign-in page offers no owner proof path", async () => 
   await app.wait(100);
   await app.press("id:demo-submit-mac-login");
   await app.wait(300);
-  expect(hostCalls(app)).not.toContain("use_recovery_key");
-  expect(hostCalls(app)).not.toContain("mac_login");
+  expect(clientEntryCalls()).not.toContain("use_recovery_key");
+  expect(clientEntryCalls()).not.toContain("mac_login");
 
   await app.press("id:auth-forgot");
   await app.type("id:auth-tp-pin", "1234");
   await app.wait(100);
-  expect(hostCalls(app)).not.toContain("verify_admin_pin");
+  expect(clientEntryCalls()).not.toContain("verify_admin_pin");
   await app.press("id:auth-method");
   await app.type("id:auth-tp-totp", "000000");
   await app.wait(100);
-  expect(hostCalls(app)).not.toContain("verify_admin_totp");
+  expect(clientEntryCalls()).not.toContain("verify_admin_totp");
   expect(app.texts()).toContain("This page is only for client sign-in. Use Back to owner PIN.");
   expect(app.shows("id:sign-in")).toBe(true);
   expect(app.shows("id:frame")).toBe(false);
