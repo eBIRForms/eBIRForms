@@ -151,6 +151,7 @@ async function submitMacLogin(): Promise<void> {
     busy.set(true);
     error.set(null);
   });
+  const clientBefore = app.session().kind === "taxpayer";
   let ok = false;
   let why: string | null = null;
   try {
@@ -159,7 +160,28 @@ async function submitMacLogin(): Promise<void> {
     why = errorText(e);
   }
   busy.set(false);
-  if (!ok) return fail(why || "Mac login was cancelled or did not match.");
+  if (!ok) {
+    // In a client session a correct device login ends that session but stays locked. The host
+    // still answers false; the owner facts becoming readable is what distinguishes it from a miss.
+    if (clientBefore) {
+      let ownerFactsVisible = false;
+      try {
+        const state = store.call("auth_state");
+        ownerFactsVisible =
+          state.mode !== null ||
+          state.admin_root !== null ||
+          state.has_admin_pin === true ||
+          state.has_admin_totp === true;
+      } catch {
+        ownerFactsVisible = false;
+      }
+      if (ownerFactsVisible) {
+        app.endSession(undefined, true);
+        return fail("Client sign-in ended. Use the owner PIN, recovery key, or Mac login again.");
+      }
+    }
+    return fail(why || "Mac login was cancelled or did not match.");
+  }
   recoveredAdmin("Signed in with your Mac login. Set a new admin PIN now.");
 }
 

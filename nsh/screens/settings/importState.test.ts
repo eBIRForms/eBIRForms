@@ -21,6 +21,13 @@ test("a mixed client import names the profile creation refusal", () => {
 });
 
 test("nothing restored, nothing skipped", () => {
+
+  const fileUndated = importSentence({ kept_newer: 1, kept_file_undated: 1 });
+  expect(fileUndated).toBe(
+    "Nothing was restored. 1 was left as they are because the backup row has no readable date.",
+  );
+  expect(fileUndated).not.toContain("further along");
+
   expect(importSentence({ kept_newer: 5, kept_further_along: 5 })).toBe(
     "Nothing was restored. 5 were left as they are because this device's version is further along or newer.",
   );
@@ -30,13 +37,25 @@ test("nothing restored, nothing skipped", () => {
 });
 
 test("truthful reasons are named separately", () => {
-  expect(importSentence({ kept_newer: 3, kept_tie: 1, kept_further_along: 1, kept_device_mid_send: 1, undated: 2, queued_as_draft: 1, restored: 1 })).toBe(
-    "Restored 1 item from the backup. 1 return came in as a draft instead of queued. 1 was left as they are because this device's version is further along or newer. 1 was left untouched because this device is sending it. 1 was left as they are because the backup was not newer. 2 rows have no date, so newer cannot be proven from the backup.",
+  expect(importSentence({ kept_newer: 3, kept_tie: 1, kept_further_along: 1, kept_device_mid_send: 1, kept_file_undated: 2, skipped_mid_send: 2, undated: 2, queued_as_draft: 1, restored: 1 })).toBe(
+    "Restored 1 item from the backup. 1 return came in as a draft instead of queued. 1 was left as they are because this device's version is further along or newer. 1 was left untouched because this device is sending it. 2 were left as they are because the backup row has no readable date. 1 was left as they are because the backup was not newer. 2 were skipped because the backup copy was mid-send. 2 rows have no date, so newer cannot be proven from the backup.",
   );
 });
 
 test("unreadable parts are named", () => {
   expect(importSentence({ unmatched: 2, unreadable_parts: ["drafts.json", "year_facts.json"] })).toBe(
     "Nothing was restored. 2 couldn't be matched or read and were skipped. Could not read: drafts.json, year_facts.json.",
+  );
+});
+
+test("profile details kept and filled are said in plain words", () => {
+  expect(importSentence({ restored: 2, profile_details_kept: 3, profile_details_filled: 2 })).toBe(
+    "Restored 2 items from the backup. 3 profile details on this device were kept; 2 were filled from the file.",
+  );
+  expect(importSentence({ restored: 1, profile_details_kept: 1 })).toBe(
+    "Restored 1 item from the backup. 1 profile detail on this device was kept.",
+  );
+  expect(importSentence({ restored: 1, profile_details_filled: 1 })).toBe(
+    "Restored 1 item from the backup. 1 profile detail was filled from the file.",
   );
 });

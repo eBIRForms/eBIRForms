@@ -171,12 +171,27 @@ test("desktop: the old Background tasks address opens Jobs", async () => {
 });
 
 for (const { name, size } of SIZES) {
+  test(`${name}: a backup is restored only after the plain cross-account warning is confirmed`, async () => {
+    const app = await openSettings(size, { import: "profile" }, "transfer");
+    await app.waitFor("id:settings-import-btn");
+    await app.press("id:settings-import-btn");
+    await app.waitFor("id:settings-import-confirm-copy");
+    expect(app.texts()).toContain("Restore it only if you made it with this account. A backup made by another account can replace this account's profiles and returns.");
+    expect(calls(app)).not.toContain("import_archive");
+    await app.press("id:settings-import-confirm-cancel");
+    await app.waitFor("id:settings-import-confirm-copy", { state: "gone" });
+    expect(calls(app)).not.toContain("import_archive");
+    await app.press("id:settings-import-btn");
+    await app.press("id:settings-import-confirm-restore");
+    await app.waitFor("text:calls: import_archive");
+  }, 60_000);
+
   test(`${name}: Import asks the host; each answer says what happened, and a cancelled dialog says nothing`, async () => {
     const cases: [string, string | null][] = [
       ["database", "Database imported."],
       [
         "profile",
-        "Restored 2 items from the backup. 1 was left as they are because this device's version is further along or newer. 1 couldn't be matched or read and was skipped.",
+        "Restored 2 items from the backup. 1 return came in as a draft instead of queued. 1 was left as they are because this device's version is further along or newer. 1 was left untouched because this device is sending it. 1 was left as they are because the backup was not newer. 1 was skipped because the backup copy was mid-send. 1 row has no date, so newer cannot be proven from the backup. 1 couldn't be matched or read and was skipped. Could not read: year_facts.json.",
       ],
       ["invalid", "That zip has no taxpayer or database export in it."],
       ["fail", "Import failed: The backup's database could not be restored. The current database was left as it is."],
@@ -187,6 +202,7 @@ for (const { name, size } of SIZES) {
       await app.waitFor("id:settings-import-btn");
       expect(app.enabled("id:settings-import-btn")).toBe(true);
       await app.press("id:settings-import-btn");
+      await app.press("id:settings-import-confirm-restore");
       await app.waitFor("text:calls: import_archive");
       if (toastText) await app.waitFor(`text:${toastText}`);
       else expect(app.texts().some((t) => /imported|restored|failed/i.test(t))).toBe(false);
@@ -219,6 +235,7 @@ for (const { name, size } of SIZES) {
     // No copy yet: no Undo control.
     expect(app.shows("id:settings-import-undo-btn")).toBe(false);
     await app.press("id:settings-import-btn");
+    await app.press("id:settings-import-confirm-restore");
     await app.waitFor("id:settings-import-result");
     // The result line's Undo control shows once the copy is on the device.
     await app.waitFor("id:settings-import-undo-btn");

@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "name": "store-06-validation",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "fp-check"
+  },
+  {
+   "id": "s2-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "fp-nav-attention",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}

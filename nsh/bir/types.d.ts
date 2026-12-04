@@ -184,13 +184,17 @@ export interface ImportResult {
     kept_tie?: number;
     kept_further_along?: number;
     kept_device_mid_send?: number;
+    kept_file_undated?: number;
     undated?: number;
     queued_as_draft?: number;
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
+/** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
 export function import_archive(): Promise<ImportResult>;
 /** #523: Undo this import — the newest safety copy of the open room goes back exactly as the data was before the import; what is here now is kept as a copy first, so the undo can itself be undone. Refused while one of the account's returns is being sent. */
 export function undo_last_import(): { kind: "undone" };
@@ -295,6 +299,8 @@ export function cloud_account_email_pending(): CloudEmailStep | null;
 export interface ClientHandoffState {
     /** Whether the device offers client sign-in. */
     enabled: boolean;
+    /** A taxpayer client scope is active now; never which TIN it is. */
+    client_active: boolean;
 }
 /** Read the client-handoff switch. */
 export function client_handoff_state(): ClientHandoffState;
@@ -933,7 +939,7 @@ export interface ReturnRow {
 }
 /** What a screen says about a return's send (bir-app-api `send_state.rs`). */
 export interface SendState {
-    stage: "queued" | "sending" | "checking" | "waiting" | "held" | "needs_attention" | "refused" | "sent" | "test_sent";
+    stage: "queued" | "sending" | "checking" | "waiting" | "held" | "needs_attention" | "refused" | "sent" | "test_sent" | "receipt_unverified";
     /** The sentence the person reads. */
     line: string;
     /** The code a refusal's reason ended in (`tin_not_active`), else null. */
@@ -1029,6 +1035,8 @@ export interface OwnerLockState {
     needs_totp: boolean;
     /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
     totp_proven: boolean;
+    /** A fresh email-code sign-in for this same account succeeded in this session; the next Set PIN is the reset. */
+    reset_proven: boolean;
     /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
     biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
@@ -1072,8 +1080,10 @@ export function set_owner_biometrics(enabled: boolean): Promise<OwnerBiometricAn
 
 export interface OwnerBiometricUnlock extends OwnerBiometricState {
     proof: OwnerProof;
-    /** True only after the OS verified the enrolled biometry; exactly what a correct owner PIN would release. */
+    /** True only after the OS verified the enrolled biometry outside a client session; exactly what a correct owner PIN would release. */
     unlocked: boolean;
+    /** True when the proof ended a stale client session and left the owner's room locked for the PIN or recovery key. */
+    client_ended: boolean;
 }
 /** Unlock the open room with its enrolled biometry; cancelled or unavailable changes nothing. */
 export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
@@ -1094,12 +1104,12 @@ export function migration_state(): {
 export function migration_try_again(): void;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
-export function migration_offer_answer(answer: string): void;
+export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
 
 /** The locked older-data page's offered credential kinds; computer_login says the once-per-claim OS fallback is unused. */
 export function legacy_unlock_state(): { offered: boolean; pin: boolean; authenticator: boolean; recovery_key: boolean; computer_login: boolean };
 /** Try one old credential (`pin`, `authenticator`, `recovery_key`, `computer_login`). A match imports the data into this room. */
-export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number }>;
+export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */

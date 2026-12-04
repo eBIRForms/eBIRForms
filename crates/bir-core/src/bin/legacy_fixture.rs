@@ -1,6 +1,7 @@
-//! `legacy-fixture <run-folder>/bir_data.db` — the BIR_DEVICE_DIR contract's generator: an
+//! `legacy-fixture <run-folder>/bir_data.db [--solo]` — the BIR_DEVICE_DIR contract's generator: an
 //! unlocked pre-rooms database (the current schema, as v0.2.0 writes it) with one taxpayer
-//! profile and one Queued return. The run folder is the target's parent. Debug builds in the
+//! profile and one Queued return. `--solo` adds the ownership settings today's migration infers
+//! for that one taxpayer, for an already-set-up scratch device. The run folder is the target's parent. Debug builds in the
 //! test environment only; anything else refuses. test-support only (required-features), so no
 //! normal build contains it.
 
@@ -11,15 +12,28 @@ fn main() -> std::process::ExitCode {
     }
     let mut args = std::env::args().skip(1);
     let Some(target) = args.next() else {
-        eprintln!("usage: legacy-fixture <run-folder>/bir_data.db");
+        eprintln!("usage: legacy-fixture <run-folder>/bir_data.db [--solo]");
         return std::process::ExitCode::from(2);
+    };
+    let solo = match args.next().as_deref() {
+        None => false,
+        Some("--solo") | Some("solo") => true,
+        Some(_) => {
+            eprintln!("usage: legacy-fixture <run-folder>/bir_data.db [--solo]");
+            return std::process::ExitCode::from(2);
+        }
     };
     let target = std::path::PathBuf::from(target);
     let Some(run_folder) = target.parent().map(std::path::Path::to_path_buf) else {
         eprintln!("legacy-fixture: the target has no parent folder");
         return std::process::ExitCode::from(2);
     };
-    match bir_core::legacy_claim::fixture::write_legacy_fixture(&run_folder, &target) {
+    let write = if solo {
+        bir_core::legacy_claim::fixture::write_solo_fixture
+    } else {
+        bir_core::legacy_claim::fixture::write_legacy_fixture
+    };
+    match write(&run_folder, &target) {
         Ok(()) => {
             println!("legacy fixture written at {}", target.display());
             std::process::ExitCode::SUCCESS
