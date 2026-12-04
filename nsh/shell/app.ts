@@ -355,8 +355,6 @@ const ownerLockFace: LockInterface = {
       // The owner came back from Client sign-in before any client credential passed: the proof restores
       // exactly the session that link put away, rather than leaving the legacy sign-in page up.
       if (matched && clientSignInEntry()) startSession(lockedFrom ?? { kind: "open" });
-=======
->>>>>>> 5f6af34448f023be091d459884e5405bd42f1f36
       if (matched) await ownerPinAccepted();
       if (matched) return { kind: "ok" as const };
       // owner_lock_state is redacted in a client session. A correct first proof clears that client record
