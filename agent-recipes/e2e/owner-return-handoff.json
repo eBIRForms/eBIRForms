@@ -57,7 +57,15 @@
    "required": true,
    "linux": "linux-enable-client-handoff.json",
    "macos": "macos-enable-client-handoff.json",
-   "ios": "ios-enable-client-handoff.json"
+   "ios": "ios-enable-client-handoff.json",
+   "may_scroll": {
+    "ios": [
+     "s8"
+    ]
+   },
+   "may_scroll_reason": {
+    "ios": "s8 may scroll because the phone Settings account pane places the client hand-off switch below the first viewport"
+   }
   },
   {
    "name": "client-sign-in-open",
