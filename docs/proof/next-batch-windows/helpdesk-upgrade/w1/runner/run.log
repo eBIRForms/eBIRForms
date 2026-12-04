@@ -1,0 +1,58 @@
+2026-12-04T14:37:27.944Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T14:44:50.809Z	mock-account	127.0.0.1:3008	listening	442866ms
+2026-12-04T14:45:56.536Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-143726-5b4334ec\bir_data.db	legacy fixture generated	0ms
+2026-12-04T14:45:56.536Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-143726-5b4334ec\bir_data.db	started	0ms
+2026-12-04T14:58:39.962Z	wait	window plane	ready	763428ms
+2026-12-04T14:58:39.963Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-143726-5b4334ec\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T14:58:41.912Z	recipe	legacy-unlock-sign-in	pass	1918ms
+2026-12-04T14:58:42.308Z	app.info	info	no answer: error: Sign in to Buwiz before using eBIRForms.	272ms
+2026-12-04T14:58:42.608Z	app.info	info	no answer: error: Sign in to Buwiz before using eBIRForms.	48ms
+2026-12-04T14:58:42.914Z	app.info	info	no answer: error: Sign in to Buwiz before using eBIRForms.	53ms
+2026-12-04T14:58:43.199Z	app.info	info	no answer: error: Sign in to Buwiz before using eBIRForms.	34ms
+2026-12-04T14:58:43.496Z	app.info	info	answered	45ms
+2026-12-04T14:58:48.997Z	recipe	w1-first-run-proof	pass	5500ms
+2026-12-04T14:58:49.281Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#166	13ms
+2026-12-04T14:58:49.659Z	stop	app	stopped	117ms
+2026-12-04T14:58:51.690Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-143726-5b4334ec\bir_data.db	started	0ms
+2026-12-04T14:59:00.163Z	wait	window plane after relaunch	ready	8470ms
+2026-12-04T14:59:00.163Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-143726-5b4334ec	same scratch device and data	0ms
+2026-12-04T14:59:02.326Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	56ms
+2026-12-04T14:59:02.612Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	35ms
+2026-12-04T14:59:02.893Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	30ms
+2026-12-04T14:59:03.163Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	18ms
+2026-12-04T14:59:03.458Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	44ms
+2026-12-04T14:59:03.753Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	43ms
+2026-12-04T14:59:04.052Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	48ms
+2026-12-04T14:59:04.365Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	62ms
+2026-12-04T14:59:04.631Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	15ms
+2026-12-04T14:59:04.918Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	36ms
+2026-12-04T14:59:05.236Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	33ms
+2026-12-04T14:59:05.536Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	48ms
+2026-12-04T14:59:05.813Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	26ms
+2026-12-04T14:59:06.110Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	46ms
+2026-12-04T14:59:06.388Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	27ms
+2026-12-04T14:59:06.693Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	53ms
+2026-12-04T14:59:06.972Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	28ms
+2026-12-04T14:59:07.290Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	64ms
+2026-12-04T14:59:07.572Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	31ms
+2026-12-04T14:59:07.848Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	25ms
+2026-12-04T14:59:08.137Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	38ms
+2026-12-04T14:59:08.422Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	34ms
+2026-12-04T14:59:08.713Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	40ms
+2026-12-04T14:59:09.001Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	37ms
+2026-12-04T14:59:09.284Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	31ms
+2026-12-04T14:59:09.572Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	37ms
+2026-12-04T14:59:09.858Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	35ms
+2026-12-04T14:59:10.135Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	25ms
+2026-12-04T14:59:10.426Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	41ms
+2026-12-04T14:59:10.712Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	35ms
+2026-12-04T14:59:11.006Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	42ms
+2026-12-04T14:59:11.272Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	15ms
+2026-12-04T14:59:11.542Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	19ms
+2026-12-04T14:59:11.837Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	44ms
+2026-12-04T14:59:12.129Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	42ms
+2026-12-04T14:59:12.406Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	25ms
+2026-12-04T14:59:12.590Z	recipe	w1-relaunch-to-signin	fail at None: the relaunched app did not prove the same scratch device after the recipe: the info answer is missing device_dir, rooms_mode and database_path	23409ms
+2026-12-04T14:59:12.653Z	stop	app	stopped	63ms
+2026-12-04T14:59:12.741Z	stop	mock-account	stopped	86ms
+2026-12-04T14:59:12.744Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-143726-5b4334ec	mock device store and scratch database removed	0ms

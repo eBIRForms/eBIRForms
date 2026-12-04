@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "w1-probe-client-normal",
+  "fingerprint": "fnv1a64:7b01397329b8975f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "remember-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 380
+    },
+    {
+      "id": "pin-visible",
+      "ok": true,
+      "elapsed_ms": 198,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-06-client-normal-shots\\002-pin-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-client-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 725
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 36
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-06-client-normal-shots\\002-pin-visible.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1339
+}

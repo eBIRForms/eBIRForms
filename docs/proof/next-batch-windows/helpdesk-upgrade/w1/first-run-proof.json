@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "name": "w1-first-run-proof",
+  "params": ["owner_pin"],
+  "steps": [
+    {"id":"legacy-page","op":"wait_until","target":"legacy-unlock","timeout_ms":20000,"screenshot":true},
+    {"id":"legacy-pin-visible","op":"assert","target":"legacy-unlock-pin","visible":true,"screenshot":true},
+    {"id":"type-legacy-pin","op":"type","target":"legacy-unlock-pin","text":"$owner_pin"},
+    {"id":"no-set-pin","op":"assert","target":"set-pin-page","exists":false},
+    {"id":"no-owner-lock","op":"assert","target":"owner-lock-page","exists":false},
+    {"id":"home-frame","op":"wait_until","target":"frame","timeout_ms":20000,"screenshot":true},
+    {"id":"sidebar-line","op":"assert","target":"account-row","visible":true,"screenshot":true},
+    {"id":"open-account-menu","op":"click","target":"account-row"},
+    {"id":"menu-account","op":"wait_until","target":"menu-account","timeout_ms":5000},
+    {"id":"click-menu-account","op":"click","target":"menu-account"},
+    {"id":"settings-account-visible","op":"wait_until","target":"settings-nav-account","timeout_ms":10000,"screenshot":true},
+    {"id":"open-settings-account","op":"click","target":"settings-nav-account"},
+    {"id":"settings-open-proof","op":"wait_until","target":"settings-security","timeout_ms":10000,"screenshot":true}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "w1-probe-computer-login",
+  "fingerprint": "fnv1a64:b32de35cf951c8b8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "computer-login",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 367
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 9
+    }
+  ],
+  "elapsed_ms": 377
+}

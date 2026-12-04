@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "name": "w1-relaunch-to-signin",
+  "params": [
+    "owner_pin",
+    "quit_key"
+  ],
+  "steps": [
+    {
+      "id": "frame-before-quit",
+      "op": "wait_until",
+      "target": "frame",
+      "timeout_ms": 20000
+    },
+    {
+      "id": "quit",
+      "op": "keybinding",
+      "binding": "$quit_key",
+      "scope": "global",
+      "confirm": true
+    },
+    {
+      "id": "relaunch",
+      "op": "relaunch"
+    },
+    {
+      "id": "owner-pin-page",
+      "op": "wait_until",
+      "target": "owner-lock-page",
+      "timeout_ms": 20000,
+      "screenshot": true
+    },
+    {
+      "id": "owner-pin-visible",
+      "op": "assert",
+      "target": "owner-lock-pin",
+      "visible": true,
+      "screenshot": true
+    },
+    {
+      "id": "type-owner-pin",
+      "op": "type",
+      "target": "owner-lock-pin",
+      "text": "$owner_pin"
+    },
+    {
+      "id": "after-owner-pin",
+      "op": "wait_until",
+      "target": "sign-in",
+      "timeout_ms": 20000,
+      "screenshot": true
+    },
+    {
+      "id": "signin-visible",
+      "op": "assert",
+      "target": "auth-tin",
+      "visible": true,
+      "screenshot": true
+    },
+    {
+      "id": "hold-for-manual-probe",
+      "op": "wait_until",
+      "target": "set-pin-page",
+      "timeout_ms": 600000
+    }
+  ]
+}

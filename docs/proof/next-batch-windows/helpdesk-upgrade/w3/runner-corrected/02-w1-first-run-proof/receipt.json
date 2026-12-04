@@ -1,0 +1,69 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "w1-first-run-proof",
+  "fingerprint": "fnv1a64:73ab487a24255bab",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "legacy-page",
+      "ok": true,
+      "elapsed_ms": 157,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w3-valid\\runner-corrected\\02-w1-first-run-proof\\001-legacy-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-pin-visible",
+      "ok": true,
+      "elapsed_ms": 146,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w3-valid\\runner-corrected\\02-w1-first-run-proof\\002-legacy-pin-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-legacy-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 641
+    },
+    {
+      "id": "no-set-pin",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "no-owner-lock",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "home-frame",
+      "ok": false,
+      "error": "wait_until timed out: node `frame` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 20144,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w3-valid\\runner-corrected\\02-w1-first-run-proof\\006-home-frame.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w3-valid\\runner-corrected\\02-w1-first-run-proof\\001-legacy-page.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w3-valid\\runner-corrected\\02-w1-first-run-proof\\002-legacy-pin-visible.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w3-valid\\runner-corrected\\02-w1-first-run-proof\\006-home-frame.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 21111
+}

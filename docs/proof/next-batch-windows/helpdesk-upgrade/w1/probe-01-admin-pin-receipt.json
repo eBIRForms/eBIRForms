@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "w1-probe-admin-pin",
+  "fingerprint": "fnv1a64:b12ec007b3e92d47",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "signin-start",
+      "ok": true,
+      "elapsed_ms": 160,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-01-admin-pin-shots\\001-signin-start.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-admin-tin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 589
+    },
+    {
+      "id": "type-admin-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 394
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 15
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-01-admin-pin-shots\\001-signin-start.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1160
+}

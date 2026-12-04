@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "description": "W1 locked help-desk upgrade probe. The runner reaches the post-relaunch sign-in page and holds it there for direct gpui-agent control probes.",
+  "plant": "locked-fixture",
+  "params": {
+    "pin": "1357",
+    "client_pin": "2222"
+  },
+  "recipes": [
+    {"name":"legacy-unlock-sign-in","file":"legacy-unlock-sign-in.wants","sign_in":true,"required":true,"accounts":"mock"},
+    {"name":"w1-first-run-proof","file":"first-run-proof.json","required":true},
+    {"name":"w1-relaunch-to-signin","file":"relaunch-to-signin.json","required":true,"yes":true,"resolve":{"quit_key":{"keybinding_chords":["cmd-q","ctrl-q"]}}}
+  ]
+}

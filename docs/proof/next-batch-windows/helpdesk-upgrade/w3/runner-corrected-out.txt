@@ -1,0 +1,17 @@
+2026-12-04T16:26:59.957Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T16:27:01.486Z	mock-account	127.0.0.1:3008	listening	1528ms
+2026-12-04T16:27:02.640Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162658-7a1973a0\bir_data.db	legacy fixture generated	0ms
+2026-12-04T16:27:02.641Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162658-7a1973a0\bir_data.db	started	0ms
+2026-12-04T16:27:08.789Z	wait	window plane	ready	6147ms
+2026-12-04T16:27:08.790Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162658-7a1973a0\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T16:27:10.728Z	recipe	legacy-unlock-sign-in	pass	1913ms
+2026-12-04T16:27:10.760Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	30ms
+2026-12-04T16:27:11.025Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	14ms
+2026-12-04T16:27:11.325Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	49ms
+2026-12-04T16:27:11.620Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	43ms
+2026-12-04T16:27:11.890Z	app.info	info	answered	19ms
+2026-12-04T16:27:33.175Z	recipe	w1-first-run-proof	fail at home-frame: wait_until timed out: node `frame` not found	21128ms
+2026-12-04T16:27:33.261Z	stop	app	stopped	86ms
+2026-12-04T16:27:33.317Z	stop	mock-account	stopped	55ms
+2026-12-04T16:27:33.319Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162658-7a1973a0	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-162658-7a1973a0\\rooms\\754e5d5248916570a207d353b0ada9b8\\bir_data.db'	0ms
+e2e w3-valid-suite on windows: 1 fail, 1 not run, 1 pass. Report: C:\helpdesk-upgrade-proof\w3-valid\runner-corrected\report.md

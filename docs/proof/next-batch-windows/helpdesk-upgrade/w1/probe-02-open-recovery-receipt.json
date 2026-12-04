@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "w1-probe-open-recovery",
+  "fingerprint": "fnv1a64:93f0db1989ffc005",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "open-forgot",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 364
+    },
+    {
+      "id": "recovery-visible",
+      "ok": true,
+      "elapsed_ms": 171,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-02-open-recovery-shots\\002-recovery-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "empty-use-key",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 345
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 12
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-02-open-recovery-shots\\002-recovery-visible.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 893
+}

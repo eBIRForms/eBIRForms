@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "w1-probe-recovery-guess",
+  "fingerprint": "fnv1a64:aa2d1270329c9e20",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "type-bogus-key",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 598
+    },
+    {
+      "id": "use-key",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 393
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 12
+    }
+  ],
+  "elapsed_ms": 1004
+}

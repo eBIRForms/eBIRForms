@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "description": "W2 valid real v0.2.0 UI release database upgrade probe",
+  "plant": "locked-fixture",
+  "params": {
+    "pin": "1357",
+    "client_pin": "2222"
+  },
+  "recipes": [
+    {
+      "name": "legacy-unlock-sign-in",
+      "file": "legacy-unlock-sign-in.wants",
+      "sign_in": true,
+      "required": true,
+      "accounts": "mock"
+    },
+    {
+      "name": "w1-first-run-proof",
+      "file": "first-run-proof.json",
+      "required": true
+    },
+    {
+      "name": "w1-relaunch-to-signin",
+      "file": "relaunch-to-signin.json",
+      "required": true,
+      "yes": true,
+      "resolve": {
+        "quit_key": {
+          "keybinding_chords": [
+            "cmd-q",
+            "ctrl-q"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "w1-probe-client-home-settings",
+  "fingerprint": "fnv1a64:63510f2ba6134c05",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "client-frame",
+      "ok": true,
+      "elapsed_ms": 238,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-07-client-home-settings-shots\\001-client-frame.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "client-sidebar",
+      "ok": true,
+      "elapsed_ms": 251,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-07-client-home-settings-shots\\002-client-sidebar.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-account-menu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 388
+    },
+    {
+      "id": "menu-account",
+      "ok": true,
+      "elapsed_ms": 74
+    },
+    {
+      "id": "click-menu-account",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 429
+    },
+    {
+      "id": "settings-open",
+      "ok": true,
+      "elapsed_ms": 239,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-07-client-home-settings-shots\\006-settings-open.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-07-client-home-settings-shots\\001-client-frame.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-07-client-home-settings-shots\\002-client-sidebar.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w1\\probe-07-client-home-settings-shots\\006-settings-open.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1621
+}

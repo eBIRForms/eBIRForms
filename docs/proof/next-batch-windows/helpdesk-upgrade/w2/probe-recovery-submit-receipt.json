@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "probe-recovery-submit",
+  "fingerprint": "fnv1a64:d3a923079202f96b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "click",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 420
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 53
+    }
+  ],
+  "elapsed_ms": 473
+}

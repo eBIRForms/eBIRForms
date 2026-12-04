@@ -1,0 +1,65 @@
+id=1
+id=n1 | role=generic
+id=n2 | role=generic
+id=shell | role=generic | name=shell
+id=locked-frame | role=generic | name=locked-frame
+id=menu-row | role=generic | name=menu-row
+id=menu-app-icon | role=generic | name=menu-app-icon
+id=n1170 | role=generic
+id=menu-eBIRForms | role=button | name=eBIRForms menu
+id=n1174 | role=note | name=eBIRForms
+id=n1178 | role=generic
+id=menu-File | role=button | name=File menu
+id=n1182 | role=note | name=File
+id=n1186 | role=generic
+id=menu-Edit | role=button | name=Edit menu
+id=n1190 | role=note | name=Edit
+id=n1194 | role=generic
+id=menu-Help | role=button | name=Help menu
+id=n1198 | role=note | name=Help
+id=n1202 | role=generic
+id=n1166 | role=generic
+id=locked-screen | role=generic | name=locked-screen
+id=sign-in | role=generic | name=sign-in
+id=open-page | role=generic | name=open-page
+id=open-back-row | role=generic | name=open-back-row
+id=n1212 | role=generic
+id=auth-scroll | role=scroll | name=auth-scroll
+id=n1216 | role=generic
+id=auth-card | role=generic | name=auth-card
+id=n1398 | role=generic
+id=brand-logo | role=generic | name=Buwiz Forms
+id=n1220 | role=generic
+id=n1222 | role=generic
+id=n1224 | role=generic
+id=auth-title | role=note | name=Sign in
+id=n1230 | role=note | name=Use your recovery key, or your Mac login.
+id=n1234 | role=generic
+id=n1236 | role=note | name=TIN
+id=n1240 | role=generic
+id=n1242 | role=generic
+id=auth-tin | role=textbox | name=TIN, 9 digits | value=000000000
+id=auth-tin-dash-1 | role=generic | name=auth-tin-dash-1
+id=n1310 | role=note | name=-
+id=auth-tin-dash-2 | role=generic | name=auth-tin-dash-2
+id=n1316 | role=note | name=-
+id=n1444 | role=generic
+id=n1446 | role=note | name=Recovery key
+id=n1450 | role=generic
+id=n1452 | role=generic
+id=auth-recovery | role=textbox | name=Recovery key
+id=auth-error | role=note | name=Type the recovery key you wrote down when the admin PIN was set.
+id=n1358 | role=generic
+id=n1360 | role=generic
+id=auth-recovery-submit | role=button | name=Use key
+id=n1458 | role=note | name=Use key
+id=n1382 | role=generic
+id=n1384 | role=generic
+id=auth-forgot | role=button | name=I remember my PIN
+id=n1394 | role=note | name=I remember my PIN
+id=n1434 | role=generic
+id=auth-mac-login | role=button | name=Use my Mac login instead
+id=n1442 | role=generic
+id=n1438 | role=note | name=Use my Mac login instead
+id=toaster | role=generic | name=toaster
+id=n8 | role=generic

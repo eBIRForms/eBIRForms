@@ -1,0 +1,101 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "w1-probe-client-admin-override",
+  "fingerprint": "fnv1a64:266f8c6da16b4db5",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "pre",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "backspace-1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 507
+    },
+    {
+      "id": "backspace-2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "backspace-3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 361
+    },
+    {
+      "id": "backspace-4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 374
+    },
+    {
+      "id": "backspace-5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 352
+    },
+    {
+      "id": "backspace-6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 374
+    },
+    {
+      "id": "backspace-7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 370
+    },
+    {
+      "id": "backspace-8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 345
+    },
+    {
+      "id": "backspace-9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 395
+    },
+    {
+      "id": "type-client-tin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 390
+    },
+    {
+      "id": "admin-pin-visible",
+      "ok": true,
+      "elapsed_ms": 148,
+      "screenshot": {
+        "path": "C:\\helpdesk-upgrade-proof\\w2-valid\\probe-05-client-admin-override-shots\\012-admin-pin-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-admin-override-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 355
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 10
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\helpdesk-upgrade-proof\\w2-valid\\probe-05-client-admin-override-shots\\012-admin-pin-visible.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4421
+}

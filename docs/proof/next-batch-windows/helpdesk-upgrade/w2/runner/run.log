@@ -1,0 +1,21 @@
+2026-12-04T15:48:46.104Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T15:48:47.617Z	mock-account	127.0.0.1:3008	listening	1512ms
+2026-12-04T15:48:48.853Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-154844-f8e22d41\bir_data.db	legacy fixture generated	0ms
+2026-12-04T15:48:48.853Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-154844-f8e22d41\bir_data.db	started	0ms
+2026-12-04T15:48:54.988Z	wait	window plane	ready	6134ms
+2026-12-04T15:48:54.989Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-154844-f8e22d41\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:48:57.043Z	recipe	legacy-unlock-sign-in	pass	2031ms
+2026-12-04T15:48:57.090Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	45ms
+2026-12-04T15:48:57.386Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	45ms
+2026-12-04T15:48:57.655Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	18ms
+2026-12-04T15:48:57.968Z	app.info	info	answered	62ms
+2026-12-04T15:49:01.117Z	recipe	w1-first-run-proof	pass	3147ms
+2026-12-04T15:49:01.131Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#177	12ms
+2026-12-04T15:49:01.466Z	stop	app	stopped	105ms
+2026-12-04T15:49:03.490Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-154844-f8e22d41\bir_data.db	started	0ms
+2026-12-04T15:49:09.700Z	wait	window plane after relaunch	ready	6207ms
+2026-12-04T15:49:09.700Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-154844-f8e22d41	same scratch device and data	0ms
+2026-12-04T15:59:11.415Z	recipe	w1-relaunch-to-signin	fail at hold-for-manual-probe: wait_until timed out: node `set-pin-page` not found	610095ms
+2026-12-04T15:59:11.514Z	stop	app	stopped	98ms
+2026-12-04T15:59:11.573Z	stop	mock-account	stopped	58ms
+2026-12-04T15:59:11.574Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-154844-f8e22d41	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-154844-f8e22d41\\rooms\\29502bb3438c2cbdf2f8dd531d820d33\\bir_data.db'	0ms
