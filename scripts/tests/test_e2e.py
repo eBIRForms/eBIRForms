@@ -1904,6 +1904,17 @@ class AccountsMockTests(unittest.TestCase):
         wrong["owner_pin"] = "0000"
         self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
 
+    def test_mock_mode_allows_the_runner_legacy_pin_only_in_the_legacy_pin_box(self):
+        params = E2E.mock_account_params()
+        fixture = {"op": "type", "target": "legacy-unlock-pin", "text": "$legacy_pin"}
+        self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
+        self.assertTrue(E2E.is_secret_entry({**fixture, "target": "settings-pin-cells"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({**fixture, "text": "2468"}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["legacy_pin"] = "0000"
+        self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
+
     def test_sign_in_screenshots_stop_after_any_secret_entry(self):
         shot = {"op": "wait_until", "target": "gate-email", "screenshot": True}
         self.assertIsNone(E2E.sign_in_recipe_problem(shot, secret_started=False))
@@ -2364,6 +2375,7 @@ class AccountsMockTests(unittest.TestCase):
                 ("legacy-fixture", "bypass", "without mock"),
                 ("other-generator", "mock", "legacy-fixture"),
                 ("legacy-fixture", "mock", None),
+                ("released-v020-lock", "mock", None),
             ):
                 with self.subTest(plant=plant, accounts=accounts):
                     suite = suite_of(folder, [{"name": "x", "file": "x.wants", "sign_in": True}])
@@ -3077,6 +3089,21 @@ class FileTests(unittest.TestCase):
             self.assertIsNone(error)
             error = E2E.await_mock_relay_submission_now({"count": 2, "timeout_ms": 1}, context, E2E.RunLog(None, echo=False))
             self.assertIn("fewer than the positive control's 2", error)
+
+
+    def test_the_pin_reset_mail_step_reads_the_mock_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            log_path = folder / "mock-account.log"
+            context = {"out": folder}
+            error = E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False))
+            self.assertIn("cannot be read", error)
+            log_path.write_text("[mock-account] PIN reset mail for account-a@example.com: Your eBIRForms PIN reset code\n", encoding="utf-8")
+            error = E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False))
+            self.assertIn("did not record both", error)
+            with log_path.open("a", encoding="utf-8") as out:
+                out.write("[mock-account] PIN reset mail for account-a@example.com: A PIN reset was asked for in eBIRForms\n")
+            self.assertIsNone(E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False)))
 
     def test_the_relay_count_assertion_holds_only_at_the_count_the_end_captured(self):
         with tempfile.TemporaryDirectory() as folder:

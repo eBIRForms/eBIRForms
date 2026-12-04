@@ -17,6 +17,9 @@ export interface DebugLockParams {
   client?: boolean;
   auto?: boolean;
   forgotVerified?: boolean;
+  resetCode?: boolean;
+  resetWrong?: boolean;
+  resetExpired?: boolean;
   clientEnded?: boolean;
   totp?: boolean;
   retry?: boolean;
@@ -91,6 +94,16 @@ const stub: LockInterface = {
   forgot: async () => {
     calls.set([...calls(), "forgot"]);
     return current.forgotVerified === true;
+  },
+  startReset: async () => {
+    calls.set([...calls(), "startReset"]);
+    return current.resetCode === true ? { kind: "code", expires_in: 600 } : { kind: "unavailable", message: null };
+  },
+  verifyReset: async (code) => {
+    calls.set([...calls(), `verifyReset ${code}`]);
+    if (current.resetWrong === true) return { kind: "wrong", message: "That code is not right." };
+    if (current.resetExpired === true) return { kind: "expired", message: "That reset code has expired. Ask for a new one." };
+    return { kind: "verified" };
   },
   signOut: () => calls.set([...calls(), "signOut"]),
   clientSignIn: () => calls.set([...calls(), "clientSignIn"]),

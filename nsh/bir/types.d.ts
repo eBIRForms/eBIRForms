@@ -298,6 +298,19 @@ export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
 
+export interface CloudPinResetStep {
+    step: "code" | "unavailable";
+    expires_in: number;
+    message: string | null;
+}
+export interface CloudPinResetCheck {
+    outcome: "verified" | "wrong" | "expired" | "unavailable";
+    message: string | null;
+}
+export function cloud_pin_reset_start(device_name: string | null): Promise<CloudPinResetStep>;
+export function cloud_pin_reset_verify(code: string): Promise<CloudPinResetCheck>;
+export function cloud_pin_reset_cancel(): null;
+
 export interface ClientHandoffState {
     /** Whether the device offers client sign-in. */
     enabled: boolean;

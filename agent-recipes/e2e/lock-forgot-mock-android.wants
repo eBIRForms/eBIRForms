@@ -1,6 +1,6 @@
 # The Android narrow route of the mock Forgot PIN proof: the desktop file locks with the mod+l keyboard shortcut,
 # which a phone does not have; the narrow layout locks through nb-avatar then nb-menu-lock (nsh/shell/Narrow.tsx).
-# The account-server PIN-reset route is not live yet, so the proof ends at the plain try-later sentence.
+# The mock account server mails the deterministic PIN-reset code; a wrong code first proves the old PIN path is untouched, then the verified code opens Set PIN.
 wait_until frame --timeout-ms 20000
 click nb-avatar
 wait_until nb-menu-lock --timeout-ms 5000
@@ -10,4 +10,12 @@ wait_until owner-lock-account --timeout-ms 5000
 wait_until owner-lock-pin --timeout-ms 5000
 wait_until lock-sign-out --timeout-ms 5000
 click lock-forgot
-wait_until lock-forgot-note --timeout-ms 5000 --screenshot
+wait_until lock-reset-code --timeout-ms 10000 --screenshot
+type lock-reset-code 000000
+wait_until lock-reset-message --timeout-ms 5000 --screenshot
+type lock-reset-code $code_2
+wait_until set-pin-page --timeout-ms 10000 --screenshot
+type set-pin-first $owner_pin_reset
+type set-pin-again $owner_pin_reset
+click set-pin-done
+wait_until frame --timeout-ms 20000 --screenshot
