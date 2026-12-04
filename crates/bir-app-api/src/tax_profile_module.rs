@@ -5134,4 +5134,89 @@ mod tests {
         crate::session::close(crate::session::Reason::SignOut);
         bir_core::platform::set_device_dir_override(None);
     }
+
+    /// #527 box 24: the verb's real workhorse captured its room generation before the browser
+    /// flow. When that room closes before the callback answers, the grant is refused and nothing
+    /// is written; the same write under the room's current generation is the positive control.
+    #[test]
+    fn a_late_oauth_bind_after_the_room_closed_is_refused() {
+        let _turn = crate::open_room::room_test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let (first_db, first_generation) = crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "https://api.buwiz.test".into(),
+        )
+        .unwrap();
+        ok(
+            create_taxpayer,
+            vec![json!({
+                "tin_root": "123-456-788",
+                "name": "Example Trading Corp",
+                "taxpayer_type": "Corporation",
+                "head_office": {"rdo_code": "040", "registered_address": "1 Example Street, Pasig"}
+            })],
+        );
+        crate::session::close(crate::session::Reason::SignOut);
+        let (_second_db, second_generation) = crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "https://api.buwiz.test".into(),
+        )
+        .unwrap();
+        assert_ne!(first_generation, second_generation);
+
+        TEST_INBOX_OAUTH.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                Ok((
+                    "receipts@example.com".to_string(),
+                    "access-token".to_string(),
+                    "refresh-token".to_string(),
+                ))
+            }));
+        });
+        let refused = connect_inbox_oauth_run(HEAD, &first_db, Some(first_generation))
+            .expect_err("the late bind wrote after its room closed");
+        assert!(
+            refused.message().contains("room changed"),
+            "{}",
+            refused.message()
+        );
+        {
+            let guard = first_db.lock().unwrap();
+            assert!(
+                guard
+                    .inbox_oauth_tokens("receipts@example.com")
+                    .unwrap()
+                    .is_none(),
+                "the late bind left a mail grant behind"
+            );
+        }
+        TEST_INBOX_OAUTH.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                Ok((
+                    "receipts@example.com".to_string(),
+                    "access-token".to_string(),
+                    "refresh-token".to_string(),
+                ))
+            }));
+        });
+        connect_inbox_oauth_run(HEAD, &first_db, Some(second_generation))
+            .expect("the positive control binds in the open room");
+        {
+            let guard = first_db.lock().unwrap();
+            assert!(
+                guard
+                    .inbox_oauth_tokens("receipts@example.com")
+                    .unwrap()
+                    .is_some(),
+                "the positive control wrote no grant"
+            );
+        }
+        crate::session::close(crate::session::Reason::SignOut);
+        bir_core::platform::set_device_dir_override(None);
+    }
 }

@@ -2563,6 +2563,17 @@ fn mac_login(
         if matched && LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.get()) {
             crate::account_gate::lock_room_unlocked();
         }
+        // A device login is enough to end a stale client session, but not enough to open the
+        // owner's room out of it: the owner still enters the PIN or recovery key next.
+        if matched && crate::client_session::client_session_active_here() {
+            if crate::account_gate::room_lock_generation() == locks_then {
+                crate::bir_module::with_account_database(|db| {
+                    crate::client_session::clear_taxpayer_sign_in(db)?;
+                    Ok(())
+                })?;
+            }
+            return Ok(HostValue::Bool(false));
+        }
         let unlocked = matched
             && crate::account_gate::unlock_room(
                 locks_then,
@@ -3452,13 +3463,44 @@ pub(crate) fn receipt_page(
     Some(receipt_page_from_row(&receipt, mailbox))
 }
 
+fn receipt_belongs_to_printed_send(
+    receipt: &bir_core::db::SubmissionReceipt,
+    authorized_at: Option<&str>,
+    submitted_at: Option<&str>,
+) -> bool {
+    let Some(submitted_at) = submitted_at else {
+        return false;
+    };
+    let date_str = format!("{}T{}", receipt.received_date, receipt.received_time);
+    let Ok(receipt_naive) = chrono::NaiveDateTime::parse_from_str(&date_str, "%Y-%m-%dT%H:%M:%S")
+    else {
+        return false;
+    };
+    let Some(offset) = chrono::FixedOffset::east_opt(8 * 3600) else {
+        return false;
+    };
+    use chrono::TimeZone;
+    let Some(receipt_dt) = offset.from_local_datetime(&receipt_naive).single() else {
+        return false;
+    };
+    bir_core::filing_queue::receipt_belongs_to_this_generation(
+        receipt_dt,
+        authorized_at,
+        submitted_at,
+    )
+}
+
 /// The linked receipt page, or the still-unlinked receipt stored for this exact send.
 /// An unverified receipt never becomes `receipt_id`; this fallback is what lets the
-/// person open it while the return stays Submitted.
+/// person open it while the return stays Submitted. The filename is not enough on an
+/// amendment: the original and amendment share it, so the fallback also applies the
+/// same generation check that keeps the original's mail from confirming the amendment.
 fn receipt_page_for_send(
     db: &Database,
     receipt_id: Option<i64>,
     submission_filename: Option<&str>,
+    authorized_at: Option<&str>,
+    submitted_at: Option<&str>,
     mailbox: &str,
 ) -> Option<bir_print::frozen_html::ReceiptPage> {
     if let Some(page) = receipt_page(db, receipt_id, mailbox) {
@@ -3469,7 +3511,7 @@ fn receipt_page_for_send(
         .get_submission_receipts_by_filename(filename)
         .ok()?
         .into_iter()
-        .next()?;
+        .find(|receipt| receipt_belongs_to_printed_send(receipt, authorized_at, submitted_at))?;
     Some(receipt_page_from_row(&receipt, mailbox))
 }
 
@@ -3504,6 +3546,11 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft
+                    .queue_authorization
+                    .as_ref()
+                    .map(|authorization| authorization.authorized_at.as_str()),
+                draft.submitted_at.as_deref(),
                 &draft.email,
             );
             Ok((
@@ -3523,6 +3570,11 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft
+                    .queue_authorization
+                    .as_ref()
+                    .map(|authorization| authorization.authorized_at.as_str()),
+                draft.submitted_at.as_deref(),
                 &draft.email_address,
             );
             Ok((
@@ -3547,6 +3599,12 @@ pub(crate) fn print_fields(
                     db,
                     draft.lifecycle().receipt_id,
                     draft.lifecycle().submission_filename.as_deref(),
+                    draft
+                        .lifecycle()
+                        .queue_authorization
+                        .as_ref()
+                        .map(|authorization| authorization.authorized_at.as_str()),
+                    draft.lifecycle().submitted_at.as_deref(),
                     draft.submission_email(),
                 );
                 Ok((draft.print_field_map(), page, is_dry_run(&draft.lifecycle().status, draft.lifecycle().submitted_dry_run), draft.draft_id()))
@@ -4010,6 +4068,11 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                     .field("duplicates_merged", counts.duplicates_merged as i64)
                     .field("profiles_refused", counts.profiles_refused as i64)
                     .field("profiles_merged", counts.profiles_merged as i64)
+                    .field("profile_details_kept", counts.profile_details_kept as i64)
+                    .field(
+                        "profile_details_filled",
+                        counts.profile_details_filled as i64,
+                    )
                     .field(
                         "unreadable_parts",
                         HostValue::Array(
@@ -4064,9 +4127,63 @@ pub(crate) fn restore_database_archive(archive: &std::path::Path, stamp: u64) ->
             ));
         }
     };
+    refuse_foreign_pre_rooms_backup(archive, session.owner.as_ref())?;
     let staged = bir_core::import::stage_database_zip(archive, &db_path)
         .map_err(|error| HostError::new(error.to_string()))?;
     restore_staged_database(staged, &db_path, stamp)
+}
+
+/// #527 box 13: a `bir_data.pre-rooms-*` zip is not a device-wide backup. It belongs to the
+/// account the move's durable record names; without that exact ownership proof the real restore
+/// verb refuses before the archive is even staged.
+fn refuse_foreign_pre_rooms_backup(
+    archive: &std::path::Path,
+    owner: Option<&crate::session::Owner>,
+) -> Result<(), HostError> {
+    let refusal = || {
+        HostError::new(
+            "This backup belongs to another account. Sign in as the account it belongs to before restoring it.",
+        )
+    };
+    let unproven = || {
+        HostError::new(
+            "This backup cannot be restored because this device cannot prove the account it belongs to.",
+        )
+    };
+    let layout = bir_core::rooms::Layout::here();
+    if !layout.device_db().is_file() {
+        return Err(unproven());
+    }
+    let Ok(claim) = bir_core::legacy_claim::LegacyClaim::at(layout) else {
+        return Err(unproven());
+    };
+    let Ok(Some(record)) = claim.record() else {
+        return Err(unproven());
+    };
+    let zip_hash = pre_rooms_archive_sha256(archive);
+    let entry_hash = bir_core::legacy_claim::zip_entry_sha256(archive).ok();
+    let zip_matches = zip_hash
+        .as_deref()
+        .is_some_and(|hash| record.zip_sha256.as_deref() == Some(hash));
+    let entry_matches = entry_hash
+        .as_deref()
+        .is_some_and(|hash| record.raw_sha256.as_deref() == Some(hash));
+    if !zip_matches && !entry_matches {
+        return Ok(());
+    }
+    if entry_matches && !zip_matches && record.zip_sha256.is_some() {
+        return Err(refusal());
+    }
+    let Some(owner) = owner else {
+        return Err(refusal());
+    };
+    let owns = record.origin.as_deref() == Some(owner.origin.as_str())
+        && record.user_id.as_deref() == Some(owner.user_id.as_str());
+    if owns { Ok(()) } else { Err(refusal()) }
+}
+
+fn pre_rooms_archive_sha256(path: &std::path::Path) -> Option<String> {
+    bir_core::legacy_claim::file_sha256(path).ok()
 }
 
 #[cfg(test)]
@@ -5528,6 +5645,8 @@ export interface ImportResult {
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
 /** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
@@ -5726,6 +5845,80 @@ mod tests {
                 },
             })
             .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// An amendment is a new send generation even when its filename is the original's.
+    /// The original's confirmation mail is evidence of the original send, never a receipt
+    /// page for the amendment that has no receipt of its own yet.
+    #[test]
+    fn an_amendments_print_page_does_not_show_the_originals_receipt() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let profile = demo_profile();
+        let tin = profile.tin.full();
+        let filename = "00012345300000-2551Qv2018-122026Q1.xml";
+        let mut draft =
+            bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 1);
+        draft.is_amended = true;
+        draft.status = bir_core::forms::FilingStatus::Submitted;
+        draft.submission_filename = Some(filename.to_string());
+        draft.submitted_at = Some("2026-06-02T15:00:00+08:00".to_string());
+        let mut authorization = bir_core::filing_queue::QueueAuthorization::new(
+            "2551Q",
+            tin.clone(),
+            draft.period_code(),
+            bir_core::filing_queue::QueueAuthSource::Gui,
+        );
+        authorization.authorized_at = "2026-06-02T14:59:00+08:00".to_string();
+        draft.queue_authorization = Some(authorization);
+        let draft_json = serde_json::to_string(&draft).unwrap();
+
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, status, data_json, updated_at)
+                     VALUES (?1, '2551Q', 2026, 1, 'Submitted', ?2, '2026-06-02 15:00:00')",
+                    (&tin, &draft_json),
+                )
+                .map_err(db_error)?;
+            let receipt = bir_core::receipt::BirReceiptConfirmation {
+                filename: filename.to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(15, 1, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+                raw_text: "the original send's receipt".to_string(),
+                raw_html: None,
+            };
+            db.save_submission_receipt_with_email_date(&receipt, None)
+                .map_err(db_error)?;
+            let (_, page, _, _) = print_fields(db, &tin, "2551Q", 2026, Some(1))?;
+            assert!(
+                page.is_none(),
+                "the amendment must not print the original send's receipt"
+            );
+
+            let amendment_receipt = bir_core::receipt::BirReceiptConfirmation {
+                filename: filename.to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 6, 2).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(15, 5, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+                raw_text: "the amendment's own receipt".to_string(),
+                raw_html: None,
+            };
+            db.save_submission_receipt_with_email_date(&amendment_receipt, None)
+                .map_err(db_error)?;
+            let (_, page, _, _) = print_fields(db, &tin, "2551Q", 2026, Some(1))?;
+            assert_eq!(
+                page.map(|page| page.body_text).as_deref(),
+                Some("the amendment's own receipt"),
+                "a receipt of this amendment generation still prints"
+            );
             Ok(())
         })
         .unwrap();
@@ -6031,6 +6224,72 @@ mod tests {
             let again = resolve(code, period, "received").unwrap_err();
             assert_eq!(again.message(), NOT_WAITING_FOR_AN_ANSWER, "{code}");
         }
+    }
+
+    /// #527 box 20: when the pending relay send belongs to a server the device no longer signs
+    /// into, the row is resolvable by hand. "Received" closes it as the filing truth the person
+    /// confirmed; "not received" releases it to Draft. Both clear the pending relay record.
+    #[test]
+    fn a_send_waiting_for_a_server_left_can_be_cleared_by_hand() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+                server_url: "https://server-b.example".into(),
+                access_token: "test-access".into(),
+                refresh_token: "test-refresh".into(),
+                access_expires_at_unix: 4_000_000_000,
+                user_id: "user-a".into(),
+                email: None,
+                offline: false,
+                last_refresh_unix: 0,
+                practice: false,
+            })
+            .unwrap();
+            let pending = r#"{"submission_id":"s1","server":"https://server-left.example"}"#;
+            for (code, period, reason_key, answer, wanted) in [
+                ("2551Q", 1, "last_error", "received", "Submitted"),
+                ("1601C", 2, "submission_error", "not_received", "Draft"),
+            ] {
+                let id = unknown_outcome(code, period, reason_key);
+                with_database(|db| {
+                    db.conn_for_tests()
+                        .execute(
+                            "UPDATE form_drafts SET data_json = json_set(data_json, '$.relay_pending', ?1) WHERE id = ?2",
+                            (pending, id),
+                        )
+                        .unwrap();
+                    Ok(())
+                })
+                .unwrap();
+                assert_eq!(send_of(id)["stage"], "waiting", "{code}");
+                assert_eq!(
+                    send_of(id)["line"],
+                    "Waiting for the server you left.",
+                    "{code}"
+                );
+                assert_eq!(send_of(id)["can_resolve"], true, "{code}");
+                resolve(code, period, answer).unwrap();
+                let (status, stored) = stored_row(id);
+                assert_eq!(status, wanted, "{code}");
+                assert!(
+                    stored
+                        .get("relay_pending")
+                        .is_none_or(serde_json::Value::is_null),
+                    "{code}: relay_pending survived the manual clear: {stored}"
+                );
+            }
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        // One child process keeps the account-file answer stable: the shared sign-in cache is
+        // process-wide, while the parent suite writes sign-in files in parallel.
+        run_in_scratch_process(
+            "a_send_waiting_for_a_server_left_can_be_cleared_by_hand",
+            &ScratchDir::new("server-left-clear"),
+        );
     }
 
     /// While the worker asks Buwiz how the send went (`checking`), neither answer is taken and nothing moves.
@@ -10275,6 +10534,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
+        write_neutral_legacy_claim_record(&layout);
         let source = Database::open(scratch.join("source.db")).unwrap();
         source
             .create_taxpayer(new_taxpayer("987654320", "Restored Holdings Inc"))
@@ -10420,7 +10680,64 @@ mod tests {
             Ok(())
         })
         .unwrap();
+        write_neutral_legacy_claim_record(&layout);
         scratch
+    }
+
+    /// Ordinary restore fixtures carry a completed claim record that matches no archive: with no
+    /// positive legacy-backup proof missing, the content rule below is what the test exercises.
+    pub(super) fn write_neutral_legacy_claim_record(layout: &bir_core::rooms::Layout) {
+        write_legacy_claim_record(layout, legacy_claim_record("not-user-a", None, None));
+    }
+
+    fn legacy_claim_record(
+        user_id: &str,
+        raw_sha256: Option<String>,
+        zip_sha256: Option<String>,
+    ) -> bir_core::legacy_claim::Record {
+        bir_core::legacy_claim::Record {
+            stamp: "stamp".into(),
+            room: None,
+            origin: Some("example.test".into()),
+            user_id: Some(user_id.into()),
+            email: None,
+            unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
+            empty_room_aside: false,
+            empty_room_file: None,
+            os_login_used: false,
+            raw_user_version: None,
+            raw_sha256,
+            zip: Some("bir_data.pre-rooms-test-deadbeef.zip".into()),
+            zip_sha256,
+            hash_checked: false,
+            open_checked: false,
+            step: bir_core::legacy_claim::Step::Done,
+            failure: None,
+            done_at: Some("2026-12-01T00:00:00+00:00".into()),
+            launch_days: Vec::new(),
+            room_opened_since: false,
+            zip_deleted_at: None,
+            legacy_file: None,
+            owner_pin_phc: None,
+        }
+    }
+
+    fn write_legacy_claim_record(
+        layout: &bir_core::rooms::Layout,
+        record: bir_core::legacy_claim::Record,
+    ) {
+        let store = bir_core::rooms::DeviceStore::open(layout).unwrap();
+        drop(store);
+        let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+        conn.execute(
+            "INSERT INTO migration (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![
+                bir_core::legacy_claim::RECORD_KEY,
+                serde_json::to_string(&record).unwrap()
+            ],
+        )
+        .unwrap();
     }
 
     /// A database backup archive of a database holding "Restored Holdings Inc".
@@ -10598,6 +10915,137 @@ mod tests {
         run_in_scratch_process(
             "a_database_archive_that_fails_its_checks_changes_nothing",
             &ScratchDir::new("unfit"),
+        );
+    }
+
+    /// #527 box 13: a pre-rooms safety zip is the claiming account's backup, never a device-wide
+    /// backup. A record naming another account refuses the real restore verb before anything is
+    /// staged; the same zip with its own account's record restores (the positive control).
+    #[test]
+    fn a_pre_rooms_backup_restores_only_for_the_account_it_belongs_to() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let good = good_database_archive(&scratch);
+            let original_name = scratch
+                .join("inputs")
+                .join("bir_data.pre-rooms-test-deadbeef.zip");
+            std::fs::copy(&good, &original_name).unwrap();
+            let archive = scratch.join("inputs").join("renamed-backup.zip");
+            std::fs::copy(&original_name, &archive).unwrap();
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            let archive_hash = pre_rooms_archive_sha256(&archive).unwrap();
+            let archive_entry_hash = bir_core::legacy_claim::zip_entry_sha256(&archive).unwrap();
+            let write_record = |user_id: &str, zip_sha256: Option<String>| {
+                write_legacy_claim_record(
+                    &layout,
+                    legacy_claim_record(user_id, Some(archive_entry_hash.clone()), zip_sha256),
+                );
+            };
+
+            write_record("user-b", Some(archive_hash.clone()));
+            let error = restore_database_archive(&archive, 41)
+                .expect_err("another account restored the pre-rooms backup");
+            assert!(
+                error.message().contains("belongs to another account"),
+                "{}",
+                error.message()
+            );
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            write_record("user-a", Some("00".repeat(32)));
+            let error = restore_database_archive(&archive, 42)
+                .expect_err("a different zip under the recorded name restored");
+            assert!(
+                error.message().contains("belongs to another account"),
+                "{}",
+                error.message()
+            );
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            write_record("user-a", Some(archive_hash));
+            restore_database_archive(&archive, 43).expect("the owning account restores");
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_pre_rooms_backup_restores_only_for_the_account_it_belongs_to",
+            &ScratchDir::new("pre-rooms-owner"),
+        );
+    }
+
+    fn assert_restore_refused_without_claim_proof(scratch: &std::path::Path) {
+        let archive = good_database_archive(scratch);
+        let error = restore_database_archive(&archive, 44)
+            .expect_err("a restore without positive claim proof was allowed");
+        assert!(
+            error
+                .message()
+                .contains("cannot prove the account it belongs to"),
+            "{}",
+            error.message()
+        );
+        assert_eq!(profile_names(), ["Kept Trading Corp"]);
+    }
+
+    #[test]
+    fn pre_rooms_restore_fails_closed_without_the_device_database() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            std::fs::remove_file(scratch.join("device.db")).unwrap();
+            assert_restore_refused_without_claim_proof(&scratch);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "pre_rooms_restore_fails_closed_without_the_device_database",
+            &ScratchDir::new("pre-rooms-no-device-db"),
+        );
+    }
+
+    #[test]
+    fn pre_rooms_restore_fails_closed_when_the_claim_store_is_unreadable() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            std::fs::write(scratch.join("device.db"), b"not a sqlite database").unwrap();
+            assert_restore_refused_without_claim_proof(&scratch);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "pre_rooms_restore_fails_closed_when_the_claim_store_is_unreadable",
+            &ScratchDir::new("pre-rooms-unreadable-claim"),
+        );
+    }
+
+    #[test]
+    fn pre_rooms_restore_fails_closed_without_a_claim_record() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let conn = rusqlite::Connection::open(scratch.join("device.db")).unwrap();
+            conn.execute(
+                "DELETE FROM migration WHERE key = ?1",
+                rusqlite::params![bir_core::legacy_claim::RECORD_KEY],
+            )
+            .unwrap();
+            drop(conn);
+            assert_restore_refused_without_claim_proof(&scratch);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "pre_rooms_restore_fails_closed_without_a_claim_record",
+            &ScratchDir::new("pre-rooms-no-claim-record"),
         );
     }
 
@@ -11118,6 +11566,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
+                write_neutral_legacy_claim_record(&layout);
                 let archive = good_database_archive(&scratch);
                 // Even a single-room name on this thread must not split the import: the open room is
                 // the database slot, so it is the file the archive replaces.
@@ -11167,6 +11616,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
+                write_neutral_legacy_claim_record(&layout);
                 let archive = good_database_archive(&scratch);
                 FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
                 FAIL_NEXT_RESTORE_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -11243,6 +11693,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
+                write_neutral_legacy_claim_record(&layout);
                 let archive = good_database_archive(&scratch);
                 FAIL_NEXT_RESTORE_INSTALL.store(true, std::sync::atomic::Ordering::SeqCst);
                 FAIL_NEXT_RESTORE_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
