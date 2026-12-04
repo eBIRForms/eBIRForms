@@ -1460,7 +1460,7 @@ export interface QueuedTiming {
 
 /** The ids of the Queued returns in the cached filed list (read now when it was dropped), as one sorted text; "" for none. Always "" behind a lock: nothing is read for nobody. */
 function queuedKey(): string {
-  if (cloudLocked() || appLocked()) return "";
+  if (!chromeVisible() || cloudLocked() || appLocked()) return "";
   return untracked(() => store.returns("filed"))
     .filter((r) => r.status === "Queued")
     .map((r) => r.id)
@@ -1469,8 +1469,8 @@ function queuedKey(): string {
 }
 
 /**
- * One look of the Queued watch. It does nothing until the frame is shown (booted, the account gate open, first-run setup done, no
- * sign-in in front). With a return Queued it reads the worker's lists (WORKER_KEYS) on each look for fastMs after the Queued set last
+ * One look of the Queued watch. It does nothing until the frame is shown (booted, the account and owner gates open,
+ * first-run setup done, no sign-in in front). With a return Queued it reads the worker's lists (WORKER_KEYS) on each look for fastMs after the Queued set last
  * changed or a queue action was made; a return that stays Queued (the worker is off, SFTP is down, the computer is offline) is then
  * read every slowMs even when the normal events poll is disabled. A change in the set, a new queue
  * action, or the frame coming back from a lock starts the fast phase again.
