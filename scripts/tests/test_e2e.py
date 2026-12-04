@@ -355,6 +355,12 @@ class SafetyTests(unittest.TestCase):
         step = {"op": "type", "target": "new-tp-pin", "text": "$pin"}
         self.assertTrue(E2E.is_secret_entry(step, params, accounts="mock"))
 
+    def test_the_mock_pin_fixture_exempts_only_its_own_target_item(self):
+        params = {"pin": "1234"}
+        step = {"op": "type", "target": "owner-lock-pin", "text": "$pin",
+                "words": ["login-password", "owner-lock-pin"]}
+        self.assertTrue(E2E.is_secret_entry(step, params, accounts="mock"))
+
     def test_the_never_admitted_probe_error_carries_the_probe_own_words(self):
         # #751: the probe's error text must survive into the refusal, not be dropped with the report.
         source = open(E2E.__file__, encoding="utf-8").read() if hasattr(E2E, "__file__") else ""
