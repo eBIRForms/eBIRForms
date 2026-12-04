@@ -1,0 +1,130 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-unlock-admin-proof",
+  "fingerprint": "fnv1a64:80c17e9adc391a46",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "tin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 620
+    },
+    {
+      "id": "name",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 727
+    },
+    {
+      "id": "address",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 616
+    },
+    {
+      "id": "zip-trigger",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 390
+    },
+    {
+      "id": "zip-search-ready",
+      "ok": true,
+      "elapsed_ms": 38
+    },
+    {
+      "id": "zip-search",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 440
+    },
+    {
+      "id": "zip-option",
+      "ok": true,
+      "elapsed_ms": 34
+    },
+    {
+      "id": "zip-choose",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 380
+    },
+    {
+      "id": "rdo-trigger",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 345
+    },
+    {
+      "id": "rdo-search-ready",
+      "ok": true,
+      "elapsed_ms": 38
+    },
+    {
+      "id": "rdo-search",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 339
+    },
+    {
+      "id": "rdo-option",
+      "ok": true,
+      "elapsed_ms": 29
+    },
+    {
+      "id": "rdo-choose",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 336
+    },
+    {
+      "id": "save-taxpayer",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 515,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-2\\04-legacy-unlock-admin-proof\\slice-2-shots\\014-save-taxpayer.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "taxpayer-profile",
+      "ok": true,
+      "elapsed_ms": 20
+    },
+    {
+      "id": "home",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 425
+    },
+    {
+      "id": "home-scroll",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1462
+    },
+    {
+      "id": "taxpayer-on-home",
+      "ok": true,
+      "elapsed_ms": 180,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-2\\04-legacy-unlock-admin-proof\\slice-2-shots\\018-taxpayer-on-home.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-2\\04-legacy-unlock-admin-proof\\slice-2-shots\\014-save-taxpayer.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-2\\04-legacy-unlock-admin-proof\\slice-2-shots\\018-taxpayer-on-home.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6942
+}

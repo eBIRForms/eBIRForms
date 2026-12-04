@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "legacy-unlock-relaunch-admin",
+  "fingerprint": "fnv1a64:f58a71636adbce55",
+  "session_reused": false,
+  "steps": [
+    {
+      "id": "quit",
+      "ok": false,
+      "error": "connection closed",
+      "error_code": "no_reply",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 154
+    }
+  ],
+  "elapsed_ms": 154
+}

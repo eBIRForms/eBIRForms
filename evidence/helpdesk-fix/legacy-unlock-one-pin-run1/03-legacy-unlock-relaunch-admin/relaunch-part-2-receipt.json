@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-unlock-relaunch-admin",
+  "fingerprint": "fnv1a64:f425a60457209a07",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-page",
+      "ok": true,
+      "elapsed_ms": 177,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-1\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\001-owner-page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "type-owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 821
+    },
+    {
+      "id": "home-as-admin",
+      "ok": true,
+      "elapsed_ms": 169,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-1\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\003-home-as-admin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "no-sign-in-page",
+      "ok": true,
+      "elapsed_ms": 49
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-1\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\001-owner-page.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-1\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\003-home-as-admin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1217
+}

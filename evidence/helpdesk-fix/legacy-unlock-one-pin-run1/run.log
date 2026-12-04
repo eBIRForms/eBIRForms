@@ -1,0 +1,24 @@
+2026-12-04T16:21:53.089Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T16:21:54.612Z	mock-account	127.0.0.1:3008	listening	1522ms
+2026-12-04T16:21:55.721Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162151-a3b6dc97\bir_data.db	legacy fixture generated	0ms
+2026-12-04T16:21:55.721Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162151-a3b6dc97\bir_data.db	started	0ms
+2026-12-04T16:22:01.882Z	wait	window plane	ready	6159ms
+2026-12-04T16:22:01.883Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162151-a3b6dc97\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T16:22:03.836Z	recipe	legacy-unlock-sign-in	pass	1917ms
+2026-12-04T16:22:03.878Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	40ms
+2026-12-04T16:22:04.150Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	16ms
+2026-12-04T16:22:04.459Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	58ms
+2026-12-04T16:22:04.752Z	app.info	info	answered	41ms
+2026-12-04T16:22:06.038Z	recipe	legacy-unlock-one-pin	pass	1286ms
+2026-12-04T16:22:06.051Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#125	11ms
+2026-12-04T16:22:06.315Z	stop	app	stopped	86ms
+2026-12-04T16:22:08.336Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162151-a3b6dc97\bir_data.db	started	0ms
+2026-12-04T16:22:14.966Z	wait	window plane after relaunch	ready	6629ms
+2026-12-04T16:22:14.967Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162151-a3b6dc97	same scratch device and data	0ms
+2026-12-04T16:22:16.226Z	app.info	info	answered	21ms
+2026-12-04T16:22:16.227Z	recipe	legacy-unlock-relaunch-admin	pass	10188ms
+2026-12-04T16:22:22.316Z	resolve	$tin_field	new-tp-tin	47ms
+2026-12-04T16:22:29.146Z	recipe	legacy-unlock-admin-proof	pass	12919ms
+2026-12-04T16:22:29.205Z	stop	app	stopped	58ms
+2026-12-04T16:22:29.256Z	stop	mock-account	stopped	50ms
+2026-12-04T16:22:29.257Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162151-a3b6dc97	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-162151-a3b6dc97\\rooms\\b9210198f513d446cf6e59c2aecc7252\\bir_data.db'	0ms

@@ -1,0 +1,1794 @@
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (8m 29s)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...rforms (8m 29s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (9m 19s, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 262.9 ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: a relaunch stored sign-in waits on opening; the sign-in page is 
+never shown (2.4s)
+✓ screens\auth\accountOpen.test.tsx › desktop: a relaunch stored sign-in waits on moving; the sign-in page is 
+never shown (1.6s)
+✓ screens\auth\accountOpen.test.tsx › desktop: a sign-in waits on Moving and Home loads the kept values only after 
+commit (1.3s)
+✓ screens\auth\accountOpen.test.tsx › desktop: the first account sign-in sets the device PIN before Home (539ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: Set PIN offers Windows Hello, and accepting enables it once before 
+the room proceeds (546ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: Set PIN's Windows Hello offer can be declined without enabling it, 
+and no offer appears without Hello (3.5s)
+✓ screens\auth\accountOpen.test.tsx › desktop: a first sign-in without first-run setup shows setup after Set PIN, 
+never a blank page (2.2s)
+✓ screens\auth\accountOpen.test.tsx › desktop: Lock app after a first sign-in locks the room it opened, not the 
+account gate (2.8s)
+✓ screens\auth\accountOpen.test.tsx › desktop: a locked account with setup unfinished shows the lock first, then 
+setup after its PIN (2.1s)
+✓ screens\auth\accountOpen.test.tsx › desktop: a locked account offers an enabled biometric on the lock page (2.8s)
+✓ screens\auth\accountOpen.test.tsx › desktop: a delayed Windows Hello availability read still shows the button 
+and asks once by itself (1.0s)
+✓ screens\auth\accountOpen.test.tsx › desktop: a locked account names only the masked account, refuses a wrong PIN 
+and opens on its PIN (268ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: Lock app locks the account room; Forgot PIN says to try again later 
+(274ms)
+✓ screens\auth\accountOpen.test.tsx › phone: Client sign-in from the owner lock shows the sign-in page, never the 
+owner's frame (461ms)
+✓ screens\auth\accountOpen.test.tsx › phone: Back to owner PIN leaves client sign-in, can be chosen again, and 
+unlocks as the owner (1.4s)
+✓ screens\auth\accountOpen.test.tsx › phone: backgrounding a client session returns to the owner lock (1.5s)
+✓ screens\auth\accountOpen.test.tsx › phone: the owner PIN ends a locked client scope, then returns as the owner 
+(2.4s)
+✓ screens\auth\accountOpen.test.tsx › phone: a relaunch with a persisted client record opens locked, never Set 
+PIN, and the owner returns (1.7s)
+✓ screens\auth\accountOpen.test.tsx › desktop: Forgot PIN's owner proof resets the PIN and the room opens straight 
+from Set PIN (895ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: Forgot PIN uses the owner-proof reset path on macos, without the 
+unavailable note (275ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: Forgot PIN uses the owner-proof reset path on windows, without the 
+unavailable note (269ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: Forgot PIN uses the owner-proof reset path on ios, without the 
+unavailable note (662ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: Not you? Sign out asks first with the waiting count, then returns 
+to the account gate (205ms)
+✓ screens\auth\accountOpen.test.tsx › phone: a plain inactive edge covers the app (458ms)
+✓ screens\auth\accountOpen.test.tsx › phone: the app's own system prompt pending does not cover it, and the answer 
+ends the exception (2.1s)
+✓ screens\auth\accountOpen.test.tsx › phone: going to the background locks and the switcher cover is the logo 
+alone (486ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: wake locks; minimising alone is not a lock event in the decision 
+table (270ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: a blocked move shows its page and Try again starts the polling 
+again (600ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: permanent is a Home note, never a blocking migration page (249ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: opening and moving do not flash between their two sentences when 
+the host flips once (211ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: moving becomes transient only after commit (249ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: moving becomes offered only after commit; dismissing it shows the 
+committed room (433ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: transient Sign out really signs out before the gate locks (401ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: moved_not_opened Sign out really signs out before the gate locks 
+(388ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: a refused migration Sign out shows the host sentence and keeps the 
+sign-in (207ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: a throw inside loadKept leaves the frame locked and the gate up 
+(418ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: a start route after a delayed sign-in opens the palette (531ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: a commit between the reads with a permanent note still opens the 
+frame (254ms)
+✓ screens\auth\accountOpen.test.tsx › desktop: a commit between the reads with the offer: Not now shows the room, 
+not the gate (261ms)
+✓ screens\auth\accountOpen.test.tsx › phone: a missed Android background still locks a client session on return 
+(1.2s)
+✓ screens\auth\accountOpen.test.tsx › phone: a lock-read failure inside the client-ending PIN check is a plain 
+retry or the client-ended message, never Wrong PIN (#1056) (2.8s)
+✓ 41 tests: 41 passed, 0 failed (10m 2s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (548ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (548ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (624ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 220.1 ms)
+✓ screens\auth\back.test.tsx › android: Back on the code page goes to the email page (the address kept), and on 
+the email page to the first page (2.3s)
+✓ screens\auth\back.test.tsx › android: Back on the first sign-in page after a sign-out walks nothing of the 
+hidden app: signed in again, the same page shows (2.8s)
+✓ screens\auth\back.test.tsx › android: Back on the PIN sign-in walks nothing of the hidden app: signed in again, 
+the same page shows (1.5s)
+✓ screens\auth\back.test.tsx › android: Back on the first-run choice is left to leave the app (586ms)
+✓ screens\auth\back.test.tsx › android: Back on the first-run admin PIN page goes back to the choice (545ms)
+✓ screens\auth\back.test.tsx › android: Back on the recovery key page goes back to the admin PIN page, and 
+Continue returns to the key (1.1s)
+✓ 6 tests: 6 passed, 0 failed (9.5s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (572ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (572ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (608ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 232.6 ms)
+✓ screens\auth\clientSessionBit.test.tsx › phone: client sign-in sets the host client bit and only owner proof 
+clears it (3.3s)
+✓ screens\auth\clientSessionBit.test.tsx › the general bir object carries no taxpayer-session writer: the frame 
+alone uses the door (0ms)
+✓ 2 tests: 2 passed, 0 failed (4.0s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (549ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (549ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (605ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 225.5 ms)
+✓ screens\auth\gate.test.tsx › phone: the gate opens on the first page: the logo, one line and one button, nothing 
+else (667ms)
+✓ screens\auth\gate.test.tsx › phone: Continue with email opens the email page: the logo, its title, one sentence, 
+the field and one button (396ms)
+✓ screens\auth\gate.test.tsx › phone: the logo is on the first page, the email page and the code page (876ms)
+✓ screens\auth\gate.test.tsx › phone: the email page's back control goes to the first page; Continue with email 
+comes back with the address kept (982ms)
+✓ screens\auth\gate.test.tsx › phone: the code page's back control (Change email) returns to the email page with 
+the address kept (976ms)
+✓ screens\auth\gate.test.tsx › phone: the welcome line shows on the first page after the first sign-in, and not 
+after the second (3.0s)
+✓ screens\auth\gate.test.tsx › phone: an empty or bad address is said under the field without a request (781ms)
+✓ screens\auth\gate.test.tsx › phone: Continue is busy only while it sends; a refusal is said and the page stays 
+(870ms)
+✓ screens\auth\gate.test.tsx › phone: unavailable: the email page says so and stays; nothing opens (1.4s)
+✓ screens\auth\gate.test.tsx › phone: offline: the email page says so and stays; nothing opens (1.4s)
+✓ screens\auth\gate.test.tsx › phone: throttled: the email page says so and stays; nothing opens (1.4s)
+✓ screens\auth\gate.test.tsx › phone: the code page: where the code went, Send a new code locked with its 
+countdown, Change email, and no promise about the mail's button yet (2.1s)
+✓ screens\auth\gate.test.tsx › phone: a wrong code checks by itself on the sixth digit, says the tries left, and 
+the boxes empty (9.1s)
+✓ screens\auth\gate.test.tsx › phone: a pasted code in every shape fills the boxes and is checked (1.5s)
+✓ screens\auth\gate.test.tsx › phone: an expired code says so and Resend unlocks; after too many tries Send a new 
+code starts again at once (2.4s)
+✓ screens\auth\gate.test.tsx › phone: Resend unlocks when the code expires, sends a new one and locks again (4.0s)
+✓ screens\auth\gate.test.tsx › phone: Resend refused as too early waits as the server says (2.0s)
+✓ screens\auth\gate.test.tsx › phone: html: the check and Resend say so, keep what was typed, and stay on the code 
+page (2.0s)
+✓ screens\auth\gate.test.tsx › phone: throttled: the check and Resend say so, keep what was typed, and stay on the 
+code page (2.0s)
+✓ screens\auth\gate.test.tsx › phone: no bursts: the boxes check once while a check runs; Resend and Send a new 
+code send once however often pressed (25.2s)
+✓ screens\auth\gate.test.tsx › phone: Change email keeps the request; the same address goes straight back to the 
+code page, nothing sent, the countdown going on (4.1s)
+✓ screens\auth\gate.test.tsx › phone: Change email, then a different address starts a new request; back to the 
+first address starts another, never the old one (2.3s)
+✓ screens\auth\gate.test.tsx › phone: code_already_sent with no request kept here: the sentence with its time, the 
+field still editable, Continue still there (1.2s)
+✓ screens\auth\gate.test.tsx › phone: the line under the field and under the boxes keeps its room before and after 
+a sentence (1.2s)
+✓ screens\auth\gate.test.tsx › phone: one control gets a new code in every state, in the same place: locked, 
+unlocked, after too many tries (4.0s)
+✓ screens\auth\gate.test.tsx › phone: the gate made anew asks the host for the kept request and opens the code 
+page with the countdown going on (3.2s)
+✓ screens\auth\gate.test.tsx › phone: an ended request goes back to the email page with its sentence (1.0s)
+✓ screens\auth\gate.test.tsx › phone: after a relaunch the gate opens straight on the code page with what is left 
+of the countdown (464ms)
+✓ screens\auth\gate.test.tsx › phone: the right code goes Home at once (1.1s)
+✓ screens\auth\gate.test.tsx › phone: signing in puts the keyboard down, on the way Home and on the way to the 
+first-run question (2.9s)
+✓ screens\auth\gate.test.tsx › phone: back from Change email the address field has the focus (its address 
+selected, so typing replaces it) (1.1s)
+✓ screens\auth\gate.test.tsx › phone: the code page opens with the keys in the boxes: six digits typed with no tap 
+sign in and go Home (1.8s)
+✓ screens\auth\gate.test.tsx › phone: after a wrong code empties the boxes, six digits typed with no tap sign in 
+(1.9s)
+✓ screens\auth\gate.test.tsx › phone: after Resend, six digits typed with no tap sign in (2.8s)
+✓ screens\auth\gate.test.tsx › phone: after too many tries and Send a new code, six digits typed with no tap sign 
+in (2.2s)
+✓ screens\auth\gate.test.tsx › phone: spent boxes kept through Change email take the focus once Send a new code 
+opens them: no tap (2.3s)
+✓ screens\auth\gate.test.tsx › phone: a connection error keeps the code; rejected and repeated keys do not check 
+it again (2.2s)
+✓ screens\auth\gate.test.tsx › phone: the network's limit on code checks and a busy server are said with no try 
+spent, and the same request signs in after (1.4s)
+✓ screens\auth\gate.test.tsx › desktop: the gate opens on the first page: the logo, one line and one button, 
+nothing else (258ms)
+✓ screens\auth\gate.test.tsx › desktop: Continue with email opens the email page: the logo, its title, one 
+sentence, the field and one button (361ms)
+✓ screens\auth\gate.test.tsx › desktop: the logo is on the first page, the email page and the code page (869ms)
+✓ screens\auth\gate.test.tsx › desktop: the email page's back control goes to the first page; Continue with email 
+comes back with the address kept (954ms)
+✓ screens\auth\gate.test.tsx › desktop: the code page's back control (Change email) returns to the email page with 
+the address kept (968ms)
+✓ screens\auth\gate.test.tsx › desktop: the welcome line shows on the first page after the first sign-in, and not 
+after the second (2.7s)
+✓ screens\auth\gate.test.tsx › desktop: an empty or bad address is said under the field without a request (904ms)
+✓ screens\auth\gate.test.tsx › desktop: Continue is busy only while it sends; a refusal is said and the page stays 
+(874ms)
+✓ screens\auth\gate.test.tsx › desktop: unavailable: the email page says so and stays; nothing opens (1.4s)
+✓ screens\auth\gate.test.tsx › desktop: offline: the email page says so and stays; nothing opens (1.4s)
+✓ screens\auth\gate.test.tsx › desktop: throttled: the email page says so and stays; nothing opens (1.4s)
+✓ screens\auth\gate.test.tsx › desktop: the code page: where the code went, Send a new code locked with its 
+countdown, Change email, and no promise about the mail's button yet (2.1s)
+✓ screens\auth\gate.test.tsx › desktop: a wrong code checks by itself on the sixth digit, says the tries left, and 
+the boxes empty (9.1s)
+✓ screens\auth\gate.test.tsx › desktop: a pasted code in every shape fills the boxes and is checked (1.5s)
+✓ screens\auth\gate.test.tsx › desktop: an expired code says so and Resend unlocks; after too many tries Send a 
+new code starts again at once (2.5s)
+✓ screens\auth\gate.test.tsx › desktop: Resend unlocks when the code expires, sends a new one and locks again 
+(4.0s)
+✓ screens\auth\gate.test.tsx › desktop: Resend refused as too early waits as the server says (2.1s)
+✓ screens\auth\gate.test.tsx › desktop: html: the check and Resend say so, keep what was typed, and stay on the 
+code page (2.0s)
+✓ screens\auth\gate.test.tsx › desktop: throttled: the check and Resend say so, keep what was typed, and stay on 
+the code page (2.0s)
+✓ screens\auth\gate.test.tsx › desktop: no bursts: the boxes check once while a check runs; Resend and Send a new 
+code send once however often pressed (25.3s)
+✓ screens\auth\gate.test.tsx › desktop: Change email keeps the request; the same address goes straight back to the 
+code page, nothing sent, the countdown going on (4.1s)
+✓ screens\auth\gate.test.tsx › desktop: Change email, then a different address starts a new request; back to the 
+first address starts another, never the old one (2.3s)
+✓ screens\auth\gate.test.tsx › desktop: code_already_sent with no request kept here: the sentence with its time, 
+the field still editable, Continue still there (1.1s)
+✓ screens\auth\gate.test.tsx › desktop: the line under the field and under the boxes keeps its room before and 
+after a sentence (1.1s)
+✓ screens\auth\gate.test.tsx › desktop: one control gets a new code in every state, in the same place: locked, 
+unlocked, after too many tries (3.9s)
+✓ screens\auth\gate.test.tsx › desktop: the gate made anew asks the host for the kept request and opens the code 
+page with the countdown going on (3.3s)
+✓ screens\auth\gate.test.tsx › desktop: an ended request goes back to the email page with its sentence (1.0s)
+✓ screens\auth\gate.test.tsx › desktop: after a relaunch the gate opens straight on the code page with what is 
+left of the countdown (466ms)
+✓ screens\auth\gate.test.tsx › desktop: the right code goes Home at once (1.1s)
+✓ screens\auth\gate.test.tsx › desktop: signing in puts the keyboard down, on the way Home and on the way to the 
+first-run question (2.9s)
+✓ screens\auth\gate.test.tsx › desktop: back from Change email the address field has the focus (its address 
+selected, so typing replaces it) (1.1s)
+✓ screens\auth\gate.test.tsx › desktop: the code page opens with the keys in the boxes: six digits typed with no 
+tap sign in and go Home (1.9s)
+✓ screens\auth\gate.test.tsx › desktop: after a wrong code empties the boxes, six digits typed with no tap sign in 
+(1.8s)
+✓ screens\auth\gate.test.tsx › desktop: after Resend, six digits typed with no tap sign in (2.9s)
+✓ screens\auth\gate.test.tsx › desktop: after too many tries and Send a new code, six digits typed with no tap 
+sign in (2.1s)
+✓ screens\auth\gate.test.tsx › desktop: spent boxes kept through Change email take the focus once Send a new code 
+opens them: no tap (2.4s)
+✓ screens\auth\gate.test.tsx › desktop: a connection error keeps the code; rejected and repeated keys do not check 
+it again (2.4s)
+✓ screens\auth\gate.test.tsx › desktop: the network's limit on code checks and a busy server are said with no try 
+spent, and the same request signs in after (1.4s)
+✓ screens\auth\gate.test.tsx › desktop: a new account's code opens the session, then first launch (1.1s)
+✓ screens\auth\gate.test.tsx › desktop: a signed-in owner with a PIN gets the PIN sign-in next (1.1s)
+✓ screens\auth\gate.test.tsx › desktop: signed out as the menu's Sign Out does, the gate opens on its first page; 
+Continue, then Back, returns to it (1.7s)
+✓ screens\auth\gate.test.tsx › desktop: two account rooms keep selection, Recent and read notifications apart 
+(2.5s)
+✓ screens\auth\gate.test.tsx › desktop: a second sign-in in one run reloads the kept values of the new room (2.4s)
+✓ 81 tests: 81 passed, 0 failed (3m 29s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (556ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (556ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (600ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 228.2 ms)
+✓ screens\auth\layout.test.tsx › phone: the back control is in the fixed back row on the email page and the code 
+page, never in the scrolling block (1.4s)
+✓ screens\auth\layout.test.tsx › desktop: the back control is in the fixed back row on the email page and the code 
+page, never in the scrolling block (983ms)
+✓ screens\auth\layout.test.tsx › 375x667 phone: the first, email and code pages fit the window, the logo at one of 
+its steps (982ms)
+✓ screens\auth\layout.test.tsx › 375x667 phone: the PIN sign-in, its links and Forgot PIN for the admin fit the 
+window (923ms)
+✓ screens\auth\layout.test.tsx › 375x667 phone: each first-run step and the locked page fit the window (973ms)
+✓ screens\auth\layout.test.tsx › 1280x640 desktop window: the first, email and code pages fit the window, the logo 
+at one of its steps (866ms)
+✓ screens\auth\layout.test.tsx › 1280x640 desktop window: the PIN sign-in, its links and Forgot PIN for the admin 
+fit the window (688ms)
+✓ screens\auth\layout.test.tsx › 1280x640 desktop window: each first-run step and the locked page fit the window 
+(948ms)
+✓ screens\auth\layout.test.tsx › 800x500 desktop window: the email and code pages fit, drawn tight, the logo at 
+one of its steps (863ms)
+✓ screens\auth\layout.test.tsx › 800x500 desktop window: the TIN and PIN sign-in fits, the owner's and the help 
+desk's (whose line is longer) (544ms)
+✓ screens\auth\layout.test.tsx › 420x480 desktop window (the smallest the app allows): the email and code pages 
+fit, drawn tight, the logo at one of its steps (868ms)
+✓ screens\auth\layout.test.tsx › 420x480 desktop window (the smallest the app allows): the TIN and PIN sign-in 
+fits, the owner's and the help desk's (whose line is longer) (560ms)
+✓ screens\auth\layout.test.tsx › Android 360x640 with the three-button bar: the TIN and PIN sign-in fits above the 
+bar, Forgot PIN? included (553ms)
+✓ screens\auth\layout.test.tsx › a window too short for the block at its smallest step: the logo at 80, and the 
+page scrolls with its field and button in the scroll view (867ms)
+✓ 14 tests: 14 passed, 0 failed (12.7s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (571ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (571ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (610ms, 1 warning: -v shows it)
+✓ bundled screens\auth\LockedDemo.tsx (337986 B in 116.9 ms)
+✓ screens\auth\locked.test.tsx › phone: access mode set, first taxpayer not created: the New taxpayer step shows, 
+and again after a re-mount (811ms)
+✓ screens\auth\locked.test.tsx › desktop: the same at desktop size (592ms)
+✓ 2 tests: 2 passed, 0 failed (2.1s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (546ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (546ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (608ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 220.9 ms)
+✓ screens\auth\lockGuard.test.tsx › F8-4 desktop: auth_state failing at boot keeps the app locked behind the 
+host's sentence; Try again opens the sign-in once it answers (1.2s)
+✓ screens\auth\lockGuard.test.tsx › F8-4 desktop: with no PIN either, a failing read stays locked; once the host 
+says there is no code, the frame opens (578ms)
+✓ screens\auth\lockGuard.test.tsx › F8-5 desktop: a lock takes the toasts with it, and on the lock screen no 
+filing event or upload note toasts; signed in, they do (3.0s)
+✓ 3 tests: 3 passed, 0 failed (5.5s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (553ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (553ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (610ms, 1 warning: -v shows it)
+✓ bundled screens\auth\LockPagesDemo.tsx (75094 B in 75.6 ms)
+✓ screens\auth\lockPages.test.tsx › phone: empty lock shows the account, PIN, links and no biometric slot (262ms)
+✓ screens\auth\lockPages.test.tsx › phone: a biometric answer arriving after the lock page opens adds its button 
+(286ms)
+✓ screens\auth\lockPages.test.tsx › phone: the interface's client switch decides whether Client sign-in is offered 
+(349ms)
+✓ screens\auth\lockPages.test.tsx › phone: a lost device store cannot enter client sign-in, so the link is hidden 
+(180ms)
+✓ screens\auth\lockPages.test.tsx › desktop: wrong PIN, wait and lost store states come only from the interface 
+(597ms)
+✓ screens\auth\lockPages.test.tsx › desktop: every lock action calls the interface (708ms)
+✓ screens\auth\lockPages.test.tsx › desktop: Forgot PIN shows the plain note when the owner proof is not verified 
+(279ms)
+✓ screens\auth\lockPages.test.tsx › desktop: Forgot PIN keeps the note closed when the owner proof is verified 
+(395ms)
+✓ screens\auth\lockPages.test.tsx › desktop: Set PIN mismatch is shown, then matching PINs call set once (914ms)
+✓ screens\auth\lockPages.test.tsx › desktop: a refused set clears both entries and shows the store's sentence 
+(613ms)
+✓ screens\auth\lockPages.test.tsx › desktop: the biometric offer uses the issue's warning and answers Yes or Not 
+now (479ms)
+✓ screens\auth\lockPages.test.tsx › desktop: the Windows Hello offer says Hello may accept its own PIN (179ms)
+✓ screens\auth\lockPages.test.tsx › desktop: the lock page asks for an available biometric once by itself, with 
+the PIN still shown (181ms)
+✓ screens\auth\lockPages.test.tsx › desktop: the Windows Hello automatic prompt does not repeat on a rerender of 
+the same lock appearance (419ms)
+✓ screens\auth\lockPages.test.tsx › desktop: windows hello label is the interface's label (175ms)
+✓ screens\auth\lockPages.test.tsx › masking never renders a full email or TIN-shaped local part (188ms)
+✓ screens\auth\lockPages.test.tsx › maskAccount always renders two letters, bullets, and the domain (0ms)
+✓ screens\auth\lockPages.test.tsx › desktop: the PIN entry reopens when the store's wait reaches zero (300ms)
+✓ screens\auth\lockPages.test.tsx › desktop: a read failure during the check says to try again, never Wrong PIN 
+(#1056) (286ms)
+✓ screens\auth\lockPages.test.tsx › desktop: the client-ended line tells an authenticator-code owner what comes 
+next (#1056) (288ms)
+✓ screens\auth\lockPages.test.tsx › desktop: the client-ended line for a PIN-only owner still says to enter the 
+owner PIN again (293ms)
+✓ 21 tests: 21 passed, 0 failed (8.1s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (558ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (558ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (625ms, 1 warning: -v shows it)
+✓ screens\auth\logic.test.ts › the TIN names the admin, a taxpayer, or says why not (1ms)
+✓ screens\auth\logic.test.ts › the sign-in line follows the path and the mode (0ms)
+✓ screens\auth\logic.test.ts › codes: length first, then which wrong answer (0ms)
+✓ screens\auth\logic.test.ts › the test authenticator gives RFC 6238's SHA-1 codes (1ms)
+✓ 4 tests: 4 passed, 0 failed (698ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (539ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (539ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (616ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 222.5 ms)
+✓ screens\auth\logo.test.tsx › phone: the PIN sign-in, its authenticator code and Forgot PIN carry the logo; the 
+glyph is gone (1.2s)
+✓ screens\auth\logo.test.tsx › phone: each first-run step carries the logo: the choice, the help desk's PIN, the 
+recovery key, Just me's taxpayer (1.2s)
+✓ screens\auth\logo.test.tsx › phone: the locked page (the sign-in could not be checked) carries the logo (262ms)
+✓ screens\auth\logo.test.tsx › phone: inside the app there is no logo header (300ms)
+✓ screens\auth\logo.test.tsx › desktop: the PIN sign-in, its authenticator code and Forgot PIN carry the logo; the 
+glyph is gone (802ms)
+✓ screens\auth\logo.test.tsx › desktop: each first-run step carries the logo: the choice, the help desk's PIN, the 
+recovery key, Just me's taxpayer (1.2s)
+✓ screens\auth\logo.test.tsx › desktop: the locked page (the sign-in could not be checked) carries the logo (261ms)
+✓ screens\auth\logo.test.tsx › desktop: inside the app there is no logo header (295ms)
+✓ 8 tests: 8 passed, 0 failed (6.3s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (550ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (550ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (620ms, 1 warning: -v shows it)
+✓ bundled MigrationDemo.tsx (189861 B in 78.0 ms)
+✓ screens\auth\migration.test.tsx › moving with no state: no heading in the first second, then neutral Opening 
+(255ms)
+✓ screens\auth\migration.test.tsx › moving: the progress page shows, phone (243ms)
+✓ screens\auth\migration.test.tsx › moving: the progress page shows, desktop (262ms)
+✓ screens\auth\migration.test.tsx › transient before step 3: nothing was changed, no copy line, phone (256ms)
+✓ screens\auth\migration.test.tsx › transient after step 3: the copy line shows, desktop (235ms)
+✓ screens\auth\migration.test.tsx › moved, not opened: support and sign out, phone (248ms)
+✓ screens\auth\migration.test.tsx › device store: plain support page without a path, phone (252ms)
+✓ screens\auth\migration.test.tsx › the offer: all three answers, desktop (240ms)
+✓ screens\auth\migration.test.tsx › the legacy unlock names support directly: no dangling Help page, phone (251ms)
+✓ screens\auth\migration.test.tsx › the legacy unlock names support directly: no dangling Help page, desktop 
+(251ms)
+✓ screens\auth\migration.test.tsx › computer login calls the legacy unlock verb once and finishes the page (358ms)
+✓ screens\auth\migration.test.tsx › the older-data move result line reports restored, kept and skipped counts (0ms)
+✓ 12 tests: 12 passed, 0 failed (3.8s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (570ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (570ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (642ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 226.8 ms)
+✓ screens\auth\scope.test.tsx › desktop: a taxpayer session sees only its own returns, deadlines, palette entries 
+and Recent (2.3s)
+✓ screens\auth\scope.test.tsx › phone: the other taxpayer signs in to its own data only; the admin sees both (1.5s)
+✓ 2 tests: 2 passed, 0 failed (4.4s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (589ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (589ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (619ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 226.4 ms)
+✓ screens\auth\sessionChange.test.tsx › desktop: lock, then another taxpayer signs in: filters, searches and an 
+open edit are back to their defaults (4.6s)
+✓ screens\auth\sessionChange.test.tsx › phone: a log out and another taxpayer: the Filings filters and the Form 
+library search start from the defaults (3.3s)
+✓ 2 tests: 2 passed, 0 failed (8.7s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (565ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (565ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (625ms, 1 warning: -v shows it)
+✓ bundled screens\auth\SessionDemo.tsx (1389854 B in 219.5 ms)
+✓ screens\auth\sessionHooks.test.tsx › desktop: every sign-in, lock and log out runs the hooks once, in order; a 
+failing one does not stop the rest; an unregistered one never runs (1.8s)
+✓ screens\auth\sessionHooks.test.tsx › phone: the same on the badge menu's Log out (1.0s)
+✓ 2 tests: 2 passed, 0 failed (3.5s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (554ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (554ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (605ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 223.3 ms)
+✓ screens\auth\setup.test.tsx › phone: Just me types the first taxpayer with no chrome; Cancel goes back; Create 
+opens the app (3.3s)
+✓ screens\auth\setup.test.tsx › desktop: I help other taxpayers asks for 4 digits, shows the recovery key once, 
+then signs the admin in (1.4s)
+✓ screens\auth\setup.test.tsx › desktop: Just me with a taxpayer already there makes it the owner at once (421ms)
+✓ 3 tests: 3 passed, 0 failed (5.7s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (566ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (566ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (613ms, 1 warning: -v shows it)
+✓ bundled AuthDemo.tsx (1420721 B in 223.4 ms)
+✓ screens\auth\signin.test.tsx › phone: the owner's TIN and PIN sign in; wrong ones say why and clear the cells 
+(1.9s)
+✓ screens\auth\signin.test.tsx › desktop: the TIN is nine cells in three groups; the ninth digit moves the keys to 
+the PIN and Backspace in an empty PIN moves them back (1.4s)
+✓ screens\auth\signin.test.tsx › desktop: six wrong PINs start the host's wait, which even the right PIN waits out 
+(1.3s)
+✓ screens\auth\signin.test.tsx › desktop: an authenticator code signs a taxpayer in; Lock app and Log out bring 
+the sign-in back (2.5s)
+✓ screens\auth\signin.test.tsx › desktop: the account lock leaves a focused amount first, and unlocking holds it 
+(3.2s)
+✓ screens\auth\signin.test.tsx › desktop: Forgot PIN? lets the admin open a taxpayer, and the admin in with the 
+recovery key (2.3s)
+✓ screens\auth\signin.test.tsx › phone: with no admin code the sign-in offers Open without signing in, and Lock 
+app says to set a PIN first (607ms)
+✓ screens\auth\signin.test.tsx › phone: the badge's menu locks the app and logs out, each back at the sign-in 
+(1.7s)
+✓ screens\auth\signin.test.tsx › desktop: Lock app leaves a focused amount first, and unlocking holds the typed 
+amount (1.6s)
+✓ 9 tests: 9 passed, 0 failed (17.2s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (578ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (578ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (626ms, 1 warning: -v shows it)
+✓ screens\auth\signInFlow.test.ts › the cloud-gate signal itself empties the previous account's email and 
+withdraws its notices once (0ms)
+✓ 1 test: 1 passed, 0 failed (937ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (546ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (546ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (630ms, 1 warning: -v shows it)
+✓ screens\auth\signInLook.test.ts › the field, the buttons and the boxes: 46 points (48 on Android), the boxes 56 
+tall: whole touch targets (1ms)
+✓ screens\auth\signInLook.test.ts › the code boxes are 46 wide where six fit, narrower on a 320-point phone, never 
+under 36 (0ms)
+✓ screens\auth\signInLook.test.ts › the logo's steps: a phone 150, 112, 80; a tablet and a computer 180, 128, 88, 
+64 (0ms)
+✓ screens\auth\signInLook.test.ts › phone: the largest step at which the whole block fits, at each boundary; the 
+smallest and a scroll past the last (0ms)
+✓ screens\auth\signInLook.test.ts › tablet and computer: the same boundaries for 180, 128, 88, 64 (0ms)
+✓ screens\auth\signInLook.test.ts › the bottom safe area: the room ends above it, and the block's padding keeps 
+clear of it unless the keyboard covers it (0ms)
+✓ screens\auth\signInLook.test.ts › tight spacing below 520 points of room: half the padding, half the logo's gap; 
+decided from the room alone (0ms)
+✓ screens\auth\signInLook.test.ts › the room the block has, before the page measures: a 375x667 phone, a 390x844 
+phone, a 1280x640 window (0ms)
+✓ screens\auth\signInLook.test.ts › the back row: under the title bar, at the top left inside the safe area, a 
+touch target on touch (0ms)
+✓ screens\auth\signInLook.test.ts › the line under the field and under the boxes keeps one line's room (0ms)
+✓ screens\auth\signInLook.test.ts › the keyboard: the room is what shows above it, counted once (0ms)
+✓ 11 tests: 11 passed, 0 failed (700ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (534ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (534ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (608ms, 1 warning: -v shows it)
+✓ bundled SettingsDemo.tsx (1408522 B in 221.2 ms)
+✓ screens\settings\account.test.tsx › desktop: Settings > Security offers Windows Hello and its switch asks the 
+host once (870ms)
+✓ screens\settings\account.test.tsx › desktop: after a sign-out and a new sign-in, opening Account checks that 
+sign-in with the server again (1.7s)
+✓ screens\settings\account.test.tsx › phone: the Buwiz account row signed in: the email and "Sign out of Buwiz"; 
+the saved sign-in is checked once as the card opens (414ms)
+✓ screens\settings\account.test.tsx › phone: Sign out of Buwiz asks once: Cancel changes nothing; confirming signs 
+out and shows the gate (761ms)
+✓ screens\settings\account.test.tsx › phone: the sign-out count shows while returns wait, and the notice shows 
+once on the sign-in page (953ms)
+✓ screens\settings\account.test.tsx › phone: signed out (a development state): "Not signed in to Buwiz" and Sign 
+in, which shows the gate (425ms)
+✓ screens\settings\account.test.tsx › phone: two headings: "Buwiz account" and the profile on this device, whose 
+line names it too (306ms)
+✓ screens\settings\account.test.tsx › phone: a practice account says its returns are simulated; a real account 
+does not (704ms)
+✓ screens\settings\account.test.tsx › phone: who is signed in, the registered name and email with a pencil each, 
+Sign out and New tax profile (2.0s)
+✓ screens\settings\account.test.tsx › phone: a help desk's admin can add an account, and its codes are the Admin 
+PIN and Admin authenticator (457ms)
+✓ screens\settings\account.test.tsx › phone: Settings > Account has no Google card, so Gmail cannot be connected 
+(300ms)
+✓ screens\settings\account.test.tsx › desktop: the Buwiz account row signed in: the email and "Sign out of Buwiz"; 
+the saved sign-in is checked once as the card opens (309ms)
+✓ screens\settings\account.test.tsx › desktop: Sign out of Buwiz asks once: Cancel changes nothing; confirming 
+signs out and shows the gate (789ms)
+✓ screens\settings\account.test.tsx › desktop: the sign-out count shows while returns wait, and the notice shows 
+once on the sign-in page (1.1s)
+✓ screens\settings\account.test.tsx › desktop: signed out (a development state): "Not signed in to Buwiz" and Sign 
+in, which shows the gate (442ms)
+✓ screens\settings\account.test.tsx › desktop: two headings: "Buwiz account" and the profile on this computer, 
+whose line names it too (332ms)
+✓ screens\settings\account.test.tsx › desktop: a practice account says its returns are simulated; a real account 
+does not (622ms)
+✓ screens\settings\account.test.tsx › desktop: who is signed in, the registered name and email with a pencil each, 
+Sign out and New tax profile (1.4s)
+✓ screens\settings\account.test.tsx › desktop: a help desk's admin can add an account, and its codes are the Admin 
+PIN and Admin authenticator (459ms)
+✓ screens\settings\account.test.tsx › desktop: Gmail connects, tracks receipts and disconnects; with no taxpayer 
+it says to add one first (2.7s)
+✓ screens\settings\account.test.tsx › desktop: a browser that does not open says so with Try again and Cancel, and 
+both answers act (6.1s)
+✓ screens\settings\account.test.tsx › desktop: a build with no Google client id offers no Connect, and says to use 
+an app password (312ms)
+✓ screens\settings\account.test.tsx › desktop: a Gmail connection from an earlier build, in a build with no Google 
+client id, says to disconnect and keeps Disconnect (432ms)
+✓ screens\settings\account.test.tsx › phone: a first PIN signs the owner in as the admin, shows a recovery key 
+once, and Change and Remove follow (3.7s)
+✓ screens\settings\account.test.tsx › phone: an authenticator is added with the key and a code it shows, 
+cancelled, refused when wrong, and removed (3.1s)
+✓ screens\settings\account.test.tsx › phone: the owner makes a new recovery key, and the old one is replaced (1.3s)
+✓ screens\settings\account.test.tsx › phone: a taxpayer who signed in edits their own PIN and authenticator, and 
+has no recovery key (564ms)
+✓ screens\settings\account.test.tsx › desktop: a first PIN signs the owner in as the admin, shows a recovery key 
+once, and Change and Remove follow (3.8s)
+✓ screens\settings\account.test.tsx › desktop: an authenticator is added with the key and a code it shows, 
+cancelled, refused when wrong, and removed (3.1s)
+✓ screens\settings\account.test.tsx › desktop: the owner makes a new recovery key, and the old one is replaced 
+(733ms)
+✓ screens\settings\account.test.tsx › desktop: a taxpayer who signed in edits their own PIN and authenticator, and 
+has no recovery key (595ms)
+✓ 31 tests: 31 passed, 0 failed (41.4s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (556ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (556ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (622ms, 1 warning: -v shows it)
+✓ bundled SettingsDemo.tsx (1408522 B in 222.2 ms)
+✓ screens\settings\clientHandoff.test.tsx › phone: the switch is off by default; turning it on asks for the 
+owner's PIN first (946ms)
+✓ screens\settings\clientHandoff.test.tsx › desktop: a help-desk install comes up with the switch on, and turning 
+it off asks for the owner's PIN first (666ms)
+✓ 2 tests: 2 passed, 0 failed (2.3s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (544ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (544ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (623ms, 1 warning: -v shows it)
+✓ bundled SettingsDemo.tsx (1408522 B in 217.4 ms)
+✓ screens\settings\computer.test.tsx › narrow desktop: the local files and the version are told; retention is 
+stored by the host (975ms)
+✓ screens\settings\computer.test.tsx › narrow desktop: the hotkey is recorded with the keys: a press on the box, 
+then the chord; the host is asked to store it and the box shows it (911ms)
+✓ screens\settings\computer.test.tsx › narrow desktop: the space bar, the arrows, punctuation and F13 to F20 are 
+recorded and stored through the real host, as their words (3.4s)
+✓ screens\settings\computer.test.tsx › narrow desktop: Escape cancels and stores nothing; Delete removes the 
+chord; a key with no Control, Option or Command is answered and the box keeps listening (2.1s)
+✓ screens\settings\computer.test.tsx › narrow desktop: while the box listens the app's own shortcuts are chords, 
+and after it ends they are the app's again (775ms)
+✓ screens\settings\computer.test.tsx › narrow desktop: a hotkey the host refuses is said in its words and the box 
+goes back to the stored chord (563ms)
+✓ screens\settings\computer.test.tsx › narrow desktop: where the system stands is said under the box: a chord 
+another app holds, a chord this computer cannot register (1.3s)
+✓ screens\settings\computer.test.tsx › narrow desktop: the owner changes: another taxpayer is chosen, the admin 
+PIN confirms it, a new recovery key shows once, then the computer signs out (2.7s)
+✓ screens\settings\computer.test.tsx › narrow desktop: leaving Settings while the new recovery key shows signs the 
+computer out all the same (1.1s)
+✓ screens\settings\computer.test.tsx › narrow desktop: Cancel closes the change at each step and forgets what was 
+typed (2.1s)
+✓ screens\settings\computer.test.tsx › narrow desktop: a taxpayer with no PIN yet cannot be chosen as the owner 
+(564ms)
+✓ screens\settings\computer.test.tsx › narrow desktop: with no other taxpayer, Another owner says to add one first 
+(538ms)
+✓ screens\settings\computer.test.tsx › narrow desktop: switching to a help desk takes a four-digit admin PIN, the 
+current PIN, and ends in the help desk's own sign-in (1.6s)
+✓ screens\settings\computer.test.tsx › narrow desktop: on a help desk the choice is An owner, and the 
+authenticator code can confirm it instead of the PIN (1.3s)
+✓ screens\settings\computer.test.tsx › desktop: the local files and the version are told; retention is stored by 
+the host (562ms)
+✓ screens\settings\computer.test.tsx › desktop: the hotkey is recorded with the keys: a press on the box, then the 
+chord; the host is asked to store it and the box shows it (921ms)
+✓ screens\settings\computer.test.tsx › desktop: the space bar, the arrows, punctuation and F13 to F20 are recorded 
+and stored through the real host, as their words (3.4s)
+✓ screens\settings\computer.test.tsx › desktop: Escape cancels and stores nothing; Delete removes the chord; a key 
+with no Control, Option or Command is answered and the box keeps listening (2.1s)
+✓ screens\settings\computer.test.tsx › desktop: while the box listens the app's own shortcuts are chords, and 
+after it ends they are the app's again (883ms)
+✓ screens\settings\computer.test.tsx › desktop: a hotkey the host refuses is said in its words and the box goes 
+back to the stored chord (572ms)
+✓ screens\settings\computer.test.tsx › desktop: where the system stands is said under the box: a chord another app 
+holds, a chord this computer cannot register (1.4s)
+✓ screens\settings\computer.test.tsx › desktop: the owner changes: another taxpayer is chosen, the admin PIN 
+confirms it, a new recovery key shows once, then the computer signs out (2.7s)
+✓ screens\settings\computer.test.tsx › desktop: leaving Settings while the new recovery key shows signs the 
+computer out all the same (1.1s)
+✓ screens\settings\computer.test.tsx › desktop: Cancel closes the change at each step and forgets what was typed 
+(2.1s)
+✓ screens\settings\computer.test.tsx › desktop: a taxpayer with no PIN yet cannot be chosen as the owner (546ms)
+✓ screens\settings\computer.test.tsx › desktop: with no other taxpayer, Another owner says to add one first (539ms)
+✓ screens\settings\computer.test.tsx › desktop: switching to a help desk takes a four-digit admin PIN, the current 
+PIN, and ends in the help desk's own sign-in (1.6s)
+✓ screens\settings\computer.test.tsx › desktop: on a help desk the choice is An owner, and the authenticator code 
+can confirm it instead of the PIN (1.4s)
+✓ 28 tests: 28 passed, 0 failed (40.4s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (555ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (555ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (614ms, 1 warning: -v shows it)
+✓ bundled SettingsDemo.tsx (1408522 B in 219.0 ms)
+✓ screens\settings\ebirImport.test.tsx › phone: the card says what it brings in; Choose folder, the review's 
+counts, Import, the result and Done (1.1s)
+✓ screens\settings\ebirImport.test.tsx › phone: Cancel lets the scan go; a dismissed folder dialog changes nothing 
+(958ms)
+✓ screens\settings\ebirImport.test.tsx › phone: a dismissed folder dialog leaves the result on the card as it was 
+(691ms)
+✓ screens\settings\ebirImport.test.tsx › phone: restoring a database backup during the review ends the review 
+(695ms)
+✓ screens\settings\ebirImport.test.tsx › phone: on Windows the standard folder is offered by its path with Scan 
+(443ms)
+✓ screens\settings\ebirImport.test.tsx › phone: an empty folder and a folder that is not eBIRForms say so in plain 
+words (943ms)
+✓ screens\settings\ebirImport.test.tsx › phone: a host error says what failed; a refused import imports nothing 
+and says why (984ms)
+✓ screens\settings\ebirImport.test.tsx › phone: while the folder is read the button says so and a second press 
+asks nothing (1.8s)
+✓ screens\settings\ebirImport.test.tsx › phone: a taxpayer who signed in sees no eBIRForms import (299ms)
+✓ screens\settings\ebirImport.test.tsx › desktop: the card says what it brings in; Choose folder, the review's 
+counts, Import, the result and Done (715ms)
+✓ screens\settings\ebirImport.test.tsx › desktop: Cancel lets the scan go; a dismissed folder dialog changes 
+nothing (983ms)
+✓ screens\settings\ebirImport.test.tsx › desktop: a dismissed folder dialog leaves the result on the card as it 
+was (713ms)
+✓ screens\settings\ebirImport.test.tsx › desktop: restoring a database backup during the review ends the review 
+(689ms)
+✓ screens\settings\ebirImport.test.tsx › desktop: on Windows the standard folder is offered by its path with Scan 
+(441ms)
+✓ screens\settings\ebirImport.test.tsx › desktop: an empty folder and a folder that is not eBIRForms say so in 
+plain words (988ms)
+✓ screens\settings\ebirImport.test.tsx › desktop: a host error says what failed; a refused import imports nothing 
+and says why (1.0s)
+✓ screens\settings\ebirImport.test.tsx › desktop: while the folder is read the button says so and a second press 
+asks nothing (1.8s)
+✓ screens\settings\ebirImport.test.tsx › desktop: a taxpayer who signed in sees no eBIRForms import (319ms)
+✓ 18 tests: 18 passed, 0 failed (16.4s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (556ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (556ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (629ms, 1 warning: -v shows it)
+✓ screens\settings\importState.test.ts › restored with kept and skipped parts (1ms)
+✓ screens\settings\importState.test.ts › one restored item singular, zero parts left out (0ms)
+✓ screens\settings\importState.test.ts › a mixed client import names the profile creation refusal (0ms)
+✓ screens\settings\importState.test.ts › nothing restored, nothing skipped (0ms)
+✓ screens\settings\importState.test.ts › truthful reasons are named separately (0ms)
+✓ screens\settings\importState.test.ts › unreadable parts are named (0ms)
+✓ screens\settings\importState.test.ts › profile details kept and filled are said in plain words (0ms)
+✓ 7 tests: 7 passed, 0 failed (949ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (569ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (569ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (622ms, 1 warning: -v shows it)
+✓ bundled SettingsDemo.tsx (1408522 B in 234.0 ms)
+✓ screens\settings\jobs.test.tsx › phone: every job is listed with its schedule, runs and status; the status 
+filters keep their own (1.3s)
+✓ screens\settings\jobs.test.tsx › phone: Archive moves a job to Archived, Delete removes it, Purge archived 
+clears the archive and shows all jobs again (884ms)
+✓ screens\settings\jobs.test.tsx › phone: Cancel queue takes a queued filing out of the queue and says the return 
+is a draft again (448ms)
+✓ screens\settings\jobs.test.tsx › phone: with no jobs the list says so, under every filter (399ms)
+✓ screens\settings\jobs.test.tsx › desktop: every job is listed with its schedule, runs and status; the status 
+filters keep their own (871ms)
+✓ screens\settings\jobs.test.tsx › desktop: Archive moves a job to Archived, Delete removes it, Purge archived 
+clears the archive and shows all jobs again (895ms)
+✓ screens\settings\jobs.test.tsx › desktop: Cancel queue takes a queued filing out of the queue and says the 
+return is a draft again (446ms)
+✓ screens\settings\jobs.test.tsx › desktop: with no jobs the list says so, under every filter (422ms)
+✓ 8 tests: 8 passed, 0 failed (6.4s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (560ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (560ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (629ms, 1 warning: -v shows it)
+✓ screens\settings\logic.test.ts › a log line's level is read from the markers bir-core classifies on (1ms)
+✓ screens\settings\logic.test.ts › the log view drops the empty last line, filters by level and keeps the newest 
+200 (1ms)
+✓ screens\settings\logic.test.ts › a status filter keeps the jobs of that status; All Jobs keeps every one (0ms)
+✓ screens\settings\logic.test.ts › a job reads as its schedule, then its last and next run (0ms)
+✓ screens\settings\logic.test.ts › a job row offers Cancel queue, Archive and Delete as the old row did (0ms)
+✓ screens\settings\logic.test.ts › the server hint says where the address came from (0ms)
+✓ screens\settings\logic.test.ts › Delete account opens /delete on the account site the host resolved, and 
+production's when there is none (0ms)
+✓ screens\settings\logic.test.ts › the server row shows only for a server that is not Buwiz's own, an address from 
+the run, or a rejected one (0ms)
+✓ screens\settings\logic.test.ts › the account line does not repeat its own title (0ms)
+✓ screens\settings\logic.test.ts › the retention choices are the host's, with an unusual current one added (0ms)
+✓ screens\settings\logic.test.ts › sections are grouped in the order of the view (0ms)
+✓ 11 tests: 11 passed, 0 failed (707ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (560ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (560ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (616ms, 1 warning: -v shows it)
+✓ bundled SettingsDemo.tsx (1408522 B in 236.1 ms)
+✓ screens\settings\logs.test.tsx › startup writes today's log and Logs shows its lines (748ms)
+✓ screens\settings\logs.test.tsx › phone: the Logs section tails the log, colours its levels, filters by level and 
+reads the file again on Refresh (1.3s)
+✓ screens\settings\logs.test.tsx › phone: only the last 200 lines of a long log show, and the headline says so 
+(426ms)
+✓ screens\settings\logs.test.tsx › phone: a log with no file yet, and a log that cannot be read (617ms)
+✓ screens\settings\logs.test.tsx › desktop: the Logs section tails the log, colours its levels, filters by level 
+and reads the file again on Refresh (1.1s)
+✓ screens\settings\logs.test.tsx › desktop: only the last 200 lines of a long log show, and the headline says so 
+(453ms)
+✓ screens\settings\logs.test.tsx › desktop: a log with no file yet, and a log that cannot be read (620ms)
+✓ 7 tests: 7 passed, 0 failed (6.0s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (566ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (566ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (633ms, 1 warning: -v shows it)
+✓ bundled SettingsDemo.tsx (1408522 B in 223.2 ms)
+✓ screens\settings\settings.test.tsx › phone: General shows the platform's rows and its controls write what the 
+app keeps (1.4s)
+✓ screens\settings\settings.test.tsx › phone: the search keeps the rows whose words match, the section when its 
+name matches, and says when nothing does (1.4s)
+✓ screens\settings\settings.test.tsx › phone: a taxpayer who signed in sees no Jobs, no Logs and no Computer, and 
+only Export under Import / Export (650ms)
+✓ screens\settings\settings.test.tsx › desktop: General shows the platform's rows and its controls write what the 
+app keeps (1.0s)
+✓ screens\settings\settings.test.tsx › desktop: the search keeps the rows whose words match, the section when its 
+name matches, and says when nothing does (1.2s)
+✓ screens\settings\settings.test.tsx › desktop: a taxpayer who signed in sees no Jobs, no Logs and no Computer, 
+and only Export under Import / Export (552ms)
+✓ screens\settings\settings.test.tsx › phone: the list comes first, a section is its own page with Back, and the 
+page shows its title (854ms)
+✓ screens\settings\settings.test.tsx › ios: desktop-only settings are absent, while local files and device setup 
+remain (3.1s)
+✓ screens\settings\settings.test.tsx › android: desktop-only settings are absent, while local files and device 
+setup remain (3.1s)
+✓ screens\settings\settings.test.tsx › desktop: the section list stays beside the cards, a section opens without 
+leaving the page, and the page returns to the last one (810ms)
+✓ screens\settings\settings.test.tsx › desktop: the old Background tasks address opens Jobs (291ms)
+✓ screens\settings\settings.test.tsx › phone: a backup is restored only after the plain cross-account warning is 
+confirmed (769ms)
+✓ screens\settings\settings.test.tsx › phone: Import asks the host; each answer says what happened, and a 
+cancelled dialog says nothing (2.7s)
+✓ screens\settings\settings.test.tsx › phone: #523 — after an import the result line and Settings show Undo this 
+import, and the undo answers (1.8s)
+✓ screens\settings\settings.test.tsx › phone: Export is the Tax profile's card; with no taxpayer there is nothing 
+to export (1.1s)
+✓ screens\settings\settings.test.tsx › desktop: a backup is restored only after the plain cross-account warning is 
+confirmed (800ms)
+✓ screens\settings\settings.test.tsx › desktop: Import asks the host; each answer says what happened, and a 
+cancelled dialog says nothing (3.0s)
+✓ screens\settings\settings.test.tsx › desktop: #523 — after an import the result line and Settings show Undo 
+this import, and the undo answers (1.7s)
+✓ screens\settings\settings.test.tsx › desktop: Export is the Tax profile's card; with no taxpayer there is 
+nothing to export (1.2s)
+✓ 19 tests: 19 passed, 0 failed (28.1s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (554ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (554ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (614ms, 1 warning: -v shows it)
+✓ shell\accountValidation.test.ts › account validation has floors, never flushes an edit, survives errors, is 
+single-flight, and locks on every platform (10.9s)
+✓ 1 test: 1 passed, 0 failed (11.8s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (569ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (569ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (621ms, 1 warning: -v shows it)
+✓ bundled screens\form\FormPageAny.tsx (616841 B in 124.3 ms)
+✓ shell\accountValidationTyping.test.ts › typing in an amount box across a validation tick keeps every digit and 
+the focus (2.2s)
+✓ 1 test: 1 passed, 0 failed (3.2s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (556ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (556ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (608ms, 1 warning: -v shows it)
+✓ shell\agent\agent.test.ts › a command is read from the JSON text the host hands over, as the old app read it 
+(1ms)
+✓ shell\agent\agent.test.ts › what is not a command is ignored (0ms)
+✓ shell\agent\agent.test.ts › go, refresh and open act on the frame at once (0ms)
+✓ shell\agent\agent.test.ts › a fill and a review wait for the page of the return the agent opened (0ms)
+✓ shell\agent\agent.test.ts › a page that never comes takes nothing: the fill is dropped, not put on another 
+return (0ms)
+✓ shell\agent\agent.test.ts › quit goes by the app's quit path (0ms)
+✓ shell\agent\agent.test.ts › a build without the agent, or an app not opted in, polls nothing (138ms)
+✓ shell\agent\agent.test.ts › a listening agent is drained on the host's thread as well as polled (75ms)
+✓ shell\agent\agent.test.ts › a listening agent is polled and its commands are applied one at a time, in order 
+(178ms)
+✓ shell\agent\agent.test.ts › a command that throws is reported and the poll goes on (95ms)
+✓ shell\agent\agent.test.ts › the default gate is closed before the app boots, so nothing is polled (63ms)
+✓ shell\agent\agent.test.ts › the host refusing to start is a quiet no-op (46ms)
+✓ shell\agent\agent.test.ts › a fill's dropped answers reach the page with its edits (0ms)
+✓ 13 tests: 13 passed, 0 failed (1.5s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (556ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (556ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (630ms, 1 warning: -v shows it)
+✓ bundled AgentDemo.tsx (1389783 B in 217.5 ms)
+✓ shell\agent\bridge.test.tsx › desktop: go, open, choose and review reach the frame in order (2.0s)
+✓ shell\agent\bridge.test.tsx › phone: the same commands apply under 600 points (1.1s)
+✓ shell\agent\bridge.test.tsx › desktop: a taxpayer the host wrote behind the window's back, then a refresh and a 
+view change, on the first-run database (714ms)
+✓ shell\agent\bridge.test.tsx › F8-3 desktop: commands that arrive while the sign-in screen is up are dropped, and 
+the frame takes them again once signed in (1.4s)
+✓ 4 tests: 4 passed, 0 failed (5.9s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (548ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (548ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (607ms, 1 warning: -v shows it)
+✓ shell\agent\lock.test.ts › a closed frame does not poll the host queue; reopening drops what waited behind it 
+(71ms)
+✓ shell\agent\lock.test.ts › a locked frame does not poll even for quit (32ms)
+✓ shell\agent\lock.test.ts › a host shutdown quits a locked frame without polling the command queue (15ms)
+✓ shell\agent\lock.test.ts › the command tick does not call the host while no owner room is open, and resumes when 
+one is (47ms)
+✓ shell\agent\lock.test.ts › the frame is not open to the agent before it has booted (0ms)
+✓ 5 tests: 5 passed, 0 failed (1.1s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (556ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (556ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (627ms, 1 warning: -v shows it)
+✓ shell\chrome_layout.test.ts › macOS: the system's menu bar; one row (traffic lights, then the toolbar) at every 
+width; no ☰ (1ms)
+✓ shell\chrome_layout.test.ts › KDE with a Global Menu: one row, window buttons at the toolbar's end; phone width 
+unchanged (0ms)
+✓ shell\chrome_layout.test.ts › Windows, GNOME, KDE without a registrar: two rows, the window buttons in the menu 
+row (0ms)
+✓ shell\chrome_layout.test.ts › tablet width (600 to 860): the same rows; no chevrons, no TIN in the pill (0ms)
+✓ shell\chrome_layout.test.ts › phone width on Windows and Linux windows: no menu row, ☰ in the narrow header 
+(0ms)
+✓ shell\chrome_layout.test.ts › real phones and the web: no menu at all (0ms)
+✓ shell\chrome_layout.test.ts › Alt+letter: each title its first free letter, eBIRForms takes B (0ms)
+✓ shell\chrome_layout.test.ts › toastPlace: on a phone's form page toasts sit at the top, under the header, so 
+none lies over a row's boxes or the pill (0ms)
+✓ 8 tests: 8 passed, 0 failed (699ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (545ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (545ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (625ms, 1 warning: -v shows it)
+✓ shell\desktop\actions.test.ts › Quit waits for the screens' beforeLeave hooks, then ends the run (29ms)
+✓ shell\desktop\actions.test.ts › a hook that throws does not keep the app from quitting (1ms)
+✓ shell\desktop\actions.test.ts › with nothing to flush, Quit ends the run at once (0ms)
+✓ shell\desktop\actions.test.ts › a second menu Sign Out during the leave flush runs the flush and handler once 
+(0ms)
+✓ shell\desktop\actions.test.ts › the shell-chrome memory resets while first-run setup or a lock hides the frame 
+(0ms)
+✓ shell\desktop\actions.test.ts › the shell-chrome memory catches only a close while the frame still shows (0ms)
+✓ 6 tests: 6 passed, 0 failed (981ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (538ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (538ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (629ms, 1 warning: -v shows it)
+✓ shell\desktop\app_keys.test.ts › a key set before the stored ones came back keeps the stored others, and is what 
+gets written (1ms)
+✓ shell\desktop\app_keys.test.ts › a change made before any read starts one, and still waits for it (0ms)
+✓ 2 tests: 2 passed, 0 failed (703ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (549ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (549ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (619ms, 1 warning: -v shows it)
+✓ bundled DesktopDemo.tsx (1415623 B in 223.2 ms)
+panic at C:\Users\Administrator\repos\nsh\crates\nsh-core\src\element\reactive.rs:164:9: no reactive runtime: signals 
+are used on the engine thread, while components run
+✓ shell\desktop\clientSignin.test.tsx › desktop shell: owner lock then Client sign-in shows the TIN PIN page and 
+it stays (1.9s)
+✓ shell\desktop\clientSignin.test.tsx › desktop shell: Log out with client hand-off on shows the TIN PIN page and 
+it stays (1.9s)
+✓ 2 tests: 2 passed, 0 failed (4.5s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (562ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (562ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (631ms, 1 warning: -v shows it)
+✓ bundled DesktopDemo.tsx (1415623 B in 220.3 ms)
+panic at C:\Users\Administrator\repos\nsh\crates\nsh-core\src\element\reactive.rs:164:9: no reactive runtime: signals 
+are used on the engine thread, while components run
+✓ shell\desktop\desktop.test.tsx › the application menu is installed, and follows the taxpayer, the form and the 
+gate (1.5s)
+✓ shell\desktop\desktop.test.tsx › the menu's items drive the frame: sidebar, panels, theme, palette, new return, 
+settings, About (1.9s)
+✓ shell\desktop\desktop.test.tsx › with no taxpayer, New Return and the tax profile do nothing; the rest of the 
+menu still works (687ms)
+✓ shell\desktop\desktop.test.tsx › Cmd+H and Cmd+W reach the application menu: the window hides, the Dock icon 
+goes, and the tray's Show brings both back (1.0s)
+✓ shell\desktop\desktop.test.tsx › the tray's Show and Hide follow the window: one of them is always disabled, 
+Quit never is (573ms)
+✓ shell\desktop\desktop.test.tsx › macOS: the window's close button hides the window and the Dock icon, and the 
+app keeps running (579ms)
+✓ shell\desktop\desktop.test.tsx › macOS: Cmd+Q quits (Apple review), from the app menu and the tray alike, signed 
+in or locked (1.4s)
+✓ shell\desktop\desktop.test.tsx › remapped keys: with Hide on Cmd+Q and Quit on Option+Cmd+Q, Cmd+Q hides and 
+Option+Cmd+Q quits; the menu shows them (675ms)
+✓ shell\desktop\desktop.test.tsx › any quit warns while returns are still sending: Wait stays, Hide to tray hides, 
+Quit anyway quits (1.5s)
+✓ shell\desktop\desktop.test.tsx › windows: the close button asks "Hide to tray or Quit?"; Esc keeps the window, 
+Quit quits, and the hide key never asks (1.1s)
+✓ shell\desktop\desktop.test.tsx › windows: "Don't ask again" remembers Hide to tray: it is stored, and the next 
+close hides without asking (1.3s)
+✓ shell\desktop\desktop.test.tsx › linux: the close button asks "Hide to tray or Quit?"; Esc keeps the window, 
+Quit quits, and the hide key never asks (1.1s)
+✓ shell\desktop\desktop.test.tsx › linux: "Don't ask again" remembers Hide to tray: it is stored, and the next 
+close hides without asking (1.4s)
+✓ shell\desktop\desktop.test.tsx › macOS: the Dock icon comes back with every show, NSH's own reopen (the Finder, 
+Spotlight) included (575ms)
+✓ shell\desktop\desktop.test.tsx › linux without a tray icon (GNOME without AppIndicator): the close question 
+offers Quit, Enter quits, and nothing hides into nothing (1.3s)
+✓ shell\desktop\desktop.test.tsx › the global hotkey follows the stored setting: registered, replaced when it 
+changes, off when it is cleared or the gate is up (1.5s)
+✓ shell\desktop\desktop.test.tsx › no update source: Check for Updates says so, and the banner never shows (3.0s)
+✓ shell\desktop\desktop.test.tsx › a managed install offers the release page even on the account gate (2.7s)
+✓ shell\desktop\desktop.test.tsx › the update banner end to end: a check finds a release, the banner offers it, 
+Later puts it away, Install now installs it (4.6s)
+✓ shell\desktop\desktop.test.tsx › a check that finds nothing says the app is up to date, in the banner, and Later 
+puts it away (720ms)
+✓ shell\desktop\desktop.test.tsx › the menu installs on Windows and Linux too (every accelerator is one NSH 
+reads), with the platform's own shape (677ms)
+✓ shell\desktop\desktop.test.tsx › phone: there is no application menu, no tray and no hotkey, and the frame is 
+untouched (296ms)
+✓ 22 tests: 22 passed, 0 failed (31.0s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (582ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (582ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (644ms, 1 warning: -v shows it)
+✓ shell\desktop\hotkey.test.ts › a stored combo is registered, and pressing it runs the toggle (1ms)
+✓ shell\desktop\hotkey.test.ts › the same combo again changes nothing; another one replaces it; an empty one turns 
+it off (0ms)
+✓ shell\desktop\hotkey.test.ts › a chord another app holds is refused, said so, and not asked again until the 
+setting changes (0ms)
+✓ shell\desktop\hotkey.test.ts › a combo the host cannot register is invalid, and a newer setting replaces a chord 
+the system has not answered yet (0ms)
+✓ shell\desktop\hotkey.test.ts › the host's combo rules reach TSX: what Settings stores, GlobalShortcut can take 
+(150ms)
+✓ shell\desktop\hotkey.test.ts › the page and the host agree: whatever the host can map the page stores, and what 
+the page refuses the host does not map (92ms)
+✓ shell\desktop\hotkey.test.ts › F19: the keys only this app registers: the host maps and stores each stored word, 
+and the page's table spells them the same (59ms)
+✓ shell\desktop\hotkey.test.ts › a chord the system answers for late is given back when the setting moved on; the 
+same chord again is kept (0ms)
+✓ shell\desktop\hotkey.test.ts › F8-11: a lock and an unlock while the system is still answering leave one chord, 
+tracked, and nothing held when it is off (0ms)
+✓ shell\desktop\hotkey.test.ts › F8-11: a lock while the system is still answering gives the chord back when the 
+answer comes; one call at a time throughout (0ms)
+✓ shell\desktop\hotkey.test.ts › F8-11: stop while the system is answering still gives the chord back (0ms)
+✓ shell\desktop\hotkey.test.ts › F17: a hold is counted, let go once, and the status Settings reads is the one the 
+host wrote (0ms)
+✓ shell\desktop\hotkey.test.ts › F17: the hotkey follows an empty combo while it is held, so the chord goes back 
+to the system, and takes the combo again when the hold ends (0ms)
+✓ 13 tests: 13 passed, 0 failed (1.1s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (585ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (585ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (644ms, 1 warning: -v shows it)
+✓ bundled DesktopDemo.tsx (1415623 B in 225.3 ms)
+panic at C:\Users\Administrator\repos\nsh\crates\nsh-core\src\element\reactive.rs:164:9: no reactive runtime: signals 
+are used on the engine thread, while components run
+✓ shell\desktop\hotkeyRecorder.test.tsx › recording gives the hotkey back to the system, cancelling takes it 
+again, and a chord is taken when it ends (1.9s)
+✓ shell\desktop\hotkeyRecorder.test.tsx › switching to another app ends the recording: the old chord is the 
+system's again, nothing is stored (811ms)
+✓ shell\desktop\hotkeyRecorder.test.tsx › a chord another app holds is said under the box in plain words, and 
+another chord takes the words away (875ms)
+✓ shell\desktop\hotkeyRecorder.test.tsx › Command+Q does what the app does with it before and after a recording, 
+and the recording leaves nothing bound (820ms)
+✓ 4 tests: 4 passed, 0 failed (5.4s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (583ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (583ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (649ms, 1 warning: -v shows it)
+✓ bundled DesktopDemo.tsx (1415623 B in 223.4 ms)
+panic at C:\Users\Administrator\repos\nsh\crates\nsh-core\src\element\reactive.rs:164:9: no reactive runtime: signals 
+are used on the engine thread, while components run
+✓ shell\desktop\keysRecorder.test.tsx › macOS: Cmd+Q is made Hide and Option+Cmd+Q Quit with the recorders; the 
+menu shows them and the keys do it (2.0s)
+✓ shell\desktop\keysRecorder.test.tsx › a key is removed with Delete while recording: the item stays in the menu 
+with no shortcut (583ms)
+✓ shell\desktop\keysRecorder.test.tsx › windows: the close button's choice is Ask, Hide to tray or Quit, stored 
+with the keys; Super+Q can be bound for Quit (860ms)
+✓ shell\desktop\keysRecorder.test.tsx › linux: the close button's choice is Ask, Hide to tray or Quit, stored with 
+the keys; Super+Q can be bound for Quit (1.1s)
+✓ 4 tests: 4 passed, 0 failed (5.5s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (641ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (641ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (709ms, 1 warning: -v shows it)
+✓ shell\desktop\menu_model.test.ts › macOS signed in: the same menus, items and accelerators as the old native 
+menu bar (1ms)
+✓ shell\desktop\menu_model.test.ts › Windows and Linux signed in: the eBIRForms menu first, File holds the app 
+commands, Help holds About, View has Full Screen on F11 (1ms)
+✓ shell\desktop\menu_model.test.ts › an install its store updates has no Check for Updates: a Mac App Store build, 
+a Microsoft Store package (0ms)
+✓ shell\desktop\menu_model.test.ts › with no taxpayer the items that need one are there but disabled; nothing else 
+changes (0ms)
+✓ shell\desktop\menu_model.test.ts › a form open changes nothing: its page owns the text fields, the menu never 
+takes their keys (2ms)
+✓ shell\desktop\menu_model.test.ts › locked (first-run setup, sign-in, the account gate): only About, Hide, Quit 
+and editing are there (1ms)
+✓ shell\desktop\menu_model.test.ts › every state has a tidy menu: no stray separators, no shortcut used twice, a 
+way to quit (47ms)
+✓ shell\desktop\menu_model.test.ts › each item runs the action its label says (1ms)
+✓ shell\desktop\menu_model.test.ts › the tray menu is Show, Hide and Quit on every platform; Show or Hide is 
+disabled to match the window (0ms)
+✓ shell\desktop\menu_model.test.ts › the close policy per platform: macOS hides (the Dock icon goes), Windows and 
+Linux ask or do the remembered choice; quit and hide keys everywhere (1ms)
+✓ shell\desktop\menu_model.test.ts › the stored choices are read back, and anything unknown is the default (0ms)
+✓ shell\desktop\menu_model.test.ts › remapped keys show in the menu: Cmd+Q hides and Option+Cmd+Q quits (0ms)
+✓ shell\desktop\menu_model.test.ts › while a recorder listens, Quit and Hide carry the platform's own quit and 
+hide keys (nsh/keymap cannot bind them) (0ms)
+✓ shell\desktop\menu_model.test.ts › a key another item, the platform, the frame or the global hotkey holds is 
+refused; a free one is taken (2ms)
+✓ shell\desktop\menu_model.test.ts › the warning before quitting while returns are still sending (0ms)
+✓ shell\desktop\menu_model.test.ts › Windows and Linux: the eBIRForms menu is About, Settings…, Hide, Sign Out, 
+Quit; Hide and Quit show their keys (1ms)
+✓ shell\desktop\menu_model.test.ts › Profiles: the taxpayers as a switcher, the current one checked, then New tax 
+profile… (1ms)
+✓ shell\desktop\menu_model.test.ts › Profiles with no taxpayers: a disabled note, then New tax profile… (0ms)
+✓ shell\desktop\menu_model.test.ts › New tax profile… follows who may add a taxpayer; the switcher follows who 
+may switch (0ms)
+✓ 19 tests: 19 passed, 0 failed (864ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (582ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (582ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (635ms, 1 warning: -v shows it)
+✓ shell\desktop\sending.test.ts › the quit warning counts the Queued returns the session may see, and none behind 
+a lock (2ms)
+✓ 1 test: 1 passed, 0 failed (965ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (573ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (573ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (624ms, 1 warning: -v shows it)
+✓ bundled DesktopDemo.tsx (1415623 B in 230.2 ms)
+panic at C:\Users\Administrator\repos\nsh\crates\nsh-core\src\element\reactive.rs:164:9: no reactive runtime: signals 
+are used on the engine thread, while components run
+✓ shell\desktop\signout.test.tsx › desktop: the menu's Sign Out brings the gate back and leaves nothing half typed 
+in Settings (1.2s)
+✓ 1 test: 1 passed, 0 failed (1.9s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (588ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (588ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (627ms, 1 warning: -v shows it)
+✓ shell\desktop\updater.test.ts › no update source: every command answers the same honest idle, and nothing is 
+ever fetched (1ms)
+✓ shell\desktop\updater.test.ts › a manual check that finds a release downloads it (even with the automatic 
+download off) and reaches ready (0ms)
+✓ shell\desktop\updater.test.ts › package-managed installs offer the release page and never download or install 
+(0ms)
+✓ shell\desktop\updater.test.ts › a manual check that finds nothing says the app is up to date; Later puts it away 
+(0ms)
+✓ shell\desktop\updater.test.ts › the launch check runs after the delay and then every four hours; it downloads 
+only with the automatic download on (1ms)
+✓ shell\desktop\updater.test.ts › a release that is ready stays on offer through the periodic check, and is not 
+downloaded twice (0ms)
+✓ shell\desktop\updater.test.ts › a periodic check that fails while a release waits leaves the release on offer 
+(0ms)
+✓ shell\desktop\updater.test.ts › an automatic check that cannot reach the source stays quiet; a manual one says 
+why (0ms)
+✓ shell\desktop\updater.test.ts › a download that does not verify is a failed update, and Later clears it (0ms)
+✓ shell\desktop\updater.test.ts › Install now installs only a release that is ready; a failed install says so and 
+the app goes on (0ms)
+✓ shell\desktop\updater.test.ts › Later on a ready release is remembered: the periodic check does not offer that 
+release again, a manual one does (0ms)
+✓ shell\desktop\updater.test.ts › the banner: Install now and Later for a ready release, Later alone for a failure 
+or an answer, nothing otherwise (0ms)
+✓ 12 tests: 12 passed, 0 failed (710ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (578ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (578ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (659ms, 1 warning: -v shows it)
+✓ shell\desktopLockActions.test.ts › close, hide and quit each call lockOwnerNow, not only the decision table (1ms)
+✓ 1 test: 1 passed, 0 failed (988ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (577ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (577ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (632ms, 1 warning: -v shows it)
+✓ shell\devCommand.test.ts › disabled dev mailbox starts no timer and never reads a command (0ms)
+✓ shell\devCommand.test.ts › dev mailbox dispatches lock and logout through the real access handlers, ignoring 
+unknown commands (11ms)
+✓ 2 tests: 2 passed, 0 failed (979ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (604ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (604ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (628ms, 1 warning: -v shows it)
+✓ shell\events.test.ts › one new event is announced by its title, several by a count, none by nothing (1ms)
+✓ shell\events.test.ts › an event is fresh once: the known set learns it (0ms)
+✓ 2 tests: 2 passed, 0 failed (705ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (548ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (548ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (609ms, 1 warning: -v shows it)
+✓ bundled ShellDemo.tsx (1392952 B in 243.6 ms)
+✓ shell\frame.test.tsx › desktop: the frame names the taxpayer and the sidebar walks the pages, with Back and 
+Forward (2.0s)
+✓ shell\frame.test.tsx › desktop: the sidebar, the profile panel and the notifications toggle from the title bar 
+and the keys (1.6s)
+✓ shell\frame.test.tsx › desktop: the profile panel switches branch and taxpayer, and the pill follows (686ms)
+✓ shell\frame.test.tsx › desktop: below 860 points the sidebar and the panel float, close on a move, and Esc 
+closes the top layer first (1.8s)
+✓ shell\frame.test.tsx › desktop: the theme button cycles light, dark, system and the choice is stored in the 
+database (680ms)
+✓ shell\frame.test.tsx › desktop: a stored theme is applied at start (349ms)
+✓ shell\frame.test.tsx › desktop: the account menu offers Lock app, Account settings and Log out (810ms)
+✓ shell\frame.test.tsx › desktop: Cmd+comma opens Settings; a view that needs a taxpayer falls back to Home 
+without one (627ms)
+✓ shell\frame.test.tsx › desktop: the dev start route opens a view, the panel and the palette at launch (1.0s)
+✓ shell\frame.test.tsx › desktop: the polls stay off unless a test asks, and run when it does (565ms)
+✓ shell\frame.test.tsx › desktop: the dev pages open from the palette, and back returns to the app (1.4s)
+✓ shell\frame.test.tsx › desktop: a page that throws shows a message, and the frame stays (502ms)
+✓ shell\frame.test.tsx › desktop: filing events become notifications: an unread dot, the list, Mark all read, a 
+press reads one and opens Filings (713ms)
+✓ 13 tests: 13 passed, 0 failed (13.5s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (584ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (584ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (649ms, 1 warning: -v shows it)
+✓ bundled ShellDemo.tsx (1392952 B in 230.4 ms)
+✓ shell\history.test.tsx › desktop: Back and Forward buttons and keys walk the pages, and moving somewhere new 
+empties Forward (2.0s)
+✓ 1 test: 1 passed, 0 failed (2.7s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (591ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (591ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (636ms, 1 warning: -v shows it)
+✓ shell\idlePoll.test.ts › unchanged event polls keep reactive reads; changes, unknown tokens and errors refresh 
+(3ms)
+✓ shell\idlePoll.test.ts › the real database token keeps an empty returns read until a write (25ms)
+✓ 2 tests: 2 passed, 0 failed (992ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (562ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (562ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (642ms, 1 warning: -v shows it)
+✓ bundled shell\FrameDemo.tsx (1391614 B in 242.0 ms)
+✓ shell\integration.test.tsx › desktop: removing a schedule row on a form shows the row-deleted Undo in the frame 
+with no confirmation, and Undo brings the row back exactly (5.7s)
+✓ shell\integration.test.tsx › desktop: a choice clear that removes typed values still asks; Continue removes them 
+and the frame's Undo restores the row (5.7s)
+✓ shell\integration.test.tsx › phone: Delete row removes the row, the later row moves up, and the frame's Undo 
+brings both rows back with their values (7.4s)
+✓ bundled ShellDemo.tsx (1392952 B in 221.1 ms)
+✓ shell\integration.test.tsx › desktop: what is typed is saved when the person leaves the form within a moment, 
+and the return opens with it (1.2s)
+✓ shell\integration.test.tsx › desktop: a return created on the form page is in a Filings list that was already 
+read (2.0s)
+✓ shell\integration.test.tsx › desktop: an amendment's first save makes it a stored return in the history: Back 
+opens the saved return, not a new amendment (1.3s)
+✓ shell\integration.test.tsx › desktop: the dev start route's scope key reaches the Form library; a value it does 
+not know is ignored (959ms)
+✓ 7 tests: 7 passed, 0 failed (25.0s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (592ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (592ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (644ms, 1 warning: -v shows it)
+✓ bundled ShellDemo.tsx (1392952 B in 229.5 ms)
+✓ shell\ipad.test.tsx › iPad upright: the phone layout: four tabs, a header with +, search and whose return it is, 
+no sidebar or title bar (1.7s)
+✓ shell\ipad.test.tsx › iPad upright: Settings is a list whose rows push a page, with one Back in the header 
+(612ms)
+✓ shell\ipad.test.tsx › iPad upright: a return is the phone form (no side list, the bottom pill), and search lists 
+only tax profiles (680ms)
+✓ shell\ipad.test.tsx › iPad sideways: the phone layout: four tabs, a header with +, search and whose return it 
+is, no sidebar or title bar (1.2s)
+✓ shell\ipad.test.tsx › iPad sideways: Settings is a list whose rows push a page, with one Back in the header 
+(535ms)
+✓ shell\ipad.test.tsx › iPad sideways: a return is the phone form (no side list, the bottom pill), and search 
+lists only tax profiles (465ms)
+✓ shell\ipad.test.tsx › Android tablet: the phone layout: four tabs, a header with +, search and whose return it 
+is, no sidebar or title bar (1.2s)
+✓ shell\ipad.test.tsx › Android tablet: Settings is a list whose rows push a page, with one Back in the header 
+(520ms)
+✓ shell\ipad.test.tsx › Android tablet: a return is the phone form (no side list, the bottom pill), and search 
+lists only tax profiles (514ms)
+✓ 9 tests: 9 passed, 0 failed (8.1s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (562ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (562ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (647ms, 1 warning: -v shows it)
+✓ shell\keptRooms.test.ts › kept values are keyed per database path and follow their room (0ms)
+✓ 1 test: 1 passed, 0 failed (982ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (561ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (561ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (615ms, 1 warning: -v shows it)
+✓ bundled ShellDemo.tsx (1392952 B in 216.3 ms)
+✓ shell\lockDebugRoute.test.tsx › desktop: view=lockdebug mounts the Set PIN debug page with its route parameters 
+(766ms)
+✓ shell\lockDebugRoute.test.tsx › desktop: view=lockdebug mounts the lock debug page (303ms)
+✓ shell\lockDebugRoute.test.tsx › desktop: the debug route mounts even with first-run setup on, as the real app's 
+proof entry (267ms)
+✓ shell\lockDebugRoute.test.tsx › desktop: without the debug probe the route lands on home and never mounts (328ms)
+✓ shell\lockDebugRoute.test.tsx › desktop: with the test environment false the route lands on home and never 
+mounts (322ms)
+✓ 5 tests: 5 passed, 0 failed (2.7s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (561ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (561ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (620ms, 1 warning: -v shows it)
+✓ shell\lockEvents.test.ts › mobile background locks; desktop minimising or other background does not (1ms)
+✓ shell\lockEvents.test.ts › Android returning from any non-active state locks because background can be missed; 
+iOS and desktop returns do not (0ms)
+✓ shell\lockEvents.test.ts › a transient Android return while the app's own system proof sheet is pending does not 
+lock (0ms)
+✓ shell\lockEvents.test.ts › a wake count change locks; the first read and no change do not (0ms)
+✓ shell\lockEvents.test.ts › the first screen-lock count is only the baseline; a later change locks (0ms)
+✓ shell\lockEvents.test.ts › close, hide and quit lock; minimise alone does not (0ms)
+✓ shell\lockEvents.test.ts › a filing-file credential never maps to Set PIN, and pinIsSet follows the owner PIN 
+(0ms)
+✓ shell\lockEvents.test.ts › the agent is locked during an owner lock (0ms)
+✓ shell\lockEvents.test.ts › a successful owner lock resets session screens; no lock does not (0ms)
+✓ shell\lockEvents.test.ts › the desktop screen-lock poll keeps the first count as baseline and calls the owner 
+lock only on a later change (0ms)
+✓ 10 tests: 10 passed, 0 failed (691ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (544ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (544ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (628ms, 1 warning: -v shows it)
+✓ shell\lockSessionHooks.test.ts › lockOwnerNow saves the open form's debounced amount before locking the host 
+room (277ms)
+✓ shell\lockSessionHooks.test.ts › lockOwnerNow runs the session hooks: print previews close and the recovery key 
+is gone (24ms)
+✓ shell\lockSessionHooks.test.ts › signed-out lockOwnerNow is a no-op: no screen reset and no owner lock (0ms)
+✓ 3 tests: 3 passed, 0 failed (1.4s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (571ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (571ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (635ms, 1 warning: -v shows it)
+✓ shell\lockSurface.test.ts › every exported room verb refuses while the room is locked (168ms)
+✓ 1 test: 1 passed, 0 failed (900ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (563ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (563ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (611ms, 1 warning: -v shows it)
+✓ bundled ShellDemo.tsx (1392952 B in 218.6 ms)
+✓ shell\menuRow.test.tsx › Windows and Linux wide: the menu row above the toolbar, titles in order, Windows with 
+its icon (1.1s)
+✓ shell\menuRow.test.tsx › File > New tax profile… opens the new taxpayer page (no taxpayer yet: anyone may add 
+the first) (521ms)
+✓ shell\menuRow.test.tsx › a title opens its menu; Profiles switches the taxpayer; New tax profile… follows the 
+panel's rule (797ms)
+✓ shell\menuRow.test.tsx › the eBIRForms menu on Windows: About, Settings…, Hide, Sign Out, Quit (535ms)
+✓ shell\menuRow.test.tsx › tablet width: the same rows, the pill without its TIN (322ms)
+✓ shell\menuRow.test.tsx › F10 puts the keyboard on the row, Right moves along it, Down opens the menu (847ms)
+✓ shell\menuRow.test.tsx › a keyboard choice lets go of the row: Space and Enter in a text field afterwards open 
+no menu (2.0s)
+✓ shell\menuRow.test.tsx › macOS: one row, no menu row (the system's menu bar) (298ms)
+✓ 8 tests: 8 passed, 0 failed (7.1s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (568ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (568ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (625ms, 1 warning: -v shows it)
+✓ bundled ShellDemo.tsx (1392952 B in 218.6 ms)
+✓ shell\narrow.test.tsx › phone: four tabs, no sidebar, the header names the page and back leaves a pushed one 
+(2.4s)
+✓ shell\narrow.test.tsx › tablet: the tax profile sheet opens from the header's taxpayer label, with Settings and 
+the theme at its end (1.1s)
+✓ shell\narrow.test.tsx › phone: the badge's menu opens the notifications sheet (1.3s)
+✓ shell\narrow.test.tsx › phone: a dry-run send's notification says it was a test send; a real send's says it was 
+submitted (993ms)
+✓ shell\narrow.test.tsx › phone: with no taxpayer the badge's menu still opens, and Home offers the first one 
+(1.0s)
+✓ shell\narrow.test.tsx › a narrow desktop window takes the narrow layout, and widening brings the sidebar back 
+(553ms)
+✓ shell\narrow.test.tsx › the badge's menu reaches Settings, and the header's search the palette (1.0s)
+✓ shell\narrow.test.tsx › a narrow Windows or Linux window: ☰ before the title lists every menu; the badge stays 
+the header's account button (1.1s)
+✓ shell\narrow.test.tsx › a narrow macOS window has no ☰: the menu stays in the menu bar at the top of the 
+screen (295ms)
+✓ bundled shell\FrameDemo.tsx (1391614 B in 215.1 ms)
+✓ shell\narrow.test.tsx › phone: the header's New return button opens the Start a return dialog (#783) (740ms)
+✓ shell\narrow.test.tsx › phone: with no forms for the year, New return says why and opens no dialog (#783) (442ms)
+✓ 11 tests: 11 passed, 0 failed (11.6s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (553ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (553ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (628ms, 1 warning: -v shows it)
+✓ shell\navigation.test.ts › the persisted keys end in the database path; with no path there is no key, and 
+nothing is shared (0ms)
+✓ shell\navigation.test.ts › Back goes onto the taxpayer the screen was left on, and Forward onto the one it came 
+from (4ms)
+✓ shell\navigation.test.ts › an amendment saved on its page is a stored return in the history: Back does not start 
+it again (2ms)
+✓ shell\navigation.test.ts › an amendment saved after the person left it (the pending save runs as the page goes) 
+is a stored return in Back and in Forward (3ms)
+✓ shell\navigation.test.ts › a page that reports it shows the saved return (retarget) settles the amendment in the 
+history too (3ms)
+✓ shell\navigation.test.ts › a move waits for the screens' beforeLeave hooks, in order, and a screen that goes 
+takes its hook away (329ms)
+✓ shell\navigation.test.ts › a hook that throws does not stop the move; one that never answers is waited for 3 
+seconds, no longer (3.0s)
+✓ shell\navigation.test.ts › quit waits for the hooks first, 3 seconds at most (3.1s)
+✓ 8 tests: 8 passed, 0 failed (7.4s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (578ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (578ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (622ms, 1 warning: -v shows it)
+✓ bundled NewReturnDemo.tsx (163150 B in 107.0 ms)
+✓ shell\newReturn.test.tsx › desktop: with no taxpayer the header has no dot of its own (615ms)
+✓ shell\newReturn.test.tsx › phone: the same (244ms)
+✓ 2 tests: 2 passed, 0 failed (1.6s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (583ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (583ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (650ms, 1 warning: -v shows it)
+✓ bundled ShellDemo.tsx (1392952 B in 223.5 ms)
+✓ shell\palette.test.tsx › desktop: Cmd+K searches taxpayers by name and by TIN, and Enter runs the row (2.2s)
+✓ shell\palette.test.tsx › desktop: the arrows move the highlight, a page runs, a form opens the start-a-return 
+dialog, the dev kit is listed (2.2s)
+✓ shell\palette.test.tsx › desktop: the start-a-return dialog lists the year's forms, period, template and what is 
+not set, and opens the form (1.2s)
+✓ shell\palette.test.tsx › desktop: the dialog says why it cannot open: no taxpayer, no tax year (810ms)
+✓ shell\palette.test.tsx › desktop: Recent lists the returns opened (the last four), marks the one on screen, and 
+is kept (1.1s)
+✓ shell\palette.test.tsx › desktop: the showRecent preference hides Recent (1.0s)
+✓ shell\palette.test.tsx › phone: search lists tax profiles and the add row, and a taxpayer opens its profile 
+(1.1s)
+✓ shell\palette.test.tsx › desktop: Next to do and Previous to do are in the palette only while a form is open, 
+and step its pill (2.3s)
+✓ 8 tests: 8 passed, 0 failed (12.7s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (561ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (561ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (605ms, 1 warning: -v shows it)
+✓ bundled PaletteDemo.tsx (1389078 B in 227.6 ms)
+✓ shell\paletteIndex.test.tsx › desktop: the forms index is built as the palette opens and not again by any letter 
+(1.8s)
+✓ shell\paletteIndex.test.tsx › desktop: opening the palette again, over a store a save emptied, builds at most 
+once more and never per letter (1.6s)
+✓ shell\paletteIndex.test.tsx › phone: tax-profile search never builds the forms index (621ms)
+✓ 3 tests: 3 passed, 0 failed (4.7s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (564ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (564ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (602ms, 1 warning: -v shows it)
+✓ bundled QueueDemo.tsx (1390080 B in 230.6 ms)
+✓ shell\queue.test.tsx › desktop: while a return is Queued the lists are read again every 3 s, so the card leaves 
+Queued once the worker has sent it (4.6s)
+✓ shell\queue.test.tsx › desktop: with nothing watching, a card the worker has sent still says Queued, and Cancel 
+queue says so plainly and refreshes (2.0s)
+✓ shell\queue.test.tsx › phone: the same refusal on the Queued tab (2.1s)
+✓ 3 tests: 3 passed, 0 failed (9.2s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (615ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (615ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (629ms, 1 warning: -v shows it)
+✓ shell\queuedOwnerLock.test.ts › a queued-poll step reads nothing behind the owner PIN lock (5ms)
+✓ 1 test: 1 passed, 0 failed (969ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (567ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (567ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (624ms, 1 warning: -v shows it)
+✓ shell\queuedWatch.test.ts › the key sets: the watch and the queue actions drop WORKER_KEYS, the plain poll 
+POLL_KEYS (the drafts count stays held past it) (261ms)
+✓ shell\queuedWatch.test.ts › the watch looks every tick for fastMs, then waits between slow looks; a changed set 
+or a queue action starts it again (1.4s)
+✓ shell\queuedWatch.test.ts › a worker submission after the fast phase refreshes the cached filings without the 
+normal events poll (736ms)
+✓ shell\queuedWatch.test.ts › nothing queued: the watch reads nothing (510ms)
+✓ shell\queuedWatch.test.ts › the re-reads of a queue action end when the session ends: log out, and signing out 
+of the Buwiz account (3.8s)
+✓ 5 tests: 5 passed, 0 failed (7.7s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (570ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (570ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (635ms, 1 warning: -v shows it)
+✓ shell\queueReread.test.ts › the re-reads come at once and after 1 s, 3 s and 10 s, for the host functions that 
+queue, cancel and resolve a send (1ms)
+✓ shell\queueReread.test.ts › a plain bump starts no re-reads; naming a queue action reads at once, again at 1 s 
+and again at 3 s (4.3s)
+✓ shell\queueReread.test.ts › cancelRereads ends the pending re-reads of a queue action (a lock, a sign-out, the 
+frame gone), and a new action starts them again (2.5s)
+✓ shell\queueReread.test.ts › a refused cancel-queue says the return was already sent, in one plain sentence (0ms)
+✓ 4 tests: 4 passed, 0 failed (7.8s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (567ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (567ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (641ms, 1 warning: -v shows it)
+✓ shell\quit.test.ts › app.quit() with no exit runs the hooks, then the door's shutdown, then ends the run (26ms)
+✓ shell\quit.test.ts › where the platform does not end the run (a phone, where only the agent's quit gets here), 
+the door stays open (15ms)
+✓ shell\quit.test.ts › a shutdown that throws still ends the run (0ms)
+✓ shell\quit.test.ts › Install now: the hooks, the door's shutdown, then the swap and restart (never the plain 
+end) (14ms)
+✓ shell\quit.test.ts › an update that cannot be staged leaves the door and app running (0ms)
+✓ 5 tests: 5 passed, 0 failed (1.0s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (565ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (565ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (643ms, 1 warning: -v shows it)
+✓ bundled ShellDemo.tsx (1392952 B in 220.8 ms)
+✓ shell\recoveryBanner.test.tsx › desktop: the recovery banner stays until dismissed (755ms)
+✓ 1 test: 1 passed, 0 failed (1.5s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (575ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (575ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (627ms, 1 warning: -v shows it)
+✓ bundled ShellDemo.tsx (1392952 B in 228.4 ms)
+✓ shell\recoveryUnreadableBanner.test.tsx › desktop: an unreadable recovery notice still shows where the copy is 
+(637ms)
+✓ 1 test: 1 passed, 0 failed (1.3s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (544ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (544ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (642ms, 1 warning: -v shows it)
+✓ shell\remapStops.test.ts › after a TIN move, a branch-code move and a delete, Back and Forward open only what 
+still exists (19ms)
+✓ 1 test: 1 passed, 0 failed (991ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (538ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (538ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (616ms, 1 warning: -v shows it)
+✓ shell\routes.test.ts › at 1440 wide the page column is 816, not 880: the cap includes its padding (0ms)
+✓ shell\routes.test.ts › a narrower surface takes the surface less its padding; under 640 the padding is 16 (0ms)
+✓ 2 tests: 2 passed, 0 failed (685ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (543ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (543ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (621ms, 1 warning: -v shows it)
+✓ shell\screenIndex.test.ts › a failed build answers [] without asking the host until it is due again (2 s, 4 s), 
+re-runs what shows it, and a success is kept (8.6s)
+✓ 1 test: 1 passed, 0 failed (9.4s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (567ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (567ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (626ms, 1 warning: -v shows it)
+✓ shell\start.test.ts › a start route is read step by step (1ms)
+✓ shell\start.test.ts › form=CODE/YEAR/PERIOD[/KEY] (0ms)
+✓ shell\start.test.ts › the theme preference: parse, cycle, stored spelling, icon, start route (0ms)
+✓ shell\start.test.ts › F8-12: a start route is honoured only in a test environment (0ms)
+✓ 4 tests: 4 passed, 0 failed (695ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (537ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (537ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (622ms, 1 warning: -v shows it)
+✓ shell\startGate.test.ts › booted as a shipped app, the start route is ignored: its steps, its theme and its keys 
+(3ms)
+✓ 1 test: 1 passed, 0 failed (955ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (546ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (546ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (620ms, 1 warning: -v shows it)
+✓ shell\store.test.ts › a read is memoised until its key is forgotten (219ms)
+✓ shell\store.test.ts › forgetWhere drops the keys it matches and no others; bump drops all (0ms)
+✓ shell\store.test.ts › a write runs the host function, drops the cache, and reports a failure (21ms)
+✓ shell\store.test.ts › a failed read answers its fallback, is logged once, and is asked again after two seconds 
+(2.2s)
+✓ shell\store.test.ts › the wait between two asks of a failing read doubles from two seconds and stops at a minute 
+(0ms)
+✓ shell\store.test.ts › a read that keeps failing is asked again less and less often; a forget starts its wait 
+over (6.5s)
+✓ shell\store.test.ts › a read that works after failing stays cached; a bump starts a failing key's wait over 
+(6.5s)
+✓ shell\store.test.ts › the session's scope narrows the taxpayers and the deadlines it may see (2ms)
+✓ shell\store.test.ts › the form deadlines are grouped by branch, form and year (5ms)
+✓ 9 tests: 9 passed, 0 failed (16.1s)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (562ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (562ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (638ms, 1 warning: -v shows it)
+✓ shell\systemNotifications.test.ts › sign-out withdrawal calls the platform's close-all once and a platform 
+refusal stops nothing (1ms)
+✓ 1 test: 1 passed, 0 failed (704ms)
+nsh.exe : ✓ built the Rust crate nsh-app-ebirforms (541ms)
+At C:\Users\Administrator\repos\run-helpdesk-screens.ps1:25 char:3
++   & nsh test "./$file" *>&1 | Tee-Object -FilePath $out
++   ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✓ built the R...irforms (541ms):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✓ built the headless runner of nsh-app-ebirforms (657ms, 1 warning: -v shows it)
+✓ shell\watchGate.test.ts › neither the watch nor the warm-up does anything before boot, behind first-run setup or 
+behind the sign-in; the frame showing starts both, the build once (6.3s)
+✓ 1 test: 1 passed, 0 failed (7.3s)
+screen files ran: 78
+screen files passed: 78

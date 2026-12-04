@@ -1,0 +1,18 @@
+2026-12-04T16:27:56.451Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T16:27:57.957Z	mock-account	127.0.0.1:3008	listening	1505ms
+2026-12-04T16:27:59.218Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162754-4516cb71\bir_data.db	legacy fixture generated	0ms
+2026-12-04T16:27:59.218Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162754-4516cb71\bir_data.db	started	0ms
+2026-12-04T16:28:05.359Z	wait	window plane	ready	6139ms
+2026-12-04T16:28:05.360Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162754-4516cb71\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T16:28:10.555Z	recipe	sign-in-mock	pass	5163ms
+2026-12-04T16:28:10.586Z	app.info	info	answered	30ms
+2026-12-04T16:28:10.601Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#86	13ms
+2026-12-04T16:28:10.892Z	stop	app	stopped	61ms
+2026-12-04T16:28:12.904Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162754-4516cb71\bir_data.db	started	0ms
+2026-12-04T16:28:17.483Z	wait	window plane after relaunch	ready	4576ms
+2026-12-04T16:28:17.483Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162754-4516cb71	same scratch device and data	0ms
+2026-12-04T16:28:19.236Z	app.info	info	answered	141ms
+2026-12-04T16:28:19.237Z	recipe	lock-quit-reopen	pass	8650ms
+2026-12-04T16:28:19.299Z	stop	app	stopped	61ms
+2026-12-04T16:28:19.360Z	stop	mock-account	stopped	60ms
+2026-12-04T16:28:19.361Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162754-4516cb71	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-162754-4516cb71\\rooms\\5f61383b64f8332cb69c4ff2ca9c6156\\bir_data.db'	0ms

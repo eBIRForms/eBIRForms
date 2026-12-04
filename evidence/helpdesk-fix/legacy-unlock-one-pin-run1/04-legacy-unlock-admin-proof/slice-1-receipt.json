@@ -1,0 +1,105 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-unlock-admin-proof",
+  "fingerprint": "fnv1a64:f9f275a0ce6653bc",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "admin-row",
+      "ok": true,
+      "elapsed_ms": 185,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-1\\04-legacy-unlock-admin-proof\\slice-1-shots\\001-admin-row.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-account-menu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 330
+    },
+    {
+      "id": "menu-account",
+      "ok": true,
+      "elapsed_ms": 38
+    },
+    {
+      "id": "open-settings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 371
+    },
+    {
+      "id": "settings-nav",
+      "ok": true,
+      "elapsed_ms": 26
+    },
+    {
+      "id": "open-account-settings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 350
+    },
+    {
+      "id": "security-scroll",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1910
+    },
+    {
+      "id": "security-open",
+      "ok": true,
+      "elapsed_ms": 190,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-1\\04-legacy-unlock-admin-proof\\slice-1-shots\\008-security-open.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "add-taxpayer",
+      "ok": true,
+      "elapsed_ms": 38
+    },
+    {
+      "id": "open-new-taxpayer",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1769
+    },
+    {
+      "id": "new-taxpayer-page",
+      "ok": true,
+      "elapsed_ms": 33
+    },
+    {
+      "id": "start-trigger",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 357
+    },
+    {
+      "id": "start-option",
+      "ok": true,
+      "elapsed_ms": 38
+    },
+    {
+      "id": "choose-start",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 385
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-1\\04-legacy-unlock-admin-proof\\slice-1-shots\\001-admin-row.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-1\\04-legacy-unlock-admin-proof\\slice-1-shots\\008-security-open.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6026
+}
