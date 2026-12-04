@@ -185,10 +185,13 @@ function setOwnerGate(gate: OwnerGate, clientEntry = false): void {
 }
 /** Older data the shell saw before the owner lock hid it; cleared only once owner-proven migration state says none. */
 const migrationSeenBehindOwnerLock = signal(false);
-effect(() => {
-  if (migrationPage() !== null) migrationSeenBehindOwnerLock.set(true);
-  else if (ownerProven()) migrationSeenBehindOwnerLock.set(false);
-});
+/** Started in boot(), not at module load: the migration screen and this module import each other, so a module-load effect can run before that screen's state exists. */
+function watchMigrationBehindOwnerLock(): void {
+  effect(() => {
+    if (migrationPage() !== null) migrationSeenBehindOwnerLock.set(true);
+    else if (ownerProven()) migrationSeenBehindOwnerLock.set(false);
+  });
+}
 /** Counted signals packages B and C can subscribe to: the lock page came up / the owner PIN opened the room. */
 const ownerUnlockOffered = signal(0);
 const ownerUnlockSucceeded = signal(0);
@@ -1959,6 +1962,7 @@ async function watchAccountOpen(): Promise<AccountOpenOutcome> {
 
 export function boot(requested?: string, opts: { firstRun?: boolean; testEnvironment?: boolean } = {}): Promise<void> {
   bootPromise ??= (async () => {
+    watchMigrationBehindOwnerLock();
     const start = allowedStart(requested, opts.testEnvironment ?? doorStatus().testEnvironment);
     FIRST_RUN_GATE.set(opts.firstRun === true);
     bootStart = start;
