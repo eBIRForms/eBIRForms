@@ -4,6 +4,9 @@
 // typed after that acknowledgement or a form whose finish() declines the save. The end/notice calls are faked inside
 // the form fixture's own engine; the shell watcher, input path and room writes are real.
 import { expect, open, test } from "nsh/test";
+import { warmForms } from "../bir/testing";
+
+warmForms();
 
 const BOX = "id:fp-frm2551Qv2018:txt15";
 const KEY = "frm2551Qv2018:txt15";
