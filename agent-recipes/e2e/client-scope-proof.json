@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "name": "linux-client-scope-proof",
+  "name": "client-scope-proof",
   "params": [
     "client_tin_root",
     "owner_tin_root"
