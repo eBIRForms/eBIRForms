@@ -82,6 +82,7 @@ MACHINERY_TESTS = {
     ("crates/bir-core/src/background_cron.rs", "a_send_spawned_without_a_switch_is_submitted_and_fetches_its_context_token"),
     ("crates/bir-core/src/background_cron.rs", "a_sign_in_between_the_room_snapshot_and_the_spawn_sends_nothing"),
     ("crates/bir-core/src/background_cron.rs", "an_owner_change_without_an_epoch_bump_sends_nothing"),
+    ("crates/bir-core/src/background_cron.rs", "forgetting_the_device_key_while_a_send_is_in_flight_keeps_the_sent_outcome"),
     ("crates/bir-core/src/background_cron.rs", "queued_1601c_attempt_masks_a_compact_13_digit_tin_in_the_log_file"),
     ("crates/bir-core/src/background_cron.rs", "relay_end_to_end_against_a_local_dry_run_server"),
     ("crates/bir-core/src/background_cron.rs", "relay_server_text_stays_out_of_the_cron_log_file"),
