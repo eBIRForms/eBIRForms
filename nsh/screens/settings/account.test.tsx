@@ -7,6 +7,16 @@ import { calls, expectTexts, openSettings, SIZES, state, WIDE } from "./testing"
 
 const ready = "id:settings-security";
 
+test("desktop: Settings > Security offers Windows Hello and its switch asks the host once", async () => {
+  const app = await openSettings(WIDE, { solo: true, biometric: "windows_hello" }, "account");
+  await app.waitFor("id:settings-biometric", { timeout: 5000 });
+  expectTexts(app, ["Windows Hello", "Anyone whose face or fingerprint is set up on this device can unlock eBIRForms. The PIN stays as the fallback."]);
+  expect(app.shows("id:settings-biometric-switch")).toBe(true);
+  await app.press("id:settings-biometric-switch");
+  await app.waitUntil(() => calls(app).includes("set_owner_biometrics true"), { timeout: 5000 });
+  expect(calls(app).filter((call) => call === "set_owner_biometrics true")).toEqual(["set_owner_biometrics true"]);
+}, 30_000);
+
 test("desktop: after a sign-out and a new sign-in, opening Account checks that sign-in with the server again", async () => {
   const app = await openSettings(WIDE, { cloud: "in", solo: true }, "account");
   await app.waitFor(ready);
