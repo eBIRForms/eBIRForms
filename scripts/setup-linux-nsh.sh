@@ -276,6 +276,7 @@ exec docker run --rm -i "${tty[@]}" "${android[@]}" "${git_env[@]}" --network ho
   "${accounts_env[@]}" -e BIR_DOTENV_SKIP \
   -e GPUI_AGENT -e GPUI_AGENT_ADDR -e GPUI_AGENT_TOKEN -e BIR_DATABASE_PATH -e BUWIZ_ANDROID_DEV \
   -e E2E_ANDROID_DEVICE_DIR -e E2E_ANDROID_DEV_ENV \
+  -e EBIR_TEST_FILE_SAVE_PATH -e EBIR_TEST_FILE_OPEN_PATH \
   -e CARGO -e NSH_REAL_CARGO \
   "${urls[@]}" -e BUWIZ_TRUST_KEYS \
   "${mounts[@]}" \
