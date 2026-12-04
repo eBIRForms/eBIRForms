@@ -352,6 +352,7 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         Ok(added) => {
             drop(room);
             crate::session::clear_offer_note();
+            unlock_after_legacy_success(generation, epoch);
             crate::session::post_menu_notice();
             Ok(HostObject::new()
                 .field("kind", "ok")
@@ -1127,6 +1128,10 @@ mod tests {
                 .find(|(key, _)| key == "kind")
                 .map(|(_, value)| value),
             Some(&HostValue::Str("ok".into()))
+        );
+        assert!(
+            crate::account_gate::room_unlocked(),
+            "the verified legacy credential binds the owner room after the offer import"
         );
         assert!(
             !scratch.layout.legacy_database().exists(),
