@@ -1,0 +1,95 @@
+{
+ "suite": "lock1070-row6-suite",
+ "target": "ios",
+ "started": "20261204-112011",
+ "out": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone5",
+ "cli_version": "0.5.0",
+ "app_commit": "2c88f160",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-112011-3450ddb3",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-112011-3450ddb3/rooms/1c9fc61dceeb287eb79f1709bd7ac762/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-faceid-offer",
+   "status": "pass",
+   "ms": 10051,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-faceid-offer.wants"
+  },
+  {
+   "name": "faceid-offer",
+   "status": "pass",
+   "ms": 1422,
+   "note": null,
+   "file": "agent-recipes/e2e/faceid-offer-inactive.json"
+  },
+  {
+   "name": "seed-profiles",
+   "status": "pass",
+   "ms": 173,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-seed-profiles.json"
+  },
+  {
+   "name": "enable-client-handoff-db",
+   "status": "pass",
+   "ms": 4,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "setup-complete",
+   "status": "pass",
+   "ms": 147,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-setup-complete.json"
+  },
+  {
+   "name": "lock1070-row6-open-client",
+   "status": "fail",
+   "ms": 338,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-row6-open-client.json",
+   "step": "go-home",
+   "error": "occluded_by: app-switcher-cover",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone5/06-lock1070-row6-open-client/failure.png",
+   "tree": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone5/06-lock1070-row6-open-client/failure-tree.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "not run",
+   "ms": 0,
+   "note": "lock1070-row6-open-client failed and the suite needs it"
+  },
+  {
+   "name": "lock1070-row6-faceid-return",
+   "status": "not run",
+   "ms": 0,
+   "note": "lock1070-row6-open-client failed and the suite needs it"
+  }
+ ]
+}

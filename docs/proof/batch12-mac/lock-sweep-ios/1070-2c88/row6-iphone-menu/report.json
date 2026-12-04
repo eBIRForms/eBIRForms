@@ -1,0 +1,97 @@
+{
+ "suite": "lock1070-row6-suite",
+ "target": "ios",
+ "started": "20261204-112557",
+ "out": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu",
+ "cli_version": "0.5.0",
+ "app_commit": "2c88f160",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-112557-3d699410",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-112557-3d699410/rooms/a9664f95f9145a45dc8d816d785e47fc/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-faceid-offer",
+   "status": "pass",
+   "ms": 10584,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-faceid-offer.wants"
+  },
+  {
+   "name": "faceid-offer",
+   "status": "pass",
+   "ms": 1711,
+   "note": null,
+   "file": "agent-recipes/e2e/faceid-offer-inactive.json"
+  },
+  {
+   "name": "seed-profiles",
+   "status": "pass",
+   "ms": 207,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-seed-profiles.json"
+  },
+  {
+   "name": "enable-client-handoff-db",
+   "status": "pass",
+   "ms": 5,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "setup-complete",
+   "status": "pass",
+   "ms": 257,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-setup-complete.json"
+  },
+  {
+   "name": "lock1070-row6-open-client",
+   "status": "pass",
+   "ms": 3413,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-row6-open-client.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "pass",
+   "ms": 3294,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-submit.json"
+  },
+  {
+   "name": "lock1070-row6-faceid-return",
+   "status": "fail",
+   "ms": 34675,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-row6-faceid-return.json",
+   "step": "faceid-first-proof",
+   "error": "target_gone: lock-biometric",
+   "error_code": "target_gone",
+   "line": null,
+   "screenshot": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/08-lock1070-row6-faceid-return/failure.png",
+   "tree": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/08-lock1070-row6-faceid-return/failure-tree.json"
+  }
+ ]
+}

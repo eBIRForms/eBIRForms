@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock1070-row4-back-owner",
+  "fingerprint": "fnv1a64:50f561e09d0c158d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "back-to-owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 457
+    },
+    {
+      "id": "owner-pin-page-returned",
+      "ok": true,
+      "elapsed_ms": 141,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row4-ipad/06-lock1070-row4-back-owner/002-owner-pin-page-returned.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row4-ipad/06-lock1070-row4-back-owner/002-owner-pin-page-returned.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 599
+}

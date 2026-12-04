@@ -1,0 +1,49 @@
+{
+ "suite": "lock1070-row2-add-suite",
+ "target": "ios",
+ "started": "20261204-113205",
+ "out": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-add-ipad",
+ "cli_version": "0.5.0",
+ "app_commit": "2c88f160",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-113205-64fed1b9",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-113205-64fed1b9/rooms/9378f06c091847b7722d8621c71f6838/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-setpin",
+   "status": "pass",
+   "ms": 8519,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-signin-gate.wants"
+  },
+  {
+   "name": "lock1070-row2-add",
+   "status": "pass",
+   "ms": 38399,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-row2-add.json"
+  }
+ ]
+}

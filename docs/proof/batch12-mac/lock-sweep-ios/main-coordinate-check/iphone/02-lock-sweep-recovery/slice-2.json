@@ -1,0 +1,73 @@
+{
+ "v": 1,
+ "name": "lock-sweep-recovery",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "cover-while-background",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "cover-gone-after-card-return",
+   "op": "wait_until",
+   "target": "app-switcher-cover",
+   "exists": false,
+   "timeout_ms": 25000
+  },
+  {
+   "id": "lock-after-return",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "lock-settled",
+   "op": "wait",
+   "timeout_ms": 1800,
+   "screenshot": true
+  },
+  {
+   "id": "tap-key-done-under-lock",
+   "op": "wait",
+   "timeout_ms": 2600,
+   "screenshot": true
+  },
+  {
+   "id": "lock-after-tap",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "screenshot": true,
+   "visible": true
+  },
+  {
+   "id": "unlock",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "key-after-unlock",
+   "op": "wait_until",
+   "target": "setup-key-card",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "finish-key",
+   "op": "click",
+   "target": "setup-key-done"
+  },
+  {
+   "id": "frame-after-done",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}

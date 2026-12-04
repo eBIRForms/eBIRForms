@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock1070-row4-owner-unlock",
+  "fingerprint": "fnv1a64:9432297b147768a3",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-unlock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1672
+    },
+    {
+      "id": "settle-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "signin-absent-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 178,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row4-iphone7/07-lock1070-row4-owner-unlock/003-signin-absent-after-owner-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "home-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 139,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row4-iphone7/07-lock1070-row4-owner-unlock/004-home-after-owner-pin.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row4-iphone7/07-lock1070-row4-owner-unlock/003-signin-absent-after-owner-pin.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row4-iphone7/07-lock1070-row4-owner-unlock/004-home-after-owner-pin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1990
+}

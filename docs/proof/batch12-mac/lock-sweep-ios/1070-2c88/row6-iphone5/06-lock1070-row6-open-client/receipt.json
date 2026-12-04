@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "lock1070-row6-open-client",
+  "fingerprint": "fnv1a64:eb7bd0e7f7b6ef9d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "go-home",
+      "ok": false,
+      "error": "occluded_by: app-switcher-cover",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 323
+    }
+  ],
+  "elapsed_ms": 323
+}

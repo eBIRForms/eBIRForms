@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock1070-setup-complete",
+  "fingerprint": "fnv1a64:99959b9e5732e806",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "frame",
+      "ok": true,
+      "elapsed_ms": 169,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/04-setup-complete/001-frame.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/04-setup-complete/001-frame.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 169
+}

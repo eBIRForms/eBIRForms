@@ -1,0 +1,176 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock1070-row5-signin-cover",
+  "fingerprint": "fnv1a64:d18daa79711b3836",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "go-home",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 396
+    },
+    {
+      "id": "frame-wait",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "avatar",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "lock-menu",
+      "ok": true,
+      "elapsed_ms": 28
+    },
+    {
+      "id": "lock-app",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 417
+    },
+    {
+      "id": "owner-lock",
+      "ok": true,
+      "elapsed_ms": 137,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/006-owner-lock.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "client-signin-offered",
+      "ok": true,
+      "elapsed_ms": 141,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/007-client-signin-offered.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-client-signin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 560
+    },
+    {
+      "id": "client-page-only",
+      "ok": true,
+      "elapsed_ms": 176,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/009-client-page-only.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-frame-absent-client-page",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "client-before",
+      "ok": true,
+      "elapsed_ms": 143,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/011-client-before.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "cover-while-signin-background",
+      "ok": true,
+      "elapsed_ms": 498
+    },
+    {
+      "id": "cover-gone-after-signin-return",
+      "ok": true,
+      "elapsed_ms": 34010
+    },
+    {
+      "id": "lock-after-signin-return",
+      "ok": true,
+      "elapsed_ms": 150,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/014-lock-after-signin-return.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "signin-absent-under-lock",
+      "ok": true,
+      "elapsed_ms": 146,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/015-signin-absent-under-lock.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "auth-tin-absent-under-lock",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "owner-unlock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1549
+    },
+    {
+      "id": "home-after-owner-pin",
+      "ok": true,
+      "elapsed_ms": 188,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/018-home-after-owner-pin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "signin-absent-final",
+      "ok": true,
+      "elapsed_ms": 203,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/019-signin-absent-final.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/006-owner-lock.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/007-client-signin-offered.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/009-client-page-only.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/011-client-before.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/014-lock-after-signin-return.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/015-signin-absent-under-lock.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/018-home-after-owner-pin.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row5-ipad/05-lock1070-row5-signin-cover/019-signin-absent-final.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 39184
+}

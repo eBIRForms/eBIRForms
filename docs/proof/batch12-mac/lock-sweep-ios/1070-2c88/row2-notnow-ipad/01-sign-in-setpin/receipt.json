@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock1070-signin-gate",
+  "fingerprint": "fnv1a64:20bd9c2236da35f5",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 420
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3642
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 909
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1026
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 808
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1642
+    }
+  ],
+  "elapsed_ms": 8455
+}

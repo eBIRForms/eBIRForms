@@ -1,0 +1,146 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:a36491b298865d12",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/004-lock-settled.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/005-tap-key-done-under-lock.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/006-lock-after-tap.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/008-key-after-unlock.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/010-frame-after-done.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 9534,
+ "recipe": "lock-sweep-recovery.json",
+ "steps": [
+  {
+   "id": "setup-choice",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "choose-helpdesk",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 412
+  },
+  {
+   "id": "pin-page",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "type-admin-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1653
+  },
+  {
+   "id": "submit-admin-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 910
+  },
+  {
+   "id": "key-before",
+   "ok": true,
+   "elapsed_ms": 128,
+   "screenshot": {
+    "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-1-shots/006-key-before.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "cover-while-background",
+   "ok": true,
+   "elapsed_ms": 442
+  },
+  {
+   "id": "cover-gone-after-card-return",
+   "ok": true,
+   "elapsed_ms": 2903
+  },
+  {
+   "id": "lock-after-return",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "lock-settled",
+   "ok": true,
+   "elapsed_ms": 165,
+   "screenshot": {
+    "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/004-lock-settled.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "tap-key-done-under-lock",
+   "ok": true,
+   "elapsed_ms": 149,
+   "screenshot": {
+    "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/005-tap-key-done-under-lock.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "lock-after-tap",
+   "ok": true,
+   "elapsed_ms": 136,
+   "screenshot": {
+    "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/006-lock-after-tap.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "unlock",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1952
+  },
+  {
+   "id": "key-after-unlock",
+   "ok": true,
+   "elapsed_ms": 125,
+   "screenshot": {
+    "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/008-key-after-unlock.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "finish-key",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 419
+  },
+  {
+   "id": "frame-after-done",
+   "ok": true,
+   "elapsed_ms": 126,
+   "screenshot": {
+    "path": "$HOME/proofs/lock-sweep-ios/row1/iphone-point2/02-lock-sweep-recovery/slice-2-shots/010-frame-after-done.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:a1484fd904f72da6",
+  "fnv1a64:a36491b298865d12"
+ ],
+ "split": true,
+ "ok": true
+}

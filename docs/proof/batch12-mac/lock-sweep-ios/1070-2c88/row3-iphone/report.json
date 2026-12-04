@@ -1,0 +1,84 @@
+{
+ "suite": "lock1070-row3-suite",
+ "target": "ios",
+ "started": "20261204-105954",
+ "out": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone",
+ "cli_version": "0.5.0",
+ "app_commit": "2c88f160",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-105954-cb4a2060",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-105954-cb4a2060/rooms/a2bdc5dc16d620bea8f6d7fdf1d6da3a/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 11103,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "seed-profiles",
+   "status": "pass",
+   "ms": 599,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-seed-profiles.json"
+  },
+  {
+   "name": "enable-client-handoff-db",
+   "status": "pass",
+   "ms": 4,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "setup-complete",
+   "status": "pass",
+   "ms": 162,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-setup-complete.json"
+  },
+  {
+   "name": "lock1070-row3-open-client",
+   "status": "pass",
+   "ms": 35292,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-row3-open-client.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "pass",
+   "ms": 2989,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-submit.json"
+  },
+  {
+   "name": "lock1070-row3-after-client",
+   "status": "pass",
+   "ms": 38519,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-row3-after-client.json"
+  }
+ ]
+}

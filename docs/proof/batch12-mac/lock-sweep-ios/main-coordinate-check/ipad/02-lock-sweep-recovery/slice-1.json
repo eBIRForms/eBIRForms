@@ -1,0 +1,45 @@
+{
+ "v": 1,
+ "name": "lock-sweep-recovery",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "setup-choice",
+   "op": "wait_until",
+   "target": "setup-solo",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "choose-helpdesk",
+   "op": "click",
+   "target": "setup-helpdesk"
+  },
+  {
+   "id": "pin-page",
+   "op": "wait_until",
+   "target": "setup-pin-card",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "type-admin-pin",
+   "op": "type",
+   "target": "setup-admin-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "submit-admin-pin",
+   "op": "click",
+   "target": "setup-pin-submit"
+  },
+  {
+   "id": "key-before",
+   "op": "wait_until",
+   "target": "setup-key-card",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

@@ -1,0 +1,49 @@
+{
+ "suite": "lock1070-row1-suite",
+ "target": "ios",
+ "started": "20261204-101615",
+ "out": "$HOME/proofs/lock-sweep-ios/1070-2c88/row1-ipad",
+ "cli_version": "0.5.0",
+ "app_commit": "2c88f160",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-101615-c8a5f5e7",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-101615-c8a5f5e7/rooms/b368f93e086baed48b266a005f7b03fc/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 10467,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "lock1070-row1-recovery",
+   "status": "pass",
+   "ms": 40847,
+   "note": null,
+   "file": "agent-recipes/e2e/lock1070-row1-recovery.json"
+  }
+ ]
+}

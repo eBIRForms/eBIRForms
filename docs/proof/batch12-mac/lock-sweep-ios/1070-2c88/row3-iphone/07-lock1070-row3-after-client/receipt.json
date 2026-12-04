@@ -1,0 +1,115 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock1070-row3-after-client",
+  "fingerprint": "fnv1a64:0859096f3383f91d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "client-frame",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "client-scroll",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1359
+    },
+    {
+      "id": "client-scope",
+      "ok": true,
+      "elapsed_ms": 122,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/003-client-scope.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-absent-in-client-scope",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "client-before",
+      "ok": true,
+      "elapsed_ms": 118,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/005-client-before.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "cover-while-client-background",
+      "ok": true,
+      "elapsed_ms": 466
+    },
+    {
+      "id": "cover-gone-after-client-return",
+      "ok": true,
+      "elapsed_ms": 33029
+    },
+    {
+      "id": "owner-lock-after-client-background",
+      "ok": true,
+      "elapsed_ms": 160,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/008-owner-lock-after-client-background.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-unlock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1593
+    },
+    {
+      "id": "owner-home",
+      "ok": true,
+      "elapsed_ms": 161,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/010-owner-home.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-home-scroll",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1345
+    },
+    {
+      "id": "owner-scope",
+      "ok": true,
+      "elapsed_ms": 129,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/012-owner-scope.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/003-client-scope.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/005-client-before.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/008-owner-lock-after-client-background.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/010-owner-home.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row3-iphone/07-lock1070-row3-after-client/012-owner-scope.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 38507
+}

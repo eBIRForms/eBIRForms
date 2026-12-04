@@ -1,0 +1,109 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock1070-row2-notnow",
+  "fingerprint": "fnv1a64:1be1f0742ec1df41",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "offer-wait",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "offer-before",
+      "ok": true,
+      "elapsed_ms": 161,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/002-offer-before.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "cover-while-background",
+      "ok": true,
+      "elapsed_ms": 506
+    },
+    {
+      "id": "cover-gone-after-card-return",
+      "ok": true,
+      "elapsed_ms": 34058
+    },
+    {
+      "id": "lock-after-return",
+      "ok": true,
+      "elapsed_ms": 156,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/005-lock-after-return.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "offer-absent-locked",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "client-signin-absent-locked",
+      "ok": true,
+      "elapsed_ms": 145,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/007-client-signin-absent-locked.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "unlock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1561
+    },
+    {
+      "id": "offer-after-unlock",
+      "ok": true,
+      "elapsed_ms": 233,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/009-offer-after-unlock.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "answer-offer",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 906
+    },
+    {
+      "id": "home-after-answer",
+      "ok": true,
+      "elapsed_ms": 164,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/011-home-after-answer.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/002-offer-before.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/005-lock-after-return.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/007-client-signin-absent-locked.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/009-offer-after-unlock.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row2-notnow-ipad/02-lock1070-row2-notnow/011-home-after-answer.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 37900
+}

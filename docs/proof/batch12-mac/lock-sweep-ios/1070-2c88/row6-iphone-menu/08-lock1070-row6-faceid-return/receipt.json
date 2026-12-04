@@ -1,0 +1,61 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "lock1070-row6-faceid-return",
+  "fingerprint": "fnv1a64:de95d19c146667f2",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "client-frame",
+      "ok": true,
+      "elapsed_ms": 18
+    },
+    {
+      "id": "client-before",
+      "ok": true,
+      "elapsed_ms": 167,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/08-lock1070-row6-faceid-return/002-client-before.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "cover-while-client-background",
+      "ok": true,
+      "elapsed_ms": 533
+    },
+    {
+      "id": "cover-gone-after-client-return",
+      "ok": true,
+      "elapsed_ms": 33496
+    },
+    {
+      "id": "owner-lock-after-client-background",
+      "ok": true,
+      "elapsed_ms": 339,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/08-lock1070-row6-faceid-return/005-owner-lock-after-client-background.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "faceid-first-proof",
+      "ok": false,
+      "error": "target_gone: lock-biometric",
+      "error_code": "target_gone",
+      "delivery_status": "not_delivered",
+      "elapsed_ms": 102
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/08-lock1070-row6-faceid-return/002-client-before.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/08-lock1070-row6-faceid-return/005-owner-lock-after-client-background.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 34657
+}

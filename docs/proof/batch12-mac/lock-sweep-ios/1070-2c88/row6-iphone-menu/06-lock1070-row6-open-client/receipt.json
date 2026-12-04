@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock1070-row6-open-client",
+  "fingerprint": "fnv1a64:3012ba723780d2f8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "cover-clear-after-biometric-setup",
+      "ok": true,
+      "elapsed_ms": 1116
+    },
+    {
+      "id": "go-home",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 387
+    },
+    {
+      "id": "frame-wait",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "avatar",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 671
+    },
+    {
+      "id": "lock-menu",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "lock-app",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 425
+    },
+    {
+      "id": "owner-lock",
+      "ok": true,
+      "elapsed_ms": 149,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/06-lock1070-row6-open-client/007-owner-lock.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "client-signin-offered",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "open-client-signin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 481
+    },
+    {
+      "id": "client-signin-page",
+      "ok": true,
+      "elapsed_ms": 147,
+      "screenshot": {
+        "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/06-lock1070-row6-open-client/010-client-signin-page.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/06-lock1070-row6-open-client/007-owner-lock.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/proofs/lock-sweep-ios/1070-2c88/row6-iphone-menu/06-lock1070-row6-open-client/010-client-signin-page.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3400
+}
