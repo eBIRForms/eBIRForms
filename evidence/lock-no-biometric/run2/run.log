@@ -1,0 +1,12 @@
+2026-12-04T11:58:10.886Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T11:58:12.617Z	mock-account	127.0.0.1:3008	listening	1730ms
+2026-12-04T11:58:14.369Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-115809-4acb1bc4\bir_data.db	legacy fixture generated	0ms
+2026-12-04T11:58:14.369Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-115809-4acb1bc4\bir_data.db	started	0ms
+2026-12-04T11:58:20.631Z	wait	window plane	ready	6261ms
+2026-12-04T11:58:20.632Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-115809-4acb1bc4\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T11:58:25.818Z	recipe	sign-in-mock	pass	5147ms
+2026-12-04T11:58:25.879Z	app.info	info	answered	61ms
+2026-12-04T11:58:26.970Z	recipe	lock-no-biometric	pass	1090ms
+2026-12-04T11:58:27.031Z	stop	app	stopped	60ms
+2026-12-04T11:58:27.104Z	stop	mock-account	stopped	73ms
+2026-12-04T11:58:27.107Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-115809-4acb1bc4	not removed: [WinError 5] Access is denied: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-115809-4acb1bc4\\rooms\\da528be93ed8038f1eba21eb2b316d67\\bir_data.db-shm'	0ms

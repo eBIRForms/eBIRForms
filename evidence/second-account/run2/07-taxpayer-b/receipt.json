@@ -1,0 +1,174 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:57589fdbd3cebe59",
+ "session_reused": true,
+ "elapsed_ms": 6542,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-second-account-2\\07-taxpayer-b\\slice-2-shots\\011-s11.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-second-account-2\\07-taxpayer-b\\slice-2-shots\\016-s16.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-second-account-2\\07-taxpayer-b\\slice-2-shots\\017-s17.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-second-account-2\\07-taxpayer-b\\slice-2-shots\\019-s19.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 385
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "elapsed_ms": 28
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 392
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 368
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 420
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 361
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 396
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 395
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 361
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 412
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "elapsed_ms": 31
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 409
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "elapsed_ms": 27
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 506,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-second-account-2\\07-taxpayer-b\\slice-2-shots\\011-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 371
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "elapsed_ms": 33
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 375
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "elapsed_ms": 24
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 487,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-second-account-2\\07-taxpayer-b\\slice-2-shots\\016-s16.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 557,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-second-account-2\\07-taxpayer-b\\slice-2-shots\\017-s17.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 28
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "elapsed_ms": 166,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-second-account-2\\07-taxpayer-b\\slice-2-shots\\019-s19.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:93f8d21e81fecb8c",
+  "fnv1a64:57589fdbd3cebe59"
+ ],
+ "split": true,
+ "ok": true
+}

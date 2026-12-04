@@ -1,0 +1,233 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-queue-desktop",
+  "fingerprint": "fnv1a64:06f4c0053d3de3ec",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 581
+    },
+    {
+      "id": "s0b",
+      "ok": true,
+      "elapsed_ms": 56
+    },
+    {
+      "id": "s0c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 356
+    },
+    {
+      "id": "s0d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 325
+    },
+    {
+      "id": "s0e",
+      "ok": true,
+      "elapsed_ms": 89
+    },
+    {
+      "id": "s0f",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 370
+    },
+    {
+      "id": "s0g",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 627
+    },
+    {
+      "id": "s0h",
+      "ok": true,
+      "elapsed_ms": 192,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\008-s0h.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 53
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 355
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 544,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\011-s16.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2397
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 388
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 351
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 505
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 347
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 615,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\017-s23.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s24",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 651,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\018-s24.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "i15w",
+      "ok": true,
+      "elapsed_ms": 51
+    },
+    {
+      "id": "i15s",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 661
+    },
+    {
+      "id": "i15a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1765
+    },
+    {
+      "id": "i15b",
+      "ok": true,
+      "elapsed_ms": 88
+    },
+    {
+      "id": "i15c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 370
+    },
+    {
+      "id": "i15d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 390
+    },
+    {
+      "id": "s25",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2808,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\025-s25.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s26",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1798,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\026-s26.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s27a",
+      "ok": true,
+      "elapsed_ms": 49
+    },
+    {
+      "id": "s28",
+      "ok": true,
+      "elapsed_ms": 195,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\028-s28.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s29",
+      "ok": true,
+      "elapsed_ms": 91
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\008-s0h.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\011-s16.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\017-s23.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\018-s24.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\025-s25.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\026-s26.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-gate-allow-3\\07-prepare-queue\\028-s28.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 17082
+}

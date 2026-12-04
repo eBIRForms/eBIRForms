@@ -1,0 +1,11 @@
+build: app b0c16367, nsh 88cc9f24 beside it, tool nsh 0.6.1 (88cc9f2), cargo 1.99.0 (5f94df478 2026-08-27), folder C:\Users\Administrator\BuwizNsh\target-1120proof
+✓ built the Rust crate nsh-app-ebirforms (1.0s, 1 warning: -v shows it)
+✓ built App.tsx (1.7 MB js, 6.2 MB bytecode, 358ms)
+✓ built the development host for Windows (1.1s, 1 warning: -v shows it)
+• Windows (DEVINBOX) connected, build 1
+Entering debug mode. Use h or ? for help. 
+
+At C:\Users\Administrator\AppData\Local\Temp\just-5LDvVE\nsh-run-agent.ps1:2004 char:5
++     $code = $LASTEXITCODE
++     ~~~~~~~~~~~~~~~~~~~~~
+[DBG]: PS C:\Users\Administrator\repos\ebirforms-nextbatch\nsh>> 

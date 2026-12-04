@@ -1,0 +1,14 @@
+2026-12-04T12:03:33.984Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T12:03:35.501Z	mock-account	127.0.0.1:3008	listening	1516ms
+2026-12-04T12:03:35.501Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-120332-1483acda\bir_data.db	started	0ms
+2026-12-04T12:03:41.212Z	wait	window plane	ready	5709ms
+2026-12-04T12:03:41.213Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-120332-1483acda\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T12:03:45.832Z	recipe	sign-in-mock-fresh	pass	4580ms
+2026-12-04T12:03:45.860Z	app.info	info	answered	27ms
+2026-12-04T12:03:46.462Z	recipe	setup-start	pass	601ms
+2026-12-04T12:03:47.273Z	resolve	$tin_field	new-tp-tin	46ms
+2026-12-04T12:03:53.036Z	recipe	sign-up	pass	6573ms
+2026-12-04T12:03:59.729Z	recipe	windows-hello-no-hardware	fail at s9: wait_until timed out: node `lock-forgot-note` not found	6532ms
+2026-12-04T12:03:59.784Z	stop	app	stopped	54ms
+2026-12-04T12:03:59.838Z	stop	mock-account	stopped	53ms
+2026-12-04T12:03:59.839Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-120332-1483acda	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-120332-1483acda\\rooms\\c82dcca276862a5249e41f3ed0fb29c5\\bir_data.db'	0ms

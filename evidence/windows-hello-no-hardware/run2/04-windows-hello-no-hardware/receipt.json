@@ -1,0 +1,78 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "windows-hello-no-hardware",
+  "fingerprint": "fnv1a64:f0316440e941386b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 354
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 31
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 347
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 143,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-windows-hello-no-hardware-2\\04-windows-hello-no-hardware\\004-s4.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 491
+    },
+    {
+      "id": "s9",
+      "ok": false,
+      "error": "wait_until timed out: node `lock-forgot-note` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 5132,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-windows-hello-no-hardware-2\\04-windows-hello-no-hardware\\009-s9.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-windows-hello-no-hardware-2\\04-windows-hello-no-hardware\\004-s4.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-windows-hello-no-hardware-2\\04-windows-hello-no-hardware\\009-s9.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6528
+}

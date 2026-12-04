@@ -1,0 +1,35 @@
+cargo run --locked -p bir-core --features mock-relay --bin mock_relay -- --bind 127.0.0.1 --port 57564 --dir C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay --no-forward --fail unavailable
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.29s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running `C:\Users\Administrator\BuwizNsh\target-1120proof\debug\mock_relay.exe --bind 127.0.0.1 --port 57564 --dir C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay --no-forward --fail unavailable`
+[mock-relay] listening on http://127.0.0.1:57564
+  inbox       C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay\inbox
+  receipts    C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay\receipts
+  hands on to nothing (files stay in the inbox)
+  behaviour   Unavailable
+
+Point the app at it with:
+  BIR_RELAY_URL=http://127.0.0.1:57564
+
+Waiting for submissions. Ctrl-C stops the relay.
+[mock-relay] HTTP 200 (0 bytes)
+[mock-relay] HTTP 200 (0 bytes)
+[mock-relay] HTTP 503 (948 bytes)
+error: process didn't exit successfully: `C:\Users\Administrator\BuwizNsh\target-1120proof\debug\mock_relay.exe --bind 127.0.0.1 --port 57564 --dir C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay --no-forward --fail unavailable` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)
+cargo run --locked -p bir-core --features mock-relay --bin mock_relay -- --bind 127.0.0.1 --port 57564 --dir C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay --no-forward
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running `C:\Users\Administrator\BuwizNsh\target-1120proof\debug\mock_relay.exe --bind 127.0.0.1 --port 57564 --dir C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay --no-forward`
+[mock-relay] listening on http://127.0.0.1:57564
+  inbox       C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay\inbox
+  receipts    C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay\receipts
+  hands on to nothing (files stay in the inbox)
+  behaviour   None
+
+Point the app at it with:
+  BIR_RELAY_URL=http://127.0.0.1:57564
+
+Waiting for submissions. Ctrl-C stops the relay.
+error: process didn't exit successfully: `C:\Users\Administrator\BuwizNsh\target-1120proof\debug\mock_relay.exe --bind 127.0.0.1 --port 57564 --dir C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-1\mock-relay --no-forward` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)

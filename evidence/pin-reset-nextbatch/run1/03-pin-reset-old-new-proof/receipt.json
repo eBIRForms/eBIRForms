@@ -1,0 +1,77 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "pin-reset-old-new-proof",
+  "fingerprint": "fnv1a64:9529c32036380ac4",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "home",
+      "ok": true,
+      "elapsed_ms": 37
+    },
+    {
+      "id": "menu",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 375
+    },
+    {
+      "id": "lockitem",
+      "ok": true,
+      "elapsed_ms": 38
+    },
+    {
+      "id": "lock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 387
+    },
+    {
+      "id": "lockpage",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "old-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 664
+    },
+    {
+      "id": "old-fails",
+      "ok": true,
+      "elapsed_ms": 133,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-pin-reset-nextbatch-suite-1\\03-pin-reset-old-new-proof\\007-old-fails.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "new-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 599
+    },
+    {
+      "id": "new-opens",
+      "ok": true,
+      "elapsed_ms": 173,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-pin-reset-nextbatch-suite-1\\03-pin-reset-old-new-proof\\009-new-opens.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-pin-reset-nextbatch-suite-1\\03-pin-reset-old-new-proof\\007-old-fails.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-pin-reset-nextbatch-suite-1\\03-pin-reset-old-new-proof\\009-new-opens.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2418
+}

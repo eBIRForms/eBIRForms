@@ -1,0 +1,46 @@
+{
+ "suite": "nsh530-one-account-a",
+ "target": "windows",
+ "started": "20261204-121619",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-nsh530-one-account-a-3",
+ "cli_version": "0.5.0",
+ "app_commit": "b0c16367",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-121619-51d5a0d4",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-121619-51d5a0d4\\rooms\\f01f8f39393d44d928032a28db5d0b1e\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-a",
+   "status": "pass",
+   "ms": 5248,
+   "note": null,
+   "file": "agent-recipes\\e2e\\nsh530-sign-in-alpha-fresh.wants"
+  },
+  {
+   "name": "lock-a",
+   "status": "pass",
+   "ms": 1945,
+   "note": null,
+   "file": "agent-recipes\\e2e\\nsh530-lock-a-owner-proof.json"
+  }
+ ]
+}

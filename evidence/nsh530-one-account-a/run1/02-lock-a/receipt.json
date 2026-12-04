@@ -1,0 +1,92 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "nsh530-lock-a",
+  "fingerprint": "fnv1a64:c0a6aecc8ce71725",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "la1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 377
+    },
+    {
+      "id": "la2",
+      "ok": true,
+      "elapsed_ms": 38
+    },
+    {
+      "id": "la3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 392
+    },
+    {
+      "id": "la4",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "la5",
+      "ok": true,
+      "elapsed_ms": 139,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-nsh530-one-account-a-1\\02-lock-a\\005-la5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "la6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 399
+    },
+    {
+      "id": "la7wait",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "la7note",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "la7page",
+      "ok": true,
+      "elapsed_ms": 136,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-nsh530-one-account-a-1\\02-lock-a\\009-la7page.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "out",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 445
+    },
+    {
+      "id": "gate",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 1
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-nsh530-one-account-a-1\\02-lock-a\\005-la5.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-nsh530-one-account-a-1\\02-lock-a\\009-la7page.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1955
+}

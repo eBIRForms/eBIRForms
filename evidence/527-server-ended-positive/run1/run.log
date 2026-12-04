@@ -1,0 +1,23 @@
+2026-12-04T12:23:15.708Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T12:23:17.230Z	mock-account	127.0.0.1:3008	listening	1521ms
+2026-12-04T12:23:17.232Z	mock-relay	mock-relay --bind 127.0.0.1 --port 57735 --dir C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-positive-allow-1\mock-relay --no-forward --fail none	started	0ms
+2026-12-04T12:23:18.233Z	mock-relay	http://127.0.0.1:57735	listening	1000ms
+2026-12-04T12:23:18.233Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-122314-9cbaa692\bir_data.db	started	0ms
+2026-12-04T12:23:24.389Z	wait	window plane	ready	6153ms
+2026-12-04T12:23:24.390Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-122314-9cbaa692\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T12:23:29.093Z	recipe	sign-in-mock-fresh	pass	4660ms
+2026-12-04T12:23:29.123Z	app.info	info	answered	29ms
+2026-12-04T12:23:29.696Z	recipe	setup-start	pass	571ms
+2026-12-04T12:23:30.511Z	resolve	$tin_field	new-tp-tin	35ms
+2026-12-04T12:23:36.088Z	recipe	sign-up	pass	6392ms
+2026-12-04T12:23:39.725Z	recipe	tax-year	pass	3637ms
+2026-12-04T12:23:39.820Z	recipe	profile-facts	pass	95ms
+2026-12-04T12:23:41.785Z	recipe	open-2551q	pass	1965ms
+2026-12-04T12:23:59.599Z	recipe	prepare-queue	pass	17814ms
+2026-12-04T12:24:00.923Z	recipe	queue-return	pass	1324ms
+2026-12-04T12:24:00.928Z	runner	await-mock-relay-submission	mock relay accepted 1 submission(s)	0ms
+2026-12-04T12:24:00.928Z	recipe	positive-send-arrives	pass	5ms
+2026-12-04T12:24:01.000Z	stop	app	stopped	71ms
+2026-12-04T12:24:01.056Z	stop	mock-account	stopped	56ms
+2026-12-04T12:24:01.110Z	stop	mock-relay	stopped	53ms
+2026-12-04T12:24:01.112Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-122314-9cbaa692	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-122314-9cbaa692\\rooms\\7fe89edf8079b621d2837c2799c9e7a5\\bir_data.db'	0ms

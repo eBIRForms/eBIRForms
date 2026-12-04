@@ -1,0 +1,12 @@
+2026-12-04T11:51:46.988Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T11:52:38.229Z	mock-account	127.0.0.1:3008	listening	51241ms
+2026-12-04T11:53:46.334Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-115145-b908d928\bir_data.db	legacy fixture generated	0ms
+2026-12-04T11:53:46.335Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-115145-b908d928\bir_data.db	started	0ms
+2026-12-04T11:56:30.928Z	wait	window plane	ready	164592ms
+2026-12-04T11:56:30.929Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-115145-b908d928\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T11:56:39.835Z	recipe	sign-in-mock	pass	8761ms
+2026-12-04T11:56:40.086Z	app.info	info	answered	40ms
+2026-12-04T11:56:47.745Z	recipe	lock-forgot-mock	fail at s10: wait_until timed out: node `lock-forgot-note` not found	7147ms
+2026-12-04T11:56:47.840Z	stop	app	stopped	94ms
+2026-12-04T11:56:47.893Z	stop	mock-account	stopped	53ms
+2026-12-04T11:56:47.975Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-115145-b908d928	mock device store and scratch database removed	0ms

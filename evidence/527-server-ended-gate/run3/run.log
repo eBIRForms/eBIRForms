@@ -1,0 +1,30 @@
+2026-12-04T12:21:48.484Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T12:21:50.012Z	mock-account	127.0.0.1:3008	listening	1528ms
+2026-12-04T12:21:50.014Z	mock-relay	mock-relay --bind 127.0.0.1 --port 57678 --dir C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-3\mock-relay --no-forward --fail unavailable	started	0ms
+2026-12-04T12:21:51.015Z	mock-relay	http://127.0.0.1:57678	listening	1000ms
+2026-12-04T12:21:51.016Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-122146-f7c34868\bir_data.db	started	0ms
+2026-12-04T12:21:57.152Z	wait	window plane	ready	6135ms
+2026-12-04T12:21:57.154Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-122146-f7c34868\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T12:22:01.818Z	recipe	sign-in-mock-fresh	pass	4606ms
+2026-12-04T12:22:01.858Z	app.info	info	answered	40ms
+2026-12-04T12:22:02.417Z	recipe	setup-start	pass	556ms
+2026-12-04T12:22:03.233Z	resolve	$tin_field	new-tp-tin	31ms
+2026-12-04T12:22:08.892Z	recipe	sign-up	pass	6475ms
+2026-12-04T12:22:12.585Z	recipe	tax-year	pass	3693ms
+2026-12-04T12:22:12.661Z	recipe	profile-facts	pass	76ms
+2026-12-04T12:22:14.793Z	recipe	open-2551q	pass	2132ms
+2026-12-04T12:22:31.897Z	recipe	prepare-queue	pass	17104ms
+2026-12-04T12:22:33.479Z	recipe	queue-return	pass	1581ms
+2026-12-04T12:22:34.914Z	recipe	jobs-open	pass	1435ms
+2026-12-04T12:22:34.959Z	resolve	$queued_cancel	job-submission-1-cancel	43ms
+2026-12-04T12:22:35.151Z	recipe	jobs-queued-proof	pass	238ms
+2026-12-04T12:22:35.185Z	runner	end-mock-session	mock session ended server-side	0ms
+2026-12-04T12:22:35.251Z	stop	mock-relay	stopped	65ms
+2026-12-04T12:22:35.252Z	mock-relay	mock-relay --bind 127.0.0.1 --port 57678 --dir C:\Users\Administrator\BuwizNsh\evidence\e2e\winnb-527-server-ended-gate-allow-3\mock-relay --no-forward	started	0ms
+2026-12-04T12:22:36.253Z	mock-relay	http://127.0.0.1:57678	listening	1000ms
+2026-12-04T12:22:36.253Z	recipe	server-ends-session	pass	1102ms
+2026-12-04T12:23:10.844Z	recipe	gate-over-jobs	pass	34591ms
+2026-12-04T12:23:10.905Z	stop	app	stopped	60ms
+2026-12-04T12:23:10.966Z	stop	mock-account	stopped	60ms
+2026-12-04T12:23:11.028Z	stop	mock-relay	stopped	61ms
+2026-12-04T12:23:11.031Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-122146-f7c34868	mock device store and scratch database removed	0ms

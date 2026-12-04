@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "account-927-a-data",
+  "fingerprint": "fnv1a64:28276f4c5adfa1fa",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 25
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 155,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-accounts-927-second-3\\10-account-a-data\\002-s2.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-accounts-927-second-3\\10-account-a-data\\002-s2.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 180
+}

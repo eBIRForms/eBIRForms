@@ -1,0 +1,97 @@
+{
+ "suite": "527-server-ended-positive",
+ "target": "windows",
+ "started": "20261204-122314",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-527-server-ended-positive-allow-1",
+ "cli_version": "0.5.0",
+ "app_commit": "b0c16367",
+ "mock_relay_url": "http://127.0.0.1:57735",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-122314-9cbaa692",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-122314-9cbaa692\\rooms\\7fe89edf8079b621d2837c2799c9e7a5\\bir_data.db",
+ "mock_relay_submissions": 1,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4660,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 571,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 6392,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 3637,
+   "note": null,
+   "file": "agent-recipes\\e2e\\tax-year.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 95,
+   "note": null,
+   "file": "agent-recipes\\e2e\\profile-facts.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 1965,
+   "note": null,
+   "file": "agent-recipes\\e2e\\open-2551q.wants"
+  },
+  {
+   "name": "prepare-queue",
+   "status": "pass",
+   "ms": 17814,
+   "note": null,
+   "file": "agent-recipes\\e2e\\queue-desktop.json"
+  },
+  {
+   "name": "queue-return",
+   "status": "pass",
+   "ms": 1324,
+   "note": null,
+   "file": "agent-recipes\\e2e\\queue-positive-527.wants"
+  },
+  {
+   "name": "positive-send-arrives",
+   "status": "pass",
+   "ms": 5,
+   "note": null,
+   "file": null
+  }
+ ]
+}

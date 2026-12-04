@@ -1,0 +1,66 @@
+{
+ "suite": "windows-hello-no-hardware",
+ "target": "windows",
+ "started": "20261204-120433",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-windows-hello-no-hardware-3",
+ "cli_version": "0.5.0",
+ "app_commit": "b0c16367",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-120433-adb29b81",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-120433-adb29b81\\rooms\\e8961009fe7284f2c8027a3df0d9af92\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4603,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 607,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 6880,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up.wants"
+  },
+  {
+   "name": "windows-hello-no-hardware",
+   "status": "fail",
+   "ms": 6436,
+   "note": null,
+   "file": "agent-recipes\\e2e\\windows-hello-no-hardware.wants",
+   "step": "s9",
+   "error": "wait_until timed out: node `lock-forgot-note` not found",
+   "error_code": "timeout",
+   "line": "wait_until lock-forgot-note --timeout-ms 5000 --screenshot",
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-windows-hello-no-hardware-3\\04-windows-hello-no-hardware\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-windows-hello-no-hardware-3\\04-windows-hello-no-hardware\\failure-tree.json"
+  }
+ ]
+}

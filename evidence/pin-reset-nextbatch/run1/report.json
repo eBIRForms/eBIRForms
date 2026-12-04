@@ -1,0 +1,53 @@
+{
+ "suite": "pin-reset-nextbatch-suite",
+ "target": "windows",
+ "started": "20261204-121740",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winnb-pin-reset-nextbatch-suite-1",
+ "cli_version": "0.5.0",
+ "app_commit": "b0c16367",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-121740-1b451eae",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-121740-1b451eae\\rooms\\03cb601616b0378156d392bf708cf0ec\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5145,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock.wants"
+  },
+  {
+   "name": "lock-forgot-mock",
+   "status": "pass",
+   "ms": 4846,
+   "note": null,
+   "file": "agent-recipes\\e2e\\lock-forgot-mock.wants"
+  },
+  {
+   "name": "pin-reset-old-new-proof",
+   "status": "pass",
+   "ms": 2443,
+   "note": null,
+   "file": "agent-recipes\\e2e\\pin-reset-old-new-proof.json"
+  }
+ ]
+}
