@@ -1033,6 +1033,163 @@ mod tests {
         .unwrap();
     }
 
+    /// The upgraded help desk's end state: the older-data claim wrote the owner PIN its own way
+    /// (bir-core's `set_owner_pin`, no retirement), so the legacy `app_lock_pin_hash` survives in the
+    /// room. `auth_state` must still answer `has_admin_pin: false` — the owner PIN replaces the legacy
+    /// credential — or the shell keeps asking the admin to sign in with a PIN that can never verify
+    /// again: the lock-out of the upgraded help desk.
+    #[test]
+    fn auth_state_reads_no_admin_pin_once_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const ROOT: &str = "123456788";
+        let room = Room::open("user-helpdesk-upgrade-leftover-admin-pin");
+        add_taxpayer(ROOT);
+        let host = crate::bir_module::module();
+        host.call(
+            "setup_helpdesk",
+            &HostArguments::new(vec![HostValue::Str("1357".into())]),
+        )
+        .unwrap();
+        // The authenticator cell of the same matrix: an older install with admin PIN AND
+        // authenticator keeps both rows; both must read as retired once the owner PIN exists.
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("app_totp_secret", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        let before = crate::bir_module::to_json(
+            &host
+                .call("auth_state", &HostArguments::new(vec![]))
+                .unwrap(),
+        );
+        assert_eq!(before["has_admin_pin"], true, "before any owner PIN");
+        assert_eq!(before["has_admin_totp"], true, "before any owner PIN");
+        // The claim's end state, exactly: the owner PIN lands in the device store through bir-core's
+        // own write (no retire_legacy_admin_pin), and the legacy admin PIN hash survives in the room.
+        bir_core::owner_lock::set_owner_pin(
+            &bir_core::rooms::device_store_here(),
+            &room.id,
+            "1357",
+        )
+        .unwrap();
+        let leftover = crate::bir_module::with_lock_database(|db| {
+            Ok(db
+                .get_setting("app_lock_pin_hash")
+                .map_err(|error| HostError::new(error.to_string()))?
+                .is_some())
+        })
+        .unwrap();
+        assert!(leftover, "the test must replicate the unretired row");
+        let after = crate::bir_module::to_json(
+            &host
+                .call("auth_state", &HostArguments::new(vec![]))
+                .unwrap(),
+        );
+        assert_eq!(
+            after["has_admin_pin"], false,
+            "the owner PIN replaces the legacy admin credential, row or no row"
+        );
+        assert_eq!(
+            after["has_admin_totp"], false,
+            "the owner PIN replaces the legacy authenticator too"
+        );
+        assert_eq!(
+            after["mode"], "helpdesk",
+            "the room is still the help desk it was"
+        );
+    }
+
+    /// The attacker matrix over the upgraded help desk's end state (owner PIN written by the claim,
+    /// legacy admin rows unretired): every legacy admin verb refuses, the recovery key — the written-down
+    /// owner proof, not a sign-in code — still opens the owner room, and a client sign-in changes nothing
+    /// of it.
+    #[test]
+    fn retired_legacy_admin_verbs_refuse_while_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const ROOT: &str = "123456788";
+        let room = Room::open("user-helpdesk-upgrade-retired-verbs");
+        add_taxpayer(ROOT);
+        let host = crate::bir_module::module();
+        host.call(
+            "setup_helpdesk",
+            &HostArguments::new(vec![HostValue::Str("1357".into())]),
+        )
+        .unwrap();
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("app_totp_secret", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_taxpayer_pin_hash(ROOT, Some(&bir_core::crypto::hash_pin("2222")))
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        bir_core::owner_lock::set_owner_pin(
+            &bir_core::rooms::device_store_here(),
+            &room.id,
+            "1357",
+        )
+        .unwrap();
+        let pin_arg = || HostArguments::new(vec![HostValue::Str("1357".into())]);
+        assert_eq!(
+            host.call("verify_admin_pin", &pin_arg()).unwrap(),
+            HostValue::Bool(false),
+            "the legacy admin PIN never verifies while the owner PIN exists"
+        );
+        let totp_arg = HostArguments::new(vec![HostValue::Str("000000".into())]);
+        assert_eq!(
+            host.call("verify_admin_totp", &totp_arg).unwrap(),
+            HostValue::Bool(false),
+            "nor any authenticator code"
+        );
+        let open_arg = || {
+            HostArguments::new(vec![
+                HostValue::Str(ROOT.into()),
+                HostValue::Str("1357".into()),
+            ])
+        };
+        assert_eq!(
+            host.call("open_taxpayer_with_admin_pin", &open_arg())
+                .unwrap(),
+            HostValue::Bool(false),
+            "the admin PIN opens no taxpayer"
+        );
+        // A client session (the fixture client signs in with its own PIN) is not a way into admin:
+        // the session scope stays the client's and auth_state keeps hiding every owner fact.
+        let signed = host.call(
+            "verify_taxpayer_pin",
+            &HostArguments::new(vec![
+                HostValue::Str(ROOT.into()),
+                HostValue::Str("2222".into()),
+            ]),
+        );
+        assert_eq!(
+            signed.unwrap(),
+            HostValue::Bool(true),
+            "client sign-in itself works"
+        );
+        crate::bir_module::with_lock_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, ROOT)
+        })
+        .unwrap();
+        let client_state = crate::bir_module::to_json(
+            &host
+                .call("auth_state", &HostArguments::new(vec![]))
+                .unwrap(),
+        );
+        assert!(
+            client_state["has_admin_pin"].is_null() && client_state["mode"].is_null(),
+            "a client session sees no owner facts, owner PIN or not: {client_state}"
+        );
+        assert_eq!(
+            host.call("verify_admin_pin", &pin_arg()).unwrap(),
+            HostValue::Bool(false),
+            "and the client session is no admin either"
+        );
+    }
+
     #[test]
     fn the_first_owner_pin_completes_a_brand_new_account_room() {
         if crate::test_isolation::isolate() {
