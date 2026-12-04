@@ -3,7 +3,8 @@
   "description": "Issue #527 server-ended session proof: sign in against the loopback mock, queue a 2551Q, open Settings > Jobs, end the session through the mock account server's own logout route, then prove that the shell tick shows the gate without another click and that the loopback mock relay accepted zero submissions. Needs --accounts mock and --allow-send.",
   "runner_mock_relay": true,
   "runner_steps": [
-    "end-mock-session"
+    "end-mock-session",
+    "assert-mock-relay-count"
   ],
   "params": {
     "tin": "11111111400000",
@@ -12,6 +13,7 @@
     "zip": "1000",
     "rdo": "040",
     "start_option": "new-tp-start-opt-none",
+    "tin_root": "111111114",
     "year": "2026"
   },
   "recipes": [
@@ -31,6 +33,7 @@
       "name": "sign-up",
       "desktop": "sign-up.wants",
       "phone": "sign-up-phone.json",
+      "linux": "sign-up-linux.wants",
       "required": true,
       "resolve": {
         "tin_field": {
@@ -47,6 +50,7 @@
       "name": "tax-year",
       "file": "tax-year.wants",
       "phone": "tax-year-narrow.wants",
+      "linux": "tax-year-narrow.wants",
       "required": true
     },
     {
@@ -59,12 +63,19 @@
       "name": "open-2551q",
       "desktop": "open-2551q.wants",
       "phone": "open-2551q-phone.wants",
+      "linux": "open-2551q-phone.wants",
       "required": true
     },
     {
       "name": "prepare-queue",
       "desktop": "queue-desktop.json",
       "phone": "queue-phone.json",
+      "linux": "queue-linux.json",
+      "may_scroll": {
+        "linux": [
+          "s19"
+        ]
+      },
       "required": true
     },
     {
@@ -78,7 +89,8 @@
       "name": "jobs-open",
       "required": true,
       "desktop": "jobs-open-527.wants",
-      "phone": "jobs-open-527-phone.wants"
+      "phone": "jobs-open-527-phone.wants",
+      "linux": "jobs-open-527-phone.wants"
     },
     {
       "name": "jobs-queued-proof",
@@ -100,6 +112,13 @@
       "name": "gate-over-jobs",
       "file": "server-ended-gate-527.wants",
       "required": true
+    },
+    {
+      "name": "nothing-sent-after-end",
+      "runner": "assert-mock-relay-count",
+      "required": true,
+      "accounts": "mock",
+      "precondition": "After the server-side end, the accepting replacement relay must still have exactly the count captured at the end; any later send fails this proof."
     }
   ]
 }

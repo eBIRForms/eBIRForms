@@ -104,34 +104,7 @@ def desktop_only_recipe_hits(root):
 # Main's already-present hits when this ratchet was added. They are listed here once so this check stops NEW cases
 # without pretending to repair unrelated suites in the same pull request; remove a row when its recipe is fixed.
 # A hit is (suite, entry, target, recipe, selector). Any new target/recipe/selector combination fails below.
-LEGACY_MAIN_HITS = {
-    ('agent-recipes/e2e/lock-no-biometric.json', 'lock-no-biometric', 'android', 'lock-no-biometric.wants', 'account-row'),
-    ('agent-recipes/e2e/lock-no-biometric.json', 'lock-no-biometric', 'android', 'lock-no-biometric.wants', 'menu-lock'),
-    ('agent-recipes/e2e/lock-no-biometric.json', 'lock-no-biometric', 'ios', 'lock-no-biometric.wants', 'account-row'),
-    ('agent-recipes/e2e/lock-no-biometric.json', 'lock-no-biometric', 'ios', 'lock-no-biometric.wants', 'menu-lock'),
-    ('agent-recipes/e2e/lock-no-biometric.json', 'lock-no-biometric', 'linux', 'lock-no-biometric.wants', 'account-row'),
-    ('agent-recipes/e2e/lock-no-biometric.json', 'lock-no-biometric', 'linux', 'lock-no-biometric.wants', 'menu-lock'),
-    ('agent-recipes/e2e/profile-export-mock.json', 'export-profile-seam', 'android', 'export-profile-seam.wants', 'account-row'),
-    ('agent-recipes/e2e/profile-export-mock.json', 'export-profile-seam', 'ios', 'export-profile-seam.wants', 'account-row'),
-    ('agent-recipes/e2e/profile-export-mock.json', 'export-profile-seam', 'linux', 'export-profile-seam.wants', 'account-row'),
-    ('agent-recipes/e2e/profile-import-undo-mock.json', 'import-profile-seam', 'android', 'import-profile-seam.wants', 'account-row'),
-    ('agent-recipes/e2e/profile-import-undo-mock.json', 'import-profile-seam', 'ios', 'import-profile-seam.wants', 'account-row'),
-    ('agent-recipes/e2e/profile-import-undo-mock.json', 'import-profile-seam', 'linux', 'import-profile-seam.wants', 'account-row'),
-    ('agent-recipes/e2e/profile-import-undo-mock.json', 'undo-import-seam', 'android', 'undo-import-seam.wants', 'account-row'),
-    ('agent-recipes/e2e/profile-import-undo-mock.json', 'undo-import-seam', 'ios', 'undo-import-seam.wants', 'account-row'),
-    ('agent-recipes/e2e/profile-import-undo-mock.json', 'undo-import-seam', 'linux', 'undo-import-seam.wants', 'account-row'),
-    ('agent-recipes/e2e/second-account.json', 'sign-out-a', 'linux', 'sign-out-mock-desktop.wants', 'account-row'),
-    ('agent-recipes/e2e/second-account.json', 'sign-out-b', 'linux', 'sign-out-mock-desktop.wants', 'account-row'),
-    ('agent-recipes/e2e/sign-out-mock.json', 'sign-out-mock', 'linux', 'sign-out-mock-desktop.wants', 'account-row'),
-    ('agent-recipes/e2e/store-shots-apple.json', 'store-capture', 'linux', 'store-capture-desktop.json', 'account-row'),
-    ('agent-recipes/e2e/store-shots.json', 'store-10-main-dark', 'linux', 'store-10-main-dark.json', 'account-row'),
-    ('agent-recipes/e2e/windows-hello-no-hardware.json', 'windows-hello-no-hardware', 'android', 'windows-hello-no-hardware.wants', 'account-row'),
-    ('agent-recipes/e2e/windows-hello-no-hardware.json', 'windows-hello-no-hardware', 'android', 'windows-hello-no-hardware.wants', 'menu-lock'),
-    ('agent-recipes/e2e/windows-hello-no-hardware.json', 'windows-hello-no-hardware', 'ios', 'windows-hello-no-hardware.wants', 'account-row'),
-    ('agent-recipes/e2e/windows-hello-no-hardware.json', 'windows-hello-no-hardware', 'ios', 'windows-hello-no-hardware.wants', 'menu-lock'),
-    ('agent-recipes/e2e/windows-hello-no-hardware.json', 'windows-hello-no-hardware', 'linux', 'windows-hello-no-hardware.wants', 'account-row'),
-    ('agent-recipes/e2e/windows-hello-no-hardware.json', 'windows-hello-no-hardware', 'linux', 'windows-hello-no-hardware.wants', 'menu-lock'),
-}
+LEGACY_MAIN_HITS = set()  # every hit fixed: the ratchet now refuses ANY desktop-only selector in a phone or narrow-Linux recipe
 
 
 class DesktopOnlySelectorTests(unittest.TestCase):
