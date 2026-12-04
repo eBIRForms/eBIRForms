@@ -3,9 +3,32 @@
 // in, its pencils), Google, and Security (PIN, authenticator, recovery key) for the owner, a help desk's admin and a taxpayer. Against a scratch database with the demo taxpayer (SettingsDemo.tsx).
 import { expect, test } from "nsh/test";
 import { totpCode } from "../auth/testTotp";
-import { calls, expectTexts, openSettings, SIZES, state } from "./testing";
+import { calls, expectTexts, openSettings, SIZES, state, WIDE } from "./testing";
 
 const ready = "id:settings-security";
+
+test("desktop: after a sign-out and a new sign-in, opening Account checks that sign-in with the server again", async () => {
+  const app = await openSettings(WIDE, { cloud: "in", solo: true }, "account");
+  await app.waitFor(ready);
+  await app.waitFor("text:calls: cloud_account_refresh");
+  expect(calls(app).filter((call) => call === "cloud_account_refresh")).toHaveLength(1);
+  await app.press("id:settings-account-sign-out");
+  await app.waitFor("id:settings-sign-out-yes");
+  await app.press("id:settings-sign-out-yes");
+  await app.waitFor("id:gate-start");
+  await app.press("id:gate-start-continue");
+  await app.waitFor("id:gate-email-page");
+  await app.type("id:gate-email", "juana@example.com");
+  await app.press("id:gate-continue");
+  await app.waitFor("id:gate-code-boxes");
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:frame", { timeout: 15000 });
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-nav-account", { timeout: 15000 });
+  await app.press("id:settings-nav-account");
+  await app.waitFor(ready, { timeout: 15000 });
+  await app.waitUntil(() => calls(app).filter((call) => call === "cloud_account_refresh").length === 2, { timeout: 5000 });
+}, 60_000);
 
 for (const { name, size } of SIZES) {
   const device = name === "phone" ? "this device" : "this computer";

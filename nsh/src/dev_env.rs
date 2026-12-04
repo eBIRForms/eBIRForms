@@ -188,7 +188,7 @@ mod tests {
     fn android_load_reaches_core_and_account_gate_without_changing_the_environment() {
         const CHILD: &str = "BIR_CONFIG_LOAD_CHILD";
         const TEST: &str = "dev_env::tests::android_load_reaches_core_and_account_gate_without_changing_the_environment";
-        if std::env::var_os(CHILD).is_none() {
+        if bir_core::test_env::var_os(CHILD).is_none() {
             let mut command = std::process::Command::new(std::env::current_exe().unwrap());
             command
                 .args(["--exact", TEST, "--nocapture"])
@@ -262,7 +262,7 @@ mod tests {
         bir_core::config::force("BIR_SFTP_LIVE", None);
         bir_core::config::force("BIR_SFTP_DRY_RUN", Some("1"));
         assert!(bir_core::config::var("BIR_SFTP_LIVE").is_err());
-        assert_eq!(std::env::var("BIR_SFTP_LIVE").as_deref(), Ok("1"));
+        assert_eq!(bir_core::test_env::var("BIR_SFTP_LIVE").as_deref(), Ok("1"));
         assert!(bir_core::transport::is_sftp_dry_run());
         assert_eq!(
             ALLOWED

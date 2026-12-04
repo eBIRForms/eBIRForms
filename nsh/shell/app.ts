@@ -344,6 +344,9 @@ const ownerLockFace: LockInterface = {
   verify: async (pin) => {
     try {
       const matched = await bir.verify_owner_pin(pin);
+      // A verified owner proof in a client session has already ended that session in the host;
+      // mirror that here before opening the owner's room, or the frame keeps the client's scope.
+      if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
       if (matched) await ownerPinAccepted();
       return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
     } catch (error) {
@@ -389,16 +392,28 @@ const ownerLockFace: LockInterface = {
     unlockSucceeded: () => {
       void ownerPinAccepted();
     },
+    clientEnded: () => {
+      // The host ended the client record but deliberately kept the owner room locked. Drop the
+      // frame's stale taxpayer session without opening the room; the owner proof is asked next.
+      if (session().kind === "taxpayer") startSession({ kind: "open" });
+      toast("Client sign-in ended. Enter the owner PIN or recovery key to open eBIRForms.", "lock");
+    },
   }),
-  forgot: () => {
+  forgot: async () => {
     // Linux has no OS owner check. Where the OS can check the owner, the proof may use a fresh
-    // email sign-in's one locked reset; everywhere else LockPage keeps its plain fallback.
-    if (!ownerProofCanReset()) return;
-    void proveOwnerForForgotPin().then((answer) => {
-      if (answer.proof === "verified") ownerGate.set("set");
-    });
+    // email sign-in's one locked reset; every unavailable or unverified answer keeps the plain fallback.
+    if (!ownerProofCanReset()) return false;
+    try {
+      const answer = await proveOwnerForForgotPin();
+      if (answer.proof === "verified") {
+        ownerGate.set("set");
+        return true;
+      }
+    } catch {
+      // A host error is not an owner proof; the page keeps its plain fallback.
+    }
+    return false;
   },
-  forgotShowsFallback: () => !ownerProofCanReset(),
   signOut: async () => {
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();
