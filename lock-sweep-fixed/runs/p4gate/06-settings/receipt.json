@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "settings",
+  "fingerprint": "fnv1a64:4bfc80c0b8a0a212",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "open-settings",
+      "ok": false,
+      "error": "target_gone: menu-account",
+      "error_code": "target_gone",
+      "delivery_status": "not_delivered",
+      "elapsed_ms": 168,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/p4gate/06-settings/001-open-settings.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/sweep/out/p4gate/06-settings/001-open-settings.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 168
+}

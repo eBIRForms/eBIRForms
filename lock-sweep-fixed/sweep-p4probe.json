@@ -1,0 +1,37 @@
+{
+ "v": 1,
+ "name": "probe",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "clientsignin-here",
+   "op": "assert",
+   "target": "lock-client-sign-in",
+   "exists": true
+  },
+  {
+   "id": "click-it",
+   "op": "click",
+   "target": "lock-client-sign-in",
+   "screenshot": true
+  },
+  {
+   "id": "after",
+   "op": "screenshot",
+   "path": "after-click.png"
+  },
+  {
+   "id": "key-back",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": true,
+   "screenshot": true
+  },
+  {
+   "id": "done-back",
+   "op": "assert",
+   "target": "setup-key-done",
+   "exists": true
+  }
+ ]
+}

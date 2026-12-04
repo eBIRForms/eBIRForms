@@ -1,0 +1,50 @@
+{
+ "v": 1,
+ "name": "room2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "frame-up",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 8000,
+   "screenshot": true
+  },
+  {
+   "id": "open-new",
+   "op": "click",
+   "target": "nb-new",
+   "screenshot": true
+  },
+  {
+   "id": "after-new",
+   "op": "screenshot",
+   "path": "after-new.png"
+  },
+  {
+   "id": "menu",
+   "op": "click",
+   "target": "nb-menu"
+  },
+  {
+   "id": "menu-settings",
+   "op": "wait_until",
+   "target": "nb-menu-settings",
+   "timeout_ms": 4000,
+   "screenshot": true
+  },
+  {
+   "id": "go-settings",
+   "op": "click",
+   "target": "nb-menu-settings",
+   "screenshot": true
+  },
+  {
+   "id": "settings-up",
+   "op": "wait_until",
+   "target": "settings",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

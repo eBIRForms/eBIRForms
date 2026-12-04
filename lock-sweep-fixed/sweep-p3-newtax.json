@@ -1,0 +1,17 @@
+{
+ "v": 1,
+ "name": "probe3",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "probe-control",
+   "op": "click",
+   "target": "new-tp-save"
+  },
+  {
+   "id": "click-landed",
+   "op": "screenshot",
+   "path": "click-landed.png"
+  }
+ ]
+}

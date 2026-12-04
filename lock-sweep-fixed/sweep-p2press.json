@@ -1,0 +1,48 @@
+{
+ "v": 1,
+ "name": "probe",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "press-keypos",
+   "op": "press",
+   "target": "owner-lock-page",
+   "within": {
+    "x": 210,
+    "y": 553
+   }
+  },
+  {
+   "id": "nothing-1",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": false
+  },
+  {
+   "id": "press-buttonpos",
+   "op": "press",
+   "target": "owner-lock-page",
+   "within": {
+    "x": 210,
+    "y": 660
+   }
+  },
+  {
+   "id": "nothing-2",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": false
+  },
+  {
+   "id": "still-locked",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "after-press",
+   "op": "screenshot",
+   "path": "after-press.png"
+  }
+ ]
+}

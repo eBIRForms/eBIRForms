@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "name": "finish",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "write-down",
+   "op": "click",
+   "target": "setup-key-done",
+   "screenshot": true
+  },
+  {
+   "id": "after-done",
+   "op": "screenshot",
+   "path": "after-done.png"
+  },
+  {
+   "id": "frame-check",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 8000,
+   "screenshot": true
+  }
+ ]
+}

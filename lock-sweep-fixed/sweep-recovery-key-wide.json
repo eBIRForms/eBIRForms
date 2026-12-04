@@ -1,0 +1,36 @@
+{
+ "v": 1,
+ "description": "lock sweep s03-recovery-key v2-wide",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "probe1",
+   "file": "sweep-p1-recovery-key-wide.json",
+   "required": false
+  },
+  {
+   "name": "probe2",
+   "file": "sweep-p2-recovery-key.json",
+   "required": true
+  },
+  {
+   "name": "probe3",
+   "file": "sweep-p3-recovery-key.json",
+   "required": false
+  },
+  {
+   "name": "probe4",
+   "file": "sweep-p4-recovery-key.json",
+   "required": true
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

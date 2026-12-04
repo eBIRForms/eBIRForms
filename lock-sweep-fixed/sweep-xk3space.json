@@ -1,0 +1,48 @@
+{
+ "v": 1,
+ "name": "k3space",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "k3space-k0",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "k3space-k1",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "k3space-k2",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "k3space-k3",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Space"
+  },
+  {
+   "id": "shot",
+   "op": "screenshot",
+   "path": "k3space-after.png"
+  },
+  {
+   "id": "pin-state",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "key-state",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": false
+  }
+ ]
+}

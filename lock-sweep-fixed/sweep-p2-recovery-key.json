@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "probe2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "keycard-gone",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": false
+  },
+  {
+   "id": "keydone-gone",
+   "op": "assert",
+   "target": "setup-key-done",
+   "exists": false
+  },
+  {
+   "id": "lockpage-here",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "tree-probe",
+   "op": "screenshot",
+   "path": "tree-probe.png"
+  }
+ ]
+}

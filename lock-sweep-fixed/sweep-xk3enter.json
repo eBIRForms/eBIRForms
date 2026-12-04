@@ -1,0 +1,48 @@
+{
+ "v": 1,
+ "name": "k3enter",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "k3enter-k0",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "k3enter-k1",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "k3enter-k2",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "k3enter-k3",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Return"
+  },
+  {
+   "id": "shot",
+   "op": "screenshot",
+   "path": "k3enter-after.png"
+  },
+  {
+   "id": "pin-state",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "key-state",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": false
+  }
+ ]
+}

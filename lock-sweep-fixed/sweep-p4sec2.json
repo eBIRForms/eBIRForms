@@ -1,0 +1,36 @@
+{
+ "v": 1,
+ "name": "sec2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "avatar",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "nb-menu-settings",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "go-settings",
+   "op": "click",
+   "target": "nb-menu-settings"
+  },
+  {
+   "id": "settings-up",
+   "op": "wait_until",
+   "target": "settings",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "settings-shot",
+   "op": "screenshot",
+   "path": "settings.png"
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "aftermath",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "where",
+   "op": "screenshot",
+   "path": "after-resignin.png"
+  },
+  {
+   "id": "key-state",
+   "op": "assert",
+   "target": "setup-key-card",
+   "exists": true,
+   "screenshot": true
+  }
+ ]
+}

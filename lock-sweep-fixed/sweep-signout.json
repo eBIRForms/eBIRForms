@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "P3 sign out under the lock with key step beneath",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "nav",
+   "file": "sweep-p1nav.json",
+   "required": true
+  },
+  {
+   "name": "signout",
+   "file": "sweep-p3out.json",
+   "required": true
+  },
+  {
+   "name": "sign-in-again",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": false,
+   "accounts": "mock"
+  },
+  {
+   "name": "aftermath",
+   "file": "sweep-p3after.json",
+   "required": false
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

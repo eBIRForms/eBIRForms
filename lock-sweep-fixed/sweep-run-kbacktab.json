@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "description": "probe kbacktab",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "nav",
+   "file": "sweep-p1nav.json",
+   "required": true
+  },
+  {
+   "name": "kbacktab",
+   "file": "sweep-xkbacktab.json",
+   "required": false
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

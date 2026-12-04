@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "probe",
+  "fingerprint": "fnv1a64:8f7f292bcf080258",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "clientsignin-here",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "click-it",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/p4d/03-probe/002-click-it.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "after",
+      "ok": true,
+      "elapsed_ms": 22,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/after-click.png"
+      }
+    },
+    {
+      "id": "key-back",
+      "ok": true,
+      "elapsed_ms": 28,
+      "screenshot": {
+        "path": "/home/ubuntu/sweep/out/p4d/03-probe/004-key-back.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "done-back",
+      "ok": true,
+      "elapsed_ms": 2
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/sweep/out/p4d/03-probe/002-click-it.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/sweep/out/p4d/03-probe/004-key-back.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 472
+}

@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "kbacktab",
+  "fingerprint": "fnv1a64:622dfd5f77f944e3",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "kbacktab-k0",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 466
+    },
+    {
+      "id": "kbacktab-k1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 434
+    },
+    {
+      "id": "shot",
+      "ok": true,
+      "elapsed_ms": 23,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/kbacktab-after.png"
+      }
+    },
+    {
+      "id": "pin-state",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "key-state",
+      "ok": true,
+      "elapsed_ms": 1
+    }
+  ],
+  "elapsed_ms": 928
+}

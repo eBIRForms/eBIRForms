@@ -1,0 +1,56 @@
+{
+ "v": 1,
+ "name": "room3",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "frame-up",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 8000
+  },
+  {
+   "id": "add-tp",
+   "op": "click",
+   "target": "welcome-add-taxpayer",
+   "screenshot": true
+  },
+  {
+   "id": "form-up",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 6000,
+   "screenshot": true
+  },
+  {
+   "id": "fill-name",
+   "op": "set_value",
+   "target": "new-tp-name",
+   "value": "P4Probe"
+  },
+  {
+   "id": "fill-addr",
+   "op": "set_value",
+   "target": "new-tp-registered_address",
+   "value": "1 Test St"
+  },
+  {
+   "id": "save",
+   "op": "click",
+   "target": "new-tp-save",
+   "screenshot": true
+  },
+  {
+   "id": "after-save",
+   "op": "screenshot",
+   "path": "after-save.png"
+  },
+  {
+   "id": "saved-check",
+   "op": "wait_until",
+   "target": "tp-tabs-profile",
+   "timeout_ms": 6000,
+   "screenshot": true
+  }
+ ]
+}

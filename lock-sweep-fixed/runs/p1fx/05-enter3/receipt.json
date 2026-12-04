@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "enter3",
+  "fingerprint": "fnv1a64:4cc240805b875554",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "tab1",
+      "ok": false,
+      "error": "target_gone: owner-lock-page",
+      "error_code": "target_gone",
+      "delivery_status": "not_delivered",
+      "elapsed_ms": 198
+    }
+  ],
+  "elapsed_ms": 198
+}

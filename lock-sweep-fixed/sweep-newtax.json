@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "description": "lock sweep new-taxpayer-filled",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "probe1",
+   "file": "sweep-p1-newtax.json",
+   "required": false
+  },
+  {
+   "name": "probe2",
+   "file": "sweep-p2-newtax.json",
+   "required": true
+  },
+  {
+   "name": "probe3",
+   "file": "sweep-p3-newtax.json",
+   "required": false
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

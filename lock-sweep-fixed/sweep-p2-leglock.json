@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "name": "probe2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "page-stays",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": true
+  },
+  {
+   "id": "no-pin-page",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": false
+  },
+  {
+   "id": "tree-probe",
+   "op": "screenshot",
+   "path": "tree-probe.png"
+  }
+ ]
+}

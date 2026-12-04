@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "description": "P4d valid taxpayer save + security after the exploit",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "nav",
+   "file": "sweep-p1nav.json",
+   "required": true
+  },
+  {
+   "name": "probe",
+   "file": "sweep-p4probe.json",
+   "required": false
+  },
+  {
+   "name": "finish",
+   "file": "sweep-p4finish.json",
+   "required": false
+  },
+  {
+   "name": "save",
+   "file": "sweep-p4save.json",
+   "required": false
+  },
+  {
+   "name": "sec2",
+   "file": "sweep-p4sec2.json",
+   "required": false
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "v": 1,
+ "name": "probe2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "probe-control",
+   "op": "click",
+   "target": "setup-pin-submit"
+  },
+  {
+   "id": "after-probe",
+   "op": "screenshot",
+   "path": "after-probe.png"
+  }
+ ]
+}

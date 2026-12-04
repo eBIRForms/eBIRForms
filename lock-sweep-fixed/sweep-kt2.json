@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "tab2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "tab",
+   "op": "key",
+   "target": "owner-lock-page",
+   "key": "Tab"
+  },
+  {
+   "id": "dump",
+   "op": "assert",
+   "target": "zz-focus-dump",
+   "exists": true
+  }
+ ]
+}

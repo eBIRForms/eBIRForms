@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "description": "empty-column probe: wrong PIN on the owner lock",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "probe1",
+   "file": "sweep-p1-wrongpin.json",
+   "required": true
+  }
+ ],
+ "params": {
+  "owner_pin": "1357"
+ }
+}
