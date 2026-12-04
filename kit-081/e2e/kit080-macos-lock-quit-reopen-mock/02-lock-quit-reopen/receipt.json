@@ -1,0 +1,80 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:2e3e83e6991f10fc",
+ "session_reused": true,
+ "elapsed_ms": 1747,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-macos-lock-quit-reopen-mock/02-lock-quit-reopen/relaunch-part-2-shots/002-pin-page-proof.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-macos-lock-quit-reopen-mock/02-lock-quit-reopen/relaunch-part-2-shots/005-same-room-frame.png",
+   "ok": true
+  }
+ ],
+ "recipe": "lock-quit-reopen.json",
+ "steps": [
+  {
+   "id": "frame-before-quit",
+   "ok": true,
+   "elapsed_ms": 42
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 237
+  },
+  {
+   "id": "pin-first",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "pin-page-proof",
+   "ok": true,
+   "elapsed_ms": 434,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-macos-lock-quit-reopen-mock/02-lock-quit-reopen/relaunch-part-2-shots/002-pin-page-proof.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "frame-absent",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "type-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 850
+  },
+  {
+   "id": "same-room-frame",
+   "ok": true,
+   "elapsed_ms": 111,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-macos-lock-quit-reopen-mock/02-lock-quit-reopen/relaunch-part-2-shots/005-same-room-frame.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "not-first-run",
+   "ok": true,
+   "elapsed_ms": 27
+  },
+  {
+   "id": "not-sign-in",
+   "ok": true,
+   "elapsed_ms": 25
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:4c63c12d430c228c",
+  "fnv1a64:2e3e83e6991f10fc"
+ ],
+ "split": true,
+ "ok": true
+}

@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "second-account-a-only",
+  "fingerprint": "fnv1a64:5b73c46eac303923",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "s2",
+      "ok": false,
+      "error": "node `context-pill` not found",
+      "error_code": "not_found",
+      "elapsed_ms": 129,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-second-account/10-a-sees-a-not-b/002-s2.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-second-account/10-a-sees-a-not-b/002-s2.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 134
+}

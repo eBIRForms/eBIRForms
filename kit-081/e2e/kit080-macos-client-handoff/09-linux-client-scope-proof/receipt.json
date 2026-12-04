@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "linux-client-scope-proof",
+  "fingerprint": "fnv1a64:1b489d9e77840287",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 21
+    },
+    {
+      "id": "s1a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1427
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 146,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-macos-client-handoff/09-linux-client-scope-proof/003-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 36
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-macos-client-handoff/09-linux-client-scope-proof/003-s2.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1631
+}

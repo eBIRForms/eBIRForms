@@ -1,0 +1,48 @@
+{
+ "suite": "sign-out-mock",
+ "target": "macos",
+ "started": "20261204-095842",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/kit080-macos-sign-out-mock",
+ "cli_version": "0.5.0",
+ "app_commit": "c7054724",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-095842-de26a5c9",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-095842-de26a5c9/rooms/655978920b6f84acc406282dcc888fc8/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5432,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock.wants"
+  },
+  {
+   "name": "sign-out-mock",
+   "status": "pass",
+   "ms": 2886,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants"
+  }
+ ]
+}

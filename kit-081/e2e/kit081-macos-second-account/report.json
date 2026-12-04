@@ -1,0 +1,104 @@
+{
+ "suite": "second-account",
+ "target": "macos",
+ "started": "20261204-091217",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/kit081-macos-second-account",
+ "cli_version": "0.5.0",
+ "app_commit": "6cad6883",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-091217-3480d58f",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-091217-3480d58f/rooms/b0121edadbeb7ed4a45997275e2d055b/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-a",
+   "status": "pass",
+   "ms": 4893,
+   "note": null,
+   "file": "agent-recipes/e2e/second-account-sign-in-a.wants"
+  },
+  {
+   "name": "setup-a",
+   "status": "pass",
+   "ms": 609,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "taxpayer-a",
+   "status": "pass",
+   "ms": 8240,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "pass",
+   "ms": 2776,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "sign-in-b",
+   "status": "pass",
+   "ms": 4807,
+   "note": null,
+   "file": "agent-recipes/e2e/second-account-sign-in-b.wants"
+  },
+  {
+   "name": "setup-b",
+   "status": "pass",
+   "ms": 593,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "taxpayer-b",
+   "status": "pass",
+   "ms": 8107,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "sign-out-b",
+   "status": "pass",
+   "ms": 2936,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "sign-in-a-return",
+   "status": "pass",
+   "ms": 3779,
+   "note": null,
+   "file": "agent-recipes/e2e/second-account-sign-in-a-return.wants"
+  },
+  {
+   "name": "a-sees-a-not-b",
+   "status": "pass",
+   "ms": 690,
+   "note": null,
+   "file": "agent-recipes/e2e/second-account-a-only.wants"
+  }
+ ]
+}

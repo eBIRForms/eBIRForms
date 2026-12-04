@@ -1,0 +1,215 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:5fc6dc87019f4296",
+ "session_reused": true,
+ "elapsed_ms": 25593,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/03-taxpayer-a/slice-2-shots/010-s11.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/03-taxpayer-a/slice-2-shots/019-s18.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/03-taxpayer-a/slice-2-shots/023-s20.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/03-taxpayer-a/slice-2-shots/024-s21.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up-phone.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 717
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 635
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 5873
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2776
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2037
+  },
+  {
+   "id": "s8e",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 697
+  },
+  {
+   "id": "s8f",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1113
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s9b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 836
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "elapsed_ms": 14
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1555,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/03-taxpayer-a/slice-2-shots/010-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1024
+  },
+  {
+   "id": "s13a",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s13b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 725
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1672
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1681
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1907,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/03-taxpayer-a/slice-2-shots/019-s18.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "s19x",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 714
+  },
+  {
+   "id": "s19y",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1204,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/03-taxpayer-a/slice-2-shots/023-s20.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 294,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-second-account/03-taxpayer-a/slice-2-shots/024-s21.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "elapsed_ms": 15
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:6bfc820ff1eb9dae",
+  "fnv1a64:5fc6dc87019f4296"
+ ],
+ "split": true,
+ "ok": true
+}

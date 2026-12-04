@@ -1,0 +1,184 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-money-boxes-paced-phone",
+  "fingerprint": "fnv1a64:c8ee0e98e91d7939",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1036,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/002-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s1a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 756
+    },
+    {
+      "id": "s1b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 492
+    },
+    {
+      "id": "s1c",
+      "ok": true,
+      "elapsed_ms": 16
+    },
+    {
+      "id": "s1d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 841
+    },
+    {
+      "id": "s1e",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 948
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3464
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 164,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/010-s5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 439
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3607
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 164,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/013-s9.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 449
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 163,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/015-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 420
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 141,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/017-s13.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s13h",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 157
+    },
+    {
+      "id": "s13r",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2532
+    },
+    {
+      "id": "s13p",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1046
+    },
+    {
+      "id": "s13w",
+      "ok": true,
+      "elapsed_ms": 20
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1500,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/022-s14.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/002-s1.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/010-s5.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/013-s9.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/015-s11.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/017-s13.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/kit080-iphone-smoke/08-money-boxes/022-s14.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 18397
+}

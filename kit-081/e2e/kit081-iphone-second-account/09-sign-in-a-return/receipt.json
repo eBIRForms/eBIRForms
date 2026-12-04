@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "second-account-sign-in-a-return",
+  "fingerprint": "fnv1a64:bd7b901d6085679a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3842
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1301
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1553
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 403
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1746
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 6
+    }
+  ],
+  "elapsed_ms": 9279
+}

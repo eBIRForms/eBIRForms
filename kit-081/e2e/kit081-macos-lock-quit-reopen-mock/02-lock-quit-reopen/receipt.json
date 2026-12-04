@@ -1,0 +1,83 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:2e3e83e6991f10fc",
+ "session_reused": true,
+ "elapsed_ms": 1602,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-macos-lock-quit-reopen-mock/02-lock-quit-reopen/relaunch-part-2-shots/002-pin-page-proof.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-macos-lock-quit-reopen-mock/02-lock-quit-reopen/relaunch-part-2-shots/005-same-room-frame.png",
+   "ok": true
+  }
+ ],
+ "recipe": "lock-quit-reopen.json",
+ "steps": [
+  {
+   "id": "frame-before-quit",
+   "ok": true,
+   "elapsed_ms": 28
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 169,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "pin-first",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "pin-page-proof",
+   "ok": true,
+   "elapsed_ms": 428,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-macos-lock-quit-reopen-mock/02-lock-quit-reopen/relaunch-part-2-shots/002-pin-page-proof.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "frame-absent",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "type-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 808
+  },
+  {
+   "id": "same-room-frame",
+   "ok": true,
+   "elapsed_ms": 99,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-macos-lock-quit-reopen-mock/02-lock-quit-reopen/relaunch-part-2-shots/005-same-room-frame.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "not-first-run",
+   "ok": true,
+   "elapsed_ms": 25
+  },
+  {
+   "id": "not-sign-in",
+   "ok": true,
+   "elapsed_ms": 25
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:4c63c12d430c228c",
+  "fnv1a64:2e3e83e6991f10fc"
+ ],
+ "split": true,
+ "ok": true
+}

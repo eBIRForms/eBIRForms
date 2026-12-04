@@ -1,0 +1,215 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:d589245b672536eb",
+ "session_reused": true,
+ "elapsed_ms": 24980,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-smoke/03-sign-up/slice-2-shots/010-s11.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-smoke/03-sign-up/slice-2-shots/019-s18.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-smoke/03-sign-up/slice-2-shots/023-s20.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-smoke/03-sign-up/slice-2-shots/024-s21.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up-phone.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 774
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 677
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 5807
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 3352
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2029
+  },
+  {
+   "id": "s8e",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 714
+  },
+  {
+   "id": "s8f",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1010
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "elapsed_ms": 17
+  },
+  {
+   "id": "s9b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 837
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1335,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-smoke/03-sign-up/slice-2-shots/010-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1008
+  },
+  {
+   "id": "s13a",
+   "ok": true,
+   "elapsed_ms": 15
+  },
+  {
+   "id": "s13b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 690
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1669
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1721
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "elapsed_ms": 5
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1405,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-smoke/03-sign-up/slice-2-shots/019-s18.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "s19x",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 707
+  },
+  {
+   "id": "s19y",
+   "ok": true,
+   "elapsed_ms": 5
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1000,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-smoke/03-sign-up/slice-2-shots/023-s20.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 132,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/kit081-iphone-smoke/03-sign-up/slice-2-shots/024-s21.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "elapsed_ms": 7
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:6bfc820ff1eb9dae",
+  "fnv1a64:d589245b672536eb"
+ ],
+ "split": true,
+ "ok": true
+}
