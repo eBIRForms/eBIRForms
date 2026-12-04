@@ -223,11 +223,11 @@ test("desktop: the first-owner-PIN proof page shows only existing proofs and acc
   expect(app.shows("id:first-pin-proof-device")).toBe(true);
   expect(app.texts()).not.toContain("Client sign-in");
   await app.type("id:first-pin-proof-key", "0000-0000-0000-0000");
-  await app.press("id:first-pin-proof-key-submit");
+  await app.press("id:first-pin-proof-key-go");
   await app.waitFor("text:That recovery key does not match.");
   await app.clear("id:first-pin-proof-key");
   await app.type("id:first-pin-proof-key", "AAAA-BBBB-CCCC-DDDD");
-  await app.press("id:first-pin-proof-key-submit");
+  await app.press("id:first-pin-proof-key-go");
   await app.waitFor("text:calls: useRecoveryKey 0000-0000-0000-0000,useRecoveryKey AAAA-BBBB-CCCC-DDDD");
 });
 
