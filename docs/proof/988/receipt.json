@@ -1,0 +1,21 @@
+{
+  "issue": 988,
+  "device": "iPhone 18 Pro Max simulator",
+  "os": "iOS 27.0",
+  "control": {
+    "base": "30e95c1a6d5d7a414c99b0204374b5d438cef1f6",
+    "rdo_sheet": { "content": 3, "logo": 0, "tries": 3 },
+    "print_preview": { "content": 3, "logo": 0, "tries": 3 }
+  },
+  "fixed": {
+    "rdo_sheet": { "content": 0, "logo": 3, "tries": 3 },
+    "print_preview": { "content": 0, "logo": 3, "tries": 3 }
+  },
+  "confirm_dialog": "not reached; queue confirm needs activated mock TIN and validation-clean return, row-removal confirm has documented phone row-drawer gap",
+  "headless_test": "ui/layers.test.tsx --filter privacy: 1 passed",
+  "recipe_check": [
+    "just e2e check switcher-cover-rdo: 0 problems",
+    "just e2e check switcher-cover-print: 0 problems"
+  ],
+  "safety": ["BUWIZ_NO_KEYCHAIN=1", "EBIR_TEST_ENV=1", "BIR_SFTP_DRY_RUN=1", "loopback mock account server", "invented data only"]
+}

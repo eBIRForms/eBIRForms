@@ -9,6 +9,11 @@ export function lifecycleLocks(state: LockLifecycle, platform: LockPlatform): bo
   return state === "background" && (platform === "ios" || platform === "android");
 }
 
+/** Android returning from any non-active state locks too: it can suspend before its stopped/background value reaches the shell, and a missed or dropped background callback never means the frame may be shown again unlocked. iOS uses inactive for its own sheets and pull-downs, so its return edge is not a lock proof. */
+export function lifecycleReturnLocks(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform): boolean {
+  return before !== "active" && now === "active" && platform === "android";
+}
+
 /** Any wake count change locks before account data can be shown again. The initial read is not a wake. */
 export function wakeLocks(before: number, now: number): boolean {
   return now !== before;
@@ -34,15 +39,17 @@ export function desktopActionLocks(action: LockDesktopAction): boolean {
 export function ownerGateForLockState(state: {
   room_open: boolean;
   store_lost: boolean;
-  has_pin: boolean;
+  has_pin: boolean | null;
   has_credential: boolean;
   needs_totp?: boolean;
   totp_proven?: boolean;
   unlocked: boolean;
 }): { gate: "open" | "set" | "locked"; pinIsSet: boolean } {
-  const pinIsSet = state.room_open && state.has_pin;
+  const pinIsSet = state.room_open && state.has_pin === true;
   if (!state.room_open) return { gate: "open", pinIsSet };
   if (state.store_lost) return { gate: "locked", pinIsSet };
+  // A persisted client record redacts the owner's credential facts. Null is not "no PIN": it is unknown, and unknown is locked.
+  if (state.has_pin === null) return { gate: "locked", pinIsSet: false };
   if (!state.has_pin) {
     if (state.needs_totp) return { gate: state.totp_proven ? "set" : "locked", pinIsSet };
     return { gate: state.has_credential ? "locked" : "set", pinIsSet };

@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "name": "e2e-receipt-authenticity-linux",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "to-filings",
+   "op": "click",
+   "target": "tab-filings"
+  },
+  {
+   "id": "filings",
+   "op": "wait_until",
+   "target": "filings",
+   "timeout_ms": 10000,
+   "needs": [
+    "to-filings"
+   ]
+  },
+  {
+   "id": "unverified-chip",
+   "op": "wait_until",
+   "target": "return-1-send-chip",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "filings"
+   ]
+  },
+  {
+   "id": "unverified-reason",
+   "op": "wait_until",
+   "target": "return-1-send-reason",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "unverified-chip"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+# First-run setup for a scratch device with no taxpayer of its own: choose the help-desk admin, set the runner's
+# invented PIN fixture, write down the recovery key step, and reach the empty frame. The key itself is never copied.
+click setup-helpdesk
+wait_until setup-pin-card --timeout-ms 5000
+type setup-admin-pin $owner_pin
+click setup-pin-submit
+wait_until setup-key-card --timeout-ms 5000
+click setup-key-done
+wait_until frame --timeout-ms 10000

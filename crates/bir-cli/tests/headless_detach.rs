@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 struct Harness {
     bin: PathBuf,
     _dir: tempfile::TempDir,
-    addr: String,
+    addr: Mutex<String>,
     token: &'static str,
     db: PathBuf,
     log: PathBuf,
@@ -25,35 +25,56 @@ struct Harness {
 }
 
 impl Harness {
+    /// Ask the daemon itself to bind port 0. Allocating a port in the test and
+    /// dropping it before the detached child binds leaves a gap another process
+    /// can take; port 0 makes the daemon's own bind the allocation.
     fn new() -> Self {
-        let (harness, holder) = Self::new_holding_port();
-        drop(holder);
-        harness
+        Self::at_addr("127.0.0.1:0".to_owned())
     }
 
-    /// [`Harness::new`] that keeps its ephemeral listener and hands it back,
-    /// so the test port stays held from the moment it was allocated. A port
-    /// dropped and then bound again can be taken in between by another
-    /// process on the runner (CI saw `AddrInUse`).
-    fn new_holding_port() -> (Self, TcpListener) {
+    fn at_addr(addr: String) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
-        let holder = TcpListener::bind("127.0.0.1:0").expect("ephemeral port");
-        let addr = holder.local_addr().expect("addr").to_string();
         let db = dir.path().join("bir_data.db");
         let log = dir.path().join("logs/bir-headless.log");
         let pid = dir.path().join("bir-headless.pid");
         let runtime = dir.path().join("gpui-agent-runtime");
-        let harness = Self {
+        Self {
             bin: PathBuf::from(env!("CARGO_BIN_EXE_bir")),
             _dir: dir,
-            addr,
+            addr: Mutex::new(addr),
             token: "detach-e2e-secret",
             db,
             log,
             pid,
             runtime,
+        }
+    }
+
+    /// Keep an ephemeral listener held for a test whose purpose is a busy bind.
+    fn new_holding_port() -> (Self, TcpListener) {
+        let holder = TcpListener::bind("127.0.0.1:0").expect("ephemeral port");
+        let addr = holder.local_addr().expect("addr").to_string();
+        (Self::at_addr(addr), holder)
+    }
+
+    fn addr(&self) -> String {
+        self.addr.lock().expect("agent addr").clone()
+    }
+
+    /// The daemon reports the ephemeral port it bound in its listening line;
+    /// later status/shutdown commands must ask that address, not port 0.
+    fn read_reported_addr(&self) -> bool {
+        let Ok(body) = std::fs::read_to_string(&self.log) else {
+            return false;
         };
-        (harness, holder)
+        let Some(addr) = body.lines().find_map(|line| {
+            line.strip_prefix("gpui-agent listening on ")
+                .and_then(|rest| rest.split_whitespace().next())
+        }) else {
+            return false;
+        };
+        *self.addr.lock().expect("agent addr") = addr.to_owned();
+        true
     }
 
     fn cmd(&self, args: &[&str]) -> Command {
@@ -61,7 +82,7 @@ impl Harness {
         cmd.args(args)
             .env("GPUI_AGENT", "1")
             .env("GPUI_AGENT_TOKEN", self.token)
-            .env("GPUI_AGENT_ADDR", &self.addr)
+            .env("GPUI_AGENT_ADDR", self.addr())
             .env("BIR_DATABASE_PATH", &self.db)
             .env("EBIR_TEST_ENV", "1")
             // The keychain is off for the child whatever features its build has.
@@ -115,6 +136,7 @@ impl Harness {
     fn wait_ready(&self) {
         let started = Instant::now();
         loop {
+            self.read_reported_addr();
             let output = self.run(&["status"]);
             if output.status.success() {
                 let body = String::from_utf8_lossy(&output.stdout);
@@ -127,7 +149,7 @@ impl Harness {
             if started.elapsed() > Duration::from_secs(20) {
                 panic!(
                     "daemon never became ready at {}\nstatus stderr: {}\nlog:\n{}",
-                    self.addr,
+                    self.addr(),
                     String::from_utf8_lossy(&output.stderr),
                     std::fs::read_to_string(&self.log).unwrap_or_default()
                 );
@@ -376,6 +398,15 @@ fn detach_status_logs_follow_shutdown_and_second_detach() {
 
     harness.wait_ready();
     wait_log_contains(&harness.log, "gpui-agent listening", Duration::from_secs(5));
+    assert_ne!(
+        harness
+            .addr()
+            .parse::<std::net::SocketAddr>()
+            .expect("reported agent addr")
+            .port(),
+        0,
+        "the daemon must report the ephemeral port it bound"
+    );
     assert_eq!(harness.live_pid(), Some(pid));
 
     let dumped = harness.run(&["logs"]);

@@ -10,11 +10,12 @@ import { BackHandler, isAvailable as mobileAvailable } from "nsh/mobile";
 import { refreshTins, takeAccountSiteOpened } from "../screens/taxpayer/tins";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
+import { systemProofPending } from "../lib/systemProof";
 import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
 import { app, boot, startPolling, startQueuedWatch, warmLibrary } from "./app";
-import { lifecycleLocks, wakeLocks } from "./lockEvents";
+import { lifecycleLocks, lifecycleReturnLocks, wakeLocks } from "./lockEvents";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
 import { NarrowBar, PanelSheets, TabBar } from "./Narrow";
@@ -319,11 +320,15 @@ export function Shell(props: ShellProps) {
   // Account-room lock events: mobile background locks at once. Desktop background is ambiguous because minimising alone must
   // not lock, so desktop close/hide/quit lock in their action path and a wake locks before data can be shown again.
   let wakeWas = untracked(wakeCount);
+  let lifecycleWas = untracked(lifecycle);
   effect(() => {
     const wakeNow = wakeCount();
     const lockOnWake = wakeLocks(wakeWas, wakeNow);
     wakeWas = wakeNow;
-    if (lockOnWake || lifecycleLocks(lifecycle(), platform.os)) untracked(() => app.lockOwnerNow());
+    const lifecycleNow = lifecycle();
+    const returnLock = lifecycleReturnLocks(lifecycleWas, lifecycleNow, platform.os);
+    lifecycleWas = lifecycleNow;
+    if (lockOnWake || returnLock || lifecycleLocks(lifecycleNow, platform.os)) untracked(() => app.lockOwnerNow());
   });
   // The app draws its own 40-point title bar where the platform has windows (the traffic lights and caption buttons stay).
   // Two rows (Windows, Linux without a Global Menu): the title bar is the 32-point menu row, whose end holds the window's buttons.
@@ -378,7 +383,7 @@ export function Shell(props: ShellProps) {
         </If>
       </If>
       {/* The kit's gallery brings a Toaster of its own: two would show every toast twice. */}
-      <If when={(platform.os === "ios" || platform.os === "android") && lifecycle() !== "active"}>
+      <If when={(platform.os === "ios" || platform.os === "android") && (lifecycle() === "background" || (lifecycle() === "inactive" && !systemProofPending()))}>
         <View testID="app-switcher-cover" class="absolute inset-0 items-center justify-center bg-background">
           <BrandLogo height={180} />
         </View>
