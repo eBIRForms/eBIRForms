@@ -185,10 +185,13 @@ function setOwnerGate(gate: OwnerGate, clientEntry = false): void {
 }
 /** Older data the shell saw before the owner lock hid it; cleared only once owner-proven migration state says none. */
 const migrationSeenBehindOwnerLock = signal(false);
-effect(() => {
-  if (migrationPage() !== null) migrationSeenBehindOwnerLock.set(true);
-  else if (ownerProven()) migrationSeenBehindOwnerLock.set(false);
-});
+/** Started in boot(), not at module load: the migration screen and this module import each other, so a module-load effect can run before that screen's state exists. */
+function watchMigrationBehindOwnerLock(): void {
+  effect(() => {
+    if (migrationPage() !== null) migrationSeenBehindOwnerLock.set(true);
+    else if (ownerProven()) migrationSeenBehindOwnerLock.set(false);
+  });
+}
 /** Counted signals packages B and C can subscribe to: the lock page came up / the owner PIN opened the room. */
 const ownerUnlockOffered = signal(0);
 const ownerUnlockSucceeded = signal(0);
@@ -528,7 +531,7 @@ function backToOwnerPin(): void {
   lockOwnerNow();
 }
 
-/** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
+/** Lock the account room now. False only where this database is not an account room or it has no credential to lock behind. */
 function lockOwnerNow(): boolean {
   // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
   // no-op there too; never reset the email page the person was typing into.
@@ -550,11 +553,13 @@ function lockOwnerNow(): boolean {
     batch(() => {
       panel.set(null);
       overlay.set(null);
-      setOwnerGate("locked");
+      // The host decides what the lock leaves in front: a room with only client credentials
+      // still has no owner PIN to type, so its owner proof page is "set", not "locked".
+      setOwnerGate(readOwnerGate());
       ownerUnlockOffered.update((n) => n + 1);
     });
     // The host now hides older data behind this lock; drop the cached migration page in the same
-    // reset, or its dead page stays in front of the owner PIN page until restart.
+    // reset, or its dead page stays in front of the owner gate until restart.
     rereadMigration();
     return true;
   }, sessionChanged);
@@ -1959,6 +1964,7 @@ async function watchAccountOpen(): Promise<AccountOpenOutcome> {
 
 export function boot(requested?: string, opts: { firstRun?: boolean; testEnvironment?: boolean } = {}): Promise<void> {
   bootPromise ??= (async () => {
+    watchMigrationBehindOwnerLock();
     const start = allowedStart(requested, opts.testEnvironment ?? doorStatus().testEnvironment);
     FIRST_RUN_GATE.set(opts.firstRun === true);
     bootStart = start;

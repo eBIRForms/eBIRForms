@@ -695,7 +695,7 @@ test("phone: a missed Android background still locks a client session on return"
 }, 30_000);
 
 test("phone: a lock-read failure inside the client-ending PIN check is a plain retry or the client-ended message, never Wrong PIN (#1056)", async () => {
-  const params = { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true, ownerLockReadFailAfterLockNow: 2 };
+  const params = { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true, ownerLockReadFailAfterLockNow: 3 };
   const app = await open(ENTRY, { width: 390, height: 844, platform: "android", host: { params } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   await app.press("id:lock-client-sign-in");
@@ -771,6 +771,20 @@ test("desktop: the owner PIN page's focus order has only its own controls while 
 
   expect(app.texts()).toContain("setup state: step=helpdesk-key pending=helpdesk key=held");
   expect(app.shows("id:owner-lock-page")).toBe(true);
+}, 30_000);
+
+test("desktop: a lock with only client PINs returns to Set PIN; a normal owner room stays locked", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: false, ownerLocked: false, clientCredentialOnly: true, clientHandoff: true } } });
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.wait(150);
+  expect(app.shows("id:set-pin-page")).toBe(true);
+  expect(app.shows("id:owner-lock-page")).toBe(false);
+
+  const normal = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await normal.waitFor("id:frame", { timeout: 5000 });
+  await normal.keyboard.press("mod+l");
+  await normal.waitFor("id:owner-lock-page", { timeout: 5000 });
 }, 30_000);
 
 test("desktop: client sign-in cannot replace the locked recovery-key step or finish it", async () => {
@@ -872,6 +886,53 @@ test("desktop: locking the client sign-in page leaves only the owner PIN page", 
   expect(app.shows("id:sign-in")).toBe(false);
   await app.type("id:owner-lock-pin", "1234");
   await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: the client sign-in page offers no owner proof path", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1234", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "2468", clientHandoff: true, ownerProofProbe: true } } });
+  await app.waitFor("id:auth-card", { timeout: 5000 });
+  await app.type("id:auth-tin", "000000000");
+  await app.type("id:auth-tp-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  const callsBeforeClientEntry = hostCalls(app).length;
+  const clientEntryCalls = () => hostCalls(app).slice(callsBeforeClientEntry);
+  await app.type("id:auth-tin", "000000000");
+  await app.press("id:auth-forgot");
+  await app.wait(100);
+  expect(app.shows("id:auth-recovery")).toBe(false);
+  expect(app.shows("id:auth-recovery-submit")).toBe(false);
+  expect(app.shows("id:auth-mac-login")).toBe(false);
+
+  await app.press("id:demo-submit-recovery");
+  await app.wait(100);
+  await app.press("id:demo-submit-mac-login");
+  await app.wait(300);
+  expect(clientEntryCalls()).not.toContain("use_recovery_key");
+  expect(clientEntryCalls()).not.toContain("mac_login");
+
+  await app.press("id:auth-forgot");
+  await app.type("id:auth-tp-pin", "1234");
+  await app.wait(100);
+  expect(clientEntryCalls()).not.toContain("verify_admin_pin");
+  await app.press("id:auth-method");
+  await app.type("id:auth-tp-totp", "000000");
+  await app.wait(100);
+  expect(clientEntryCalls()).not.toContain("verify_admin_totp");
+  expect(app.texts()).toContain("This page is only for client sign-in. Use Back to owner PIN.");
+  expect(app.shows("id:sign-in")).toBe(true);
+  expect(app.shows("id:frame")).toBe(false);
+
+  await app.press("id:auth-method");
+  await app.clear("id:auth-tin");
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.texts()).toContain("session: taxpayer 000111225");
 }, 30_000);
 
 test("desktop: an authenticator owner proof also leaves the client sign-in page", async () => {

@@ -21,6 +21,8 @@ const adminPin = signal("");
 const adminTotp = signal("");
 const recovery = signal("");
 
+export const CLIENT_ENTRY_OWNER_PROOF = "This page is only for client sign-in. Use Back to owner PIN.";
+
 function clearCodes(): void {
   batch(() => {
     for (const s of [tpPin, tpTotp, adminPin, adminTotp, recovery]) s.set("");
@@ -74,6 +76,7 @@ function submitSignIn(): void {
   dismissWaitingNotice();
   const t = target();
   if ("error" in t) return fail(t.error);
+  if (t.admin && app.clientSignInEntry()) return fail(CLIENT_ENTRY_OWNER_PROOF);
   if (!t.admin && !clientHandoffNow()) return fail("Client sign-in is off.");
   const totp = method() === "totp";
   const code = totp ? tpTotp() : tpPin();
@@ -132,6 +135,7 @@ function recoveredAdmin(message: string): void {
 
 /** The admin's one-time recovery key: signs the admin in, then a new PIN is set in Settings. */
 function submitRecoveryKey(): void {
+  if (app.clientSignInEntry()) return fail(CLIENT_ENTRY_OWNER_PROOF);
   const key = recovery().trim();
   if (!key) return fail("Type the recovery key you wrote down when the admin PIN was set.");
   let ok = false;
@@ -146,6 +150,7 @@ function submitRecoveryKey(): void {
 
 /** Last resort: whoever can log in to this Mac can reset the admin PIN. The OS prompt runs off the engine thread. */
 async function submitMacLogin(): Promise<void> {
+  if (app.clientSignInEntry()) return fail(CLIENT_ENTRY_OWNER_PROOF);
   if (busy()) return;
   batch(() => {
     busy.set(true);
