@@ -3231,7 +3231,6 @@ mod tests {
     }
 
     #[cfg(debug_assertions)]
-
     #[cfg(not(debug_assertions))]
     #[test]
     fn profile_save_pin_is_not_compiled_into_release_builds() {
