@@ -1798,6 +1798,13 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
                     None,
                 );
             }
+            // The one older-data gate: an owner PIN owed and not yet given means the silent claim
+            // does not run at the open decision. Nothing is consumed — the file stays exactly where
+            // it is — and the owner proof's unlock path resumes it (resume_gated_legacy_ready).
+            let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+            if crate::bir_module::owner_pin_configured_for(&room_id) {
+                return lookup_target(&layout, owner, LookupNote::None);
+            }
             let outcome = ready.claim(&claim);
             outcome_target(&layout, owner, outcome)
         }
@@ -2231,6 +2238,67 @@ pub enum MigrationState {
 }
 
 /// The migration state, computed from the phase in one read (§1: MIGRATION is gone).
+/// The one older-data gate's other half: the silent claim of an unlocked older file skipped at
+/// the open decision because an owner PIN was owed runs here instead — the owner proof's unlock
+/// path calls in once the binding lands. Everything the open decision would have checked is
+/// re-read fresh: the session must still be the same owner's open room with no migration note in
+/// play, and the claim's own start decides again whether the file is a first claim at all (it may
+/// have been consumed, removed or turned into an offer since). Never a practice account.
+pub(crate) fn resume_gated_legacy_ready() {
+    let owner = {
+        let session = locked();
+        match &session.phase {
+            Phase::Open {
+                owner,
+                note: Note::None,
+                ..
+            } if !owner.practice => owner.clone(),
+            _ => return,
+        }
+    };
+    if !crate::account_gate::room_unlocked() {
+        return;
+    }
+    let Some(stored) = crate::cloud_account::load_stored().ok().flatten() else {
+        return;
+    };
+    if stored.user_id != owner.user_id {
+        return;
+    }
+    let layout = Layout::here();
+    if !layout.legacy_database().is_file() {
+        return;
+    }
+    let claim = match LegacyClaim::here() {
+        Ok(claim) => claim,
+        Err(error) => {
+            tracing::warn!("legacy claim not opened for the deferred silent claim ({error})");
+            return;
+        }
+    };
+    let who = claimant_of(&stored);
+    let started = claim.start(&who);
+    let Start::Ready(ready) = started else {
+        return;
+    };
+    if crate::open_room::live_entry_for(&layout.legacy_database()) {
+        tracing::warn!("deferred silent legacy claim skipped: the earlier database is in use");
+        return;
+    }
+    // The gate is the owner proof, and it has just been given: nothing here re-checks it. The
+    // move is the same move the open decision would have run, into the same already-open empty
+    // room the locked first claim uses.
+    match ready.claim(&claim) {
+        outcome @ bir_core::legacy_claim::Outcome::Done { .. } => {
+            drop(outcome);
+            post_menu_notice();
+        }
+        outcome => {
+            tracing::warn!("deferred silent legacy claim did not finish: {outcome:?}");
+        }
+    }
+}
+
 pub fn migration_state() -> Option<MigrationState> {
     // The legacy file's presence is read BEFORE SESSION (a metadata stat, never a lock-holder):
     // it is what tells the page a plain relaunch's boot (no file to move) from a real move.
@@ -2299,6 +2367,14 @@ pub fn migration_state() -> Option<MigrationState> {
         // and a locked offer's credential proves only the older file. Both wait behind the owner
         // lock; the note stays in the phase and returns after the owner proof.
         if crate::bir_module::owner_room_lock_up() {
+            return None;
+        }
+    }
+    if matches!(state, Some(MigrationState::LegacyUnlock)) && !locked_offer {
+        // The one older-data gate: the first claim's page (every credential on it included) waits
+        // behind the owner PIN exactly as the offers do. The note stays in the phase and returns
+        // after the owner proof.
+        if crate::bir_module::owner_pin_lock_up() {
             return None;
         }
     }
@@ -4568,7 +4644,6 @@ mod tests {
             migration_state()
         );
     }
-
 
     /// ATTACK REVIEW: an UNLOCKED older file is silently claimed at the open decision with no
     /// proof at all. When the account has an owner PIN and the room is not yet owner-unlocked,
