@@ -3537,3 +3537,52 @@ async fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
     assert_eq!(data["restored_send_hold"], true);
     assert_eq!(data["submission_claim_token"], "moved-expired-claim");
 }
+
+
+/// #1072 renames the proven original into the claiming room's own folder once the move is
+/// proven. A move killed in the copy or rename window and resumed must end exactly like an
+/// uninterrupted move: the original preserved inside the claiming room's folder, nothing
+/// device-wide, and exactly one copy of the data in the room.
+#[test]
+fn a_killed_and_resumed_move_preserves_the_original_inside_the_room() {
+    let reference = {
+        let install = Install::new();
+        close(unlocked(&install));
+        let room = done_room(&claim_unlocked(&install, &account("a")));
+        counts(&install.room_file(&room))
+    };
+    for point in [
+        Cut::AfterRoomDir,
+        Cut::AfterLink,
+        Cut::AfterUnlink,
+        Cut::AfterSafetyFiles,
+    ] {
+        let install = Install::new();
+        close(unlocked(&install));
+        let who = account("a");
+        claim_cut_at(&install, &who, point);
+        let claim = install.claim();
+        let room = match claim.start(&who) {
+            Start::Ready(ready) => done_room(&ready.claim(&claim)),
+            Start::Finished(outcome) => done_room(&outcome),
+            other => panic!("{point:?}: {other:?}"),
+        };
+        assert_eq!(
+            counts(&install.room_file(&room)),
+            reference,
+            "{point:?}: exactly one copy of the data in the room"
+        );
+        assert!(!install.legacy().exists(), "{point:?}: the legacy path is empty");
+        assert_eq!(
+            device_wide_migrated_aside_names(&install),
+            Vec::<String>::new(),
+            "{point:?}: no device-wide plaintext copy"
+        );
+        let asides = migrated_aside_paths(&install);
+        assert_eq!(asides.len(), 1, "{point:?}: one preserved original");
+        assert!(
+            asides[0].starts_with(install.layout.room_dir(&room)),
+            "{point:?}: the preserved original is inside the claiming room"
+        );
+    }
+}
