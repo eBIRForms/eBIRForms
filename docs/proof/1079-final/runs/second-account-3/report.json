@@ -1,0 +1,102 @@
+{
+ "suite": "second-account",
+ "target": "windows",
+ "started": "20261204-174846",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-174846",
+ "cli_version": "0.5.0",
+ "app_commit": "96ef01ee",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-174846-fb038c23",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-174846-fb038c23\\rooms\\0fdfa9cdd78760eed5d644adbe7f32e3\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-a",
+   "status": "pass",
+   "ms": 4536,
+   "note": null,
+   "file": "agent-recipes\\e2e\\second-account-sign-in-a.wants"
+  },
+  {
+   "name": "setup-a",
+   "status": "pass",
+   "ms": 561,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "taxpayer-a",
+   "status": "pass",
+   "ms": 6511,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up.wants"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "pass",
+   "ms": 2702,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "sign-in-b",
+   "status": "pass",
+   "ms": 4440,
+   "note": null,
+   "file": "agent-recipes\\e2e\\second-account-sign-in-b.wants"
+  },
+  {
+   "name": "setup-b",
+   "status": "pass",
+   "ms": 559,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "taxpayer-b",
+   "status": "pass",
+   "ms": 6363,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up.wants"
+  },
+  {
+   "name": "sign-out-b",
+   "status": "pass",
+   "ms": 2634,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "sign-in-a-return",
+   "status": "pass",
+   "ms": 3492,
+   "note": null,
+   "file": "agent-recipes\\e2e\\second-account-sign-in-a-return.wants"
+  },
+  {
+   "name": "a-sees-a-not-b",
+   "status": "pass",
+   "ms": 761,
+   "note": null,
+   "file": "agent-recipes\\e2e\\second-account-a-only.wants"
+  }
+ ]
+}

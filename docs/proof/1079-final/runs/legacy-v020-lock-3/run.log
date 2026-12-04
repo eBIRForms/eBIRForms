@@ -1,0 +1,21 @@
+2026-12-04T17:24:12.008Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T17:24:13.521Z	mock-account	127.0.0.1:3008	listening	1512ms
+2026-12-04T17:24:13.522Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172410-fd5611dd\bir_data.db	released-v0.2.0 locked fixture copied	0ms
+2026-12-04T17:24:13.522Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172410-fd5611dd\bir_data.db	started	0ms
+2026-12-04T17:24:20.198Z	wait	window plane	ready	6675ms
+2026-12-04T17:24:20.199Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172410-fd5611dd\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T17:24:22.169Z	recipe	sign-in-legacy-mock	pass	1937ms
+2026-12-04T17:24:22.236Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	66ms
+2026-12-04T17:24:22.530Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	43ms
+2026-12-04T17:24:22.825Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	44ms
+2026-12-04T17:24:23.116Z	app.info	info	answered	40ms
+2026-12-04T17:24:24.506Z	recipe	legacy-v020-unlock	pass	1389ms
+2026-12-04T17:24:24.634Z	stop	app	stopped	64ms
+2026-12-04T17:24:26.678Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172410-fd5611dd\bir_data.db	started	0ms
+2026-12-04T17:24:32.811Z	wait	window plane after relaunch	ready	6131ms
+2026-12-04T17:24:32.811Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172410-fd5611dd	same scratch device and data	0ms
+2026-12-04T17:24:35.629Z	app.info	info	answered	50ms
+2026-12-04T17:24:35.630Z	recipe	legacy-v020-relaunch-admin	pass	11124ms
+2026-12-04T17:24:35.689Z	stop	app	stopped	58ms
+2026-12-04T17:24:35.750Z	stop	mock-account	stopped	60ms
+2026-12-04T17:24:35.752Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172410-fd5611dd	mock device store and scratch database removed	0ms

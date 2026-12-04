@@ -1,0 +1,21 @@
+2026-12-04T17:23:07.418Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T17:23:08.930Z	mock-account	127.0.0.1:3008	listening	1512ms
+2026-12-04T17:23:08.932Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172305-53ef2feb\bir_data.db	released-v0.2.0 locked fixture copied	0ms
+2026-12-04T17:23:08.932Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172305-53ef2feb\bir_data.db	started	0ms
+2026-12-04T17:23:15.057Z	wait	window plane	ready	6123ms
+2026-12-04T17:23:15.057Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172305-53ef2feb\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T17:23:17.051Z	recipe	sign-in-legacy-mock	pass	1960ms
+2026-12-04T17:23:17.084Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	32ms
+2026-12-04T17:23:17.396Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	61ms
+2026-12-04T17:23:17.696Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	49ms
+2026-12-04T17:23:17.992Z	app.info	info	answered	45ms
+2026-12-04T17:23:19.310Z	recipe	legacy-v020-unlock	pass	1317ms
+2026-12-04T17:23:19.446Z	stop	app	stopped	75ms
+2026-12-04T17:23:21.471Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172305-53ef2feb\bir_data.db	started	0ms
+2026-12-04T17:23:27.626Z	wait	window plane after relaunch	ready	6152ms
+2026-12-04T17:23:27.626Z	relaunch	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172305-53ef2feb	same scratch device and data	0ms
+2026-12-04T17:23:30.295Z	app.info	info	answered	62ms
+2026-12-04T17:23:30.296Z	recipe	legacy-v020-relaunch-admin	pass	10986ms
+2026-12-04T17:23:30.359Z	stop	app	stopped	62ms
+2026-12-04T17:23:30.421Z	stop	mock-account	stopped	61ms
+2026-12-04T17:23:30.422Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-172305-53ef2feb	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-172305-53ef2feb\\rooms\\f85bd0a144e3dc36319b82e9f0909b9f\\bir_data.db'	0ms
