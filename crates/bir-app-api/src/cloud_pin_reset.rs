@@ -110,13 +110,12 @@ fn start_now(
         Ok(found) => found,
         Err(error) => return step_value("unavailable", 0, Some(&error)),
     };
-    if let Some(pending) = pending_lock().as_ref() {
-        if pending.expires_at_unix > now
-            && pending.server_url == server_url
-            && pending.user_id == user_id
-        {
-            return step_value("code", pending.expires_at_unix - now, None);
-        }
+    if let Some(pending) = pending_lock().as_ref()
+        && pending.expires_at_unix > now
+        && pending.server_url == server_url
+        && pending.user_id == user_id
+    {
+        return step_value("code", pending.expires_at_unix - now, None);
     }
     match pin_reset::start(http, &server_url, &token, device_name) {
         Ok(started) => {
