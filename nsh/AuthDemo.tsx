@@ -576,6 +576,12 @@ function fakeAccount(p: Params): void {
     h.prove_device_owner = async () => {
       called("prove_device_owner");
       const proof = p.ownerProof === "unavailable" ? ("unavailable" as const) : ("verified" as const);
+      if (proof === "verified" && ownerClientRecord) {
+        owner.unlocked = false;
+        writeOwnerClientRecord(false);
+        // The owner proof also ends the fixture host's own client scope; the fake device proof is outside that host.
+        if (p.adminPin) realVerifyAdminPin(p.adminPin);
+      }
       if (proof === "verified" && owner.first_pin_proof_required) owner.first_pin_proof_proven = true;
       return { proof };
     };

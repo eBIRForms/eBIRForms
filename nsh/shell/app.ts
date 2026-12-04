@@ -495,6 +495,7 @@ const ownerLockFace: LockInterface = {
     try {
       const answer = await proveOwnerForForgotPin();
       if (answer.proof === "verified") {
+        dropTaxpayerSessionForLockedOwner();
         const state = readOwnerLockState();
         if (state?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
         else if (state?.reset_proven === true) setOwnerGate("set");
