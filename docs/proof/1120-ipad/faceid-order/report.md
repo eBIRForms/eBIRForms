@@ -1,0 +1,8 @@
+# e2e faceid-forgot-order-ipad-suite on ios
+
+App 3536f63e, gpui-agent-cli 0.5.0, host mobile (phone), features: press, scroll, drag, swipe, long_press, system.back, software_keyboard, paste, press_within, assert_states, snapshot_since, snapshot_compact, expect_fingerprint, secret_redaction, screenshot_inline.
+
+| # | recipe | result | ms | failing step | error / note |
+|---|---|---|---|---|---|
+| 1 | sign-in-faceid-offer | pass | 12362 |  |  |
+| 2 | faceid-forgot-order-ipad | pass | 50869 |  |  |
