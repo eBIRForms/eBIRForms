@@ -413,6 +413,27 @@ fn migration_offer_add() -> HostResult {
         email: stored.email.clone(),
         practice: stored.practice,
     };
+    // The answer acts only in the room the offer was made to. Read owner, note, room id and
+    // handle in the session's one snapshot; never merge into whichever slot happens to be open later.
+    let snap = crate::session::snapshot();
+    let owner = crate::session::Owner::of_stored(&stored)
+        .ok_or_else(|| HostError::new("the sign-in is not a room owner's"))?;
+    if snap.owner.as_ref() != Some(&owner) {
+        return Err(HostError::new(
+            "the signed-in account changed; the offer is the account's it was made to",
+        ));
+    }
+    let Some((_, _, Some(open_room), _)) = &snap.room else {
+        return Err(HostError::new("the offered account room is not open now"));
+    };
+    let crate::session::Note::Offered { room: offered_room } = &snap.note else {
+        return Err(HostError::new("the older data offer is not open now"));
+    };
+    if open_room != offered_room {
+        return Err(HostError::new(
+            "the open room is not the room the older data was offered to",
+        ));
+    }
     let claim = LegacyClaim::here().map_err(claim_read_error)?;
     let offer = match claim.start(&claimant) {
         bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Open(offer)) => {
@@ -427,7 +448,11 @@ fn migration_offer_add() -> HostResult {
         }
         _ => return Err(HostError::new("the older data offer is not open now")),
     };
-    let handle = crate::bir_module::database_handle()?;
+    if let Err(error) = crate::account_gate::ensure_unlocked() {
+        tracing::warn!("older data add refused before the owner room unlock");
+        return Err(error);
+    }
+    let handle = crate::bir_module::open_database_slot_for(&snap)?;
     let room = handle
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -1137,6 +1162,56 @@ mod tests {
             !scratch.layout.legacy_database().exists(),
             "the offered file is set aside after its import"
         );
+    }
+
+    /// An unlocked offer waits behind the owner lock: the note is still the room's, but the
+    /// page is not reachable while the room is locked. Once the owner proof opens the room,
+    /// the same offer returns and Add imports into that room.
+    #[test]
+    fn an_unlocked_offer_waits_for_the_owner_unlock_then_adds() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        let device = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![scratch.room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![
+                    scratch.room_id.as_str(),
+                    "owner-pin-phc",
+                    "2026-01-01T00:00:00Z"
+                ],
+            )
+            .unwrap();
+        drop(device);
+        crate::account_gate::set_unlocked(false);
+        assert!(
+            crate::session::migration_state().is_none(),
+            "the unlocked offer is reachable before the owner unlock"
+        );
+        let generation = crate::account_gate::room_lock_generation();
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "positive control: the owner proof binds this room"
+        );
+        assert!(
+            matches!(
+                crate::session::migration_state(),
+                Some(crate::session::MigrationState::Offered)
+            ),
+            "the offer did not return after the owner unlock"
+        );
+        offer_answer("add").expect("Add imports after the owner unlock");
+        let room = scratch.room.lock().unwrap();
+        assert!(room.get_profile_by_tin("72345678800000").unwrap().is_some());
     }
 
     /// A lock taken while the credential's blocking move runs wins over the late success answer:

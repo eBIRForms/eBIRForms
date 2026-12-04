@@ -2219,7 +2219,7 @@ pub fn migration_state() -> Option<MigrationState> {
     // it is what tells the page a plain relaunch's boot (no file to move) from a real move.
     let legacy_present = bir_core::rooms::Layout::here().legacy_database().is_file();
     let session = locked();
-    match &session.phase {
+    let state = (|| match &session.phase {
         Phase::Opening { owner, .. } => Some(if legacy_present {
             // #527: whose move is it? The legacy file's presence says a move is in play, but
             // when the unfinished record names ANOTHER account the finish running here is
@@ -2270,7 +2270,18 @@ pub fn migration_state() -> Option<MigrationState> {
             Note::LegacyUnlock => Some(MigrationState::LegacyUnlock),
         },
         Phase::SignedOut | Phase::Legacy { .. } | Phase::Quitting => None,
+    })();
+    drop(session);
+    if matches!(state, Some(MigrationState::Offered)) {
+        // An open offer carries no credential of its own. While the owner lock is up it must
+        // wait behind that lock; the note stays in the phase and returns after the proof.
+        let lock_configured =
+            !crate::bir_module::open_room_has_no_lock_configured().unwrap_or(false);
+        if lock_configured && !crate::account_gate::room_unlocked() {
+            return None;
+        }
     }
+    state
 }
 
 /// The offer's "Not now", and its answered-in-success end (§5.11): the note leaves the phase
