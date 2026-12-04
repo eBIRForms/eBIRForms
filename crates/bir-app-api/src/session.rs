@@ -4386,7 +4386,7 @@ mod tests {
             return;
         }
         const CHILD: &str = "BIR_APP_API_LB5_CHILD";
-        if std::env::var_os(CHILD).is_none() {
+        if bir_core::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -8017,7 +8017,7 @@ mod tests {
             return;
         }
         use std::io::Read as _;
-        let Some(dir) = std::env::var_os("D4C_CHILD_DEVICE_DIR") else {
+        let Some(dir) = bir_core::test_env::var_os("D4C_CHILD_DEVICE_DIR") else {
             return;
         };
         let _guard = bir_core::db::take_device_instance_lock(std::path::Path::new(&dir)).unwrap();

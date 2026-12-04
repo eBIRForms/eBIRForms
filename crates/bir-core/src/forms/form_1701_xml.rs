@@ -1715,7 +1715,7 @@ mod tests {
     #[test]
     #[ignore = "requires EBIRFORMS_1701_SOURCE_DIR pointing to the reviewed external source pack"]
     fn locked_external_sources_match_hashes_and_semantically_replay() {
-        let source_dir = std::env::var("EBIRFORMS_1701_SOURCE_DIR")
+        let source_dir = crate::test_env::var("EBIRFORMS_1701_SOURCE_DIR")
             .expect("set EBIRFORMS_1701_SOURCE_DIR to the reviewed 1701v2018 folder");
         let directory = std::path::Path::new(&source_dir);
 
