@@ -2251,7 +2251,7 @@ mod tests {
                         Some(dir.path().join("rt").to_str().unwrap().to_owned()),
                     ),
                 ];
-                temp_env::with_vars(env, || {
+                bir_core::test_env::with_vars_scoped(env, || {
                     let _guards = ProofGuards::arm();
                     struct DeviceDirReset;
                     impl Drop for DeviceDirReset {
