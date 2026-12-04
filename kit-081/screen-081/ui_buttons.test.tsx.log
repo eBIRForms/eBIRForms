@@ -1,0 +1,8 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (575ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (635ms, 2 warnings: -v shows them)
+Γ£ô bundled BasePreview.tsx (245683 B in 375.9 ms)
+Γ£ô ui\buttons.test.tsx ΓÇ║ phone: buttons press, disabled ones do not (553ms)
+Γ£ô ui\buttons.test.tsx ΓÇ║ phone: icon buttons and nav rows (149ms)
+Γ£ô ui\buttons.test.tsx ΓÇ║ desktop: buttons press, disabled ones do not (140ms)
+Γ£ô ui\buttons.test.tsx ΓÇ║ desktop: icon buttons and nav rows (146ms)
+Γ£ô 4 tests: 4 passed, 0 failed (1.7s)

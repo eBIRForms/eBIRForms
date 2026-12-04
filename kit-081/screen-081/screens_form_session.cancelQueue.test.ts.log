@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (571ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (650ms, 2 warnings: -v shows them)
+Γ£ô screens\form\session.cancelQueue.test.ts ΓÇ║ a Cancel queue the host refuses (the return was already sent) says so plainly, tells the frame's reads, and reads the return again (108ms)
+Γ£ô screens\form\session.cancelQueue.test.ts ΓÇ║ another refusal keeps the host's words (without the error type's label), and still tells the frame and reads again (63ms)
+Γ£ô 2 tests: 2 passed, 0 failed (1.5s)

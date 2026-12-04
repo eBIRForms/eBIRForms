@@ -1,0 +1,18 @@
+warning: patch `nsh-bundler v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-bundler)` was not used in the crate graph
+warning: patch `nsh-extra v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-extra)` was not used in the crate graph
+warning: patch `nsh-ios-app v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-ios-app)` was not used in the crate graph
+warning: patch `nsh-ios-host v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-ios-host)` was not used in the crate graph
+warning: patch `nsh-linux-app v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-linux-app)` was not used in the crate graph
+warning: patch `nsh-macos-app v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-macos-app)` was not used in the crate graph
+warning: patch `nsh-platform-tui v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-platform-tui)` was not used in the crate graph
+warning: patch `nsh-platform-web v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-platform-web)` was not used in the crate graph
+warning: patch `nsh-tui-host v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-tui-host)` was not used in the crate graph
+warning: patch `nsh-windows-app v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-windows-app)` was not used in the crate graph
+warning: patch `nsh-cli v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-cli)` was not used in the crate graph
+warning: patch `nsh-ios-host v0.8.1 (C:\Users\Administrator\kit081run\nsh\crates\nsh-ios-host)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+    Blocking waiting for file lock on build directory
+error checking nsh-app-ebirforms failed

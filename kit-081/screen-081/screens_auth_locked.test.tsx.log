@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (559ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (620ms, 2 warnings: -v shows them)
+Γ£ô bundled screens\auth\LockedDemo.tsx (338670 B in 710.4 ms)
+Γ£ô screens\auth\locked.test.tsx ΓÇ║ phone: access mode set, first taxpayer not created: the New taxpayer step shows, and again after a re-mount (934ms)
+Γ£ô screens\auth\locked.test.tsx ΓÇ║ desktop: the same at desktop size (152ms)
+Γ£ô 2 tests: 2 passed, 0 failed (1.8s)

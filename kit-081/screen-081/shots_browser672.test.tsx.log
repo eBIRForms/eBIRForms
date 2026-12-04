@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (576ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (652ms, 2 warnings: -v shows them)
+Γ£ô bundled SettingsDemo.tsx (1412660 B in 1610.8 ms)
+Γ£ô shots\browser672.test.tsx ΓÇ║ 672 browser-not-open message (9.6s)
+Γ£ô 1 test: 1 passed, 0 failed (10.3s)

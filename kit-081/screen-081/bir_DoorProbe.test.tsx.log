@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (11.4s)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (11m 32s, 2 warnings: -v shows them)
+Γ£ô bundled bir\DoorProbe.tsx (24563 B in 51.1 ms)
+Γ£ô bir\DoorProbe.test.tsx ΓÇ║ phone: a component calls sync and async host functions and sees a host error (1.0s)
+Γ£ô bir\DoorProbe.test.tsx ΓÇ║ desktop: the same app at desktop size and platform (62ms)
+Γ£ô 2 tests: 2 passed, 0 failed (11m 33s)

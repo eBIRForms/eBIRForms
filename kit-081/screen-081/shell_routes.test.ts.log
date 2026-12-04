@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (572ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (666ms, 2 warnings: -v shows them)
+Γ£ô shell\routes.test.ts ΓÇ║ at 1440 wide the page column is 816, not 880: the cap includes its padding (0ms)
+Γ£ô shell\routes.test.ts ΓÇ║ a narrower surface takes the surface less its padding; under 640 the padding is 16 (0ms)
+Γ£ô 2 tests: 2 passed, 0 failed (748ms)

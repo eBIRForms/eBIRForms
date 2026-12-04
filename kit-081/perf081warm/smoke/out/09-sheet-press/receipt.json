@@ -1,0 +1,108 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-sheet-press",
+  "fingerprint": "fnv1a64:f447ed2ef14391d0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1257
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1427
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 864
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 72
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 792
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 160,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081warm\\smoke\\out\\09-sheet-press\\006-s6.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 72
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 408
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2512
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "elapsed_ms": 80
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 508,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081warm\\smoke\\out\\09-sheet-press\\011-s10.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 165,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081warm\\smoke\\out\\09-sheet-press\\012-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 473
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081warm\\smoke\\out\\09-sheet-press\\006-s6.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081warm\\smoke\\out\\09-sheet-press\\011-s10.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081warm\\smoke\\out\\09-sheet-press\\012-s11.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 8794
+}

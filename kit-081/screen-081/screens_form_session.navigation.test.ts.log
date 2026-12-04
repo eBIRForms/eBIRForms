@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (581ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (636ms, 2 warnings: -v shows them)
+Γ£ô screens\form\session.navigation.test.ts ΓÇ║ previous and next to-do open the target part and its folded profile rows without folding other parts (122ms)
+Γ£ô screens\form\session.navigation.test.ts ΓÇ║ a direct row jump unfolds its profile group; a part-only jump leaves it folded (39ms)
+Γ£ô 2 tests: 2 passed, 0 failed (1.4s)

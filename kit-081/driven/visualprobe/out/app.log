@@ -1,0 +1,11 @@
+build: app 6cad6883, nsh 719b9861 beside it, tool nsh 0.8.1+hexuria.1 (719b986), cargo 1.99.0 (5f94df478 2026-08-27), folder C:\Users\Administrator\BuwizNsh\target-kit081app
+✓ built the Rust crates nsh-app-ebirforms, nsh-global-menu (2.9s, 2 warnings: -v shows them)
+✓ built App.tsx (1.7 MB js, 1.3 MB bytecode, 1.7s)
+✓ built the development host for Windows (1.0s, 2 warnings: -v shows them)
+• Windows (DEVINBOX) connected, build 1
+Entering debug mode. Use h or ? for help. 
+
+At C:\Users\Administrator\AppData\Local\Temp\just-FsB4ed\nsh-run-agent.ps1:2011 char:5
++     $code = $LASTEXITCODE
++     ~~~~~~~~~~~~~~~~~~~~~
+[DBG]: PS C:\Users\Administrator\kit081run\buwiz-forms\nsh>> 

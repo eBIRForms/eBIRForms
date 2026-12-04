@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (564ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (644ms, 2 warnings: -v shows them)
+Γ£ô screens\form\session.yearEnd.test.ts ΓÇ║ 1702Q, Calendar ticked: a month chosen from the list is put back by the fill, and the page says why (2.6s)
+Γ£ô screens\form\session.yearEnd.test.ts ΓÇ║ 1702Q, Fiscal ticked: another month is taken and nothing is said (1.7s)
+Γ£ô screens\form\session.yearEnd.test.ts ΓÇ║ 2551Q, Calendar ticked: the month stays and the host's own message is on the page, so the page adds no sentence (1.6s)
+Γ£ô screens\form\session.yearEnd.test.ts ΓÇ║ 2550Q, Calendar ticked: the month stays and nothing is said (the form accepts it; nothing is refused here) (1.8s)
+Γ£ô 4 tests: 4 passed, 0 failed (8.9s)

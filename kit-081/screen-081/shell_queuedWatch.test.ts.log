@@ -1,0 +1,8 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (570ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (629ms, 2 warnings: -v shows them)
+Γ£ô shell\queuedWatch.test.ts ΓÇ║ the key sets: the watch and the queue actions drop WORKER_KEYS, the plain poll POLL_KEYS (the drafts count stays held past it) (268ms)
+Γ£ô shell\queuedWatch.test.ts ΓÇ║ the watch looks every tick for fastMs, then waits between slow looks; a changed set or a queue action starts it again (1.5s)
+Γ£ô shell\queuedWatch.test.ts ΓÇ║ a worker submission after the fast phase refreshes the cached filings without the normal events poll (676ms)
+Γ£ô shell\queuedWatch.test.ts ΓÇ║ nothing queued: the watch reads nothing (520ms)
+Γ£ô shell\queuedWatch.test.ts ΓÇ║ the re-reads of a queue action end when the session ends: log out, and signing out of the Buwiz account (3.8s)
+Γ£ô 5 tests: 5 passed, 0 failed (8.0s)

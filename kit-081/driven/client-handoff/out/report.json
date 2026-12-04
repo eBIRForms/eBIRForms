@@ -1,0 +1,104 @@
+{
+ "suite": "client-handoff",
+ "target": "windows",
+ "started": "20261204-192433",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\client-handoff\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "6cad6883",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-192433-04987c3b",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-192433-04987c3b\\rooms\\937c61e853966f2eb187fd1f35e3c8a9\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4982,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 650,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  },
+  {
+   "name": "client-second-profile",
+   "status": "fail",
+   "ms": 76,
+   "note": null,
+   "file": "agent-recipes\\e2e\\client-second-profile.json",
+   "step": "seed-owner-pin",
+   "error": "profile.save requires args.name when the taxpayer does not exist",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot_error": "error: screenshot_unavailable: this host has no pixel surface",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\client-handoff\\out\\04-client-second-profile\\failure-tree.json"
+  },
+  {
+   "name": "linux-enable-client-handoff",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "linux-client-sign-in-open",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "client-sign-in-back",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "linux-client-sign-in-submit",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "linux-client-scope-proof",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  },
+  {
+   "name": "linux-owner-return",
+   "status": "not run",
+   "ms": 0,
+   "note": "client-second-profile failed and the suite needs it"
+  }
+ ]
+}

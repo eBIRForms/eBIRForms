@@ -1,0 +1,143 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "kit081-visual-resize",
+  "fingerprint": "fnv1a64:406862c4ade3ee56",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "wide",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 145,
+      "result": {
+        "height": 800.0,
+        "width": 1280.0
+      }
+    },
+    {
+      "id": "wide-settle",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "wide-proof",
+      "ok": true,
+      "elapsed_ms": 119,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\003-wide-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "narrow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 152,
+      "result": {
+        "height": 800.0,
+        "width": 700.0
+      }
+    },
+    {
+      "id": "narrow-settle",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "narrow-proof",
+      "ok": true,
+      "elapsed_ms": 85,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\006-narrow-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "compact",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 155,
+      "result": {
+        "height": 900.0,
+        "width": 420.0
+      }
+    },
+    {
+      "id": "compact-settle",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "compact-proof",
+      "ok": true,
+      "elapsed_ms": 82,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\009-compact-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "restore",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 153,
+      "result": {
+        "height": 800.0,
+        "width": 1280.0
+      }
+    },
+    {
+      "id": "restore-settle",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "restore-proof",
+      "ok": true,
+      "elapsed_ms": 122,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\012-restore-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "menu-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 437
+    },
+    {
+      "id": "menu-proof",
+      "ok": true,
+      "elapsed_ms": 130,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\014-menu-proof.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\003-wide-proof.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\006-narrow-proof.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\009-compact-proof.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\012-restore-proof.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\visualprobe\\out\\02-kit081-visual-resize\\014-menu-proof.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1590
+}

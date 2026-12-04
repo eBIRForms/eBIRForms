@@ -1,0 +1,11 @@
+2026-12-04T19:24:53.937Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:/Users/Administrator/BuwizNsh/evidence/kit081/driven/tin-burst/mock-state	started	0ms
+2026-12-04T19:24:55.456Z	mock-account	127.0.0.1:3008	listening	1518ms
+2026-12-04T19:24:56.438Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192452-0d741a8e\bir_data.db	legacy-fixture-locked generated	0ms
+2026-12-04T19:24:56.438Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192452-0d741a8e\bir_data.db	started	0ms
+2026-12-04T19:25:06.479Z	wait	window plane	ready	10039ms
+2026-12-04T19:25:06.480Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192452-0d741a8e\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:25:28.754Z	recipe	sign-in-mock	fail at s7: wait_until timed out: node `auth-tin` not found	22137ms
+2026-12-04T19:25:28.809Z	stop	app	stopped	55ms
+2026-12-04T19:25:28.868Z	stop	mock-account	stopped	58ms
+2026-12-04T19:25:28.870Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192452-0d741a8e	mock device store and scratch database removed	0ms
+e2e tin-burst on windows: 1 fail, 1 not run. Report: C:\Users\Administrator\BuwizNsh\evidence\kit081\driven\tin-burst\out\report.md

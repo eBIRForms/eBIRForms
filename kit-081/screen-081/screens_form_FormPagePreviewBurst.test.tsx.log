@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (592ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (642ms, 2 warnings: -v shows them)
+Γ£ô bundled PrintDemo.tsx (1419203 B in 1569.2 ms)
+Γ£ô screens\form\FormPagePreviewBurst.test.tsx ΓÇ║ desktop: a burst of quick keys in a text box starts exactly one preview refresh (4.4s)
+Γ£ô screens\form\FormPagePreviewBurst.test.tsx ΓÇ║ desktop: two edits a pause apart still start two refreshes (2.9s)
+Γ£ô 2 tests: 2 passed, 0 failed (8.0s)

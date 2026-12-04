@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (575ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (627ms, 2 warnings: -v shows them)
+Γ£ô screens\taxpayer\profileDates.store.test.ts ΓÇ║ a birth date typed as 05/17/1990 or 05171990 is stored as 1990-05-17, and shows as 05/17/1990 again (9ms)
+Γ£ô screens\taxpayer\profileDates.store.test.ts ΓÇ║ an impossible day is kept as typed and refused on Save; nothing reaches the host (1ms)
+Γ£ô screens\taxpayer\profileDates.store.test.ts ΓÇ║ a business start date picked as 01/15/2020 is stored as 2020-01-15 in the year's facts (3ms)
+Γ£ô 3 tests: 3 passed, 0 failed (1.3s)

@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (595ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (647ms, 2 warnings: -v shows them)
+Γ£ô lib\statusWord.test.ts ΓÇ║ a simulated send says Test send: not filed, from either fact (1ms)
+Γ£ô lib\statusWord.test.ts ΓÇ║ the legacy stored word Filed reads as Submitted does: a dry run is a test send, a real one is filed (0ms)
+Γ£ô lib\statusWord.test.ts ΓÇ║ a real send keeps Submitted, and every other status its own word (0ms)
+Γ£ô lib\statusWord.test.ts ΓÇ║ a dry run does not count as filed and leaves its deadline open; a real send, Confirmed and Paid are filed (0ms)
+Γ£ô 4 tests: 4 passed, 0 failed (729ms)

@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (580ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (618ms, 2 warnings: -v shows them)
+Γ£ô ui\sheetCap.test.ts ΓÇ║ a tall sheet with the keyboard up never extends under the keyboard or off the top (1ms)
+Γ£ô ui\sheetCap.test.ts ΓÇ║ with the keyboard up on Android a sheet does not pad for the navigation bar the keyboard covers (0ms)
+Γ£ô ui\sheetCap.test.ts ΓÇ║ iOS and the desktop keep today's sheet body exactly (0ms)
+Γ£ô 3 tests: 3 passed, 0 failed (787ms)

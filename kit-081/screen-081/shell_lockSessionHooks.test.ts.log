@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (591ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (670ms, 2 warnings: -v shows them)
+Γ£ô shell\lockSessionHooks.test.ts ΓÇ║ lockOwnerNow saves the open form's debounced amount before locking the host room (110ms)
+Γ£ô shell\lockSessionHooks.test.ts ΓÇ║ lockOwnerNow runs the session hooks: print previews close and the recovery key is gone (23ms)
+Γ£ô shell\lockSessionHooks.test.ts ΓÇ║ signed-out lockOwnerNow is a no-op: no screen reset and no owner lock (0ms)
+Γ£ô 3 tests: 3 passed, 0 failed (1.7s)

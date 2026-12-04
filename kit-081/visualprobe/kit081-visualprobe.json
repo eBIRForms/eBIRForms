@@ -1,0 +1,20 @@
+{
+ "v": 1,
+ "description": "NSH 0.8.1 Windows visual/input probe: resize widths, Home survival, and menu open after mock sign-in.",
+ "plant": "legacy-fixture",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "kit081-visual-resize",
+   "file": "kit081-visual-resize.json",
+   "required": true,
+   "accounts": "mock"
+  }
+ ]
+}

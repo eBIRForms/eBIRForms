@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (568ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (625ms, 2 warnings: -v shows them)
+Γ£ô bundled screens\form\FormPageAny.tsx (619756 B in 813.4 ms)
+Γ£ô screens\form\FormPageDatePartsWriteOnce.test.tsx ΓÇ║ a refused slowly typed date keeps no parsed prefix in the day part (8.7s)
+Γ£ô screens\form\FormPageDatePartsWriteOnce.test.tsx ΓÇ║ a refused slowly typed date keeps no parsed prefix in the year part (7.8s)
+Γ£ô 2 tests: 2 passed, 0 failed (17.3s)

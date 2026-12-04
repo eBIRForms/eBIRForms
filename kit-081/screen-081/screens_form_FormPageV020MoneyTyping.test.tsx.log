@@ -1,0 +1,9 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (596ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (638ms, 2 warnings: -v shows them)
+Γ£ô bundled screens\form\FormPageAny.tsx (619756 B in 819.7 ms)
+Γ£ô screens\form\FormPageV020MoneyTyping.test.tsx ΓÇ║ #715 probe: 99999999.99 is displayed and saved as 99,999,999.99 (6.8s)
+Γ£ô screens\form\FormPageV020MoneyTyping.test.tsx ΓÇ║ #715 probe: 1000000.005 is displayed and saved as 1,000,000.01 (5.7s)
+Γ£ô screens\form\FormPageV020MoneyTyping.test.tsx ΓÇ║ #715 probe: 15000.50 is displayed and saved as 15,000.50 (4.6s)
+Γ£ô screens\form\FormPageV020MoneyTyping.test.tsx ΓÇ║ #715 probe 4: the edited whole-peso outcome is saved complete (5.3s)
+Γùï screens\form\FormPageV020MoneyTyping.test.tsx ΓÇ║ #634 probe: a slowly typed over-limit 2200AN sheet count never saves its fitting prefix skipped
+Γ£ô 5 tests: 4 passed, 0 failed, 1 skipped (23.2s)

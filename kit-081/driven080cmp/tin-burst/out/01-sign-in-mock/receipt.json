@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "sign-in-mock-locked",
+  "fingerprint": "fnv1a64:009f0ada69ddac64",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 560
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 711
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 497
+    },
+    {
+      "id": "s7",
+      "ok": false,
+      "error": "wait_until timed out: node `auth-tin` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 20009
+    }
+  ],
+  "elapsed_ms": 22224
+}

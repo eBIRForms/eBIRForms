@@ -1,0 +1,86 @@
+{
+ "v": 1,
+ "name": "kit081-visual-resize",
+ "steps": [
+  {
+   "id": "wide",
+   "op": "viewport",
+   "width": 1280,
+   "height": 800
+  },
+  {
+   "id": "wide-settle",
+   "op": "wait",
+   "timeout_ms": 500
+  },
+  {
+   "id": "wide-proof",
+   "op": "assert",
+   "target": "frame",
+   "screenshot": true
+  },
+  {
+   "id": "narrow",
+   "op": "viewport",
+   "width": 700,
+   "height": 800
+  },
+  {
+   "id": "narrow-settle",
+   "op": "wait",
+   "timeout_ms": 500
+  },
+  {
+   "id": "narrow-proof",
+   "op": "assert",
+   "target": "frame",
+   "screenshot": true
+  },
+  {
+   "id": "compact",
+   "op": "viewport",
+   "width": 420,
+   "height": 900
+  },
+  {
+   "id": "compact-settle",
+   "op": "wait",
+   "timeout_ms": 500
+  },
+  {
+   "id": "compact-proof",
+   "op": "assert",
+   "target": "frame",
+   "screenshot": true
+  },
+  {
+   "id": "restore",
+   "op": "viewport",
+   "width": 1280,
+   "height": 800
+  },
+  {
+   "id": "restore-settle",
+   "op": "wait",
+   "timeout_ms": 500
+  },
+  {
+   "id": "restore-proof",
+   "op": "assert",
+   "target": "frame",
+   "screenshot": true
+  },
+  {
+   "id": "menu-open",
+   "op": "click",
+   "target": "account-row"
+  },
+  {
+   "id": "menu-proof",
+   "op": "wait_until",
+   "target": "menu-lock",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

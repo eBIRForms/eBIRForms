@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (574ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (628ms, 2 warnings: -v shows them)
+Γ£ô bundled PrintDemo.tsx (1419203 B in 1548.6 ms)
+Γ£ô screens\form\printPhone.test.tsx ΓÇ║ F7-2 phone: Print preview shows the not-available message once and never says it opened (3.7s)
+Γ£ô screens\form\printPhone.test.tsx ΓÇ║ F7-2 desktop: Print preview still says it opened (the second window exists) (378ms)
+Γ£ô 2 tests: 2 passed, 0 failed (4.7s)

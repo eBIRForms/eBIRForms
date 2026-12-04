@@ -1,0 +1,4 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (563ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (636ms, 2 warnings: -v shows them)
+Γ£ô shell\desktopLockActions.test.ts ΓÇ║ close, hide and quit each call lockOwnerNow, not only the decision table (1ms)
+Γ£ô 1 test: 1 passed, 0 failed (1.3s)

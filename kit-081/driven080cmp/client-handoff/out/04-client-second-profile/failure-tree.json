@@ -1,0 +1,25 @@
+{
+ "v": 2,
+ "id": "1",
+ "ok": true,
+ "tree": {
+  "app": "bir-shell",
+  "platform": "desktop",
+  "ready": true,
+  "nodes": [
+   {
+    "id": "window",
+    "role": "window",
+    "name": "eBIRForms",
+    "enabled": true,
+    "focused": false,
+    "bounds": {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 0.0,
+     "h": 0.0
+    }
+   }
+  ]
+ }
+}

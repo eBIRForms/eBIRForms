@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (565ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (640ms, 2 warnings: -v shows them)
+Γ£ô bundled AuthDemo.tsx (1424857 B in 1594.0 ms)
+Γ£ô screens\auth\setup.test.tsx ΓÇ║ phone: Just me types the first taxpayer with no chrome; Cancel goes back; Create opens the app (3.3s)
+Γ£ô screens\auth\setup.test.tsx ΓÇ║ desktop: I help other taxpayers asks for 4 digits, shows the recovery key once, then signs the admin in (206ms)
+Γ£ô screens\auth\setup.test.tsx ΓÇ║ desktop: Just me with a taxpayer already there makes it the owner at once (130ms)
+Γ£ô 3 tests: 3 passed, 0 failed (4.3s)

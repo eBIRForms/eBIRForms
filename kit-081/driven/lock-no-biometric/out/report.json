@@ -1,0 +1,48 @@
+{
+ "suite": "lock-no-biometric",
+ "target": "windows",
+ "started": "20261204-185906",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\driven\\lock-no-biometric\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "6cad6883",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-185906-21a4936f",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-185906-21a4936f\\rooms\\01dc9f53ad6cf4359dc4169f753aed4c\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 7474,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock.wants"
+  },
+  {
+   "name": "lock-no-biometric",
+   "status": "pass",
+   "ms": 1362,
+   "note": null,
+   "file": "agent-recipes\\e2e\\lock-no-biometric.wants"
+  }
+ ]
+}

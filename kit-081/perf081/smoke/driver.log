@@ -1,0 +1,26 @@
+2026-12-04T19:38:19.335Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:/Users/Administrator/BuwizNsh/evidence/kit081/perf081/smoke/mock-state	started	0ms
+2026-12-04T19:38:20.856Z	mock-account	127.0.0.1:3008	listening	1520ms
+2026-12-04T19:38:20.856Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193817-0acca85a\bir_data.db	started	0ms
+2026-12-04T19:39:22.920Z	wait	window plane	ready	62062ms
+2026-12-04T19:39:22.921Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193817-0acca85a\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:39:28.508Z	recipe	sign-in-mock-fresh	pass	5458ms
+2026-12-04T19:39:28.523Z	app.info	info	answered	14ms
+2026-12-04T19:39:29.459Z	recipe	setup-start	pass	701ms
+2026-12-04T19:39:30.345Z	resolve	$tin_field	new-tp-tin	31ms
+2026-12-04T19:39:37.140Z	recipe	sign-up	pass	7680ms
+2026-12-04T19:39:41.642Z	recipe	tax-year	pass	4502ms
+2026-12-04T19:39:41.881Z	recipe	profile-facts	pass	239ms
+2026-12-04T19:39:50.449Z	recipe	navigate	pass	8568ms
+2026-12-04T19:39:52.892Z	recipe	open-2551q	pass	2443ms
+2026-12-04T19:40:06.019Z	recipe	money-boxes	pass	13127ms
+2026-12-04T19:40:15.351Z	recipe	sheet-press	pass	9331ms
+2026-12-04T19:40:21.866Z	resolve	$table	fp-table-drpATC1	71ms
+2026-12-04T19:40:26.635Z	recipe	delete-row	pass	11284ms
+2026-12-04T19:40:42.883Z	recipe	queue-send	pass	16248ms
+2026-12-04T19:41:06.174Z	recipe	queue	pass	23290ms
+2026-12-04T19:41:10.012Z	recipe	birth-date	pass	3838ms
+2026-12-04T19:41:12.961Z	recipe	sign-out	pass	2949ms
+2026-12-04T19:41:13.048Z	stop	app	stopped	87ms
+2026-12-04T19:41:13.099Z	stop	mock-account	stopped	50ms
+2026-12-04T19:41:13.101Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193817-0acca85a	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-193817-0acca85a\\rooms\\66ba6cd72d4dfaa38bb1373a4b3a67c7\\bir_data.db'	0ms
+e2e smoke on windows: 14 pass. Report: C:\Users\Administrator\BuwizNsh\evidence\kit081\perf081\smoke\out\report.md

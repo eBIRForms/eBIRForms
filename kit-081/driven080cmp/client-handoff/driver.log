@@ -1,0 +1,14 @@
+2026-12-04T19:27:10.978Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:/Users/Administrator/BuwizNsh/evidence/kit081/driven080cmp/client-handoff/mock-state	started	0ms
+2026-12-04T19:27:12.488Z	mock-account	127.0.0.1:3008	listening	1509ms
+2026-12-04T19:27:12.489Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192709-88908ffa\bir_data.db	started	0ms
+2026-12-04T19:34:20.711Z	wait	window plane	ready	428220ms
+2026-12-04T19:34:20.712Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192709-88908ffa\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:34:26.292Z	recipe	sign-in-mock-fresh	pass	5540ms
+2026-12-04T19:34:26.564Z	app.info	info	answered	65ms
+2026-12-04T19:34:27.587Z	recipe	setup-start	pass	596ms
+2026-12-04T19:34:27.587Z	recipe	sign-up	skipped: no desktop variant	0ms
+2026-12-04T19:34:28.068Z	recipe	client-second-profile	fail at seed-owner-pin: profile.save requires args.name when the taxpayer does not exist	277ms
+2026-12-04T19:34:28.167Z	stop	app	stopped	98ms
+2026-12-04T19:34:28.228Z	stop	mock-account	stopped	61ms
+2026-12-04T19:34:28.405Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192709-88908ffa	mock device store and scratch database removed	0ms
+e2e client-handoff on windows: 1 fail, 6 not run, 2 pass, 1 skipped. Report: C:\Users\Administrator\BuwizNsh\evidence\kit081\driven080cmp\client-handoff\out\report.md

@@ -1,0 +1,11 @@
+2026-12-04T19:34:30.103Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:/Users/Administrator/BuwizNsh/evidence/kit081/driven080cmp/tin-burst/mock-state	started	0ms
+2026-12-04T19:34:31.620Z	mock-account	127.0.0.1:3008	listening	1516ms
+2026-12-04T19:34:32.658Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193428-c1772af1\bir_data.db	legacy-fixture-locked generated	0ms
+2026-12-04T19:34:32.658Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193428-c1772af1\bir_data.db	started	0ms
+2026-12-04T19:34:42.695Z	wait	window plane	ready	10035ms
+2026-12-04T19:34:42.696Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193428-c1772af1\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:35:05.090Z	recipe	sign-in-mock	fail at s7: wait_until timed out: node `auth-tin` not found	22244ms
+2026-12-04T19:35:05.146Z	stop	app	stopped	56ms
+2026-12-04T19:35:05.206Z	stop	mock-account	stopped	59ms
+2026-12-04T19:35:05.207Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193428-c1772af1	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-193428-c1772af1\\rooms\\b514187caf024c405c80160490dbeeb7\\bir_data.db'	0ms
+e2e tin-burst on windows: 1 fail, 1 not run. Report: C:\Users\Administrator\BuwizNsh\evidence\kit081\driven080cmp\tin-burst\out\report.md

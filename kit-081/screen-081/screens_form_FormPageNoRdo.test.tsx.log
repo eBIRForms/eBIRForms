@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (574ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (634ms, 2 warnings: -v shows them)
+Γ£ô bundled screens\form\FormPageNoRdo.tsx (608617 B in 810.2 ms)
+Γ£ô screens\form\FormPageNoRdo.test.tsx ΓÇ║ desktop: 1601C with no profile RDO lists the real RDOs and not 000, and takes a pick (2.2s)
+Γ£ô 1 test: 1 passed, 0 failed (2.9s)

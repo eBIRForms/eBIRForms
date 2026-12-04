@@ -1,0 +1,4 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (588ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (648ms, 2 warnings: -v shows them)
+Γ£ô shell\watchGate.test.ts ΓÇ║ neither the watch nor the warm-up does anything before boot, behind first-run setup or behind the sign-in; the frame showing starts both, the build once (6.3s)
+Γ£ô 1 test: 1 passed, 0 failed (7.5s)

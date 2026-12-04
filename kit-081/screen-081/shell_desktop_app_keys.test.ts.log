@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (594ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (695ms, 2 warnings: -v shows them)
+Γ£ô shell\desktop\app_keys.test.ts ΓÇ║ a key set before the stored ones came back keeps the stored others, and is what gets written (2ms)
+Γ£ô shell\desktop\app_keys.test.ts ΓÇ║ a change made before any read starts one, and still waits for it (0ms)
+Γ£ô 2 tests: 2 passed, 0 failed (795ms)

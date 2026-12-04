@@ -1,0 +1,8 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (574ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (673ms, 2 warnings: -v shows them)
+Γ£ô bundled ui\ToasterProbe.tsx (29513 B in 115.3 ms)
+Γ£ô ui\toaster.test.tsx ΓÇ║ phone: with no toast showing, a press at the bottom reaches the bar under the Toaster (137ms)
+Γ£ô ui\toaster.test.tsx ΓÇ║ phone: with a toast showing, a press outside its card reaches the bar and its own buttons work (478ms)
+Γ£ô ui\toaster.test.tsx ΓÇ║ desktop: with no toast showing, a press at the bottom reaches the bar under the Toaster (13ms)
+Γ£ô ui\toaster.test.tsx ΓÇ║ desktop: with a toast showing, a press outside its card reaches the bar and its own buttons work (459ms)
+Γ£ô 4 tests: 4 passed, 0 failed (1.8s)

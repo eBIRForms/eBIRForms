@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (584ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (642ms, 2 warnings: -v shows them)
+Γ£ô bundled screens\form\FormPageHeavy.tsx (612798 B in 802.8 ms)
+Γ£ô screens\form\FormPageHeavy.test.tsx ΓÇ║ desktop: 1702RT opens, Expand all mounts every part, typing an amount computes (7.8s)
+Γ£ô 1 test: 1 passed, 0 failed (8.6s)

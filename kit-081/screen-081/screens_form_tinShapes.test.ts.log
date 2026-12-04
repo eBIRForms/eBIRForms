@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (587ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (646ms, 2 warnings: -v shows them)
+Γ£ô screens\form\tinShapes.test.ts ΓÇ║ every isTinItem across the 43 forms is a supported TIN shape (171ms)
+Γ£ô screens\form\tinShapes.test.ts ΓÇ║ P8 320: a locked cell of the phone TIN grid has room for its three digits (0ms)
+Γ£ô 2 tests: 2 passed, 0 failed (1.3s)

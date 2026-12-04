@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (566ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (631ms, 2 warnings: -v shows them)
+Γ£ô bundled AuthDemo.tsx (1424857 B in 2050.0 ms)
+Γ£ô screens\auth\clientSessionBit.test.tsx ΓÇ║ phone: client sign-in sets the host client bit and only owner proof clears it (4.1s)
+Γ£ô screens\auth\clientSessionBit.test.tsx ΓÇ║ the general bir object carries no taxpayer-session writer: the frame alone uses the door (0ms)
+Γ£ô 2 tests: 2 passed, 0 failed (4.8s)

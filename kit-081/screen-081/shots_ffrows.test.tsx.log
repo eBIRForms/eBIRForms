@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (576ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (637ms, 2 warnings: -v shows them)
+Γ£ô bundled FormAnyShot.tsx (617557 B in 805.3 ms)
+Γ£ô shots\ffrows.test.tsx ΓÇ║ 0605 rows at 420 pt: as opened, and after Check (7.2s)
+Γ£ô shots\ffrows.test.tsx ΓÇ║ 0605 rows at 640 pt: as opened, and after Check (6.2s)
+Γ£ô 2 tests: 2 passed, 0 failed (14.1s)

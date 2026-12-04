@@ -1,0 +1,6 @@
+[31;1mnsh: [0mC:\Users\Administrator\BuwizNsh\evidence\kit081\run-build.ps1:21[0m
+[31;1m[0m[36;1mLine |[0m
+[31;1m[0m[36;1m[36;1m  21 | [0m [36;1mnsh[0m build *> (Join-Path $out 'nsh-build.log')[0m
+[31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m     | [31;1m ~~~[0m
+[31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m     | [31;1mThe term 'nsh' is not recognized as a name of a cmdlet, function, script file, or executable program. Check the[0m
+[31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m[31;1m[36;1m     | [31;1mspelling of the name, or if a path was included, verify that the path is correct and try again.[0m

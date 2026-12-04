@@ -1,0 +1,8 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (568ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (651ms, 2 warnings: -v shows them)
+Γ£ô bundled DesktopDemo.tsx (1419836 B in 1571.6 ms)
+Γ£ô shell\desktop\keysRecorder.test.tsx ΓÇ║ macOS: Cmd+Q is made Hide and Option+Cmd+Q Quit with the recorders; the menu shows them and the keys do it (1.9s)
+Γ£ô shell\desktop\keysRecorder.test.tsx ΓÇ║ a key is removed with Delete while recording: the item stays in the menu with no shortcut (158ms)
+Γ£ô shell\desktop\keysRecorder.test.tsx ΓÇ║ windows: the close button's choice is Ask, Hide to tray or Quit, stored with the keys; Super+Q can be bound for Quit (162ms)
+Γ£ô shell\desktop\keysRecorder.test.tsx ΓÇ║ linux: the close button's choice is Ask, Hide to tray or Quit, stored with the keys; Super+Q can be bound for Quit (363ms)
+Γ£ô 4 tests: 4 passed, 0 failed (3.5s)

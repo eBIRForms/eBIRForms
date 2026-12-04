@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (562ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (609ms, 2 warnings: -v shows them)
+Γ£ô screens\form\session.prerequisites.test.ts ΓÇ║ later-quarter 2551Q names missing profile context on opening and links to the exact fields and year (103ms)
+Γ£ô screens\form\session.prerequisites.test.ts ΓÇ║ profile advice disappears when the missing facts are saved, without queuing or reopening (266ms)
+Γ£ô screens\form\session.prerequisites.test.ts ΓÇ║ Q1 and other forms do not receive later-quarter profile advice (52ms)
+Γ£ô 3 tests: 3 passed, 0 failed (1.7s)

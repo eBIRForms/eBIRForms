@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (574ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (646ms, 2 warnings: -v shows them)
+Γ£ô bundled QueueDemo.tsx (1394216 B in 1560.5 ms)
+Γ£ô shell\queue.test.tsx ΓÇ║ desktop: while a return is Queued the lists are read again every 3 s, so the card leaves Queued once the worker has sent it (5.9s)
+Γ£ô shell\queue.test.tsx ΓÇ║ desktop: with nothing watching, a card the worker has sent still says Queued, and Cancel queue says so plainly and refreshes (1.8s)
+Γ£ô shell\queue.test.tsx ΓÇ║ phone: the same refusal on the Queued tab (1.7s)
+Γ£ô 3 tests: 3 passed, 0 failed (10.1s)

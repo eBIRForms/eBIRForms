@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (580ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (619ms, 2 warnings: -v shows them)
+Γ£ô screens\form\session.facts.test.ts ΓÇ║ B8: 0619E's own Private or Government pick answers the category block; the opening Private does not (895ms)
+Γ£ô screens\form\session.facts.test.ts ΓÇ║ B8: 0619F's own Private or Government pick answers the category block; the opening Private does not (867ms)
+Γ£ô screens\form\session.facts.test.ts ΓÇ║ B6 guard: a card's Save for another fact leaves a typed profile box as it reads (938ms)
+Γ£ô screens\form\session.facts.test.ts ΓÇ║ B12: 1701's income type is boxed ΓÇö Item 6's radios are the input, no card; a pick saves to the profile (1.1s)
+Γ£ô 4 tests: 4 passed, 0 failed (5.1s)

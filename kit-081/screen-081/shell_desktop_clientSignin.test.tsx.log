@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (583ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (638ms, 2 warnings: -v shows them)
+Γ£ô bundled DesktopDemo.tsx (1419836 B in 1576.9 ms)
+panic at C:\Users\Administrator\kit081run\nsh\crates\nsh-core\src\element\reactive.rs:164:9: no reactive runtime: signals are used on the engine thread, while components run
+Γ£ô shell\desktop\clientSignin.test.tsx ΓÇ║ desktop shell: owner lock then Client sign-in shows the TIN PIN page and it stays (3.1s)
+Γ£ô shell\desktop\clientSignin.test.tsx ΓÇ║ desktop shell: Log out with client hand-off on shows the TIN PIN page and it stays (1.6s)
+Γ£ô 2 tests: 2 passed, 0 failed (5.4s)

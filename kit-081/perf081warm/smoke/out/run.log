@@ -1,0 +1,25 @@
+2026-12-04T19:41:32.976Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:/Users/Administrator/BuwizNsh/evidence/kit081/perf081warm/smoke/mock-state	started	0ms
+2026-12-04T19:41:34.494Z	mock-account	127.0.0.1:3008	listening	1518ms
+2026-12-04T19:41:34.495Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-194131-91a40d9a\bir_data.db	started	0ms
+2026-12-04T19:41:44.532Z	wait	window plane	ready	10036ms
+2026-12-04T19:41:44.533Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-194131-91a40d9a\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:41:49.465Z	recipe	sign-in-mock-fresh	pass	4817ms
+2026-12-04T19:41:49.488Z	app.info	info	answered	23ms
+2026-12-04T19:41:50.108Z	recipe	setup-start	pass	606ms
+2026-12-04T19:41:51.055Z	resolve	$tin_field	new-tp-tin	42ms
+2026-12-04T19:41:57.461Z	recipe	sign-up	pass	7353ms
+2026-12-04T19:42:01.493Z	recipe	tax-year	pass	4032ms
+2026-12-04T19:42:01.569Z	recipe	profile-facts	pass	76ms
+2026-12-04T19:42:10.289Z	recipe	navigate	pass	8720ms
+2026-12-04T19:42:12.746Z	recipe	open-2551q	pass	2456ms
+2026-12-04T19:42:26.017Z	recipe	money-boxes	pass	13271ms
+2026-12-04T19:42:34.835Z	recipe	sheet-press	pass	8818ms
+2026-12-04T19:42:41.355Z	resolve	$table	fp-table-drpATC1	72ms
+2026-12-04T19:42:46.131Z	recipe	delete-row	pass	11295ms
+2026-12-04T19:43:02.100Z	recipe	queue-send	pass	15969ms
+2026-12-04T19:43:24.858Z	recipe	queue	pass	22758ms
+2026-12-04T19:43:28.704Z	recipe	birth-date	pass	3845ms
+2026-12-04T19:43:31.610Z	recipe	sign-out	pass	2906ms
+2026-12-04T19:43:31.708Z	stop	app	stopped	98ms
+2026-12-04T19:43:31.765Z	stop	mock-account	stopped	56ms
+2026-12-04T19:43:31.768Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-194131-91a40d9a	mock device store and scratch database removed	0ms

@@ -1,0 +1,25 @@
+2026-12-04T19:35:49.954Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:/Users/Administrator/BuwizNsh/evidence/kit081/perf080/smoke/mock-state	started	0ms
+2026-12-04T19:35:51.474Z	mock-account	127.0.0.1:3008	listening	1519ms
+2026-12-04T19:35:51.475Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193548-aa52d050\bir_data.db	started	0ms
+2026-12-04T19:36:01.514Z	wait	window plane	ready	10037ms
+2026-12-04T19:36:01.515Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193548-aa52d050\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:36:06.512Z	recipe	sign-in-mock-fresh	pass	4884ms
+2026-12-04T19:36:06.536Z	app.info	info	answered	23ms
+2026-12-04T19:36:07.149Z	recipe	setup-start	pass	599ms
+2026-12-04T19:36:08.115Z	resolve	$tin_field	new-tp-tin	46ms
+2026-12-04T19:36:15.346Z	recipe	sign-up	pass	8196ms
+2026-12-04T19:36:19.446Z	recipe	tax-year	pass	4100ms
+2026-12-04T19:36:19.504Z	recipe	profile-facts	pass	58ms
+2026-12-04T19:36:28.234Z	recipe	navigate	pass	8729ms
+2026-12-04T19:36:30.653Z	recipe	open-2551q	pass	2419ms
+2026-12-04T19:36:45.954Z	recipe	money-boxes	pass	15301ms
+2026-12-04T19:36:56.614Z	recipe	sheet-press	pass	10660ms
+2026-12-04T19:37:03.783Z	resolve	$table	fp-table-drpATC1	81ms
+2026-12-04T19:37:08.188Z	recipe	delete-row	pass	11574ms
+2026-12-04T19:37:27.962Z	recipe	queue-send	pass	19774ms
+2026-12-04T19:37:54.362Z	recipe	queue	pass	26399ms
+2026-12-04T19:37:58.040Z	recipe	birth-date	pass	3678ms
+2026-12-04T19:38:01.109Z	recipe	sign-out	pass	3069ms
+2026-12-04T19:38:01.199Z	stop	app	stopped	90ms
+2026-12-04T19:38:01.249Z	stop	mock-account	stopped	49ms
+2026-12-04T19:38:01.251Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-193548-aa52d050	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-193548-aa52d050\\rooms\\985ef74f5522bbf4ed2544e828d2ab66\\bir_data.db'	0ms

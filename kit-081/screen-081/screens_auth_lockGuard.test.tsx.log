@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (579ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (631ms, 2 warnings: -v shows them)
+Γ£ô bundled AuthDemo.tsx (1424857 B in 1559.7 ms)
+Γ£ô screens\auth\lockGuard.test.tsx ΓÇ║ F8-4 desktop: auth_state failing at boot keeps the app locked behind the host's sentence; Try again opens the sign-in once it answers (2.2s)
+Γ£ô screens\auth\lockGuard.test.tsx ΓÇ║ F8-4 desktop: with no PIN either, a failing read stays locked; once the host says there is no code, the frame opens (154ms)
+Γ£ô screens\auth\lockGuard.test.tsx ΓÇ║ F8-5 desktop: a lock takes the toasts with it, and on the lock screen no filing event or upload note toasts; signed in, they do (2.1s)
+Γ£ô 3 tests: 3 passed, 0 failed (5.2s)

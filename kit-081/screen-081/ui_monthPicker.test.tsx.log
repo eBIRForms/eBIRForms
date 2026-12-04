@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (567ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (624ms, 2 warnings: -v shows them)
+Γ£ô bundled BasePreview.tsx (245683 B in 369.3 ms)
+Γ£ô ui\monthPicker.test.tsx ΓÇ║ phone: the month picker steps its year inside bounds and picks a month (1.5s)
+Γ£ô ui\monthPicker.test.tsx ΓÇ║ desktop: the month picker steps its year inside bounds and picks a month (243ms)
+Γ£ô 2 tests: 2 passed, 0 failed (2.4s)

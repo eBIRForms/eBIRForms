@@ -1,0 +1,4 @@
+nsh pin check: nsh 0.8.1+hexuria.1 (719b986) matches 719b9861a1e5ad38f03cb7a819d74ea0ec6a0fad
+Γ£ô checked nsh-app-ebirforms (600ms, 2 warnings: -v shows them)
+Γ£ô checked nsh-global-menu (25.5s)
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (11m 21s)

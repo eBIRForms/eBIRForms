@@ -1,0 +1,9 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (587ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (680ms, 2 warnings: -v shows them)
+Γ£ô bundled DesktopDemo.tsx (1419836 B in 1580.6 ms)
+panic at C:\Users\Administrator\kit081run\nsh\crates\nsh-core\src\element\reactive.rs:164:9: no reactive runtime: signals are used on the engine thread, while components run
+Γ£ô shell\desktop\hotkeyRecorder.test.tsx ΓÇ║ recording gives the hotkey back to the system, cancelling takes it again, and a chord is taken when it ends (2.2s)
+Γ£ô shell\desktop\hotkeyRecorder.test.tsx ΓÇ║ switching to another app ends the recording: the old chord is the system's again, nothing is stored (355ms)
+Γ£ô shell\desktop\hotkeyRecorder.test.tsx ΓÇ║ a chord another app holds is said under the box in plain words, and another chord takes the words away (210ms)
+Γ£ô shell\desktop\hotkeyRecorder.test.tsx ΓÇ║ Command+Q does what the app does with it before and after a recording, and the recording leaves nothing bound (179ms)
+Γ£ô 4 tests: 4 passed, 0 failed (3.9s)

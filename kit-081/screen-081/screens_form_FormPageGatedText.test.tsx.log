@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (581ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (633ms, 2 warnings: -v shows them)
+Γ£ô bundled screens\form\FormPageAny.tsx (619756 B in 824.4 ms)
+Γ£ô screens\form\FormPageGatedText.test.tsx ΓÇ║ desktop: 1701 spouse employer name is shut until joint spouse compensation, then clears once (19.2s)
+Γ£ô screens\form\FormPageGatedText.test.tsx ΓÇ║ phone: 1701 foreign tax number is shut until Item 13 Yes, then clears once (3.7s)
+Γ£ô 2 tests: 2 passed, 0 failed (23.8s)

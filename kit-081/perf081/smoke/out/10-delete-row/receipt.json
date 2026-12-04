@@ -1,0 +1,155 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:69eea6161522113a",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081\\smoke\\out\\10-delete-row\\slice-2-shots\\003-s6.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081\\smoke\\out\\10-delete-row\\slice-2-shots\\010-s12.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 11175,
+ "recipe": "delete-row-desktop.json",
+ "steps": [
+  {
+   "id": "s0a",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 628
+  },
+  {
+   "id": "s0b",
+   "ok": true,
+   "elapsed_ms": 73
+  },
+  {
+   "id": "s0c",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 389
+  },
+  {
+   "id": "s0d",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 423
+  },
+  {
+   "id": "s0e",
+   "ok": true,
+   "elapsed_ms": 75
+  },
+  {
+   "id": "s0f",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 401
+  },
+  {
+   "id": "s0g",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 656
+  },
+  {
+   "id": "s0h",
+   "ok": true,
+   "elapsed_ms": 149,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081\\smoke\\out\\10-delete-row\\slice-1-shots\\008-s0h.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2339
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 454
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 832
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "elapsed_ms": 51
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 746
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "elapsed_ms": 153,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081\\smoke\\out\\10-delete-row\\slice-2-shots\\003-s6.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "elapsed_ms": 65
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 412
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 380
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 427
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2323
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "elapsed_ms": 59
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "elapsed_ms": 131,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\kit081\\perf081\\smoke\\out\\10-delete-row\\slice-2-shots\\010-s12.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:a856e8c05cf8e8d6",
+  "fnv1a64:69eea6161522113a"
+ ],
+ "split": true,
+ "ok": true
+}

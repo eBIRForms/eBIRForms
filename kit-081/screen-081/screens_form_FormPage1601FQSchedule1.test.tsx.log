@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (566ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (611ms, 2 warnings: -v shows them)
+Γ£ô bundled screens\form\FormPageAny.tsx (619756 B in 831.4 ms)
+Γ£ô screens\form\FormPage1601FQSchedule1.test.tsx ΓÇ║ 1601FQ Schedule 1 is shut before Item 13 Yes, opens there, and closes by clearing once (13.2s)
+Γ£ô 1 test: 1 passed, 0 failed (14.1s)

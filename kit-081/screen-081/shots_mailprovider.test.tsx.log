@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (565ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (611ms, 2 warnings: -v shows them)
+Γ£ô bundled TaxpayerDemo.tsx (1402456 B in 1558.4 ms)
+Γ£ô shots\mailprovider.test.tsx ΓÇ║ mail provider picker, desktop (7.4s)
+Γ£ô 1 test: 1 passed, 0 failed (8.1s)

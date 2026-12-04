@@ -1,0 +1,8 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (590ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (651ms, 2 warnings: -v shows them)
+Γ£ô shell\agent\lock.test.ts ΓÇ║ a closed frame does not poll the host queue; reopening drops what waited behind it (65ms)
+Γ£ô shell\agent\lock.test.ts ΓÇ║ a locked frame does not poll even for quit (31ms)
+Γ£ô shell\agent\lock.test.ts ΓÇ║ a host shutdown quits a locked frame without polling the command queue (16ms)
+Γ£ô shell\agent\lock.test.ts ΓÇ║ the command tick does not call the host while no owner room is open, and resumes when one is (48ms)
+Γ£ô shell\agent\lock.test.ts ΓÇ║ the frame is not open to the agent before it has booted (0ms)
+Γ£ô 5 tests: 5 passed, 0 failed (1.4s)

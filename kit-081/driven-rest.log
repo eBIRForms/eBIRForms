@@ -1,0 +1,5 @@
+second-account rc=0
+sign-out-mock rc=0
+legacy-unlock-one-pin rc=0
+client-handoff rc=1
+tin-burst rc=1

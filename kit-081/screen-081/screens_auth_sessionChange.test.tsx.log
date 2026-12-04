@@ -1,0 +1,6 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (577ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (624ms, 2 warnings: -v shows them)
+Γ£ô bundled AuthDemo.tsx (1424857 B in 1571.6 ms)
+Γ£ô screens\auth\sessionChange.test.tsx ΓÇ║ desktop: lock, then another taxpayer signs in: filters, searches and an open edit are back to their defaults (3.7s)
+Γ£ô screens\auth\sessionChange.test.tsx ΓÇ║ phone: a log out and another taxpayer: the Filings filters and the Form library search start from the defaults (2.2s)
+Γ£ô 2 tests: 2 passed, 0 failed (6.7s)

@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (571ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (618ms, 2 warnings: -v shows them)
+Γ£ô screens\auth\logic.test.ts ΓÇ║ the TIN names the admin, a taxpayer, or says why not (1ms)
+Γ£ô screens\auth\logic.test.ts ΓÇ║ the sign-in line follows the path and the mode (0ms)
+Γ£ô screens\auth\logic.test.ts ΓÇ║ codes: length first, then which wrong answer (0ms)
+Γ£ô screens\auth\logic.test.ts ΓÇ║ the test authenticator gives RFC 6238's SHA-1 codes (0ms)
+Γ£ô 4 tests: 4 passed, 0 failed (700ms)

@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (572ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (626ms, 2 warnings: -v shows them)
+Γ£ô shell\queueReread.test.ts ΓÇ║ the re-reads come at once and after 1 s, 3 s and 10 s, for the host functions that queue, cancel and resolve a send (1ms)
+Γ£ô shell\queueReread.test.ts ΓÇ║ a plain bump starts no re-reads; naming a queue action reads at once, again at 1 s and again at 3 s (4.3s)
+Γ£ô shell\queueReread.test.ts ΓÇ║ cancelRereads ends the pending re-reads of a queue action (a lock, a sign-out, the frame gone), and a new action starts them again (2.5s)
+Γ£ô shell\queueReread.test.ts ΓÇ║ a refused cancel-queue says the return was already sent, in one plain sentence (0ms)
+Γ£ô 4 tests: 4 passed, 0 failed (8.1s)

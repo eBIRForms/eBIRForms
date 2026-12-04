@@ -1,0 +1,16 @@
+2026-12-04T19:24:15.777Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:/Users/Administrator/BuwizNsh/evidence/kit081/driven/legacy-unlock-one-pin/mock-state	started	0ms
+2026-12-04T19:24:17.305Z	mock-account	127.0.0.1:3008	listening	1527ms
+2026-12-04T19:24:18.371Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192414-93cc2309\bir_data.db	locked-fixture generated	0ms
+2026-12-04T19:24:18.372Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192414-93cc2309\bir_data.db	started	0ms
+2026-12-04T19:24:28.398Z	wait	window plane	ready	10025ms
+2026-12-04T19:24:28.399Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192414-93cc2309\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T19:24:30.598Z	recipe	legacy-unlock-sign-in	pass	2179ms
+2026-12-04T19:24:30.644Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	45ms
+2026-12-04T19:24:30.959Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	64ms
+2026-12-04T19:24:31.270Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	61ms
+2026-12-04T19:24:31.581Z	app.info	info	answered	60ms
+2026-12-04T19:24:32.757Z	recipe	legacy-unlock-one-pin	pass	1175ms
+2026-12-04T19:24:32.823Z	stop	app	stopped	65ms
+2026-12-04T19:24:32.880Z	stop	mock-account	stopped	56ms
+2026-12-04T19:24:32.882Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-192414-93cc2309	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-192414-93cc2309\\rooms\\6b7b0b9fb605294922960521e57902dc\\bir_data.db'	0ms
+e2e legacy-unlock-one-pin on windows: 2 pass. Report: C:\Users\Administrator\BuwizNsh\evidence\kit081\driven\legacy-unlock-one-pin\out\report.md

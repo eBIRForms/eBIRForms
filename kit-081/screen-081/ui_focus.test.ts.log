@@ -1,0 +1,7 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (562ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (635ms, 2 warnings: -v shows them)
+Γ£ô ui\focus.test.ts ΓÇ║ a linked editor is revealed in its enclosing scroll views before it receives focus (1ms)
+Γ£ô ui\focus.test.ts ΓÇ║ a reveal failure is propagated without focusing an unrevealed editor (0ms)
+Γ£ô ui\focus.test.ts ΓÇ║ a linked choice reveals the whole editor containing its Save action, not just the choice (0ms)
+Γ£ô ui\focus.test.ts ΓÇ║ a container reveal failure does not focus its choice below the fold (0ms)
+Γ£ô 4 tests: 4 passed, 0 failed (714ms)

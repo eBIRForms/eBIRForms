@@ -1,0 +1,5 @@
+Γ£ô built the Rust crates nsh-app-ebirforms, nsh-global-menu (570ms)
+Γ£ô built the headless runner of nsh-app-ebirforms, nsh-global-menu (649ms, 2 warnings: -v shows them)
+Γ£ô bundled App.tsx (1430117 B in 1596.5 ms)
+Γ£ô shots\agent.test.tsx ΓÇ║ the app stays up for an external agent (1.9s)
+Γ£ô 1 test: 1 passed, 0 failed (2.7s)
