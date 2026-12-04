@@ -115,7 +115,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
           <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">PIN reset is not available yet. Try again later.</Text>
         </If>
         <TextLink testID="lock-sign-out" label="Not you? Sign out" onPress={signOutPressed} />
-        <If when={state().client_sign_in}>
+        <If when={state().client_sign_in && !state().store_lost}>
           <TextLink testID="lock-client-sign-in" label="Client sign-in" onPress={props.face.clientSignIn} />
         </If>
       </View>

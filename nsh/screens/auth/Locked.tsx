@@ -24,6 +24,9 @@ const setupShows = () =>
  */
 const soloPending = () => app.setup().pending === "solo" && (setupShows() || !app.appLocked());
 
+/** In an account room the owner gate is outermost: the legacy sign-in shows only while client sign-in deliberately opens that page gate. */
+const legacySignInShows = () => app.appLocked() && (!app.ownerLockApplies() || app.ownerGate() === "open");
+
 export function LockedScreen() {
   return (
     <View testID="locked-screen" class="min-h-0 flex-1">
@@ -53,7 +56,7 @@ export function LockedScreen() {
       <If when={migrationPage() === null && !app.cloudLocked() && app.accessError() === null && setupShows() && app.setup().pending !== "solo"}>
         <Setup />
       </If>
-      <If when={migrationPage() === null && !app.cloudLocked() && app.accessError() === null && !setupShows() && app.appLocked()}>
+      <If when={migrationPage() === null && !app.cloudLocked() && app.accessError() === null && !setupShows() && legacySignInShows()}>
         <SignIn />
       </If>
     </View>
