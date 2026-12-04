@@ -1442,9 +1442,30 @@ fn transient_failure_says_copy_saved_only_after_step_3() {
         matches!(outcome, Outcome::Done { .. }),
         "the online backup copies a live source: {outcome:?}"
     );
-    assert!(!install.legacy().exists(), "the proven original is aside");
-    assert_eq!(migrated_aside_names(&install).len(), 1);
-    drop(holder);
+    #[cfg(not(windows))]
+    {
+        assert!(!install.legacy().exists(), "the proven original is aside");
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+        drop(holder);
+    }
+    // Windows: SQLite opens its files without FILE_SHARE_DELETE, so a held file cannot be
+    // renamed aside for anyone; the move still finishes — the proof is durable in the room
+    // and the zip — and the next claim start sets the original aside once the holder lets go.
+    #[cfg(windows)]
+    {
+        assert!(
+            install.legacy().exists(),
+            "the held original waits for the holder"
+        );
+        drop(holder);
+        let finished = install.claim();
+        let _ = finished.start(&account("a"));
+        assert!(
+            !install.legacy().exists(),
+            "the aside finishes once the holder lets go"
+        );
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+    }
 }
 
 /// A `-wal` that keeps coming back stays transient, with its cause named, however often; never an empty room.
@@ -2268,8 +2289,23 @@ fn the_backup_window_resume_copies_live_sources_but_waits_for_the_owner_lock() {
         other => panic!("a live source must not block the online backup: {other:?}"),
     }
     drop(other);
-    assert!(!install.legacy().exists());
-    assert_eq!(migrated_aside_names(&install).len(), 1);
+    #[cfg(not(windows))]
+    {
+        assert!(!install.legacy().exists());
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+    }
+    // Windows: the held file cannot be renamed aside while it is open (no FILE_SHARE_DELETE);
+    // the next claim start finishes the aside once the holder has let go.
+    #[cfg(windows)]
+    {
+        let finished = install.claim();
+        let _ = finished.start(&who);
+        assert!(
+            !install.legacy().exists(),
+            "the aside finishes once the holder lets go"
+        );
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+    }
 
     // The owner lock is still the cross-process boundary.
     let install = Install::new();

@@ -58,7 +58,8 @@ servers, and the sending service's public key. Preparing, checking and printing 
 our server once you have signed in.
 
 **Practice accounts.** An administrator can mark an account as a practice account (the kind app-store reviewers
-use). The app then only simulates sending: nothing from that account reaches the BIR or our sending service.
+use). Queue still starts the real filing path, but our server refuses permission for a practice account before the
+return is sealed or handed to the sending service. Nothing from that account reaches the BIR.
 
 ## 2. What is stored on your device
 
@@ -140,7 +141,8 @@ servers, and seals nothing unless the sending service's key is on a list signed 
   address was asked for, never what was typed after it.
 
 **What does not go through us.** The app's own dry run (a simulation you can switch on; development builds use it
-by default) and anything done on a practice account: these send nothing to the BIR and nothing about a return to us.
+by default) sends nothing to the BIR and nothing about a return to us. A practice account's permission request does
+reach our server, which refuses it before the return itself is sent.
 
 ## 4. Receipt tracking (optional)
 
