@@ -327,7 +327,7 @@ export function Shell(props: ShellProps) {
     const lockOnWake = wakeLocks(wakeWas, wakeNow);
     wakeWas = wakeNow;
     const lifecycleNow = lifecycle();
-    const returnLock = lifecycleReturnLocks(lifecycleWas, lifecycleNow, platform.os);
+    const returnLock = lifecycleReturnLocks(lifecycleWas, lifecycleNow, platform.os, systemProofPending());
     lifecycleWas = lifecycleNow;
     if (lockOnWake || returnLock || lifecycleLocks(lifecycleNow, platform.os)) untracked(() => app.lockOwnerNow());
   });
