@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "legacy-v020-unlock",
+  "fingerprint": "fnv1a64:c7b98d628f3a861e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 48,
+      "screenshot": {
+        "path": "<local-path>",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 824
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 265,
+      "screenshot": {
+        "path": "<local-path>",
+        "ok": true
+      }
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 44,
+      "screenshot": {
+        "path": "<local-path>",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<local-path>",
+      "ok": true
+    },
+    {
+      "path": "<local-path>",
+      "ok": true
+    },
+    {
+      "path": "<local-path>",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1183
+}
