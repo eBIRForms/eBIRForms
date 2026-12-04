@@ -76,8 +76,8 @@
   {
    "name": "store-capture",
    "phone": "store-capture-phone.json",
-   "desktop": "store-capture-desktop.json",
-   "required": true
+   "required": true,
+   "macos": "store-capture-desktop.json"
   }
  ]
 }

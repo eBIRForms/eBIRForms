@@ -63,11 +63,13 @@ impl Drop for LegacyRoom {
 /// lock or scope the unrelated thread-local databases of the other unit tests.
 fn isolated(name: &str, body: impl FnOnce()) {
     const CHILD: &str = "BIR_LOCK_TEST_CHILD";
-    if std::env::var_os(CHILD).is_some_and(|running| running == name) {
+    if bir_core::test_env::var_os(CHILD).is_some_and(|running| running == name) {
         body();
         return;
     }
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    bir_core::test_env::strip_inherited(&mut command);
+    let status = command
         .args([
             "--exact",
             &format!("bir_module::lock_tests::{name}"),

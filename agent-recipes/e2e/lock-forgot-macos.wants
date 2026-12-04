@@ -1,0 +1,12 @@
+# macOS desktop lock proof: open the owner lock, prove Forgot PIN's unavailable fallback without losing the PIN path,
+# then prove the owner PIN still unlocks the same room.
+wait_until frame --timeout-ms 20000
+key nav-home mod+l
+wait_until owner-lock-page --timeout-ms 10000 --screenshot
+wait_until owner-lock-account --timeout-ms 5000
+wait_until owner-lock-pin --timeout-ms 5000
+wait_until lock-sign-out --timeout-ms 5000
+click lock-forgot
+wait_until lock-forgot-note --timeout-ms 5000 --screenshot
+type owner-lock-pin $owner_pin
+wait_until frame --timeout-ms 20000 --screenshot
