@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "faceid-offer-inactive",
+  "fingerprint": "fnv1a64:0da724a5a1104e7f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "offer",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "yes",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 430
+    },
+    {
+      "id": "system-sheet",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "not-covered",
+      "ok": true,
+      "elapsed_ms": 150,
+      "screenshot": {
+        "path": "/Users/devin/jobbatch12pre4-iphone/faceid/faceid-offer-r1/02-faceid-offer-inactive/004-not-covered.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "setup",
+      "ok": true,
+      "elapsed_ms": 859,
+      "screenshot": {
+        "path": "/Users/devin/jobbatch12pre4-iphone/faceid/faceid-offer-r1/02-faceid-offer-inactive/005-setup.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/jobbatch12pre4-iphone/faceid/faceid-offer-r1/02-faceid-offer-inactive/004-not-covered.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/jobbatch12pre4-iphone/faceid/faceid-offer-r1/02-faceid-offer-inactive/005-setup.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1442
+}

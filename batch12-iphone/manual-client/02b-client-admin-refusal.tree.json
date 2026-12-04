@@ -1,0 +1,719 @@
+{
+  "v": 2,
+  "id": "1",
+  "ok": true,
+  "tree": {
+    "app": "Native Shell",
+    "platform": "mobile",
+    "ready": true,
+    "nodes": [
+      {
+        "id": "n1",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 440.0,
+          "h": 956.0
+        },
+        "children": [
+          {
+            "id": "n2",
+            "role": "generic",
+            "name": "",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 440.0,
+              "h": 956.0
+            },
+            "children": [
+              {
+                "id": "shell",
+                "role": "generic",
+                "name": "shell",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "w": 440.0,
+                  "h": 956.0
+                },
+                "children": [
+                  {
+                    "id": "locked-frame",
+                    "role": "generic",
+                    "name": "locked-frame",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                      "x": 0.0,
+                      "y": 0.0,
+                      "w": 440.0,
+                      "h": 956.0
+                    },
+                    "children": [
+                      {
+                        "id": "title-bar",
+                        "role": "generic",
+                        "name": "title-bar",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 0.0,
+                          "w": 440.0,
+                          "h": 62.0
+                        }
+                      },
+                      {
+                        "id": "locked-screen",
+                        "role": "generic",
+                        "name": "locked-screen",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 62.0,
+                          "w": 440.0,
+                          "h": 894.0
+                        },
+                        "children": [
+                          {
+                            "id": "sign-in",
+                            "role": "generic",
+                            "name": "sign-in",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 0.0,
+                              "y": 62.0,
+                              "w": 440.0,
+                              "h": 894.0
+                            },
+                            "children": [
+                              {
+                                "id": "open-page",
+                                "role": "generic",
+                                "name": "open-page",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 0.0,
+                                  "y": 62.0,
+                                  "w": 440.0,
+                                  "h": 894.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "open-back-row",
+                                    "role": "generic",
+                                    "name": "open-back-row",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 0.0,
+                                      "y": 62.0,
+                                      "w": 440.0,
+                                      "h": 44.0
+                                    }
+                                  },
+                                  {
+                                    "id": "n3872",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 0.0,
+                                      "y": 106.0,
+                                      "w": 440.0,
+                                      "h": 850.0
+                                    },
+                                    "children": [
+                                      {
+                                        "id": "auth-scroll",
+                                        "role": "scroll",
+                                        "name": "auth-scroll",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                          "x": 0.0,
+                                          "y": 106.0,
+                                          "w": 440.0,
+                                          "h": 850.0
+                                        },
+                                        "children": [
+                                          {
+                                            "id": "n3876",
+                                            "role": "generic",
+                                            "name": "",
+                                            "enabled": true,
+                                            "focused": false,
+                                            "bounds": {
+                                              "x": 0.0,
+                                              "y": 106.0,
+                                              "w": 440.0,
+                                              "h": 850.0
+                                            },
+                                            "children": [
+                                              {
+                                                "id": "auth-card",
+                                                "role": "generic",
+                                                "name": "auth-card",
+                                                "enabled": true,
+                                                "focused": false,
+                                                "bounds": {
+                                                  "x": 0.0,
+                                                  "y": 210.66666,
+                                                  "w": 440.0,
+                                                  "h": 641.0
+                                                },
+                                                "children": [
+                                                  {
+                                                    "id": "n4058",
+                                                    "role": "generic",
+                                                    "name": "",
+                                                    "enabled": true,
+                                                    "focused": false,
+                                                    "bounds": {
+                                                      "x": 24.0,
+                                                      "y": 226.66666,
+                                                      "w": 392.0,
+                                                      "h": 150.0
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "id": "brand-logo",
+                                                        "role": "generic",
+                                                        "name": "Buwiz Forms",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 151.0,
+                                                          "y": 226.66666,
+                                                          "w": 138.33333,
+                                                          "h": 150.0
+                                                        }
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "id": "n3880",
+                                                    "role": "generic",
+                                                    "name": "",
+                                                    "enabled": true,
+                                                    "focused": false,
+                                                    "bounds": {
+                                                      "x": 24.0,
+                                                      "y": 376.66666,
+                                                      "w": 392.0,
+                                                      "h": 425.0
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "id": "n3882",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 24.0,
+                                                          "y": 400.66666,
+                                                          "w": 392.0,
+                                                          "h": 401.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "n3884",
+                                                            "role": "generic",
+                                                            "name": "",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 24.0,
+                                                              "y": 400.66666,
+                                                              "w": 392.0,
+                                                              "h": 61.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "auth-title",
+                                                                "role": "note",
+                                                                "name": "Sign in",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 187.33333,
+                                                                  "y": 400.66666,
+                                                                  "w": 65.666664,
+                                                                  "h": 33.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n3890",
+                                                                "role": "note",
+                                                                "name": "This page is only for client sign-in. Use Back to owner PIN.",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 54.0,
+                                                                  "y": 441.66666,
+                                                                  "w": 332.33334,
+                                                                  "h": 20.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "id": "n3894",
+                                                            "role": "generic",
+                                                            "name": "",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 24.0,
+                                                              "y": 477.66666,
+                                                              "w": 392.0,
+                                                              "h": 72.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n3896",
+                                                                "role": "note",
+                                                                "name": "TIN",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 24.0,
+                                                                  "y": 477.66666,
+                                                                  "w": 392.0,
+                                                                  "h": 20.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n3900",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 24.0,
+                                                                  "y": 505.66666,
+                                                                  "w": 304.0,
+                                                                  "h": 44.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n3902",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 24.0,
+                                                                      "y": 505.66666,
+                                                                      "w": 304.0,
+                                                                      "h": 44.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "auth-tin",
+                                                                        "role": "textbox",
+                                                                        "name": "TIN, 9 digits",
+                                                                        "value": "111111114",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 24.0,
+                                                                          "y": 505.66666,
+                                                                          "w": 304.0,
+                                                                          "h": 44.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "auth-tin-dash-1",
+                                                                    "role": "generic",
+                                                                    "name": "auth-tin-dash-1",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 114.0,
+                                                                      "y": 505.66666,
+                                                                      "w": 17.0,
+                                                                      "h": 44.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n3970",
+                                                                        "role": "note",
+                                                                        "name": "-",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 119.666664,
+                                                                          "y": 516.6666,
+                                                                          "w": 6.0,
+                                                                          "h": 22.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "auth-tin-dash-2",
+                                                                    "role": "generic",
+                                                                    "name": "auth-tin-dash-2",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 221.0,
+                                                                      "y": 505.66666,
+                                                                      "w": 17.0,
+                                                                      "h": 44.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n3976",
+                                                                        "role": "note",
+                                                                        "name": "-",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 226.66667,
+                                                                          "y": 516.6666,
+                                                                          "w": 6.0,
+                                                                          "h": 22.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "id": "n3980",
+                                                            "role": "generic",
+                                                            "name": "",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 24.0,
+                                                              "y": 565.6666,
+                                                              "w": 392.0,
+                                                              "h": 76.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n3982",
+                                                                "role": "note",
+                                                                "name": "PIN",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 24.0,
+                                                                  "y": 565.6666,
+                                                                  "w": 392.0,
+                                                                  "h": 20.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n3986",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 24.0,
+                                                                  "y": 593.6666,
+                                                                  "w": 392.0,
+                                                                  "h": 48.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "auth-tp-pin",
+                                                                    "role": "textbox",
+                                                                    "name": "PIN, 4 digits",
+                                                                    "value": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 24.0,
+                                                                      "y": 593.6666,
+                                                                      "w": 392.0,
+                                                                      "h": 48.0
+                                                                    },
+                                                                    "states": [
+                                                                      "masked"
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "id": "n4018",
+                                                            "role": "generic",
+                                                            "name": "",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 24.0,
+                                                              "y": 657.6666,
+                                                              "w": 392.0,
+                                                              "h": 144.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n4020",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 24.0,
+                                                                  "y": 657.6666,
+                                                                  "w": 392.0,
+                                                                  "h": 44.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "auth-submit",
+                                                                    "role": "button",
+                                                                    "name": "Sign in",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 24.0,
+                                                                      "y": 657.6666,
+                                                                      "w": 392.0,
+                                                                      "h": 44.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n4024",
+                                                                        "role": "note",
+                                                                        "name": "Sign in",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 199.0,
+                                                                          "y": 668.6666,
+                                                                          "w": 42.333332,
+                                                                          "h": 22.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "id": "n4042",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 24.0,
+                                                                  "y": 709.6666,
+                                                                  "w": 392.0,
+                                                                  "h": 92.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n4044",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 144.33334,
+                                                                      "y": 709.6666,
+                                                                      "w": 151.33333,
+                                                                      "h": 92.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "auth-method",
+                                                                        "role": "button",
+                                                                        "name": "Use an authenticator code",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 144.33334,
+                                                                          "y": 709.6666,
+                                                                          "w": 151.33333,
+                                                                          "h": 44.0
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "n4048",
+                                                                            "role": "note",
+                                                                            "name": "Use an authenticator code",
+                                                                            "enabled": true,
+                                                                            "focused": false,
+                                                                            "bounds": {
+                                                                              "x": 144.33334,
+                                                                              "y": 721.6666,
+                                                                              "w": 151.33333,
+                                                                              "h": 20.0
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "auth-forgot",
+                                                                        "role": "button",
+                                                                        "name": "Forgot PIN?",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 186.66667,
+                                                                          "y": 757.6666,
+                                                                          "w": 66.666664,
+                                                                          "h": 44.0
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "n4054",
+                                                                            "role": "note",
+                                                                            "name": "Forgot PIN?",
+                                                                            "enabled": true,
+                                                                            "focused": false,
+                                                                            "bounds": {
+                                                                              "x": 186.66667,
+                                                                              "y": 769.6666,
+                                                                              "w": 66.666664,
+                                                                              "h": 20.0
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "n3860",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 16.000004,
+                                  "y": 78.0,
+                                  "w": 105.333336,
+                                  "h": 44.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "auth-owner-pin-return",
+                                    "role": "button",
+                                    "name": "Back to owner PIN",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 16.000004,
+                                      "y": 78.0,
+                                      "w": 105.333336,
+                                      "h": 44.0
+                                    },
+                                    "children": [
+                                      {
+                                        "id": "n3864",
+                                        "role": "note",
+                                        "name": "Back to owner PIN",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                          "x": 16.000004,
+                                          "y": 90.0,
+                                          "w": 105.333336,
+                                          "h": 20.0
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "n10",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "visible": false,
+                "bounds": {
+                  "x": 0.0,
+                  "y": 956.0,
+                  "w": 440.0,
+                  "h": 0.0
+                }
+              }
+            ]
+          },
+          {
+            "id": "toaster",
+            "role": "generic",
+            "name": "toaster",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+              "x": 0.0,
+              "y": 846.0,
+              "w": 440.0,
+              "h": 110.0
+            },
+            "children": [
+              {
+                "id": "n8",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                  "x": 16.0,
+                  "y": 846.0,
+                  "w": 408.0,
+                  "h": 0.0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

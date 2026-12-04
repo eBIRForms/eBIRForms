@@ -1,0 +1,114 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "tax-year-narrow",
+  "fingerprint": "fnv1a64:eab1acc8b6db217a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 958
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 817
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 855
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 435
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2324
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2948
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 423
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1885
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1424
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 156,
+      "screenshot": {
+        "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/04-tax-year/017-s17.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/04-tax-year/017-s17.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 12293
+}

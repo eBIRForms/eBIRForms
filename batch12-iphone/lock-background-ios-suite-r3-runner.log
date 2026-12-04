@@ -1,0 +1,26 @@
+2026-12-04T20:38:55.709Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T20:38:56.712Z	mock-account	127.0.0.1:3008	listening	1001ms
+2026-12-04T20:38:56.712Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-123855-dab013aa/bir_data.db	started	0ms
+2026-12-04T20:39:54.435Z	wait	window plane	ready	57719ms
+2026-12-04T20:39:54.436Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-123855-dab013aa/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T20:40:03.418Z	recipe	sign-in-mock-fresh	pass	8755ms
+2026-12-04T20:40:03.431Z	app.info	info	answered	13ms
+2026-12-04T20:40:04.052Z	recipe	setup-start	pass	620ms
+2026-12-04T20:40:05.447Z	resolve	$tin_field	new-tp-tin	25ms
+2026-12-04T20:40:26.413Z	recipe	sign-up	pass	22360ms
+2026-12-04T20:40:34.765Z	recipe	tax-year	pass	8352ms
+2026-12-04T20:40:37.520Z	recipe	open-2551q	pass	2755ms
+2026-12-04T20:40:40.824Z	ios-system	background	done	0ms
+2026-12-04T20:40:43.093Z	stop	app	stopped	263ms
+2026-12-04T20:40:43.093Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-123855-dab013aa/bir_data.db	started	0ms
+2026-12-04T20:41:38.712Z	wait	window plane after the agent-path relaunch	ready	55616ms
+2026-12-04T20:41:38.713Z	relaunch	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-123855-dab013aa	same scratch device and data	0ms
+2026-12-04T20:41:38.713Z	ios-system	foreground	relaunched through the agent path	0ms
+2026-12-04T20:41:41.720Z	recipe	lock-background-ios	pass	64199ms
+2026-12-04T20:41:42.356Z	resolve	$draft_card	return-1	22ms
+2026-12-04T20:41:44.332Z	recipe	lock-background-ios-reopen	pass	2612ms
+2026-12-04T20:41:44.598Z	stop	app	stopped	266ms
+2026-12-04T20:41:45.046Z	close	ios	the app stopped on the device	447ms
+2026-12-04T20:41:45.051Z	stop	mock-account	stopped	4ms
+2026-12-04T20:41:45.053Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-123855-dab013aa	mock device store and scratch database removed	0ms
+e2e lock-background-ios-suite on ios: 7 pass. Report: /Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r3/report.md

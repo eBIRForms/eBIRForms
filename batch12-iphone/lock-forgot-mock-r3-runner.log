@@ -1,0 +1,17 @@
+2026-12-04T20:41:45.212Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T20:41:46.217Z	mock-account	127.0.0.1:3008	listening	1004ms
+2026-12-04T20:41:46.675Z	plant	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-124145-0c749429/bir_data.db	legacy fixture generated	0ms
+2026-12-04T20:41:46.675Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-124145-0c749429/bir_data.db	started	0ms
+2026-12-04T20:42:43.792Z	wait	window plane	ready	57114ms
+2026-12-04T20:42:43.793Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-124145-0c749429/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T20:42:53.252Z	recipe	sign-in-mock	pass	9226ms
+2026-12-04T20:42:53.305Z	app.info	info	answered	52ms
+2026-12-04T20:42:53.334Z	resolve	$lock_key	keymap.8.cmd-l	6ms
+2026-12-04T20:43:02.591Z	recipe	lock-forgot-mock	pass	9286ms
+2026-12-04T20:43:02.592Z	runner	assert-mock-pin-reset-mails	mock account recorded the code mail and the notice mail	0ms
+2026-12-04T20:43:02.592Z	recipe	pin-reset-mails	pass	0ms
+2026-12-04T20:43:03.020Z	stop	app	stopped	428ms
+2026-12-04T20:43:03.449Z	close	ios	the app stopped on the device	428ms
+2026-12-04T20:43:03.451Z	stop	mock-account	stopped	1ms
+2026-12-04T20:43:03.453Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-124145-0c749429	mock device store and scratch database removed	0ms
+e2e lock-forgot-mock on ios: 3 pass. Report: /Users/devin/jobbatch12pre4-iphone/matrix/lock-forgot-mock-r3/report.md

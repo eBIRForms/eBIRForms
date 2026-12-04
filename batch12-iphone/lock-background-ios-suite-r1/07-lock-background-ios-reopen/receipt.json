@@ -1,0 +1,62 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:340a1788da100710",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r1/07-lock-background-ios-reopen/slice-2-shots/004-same-form.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 2589,
+ "recipe": "lock-background-ios-reopen.json",
+ "steps": [
+  {
+   "id": "to-filings",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 428
+  },
+  {
+   "id": "filings",
+   "ok": true,
+   "elapsed_ms": 127,
+   "screenshot": {
+    "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r1/07-lock-background-ios-reopen/slice-1-shots/002-filings.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "reopen-draft",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 420
+  },
+  {
+   "id": "same-room",
+   "ok": true,
+   "elapsed_ms": 54
+  },
+  {
+   "id": "part-open-after-reopen",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1386
+  },
+  {
+   "id": "same-form",
+   "ok": true,
+   "elapsed_ms": 171,
+   "screenshot": {
+    "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r1/07-lock-background-ios-reopen/slice-2-shots/004-same-form.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:b9bd472fb13dd85c",
+  "fnv1a64:340a1788da100710"
+ ],
+ "split": true,
+ "ok": true
+}

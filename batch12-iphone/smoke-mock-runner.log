@@ -1,0 +1,27 @@
+2026-12-04T20:11:15.982Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T20:12:28.632Z	mock-account	127.0.0.1:3008	listening	72649ms
+2026-12-04T20:12:28.633Z	launch	nsh-run-agent ios /private/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/tmp.WFgDSYteKg/BuwizNsh/agents/e2e-ios-20261204-121115-65d1640f/bir_data.db	started	0ms
+2026-12-04T20:15:06.492Z	wait	window plane	ready	157856ms
+2026-12-04T20:15:06.494Z	device-marker	/private/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/tmp.WFgDSYteKg/BuwizNsh/agents/e2e-ios-20261204-121115-65d1640f/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T20:15:16.997Z	recipe	sign-in-mock-fresh	pass	10234ms
+2026-12-04T20:15:17.048Z	app.info	info	answered	50ms
+2026-12-04T20:15:17.720Z	recipe	setup-start	pass	660ms
+2026-12-04T20:15:19.157Z	resolve	$tin_field	new-tp-tin	34ms
+2026-12-04T20:15:40.821Z	recipe	sign-up	pass	23101ms
+2026-12-04T20:15:49.071Z	recipe	tax-year	pass	8250ms
+2026-12-04T20:15:49.122Z	recipe	profile-facts	pass	51ms
+2026-12-04T20:15:51.553Z	recipe	navigate	pass	2430ms
+2026-12-04T20:15:54.667Z	recipe	open-2551q	pass	3114ms
+2026-12-04T20:16:13.418Z	recipe	money-boxes	pass (fallback: needs a host listing system.keyboard_hide)	18750ms
+2026-12-04T20:16:24.156Z	recipe	sheet-press	pass	10738ms
+2026-12-04T20:16:32.451Z	resolve	$table	fp-table-drpATC1	29ms
+2026-12-04T20:16:37.760Z	recipe	delete-row	pass	13604ms
+2026-12-04T20:17:07.404Z	recipe	queue-send	pass	29644ms
+2026-12-04T20:17:40.341Z	recipe	queue	pass	32936ms
+2026-12-04T20:17:48.722Z	recipe	birth-date	pass	8381ms
+2026-12-04T20:17:52.765Z	recipe	sign-out	pass	4042ms
+2026-12-04T20:17:53.085Z	stop	app	stopped	319ms
+2026-12-04T20:17:53.491Z	close	ios	the app stopped on the device	406ms
+2026-12-04T20:17:53.497Z	stop	mock-account	stopped	4ms
+2026-12-04T20:17:53.499Z	clean	/private/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/tmp.WFgDSYteKg/BuwizNsh/agents/e2e-ios-20261204-121115-65d1640f	mock device store and scratch database removed	0ms
+e2e smoke on ios: 14 pass. Report: /Users/devin/jobbatch12pre4-iphone/smoke-mock/report.md

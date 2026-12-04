@@ -1,0 +1,13 @@
+2026-12-04T20:46:49.636Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T20:46:50.642Z	mock-account	127.0.0.1:3008	listening	1005ms
+2026-12-04T20:46:50.643Z	launch	nsh-run-agent ios /private/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/tmp.vY8NX4SVJ8/BuwizNsh/agents/e2e-ios-20261204-124649-b6021c74/bir_data.db	started	0ms
+2026-12-04T20:47:50.116Z	wait	window plane	ready	59471ms
+2026-12-04T20:47:50.117Z	device-marker	/private/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/tmp.vY8NX4SVJ8/BuwizNsh/agents/e2e-ios-20261204-124649-b6021c74/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T20:48:00.077Z	recipe	sign-in-faceid-offer	pass	9741ms
+2026-12-04T20:48:00.114Z	app.info	info	answered	36ms
+2026-12-04T20:48:01.036Z	recipe	faceid-offer-inactive	pass	921ms
+2026-12-04T20:48:01.354Z	stop	app	stopped	318ms
+2026-12-04T20:48:01.804Z	close	ios	the app stopped on the device	449ms
+2026-12-04T20:48:01.806Z	stop	mock-account	stopped	1ms
+2026-12-04T20:48:01.808Z	clean	/private/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/tmp.vY8NX4SVJ8/BuwizNsh/agents/e2e-ios-20261204-124649-b6021c74	mock device store and scratch database removed	0ms
+e2e faceid-offer on ios: 2 pass. Report: /Users/devin/jobbatch12pre4-iphone/faceid/faceid-offer-r3/report.md

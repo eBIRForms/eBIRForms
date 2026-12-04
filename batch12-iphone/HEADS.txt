@@ -1,0 +1,6 @@
+repository eBIRForms/eBIRForms
+candidate head db379a4943055ecec02d28b38c1d4497759d6f02
+candidate tree 4cddc387cdd4e97a621dba453d2a764dac1df403
+nsh pin 88cc9f247be48ced75e5146843efcff13b8dcb67
+simulator iPhone 17 Pro Max, iOS 26.5, UDID 7C015B03-B695-4CD3-952F-096E57D7EE65
+mode mock accounts, no auth bypass, EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1

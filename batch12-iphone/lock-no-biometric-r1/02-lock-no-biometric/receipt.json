@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock-no-biometric-phone",
+  "fingerprint": "fnv1a64:4e0cc34364aa255a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 709
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 443
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 138,
+      "screenshot": {
+        "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-no-biometric-r1/02-lock-no-biometric/005-s5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 3
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-no-biometric-r1/02-lock-no-biometric/005-s5.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1310
+}

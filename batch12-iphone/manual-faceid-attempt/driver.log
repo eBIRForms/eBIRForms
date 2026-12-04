@@ -1,0 +1,11 @@
+OK owner home before background
+OK owner background 30 seconds
+OK owner lock after return
+OK open client sign-in
+OK admin TIN refused on client page
+OK back to owner PIN
+OK owner PIN returns Home
+OK lock owner again
+OK open client page again
+FAIL client signs in: gpui wait-until failed: error: wait_until timed out: node `frame` not found
+

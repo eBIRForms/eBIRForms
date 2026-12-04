@@ -1,0 +1,121 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:1f141063c354088e",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/06-lock-background-ios/system-slice-2-shots/001-pin-first.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/06-lock-background-ios/system-slice-2-shots/003-pin-visible.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/06-lock-background-ios/system-slice-2-shots/008-same-account-home.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 4982,
+ "recipe": "lock-background-ios.json",
+ "steps": [
+  {
+   "id": "room-before",
+   "ok": true,
+   "elapsed_ms": 177,
+   "screenshot": {
+    "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/06-lock-background-ios/system-slice-1-shots/001-room-before.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "part-open",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1344
+  },
+  {
+   "id": "field-before",
+   "ok": true,
+   "elapsed_ms": 208,
+   "screenshot": {
+    "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/06-lock-background-ios/system-slice-1-shots/003-field-before.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "mark-draft",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 457
+  },
+  {
+   "id": "saved-before-leave",
+   "ok": true,
+   "elapsed_ms": 842,
+   "screenshot": {
+    "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/06-lock-background-ios/system-slice-1-shots/005-saved-before-leave.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "pin-first",
+   "ok": true,
+   "elapsed_ms": 159,
+   "screenshot": {
+    "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/06-lock-background-ios/system-slice-2-shots/001-pin-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "no-room-before-pin",
+   "ok": true,
+   "elapsed_ms": 157
+  },
+  {
+   "id": "pin-visible",
+   "ok": true,
+   "elapsed_ms": 149,
+   "screenshot": {
+    "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/06-lock-background-ios/system-slice-2-shots/003-pin-visible.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "unlock",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1298
+  },
+  {
+   "id": "frame-after-pin",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "not-first-run",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "not-sign-in",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "same-account-home",
+   "ok": true,
+   "elapsed_ms": 159,
+   "screenshot": {
+    "path": "/Users/devin/jobbatch12pre4-iphone/matrix/lock-background-ios-suite-r2/06-lock-background-ios/system-slice-2-shots/008-same-account-home.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:91fcaf703d4db3ba",
+  "fnv1a64:1f141063c354088e"
+ ],
+ "split": true,
+ "ok": true
+}

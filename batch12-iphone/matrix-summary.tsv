@@ -1,0 +1,12 @@
+suite	round	rc	pass	fail	skipped	coverage
+accounts-927-second	1	0	10	0	0	0
+lock-background-ios-suite	1	0	7	0	0	0
+lock-background-ios-suite	2	0	7	0	0	0
+lock-background-ios-suite	3	0	7	0	0	0
+lock-forgot-mock	1	0	3	0	0	0
+lock-forgot-mock	2	0	3	0	0	0
+lock-forgot-mock	3	0	3	0	0	0
+lock-no-biometric	1	0	2	0	0	0
+lock-no-biometric	2	0	2	0	0	0
+lock-no-biometric	3	0	2	0	0	0
+nsh530-one-account-a	1	0	2	0	0	0

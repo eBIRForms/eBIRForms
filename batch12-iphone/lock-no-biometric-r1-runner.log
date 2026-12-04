@@ -1,0 +1,14 @@
+2026-12-04T20:25:40.493Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T20:25:41.507Z	mock-account	127.0.0.1:3008	listening	1014ms
+2026-12-04T20:25:41.908Z	plant	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-122540-f69d8004/bir_data.db	legacy fixture generated	0ms
+2026-12-04T20:25:41.908Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261204-122540-f69d8004/bir_data.db	started	0ms
+2026-12-04T20:26:32.024Z	wait	window plane	ready	50114ms
+2026-12-04T20:26:32.025Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-122540-f69d8004/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T20:26:42.662Z	recipe	sign-in-mock	pass	10442ms
+2026-12-04T20:26:42.675Z	app.info	info	answered	13ms
+2026-12-04T20:26:44.005Z	recipe	lock-no-biometric	pass	1329ms
+2026-12-04T20:26:44.395Z	stop	app	stopped	389ms
+2026-12-04T20:26:44.815Z	close	ios	the app stopped on the device	419ms
+2026-12-04T20:26:44.817Z	stop	mock-account	stopped	1ms
+2026-12-04T20:26:44.818Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261204-122540-f69d8004	mock device store and scratch database removed	0ms
+e2e lock-no-biometric on ios: 2 pass. Report: /Users/devin/jobbatch12pre4-iphone/matrix/lock-no-biometric-r1/report.md

@@ -1,0 +1,41 @@
+[
+ {
+  "step": "owner home before background",
+  "ok": true,
+  "result": "/Users/devin/jobbatch12pre4-iphone/manual-client/01-owner-home.png"
+ },
+ {
+  "simctl_launch": "com.longbridge.nsh.host: 62972",
+  "rc": 0
+ },
+ {
+  "step": "owner background 30 seconds",
+  "ok": true,
+  "result": null
+ },
+ {
+  "step": "owner lock after return",
+  "ok": true,
+  "result": "/Users/devin/jobbatch12pre4-iphone/manual-client/02-owner-lock-after-background.png"
+ },
+ {
+  "step": "open client sign-in",
+  "ok": true,
+  "result": "done"
+ },
+ {
+  "step": "admin TIN refused on client page",
+  "ok": true,
+  "result": "/Users/devin/jobbatch12pre4-iphone/manual-client/02b-client-admin-refusal.png"
+ },
+ {
+  "step": "back to owner PIN",
+  "ok": true,
+  "result": "done"
+ },
+ {
+  "step": "owner PIN returns Home",
+  "ok": true,
+  "result": "/Users/devin/jobbatch12pre4-iphone/manual-client/03-owner-home-after-pin.png"
+ }
+]

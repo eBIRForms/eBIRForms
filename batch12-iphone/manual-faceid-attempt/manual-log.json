@@ -1,0 +1,56 @@
+[
+ {
+  "step": "owner home before background",
+  "ok": true,
+  "result": "/Users/devin/jobbatch12pre4-iphone/manual-faceid/01-owner-home.png"
+ },
+ {
+  "simctl_launch": "com.longbridge.nsh.host: 69250",
+  "rc": 0
+ },
+ {
+  "step": "owner background 30 seconds",
+  "ok": true,
+  "result": null
+ },
+ {
+  "step": "owner lock after return",
+  "ok": true,
+  "result": "/Users/devin/jobbatch12pre4-iphone/manual-faceid/02-owner-lock-after-background.png"
+ },
+ {
+  "step": "open client sign-in",
+  "ok": true,
+  "result": "done"
+ },
+ {
+  "step": "admin TIN refused on client page",
+  "ok": true,
+  "result": "/Users/devin/jobbatch12pre4-iphone/manual-faceid/02b-client-admin-refusal.png"
+ },
+ {
+  "step": "back to owner PIN",
+  "ok": true,
+  "result": "done"
+ },
+ {
+  "step": "owner PIN returns Home",
+  "ok": true,
+  "result": "/Users/devin/jobbatch12pre4-iphone/manual-faceid/03-owner-home-after-pin.png"
+ },
+ {
+  "step": "lock owner again",
+  "ok": true,
+  "result": "done"
+ },
+ {
+  "step": "open client page again",
+  "ok": true,
+  "result": "done"
+ },
+ {
+  "step": "client signs in",
+  "ok": false,
+  "error": "gpui wait-until failed: error: wait_until timed out: node `frame` not found\n"
+ }
+]
