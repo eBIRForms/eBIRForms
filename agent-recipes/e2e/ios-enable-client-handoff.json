@@ -67,16 +67,6 @@
       "target": "settings-client-handoff-off"
     },
     {
-      "id": "s11w",
-      "op": "wait",
-      "timeout_ms": 700
-    },
-    {
-      "id": "s11b",
-      "op": "click",
-      "target": "settings-client-handoff-off"
-    },
-    {
       "id": "s12",
       "op": "wait_until",
       "target": "settings-client-handoff-owner",
