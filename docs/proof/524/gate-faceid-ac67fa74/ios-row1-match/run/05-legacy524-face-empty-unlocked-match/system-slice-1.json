@@ -1,0 +1,43 @@
+{
+ "v": 1,
+ "name": "legacy524-face-empty-unlocked-match",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-hidden-locked",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-hidden-locked",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "face-match",
+   "op": "click",
+   "target": "lock-biometric"
+  },
+  {
+   "id": "offer-after-face",
+   "op": "wait_until",
+   "target": "migration-offer",
+   "timeout_ms": 25000,
+   "screenshot": true
+  },
+  {
+   "id": "frame-after-face-absent",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  }
+ ]
+}

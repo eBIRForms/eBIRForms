@@ -1,0 +1,75 @@
+{
+ "suite": "legacy524-face-empty-unlocked-nonmatch-suite",
+ "target": "ios",
+ "started": "20261204-052747",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-052747",
+ "cli_version": "0.5.0",
+ "app_commit": "ac67fa74",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-052747-38288e13",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-052747-38288e13/rooms/9495565388fb998e372cfede76f08a1e/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 12633,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-faceid-offer.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-052747/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "legacy524-faceid-decline",
+   "status": "pass",
+   "ms": 1741,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-faceid-decline.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-052747/02-legacy524-faceid-decline/recording.mp4"
+  },
+  {
+   "name": "setup-helpdesk",
+   "status": "pass",
+   "ms": 4738,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-helpdesk.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-052747/03-setup-helpdesk/recording.mp4"
+  },
+  {
+   "name": "legacy524-faceid-enable-phone",
+   "status": "pass",
+   "ms": 8726,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-faceid-enable-phone.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-052747/04-legacy524-faceid-enable-phone/recording.mp4"
+  },
+  {
+   "name": "legacy524-face-empty-unlocked-nonmatch",
+   "status": "pass",
+   "ms": 13688,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-face-empty-unlocked-nonmatch.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-052747/05-legacy524-face-empty-unlocked-nonmatch/recording.mp4"
+  }
+ ]
+}

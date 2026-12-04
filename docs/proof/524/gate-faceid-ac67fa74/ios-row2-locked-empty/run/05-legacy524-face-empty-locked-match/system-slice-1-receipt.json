@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "legacy524-face-empty-locked-match",
+  "fingerprint": "fnv1a64:9e8cee088ca4945a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-first",
+      "ok": true,
+      "elapsed_ms": 207,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/05-legacy524-face-empty-locked-match/system-slice-1-shots/001-owner-lock-first.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "legacy-hidden-locked",
+      "ok": true,
+      "elapsed_ms": 119
+    },
+    {
+      "id": "offer-hidden-locked",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "face-match",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 452
+    },
+    {
+      "id": "legacy-after-face",
+      "ok": true,
+      "elapsed_ms": 747,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/05-legacy524-face-empty-locked-match/system-slice-1-shots/005-legacy-after-face.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "old-pin",
+      "ok": false,
+      "error": "occluded_by: app-switcher-cover",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 491
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/05-legacy524-face-empty-locked-match/system-slice-1-shots/001-owner-lock-first.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/05-legacy524-face-empty-locked-match/system-slice-1-shots/005-legacy-after-face.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2021
+}

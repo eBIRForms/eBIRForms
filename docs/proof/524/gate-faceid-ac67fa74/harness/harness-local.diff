@@ -1,0 +1,53 @@
+diff --git a/justfile b/justfile
+index 22ce3c92..15fa84ec 100644
+--- a/justfile
++++ b/justfile
+@@ -1654,6 +1654,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
+         # The guard already removed every SIMCTL_CHILD_ twin dotenv-load exported; this block re-pins the
+         # ones the child must carry and nothing else.
+         export SIMCTL_CHILD_BUWIZ_NO_KEYCHAIN=1 SIMCTL_CHILD_EBIR_TEST_ENV=1 SIMCTL_CHILD_BIR_SFTP_DRY_RUN=1
++        if [ "${EBIR_FACEID_REAL:-}" = 1 ]; then export SIMCTL_CHILD_EBIR_TEST_OS_LOGIN=1; fi
+         if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ "${BUWIZ_RELAY_SEND:-}" = 1 ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
+             export SIMCTL_CHILD_BUWIZ_RELAY_SEND=1 SIMCTL_CHILD_BUWIZ_TRUST_KEYS="$BUWIZ_TRUST_KEYS"
+         else
+diff --git a/scripts/e2e/runner.py b/scripts/e2e/runner.py
+index 8b2f9e4c..80601aca 100644
+--- a/scripts/e2e/runner.py
++++ b/scripts/e2e/runner.py
+@@ -840,6 +840,8 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
+     mock_pin = accounts == "mock" and is_mock_pin_fixture(step, params)
+     mock_owner_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                       not code_fixture_spilled(step) and is_runner_owner_pin_fixture(step.get("text"), params))
++    mock_legacy_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
++                       not code_fixture_spilled(step) and is_runner_fixture(step.get("text"), params, "legacy_pin"))
+     # A race probe may put one digit (never a whole code) into the mock gate and delete it again. One digit is not a
+     # sign-in secret, and Backspace/Delete type no digits at all; production accounts keep the full refusal.
+     mock_digit = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+@@ -854,7 +856,9 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
+             continue
+         if mock_pin and item == step.get("target"):
+             continue
+-        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin", "owner-lock-pin", "legacy-unlock-pin"):
++        if mock_legacy_pin and item == "legacy-unlock-pin":
++            continue
++        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin", "owner-lock-pin"):
+             continue
+         if (mock_digit or mock_erase) and any(is_sign_in_code_box(described) for described in descriptions):
+             continue
+@@ -1040,7 +1044,7 @@ def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_C
+     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
+     params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com",
+               "account_alpha": "alpha@example.com", "account_bravo": "bravo@example.com",
+-              "owner_pin": "1357", "account_review": MOCK_REVIEW_ACCOUNT}
++              "owner_pin": "2468", "legacy_pin": "1357", "account_review": MOCK_REVIEW_ACCOUNT}
+     for number in range(1, count + 1):
+         params[f"code_{number}"] = f"{first + number - 1:06d}"
+     return params
+@@ -3279,6 +3283,7 @@ def run(args):
+         fixtures = mock_account_params()
+         secret_values.extend(fixtures[f"code_{number}"] for number in range(1, 9))
+         secret_values.append(fixtures["owner_pin"])
++        secret_values.append(fixtures["legacy_pin"])
+     log = RunLog(out / "run.log", secrets_=secret_values)
+     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
+               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}

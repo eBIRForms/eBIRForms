@@ -1,0 +1,234 @@
+{
+ "v": 1,
+ "name": "legacy524-face-empty-unlocked-nonmatch",
+ "steps": [
+  {
+   "id": "relaunch-by-foreground",
+   "op": "system",
+   "action": "foreground"
+  },
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-hidden-locked",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-hidden-locked",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "face-nonmatch",
+   "op": "click",
+   "target": "lock-biometric"
+  },
+  {
+   "id": "still-locked-0",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-1",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-2",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-3",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-4",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-5",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-6",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-7",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-8",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-9",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-10",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-11",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-12",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-13",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-14",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-15",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-16",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-17",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-18",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-19",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-20",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-21",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-22",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-23",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-24",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-25",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-26",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-27",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-28",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "still-locked-29",
+   "op": "assert",
+   "target": "owner-lock-page",
+   "exists": true
+  },
+  {
+   "id": "offer-still-absent",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-still-absent",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "frame-still-absent",
+   "op": "assert",
+   "target": "frame",
+   "exists": false,
+   "screenshot": true
+  }
+ ]
+}

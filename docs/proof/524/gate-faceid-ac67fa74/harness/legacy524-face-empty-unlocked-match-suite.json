@@ -1,0 +1,43 @@
+{
+ "v": 1,
+ "description": "#524 Face ID owner-gate proof at ac67fa74.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "EXISTING ACCOUNT TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "owner_pin": "2468",
+  "legacy_pin": "1357"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-faceid-offer.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "legacy524-faceid-decline",
+   "ios": "legacy524-faceid-decline.json",
+   "required": true
+  },
+  {
+   "name": "setup-helpdesk",
+   "file": "setup-helpdesk.wants",
+   "required": true
+  },
+  {
+   "name": "legacy524-faceid-enable-phone",
+   "ios": "legacy524-faceid-enable-phone.json",
+   "required": true
+  },
+  {
+   "name": "legacy524-face-empty-unlocked-match",
+   "ios": "legacy524-face-empty-unlocked-match.json",
+   "required": true
+  }
+ ]
+}

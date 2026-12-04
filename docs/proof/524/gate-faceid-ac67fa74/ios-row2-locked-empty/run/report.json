@@ -1,0 +1,81 @@
+{
+ "suite": "legacy524-face-empty-locked-match-suite",
+ "target": "ios",
+ "started": "20261204-053451",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451",
+ "cli_version": "0.5.0",
+ "app_commit": "ac67fa74",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-053451-f8072bf8",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-053451-f8072bf8/rooms/6006d5ba3eeba00136284e2e552ffa74/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 12688,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-faceid-offer.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "legacy524-faceid-decline",
+   "status": "pass",
+   "ms": 1681,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-faceid-decline.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/02-legacy524-faceid-decline/recording.mp4"
+  },
+  {
+   "name": "setup-helpdesk",
+   "status": "pass",
+   "ms": 4791,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-helpdesk.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/03-setup-helpdesk/recording.mp4"
+  },
+  {
+   "name": "legacy524-faceid-enable-phone",
+   "status": "pass",
+   "ms": 6854,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-faceid-enable-phone.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/04-legacy524-faceid-enable-phone/recording.mp4"
+  },
+  {
+   "name": "legacy524-face-empty-locked-match",
+   "status": "fail",
+   "ms": 12389,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-face-empty-locked-match.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/05-legacy524-face-empty-locked-match/recording.mp4",
+   "step": "old-pin",
+   "error": "occluded_by: app-switcher-cover",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/05-legacy524-face-empty-locked-match/failure.png",
+   "tree": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053451/05-legacy524-face-empty-locked-match/failure-tree.json"
+  }
+ ]
+}

@@ -1,0 +1,48 @@
+{
+ "v": 1,
+ "name": "legacy524-mac-locked-gateonly",
+ "steps": [
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "legacy-unreachable",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "offer-unreachable",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "frame-unreachable",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  },
+  {
+   "id": "owner-pin-after-proof",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "legacy-only-after-owner-proof",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

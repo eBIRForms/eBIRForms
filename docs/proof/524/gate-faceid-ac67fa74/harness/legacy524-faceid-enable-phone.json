@@ -1,0 +1,77 @@
+{
+ "v": 1,
+ "name": "legacy524-faceid-enable-phone",
+ "steps": [
+  {
+   "id": "frame-ready",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "open-account-menu",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "menu-settings-ready",
+   "op": "wait_until",
+   "target": "nb-menu-settings",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "open-settings",
+   "op": "click",
+   "target": "nb-menu-settings"
+  },
+  {
+   "id": "settings-account-row",
+   "op": "wait_until",
+   "target": "settings-nav-account",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "open-account-settings",
+   "op": "click",
+   "target": "settings-nav-account"
+  },
+  {
+   "id": "security-visible",
+   "op": "wait_until",
+   "target": "settings-security",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "security-scroll-1",
+   "op": "scroll",
+   "target": "settings-scroll",
+   "dy": 700
+  },
+  {
+   "id": "security-scroll-2",
+   "op": "scroll",
+   "target": "settings-scroll",
+   "dy": 700
+  },
+  {
+   "id": "biometric-row",
+   "op": "wait_until",
+   "target": "settings-biometric-switch",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "enable-faceid",
+   "op": "click",
+   "target": "settings-biometric-switch"
+  },
+  {
+   "id": "faceid-on",
+   "op": "wait_until",
+   "target": "settings-biometric-switch",
+   "state": "checked",
+   "timeout_ms": 20000,
+   "screenshot": true
+  }
+ ]
+}

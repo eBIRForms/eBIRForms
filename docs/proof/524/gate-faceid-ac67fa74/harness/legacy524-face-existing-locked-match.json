@@ -1,0 +1,70 @@
+{
+ "v": 1,
+ "name": "legacy524-face-existing-locked-match",
+ "steps": [
+  {
+   "id": "relaunch-by-foreground",
+   "op": "system",
+   "action": "foreground"
+  },
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "legacy-hidden-locked",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "offer-hidden-locked",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "face-match",
+   "op": "click",
+   "target": "lock-biometric"
+  },
+  {
+   "id": "legacy-after-face",
+   "op": "wait_until",
+   "target": "legacy-unlock",
+   "timeout_ms": 25000,
+   "screenshot": true
+  },
+  {
+   "id": "old-pin",
+   "op": "type",
+   "target": "legacy-unlock-pin",
+   "text": "$legacy_pin"
+  },
+  {
+   "id": "existing-visible",
+   "op": "wait_until",
+   "target": "home-tp-000123453",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "legacy-one-visible",
+   "op": "wait_until",
+   "target": "home-tp-111111114",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "legacy-two-visible",
+   "op": "wait_until",
+   "target": "home-tp-123456788",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "legacy_pin"
+ ]
+}

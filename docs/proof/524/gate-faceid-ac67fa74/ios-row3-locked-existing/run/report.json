@@ -1,0 +1,89 @@
+{
+ "suite": "legacy524-face-existing-locked-match-suite",
+ "target": "ios",
+ "started": "20261204-053843",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053843",
+ "cli_version": "0.5.0",
+ "app_commit": "ac67fa74",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-053843-1434b560",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261204-053843-1434b560/rooms/f640f0584d6f23696b2e4d96ed576493/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 12339,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-faceid-offer.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053843/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "legacy524-faceid-decline",
+   "status": "pass",
+   "ms": 1634,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-faceid-decline.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053843/02-legacy524-faceid-decline/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1710,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053843/03-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 28506,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053843/04-sign-up/recording.mp4"
+  },
+  {
+   "name": "legacy524-faceid-enable-phone",
+   "status": "pass",
+   "ms": 7024,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-faceid-enable-phone.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053843/05-legacy524-faceid-enable-phone/recording.mp4"
+  },
+  {
+   "name": "legacy524-face-existing-locked-match",
+   "status": "fail",
+   "ms": 12942,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy524-face-existing-locked-match.json",
+   "video": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053843/06-legacy524-face-existing-locked-match/recording.mp4",
+   "step": "old-pin",
+   "error": "occluded_by: app-switcher-cover",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053843/06-legacy524-face-existing-locked-match/failure.png",
+   "tree": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-053843/06-legacy524-face-existing-locked-match/failure-tree.json"
+  }
+ ]
+}

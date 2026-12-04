@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "legacy524-mac-locked-gateonly",
+ "steps": [
+  {
+   "id": "room-ready",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  }
+ ],
+ "params": []
+}

@@ -1,0 +1,77 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:a41394bd8bb857b1",
+ "session_reused": true,
+ "elapsed_ms": 1321,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-054231/04-legacy524-mac-locked-gateonly/relaunch-part-2-shots/001-owner-lock-first.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-054231/04-legacy524-mac-locked-gateonly/relaunch-part-2-shots/002-legacy-unreachable.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-054231/04-legacy524-mac-locked-gateonly/relaunch-part-2-shots/006-legacy-only-after-owner-proof.png",
+   "ok": true
+  }
+ ],
+ "recipe": "legacy524-mac-locked-gateonly.json",
+ "steps": [
+  {
+   "id": "room-ready",
+   "ok": true,
+   "elapsed_ms": 40
+  },
+  {
+   "id": "owner-lock-first",
+   "ok": true,
+   "elapsed_ms": 113,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-054231/04-legacy524-mac-locked-gateonly/relaunch-part-2-shots/001-owner-lock-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "legacy-unreachable",
+   "ok": true,
+   "elapsed_ms": 317,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-054231/04-legacy524-mac-locked-gateonly/relaunch-part-2-shots/002-legacy-unreachable.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-unreachable",
+   "ok": true,
+   "elapsed_ms": 12
+  },
+  {
+   "id": "frame-unreachable",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "owner-pin-after-proof",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 744
+  },
+  {
+   "id": "legacy-only-after-owner-proof",
+   "ok": true,
+   "elapsed_ms": 83,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-054231/04-legacy524-mac-locked-gateonly/relaunch-part-2-shots/006-legacy-only-after-owner-proof.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:e71d7ad77855bd0f",
+  "fnv1a64:a41394bd8bb857b1"
+ ],
+ "split": true,
+ "ok": true
+}
