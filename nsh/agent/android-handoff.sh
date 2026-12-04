@@ -65,7 +65,7 @@ plug)
     adb="$2" serial="$3" launcher="$4" port="$5" devport="$6"
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || fail "set GPUI_AGENT_TOKEN first"
     tries="${NSH_AGENT_TOKEN_TRIES:-1800}"
-    seen_pid="__unset__" forwarded="" device_ready="" saw_uninstalled="" stale_stopped=""
+    seen_pid="__unset__" forwarded="" device_ready="" saw_uninstalled="" stale_stopped="" relaunched="" token_pid=""
     for _ in $(seq "$tries"); do
         if ! kill -0 "$launcher" 2>/dev/null; then
             # The run ended before the relaunch: only forwards this watcher made are removed — a stale one may
@@ -105,6 +105,17 @@ plug)
             # poll, so pidof can miss it). The first pid observed could still be a stale host; a new one is
             # always `nsh run`'s own launch.
             pid="$("$adb" -s "$serial" shell pidof "$host" 2>/dev/null | tr -d '[:space:]' || true)"
+            if [ -n "$relaunched" ] && [ -n "$pid" ] && [ "$pid" != "$token_pid" ]; then
+                # The data plane reads its token once per process and deletes the file (an in-process boot reuses
+                # the held token), but the room transition of the lock merges restarts the process during the
+                # sign-in recipe: write the launcher's token once for every new process, in the static folder and
+                # the run's rooms-mode device folder alike, so the next boot's take_token finds it in its wait.
+                printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'" >/dev/null 2>&1 || true
+                if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ]; then
+                    printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > $E2E_ANDROID_DEVICE_DIR/agent-token.new && mv $E2E_ANDROID_DEVICE_DIR/agent-token.new $E2E_ANDROID_DEVICE_DIR/agent-token'" >/dev/null 2>&1 || true
+                fi
+                token_pid="$pid"
+            fi
             should_relaunch=""
             if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ] && [ -n "$saw_uninstalled" ]; then
                 # A first install in a mock e2e run: nsh's first launch never carries the agent extras and may
@@ -120,6 +131,7 @@ plug)
             elif [ -n "$pid" ] && [ "$pid" != "$seen_pid" ]; then
                 should_relaunch=1
             fi
+            [ -z "$relaunched" ] || should_relaunch=""
             if [ -n "$should_relaunch" ] && [ -n "$device_ready" ]; then
                 # Stop the first launch before storing the data plane's token again: its take_token may still
                 # be waiting and would otherwise consume the replacement in the race before `am start -S` ends it.
@@ -158,7 +170,7 @@ plug)
                     --es url "ws://127.0.0.1:$devport/ws" \
                     --es GPUI_AGENT 1 \
                     --es GPUI_AGENT_ADDR "127.0.0.1:$port" >/dev/null 2>&1 || true
-                exit 0
+                relaunched=1
             fi
         else
             saw_uninstalled=1
