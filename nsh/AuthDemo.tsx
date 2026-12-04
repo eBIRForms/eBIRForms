@@ -80,6 +80,10 @@ interface Params extends EmailParams {
   ownerWaiting?: number;
   /** The fake room has biometric unlock switched on. */
   ownerBiometric?: boolean;
+  /** The device offers this biometric with the room switch still off (the Set PIN offer). */
+  ownerBiometricOffer?: boolean;
+  /** Which biometric the fake device offers; face_id unless named. */
+  ownerBiometricKind?: "face_id" | "touch_id" | "windows_hello";
   /** Delay the fake biometric proof this many milliseconds, so a test can inspect the prompt-pending state. */
   ownerBiometricUnlockMs?: number;
   start?: string;
@@ -398,7 +402,15 @@ function fakeAccount(p: Params): void {
       return true;
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
-    h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
+    const biometricKind = p.ownerBiometricKind ?? ("face_id" as const);
+    let biometricEnabled = p.ownerBiometric === true;
+    const biometricAvailable = () => p.ownerBiometric === true || p.ownerBiometricOffer === true;
+    h.owner_biometric_state = async () => ({ kind: biometricAvailable() ? biometricKind : ("none" as const), enabled: biometricEnabled });
+    h.set_owner_biometrics = async (enabled: boolean) => {
+      called(`set_owner_biometrics ${enabled}`);
+      biometricEnabled = enabled;
+      return { kind: biometricAvailable() ? biometricKind : ("none" as const), enabled: biometricEnabled, proof: enabled ? ("verified" as const) : ("not_needed" as const) };
+    };
     h.prove_device_owner = async () => {
       called("prove_device_owner");
       return { proof: p.ownerProof === "unavailable" ? ("unavailable" as const) : ("verified" as const) };
@@ -407,7 +419,7 @@ function fakeAccount(p: Params): void {
       called("unlock_owner_biometric");
       if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
       owner.unlocked = true;
-      return { kind: "face_id" as const, enabled: true, proof: "verified" as const, unlocked: true };
+      return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: true };
     };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
