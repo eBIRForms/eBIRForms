@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "queue-positive-527",
+  "fingerprint": "fnv1a64:00fa874699f55fce",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1320
+    }
+  ],
+  "elapsed_ms": 1320
+}

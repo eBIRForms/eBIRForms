@@ -1,0 +1,5 @@
+build: app c5c5592b, nsh 88cc9f24 beside it, tool nsh 0.6.1 (88cc9f2), cargo 1.99.0 (5f94df478 2026-08-27), folder C:\nextbatch1120-target
+✓ built the Rust crate nsh-app-ebirforms (1.0s, 1 warning: -v shows it)
+✓ built App.tsx (1.7 MB js, 6.2 MB bytecode, 353ms)
+✓ built the development host for Windows (1.0s, 1 warning: -v shows it)
+• Windows (DEVINBOX) connected, build 1

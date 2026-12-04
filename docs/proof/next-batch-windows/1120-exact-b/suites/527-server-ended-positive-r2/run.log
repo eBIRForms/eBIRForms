@@ -1,0 +1,23 @@
+2026-12-04T14:04:10.762Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T14:04:12.283Z	mock-account	127.0.0.1:3008	listening	1521ms
+2026-12-04T14:04:12.285Z	mock-relay	mock-relay --bind 127.0.0.1 --port 64283 --dir C:\nextbatch1120-e2e\527-server-ended-positive-r2\mock-relay --no-forward --fail none	started	0ms
+2026-12-04T14:04:13.286Z	mock-relay	http://127.0.0.1:64283	listening	1000ms
+2026-12-04T14:04:13.287Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-140409-9f61de59\bir_data.db	started	0ms
+2026-12-04T14:04:19.454Z	wait	window plane	ready	6165ms
+2026-12-04T14:04:19.454Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-140409-9f61de59\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T14:04:24.011Z	recipe	sign-in-mock-fresh	pass	4511ms
+2026-12-04T14:04:24.042Z	app.info	info	answered	31ms
+2026-12-04T14:04:24.661Z	recipe	setup-start	pass	616ms
+2026-12-04T14:04:25.559Z	resolve	$tin_field	new-tp-tin	30ms
+2026-12-04T14:04:31.292Z	recipe	sign-up	pass	6631ms
+2026-12-04T14:04:35.061Z	recipe	tax-year	pass	3768ms
+2026-12-04T14:04:35.127Z	recipe	profile-facts	pass	66ms
+2026-12-04T14:04:37.169Z	recipe	open-2551q	pass	2041ms
+2026-12-04T14:04:54.298Z	recipe	prepare-queue	pass	17129ms
+2026-12-04T14:04:55.610Z	recipe	queue-return	pass	1311ms
+2026-12-04T14:04:55.611Z	runner	await-mock-relay-submission	mock relay accepted 1 submission(s)	0ms
+2026-12-04T14:04:55.611Z	recipe	positive-send-arrives	pass	1ms
+2026-12-04T14:04:55.689Z	stop	app	stopped	77ms
+2026-12-04T14:04:55.820Z	stop	mock-account	stopped	131ms
+2026-12-04T14:04:55.889Z	stop	mock-relay	stopped	68ms
+2026-12-04T14:04:55.892Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-140409-9f61de59	mock device store and scratch database removed	0ms

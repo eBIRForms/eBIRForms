@@ -1,0 +1,118 @@
+{
+ "suite": "527-server-ended-gate",
+ "target": "windows",
+ "started": "20261204-140028",
+ "out": "C:\\nextbatch1120-e2e\\527-server-ended-gate-r2",
+ "cli_version": "0.5.0",
+ "app_commit": "c5c5592b",
+ "mock_relay_url": "http://127.0.0.1:64124",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-140028-da0a53e6",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-140028-da0a53e6\\rooms\\cfd85c4fa44baa7c3a754a4c9992bc2f\\bir_data.db",
+ "mock_relay_submissions": 0,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4586,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 641,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 6641,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 3735,
+   "note": null,
+   "file": "agent-recipes\\e2e\\tax-year.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 92,
+   "note": null,
+   "file": "agent-recipes\\e2e\\profile-facts.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 2018,
+   "note": null,
+   "file": "agent-recipes\\e2e\\open-2551q.wants"
+  },
+  {
+   "name": "prepare-queue",
+   "status": "pass",
+   "ms": 17144,
+   "note": null,
+   "file": "agent-recipes\\e2e\\queue-desktop.json"
+  },
+  {
+   "name": "queue-return",
+   "status": "pass",
+   "ms": 1547,
+   "note": null,
+   "file": "agent-recipes\\e2e\\queue-return-527.wants"
+  },
+  {
+   "name": "jobs-open",
+   "status": "pass",
+   "ms": 1354,
+   "note": null,
+   "file": "agent-recipes\\e2e\\jobs-open-527.wants"
+  },
+  {
+   "name": "jobs-queued-proof",
+   "status": "pass",
+   "ms": 234,
+   "note": null,
+   "file": "agent-recipes\\e2e\\jobs-queued-proof-527.wants"
+  },
+  {
+   "name": "server-ends-session",
+   "status": "pass",
+   "ms": 1086,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "gate-over-jobs",
+   "status": "pass",
+   "ms": 34689,
+   "note": null,
+   "file": "agent-recipes\\e2e\\server-ended-gate-527.wants"
+  }
+ ]
+}

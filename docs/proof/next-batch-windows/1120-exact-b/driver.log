@@ -1,0 +1,36 @@
+2026-12-04T13:32:20Z START lock-quit-reopen-mock r1
+2026-12-04T13:53:17Z END lock-quit-reopen-mock r1 rc=0
+2026-12-04T13:53:17Z START lock-quit-reopen-mock r2
+2026-12-04T13:53:44Z END lock-quit-reopen-mock r2 rc=0
+2026-12-04T13:53:44Z START lock-quit-reopen-mock r3
+2026-12-04T13:54:11Z END lock-quit-reopen-mock r3 rc=0
+2026-12-04T13:54:11Z START second-account r1
+2026-12-04T13:54:54Z END second-account r1 rc=0
+2026-12-04T13:54:54Z START second-account r2
+2026-12-04T13:55:39Z END second-account r2 rc=0
+2026-12-04T13:55:39Z START second-account r3
+2026-12-04T13:56:24Z END second-account r3 rc=0
+2026-12-04T13:56:24Z START sign-out-mock r1
+2026-12-04T13:56:44Z END sign-out-mock r1 rc=0
+2026-12-04T13:56:44Z START sign-out-mock r2
+2026-12-04T13:57:04Z END sign-out-mock r2 rc=0
+2026-12-04T13:57:04Z START sign-out-mock r3
+2026-12-04T13:57:24Z END sign-out-mock r3 rc=0
+2026-12-04T13:57:24Z START legacy-unlock-one-pin r1
+2026-12-04T13:57:39Z END legacy-unlock-one-pin r1 rc=0
+2026-12-04T13:57:39Z START legacy-unlock-one-pin r2
+2026-12-04T13:57:54Z END legacy-unlock-one-pin r2 rc=0
+2026-12-04T13:57:54Z START legacy-unlock-one-pin r3
+2026-12-04T13:58:10Z END legacy-unlock-one-pin r3 rc=0
+2026-12-04T13:58:10Z START 527-server-ended-gate r1
+2026-12-04T14:00:26Z END 527-server-ended-gate r1 rc=0
+2026-12-04T14:00:26Z START 527-server-ended-gate r2
+2026-12-04T14:01:52Z END 527-server-ended-gate r2 rc=0
+2026-12-04T14:01:52Z START 527-server-ended-gate r3
+2026-12-04T14:03:18Z END 527-server-ended-gate r3 rc=0
+2026-12-04T14:03:18Z START 527-server-ended-positive r1
+2026-12-04T14:04:06Z END 527-server-ended-positive r1 rc=0
+2026-12-04T14:04:06Z START 527-server-ended-positive r2
+2026-12-04T14:04:55Z END 527-server-ended-positive r2 rc=0
+2026-12-04T14:04:55Z START 527-server-ended-positive r3
+2026-12-04T14:05:45Z END 527-server-ended-positive r3 rc=0

@@ -1,0 +1,46 @@
+{
+ "suite": "sign-out-mock",
+ "target": "windows",
+ "started": "20261204-135646",
+ "out": "C:\\nextbatch1120-e2e\\sign-out-mock-r2",
+ "cli_version": "0.5.0",
+ "app_commit": "c5c5592b",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-135646-571c0e1e",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-135646-571c0e1e\\rooms\\d03215bf90b0efeb41a58278eb0a6b24\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5199,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock.wants"
+  },
+  {
+   "name": "sign-out-mock",
+   "status": "pass",
+   "ms": 2644,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-out-mock-desktop.wants"
+  }
+ ]
+}

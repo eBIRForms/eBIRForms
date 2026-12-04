@@ -1,0 +1,16 @@
+2026-12-04T13:57:43.360Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T13:57:44.860Z	mock-account	127.0.0.1:3008	listening	1499ms
+2026-12-04T13:57:46.024Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-••••••••41-ee506c5d\bir_data.db	legacy fixture generated	0ms
+2026-12-04T13:57:46.024Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-••••••••41-ee506c5d\bir_data.db	started	0ms
+2026-12-04T13:57:50.124Z	wait	window plane	ready	4098ms
+2026-12-04T13:57:50.125Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-••••••••41-ee506c5d\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:57:52.149Z	recipe	legacy-unlock-sign-in	pass	2004ms
+2026-12-04T13:57:52.172Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	22ms
+2026-12-04T13:57:52.443Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	20ms
+2026-12-04T13:57:52.716Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	22ms
+2026-12-04T13:57:53.001Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	34ms
+2026-12-04T13:57:53.277Z	app.info	info	answered	25ms
+2026-12-04T13:57:54.360Z	recipe	legacy-unlock-one-pin	pass	1081ms
+2026-12-04T13:57:54.432Z	stop	app	stopped	72ms
+2026-12-04T13:57:54.496Z	stop	mock-account	stopped	63ms
+2026-12-04T13:57:54.509Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-••••••••41-ee506c5d	mock device store and scratch database removed	0ms

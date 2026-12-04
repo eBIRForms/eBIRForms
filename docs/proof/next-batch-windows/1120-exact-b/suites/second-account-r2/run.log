@@ -1,0 +1,21 @@
+2026-12-04T13:54:58.136Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T13:54:59.653Z	mock-account	127.0.0.1:3008	listening	1516ms
+2026-12-04T13:54:59.654Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-135456-bc997fc9\bir_data.db	started	0ms
+2026-12-04T13:55:06.261Z	wait	window plane	ready	6604ms
+2026-12-04T13:55:06.261Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-135456-bc997fc9\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:55:10.901Z	recipe	sign-in-a	pass	4554ms
+2026-12-04T13:55:10.922Z	app.info	info	answered	20ms
+2026-12-04T13:55:11.534Z	recipe	setup-a	pass	611ms
+2026-12-04T13:55:12.344Z	resolve	$tin_field	new-tp-tin	37ms
+2026-12-04T13:55:18.117Z	recipe	taxpayer-a	pass	6583ms
+2026-12-04T13:55:20.860Z	recipe	sign-out-a	pass	2743ms
+2026-12-04T13:55:25.369Z	recipe	sign-in-b	pass	4509ms
+2026-12-04T13:55:25.977Z	recipe	setup-b	pass	608ms
+2026-12-04T13:55:26.899Z	resolve	$tin_field	new-tp-tin	39ms
+2026-12-04T13:55:32.656Z	recipe	taxpayer-b	pass	6679ms
+2026-12-04T13:55:35.306Z	recipe	sign-out-b	pass	2650ms
+2026-12-04T13:55:38.833Z	recipe	sign-in-a-return	pass	3526ms
+2026-12-04T13:55:39.736Z	recipe	a-sees-a-not-b	pass	903ms
+2026-12-04T13:55:39.808Z	stop	app	stopped	72ms
+2026-12-04T13:55:39.873Z	stop	mock-account	stopped	64ms
+2026-12-04T13:55:39.875Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-135456-bc997fc9	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-135456-bc997fc9\\rooms\\25d3939e9562a72c123a9591094c175f\\bir_data.db'	0ms
