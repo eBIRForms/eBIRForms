@@ -1,0 +1,68 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "nsh530-lock-b",
+  "fingerprint": "fnv1a64:7e9518dd40bf6cdf",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "lb1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 421
+    },
+    {
+      "id": "lb2",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "lb3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 407
+    },
+    {
+      "id": "lb4",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "lb5",
+      "ok": true,
+      "elapsed_ms": 26,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124626/02-lock-b/005-lb5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lb6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 425
+    },
+    {
+      "id": "lb7",
+      "ok": false,
+      "error": "wait_until timed out: node `lock-forgot-note` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 5028,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124626/02-lock-b/007-lb7.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124626/02-lock-b/005-lb5.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124626/02-lock-b/007-lb7.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6321
+}

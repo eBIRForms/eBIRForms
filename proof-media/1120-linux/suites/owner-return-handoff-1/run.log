@@ -1,0 +1,20 @@
+2026-12-04T12:54:48.972Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T12:54:49.972Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T12:54:49.973Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125448-f796e648/bir_data.db	started	0ms
+2026-12-04T12:54:54.543Z	wait	window plane	ready	4570ms
+2026-12-04T12:54:54.544Z	device-marker	122	marker pid not alive at proof time: [Errno 3] No such process	0ms
+2026-12-04T12:54:54.544Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125448-f796e648/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T12:54:59.827Z	recipe	sign-in-mock-fresh	pass	5244ms
+2026-12-04T12:54:59.840Z	app.info	info	answered	13ms
+2026-12-04T12:55:00.321Z	recipe	setup-start	pass	480ms
+2026-12-04T12:55:01.161Z	resolve	$tin_field	new-tp-tin	17ms
+2026-12-04T12:55:10.383Z	recipe	sign-up	pass	10061ms
+2026-12-04T12:55:10.514Z	recipe	client-second-profile	pass	131ms
+2026-12-04T12:55:14.201Z	recipe	enable-client-handoff	pass	3687ms
+2026-12-04T12:55:16.137Z	recipe	client-sign-in-open	pass	1935ms
+2026-12-04T12:55:17.673Z	recipe	client-sign-in-submit	pass	1536ms
+2026-12-04T12:55:18.733Z	recipe	client-scope-proof	pass	1060ms
+2026-12-04T12:55:21.560Z	recipe	owner-return-first-pin	pass	2819ms
+2026-12-04T12:55:21.824Z	stop	app	stopped	264ms
+2026-12-04T12:55:21.827Z	stop	mock-account	stopped	3ms
+2026-12-04T12:55:21.829Z	clean	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125448-f796e648	mock device store and scratch database removed	0ms

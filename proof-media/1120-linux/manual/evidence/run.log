@@ -1,0 +1,56 @@
+2026-12-04T12:56:37.750Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T12:56:38.751Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T12:56:39.028Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125637-9041f51d/bir_data.db	legacy fixture generated	0ms
+2026-12-04T12:56:39.028Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125637-9041f51d/bir_data.db	started	0ms
+2026-12-04T12:56:43.778Z	wait	window plane	ready	4748ms
+2026-12-04T12:56:43.779Z	device-marker	121	marker pid not alive at proof time: [Errno 3] No such process	0ms
+2026-12-04T12:56:43.779Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125637-9041f51d/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T12:57:16.796Z	stop	app	stopped	214ms
+2026-12-04T12:57:16.800Z	stop	mock-account	stopped	3ms
+2026-12-04T12:58:10.471Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T12:58:11.471Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T12:58:11.754Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125810-05887f32/bir_data.db	legacy fixture generated	0ms
+2026-12-04T12:58:11.754Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125810-05887f32/bir_data.db	started	0ms
+2026-12-04T12:58:16.189Z	wait	window plane	ready	4434ms
+2026-12-04T12:58:16.190Z	device-marker	122	marker pid not alive at proof time: [Errno 3] No such process	0ms
+2026-12-04T12:58:16.190Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125810-05887f32/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T12:59:10.231Z	stop	app	stopped	163ms
+2026-12-04T12:59:10.235Z	stop	mock-account	stopped	3ms
+2026-12-04T12:59:39.974Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T12:59:40.974Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T12:59:41.262Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125939-4049f9e1/bir_data.db	legacy fixture generated	0ms
+2026-12-04T12:59:41.262Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125939-4049f9e1/bir_data.db	started	0ms
+2026-12-04T12:59:45.516Z	wait	window plane	ready	4252ms
+2026-12-04T12:59:45.516Z	device-marker	122	marker pid not alive at proof time: [Errno 3] No such process	0ms
+2026-12-04T12:59:45.516Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125939-4049f9e1/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:00:19.450Z	stop	app	stopped	314ms
+2026-12-04T13:00:19.451Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125939-4049f9e1/bir_data.db	started	0ms
+2026-12-04T13:00:23.682Z	wait	window plane after relaunch	ready	4230ms
+2026-12-04T13:00:28.878Z	stop	app	stopped	0ms
+2026-12-04T13:00:28.878Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125939-4049f9e1/bir_data.db	started	0ms
+2026-12-04T13:00:33.301Z	wait	window plane after relaunch	ready	4421ms
+2026-12-04T13:00:36.593Z	stop	app	stopped	213ms
+2026-12-04T13:00:36.597Z	stop	mock-account	stopped	3ms
+2026-12-04T13:01:57.474Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T13:01:58.475Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T13:01:58.821Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-130157-31bdcd47/bir_data.db	legacy fixture generated	0ms
+2026-12-04T13:01:58.822Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-130157-31bdcd47/bir_data.db	started	0ms
+2026-12-04T13:02:04.215Z	wait	window plane	ready	5392ms
+2026-12-04T13:02:04.216Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-130157-31bdcd47/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:02:32.916Z	stop	app	stopped	113ms
+2026-12-04T13:02:32.919Z	stop	mock-account	stopped	3ms
+2026-12-04T13:02:55.862Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T13:02:56.862Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T13:02:57.144Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-130255-16c92538/bir_data.db	legacy fixture generated	0ms
+2026-12-04T13:02:57.144Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-130255-16c92538/bir_data.db	started	0ms
+2026-12-04T13:03:01.873Z	wait	window plane	ready	4728ms
+2026-12-04T13:03:01.874Z	device-marker	124	marker pid not alive at proof time: [Errno 3] No such process	0ms
+2026-12-04T13:03:01.874Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-130255-16c92538/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:03:33.875Z	stop	app	stopped	264ms
+2026-12-04T13:03:33.876Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-130255-16c92538/bir_data.db	started	0ms
+2026-12-04T13:03:38.098Z	wait	window plane after relaunch	ready	4222ms
+2026-12-04T13:03:43.293Z	stop	app	stopped	0ms
+2026-12-04T13:03:43.294Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-130255-16c92538/bir_data.db	started	0ms
+2026-12-04T13:03:47.689Z	wait	window plane after relaunch	ready	4394ms
+2026-12-04T13:03:51.012Z	stop	app	stopped	263ms
+2026-12-04T13:03:51.015Z	stop	mock-account	stopped	3ms

@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "second-account-a-only-linux",
+  "fingerprint": "fnv1a64:518016ba48099228",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 28,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125104/10-a-sees-a-not-b/004-s4.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 27,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125104/10-a-sees-a-not-b/005-s5.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125104/10-a-sees-a-not-b/004-s4.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125104/10-a-sees-a-not-b/005-s5.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 499
+}

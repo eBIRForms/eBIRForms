@@ -1,0 +1,95 @@
+{
+ "suite": "owner-return-handoff",
+ "target": "linux",
+ "started": "20261204-125555",
+ "out": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125555",
+ "cli_version": "0.5.0",
+ "app_commit": "a8cef777",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125555-5c7a65ed",
+ "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-125555-5c7a65ed/rooms/987b4068cc44003431a7d0e716fb3dd8/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 5290,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 558,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 10243,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-linux.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "status": "pass",
+   "ms": 137,
+   "note": null,
+   "file": "agent-recipes/e2e/client-second-profile.json"
+  },
+  {
+   "name": "enable-client-handoff",
+   "status": "pass",
+   "ms": 3985,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-enable-client-handoff.json"
+  },
+  {
+   "name": "client-sign-in-open",
+   "status": "pass",
+   "ms": 1930,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "pass",
+   "ms": 1517,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-submit.json"
+  },
+  {
+   "name": "client-scope-proof",
+   "status": "pass",
+   "ms": 965,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-scope-proof.json"
+  },
+  {
+   "name": "owner-return-first-pin",
+   "status": "pass",
+   "ms": 2695,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-owner-return-first-pin.json"
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+2026-12-04T12:45:29.715Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T12:45:30.716Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T12:45:31.086Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124529-13345d9d/bir_data.db	legacy fixture generated	0ms
+2026-12-04T12:45:31.086Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124529-13345d9d/bir_data.db	started	0ms
+2026-12-04T12:45:36.575Z	wait	window plane	ready	5488ms
+2026-12-04T12:45:36.576Z	device-marker	121	marker pid not alive at proof time: [Errno 3] No such process	0ms
+2026-12-04T12:45:36.576Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124529-13345d9d/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T12:45:42.347Z	recipe	sign-in-a	pass	5749ms
+2026-12-04T12:45:42.364Z	app.info	info	answered	17ms
+2026-12-04T12:45:48.786Z	recipe	lock-a	fail at la7: wait_until timed out: node `lock-forgot-note` not found	6365ms
+2026-12-04T12:45:49.000Z	stop	app	stopped	213ms
+2026-12-04T12:45:49.003Z	stop	mock-account	stopped	3ms
+2026-12-04T12:45:49.005Z	clean	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124529-13345d9d	mock device store and scratch database removed	0ms

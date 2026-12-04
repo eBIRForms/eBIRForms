@@ -1,0 +1,30 @@
+nsh530-one-account-a	1	rc1	18s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124511	sign-in-a:pass;lock-a:fail at la7: wait_until timed out: node `lock-forgot-note` not found;
+nsh530-one-account-a	2	rc1	20s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124529	sign-in-a:pass;lock-a:fail at la7: wait_until timed out: node `lock-forgot-note` not found;
+nsh530-one-account-a	3	rc1	18s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124549	sign-in-a:pass;lock-a:fail at la7: wait_until timed out: node `lock-forgot-note` not found;
+nsh530-one-account-b	1	rc1	19s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124608	sign-in-b:pass;lock-b:fail at lb7: wait_until timed out: node `lock-forgot-note` not found;
+nsh530-one-account-b	2	rc1	18s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124626	sign-in-b:pass;lock-b:fail at lb7: wait_until timed out: node `lock-forgot-note` not found;
+nsh530-one-account-b	3	rc1	18s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124644	sign-in-b:pass;lock-b:fail at lb7: wait_until timed out: node `lock-forgot-note` not found;
+lock-forgot-mock	1	rc0	17s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124702	sign-in-mock:pass;lock-forgot-mock:pass;pin-reset-mails:pass;
+lock-forgot-mock	2	rc0	17s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124720	sign-in-mock:pass;lock-forgot-mock:pass;pin-reset-mails:pass;
+lock-forgot-mock	3	rc0	17s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124737	sign-in-mock:pass;lock-forgot-mock:pass;pin-reset-mails:pass;
+lock-quit-reopen-mock	1	rc0	18s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124754	sign-in-mock:pass;lock-quit-reopen:pass;
+lock-quit-reopen-mock	2	rc0	19s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124812	sign-in-mock:pass;lock-quit-reopen:pass;
+lock-quit-reopen-mock	3	rc1	13s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124832	sign-in-mock:pass;lock-quit-reopen:fail at quit: unknown binding `menu.eBIRForms/Quit eBIRForms#63`;
+lock-linux	1	rc1	15s	none	none
+lock-linux	2	rc1	15s	none	none
+lock-linux	3	rc1	15s	none	none
+second-account	1	rc0	48s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124929	sign-in-a:pass;setup-a:pass;taxpayer-a:pass;sign-out-a:pass;sign-in-b:pass;setup-b:pass;taxpayer-b:pass;sign-out-b:pass;sign-in-a-return:pass;a-sees-a-not-b:pass;
+second-account	2	rc0	47s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125017	sign-in-a:pass;setup-a:pass;taxpayer-a:pass;sign-out-a:pass;sign-in-b:pass;setup-b:pass;taxpayer-b:pass;sign-out-b:pass;sign-in-a-return:pass;a-sees-a-not-b:pass;
+second-account	3	rc0	47s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125104	sign-in-a:pass;setup-a:pass;taxpayer-a:pass;sign-out-a:pass;sign-in-b:pass;setup-b:pass;taxpayer-b:pass;sign-out-b:pass;sign-in-a-return:pass;a-sees-a-not-b:pass;
+sign-out-mock	1	rc0	15s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125152	sign-in-mock:pass;sign-out-mock:pass;
+sign-out-mock	2	rc0	14s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125206	sign-in-mock:pass;sign-out-mock:pass;
+sign-out-mock	3	rc0	14s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125220	sign-in-mock:pass;sign-out-mock:pass;
+legacy-unlock-one-pin	1	rc0	11s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125235	legacy-unlock-sign-in:pass;legacy-unlock-one-pin:pass;
+legacy-unlock-one-pin	2	rc0	11s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125245	legacy-unlock-sign-in:pass;legacy-unlock-one-pin:pass;
+legacy-unlock-one-pin	3	rc0	12s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125256	legacy-unlock-sign-in:pass;legacy-unlock-one-pin:pass;
+client-handoff	1	rc0	35s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125308	sign-in-mock-fresh:pass;setup-start:pass;sign-up:pass;client-second-profile:pass;linux-enable-client-handoff:pass;linux-client-sign-in-open:pass;linux-client-sign-in-submit:pass;linux-client-scope-proof:pass;linux-owner-return:pass;
+client-handoff	2	rc0	33s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125343	sign-in-mock-fresh:pass;setup-start:pass;sign-up:pass;client-second-profile:pass;linux-enable-client-handoff:pass;linux-client-sign-in-open:pass;linux-client-sign-in-submit:pass;linux-client-scope-proof:pass;linux-owner-return:pass;
+client-handoff	3	rc0	32s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125416	sign-in-mock-fresh:pass;setup-start:pass;sign-up:pass;client-second-profile:pass;linux-enable-client-handoff:pass;linux-client-sign-in-open:pass;linux-client-sign-in-submit:pass;linux-client-scope-proof:pass;linux-owner-return:pass;
+owner-return-handoff	1	rc0	33s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125448	sign-in-mock-fresh:pass;setup-start:pass;sign-up:pass;client-second-profile:pass;enable-client-handoff:pass;client-sign-in-open:pass;client-sign-in-submit:pass;client-scope-proof:pass;owner-return-first-pin:pass;
+owner-return-handoff	2	rc0	33s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125522	sign-in-mock-fresh:pass;setup-start:pass;sign-up:pass;client-second-profile:pass;enable-client-handoff:pass;client-sign-in-open:pass;client-sign-in-submit:pass;client-scope-proof:pass;owner-return-first-pin:pass;
+owner-return-handoff	3	rc0	34s	/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125555	sign-in-mock-fresh:pass;setup-start:pass;sign-up:pass;client-second-profile:pass;enable-client-handoff:pass;client-sign-in-open:pass;client-sign-in-submit:pass;client-scope-proof:pass;owner-return-first-pin:pass;

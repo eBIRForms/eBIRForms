@@ -1,0 +1,6 @@
+build: app a8cef777, nsh 88cc9f24 beside it, tool nsh 0.6.1 (88cc9f2), cargo 1.99.0 (5f94df478 2026-08-27) (/home/ubuntu/.rustup/toolchains/1.99.0-x86_64-unknown-linux-gnu/bin/cargo), folder /home/ubuntu/BuwizNsh/target-nsh
+✓ built the Rust crate nsh-app-ebirforms (706ms, 1 warning: -v shows it)
+✓ built App.tsx (1.7 MB js, 6.2 MB bytecode, 326ms)
+✓ built the development host for Linux (729ms, 1 warning: -v shows it)
+• Linux (devin-box) connected, build 1
+• Linux (devin-box) disconnected

@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "linux-owner-return-first-pin",
+  "fingerprint": "fnv1a64:6e7d6637dfaaa45b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 403
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 407
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 872
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 50,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125555/09-owner-return-first-pin/007-s7.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 859
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 48,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125555/09-owner-return-first-pin/010-s10.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125555/09-owner-return-first-pin/007-s7.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125555/09-owner-return-first-pin/010-s10.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2686
+}

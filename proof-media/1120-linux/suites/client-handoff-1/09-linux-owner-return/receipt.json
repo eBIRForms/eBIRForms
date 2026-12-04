@@ -1,0 +1,77 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "linux-owner-return",
+  "fingerprint": "fnv1a64:604e92a3f4d41499",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 20
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 378
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 69
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 445
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 960
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 97,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125308/09-linux-owner-return/007-s7.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 862
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 43,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125308/09-linux-owner-return/009-s10.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125308/09-linux-owner-return/007-s7.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125308/09-linux-owner-return/009-s10.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2881
+}

@@ -1,0 +1,14 @@
+2026-12-04T12:48:32.094Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state /tmp/proof1120-mock-state-3	started	0ms
+2026-12-04T12:48:33.094Z	mock-account	127.0.0.1:3008	listening	1000ms
+2026-12-04T12:48:33.486Z	plant	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124832-bed6a742/bir_data.db	legacy fixture generated	0ms
+2026-12-04T12:48:33.486Z	launch	nsh-run-agent linux /home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124832-bed6a742/bir_data.db	started	0ms
+2026-12-04T12:48:38.072Z	wait	window plane	ready	4585ms
+2026-12-04T12:48:38.073Z	device-marker	122	marker pid not alive at proof time: [Errno 3] No such process	0ms
+2026-12-04T12:48:38.073Z	device-marker	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124832-bed6a742/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T12:48:44.011Z	recipe	sign-in-mock	pass	5921ms
+2026-12-04T12:48:44.027Z	app.info	info	answered	15ms
+2026-12-04T12:48:44.033Z	resolve	$quit_key	menu.eBIRForms/Quit eBIRForms#63	4ms
+2026-12-04T12:48:44.144Z	recipe	lock-quit-reopen	fail at quit: unknown binding `menu.eBIRForms/Quit eBIRForms#63`	47ms
+2026-12-04T12:48:44.408Z	stop	app	stopped	264ms
+2026-12-04T12:48:44.411Z	stop	mock-account	stopped	3ms
+2026-12-04T12:48:44.413Z	clean	/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124832-bed6a742	mock device store and scratch database removed	0ms

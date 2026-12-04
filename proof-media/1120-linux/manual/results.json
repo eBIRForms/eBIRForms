@@ -1,0 +1,32 @@
+[
+ {
+  "scenario": "1-happy-path-reset",
+  "ok": true,
+  "detail": "code from the mock's mail opened Set PIN; new PIN reached Home"
+ },
+ {
+  "scenario": "1-old-pin-refused",
+  "ok": true,
+  "detail": "after typing the old PIN 1357: 'Wrong PIN.'"
+ },
+ {
+  "scenario": "1-new-pin-opens",
+  "ok": true,
+  "detail": "the new PIN opened the lock; Home visible"
+ },
+ {
+  "scenario": "2-wrong-code-five-times",
+  "ok": true,
+  "detail": "sentences: [\"That reset code is not right.\", \"That reset code is not right.\", \"That reset code is not right.\", \"That reset code is not right.\", \"Too many wrong codes. Ask for a new reset code.\"]"
+ },
+ {
+  "scenario": "3-cross-account-code",
+  "ok": true,
+  "detail": "code mailed for account A typed into account B's reset: 'That reset code is not right.' (B's own reset page: 'We sent a 6-digit reset code to br\u2022\u2022\u2022@example.com'; lock account: 'br\u2022\u2022\u2022@example.com'; A's code != B's mailed code: True)"
+ },
+ {
+  "scenario": "4-quit-reopen-on-code-page",
+  "ok": true,
+  "detail": "after quit/reopen: owner-lock-page visible: True; reset panel still open: False; frame (unlocked home) visible: False; gate visible: False; reset-sent line: None | notable nodes: lock-forgot, lock-sign-out, owner-lock-account, owner-lock-heading, owner-lock-page, owner-lock-pin"
+ }
+]

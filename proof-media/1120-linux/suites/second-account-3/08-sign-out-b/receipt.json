@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "sign-out-mock-phone",
+  "fingerprint": "fnv1a64:82389d0654edcf2f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 378
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 413
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 399
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 568
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 688
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 22,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125104/08-sign-out-b/011-s11.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-125104/08-sign-out-b/011-s11.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2507
+}

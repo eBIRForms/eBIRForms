@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:cafb1649a04f2ed6",
+ "session_reused": true,
+ "elapsed_ms": 12,
+ "recipe": "lock-quit-reopen.json",
+ "steps": [
+  {
+   "id": "frame-before-quit",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "quit",
+   "ok": false,
+   "error": "unknown binding `menu.eBIRForms/Quit eBIRForms#63`",
+   "error_code": "host_error",
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 0
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:cafb1649a04f2ed6"
+ ],
+ "split": true,
+ "ok": false
+}

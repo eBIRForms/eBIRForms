@@ -1,0 +1,52 @@
+{
+ "suite": "lock-quit-reopen-mock",
+ "target": "linux",
+ "started": "20261204-124832",
+ "out": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124832",
+ "cli_version": "0.5.0",
+ "app_commit": "a8cef777",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124832-bed6a742",
+ "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124832-bed6a742/rooms/35e4d112787b2cc8908d23fa8ce63698/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5921,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock.wants"
+  },
+  {
+   "name": "lock-quit-reopen",
+   "status": "fail",
+   "ms": 47,
+   "note": null,
+   "file": "agent-recipes/e2e/lock-quit-reopen.json",
+   "step": "quit",
+   "error": "unknown binding `menu.eBIRForms/Quit eBIRForms#63`",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124832/02-lock-quit-reopen/failure.png",
+   "tree": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124832/02-lock-quit-reopen/failure-tree.json"
+  }
+ ]
+}

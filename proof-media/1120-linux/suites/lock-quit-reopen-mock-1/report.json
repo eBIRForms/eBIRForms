@@ -1,0 +1,46 @@
+{
+ "suite": "lock-quit-reopen-mock",
+ "target": "linux",
+ "started": "20261204-124754",
+ "out": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261204-124754",
+ "cli_version": "0.5.0",
+ "app_commit": "a8cef777",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124754-2d3ec7d6",
+ "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261204-124754-2d3ec7d6/rooms/02c86d0077959f768b494c58693edc04/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5984,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock.wants"
+  },
+  {
+   "name": "lock-quit-reopen",
+   "status": "pass",
+   "ms": 6073,
+   "note": null,
+   "file": "agent-recipes/e2e/lock-quit-reopen.json"
+  }
+ ]
+}
