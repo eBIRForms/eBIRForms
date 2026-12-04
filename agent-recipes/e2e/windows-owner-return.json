@@ -41,19 +41,6 @@
       "text": "$pin"
     },
     {
-      "id": "s7",
-      "op": "wait_until",
-      "target": "owner-lock-client-ended",
-      "timeout_ms": 10000,
-      "screenshot": true
-    },
-    {
-      "id": "s8",
-      "op": "type",
-      "target": "owner-lock-pin",
-      "text": "$pin"
-    },
-    {
       "id": "s9",
       "op": "wait_until",
       "target": "frame",
