@@ -1,0 +1,103 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:88dafd98a9afc4ed",
+ "session_reused": true,
+ "elapsed_ms": 2117,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053923/04-draft-gate-row8b-steps/relaunch-part-2-shots/006-offer-still-up.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053923/04-draft-gate-row8b-steps/relaunch-part-2-shots/008-after-not-now.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053923/04-draft-gate-row8b-steps/relaunch-part-2-shots/009-home-without-pin.png",
+   "ok": true
+  }
+ ],
+ "recipe": "draft-gate-row8b-steps.json",
+ "steps": [
+  {
+   "id": "home-own",
+   "ok": true,
+   "elapsed_ms": 54
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 183,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-first",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "right-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 750
+  },
+  {
+   "id": "offer",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "lock-key",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 256
+  },
+  {
+   "id": "after-lock",
+   "ok": true,
+   "elapsed_ms": 0
+  },
+  {
+   "id": "offer-still-up",
+   "ok": true,
+   "elapsed_ms": 95,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053923/04-draft-gate-row8b-steps/relaunch-part-2-shots/006-offer-still-up.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "not-now",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 517
+  },
+  {
+   "id": "after-not-now",
+   "ok": true,
+   "elapsed_ms": 84,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053923/04-draft-gate-row8b-steps/relaunch-part-2-shots/008-after-not-now.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "home-without-pin",
+   "ok": true,
+   "elapsed_ms": 156,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-053923/04-draft-gate-row8b-steps/relaunch-part-2-shots/009-home-without-pin.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:737824d12ed05428",
+  "fnv1a64:88dafd98a9afc4ed"
+ ],
+ "split": true,
+ "ok": true
+}
