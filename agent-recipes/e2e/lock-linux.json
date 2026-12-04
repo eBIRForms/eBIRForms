@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "The Linux desktop lock flow: mock sign-in, the owner PIN set, the session lock notice, the lock page, the PIN opening it again. The lock notice itself is the driver's: logind has no graphical session on a headless host, so the driver emits the same org.freedesktop.login1.Session.Lock signal the desktop's locker would, on the session object the app follows. See docs/dev/linux-lock.md.",
+ "description": "The Linux desktop lock flow: mock sign-in, the owner PIN set, the session lock notice, the lock page, the PIN opening it again. The lock notice itself is the driver's: logind has no graphical session on a headless host, so the driver emits the same org.freedesktop.login1.Session.Lock signal the desktop's locker would, on the session object the app follows. See docs/dev/linux-lock.md. The suite is not self-contained: it needs docs/proof/531/drive-linux-lock.sh driving it, with XDG_SESSION_ID and DBUS_SYSTEM_BUS_ADDRESS passed into the container.",
  "recipes": [
   {
    "name": "sign-in-mock-fresh",
