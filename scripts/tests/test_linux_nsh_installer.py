@@ -69,6 +69,16 @@ class LinuxNshInstallerTests(unittest.TestCase):
         self.assertFalse(desktop.exists())
         self.assertFalse((self.home / ".local/bin/ebirforms").is_symlink())
 
+    def test_release_tarball_carries_the_curated_desktop_metadata(self) -> None:
+        build = (ROOT / "packaging/linux/build-packages.sh").read_text()
+        curated = (ROOT / "assets/linux/dev.goldcoders.bir.desktop").read_text()
+        replacement = 'install -m644 "$ROOT/assets/linux/dev.goldcoders.bir.desktop" "$payload/dev.goldcoders.bir.desktop"'
+        archive = 'tar -czf "$OUT/$base.tar.gz"'
+        self.assertIn("Comment=Prepare, validate and file Philippine BIR tax returns", curated)
+        self.assertIn("Categories=Office;Finance;", curated)
+        self.assertIn(replacement, build)
+        self.assertLess(build.index(replacement), build.index(archive))
+
     def test_empty_download_directory_is_rejected(self) -> None:
         for path in self.downloads.iterdir():
             path.unlink()

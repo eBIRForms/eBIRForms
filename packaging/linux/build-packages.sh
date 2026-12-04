@@ -31,6 +31,8 @@ test -x "$payload/$name"
 test ! -e "$payload/ebirforms-no-self-update"
 # Print preview reads these beside the executable, not from NSH assets.
 cp -a "$ROOT/print-overrides" "$payload/print-overrides"
+# NSH writes a generic launcher into the portable payload; use the curated Linux metadata there too, as the system packages do.
+install -m644 "$ROOT/assets/linux/dev.goldcoders.bir.desktop" "$payload/dev.goldcoders.bir.desktop"
 python3 "$ROOT/scripts/audit_no_legacy.py" --package-root "$payload"
 base="eBIRForms-Linux-${ARCH}-${VERSION}"
 tar -czf "$OUT/$base.tar.gz" -C "$stage" "$name"
