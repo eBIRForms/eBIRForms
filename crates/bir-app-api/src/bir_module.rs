@@ -4736,13 +4736,16 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
     // and the open room holds the database across the undo. The backup writes inside SQLite's
     // own transaction, so a failure leaves the live database whole — and the way-back copy is
     // still on disk beside it either way.
-    let install = (|| -> Result<(), String> {
-        #[cfg(test)]
-        if FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            return Err("the test's injected copy failure".to_string());
-        }
+    #[cfg(test)]
+    let fail_install_copy =
+        FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let fail_install_copy = false;
+    let install: Result<(), String> = if fail_install_copy {
+        Err("the test's injected copy failure".to_string())
+    } else {
         backup_copy_completed(&way_back, &db_path)
-    })();
+    };
 
     #[cfg(test)]
     let fail_undo_reopen =
