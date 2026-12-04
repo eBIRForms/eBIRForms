@@ -568,6 +568,7 @@ dependencies = [
  "gpui-agent",
  "libc",
  "reqwest",
+ "rusqlite",
  "serde",
  "serde_json",
  "tokio",
