@@ -335,26 +335,10 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_release_key_list_is_the_pin_and_the_override_needs_a_debug_or_lab_build() {
-        // SAFETY: only this test touches the variable.
-        unsafe { std::env::remove_var(KEYS_ENV) };
-        assert_eq!(
-            pinned_keys(),
-            TRUST_KEYS
-                .iter()
-                .map(|key| key.to_string())
-                .collect::<Vec<_>>()
-        );
-        unsafe { std::env::set_var(KEYS_ENV, " a , b ") };
-        let expected = if cfg!(any(debug_assertions, feature = "lab")) {
-            vec!["a".to_owned(), "b".to_owned()]
-        } else {
-            TRUST_KEYS.iter().map(|key| key.to_string()).collect()
-        };
-        assert_eq!(pinned_keys(), expected);
-        unsafe { std::env::remove_var(KEYS_ENV) };
-    }
+    // No test mutates BUWIZ_TRUST_KEYS in-process: the release-pin rule and the
+    // override parsing are proved per-instance in
+    // a_host_given_value_follows_the_same_rule_as_the_environment below, so a
+    // parallel test never observes a rewritten environment.
 
     #[test]
     fn a_host_given_value_follows_the_same_rule_as_the_environment() {

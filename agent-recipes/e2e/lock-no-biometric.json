@@ -6,12 +6,17 @@
    "name": "sign-in-mock",
    "file": "sign-in-mock.wants",
    "sign_in": true,
-   "required": true
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "lock-no-biometric",
    "file": "lock-no-biometric.wants",
-   "required": true
+   "linux": "lock-no-biometric-linux.wants",
+   "required": true,
+   "macos": "lock-no-biometric-macos.wants",
+   "ios": "lock-no-biometric-phone.wants",
+   "accounts": "mock"
   }
  ],
  "plant": "legacy-fixture"

@@ -12383,7 +12383,7 @@ mod tests {
     #[test]
     fn dummy_tin_requires_the_explicit_development_override() {
         const PROBE: &str = "BIR_TIN_OVERRIDE_PROBE";
-        if let Ok(mode) = std::env::var(PROBE) {
+        if let Ok(mode) = bir_core::test_env::var(PROBE) {
             setup();
             let opened = open("1700", 0);
             let mut draft = opened["draft"].clone();

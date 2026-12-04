@@ -1,6 +1,6 @@
 // The owner-PIN lock page as a component. Every decision and action is the injected LockInterface; nothing here is
 // the app's real lock.
-import { cleanup, signal, View } from "nsh";
+import { cleanup, effect, signal, View } from "nsh";
 import { Dialog, PinCells, Text } from "../../ui";
 import { ErrorLine, Labelled, OpenPage, PageButton, PageHeading, SoftLine, TextLink } from "./parts";
 import { maskAccount, type LockInterface } from "./lockInterface";
@@ -19,9 +19,29 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   const state = signal(props.face.lockState());
   const pin = signal("");
   const wrong = signal(false);
+  const clientEnded = signal(false);
   const forgotNote = signal(false);
   const signOutAsk = signal(false);
   const reread = () => state.set(props.face.lockState());
+  let automaticAsked = false;
+  effect(() => {
+    const next = props.face.lockState();
+    state.set(next);
+    // Windows Hello asks once by itself; Face ID and Touch ID wait for their button. The PIN remains visible as
+    // the fallback while the system sheet is up; a cancel changes nothing.
+    if (
+      !automaticAsked &&
+      props.automatic !== false &&
+      next.biometric === "windows_hello" &&
+      next.has_pin &&
+      !next.unlocked &&
+      !next.store_lost &&
+      next.wait_secs <= 0
+    ) {
+      automaticAsked = true;
+      setTimeout(props.face.biometric, 0);
+    }
+  });
   const timer = setInterval(() => {
     if (state().wait_secs > 0) reread();
   }, 1000);
@@ -34,23 +54,21 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
     const call = state().needs_totp && !state().totp_proven ? props.face.verifyTotp(typed) : props.face.verify(typed);
     void Promise.resolve(call).then((result) => {
       pin.set("");
-      if (result.kind === "wrong") {
-        wrong.set(true);
-      } else if (result.kind === "wait") {
-        wrong.set(false);
+      wrong.set(result.kind === "wrong");
+      clientEnded.set(result.kind === "client-ended");
+      if (result.kind === "wait") {
         state.set({ ...state(), wait_secs: result.secs });
       } else if (result.kind === "lost") {
         state.set({ ...state(), store_lost: true, wait_secs: 0 });
-      } else {
-        wrong.set(false);
       }
       reread();
     });
   };
   const biometric = () => state().biometric;
   const forgot = () => {
-    props.face.forgot();
-    forgotNote.set(props.face.forgotShowsFallback());
+    void Promise.resolve(props.face.forgot())
+      .then((verified) => forgotNote.set(!verified))
+      .catch(() => forgotNote.set(true));
   };
   const signOutPressed = () => {
     if (state().returns_waiting > 0) signOutAsk.set(true);
@@ -60,18 +78,6 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
     signOutAsk.set(false);
     void props.face.signOut();
   };
-  // Windows Hello asks once by itself; Face ID and Touch ID wait for their button. The PIN remains visible as
-  // the fallback while the system sheet is up; a cancel changes nothing.
-  if (
-    props.automatic !== false &&
-    biometric() === "windows_hello" &&
-    state().has_pin &&
-    !state().unlocked &&
-    !state().store_lost &&
-    state().wait_secs <= 0
-  ) {
-    setTimeout(props.face.biometric, 0);
-  }
   return (
     <OpenPage testID="owner-lock-page">
       <PageHeading testID="owner-lock-heading">Unlock eBIRForms</PageHeading>
@@ -87,6 +93,9 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
           </If>
           <If when={wrong()}>
             <ErrorLine message={state().needs_totp && !state().totp_proven ? "Wrong PIN or code." : "Wrong PIN."} testID="owner-lock-error" />
+          </If>
+          <If when={clientEnded()}>
+            <Text variant="meta" tone="fg2" class="text-center" testID="owner-lock-client-ended">Client sign-in ended. Enter the owner PIN again to unlock.</Text>
           </If>
           <If when={biometric() !== "none"}>
             <PageButton testID="lock-biometric" label={BIOMETRIC_LABEL[biometric() as keyof typeof BIOMETRIC_LABEL]} icon="lock" onPress={props.face.biometric} />

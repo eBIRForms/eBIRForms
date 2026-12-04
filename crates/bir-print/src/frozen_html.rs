@@ -9134,8 +9134,8 @@ mod tests {
     #[test]
     #[ignore = "writes the group table report"]
     fn uniform_amount_group_table() {
-        let path =
-            std::env::var("GROUP_TABLE_OUT").unwrap_or_else(|_| "../../group-table.md".to_string());
+        let path = bir_core::test_env::var("GROUP_TABLE_OUT")
+            .unwrap_or_else(|_| "../../group-table.md".to_string());
         let out = uniform_amount_group_table_markdown();
         std::fs::write(&path, &out).expect("write group table");
         eprintln!("wrote {path} ({} bytes)", out.len());
@@ -13519,8 +13519,8 @@ no bundle
     #[ignore = "writes the overflow probe's documents for a diff"]
     fn write_overflow_probe_documents() {
         let (Some(out), Some(sheets)) = (
-            std::env::var_os("OVERFLOW_PROBE_OUT"),
-            std::env::var("OVERFLOW_PROBE_SHEETS").ok(),
+            bir_core::test_env::var_os("OVERFLOW_PROBE_OUT"),
+            bir_core::test_env::var("OVERFLOW_PROBE_SHEETS").ok(),
         ) else {
             return;
         };
@@ -14531,7 +14531,7 @@ no bundle
             env!("CARGO_MANIFEST_DIR"),
             "/src/fixtures/overflow-goldens.json"
         );
-        if std::env::var_os("BIR_PRINT_BLESS_OVERFLOW").is_some() {
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_OVERFLOW").is_some() {
             std::fs::write(path, serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
             return;
         }
@@ -15009,7 +15009,7 @@ no bundle
             })
             .collect();
         assert!(keys > 100, "{keys} plain-box keys filled to fit");
-        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
             let root = concat!(env!("CARGO_MANIFEST_DIR"), "/src/fixtures/");
             std::fs::write(
                 format!("{root}fitting-goldens.json"),
@@ -15155,7 +15155,7 @@ no bundle
             band_fields("1706-2018").contains_key("frm1706:txtBuyerName"),
             "1706's buyer name is filled"
         );
-        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
             std::fs::write(
                 concat!(
                     env!("CARGO_MANIFEST_DIR"),
@@ -15317,8 +15317,8 @@ no bundle
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
         assert_eq!(total, 1433, "band boxes");
-        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
-            || std::env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
+            || bir_core::test_env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
         {
             std::fs::write(
                 concat!(
