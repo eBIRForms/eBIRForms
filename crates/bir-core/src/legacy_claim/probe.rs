@@ -197,6 +197,25 @@ fn read_copy(copy: &Path) -> Result<Probe, Failure> {
                 &format!("quick_check: {check}"),
             ));
         }
+        // The move proves its copy with the stricter integrity_check. Run the
+        // same check here, before anything is moved: index damage quick_check
+        // does not cover is the file's permanent state, never a copy-loop surprise.
+        let integrity = {
+            let mut statement = conn
+                .prepare("PRAGMA integrity_check")
+                .map_err(|error| sqlite_failure("integrity_check", error))?;
+            statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(|error| sqlite_failure("integrity_check", error))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(|error| sqlite_failure("integrity_check", error))?
+        };
+        if integrity != ["ok"] {
+            return Err(permanent(
+                PermanentReason::Damaged,
+                &format!("integrity_check: {}", integrity.join("; ")),
+            ));
+        }
         let user_version: i32 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .map_err(|error| sqlite_failure("user_version", error))?;
