@@ -1384,9 +1384,12 @@ function watchUpdate(): void {
 export const ACCOUNT_VALIDATE_IDLE_MS = 5 * 60_000;
 export const ACCOUNT_VALIDATE_QUEUED_MS = 60_000;
 export const ACCOUNT_VALIDATE_FOCUS_MS = 60_000;
+/** One validation waits on the host for at most this long: a hung `/me` call must not wedge the single-flight flag. */
+export const ACCOUNT_VALIDATE_CALL_MS = 10_000;
 const ACCOUNT_VALIDATE_TICK_MS = 5_000;
 let accountValidateLast = 0;
 let accountValidateRunning = false;
+let accountValidateFlight = 0;
 
 /**
  * One cheap `/me` validation of the stored sign-in. The host closes a server-ended session; the shell's ordinary
@@ -1395,15 +1398,28 @@ let accountValidateRunning = false;
 async function validateCloudAccount(minMs: number): Promise<void> {
   if (!chromeVisible() || cloudLocked() || appLocked() || accountValidateRunning) return;
   const now = Date.now();
-  if (minMs > 0 && now - accountValidateLast < minMs) return;
+  const elapsed = now - accountValidateLast;
+  // A backward clock step makes the elapsed time negative, which is always under the floor: validation would mute
+  // until the clock caught up. Negative elapsed wall time is no evidence of freshness, so the sign-in validates.
+  if (minMs > 0 && elapsed >= 0 && elapsed < minMs) return;
   accountValidateLast = now;
   accountValidateRunning = true;
+  const flight = ++accountValidateFlight;
+  // A host call that never settles cannot be cancelled, but it must not wedge validation: past the call bound the
+  // flight is abandoned — its late finish no longer touches the flag — and the next due validation may start. The
+  // timer measures the call's own real time, never the wall clock, so a clock step cannot abandon a healthy call.
+  setTimeout(() => {
+    if (accountValidateFlight === flight && accountValidateRunning) {
+      accountValidateRunning = false;
+      store.logScreen("warn", `account validation: the host did not answer in ${ACCOUNT_VALIDATE_CALL_MS / 1000} seconds; validation goes on`);
+    }
+  }, ACCOUNT_VALIDATE_CALL_MS);
   try {
     await bir.cloud_account_refresh();
   } catch (error) {
     store.logScreen("warn", `account validation: ${errorText(error)}`);
   } finally {
-    accountValidateRunning = false;
+    if (accountValidateFlight === flight) accountValidateRunning = false;
   }
 }
 
