@@ -15,6 +15,15 @@ pub enum ReceiptConfirmationOutcome {
     Ignored,
 }
 
+/// Ordinary re-read state for one stored receipt mail. The first body read is stamped
+/// but is not a recheck; `recheck_count` counts only later unverified-evidence re-reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptMailBodyReadState {
+    pub recheck_count: i64,
+    pub last_body_read_at: Option<String>,
+    pub auth_rule_version: i64,
+}
+
 /// #860: the receipt row's own identity — the confirmation a mail carries, nothing else.
 /// Two mails carrying the same confirmation are the same receipt (one row); two different
 /// confirmations are two rows even when they share a filename, which an original and its
@@ -313,6 +322,130 @@ impl Database {
         rows.collect::<Result<Vec<_>, _>>().map_err(DbError::Sqlite)
     }
 
+    fn receipt_mail_body_read_state_from_row(
+        row: &rusqlite::Row<'_>,
+    ) -> Result<ReceiptMailBodyReadState, rusqlite::Error> {
+        Ok(ReceiptMailBodyReadState {
+            recheck_count: row.get(0)?,
+            last_body_read_at: row.get(1)?,
+            auth_rule_version: row.get(2)?,
+        })
+    }
+
+    /// The RFC Message-ID stored for this IMAP key, when one was captured.
+    pub fn receipt_mail_rfc_message_id(
+        &self,
+        uidvalidity: u32,
+        uid: u32,
+        mailbox: &str,
+    ) -> Result<Option<String>, DbError> {
+        self.conn
+            .query_row(
+                "SELECT message_id FROM receipt_mail_messages
+                 WHERE uidvalidity = ?1 AND uid = ?2 AND mailbox = ?3",
+                params![
+                    uidvalidity,
+                    uid,
+                    crate::profile::normalize_inbox_email(mailbox)
+                ],
+                |row| row.get(0),
+            )
+            .optional()
+            .map(|value: Option<Option<String>>| value.flatten())
+            .map_err(DbError::from)
+    }
+
+    /// Ordinary body re-read state for this IMAP key.
+    pub fn receipt_mail_body_read_state(
+        &self,
+        uidvalidity: u32,
+        uid: u32,
+        mailbox: &str,
+    ) -> Result<Option<ReceiptMailBodyReadState>, DbError> {
+        self.conn
+            .query_row(
+                "SELECT recheck_count, last_body_read_at, auth_rule_version
+                 FROM receipt_mail_messages
+                 WHERE uidvalidity = ?1 AND uid = ?2 AND mailbox = ?3",
+                params![
+                    uidvalidity,
+                    uid,
+                    crate::profile::normalize_inbox_email(mailbox)
+                ],
+                Self::receipt_mail_body_read_state_from_row,
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
+    /// Ordinary body re-read state across every IMAP key seen for this RFC Message-ID.
+    /// The highest count is the message's count; duplicate keys do not multiply one read.
+    pub fn receipt_mail_body_read_state_for_message_id(
+        &self,
+        message_id: &str,
+        mailbox: &str,
+    ) -> Result<Option<ReceiptMailBodyReadState>, DbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT recheck_count, last_body_read_at, auth_rule_version
+             FROM receipt_mail_messages
+             WHERE message_id = ?1 AND mailbox = ?2",
+        )?;
+        let rows = stmt
+            .query_map(
+                params![message_id, crate::profile::normalize_inbox_email(mailbox)],
+                Self::receipt_mail_body_read_state_from_row,
+            )?
+            .collect::<Result<Vec<_>, _>>()?;
+        if rows.is_empty() {
+            return Ok(None);
+        }
+        let mut state = ReceiptMailBodyReadState {
+            recheck_count: 0,
+            last_body_read_at: None,
+            auth_rule_version: i64::MAX,
+        };
+        for row in rows {
+            state.recheck_count = state.recheck_count.max(row.recheck_count);
+            if state.last_body_read_at.as_deref().is_none_or(|current| {
+                row.last_body_read_at
+                    .as_deref()
+                    .is_some_and(|candidate| candidate > current)
+            }) {
+                state.last_body_read_at = row.last_body_read_at;
+            }
+            state.auth_rule_version = state.auth_rule_version.min(row.auth_rule_version);
+        }
+        Ok(Some(state))
+    }
+
+    /// Count one later body re-read of an unverified stored mail.
+    pub fn record_receipt_mail_recheck(
+        &self,
+        uidvalidity: u32,
+        uid: u32,
+        mailbox: &str,
+        message_id: Option<&str>,
+    ) -> Result<(), DbError> {
+        self.conn.execute(
+            "UPDATE receipt_mail_messages
+             SET recheck_count = recheck_count + 1,
+                 last_body_read_at = :now,
+                 auth_rule_version = :rule_version
+             WHERE mailbox = :mailbox
+               AND ((uidvalidity = :uidvalidity AND uid = :uid)
+                    OR (:message_id IS NOT NULL AND message_id = :message_id))",
+            rusqlite::named_params! {
+                ":now": chrono::Utc::now().to_rfc3339(),
+                ":rule_version": crate::receipt_auth::RECEIPT_AUTHENTICATION_RULE_VERSION,
+                ":mailbox": crate::profile::normalize_inbox_email(mailbox),
+                ":uidvalidity": uidvalidity,
+                ":uid": uid,
+                ":message_id": message_id,
+            },
+        )?;
+        Ok(())
+    }
+
     /// Whether a receipt already stored came from this IMAP UIDVALIDITY/UID pair.
     pub fn has_receipt_mail_message(
         &self,
@@ -429,15 +562,18 @@ impl Database {
         message_id: Option<&str>,
     ) -> Result<(), DbError> {
         self.conn.execute(
-            "INSERT INTO receipt_mail_messages (receipt_id, uidvalidity, uid, mailbox, message_id)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO receipt_mail_messages
+                (receipt_id, uidvalidity, uid, mailbox, message_id, last_body_read_at, auth_rule_version)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT(uidvalidity, uid, mailbox) DO NOTHING",
             params![
                 receipt_id,
                 uidvalidity,
                 uid,
                 crate::profile::normalize_inbox_email(mailbox),
-                message_id
+                message_id,
+                chrono::Utc::now().to_rfc3339(),
+                crate::receipt_auth::RECEIPT_AUTHENTICATION_RULE_VERSION,
             ],
         )?;
         Ok(())
