@@ -1,0 +1,17 @@
+2026-12-04T06:35:55.261Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T06:35:57.281Z	mock-account	127.0.0.1:3008	listening	2018ms
+2026-12-04T06:35:57.281Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261203-223554-534f47e6/bir_data.db	started	0ms
+2026-12-04T06:37:27.524Z	wait	window plane	ready	90240ms
+2026-12-04T06:37:27.526Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261203-223554-534f47e6/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T06:37:38.078Z	recipe	sign-in-mock-fresh	pass	10240ms
+2026-12-04T06:37:38.117Z	app.info	info	answered	38ms
+2026-12-04T06:37:38.816Z	recipe	setup-start	pass	698ms
+2026-12-04T06:37:40.416Z	resolve	$tin_field	new-tp-tin	19ms
+2026-12-04T06:38:02.930Z	recipe	sign-up	pass	24114ms
+2026-12-04T06:38:10.307Z	recipe	tax-year	pass	7376ms
+2026-12-04T06:38:12.649Z	recipe	open-2551q	pass	2342ms
+2026-12-04T06:38:31.474Z	recipe	money-boxes	pass (fallback: needs a host listing system.keyboard_hide)	18825ms
+2026-12-04T06:39:49.699Z	stop	app	stopped	327ms
+2026-12-04T06:39:50.221Z	close	ios	the app stopped on the device	521ms
+2026-12-04T06:39:50.227Z	stop	mock-account	stopped	5ms
+2026-12-04T06:39:50.230Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261203-223554-534f47e6	mock device store and scratch database removed	0ms
