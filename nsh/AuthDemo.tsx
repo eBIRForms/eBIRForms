@@ -85,6 +85,8 @@ interface Params extends EmailParams {
   /** A TOTP-only owner lock (the pre-owner-PIN upgrade): this is the correct six-digit code. */
   ownerTotp?: string;
   ownerLocked?: boolean;
+  /** The filing data has a client PIN but no owner credential: lockable, yet owner_lock_state has no owner credential. */
+  clientCredentialOnly?: boolean;
   ownerProof?: "verified" | "unavailable";
   /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
   ownerLockReadFailAfterLockNow?: number;
@@ -501,7 +503,7 @@ function fakeAccount(p: Params): void {
     h.lock_now = () => {
       called("lock_now");
       lockNowSeen = true;
-      if (!owner.has_credential) return false;
+      if (!owner.has_credential && p.clientCredentialOnly !== true) return false;
       owner.unlocked = false;
       return true;
     };
