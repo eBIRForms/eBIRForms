@@ -357,20 +357,44 @@ fn end_closing_worker() {
     CLOSING_WORKERS_CHANGED.notify_all();
 }
 
+/// The handoff's release as a drop guard (#1033): the finisher's `after` carries it, so a
+/// panic anywhere between registering the close and running the release — the finisher
+/// thread's own unwinding included — still drops the count, and no later sign-in parks on
+/// a dead close.
+struct ClosingWorkerRelease;
+
+impl Drop for ClosingWorkerRelease {
+    fn drop(&mut self) {
+        end_closing_worker();
+    }
+}
+
 /// Wait while an owner-ending close is finishing its worker. Claims and worker starts run
 /// outside SESSION, so this wait never holds the machine's lock open.
 pub(crate) fn wait_for_closing_worker() {
+    // The wait is bounded (#1033): past the bound the next account is admitted while the old
+    // runtime may still be ending — its stragglers are fenced by epoch and owner, so the
+    // bound costs a slow finish its ordering, never a later sign-in its liveness. A release
+    // that never comes (a finisher dying before the drop guard existed) can no longer park
+    // every later sign-in forever.
+    const BOUND: std::time::Duration = std::time::Duration::from_millis(5500);
     let closing = lock(&CLOSING_WORKERS).closing > 0;
     if closing {
         hooks::at("submission_close.waiting");
+        let deadline = std::time::Instant::now() + BOUND;
         let mut closing = lock(&CLOSING_WORKERS);
         if closing.closing > 0 {
             closing.waiting += 1;
             CLOSING_WORKERS_CHANGED.notify_all();
             while closing.closing > 0 {
-                closing = CLOSING_WORKERS_CHANGED
-                    .wait(closing)
+                let left = deadline.saturating_duration_since(std::time::Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                let (guard, _) = CLOSING_WORKERS_CHANGED
+                    .wait_timeout(closing, left)
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
+                closing = guard;
             }
             closing.waiting -= 1;
         }
@@ -520,10 +544,9 @@ fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
         // later return, and nothing of it can run under the next account.
         let worker_close_tracked = outcome.worker_close_tracked;
         if let Some(worker) = outcome.worker.take() {
+            let release = worker_close_tracked.then_some(ClosingWorkerRelease);
             crate::bir_module::finish_taken_submission_worker(worker, move || {
-                if worker_close_tracked {
-                    end_closing_worker();
-                }
+                drop(release);
             });
             outcome.worker_close_tracked = false;
         } else if worker_close_tracked {
@@ -2616,10 +2639,9 @@ pub(crate) fn reset_for_tests() {
         )
     };
     if let Some(worker) = worker {
+        let release = worker_close_tracked.then_some(ClosingWorkerRelease);
         crate::bir_module::finish_taken_submission_worker(worker, move || {
-            if worker_close_tracked {
-                end_closing_worker();
-            }
+            drop(release);
         });
     } else if worker_close_tracked {
         end_closing_worker();
@@ -5535,6 +5557,96 @@ mod tests {
                 assert!(
                     crate::bir_module::submission_worker_started(),
                     "B's worker started after the ordered handoff"
+                );
+            },
+        );
+    }
+
+    /// #1033 (a): a finisher that panics must still release the handoff — the release rides
+    /// the unwinding drop, so B's sign-in opens instead of parking on the dead close forever.
+    #[test]
+    fn a_panicking_finisher_still_releases_the_sign_in_handoff() {
+        crate::test_isolation::run_in_child(
+            "session::tests::a_panicking_finisher_still_releases_the_sign_in_handoff",
+            || {
+                let _turn = test_turn();
+                let _scratch = scratch();
+                permit_claim_threads();
+                let owner_a = seed_stored("user-a", false);
+                begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+                join_claim_threads();
+                assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+                assert!(
+                    crate::bir_module::submission_worker_started(),
+                    "A's commit started the worker"
+                );
+
+                // Pause the close after its SESSION half: the phase is already SignedOut when B
+                // opens, so no replacement close of B's own consumes the panic hook — the
+                // panicking finisher is the ender's, as in production.
+                let close_gate = hooks::pause("finish_close.before_worker_stop");
+                crate::bir_module::FINISH_WORKER_PANIC_FOR_TEST
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                let key_a = bir_core::account_session::OwnerKey {
+                    origin: owner_a.origin.clone(),
+                    user_id: owner_a.user_id.clone(),
+                };
+                let epoch_a = snapshot().epoch;
+                let credential = format!("refresh-{}", owner_a.user_id);
+                let device = bir_core::platform::capture_device_dir_override();
+                let database = bir_core::db::capture_database_path_override();
+                let ender = std::thread::spawn(move || {
+                    database
+                        .run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
+                });
+                close_gate.reached();
+
+                let owner_b = seed_stored("user-b", false);
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                close_gate.release();
+                // Bounded on purpose: before the fix B parks forever on the dead close — the red
+                // proof must fail, not hang.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while snapshot().phase_kind != PhaseKind::Open {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "B never opened: the panicking finisher took the handoff release with it"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                let _ = ender.join();
+            },
+        );
+    }
+
+    /// #1033 (b): a release that never comes must not park a later claim forever — the wait
+    /// is bounded, because past the bound the stragglers are fenced by epoch and owner.
+    #[test]
+    fn the_sign_in_handoff_wait_is_bounded() {
+        crate::test_isolation::run_in_child(
+            "session::tests::the_sign_in_handoff_wait_is_bounded",
+            || {
+                begin_closing_worker();
+                let waiter = std::thread::spawn(|| {
+                    let started = std::time::Instant::now();
+                    wait_for_closing_worker();
+                    started.elapsed()
+                });
+                // Bounded on purpose: before the fix the waiter never returns — the red proof
+                // must fail here, not hang.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while !waiter.is_finished() {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the wait never returned: a release that never comes parks the claim forever"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                let waited = waiter.join().unwrap();
+                end_closing_worker();
+                assert!(
+                    waited >= std::time::Duration::from_secs(5),
+                    "the wait gave up too early at {waited:?} — a real finish needs its time"
                 );
             },
         );
