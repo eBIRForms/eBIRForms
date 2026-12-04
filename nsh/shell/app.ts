@@ -331,6 +331,9 @@ function ownerLockPageState() {
 
 /** The account room is open now: reload/enter the app through the ordinary account-open path. */
 async function ownerPinAccepted(): Promise<void> {
+  // The host hides an offer while the owner lock is up. Read it again after every owner proof and
+  // before the frame can open: an offer page or the legacy unlock page then stands in front of Home.
+  rereadMigration();
   ownerUnlockSucceeded.update((n) => n + 1);
   await accountOpened(bootStart);
 }
