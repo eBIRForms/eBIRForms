@@ -119,7 +119,8 @@ SIGN_IN_OWNER_PIN_IDS = (
     "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done", "set-pin-error",
     "owner-lock-page", "owner-lock-pin",
 )
-SIGN_IN_CLIENT_IDS = ("lock-client-sign-in", "sign-in", "auth-tin", "auth-tp-pin", "auth-submit")
+SIGN_IN_CLIENT_IDS = ("lock-client-sign-in", "sign-in", "auth-tin", "auth-tp-pin", "auth-submit",
+                      "auth-owner-pin-return")
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
