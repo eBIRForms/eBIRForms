@@ -1,0 +1,132 @@
+{
+ "suite": "1044-server-ending-save",
+ "target": "macos",
+ "started": "20261204-043032",
+ "out": "$HOME/repos/ebirforms-1053/docs/proof/1057/final-macos-recorded",
+ "cli_version": "0.5.0",
+ "app_commit": "65ef1961",
+ "mock_relay_url": "http://127.0.0.1:56591",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261204-043032-fa0c928e",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261204-043032-fa0c928e/rooms/e566f4d1e3e6ad5a5bede1ab9e2794f0/bir_data.db",
+ "mock_relay_submissions": 0,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4901,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 619,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7825,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6652,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 78,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "prepare-queue",
+   "status": "pass",
+   "ms": 16548,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-desktop.json"
+  },
+  {
+   "name": "queue-return",
+   "status": "pass",
+   "ms": 1611,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-return-527.wants"
+  },
+  {
+   "name": "open-fresh-2551q",
+   "status": "pass",
+   "ms": 1866,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q.wants"
+  },
+  {
+   "name": "type-pending-amount",
+   "status": "pass",
+   "ms": 3623,
+   "note": null,
+   "file": "agent-recipes/e2e/type-pending-server-ending-1044.wants"
+  },
+  {
+   "name": "server-ends-session",
+   "status": "pass",
+   "ms": 1025,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "gate-over-form",
+   "status": "pass",
+   "ms": 29187,
+   "note": null,
+   "file": "agent-recipes/e2e/gate-over-form-1044.wants"
+  },
+  {
+   "name": "relay-count-unchanged",
+   "status": "pass",
+   "ms": 0,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "sign-in-again",
+   "status": "pass",
+   "ms": 3764,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-again-1044.wants"
+  },
+  {
+   "name": "readback-saved-amount",
+   "status": "pass",
+   "ms": 2580,
+   "note": null,
+   "file": "agent-recipes/e2e/readback-server-ending-1044.wants"
+  }
+ ]
+}
