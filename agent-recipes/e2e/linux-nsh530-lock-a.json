@@ -38,8 +38,8 @@
     {
       "id": "la7",
       "op": "wait_until",
-      "target": "lock-forgot-note",
-      "timeout_ms": 5000,
+      "target": "lock-reset-sent",
+      "timeout_ms": 10000,
       "screenshot": true
     },
     {

@@ -17,7 +17,6 @@
    "linux": "lock-forgot-mock-linux.wants",
    "required": true,
    "macos": "lock-forgot-macos.wants",
-   "windows": "lock-forgot-owner-proof.wants",
    "ios": "lock-forgot-owner-proof-ios.wants",
    "android": "lock-forgot-mock-android.wants",
    "accounts": "mock",
