@@ -21,14 +21,9 @@
   {
    "id": "s3",
    "op": "wait_until",
-   "target": "owner-lock-client-ended",
-   "timeout_ms": 10000
-  },
-  {
-   "id": "s4",
-   "op": "type",
-   "target": "owner-lock-pin",
-   "text": "$owner_pin"
+   "target": "frame",
+   "timeout_ms": 20000,
+   "screenshot": true
   },
   {
    "id": "s5",

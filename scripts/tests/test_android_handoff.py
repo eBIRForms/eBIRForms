@@ -9,10 +9,11 @@ SCRIPT = ROOT / "nsh" / "agent" / "android-handoff.sh"
 
 
 class AndroidHandoffTest(unittest.TestCase):
-    def test_the_window_token_is_written_once_not_rewritten_every_poll(self):
+    def test_the_window_token_is_written_for_each_launch_not_rewritten_every_poll(self):
         text = SCRIPT.read_text(encoding="utf-8")
         self.assertEqual(text.count("cat > files/gpui-agent-token.new"), 1)
-        self.assertIn('if [ -z "$window_token" ]; then', text)
+        self.assertEqual(text.count('write_window_token "$adb" "$serial"'), 2)
+        self.assertNotIn('while kill -0 "$launcher"', text)
 
     @unittest.skipIf(os.name == "nt", "the handoff shell suite needs a POSIX bash, not Windows WSL")
     def test_the_no_device_handoff_suite_passes(self):
