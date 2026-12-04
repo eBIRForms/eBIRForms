@@ -11,6 +11,12 @@ async function run(app: App, ms: number): Promise<void> {
   await (app.clock as unknown as { runFor(ms: number): Promise<void> }).runFor(ms);
 }
 
+function hostCalls(app: App): string[] {
+  const line = app.texts().find((t) => t.startsWith("calls:")) ?? "";
+  const list = line.slice("calls:".length).trim();
+  return list && list !== "none" ? list.split(",") : [];
+}
+
 async function toCode(app: App): Promise<void> {
   await app.waitFor("id:gate-start");
   await app.press("id:gate-start-continue");
@@ -54,6 +60,46 @@ test("desktop: the first account sign-in sets the device PIN before Home", async
   await app.type("id:set-pin-again", "1234");
   await app.press("id:set-pin-done");
   await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: Set PIN offers Windows Hello, and accepting enables it once before the room proceeds", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false, ownerBiometricOffer: true, ownerBiometricKind: "windows_hello" } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.type("id:set-pin-first", "1234");
+  await app.type("id:set-pin-again", "1234");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:biometric-offer-page", { timeout: 5000 });
+  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock eBIRForms. Windows Hello may accept its own PIN.");
+  await app.press("id:biometric-offer-yes");
+  await app.waitUntil(() => hostCalls(app).includes("set_owner_biometrics true"), { timeout: 5000 });
+  expect(hostCalls(app).filter((call) => call === "set_owner_biometrics true")).toHaveLength(1);
+  await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: Set PIN's Windows Hello offer can be declined without enabling it, and no offer appears without Hello", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false, ownerBiometricOffer: true, ownerBiometricKind: "windows_hello" } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.type("id:set-pin-first", "1234");
+  await app.type("id:set-pin-again", "1234");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:biometric-offer-page", { timeout: 5000 });
+  await app.press("id:biometric-offer-not-now");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(hostCalls(app)).not.toContain("set_owner_biometrics true");
+
+  const plain = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false } } });
+  await toCode(plain);
+  await plain.type("id:gate-code-boxes", "246810");
+  await plain.waitFor("id:set-pin-page", { timeout: 5000 });
+  await plain.type("id:set-pin-first", "1234");
+  await plain.type("id:set-pin-again", "1234");
+  await plain.press("id:set-pin-done");
+  await plain.waitFor("id:frame", { timeout: 5000 });
+  expect(plain.shows("id:biometric-offer-page")).toBe(false);
 }, 30_000);
 
 test("desktop: a first sign-in without first-run setup shows setup after Set PIN, never a blank page", async () => {
