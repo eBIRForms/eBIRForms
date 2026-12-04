@@ -3137,6 +3137,40 @@ mod tests {
     }
 
     #[test]
+    fn first_pin_unoffered_mac_login_still_ends_a_client_session_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        struct OsYes;
+        impl crate::hooks::Hooks for OsYes {
+            fn os_authenticate(&self, _reason: &str) -> bool {
+                true
+            }
+        }
+        crate::hooks::install_hooks(OsYes);
+
+        let room = Room::open("user-first-pin-client-mac-unoffered");
+        sign_first_pin_client_in(&room);
+        write_first_pin_claim(&room, bir_core::legacy_claim::UnlockedBy::ComputerLogin);
+        assert_eq!(state()["first_pin_proof_required"], true);
+        assert_eq!(state()["device_proof"], false);
+        crate::account_gate::lock_room_unlocked();
+        let answer = futures::executor::block_on(
+            crate::bir_module::module()
+                .begin(
+                    "mac_login",
+                    &HostArguments::new(vec![HostValue::Str("unlock".into())]),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(answer, HostValue::Bool(false));
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        assert!(!crate::account_gate::room_unlocked());
+        assert_eq!(state()["first_pin_proof_proven"], false);
+    }
+
+    #[test]
     fn first_pin_device_owner_proof_in_a_client_session_ends_it_locked_before_recording() {
         if crate::test_isolation::isolate() {
             return;

@@ -2636,6 +2636,11 @@ fn mac_login(
             );
             if offered {
                 crate::owner_lock_module::prove_first_pin_outside_client_session(&room)?;
+            } else if client_session {
+                crate::bir_module::with_account_database(|db| {
+                    crate::client_session::clear_taxpayer_sign_in(db)?;
+                    Ok(())
+                })?;
             }
             return Ok(HostValue::Bool(offered));
         }
