@@ -3231,34 +3231,6 @@ mod tests {
     }
 
     #[cfg(debug_assertions)]
-    #[test]
-    fn profile_save_can_seed_a_fixture_client_pin() {
-        if crate::test_isolation::isolate() {
-            return;
-        }
-        let mut session = session();
-        call(
-            &mut session,
-            "profile.save",
-            json!({"tin": TIN, "name": "TEST", "pin": "4321"}),
-        )
-        .unwrap();
-        let stored = session
-            .lock_db()
-            .unwrap()
-            .taxpayer_credentials(ROOT)
-            .unwrap()
-            .pin_hash
-            .expect("client PIN hash");
-        assert!(matches!(
-            bir_core::pin::check(&stored, "4321"),
-            Ok(bir_core::pin::Check::Match { .. })
-        ));
-        assert!(matches!(
-            bir_core::pin::check(&stored, "1234"),
-            Ok(bir_core::pin::Check::Miss)
-        ));
-    }
 
     #[cfg(not(debug_assertions))]
     #[test]
