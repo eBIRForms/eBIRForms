@@ -448,6 +448,7 @@ function fakeAccount(p: Params): void {
       if (ok) writeOwnerClientRecord(true);
       return ok;
     };
+    const realVerifyAdminPin = bir.verify_admin_pin;
     // ownerLockReadFailAfterLockNow: once the backgrounding lock_now lands, skip that many
     // display reads and throw exactly once — landing inside the verify() check a typed PIN
     // drives on the idle lock page, as a transient store read failure would (#1056).
@@ -501,7 +502,12 @@ function fakeAccount(p: Params): void {
       if (pin === expected) {
         // The host's one-step client-session rule (#1058): a correct owner PIN after a client session
         // opens the owner's frame directly, and the client record clears because the owner is back.
-        if (ownerClientRecord) writeOwnerClientRecord(false);
+        if (ownerClientRecord) {
+          writeOwnerClientRecord(false);
+          // The fake's PIN is outside the real host. Where the fixture has an admin PIN, that real
+          // owner proof ends the real host-side client record exactly as the real owner PIN would.
+          if (p.adminPin) realVerifyAdminPin(p.adminPin);
+        }
         owner.unlocked = true;
         if (p.deferredClaim === "solo") {
           createDemoTaxpayer();

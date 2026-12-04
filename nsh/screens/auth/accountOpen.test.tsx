@@ -862,6 +862,66 @@ test("desktop: the owner's way back from client entry restores the same admin se
   expect(app.shows("id:sign-in")).toBe(false);
 }, 30_000);
 
+test("desktop: an owner proof after client entry from a locked client session opens the owner's frame", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1357", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", clientHandoff: true } } });
+  await app.waitFor("id:auth-card", { timeout: 5000 });
+  await app.type("id:auth-tin", "000000000");
+  await app.type("id:auth-tp-pin", "1357");
+  await app.waitFor("id:frame", { timeout: 5000 });
+
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("text:session: taxpayer 000111225", { timeout: 5000 });
+
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.press("id:auth-owner-pin-return");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.texts()).toContain("session: open");
+  expect(app.texts()).toContain("returns: 000111225,000123453 | deadlines: 000111225,000123453 | taxpayers: 000111225,000123453");
+}, 30_000);
+
+test("desktop: a refused admin sign-in during client entry does not make the owner proof restore the client", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1357", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", clientHandoff: true } } });
+  await app.waitFor("id:auth-card", { timeout: 5000 });
+  await app.type("id:auth-tin", "000000000");
+  await app.type("id:auth-tp-pin", "1357");
+  await app.waitFor("id:frame", { timeout: 5000 });
+
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.clear("id:auth-tin");
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("text:session: taxpayer 000111225", { timeout: 5000 });
+
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.clear("id:auth-tin");
+  await app.type("id:auth-tin", "000000000");
+  await app.type("id:auth-tp-pin", "1357");
+  await app.wait(300);
+  expect(app.shows("id:frame")).toBe(false);
+  await app.press("id:auth-owner-pin-return");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.texts()).toContain("session: open");
+  expect(app.texts()).toContain("returns: 000111225,000123453 | deadlines: 000111225,000123453 | taxpayers: 000111225,000123453");
+}, 30_000);
+
 test("phone: after biometric clientEnded the next owner proof returns Home, not legacy sign-in", async () => {
   const app = await open(ENTRY, { width: 390, height: 844, platform: "android", clock: {}, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", clientHandoff: true, ownerBiometric: true } } });
   await app.waitFor("id:frame", { timeout: 5000 });
