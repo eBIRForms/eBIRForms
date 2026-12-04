@@ -4734,5 +4734,96 @@ class AccountsModeEntryTests(unittest.TestCase):
         self.assertFalse(E2E.account_mode_applies({"accounts": "mock"}, "bypass"))
 
 
+class FakeLog:
+    def __init__(self):
+        self.lines = []
+
+    def line(self, verb, target, result, ms):
+        self.lines.append((verb, target, result))
+
+
+class IosSystemSimctlTests(unittest.TestCase):
+    """#1044 box 7: the iOS lock path's simctl transitions are bounded, target the run's own
+    device, and relaunch through the same agent path as the first launch."""
+
+    UDID = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+
+    def run_capture(self, result=None, error=None):
+        calls = []
+
+        def capture(command, **kwargs):
+            calls.append((list(command), kwargs))
+            if error is not None:
+                raise error
+            return result or subprocess.CompletedProcess(command, 0, "", "")
+
+        return calls, capture
+
+    def test_simctl_carries_a_timeout(self):
+        calls, capture = self.run_capture()
+        with mock.patch.object(E2E.subprocess, "run", capture):
+            error = E2E.ios_system_simctl("background", self.UDID, FakeLog())
+        self.assertIsNone(error)
+        self.assertTrue(calls, "simctl was not invoked")
+        for _, kwargs in calls:
+            self.assertIn("timeout", kwargs, "the simctl call has no timeout")
+            self.assertGreater(kwargs["timeout"], 0)
+
+    def test_a_simctl_timeout_is_a_clear_failure(self):
+        error = subprocess.TimeoutExpired(["xcrun"], 30)
+        _, capture = self.run_capture(error=error)
+        with mock.patch.object(E2E.subprocess, "run", capture):
+            failure = E2E.ios_system_simctl("background", self.UDID, FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("background", failure)
+        self.assertIn("timed out", failure.lower())
+
+    def test_the_run_own_device_is_targeted_never_the_booted_literal(self):
+        calls, capture = self.run_capture()
+        with mock.patch.object(E2E.subprocess, "run", capture):
+            E2E.ios_system_simctl("background", self.UDID, FakeLog())
+        self.assertTrue(calls, "simctl was not invoked")
+        for command, _ in calls:
+            self.assertIn(self.UDID, command)
+            self.assertNotIn("booted", command)
+
+    def test_a_missing_device_is_a_clear_failure_before_any_call(self):
+        calls, capture = self.run_capture()
+        with mock.patch.object(E2E.subprocess, "run", capture):
+            failure = E2E.ios_system_simctl("background", None, FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("device", failure.lower())
+        self.assertFalse(calls, "simctl ran without a device")
+
+    def test_foreground_relaunches_through_the_agent_path_not_bare_simctl(self):
+        calls, capture = self.run_capture()
+        relaunch = mock.Mock(return_value=None)
+        with mock.patch.object(E2E.subprocess, "run", capture):
+            error = E2E.ios_system_simctl("foreground", self.UDID, FakeLog(), relaunch=relaunch)
+        self.assertIsNone(error)
+        relaunch.assert_called_once()
+        for command, _ in calls:
+            self.assertNotIn("launch", command,
+                             "the foreground relaunch started the bundle directly, outside nsh-run-agent")
+
+    def test_a_relaunch_failure_is_the_failure(self):
+        relaunch = mock.Mock(return_value="the agent path refused")
+        with mock.patch.object(E2E.subprocess, "run", self.run_capture()[1]):
+            failure = E2E.ios_system_simctl("foreground", self.UDID, FakeLog(), relaunch=relaunch)
+        self.assertIsNotNone(failure)
+        self.assertIn("the agent path refused", failure)
+
+    def test_foreground_without_the_agent_path_is_a_clear_failure(self):
+        calls, capture = self.run_capture()
+        with mock.patch.object(E2E.subprocess, "run", capture):
+            failure = E2E.ios_system_simctl("foreground", self.UDID, FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("nsh-run-agent", failure)
+        for command, _ in calls:
+            self.assertNotIn("launch", command)
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
