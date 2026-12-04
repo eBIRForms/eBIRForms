@@ -455,7 +455,8 @@ const ownerLockFace: LockInterface = {
       await bir.set_owner_pin(pin);
     } catch (error) {
       const message = errorText(error);
-      if (message.includes("Unlock with your current PIN first")) setOwnerGate("locked");
+      if (message.includes("Prove this older data is yours first")) setOwnerGate(readOwnerGate());
+      else if (message.includes("Unlock with your current PIN first")) setOwnerGate("locked");
       throw error;
     }
     pinIsSet.update((n) => n + 1);
