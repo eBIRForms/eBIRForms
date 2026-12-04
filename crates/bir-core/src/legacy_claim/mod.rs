@@ -335,12 +335,26 @@ pub enum RecordedFailure {
 
 /// The logical content a legacy database must have after SQLite's online backup copies it.
 /// The backup's output is not byte-for-byte the source, so equality is the schema, its
-/// row counts and its `user_version`, with the destination's integrity check beside them.
+/// row counts, typed row content and `user_version`, with the destination's integrity check beside them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CopyProof {
     pub user_version: i32,
     pub schema_sha256: String,
     pub row_counts: std::collections::BTreeMap<String, u64>,
+    /// Every row's typed values, independent of storage order.
+    #[serde(default)]
+    pub content_sha256: String,
+}
+
+impl CopyProof {
+    /// Whether this recorded proof describes `actual`. A pre-content-proof record has an empty
+    /// content digest and keeps its old schema-plus-count meaning; every proof written now is strict.
+    pub(crate) fn matches(&self, actual: &Self) -> bool {
+        self.user_version == actual.user_version
+            && self.schema_sha256 == actual.schema_sha256
+            && self.row_counts == actual.row_counts
+            && (self.content_sha256.is_empty() || self.content_sha256 == actual.content_sha256)
+    }
 }
 
 /// `device.db`'s `migration` row `legacy` (PLAN §A.3.2), written at `synchronous = FULL` after each step.
@@ -355,10 +369,6 @@ pub struct Record {
     pub user_id: Option<String>,
     pub email: Option<String>,
     pub unlocked_by: Option<UnlockedBy>,
-    /// The claimant had an empty room, set aside at step 4.
-    pub empty_room_aside: bool,
-    /// The name it was set aside under, in the room folder.
-    pub empty_room_file: Option<String>,
     pub os_login_used: bool,
     pub raw_user_version: Option<i32>,
     pub raw_sha256: Option<String>,
@@ -393,7 +403,7 @@ pub struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_pin_phc: Option<PinPhc>,
 }
-impl_pii_format!(Record, user_id, email, empty_room_file);
+impl_pii_format!(Record, user_id, email);
 
 /// The PHC string of the owner PIN typed at the legacy unlock: stored as it is, never printed (C9).
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -971,7 +981,7 @@ impl LegacyClaim {
                         zip_sha256: record.zip_sha256.clone().unwrap_or_default(),
                         proof: record.copy_proof.clone(),
                     };
-                    let aside = if record.step < Step::Moved {
+                    let (aside, room_owner_lock) = if record.step < Step::Moved {
                         let mut settled = record.clone();
                         settled.hash_checked = true;
                         settled.step = Step::Moved;
@@ -987,7 +997,7 @@ impl LegacyClaim {
                             true,
                             &mut mark_verified,
                         ) {
-                            Ok(aside) => Some(aside),
+                            Ok((aside, lock)) => (Some(aside), Some(lock)),
                             Err(transient) => {
                                 return Err(record_room_failure(Failure::Transient(transient)));
                             }
@@ -997,7 +1007,7 @@ impl LegacyClaim {
                         // still present. finish_after_move owns that compatibility window and
                         // renames it aside after the room proof; re-running the copy here would
                         // demand a safety zip those old records did not carry in the same shape.
-                        None
+                        (None, None)
                     };
                     drop(lock);
                     let mut record = record.clone();
@@ -1012,9 +1022,9 @@ impl LegacyClaim {
                     record.step = record.step.max(Step::Moved);
                     self.write_record(&record)
                         .map_err(|error| record_room_failure(store_failure(error)))?;
-                    return Ok(Start::Finished(record_room_outcome(
-                        self.finish_after_move(&room, record),
-                    )));
+                    let finished = self.finish_after_move(&room, record);
+                    drop(room_owner_lock);
+                    return Ok(Start::Finished(record_room_outcome(finished)));
                 }
                 let moved_here = record.moved()
                     || (!legacy_present
@@ -1112,7 +1122,6 @@ impl LegacyClaim {
         // A file seen while the record says moved or done reappeared; a room with data never takes it by a rename.
         let mut offer = record.as_ref().is_some_and(Record::moved);
         let room_file = self.layout.room_database(&room.room_id);
-        let mut empty_room_aside = false;
         if !offer && files::exists(&room_file).map_err(io_failure)? {
             let interrupted_move_copy = record.as_ref().is_some_and(|record| {
                 record.step == Step::Copied
@@ -1120,7 +1129,7 @@ impl LegacyClaim {
                     && record_is_claimant(record, who)
             });
             if files::room_is_empty(&room_file) {
-                empty_room_aside = true;
+                // Pristine schema is overwritten in place; nothing is recorded about it.
             } else if interrupted_move_copy {
                 // A crash in the online-backup window leaves copy output that need not be a byte
                 // prefix of the source (much of it can still be in the room WAL). The durable
@@ -1204,14 +1213,10 @@ impl LegacyClaim {
                 OfferStart::Open(Offer { gate })
             })
         } else if gate.probe.locked() {
-            Start::Locked(LockedClaim {
-                gate,
-                empty_room_aside,
-            })
+            Start::Locked(LockedClaim { gate })
         } else {
             Start::Ready(ReadyClaim {
                 gate,
-                empty_room_aside,
                 unlocked_by: UnlockedBy::NoLock,
                 owner_pin_phc: None,
             })
@@ -1314,6 +1319,70 @@ impl LegacyClaim {
     }
 
     // -------------------------------------------------------------------------------------------- steps 5 to 8
+
+    /// A legacy credential the person did not type at the claim is never a credential of the
+    /// room afterwards: the filing file's admin rows move in with the data, and while no owner
+    /// PIN exists they would otherwise BE the lock the next launch asks for — a 4-digit PIN a
+    /// recovery-key or computer-login opener never knew, with the written-down key already
+    /// spent. `unlocked_by` travels in the record from the end of step 2, so a resume after a
+    /// kill decides exactly like the first run. A record written before this rule (no
+    /// `unlocked_by`) retires NOTHING and finishes exactly as it always did — the rows it leaves
+    /// are the pre-fix behaviour, never a new failure. Typed proofs survive: the PIN only when
+    /// the claim was opened by PIN (it is being adopted as the owner PIN), the authenticator
+    /// only when opened by authenticator. Client taxpayer rows are never touched: the solo
+    /// retirement is only the root taxpayer's row, the help-desk one only the two settings.
+    /// Solo or help desk is read from the room's own access_mode row, exactly as the host reads
+    /// it — the schema is this crate's own. A failure here never fails the move.
+    /// The rule after a claim of a locked file: the ONLY old credential that survives is a PIN the
+    /// person typed at the claim (it is adopted as the owner PIN). The authenticator is retired
+    /// always — also when it was the one typed: it proved the person once, and keeping it is never
+    /// safe (a "Just me" file can carry a different secret on each branch profile of the same
+    /// taxpayer, the probe accepts any of them, and the v22 migration keeps only the head-office
+    /// one: a kept secret can be one the person does not hold). A record without `unlocked_by`
+    /// (written by an older build) retires NOTHING. Client rows are never touched. Failure is a
+    /// passing error of the fix-ups step: the finish then answers transient, the record is never
+    /// written Done with an untyped credential still in the room, and the resume retries.
+    fn retire_untyped_legacy_credentials(
+        db: &crate::db::Database,
+        unlocked_by: Option<UnlockedBy>,
+    ) -> Result<(), String> {
+        let Some(opened_by) = unlocked_by else {
+            return Ok(());
+        };
+        if let Some(error) = injected(Inject::Retire) {
+            return Err(error.to_string());
+        }
+        let retire_pin = opened_by != UnlockedBy::Pin;
+        match db
+            .get_setting("access_mode")
+            .map_err(|error| error.to_string())?
+            .as_deref()
+        {
+            Some("helpdesk") => {
+                if retire_pin {
+                    db.delete_setting("app_lock_pin_hash")
+                        .map_err(|error| error.to_string())?;
+                }
+                db.delete_setting("app_totp_secret")
+                    .map_err(|error| error.to_string())?;
+            }
+            Some("solo") => {
+                if let Some(root) = db
+                    .get_setting("admin_tin_root")
+                    .map_err(|error| error.to_string())?
+                {
+                    if retire_pin {
+                        db.set_taxpayer_pin_hash(&root, None)
+                            .map_err(|error| error.to_string())?;
+                    }
+                    db.set_taxpayer_totp_secret(&root, None)
+                        .map_err(|error| error.to_string())?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 
     /// Steps 5–8 for a file already in `room`'s folder. Idempotent: each run picks up where the record says, and the
     /// hash check runs only before step 6 has changed the file.
@@ -1602,6 +1671,13 @@ impl LegacyClaim {
         .map_err(|error| {
             db_failure(MovedNotOpenedReason::Fixups, error)
         })?;
+        // The untyped legacy credentials retire in this same fix-ups write into the room, ahead of
+        // every Done: a failure is passing — transient, the record not Done, the resume retries —
+        // exactly what a failed adoption of the typed PIN below answers today. The two writes
+        // cannot share one transaction: the adoption is a device-store row, this is the room file.
+        if let Err(detail) = Self::retire_untyped_legacy_credentials(&db, record.unlocked_by) {
+            return Err(StepFailure::Passing(TransientCause::Io, detail));
+        }
         drop(db);
 
         let device = (|| -> Result<(), DeviceStoreError> {
@@ -1968,7 +2044,6 @@ impl Gate {
 #[derive(Debug)]
 pub struct LockedClaim {
     gate: Gate,
-    empty_room_aside: bool,
 }
 
 /// A try that did not open the file: why ([`Refused::reason`]), and the page back for the next try
@@ -2025,7 +2100,6 @@ impl LockedClaim {
         match self.gate.try_credential(claim, &credential) {
             Ok(unlocked_by) => Ok(ReadyClaim {
                 gate: self.gate,
-                empty_room_aside: self.empty_room_aside,
                 unlocked_by,
                 owner_pin_phc: None,
             }),
@@ -2046,7 +2120,6 @@ impl LockedClaim {
 #[derive(Debug)]
 pub struct ReadyClaim {
     gate: Gate,
-    empty_room_aside: bool,
     unlocked_by: UnlockedBy,
     owner_pin_phc: Option<PinPhc>,
 }
@@ -2071,7 +2144,6 @@ impl ReadyClaim {
     pub fn claim(self, claim: &LegacyClaim) -> Outcome {
         let ReadyClaim {
             gate,
-            empty_room_aside,
             unlocked_by,
             owner_pin_phc,
         } = self;
@@ -2146,7 +2218,6 @@ impl ReadyClaim {
         record.user_id = Some(room.user_id.clone());
         record.email = room.email.clone();
         record.unlocked_by = Some(unlocked_by);
-        record.empty_room_aside = empty_room_aside;
         record.legacy_file = probe.identity();
         record.os_login_used = unlocked_by == UnlockedBy::ComputerLogin || record.os_login_used;
         record.failure = None;
@@ -2215,7 +2286,7 @@ impl ReadyClaim {
                 .write_record(&settled)
                 .map_err(|error| store_transient(error, true))
         };
-        let aside = match files::move_into_room(
+        let (aside, room_owner_lock) = match files::move_into_room(
             &claim.layout,
             &legacy,
             &room.room_id,
@@ -2223,7 +2294,7 @@ impl ReadyClaim {
             copy_output_may_exist,
             &mut mark_verified,
         ) {
-            Ok(aside) => aside,
+            Ok(result) => result,
             Err(transient) => return claim.failed(transient, Step::Copied),
         };
         record.legacy_aside_file = Some(aside);
@@ -2240,6 +2311,7 @@ impl ReadyClaim {
         drop(lock);
 
         let outcome = claim.finish_after_move(&room, record);
+        drop(room_owner_lock);
         drop(run);
         outcome
     }
@@ -2592,6 +2664,9 @@ pub(crate) enum Inject {
     /// Step 6: the room file's transaction (made as SQLite's own `SQLITE_FULL`, only in tests).
     #[cfg_attr(not(test), allow(dead_code))]
     Fixups,
+    /// Step 6: the retirement of the untyped legacy credentials.
+    #[cfg_attr(not(test), allow(dead_code))]
+    Retire,
     /// Step 6: the device store's rows.
     DeviceRows,
     /// Step 7: the open check.

@@ -3,7 +3,7 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -87,9 +87,13 @@ impl<R: Read> Read for HashReader<R> {
 
 #[cfg(test)]
 thread_local! {
-    /// A test's short Busy budget for the online backup. Production keeps the
+    /// A test's short Busy/Locked patience for the online backup. Production keeps the
     /// patient five-second budget below; the busy-exhaustion test must not wait it out.
     pub(crate) static BACKUP_BUSY_LIMIT_MS: std::cell::Cell<Option<u64>> =
+        const { std::cell::Cell::new(None) };
+    /// A test's short whole-copy deadline. Production's ten-minute ceiling is a liveness
+    /// bound, not the expected copy time; the deadline test must not wait it out.
+    pub(crate) static BACKUP_TIME_LIMIT_MS: std::cell::Cell<Option<u64>> =
         const { std::cell::Cell::new(None) };
 }
 
@@ -99,6 +103,14 @@ fn backup_busy_limit() -> std::time::Duration {
         return std::time::Duration::from_millis(ms);
     }
     std::time::Duration::from_secs(5)
+}
+
+fn backup_time_limit() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(ms) = BACKUP_TIME_LIMIT_MS.with(std::cell::Cell::get) {
+        return std::time::Duration::from_millis(ms);
+    }
+    std::time::Duration::from_secs(600)
 }
 
 fn transient(cause: TransientCause, copy_saved: bool, detail: impl Into<String>) -> Transient {
@@ -501,7 +513,7 @@ pub(super) fn room_is_empty(path: &Path) -> bool {
         let mut statement = conn.prepare(
             "SELECT name FROM sqlite_master
              WHERE type = 'table'
-               AND name NOT LIKE 'sqlite_%'
+               AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
                AND name != 'schema_feature_gates'
              ORDER BY name",
         )?;
@@ -558,6 +570,7 @@ fn copy_proof_from(conn: &Connection) -> rusqlite::Result<CopyProof> {
             .collect::<rusqlite::Result<Vec<_>>>()?
     };
     let mut schema = Sha256::new();
+    let mut content = Sha256::new();
     let mut row_counts = std::collections::BTreeMap::new();
     for (kind, name, table, sql) in objects {
         for part in [
@@ -580,14 +593,66 @@ fn copy_proof_from(conn: &Connection) -> rusqlite::Result<CopyProof> {
                 [],
                 |row| row.get(0),
             )?;
-            row_counts.insert(name, count.max(0) as u64);
+            row_counts.insert(name.clone(), count.max(0) as u64);
+            hash_proof_part(&mut content, Some(name.as_bytes()));
+            let mut statement = conn.prepare(&format!("SELECT * FROM {}", quoted_table(&name)))?;
+            let columns = statement.column_count();
+            let mut rows = statement.query([])?;
+            let mut row_hashes = Vec::new();
+            while let Some(row) = rows.next()? {
+                let mut row_hash = Sha256::new();
+                row_hash.update((columns as u64).to_be_bytes());
+                for column in 0..columns {
+                    hash_proof_value(&mut row_hash, row.get_ref(column)?);
+                }
+                row_hashes.push(row_hash.finalize().to_vec());
+            }
+            // Row order is storage order, not logical content. Sorting the row hashes keeps
+            // the proof stable when VACUUM or a different insertion history lays the same rows out differently.
+            row_hashes.sort();
+            for row_hash in row_hashes {
+                content.update(row_hash);
+            }
         }
     }
     Ok(CopyProof {
         user_version,
         schema_sha256: hex::encode(schema.finalize()),
         row_counts,
+        content_sha256: hex::encode(content.finalize()),
     })
+}
+
+fn hash_proof_part(hash: &mut Sha256, part: Option<&[u8]>) {
+    match part {
+        Some(part) => {
+            hash.update((part.len() as u64).to_be_bytes());
+            hash.update(part);
+        }
+        None => hash.update([0xff]),
+    }
+}
+
+fn hash_proof_value(hash: &mut Sha256, value: ValueRef<'_>) {
+    match value {
+        ValueRef::Null => hash.update([0]),
+        ValueRef::Integer(value) => {
+            hash.update([1]);
+            hash.update(value.to_be_bytes());
+        }
+        ValueRef::Real(value) => {
+            hash.update([2]);
+            hash.update(value.to_bits().to_be_bytes());
+        }
+        ValueRef::Text(value) => {
+            hash.update([3]);
+            hash_proof_part(hash, Some(value));
+        }
+        ValueRef::Blob(value) => {
+            hash.update([4]);
+            hash_proof_part(hash, Some(value));
+        }
+    }
 }
 
 /// The logical proof of `database`, read through a fresh connection.
@@ -638,7 +703,7 @@ pub(super) fn logical_copy_matches(database: &Path, expected: &CopyProof) -> boo
         if integrity != ["ok"] {
             return Ok(false);
         }
-        Ok(copy_proof_from(&conn)? == *expected)
+        Ok(expected.matches(&copy_proof_from(&conn)?))
     })()
     .unwrap_or(false)
 }
@@ -660,7 +725,7 @@ pub(super) fn logical_copy_matches_after_backup(database: &Path, expected: &Copy
                 return Ok(false);
             }
         }
-        Ok(copy_proof_from(&conn)? == *expected)
+        Ok(expected.matches(&copy_proof_from(&conn)?))
     })()
     .unwrap_or(false)
 }
@@ -778,7 +843,15 @@ fn online_backup(from: &Path, to: &Path) -> Result<(), Transient> {
             .map_err(|error| sqlite_transient("backup copy", &error, true))?
         {
             rusqlite::backup::StepResult::Done => break,
-            rusqlite::backup::StepResult::More => {}
+            rusqlite::backup::StepResult::More => {
+                if started.elapsed() >= backup_time_limit() {
+                    return Err(transient(
+                        TransientCause::WalReturned,
+                        true,
+                        "the room database copy did not finish within its deadline",
+                    ));
+                }
+            }
             rusqlite::backup::StepResult::Busy | rusqlite::backup::StepResult::Locked => {
                 if started.elapsed() > backup_busy_limit() {
                     return Err(transient(
@@ -901,7 +974,7 @@ pub(super) fn moved_item_count(path: &Path) -> u32 {
 
 /// Step 4 (PLAN §A.3.2): the zip re-checked, the room folder made, and the legacy database
 /// copied logically into the room through SQLite's online backup. The copy is proved logically
-/// (backup completion, destination integrity check, schema and row counts) before the legacy file
+/// (backup completion, destination integrity check, schema, row counts and row content) before the legacy file
 /// is renamed aside. The room file itself is never renamed or replaced: a session holding it open
 /// underneath the legacy-unlock page keeps the same file and sees the copied schema through SQLite.
 /// Answers the name the proven legacy file was set aside under.
@@ -912,7 +985,7 @@ pub(super) fn move_into_room(
     copy: &SafetyCopy,
     partial_copy_may_exist: bool,
     mark_verified: &mut dyn FnMut() -> Result<(), Transient>,
-) -> Result<String, Transient> {
+) -> Result<(String, crate::db::OwnerLock), Transient> {
     let io = |what: &'static str| move |error: std::io::Error| io_transient(what, &error, true);
     let rooms = layout.rooms_dir();
     let made_rooms = !exists(&rooms).map_err(io("rooms"))?;
@@ -922,6 +995,17 @@ pub(super) fn move_into_room(
         crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
     }
     crate::safe_fs::sync_dir(&rooms).map_err(io("fsync"))?;
+    let room_file = layout.room_database(room);
+    let room_owner_lock = match crate::db::hold_owner_lock(&room_file) {
+        Ok(lock) => lock,
+        Err(_error) => {
+            return Err(transient(
+                TransientCause::OwnerLockHeld,
+                true,
+                "the room database is open elsewhere",
+            ));
+        }
+    };
     cut(Cut::AfterRoomDir);
 
     // M1: the zip is there and is the one checked.
@@ -940,7 +1024,11 @@ pub(super) fn move_into_room(
     // The online backup is safe on a live source, but the file still has to be the one step 3
     // copied: its logical proof must be unchanged before any byte is written into the room.
     let proof = copy_proof_of(legacy, true)?;
-    if copy.proof.as_ref().is_some_and(|before| *before != proof) {
+    if copy
+        .proof
+        .as_ref()
+        .is_some_and(|before| !before.matches(&proof))
+    {
         return Err(transient(
             TransientCause::FileChanged,
             true,
@@ -948,7 +1036,6 @@ pub(super) fn move_into_room(
         ));
     }
 
-    let room_file = layout.room_database(room);
     let mut room_exists = exists(&room_file).map_err(io("room file"))?;
     let copied_already = room_exists && logical_copy_matches(&room_file, &proof);
     if room_exists && !copied_already && !room_is_empty(&room_file) {
@@ -1005,7 +1092,7 @@ pub(super) fn move_into_room(
 
     move_safety_files(layout, &room_dir);
     cut(Cut::AfterSafetyFiles);
-    Ok(aside)
+    Ok((aside, room_owner_lock))
 }
 
 /// Move the `bir_data.safety-*.db` import safety copies beside the legacy file into the room folder, the same way:

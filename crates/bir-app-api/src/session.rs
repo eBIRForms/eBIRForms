@@ -3495,8 +3495,6 @@ mod tests {
             user_id: Some(owner.user_id.clone()),
             email: Some(format!("{}@example.test", owner.user_id)),
             unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-            empty_room_aside: false,
-            empty_room_file: None,
             os_login_used: false,
             raw_user_version: None,
             raw_sha256: None,
@@ -3559,6 +3557,7 @@ mod tests {
                 .unwrap()
         };
         let mut schema = sha2::Sha256::new();
+        let mut content = sha2::Sha256::new();
         let mut row_counts = std::collections::BTreeMap::new();
         for (kind, name, table, sql) in objects {
             for part in [
@@ -3583,10 +3582,55 @@ mod tests {
                         |row| row.get(0),
                     )
                     .unwrap();
-                row_counts.insert(name, count.max(0) as u64);
+                row_counts.insert(name.clone(), count.max(0) as u64);
+                content.update((name.len() as u64).to_be_bytes());
+                content.update(name.as_bytes());
+                let mut statement = conn
+                    .prepare(&format!("SELECT * FROM \"{}\"", name.replace('"', "\"\"")))
+                    .unwrap();
+                let columns = statement.column_count();
+                let mut rows = statement.query([]).unwrap();
+                let mut row_hashes = Vec::new();
+                while let Some(row) = rows.next().unwrap() {
+                    let mut row_hash = sha2::Sha256::new();
+                    row_hash.update((columns as u64).to_be_bytes());
+                    for column in 0..columns {
+                        match row.get_ref(column).unwrap() {
+                            rusqlite::types::ValueRef::Null => row_hash.update([0]),
+                            rusqlite::types::ValueRef::Integer(value) => {
+                                row_hash.update([1]);
+                                row_hash.update(value.to_be_bytes());
+                            }
+                            rusqlite::types::ValueRef::Real(value) => {
+                                row_hash.update([2]);
+                                row_hash.update(value.to_bits().to_be_bytes());
+                            }
+                            rusqlite::types::ValueRef::Text(value) => {
+                                row_hash.update([3]);
+                                row_hash.update((value.len() as u64).to_be_bytes());
+                                row_hash.update(value);
+                            }
+                            rusqlite::types::ValueRef::Blob(value) => {
+                                row_hash.update([4]);
+                                row_hash.update((value.len() as u64).to_be_bytes());
+                                row_hash.update(value);
+                            }
+                        }
+                    }
+                    row_hashes.push(row_hash.finalize().to_vec());
+                }
+                row_hashes.sort();
+                for row_hash in row_hashes {
+                    content.update(row_hash);
+                }
             }
         }
         let schema_sha256 = schema
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let content_sha256 = content
             .finalize()
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -3595,6 +3639,7 @@ mod tests {
             user_version,
             schema_sha256,
             row_counts,
+            content_sha256,
         }
     }
 
@@ -3654,8 +3699,6 @@ mod tests {
             user_id: Some(owner.user_id.clone()),
             email: Some(format!("{}@example.test", owner.user_id)),
             unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-            empty_room_aside: false,
-            empty_room_file: None,
             os_login_used: false,
             raw_user_version: None,
             raw_sha256: Some(raw_sha256),

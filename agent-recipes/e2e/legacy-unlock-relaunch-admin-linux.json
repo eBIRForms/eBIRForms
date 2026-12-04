@@ -1,0 +1,65 @@
+{
+ "v": 1,
+ "name": "legacy-unlock-relaunch-admin-linux",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "frame-before-relaunch",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "owner-page",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "no-sign-in-at-lock",
+   "op": "assert",
+   "target": "sign-in",
+   "exists": false
+  },
+  {
+   "id": "type-owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "home-as-admin",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "home-page",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "admin-new-taxpayer",
+   "op": "assert",
+   "target": "nb-new",
+   "screenshot": true
+  },
+  {
+   "id": "no-sign-in-page",
+   "op": "assert",
+   "target": "sign-in",
+   "exists": false
+  }
+ ]
+}
