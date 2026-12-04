@@ -418,7 +418,7 @@ fn mock_target(listening: &impl Fn(&str, u16) -> bool) -> Option<(String, u16)> 
     if host != "127.0.0.1" && host != "::1" {
         return None;
     }
-    let port = match std::env::var("BIR_SFTP_PORT") {
+    let port = match bir_core::test_env::var("BIR_SFTP_PORT") {
         Ok(raw) if !raw.trim().is_empty() => raw.trim().parse::<u16>().ok()?,
         _ => 22,
     };
@@ -451,7 +451,7 @@ pub fn account_home() -> Option<PathBuf> {
     // its home is the sandbox container the system sets as HOME at launch, where every folder it can name lives.
     #[cfg(target_os = "ios")]
     {
-        std::env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_absolute())
+        bir_core::test_env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_absolute())
     }
     #[cfg(target_os = "android")]
     {
@@ -500,9 +500,9 @@ pub fn app_data_folders(home: &Path) -> Vec<PathBuf> {
     let (default, moved) = if cfg!(any(target_os = "macos", target_os = "ios")) {
         (home.join("Library/Application Support"), None)
     } else if cfg!(windows) {
-        (home.join("AppData/Local"), std::env::var_os("LOCALAPPDATA"))
+        (home.join("AppData/Local"), bir_core::test_env::var_os("LOCALAPPDATA"))
     } else {
-        (home.join(".local/share"), std::env::var_os("XDG_DATA_HOME"))
+        (home.join(".local/share"), bir_core::test_env::var_os("XDG_DATA_HOME"))
     };
     let mut folders = vec![default.join(id)];
     if let Some(moved) = moved.map(PathBuf::from).filter(|path| path.is_absolute()) {
@@ -673,7 +673,7 @@ pub fn database_refusal_here(path: &Path) -> Option<String> {
         && let Some(why) = unverified_refusal(
             cfg!(any(unix, windows)),
             path,
-            std::env::var_os(DATABASE_PATH_ENV),
+            bir_core::test_env::var_os(DATABASE_PATH_ENV),
         )
     {
         return Some(why);
@@ -970,15 +970,15 @@ mod tests {
                 )
             })
             .collect();
-        temp_env::with_vars(vars, body)
+        bir_core::test_env::with_vars_scoped(vars, body)
     }
 
     fn live() -> Option<String> {
-        std::env::var("BIR_SFTP_LIVE").ok()
+        bir_core::test_env::var("BIR_SFTP_LIVE").ok()
     }
 
     fn dry_run() -> Option<String> {
-        std::env::var("BIR_SFTP_DRY_RUN").ok()
+        bir_core::test_env::var("BIR_SFTP_DRY_RUN").ok()
     }
 
     /// Every system alike, phones included: only a release launch outside a test or agent environment may file; any
@@ -1782,8 +1782,8 @@ mod tests {
         let elsewhere = tempfile::tempdir().expect("elsewhere");
         let account = account_home().expect("the account has a profile folder");
         assert!(account.is_absolute(), "{}", account.display());
-        temp_env::with_var("USERPROFILE", Some(elsewhere.path()), || {
-            temp_env::with_var("HOME", Some(elsewhere.path()), || {
+        bir_core::test_env::with_var_scoped("USERPROFILE", Some(elsewhere.path()), || {
+            bir_core::test_env::with_var_scoped("HOME", Some(elsewhere.path()), || {
                 assert_eq!(account_home().as_deref(), Some(account.as_path()));
                 let folders = protected_folders_here().expect("folders");
                 assert!(folders.len() >= 3, "{folders:?}");
@@ -1837,7 +1837,7 @@ mod tests {
     fn here_a_scratch_database_opens_and_the_owners_data_does_not() {
         let profile = account_home().expect("the account has a profile folder");
         let scratch = tempfile::tempdir().expect("scratch");
-        temp_env::with_var(DATABASE_PATH_ENV, None::<&str>, || {
+        bir_core::test_env::with_var_scoped(DATABASE_PATH_ENV, None::<&str>, || {
             assert_eq!(database_refusal_here(&scratch.path().join("door.db")), None);
             for folder in [r"BuwizNsh\data", r"BuwizNsh\migration"] {
                 let owner = profile.join(folder).join("bir_data.db");
@@ -1976,7 +1976,7 @@ mod tests {
         let elsewhere = tempfile::tempdir().expect("elsewhere");
         let account = account_home().expect("the account has a home folder");
         assert!(account.is_absolute(), "{}", account.display());
-        temp_env::with_var("HOME", Some(elsewhere.path()), || {
+        bir_core::test_env::with_var_scoped("HOME", Some(elsewhere.path()), || {
             assert_eq!(account_home().as_deref(), Some(account.as_path()));
             let folders = protected_folders_here().expect("folders");
             // A test environment (`EBIR_TEST_ENV`, as CI sets it) adds the app's data folders.

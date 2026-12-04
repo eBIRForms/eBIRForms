@@ -44,7 +44,7 @@ mod tests {
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [("BIR_LOG_DIR", Some(dir.as_os_str())), ("RUST_LOG", None)],
             || {
                 with_thread_subscriber(options, || {

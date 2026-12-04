@@ -70,7 +70,8 @@ Windows upload would then have to skip a number, and the downloads' updater woul
 ## Order of work for a release
 
 1. `python3 scripts/set_release_version.py X.Y.Z`, fix the tests it lists, open a pull request, merge it.
-2. Tag `vX.Y.Z` on `main`. The release workflows build the downloads and, in a job of its own
+2. Review the release-notes draft in `docs/releases/` (`v1.0.0` is `docs/releases/v1.0.0.md`) against the exact tag.
+3. Tag `vX.Y.Z` on `main`. The release workflows build the downloads and, in a job of its own
    (`build-windows-store`), the unsigned `.msix` for the Microsoft Store. No build, Store or direct download, has the
    Google OAuth client (and so Gmail Connect) unless the repository variable `STORE_GMAIL` is `1`: 1.0.0 ships none.
    Every platform's release job checks its packages against that switch with
@@ -80,11 +81,11 @@ Windows upload would then have to skip a number, and the downloads' updater woul
    unsigned and cannot be sideloaded. It stays in the run's `windows-store` artifact. For 1.0.0 the release waits for
    the Store job, so a Store failure holds the direct downloads too. After 1.0.0 that may be loosened so a Store-only
    failure no longer holds them.
-3. `just app` builds the Mac App Store package and `just ios-appstore` the iPhone and iPad one, each with the next
+4. `just app` builds the Mac App Store package and `just ios-appstore` the iPhone and iPad one, each with the next
    build number; `just testflight-upload` and `just ios-appstore-upload` send them.
-4. Upload the `.msix` from the tag run's `windows-store` artifact in Partner Center. Check it against
+5. Upload the `.msix` from the tag run's `windows-store` artifact in Partner Center. Check it against
    `SHA256SUMS-windows-store-x64.txt` in the same artifact.
-5. Press Submit in each store.
+6. Press Submit in each store.
 
 ### Reading the first release run without a Google client (1.0.0)
 

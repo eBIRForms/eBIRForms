@@ -34,7 +34,7 @@ const RESTORED_HEAD: &str = "98765432000000";
 /// doc). In the child, refuse to run anywhere but the scratch file.
 fn in_scratch_child(test: &str, body: fn(&Path)) {
     const SCRATCH: &str = "BIR_SHELL_READER_SCRATCH";
-    if let Some(scratch) = std::env::var_os(SCRATCH) {
+    if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
         let scratch = PathBuf::from(scratch);
         bir_core::platform::set_device_dir_override(Some(scratch.clone()));
         let layout = bir_core::rooms::Layout::at(&scratch);
@@ -55,6 +55,7 @@ fn in_scratch_child(test: &str, body: fn(&Path)) {
             bir_core::db::test_environment(),
             "the key stays off the keychain"
         );
+        super::tests::write_neutral_legacy_claim_record(&layout);
         body(&scratch);
         std::fs::write(scratch.join("child-done"), "ok").unwrap();
         return;
