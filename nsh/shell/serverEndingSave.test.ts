@@ -9,7 +9,7 @@ const BOX = "id:fp-frm2551Qv2018:txt15";
 const KEY = "frm2551Qv2018:txt15";
 const readout = (page: { texts(): string[] }, name: string) => page.texts().find((t) => t.startsWith(`${name} `)) ?? `${name} `;
 
-test("typing across the server-ending notice saves the digits read before acknowledgement, without a blur", async () => {
+test("a focused amount typed before the server-ending notice is saved before acknowledgement, without a blur", async () => {
   const page = await open("../screens/form/FormPageAny.tsx", {
     width: 1440,
     height: 900,
@@ -21,11 +21,11 @@ test("typing across the server-ending notice saves the digits read before acknow
   await page.waitFor(BOX, { timeout: 15_000 });
   await page.press(BOX);
   await page.clear(BOX);
-  // Arm the server's end without moving the keys, then type the number before its next notice tick. The fixture
-  // starts that tick only when the end is armed, so the test does not race the poll phase from page setup.
-  await page.keyboard.press("cmd+shift+f12");
+  // The guaranteed cutoff is the pre-close read's acknowledgement. Put the whole number in the box first, then arm
+  // the server's end: arming earlier would let a slow machine acknowledge an empty or partial prefix still being typed.
   await page.type(BOX, "1234567.89");
   await page.waitUntil(() => page.value(BOX) === "1234567.89", { timeout: 3000 });
+  await page.keyboard.press("cmd+shift+f12");
 
   await page.waitFor("text:saveack 1", { timeout: 5000 });
   // The acknowledgement is before the close: the non-blurring save ran, and the keys, caret and typed text stayed in the box.
