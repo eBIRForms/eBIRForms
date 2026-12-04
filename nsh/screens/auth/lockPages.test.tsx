@@ -14,6 +14,14 @@ test("phone: empty lock shows the account, PIN, links and no biometric slot", as
   expect(app.texts()).toContain("Client sign-in");
 });
 
+test("phone: a biometric answer arriving after the lock page opens adds its button", async () => {
+  const app = await open("./LockPagesDemo.tsx", { host: { params: { page: "lock", biometric: "none", auto: false } } });
+  expect(app.shows("id:lock-biometric")).toBe(false);
+  await app.press("id:fx-face");
+  await app.waitFor("id:lock-biometric", { timeout: 5000 });
+  expect(app.texts()).toContain("Unlock with Face ID");
+});
+
 test("phone: the interface's client switch decides whether Client sign-in is offered", async () => {
   const off = await open("./LockPagesDemo.tsx", { host: { params: { page: "lock", biometric: "none", client: false } } });
   expect(off.texts()).not.toContain("Client sign-in");
