@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "description": "#524 box 9 duplicate proof: after a finished Add, the same older file put back is classified as already claimed; it is not offered or added twice.",
+ "params": {"tin":"00012345300000","name":"EXISTING ACCOUNT TAXPAYER","address":"1 TEST ST","zip":"1000","rdo":"040","start_option":"new-tp-start-opt-none","owner_pin":"1357"},
+ "recipes": [
+  {"name":"sign-in-mock-fresh","file":"sign-in-mock-fresh.wants","sign_in":true,"required":true,"accounts":"mock"},
+  {"name":"setup-start","file":"setup-start.wants","required":true},
+  {"name":"sign-up","desktop":"sign-up.wants","required":true,"resolve":{"tin_field":{"role":["textbox","textfield"],"name_regex":"^TIN, 9 digits","before_first_use":true}}},
+  {"name":"legacy524-twice","file":"legacy524-twice.json","required":true}
+ ]
+}
