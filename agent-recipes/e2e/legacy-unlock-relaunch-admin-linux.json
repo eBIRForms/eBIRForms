@@ -52,7 +52,7 @@
   {
    "id": "admin-new-taxpayer",
    "op": "assert",
-   "target": "panel-new-taxpayer",
+   "target": "nb-new",
    "screenshot": true
   },
   {
