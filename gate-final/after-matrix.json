@@ -1,0 +1,180 @@
+{
+  "status": "final-after-capture",
+  "commit": "2c88f1608aaad3fb053737608d747ad6409afc2c",
+  "tree": "c831655d66b4bf40d4b83fc8d620ceed2c51a66f",
+  "checkout": "afterc139 checkout verified clean before build",
+  "target": "target-1070afterc139 (reused; c139-to-final delta was TypeScript-only)",
+  "safety": {
+    "accounts": "loopback mock",
+    "auth_bypass": "not enabled; runner mock mode manages BIR_AUTH_BYPASS=0",
+    "sftp": "dry-run/no-send",
+    "data": "scratch devices/database, invented demo values"
+  },
+  "rows": {
+    "1-macos-add-owner-first": {
+      "result": "passed",
+      "folder": "macos-rowA-ownerfirst",
+      "first_hit": "owner-lock-pin",
+      "after_pin_hit": "migration-offer",
+      "after_add_hit": "frame",
+      "immediate_home": {
+        "own": true,
+        "legacy_111111114": true,
+        "legacy_123456788": true
+      },
+      "relaunch_home": {
+        "own": true,
+        "legacy_111111114": true,
+        "legacy_123456788": true
+      },
+      "media": [
+        "macos-add-owner-first.png",
+        "macos-add-offer.png",
+        "macos-add-home.png",
+        "macos-add-flow.mp4",
+        "macos-add-flow.gif"
+      ]
+    },
+    "2-iphone-add-owner-first": {
+      "result": "passed",
+      "folder": "ios-rowA-ownerfirst",
+      "first_hit": "owner-lock-pin",
+      "after_pin_hit": "migration-offer",
+      "after_add_hit": "frame",
+      "immediate_home": {
+        "own": true,
+        "legacy_111111114": true,
+        "legacy_123456788": true
+      },
+      "relaunch_home": {
+        "own": true,
+        "legacy_111111114": true,
+        "legacy_123456788": true
+      },
+      "media": [
+        "iphone-add-owner-first.png",
+        "iphone-add-offer.png",
+        "iphone-add-home.png",
+        "iphone-add-flow.mp4",
+        "iphone-add-flow.gif"
+      ]
+    },
+    "3-macos-add-twice": {
+      "result": "passed",
+      "folder": "macos-rowB-secondadd",
+      "second_offer_hit": "migration-offer",
+      "after_second_add_hit": "frame",
+      "zero_count_sentence": "Nothing was restored, kept, or skipped.",
+      "home_after_second_add": {
+        "own": true,
+        "legacy_111111114": true,
+        "legacy_123456788": true
+      },
+      "media": [
+        "macos-second-add.png"
+      ]
+    },
+    "4-macos-real-display-sleep": {
+      "result": "passed",
+      "folder": "macos-rowC-offerlock",
+      "after_lock_hit": "owner-lock-pin",
+      "after_unlock_hit": "migration-offer",
+      "media": [
+        "macos-lock-owner.png",
+        "macos-lock-offer.png"
+      ]
+    },
+    "5-macos-lock-key": {
+      "result": "passed",
+      "folder": "macos-rowD-offerlock",
+      "key": "cmd-l",
+      "keybinding": "keymap.8.cmd-l",
+      "after_lock_hit": "owner-lock-pin",
+      "after_unlock_hit": "migration-offer",
+      "media": [
+        "macos-lock-key-owner.png",
+        "macos-lock-key-offer.png"
+      ]
+    },
+    "6-macos-first-run-after-claim": {
+      "result": "passed",
+      "folder": "macos-row2",
+      "visible_text": [
+        "Who will use eBIRForms on this computer?",
+        "This decides who the admin is. Nobody can lock the others out."
+      ],
+      "media": [
+        "macos-first-run.png"
+      ]
+    },
+    "7-macos-upgrade-before-owner-pin": {
+      "result": "passed",
+      "folder": "macos-rowB-secondadd",
+      "construction": "donor room without preconfigured owner PIN plus preplanted unlocked legacy file; first Add clicked before owner-PIN creation",
+      "home_immediate": {
+        "own": true,
+        "legacy_111111114": true,
+        "legacy_123456788": true
+      },
+      "media": [
+        "macos-upgrade-home.png"
+      ]
+    }
+  },
+  "harnesses": {
+    "status": "informal evidence harnesses copied into this output root; not formal committed recipes",
+    "files": [
+      "after_offer_harness.py",
+      "secondadd_harness.py",
+      "after_lock_harness.py",
+      "before_harness.py",
+      "row1_ownerpin_harness.py",
+      "sign-up-save-only-macos.wants",
+      "sign-up-save-only-phone.json"
+    ],
+    "committed_recipes_used_indirectly": [
+      "agent-recipes/e2e/sign-in-mock-fresh.wants",
+      "agent-recipes/e2e/setup-start.wants"
+    ]
+  },
+  "media": {
+    "pngs": [
+      "macos-add-owner-first.png",
+      "macos-add-offer.png",
+      "macos-add-home.png",
+      "iphone-add-owner-first.png",
+      "iphone-add-offer.png",
+      "iphone-add-home.png",
+      "macos-second-add.png",
+      "macos-lock-owner.png",
+      "macos-lock-offer.png",
+      "macos-lock-key-owner.png",
+      "macos-lock-key-offer.png",
+      "macos-first-run.png",
+      "macos-upgrade-home.png"
+    ],
+    "videos": {
+      "macos-add-flow.mp4": {
+        "duration_s": 57.983333,
+        "note": "full harness-flow recording, cropped to the macOS app window"
+      },
+      "iphone-add-flow.mp4": {
+        "duration_s": 75.366667,
+        "note": "full harness-flow simulator recording"
+      }
+    },
+    "gifs": {
+      "macos-add-flow.gif": {
+        "duration_s": 8.0,
+        "size_bytes": 259900
+      },
+      "iphone-add-flow.gif": {
+        "duration_s": 9.0,
+        "size_bytes": 957349
+      }
+    }
+  },
+  "privacy_review": "privacy-review.md",
+  "processes_after_capture": "none",
+  "disk_free_at_end": "19Gi"
+}
