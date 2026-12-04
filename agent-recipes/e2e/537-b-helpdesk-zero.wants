@@ -1,0 +1,15 @@
+# #537 box 2, account B on the same device: the first-run choice is completed as a help desk so Home is reachable without inventing a taxpayer.
+# A truly empty account lands on the zero-profile welcome Home: it has no taxpayer row and no A return anywhere in Filings.
+click setup-helpdesk
+wait_until setup-admin-pin --timeout-ms 5000
+type setup-admin-pin $owner_pin
+click setup-pin-submit
+wait_until setup-key-done --timeout-ms 5000
+click setup-key-done
+wait_until frame --timeout-ms 20000
+assert home-welcome name="home-welcome" --screenshot
+wait_until welcome-add-taxpayer --timeout-ms 5000 --screenshot
+wait_until home-tp-$tin_root --absent --timeout-ms 5000 --screenshot
+click tab-filings
+wait_until filings-empty --timeout-ms 8000 --screenshot
+assert filings-empty --screenshot
