@@ -1,0 +1,78 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-05-form-totals",
+  "fingerprint": "fnv1a64:2cf132016e2e87db",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2949
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1742
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1610
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1616
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1648
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1676
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1617
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1635
+    },
+    {
+      "id": "s9-no-toast",
+      "ok": true,
+      "elapsed_ms": 77
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 258,
+      "screenshot": {
+        "path": "010-s9.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "010-s9.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 14831
+}
