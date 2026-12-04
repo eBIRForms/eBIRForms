@@ -128,6 +128,52 @@ def assert_minus_keyboard_hide_equals(testcase, phone_file, copy_file, also_stri
                          {key: value for key, value in copy.items() if key != "name"}, copy_file)
 
 
+class RealSuitesTests(unittest.TestCase):
+    """The committed suites, structurally: every file a suite names exists and parses, whatever accounts mode the
+    recipe is limited to. This is the quick lane's guard for the class of defect lock-linux.json carried: a file
+    named by a suite that never landed, invisible because every recipe of the suite was another mode's."""
+
+    def test_every_committed_suites_files_exist_and_parse(self):
+        problems = []
+        suites = E2E.suite_files()
+        self.assertTrue(suites)
+        for path in suites:
+            suite = E2E.load_suite(str(path))
+            for entry in suite["recipes"]:
+                files = E2E.entry_files(entry)
+                if not files:
+                    problems.append(f"{path.name}: {entry.get('name')}: names no recipe file")
+                for file in dict.fromkeys(files):
+                    recipe = (suite["_dir"] / file).resolve()
+                    if not recipe.is_file():
+                        problems.append(f"{path.name}: {entry.get('name')}: {file} does not exist")
+                        continue
+                    try:
+                        E2E.recipe_steps(recipe)
+                    except E2E.SuiteError as error:
+                        problems.append(f"{path.name}: {entry.get('name')}: {error}")
+        self.assertEqual(problems, [])
+
+    def test_check_suite_reports_a_missing_file_whatever_the_mode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "here.wants", "wait_until frame\n")
+            recipes = [{"name": "a", "file": "here.wants", "accounts": "mock"},
+                       {"name": "b", "file": "missing.wants", "accounts": "mock"}]
+            suite = suite_of(folder, recipes)
+            for mode in ("bypass", "mock"):
+                with self.subTest(mode=mode):
+                    problems = "\n".join(E2E.check_suite(suite, accounts=mode))
+                    self.assertIn("missing.wants does not exist", problems)
+
+    def test_check_suite_reports_an_unparseable_file_whatever_the_mode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "bad.json", "{not json")
+            recipes = [{"name": "b", "file": "bad.json", "accounts": "test"}]
+            suite = suite_of(folder, recipes)
+            problems = "\n".join(E2E.check_suite(suite, accounts="bypass"))
+            self.assertIn("bad.json", problems)
+
+
 class VersionTests(unittest.TestCase):
     def test_versions_compare_as_numbers(self):
         self.assertTrue(E2E.version_at_least("0.4.10", "0.4.9"))
