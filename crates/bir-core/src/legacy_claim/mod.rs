@@ -1329,7 +1329,7 @@ impl LegacyClaim {
     /// only when opened by authenticator. Client taxpayer rows are never touched: the solo
     /// retirement is only the root taxpayer's row, the help-desk one only the two settings.
     /// Solo or help desk is read from the room's own access_mode row, exactly as the host reads
-    /// it — the schema is this crate's own. A failure here never fails the move.
+    /// it — the schema is this crate's own.
     /// The rule after a claim of a locked file: the ONLY old credential that survives is a PIN the
     /// person typed at the claim (it is adopted as the owner PIN). The authenticator is retired
     /// always — also when it was the one typed: it proved the person once, and keeping it is never
