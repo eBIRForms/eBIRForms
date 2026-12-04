@@ -1,0 +1,2 @@
+# The 2551Q year facts the walkthrough does not itself ask about. Line of business is deliberately left unset so Queue still asks its one confirmation question before the dry-run send.
+invoke profile.save tin=$tin year=$year tax_classification=SelfEmployed income_tax_election=EightPercent eopt_tier=Micro business_start_date=2020-01-01
