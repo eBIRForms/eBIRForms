@@ -3696,19 +3696,19 @@ def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=r
         raise SuiteError('suite "plant" needs the app-side just recipe "legacy-fixture", which this checkout '
                          "does not have")
     android = is_android_device_path(folder)
-    if room_user_id:
-        path = Path(folder) / "rooms" / mock_room_id(room_user_id) / "bir_data.db"
-        if not android:
-            path.parent.mkdir(parents=True, exist_ok=True)
+    relative = ("rooms/" + mock_room_id(room_user_id) + "/bir_data.db") if room_user_id else "bir_data.db"
+    if android:
+        # Device paths stay pure-posix strings: Path() would rewrite them with the host's separators.
+        path = PurePosixPath(str(folder)) / relative
     else:
-        path = Path(folder) / "bir_data.db"
+        path = Path(folder) / relative
+        if room_user_id:
+            path.parent.mkdir(parents=True, exist_ok=True)
     staging = None
     written = path
     if android:
         staging = tempfile.mkdtemp(prefix="e2e-legacy-fixture-")
-        written = Path(staging) / path.name
-        if room_user_id:
-            written = Path(staging) / "bir_data.db"
+        written = Path(staging) / "bir_data.db"
     command = [str(just), "legacy-fixture", str(written)] + (["solo"] if solo else [])
     try:
         done = run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, env=launch_env(os.environ, "", ""))
@@ -3724,7 +3724,7 @@ def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=r
         serial = os.environ.get("ANDROID_SERIAL") or android_serial(adb)
         if not serial:
             raise SuiteError("suite \"plant\" on android: no Android emulator is online (adb devices)")
-        device_path = str(PurePosixPath(str(folder)) / PurePosixPath(str(path)).relative_to(PurePosixPath(str(folder))))
+        device_path = str(path)
         parent = str(PurePosixPath(device_path).parent)
         encoded = base64.b64encode(Path(written).read_bytes()).decode()
         push = [adb, "-s", serial, "shell",
