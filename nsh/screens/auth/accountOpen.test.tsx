@@ -191,7 +191,28 @@ test("phone: Client sign-in from the owner lock shows the sign-in page, never th
   expect(app.shows("id:frame")).toBe(false);
   expect(app.shows("id:owner-lock-page")).toBe(false);
   expect(app.shows("id:auth-open")).toBe(false);
+  expect(app.shows("id:auth-owner-pin-return")).toBe(true);
 }, 30_000);
+
+test("phone: Back to owner PIN leaves client sign-in, can be chosen again, and unlocks as the owner", async () => {
+  const app = await open(ENTRY, { host: { params: { ...BASE, second: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.press("id:auth-owner-pin-return");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:sign-in")).toBe(false);
+  expect(app.shows("id:frame")).toBe(false);
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  expect(app.shows("id:auth-owner-pin-return")).toBe(true);
+  await app.press("id:auth-owner-pin-return");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.texts()).toContain("session: open");
+}, 30_000);
+
 
 
 test("phone: backgrounding a client session returns to the owner lock", async () => {
@@ -465,7 +486,6 @@ test("phone: a missed Android background still locks a client session on return"
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
 }, 30_000);
-
 
 test("phone: a lock-read failure inside the client-ending PIN check is a plain retry or the client-ended message, never Wrong PIN (#1056)", async () => {
   const params = { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true, ownerLockReadFailAfterLockNow: 2 };
