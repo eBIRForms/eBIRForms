@@ -440,6 +440,37 @@ fn fetch_tls_connector() -> Result<native_tls::TlsConnector, anyhow::Error> {
     Ok(native_tls::TlsConnector::builder().build()?)
 }
 
+/// An unverified stored mail may be re-read so a rule upgrade can improve it, but not
+/// on every ordinary poll. The first body read is not counted as a recheck.
+const MAX_UNVERIFIED_RECEIPT_MAIL_RECHECKS: i64 = 12;
+
+fn receipt_is_verified(receipt: &SubmissionReceipt) -> bool {
+    receipt.authentication.as_ref().is_some_and(|verdict| {
+        crate::receipt_auth::receipt_is_authenticated(verdict)
+            == crate::receipt_auth::Authenticity::Verified
+    })
+}
+
+fn receipt_body_reread_due(
+    state: &crate::db::ReceiptMailBodyReadState,
+    now: chrono::DateTime<chrono::Utc>,
+) -> bool {
+    if state.auth_rule_version < i64::from(crate::receipt_auth::RECEIPT_AUTHENTICATION_RULE_VERSION)
+    {
+        return true;
+    }
+    if state.recheck_count >= MAX_UNVERIFIED_RECEIPT_MAIL_RECHECKS {
+        return false;
+    }
+    let Some(last_read) = state.last_body_read_at.as_deref() else {
+        return true;
+    };
+    let Ok(last_read) = chrono::DateTime::parse_from_rfc3339(last_read) else {
+        return true;
+    };
+    now >= last_read + chrono::Duration::hours(1)
+}
+
 fn fetch_with_auth(
     auth: &dyn ImapAuthenticator,
     host: &str,
@@ -493,6 +524,7 @@ fn fetch_with_auth(
             tracing::info!("Email polling stopped early: the queue worker is ending");
             break;
         }
+        let mut stored_unverified_reread = false;
         let stored_receipt_id = {
             let db_guard =
                 lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
@@ -505,10 +537,35 @@ fn fetch_with_auth(
             let db_guard =
                 lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
             if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
-                let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
-                continue;
+                if receipt_is_verified(&receipt) {
+                    let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+                    continue;
+                }
+                // Unchecked or unverified evidence may improve once the parser/rule or
+                // provider shape is fixed, but an ordinary poll re-reads it at most once
+                // an hour and only a bounded number of times.
+                let state = match db_guard.receipt_mail_rfc_message_id(
+                    uidvalidity,
+                    uid,
+                    profile.inbox_email(),
+                )? {
+                    Some(message_id) => db_guard.receipt_mail_body_read_state_for_message_id(
+                        &message_id,
+                        profile.inbox_email(),
+                    )?,
+                    None => db_guard.receipt_mail_body_read_state(
+                        uidvalidity,
+                        uid,
+                        profile.inbox_email(),
+                    )?,
+                };
+                if state.is_some_and(|state| !receipt_body_reread_due(&state, chrono::Utc::now())) {
+                    continue;
+                }
+                stored_unverified_reread = true;
+            } else {
+                db_guard.delete_receipt_mail_message(uidvalidity, uid, profile.inbox_email())?;
             }
-            db_guard.delete_receipt_mail_message(uidvalidity, uid, profile.inbox_email())?;
         }
         let size_messages = session.uid_fetch(uid.to_string(), MESSAGE_SIZE_FETCH_ITEM)?;
         let size = size_messages
@@ -557,10 +614,23 @@ fn fetch_with_auth(
                 let db_guard = lock_timing::lock(&db)
                     .map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
                 if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
-                    let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
-                    continue;
+                    if receipt_is_verified(&receipt) {
+                        let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+                        continue;
+                    }
+                    let state = db_guard.receipt_mail_body_read_state_for_message_id(
+                        message_id,
+                        profile.inbox_email(),
+                    )?;
+                    if state
+                        .is_some_and(|state| !receipt_body_reread_due(&state, chrono::Utc::now()))
+                    {
+                        continue;
+                    }
+                    stored_unverified_reread = true;
+                } else {
+                    db_guard.delete_receipt_mail_message_id(message_id, profile.inbox_email())?;
                 }
-                db_guard.delete_receipt_mail_message_id(message_id, profile.inbox_email())?;
             }
         }
         let messages = session.uid_fetch(uid.to_string(), UNSEEN_SAFE_FETCH_ITEM)?;
@@ -591,17 +661,28 @@ fn fetch_with_auth(
 
                 match parse_bir_receipt_email(&text_content, safe_html) {
                     Ok(receipt) => {
+                        let authentication =
+                            crate::receipt_auth::authentication_verdict_for_message(body, host);
                         let mut pending_notice = false;
                         if let Ok(db_guard) = lock_timing::lock(&db)
                             && let Ok((submission_receipt, _is_new)) = db_guard
-                                .save_submission_receipt_with_email_date(
+                                .save_submission_receipt_with_email_date_and_authentication(
                                     &receipt,
                                     email_received_at.as_deref(),
+                                    Some(&authentication),
                                 )
                         {
                             if let Some(receipt_id) = submission_receipt.id {
                                 let _ = db_guard.save_receipt_mail_message_with_id(
                                     receipt_id,
+                                    uidvalidity,
+                                    uid,
+                                    profile.inbox_email(),
+                                    message_id.as_deref(),
+                                );
+                            }
+                            if stored_unverified_reread {
+                                let _ = db_guard.record_receipt_mail_recheck(
                                     uidvalidity,
                                     uid,
                                     profile.inbox_email(),
@@ -1366,11 +1447,17 @@ mod tests {
         );
     }
 
-    /// A self-signed localhost certificate in memory. The client trusts this exact certificate; no certificate
-    /// or key is written anywhere.
+    /// A self-signed localhost certificate in memory. The client trusts this exact certificate.
+    /// Windows SChannel can lose the private-key association when many PKCS#12 imports race, so one
+    /// process shares one imported test identity rather than importing one in every parallel test.
     fn local_tls() -> (native_tls::TlsConnector, native_tls::Identity) {
-        // Schannel imports a PKCS#12 identity. OpenSSL makes the localhost certificate and key in
-        // memory; nothing is written or added to a certificate store.
+        static LOCAL_TLS: std::sync::OnceLock<(native_tls::TlsConnector, native_tls::Identity)> =
+            std::sync::OnceLock::new();
+        LOCAL_TLS.get_or_init(new_local_tls).clone()
+    }
+
+    fn new_local_tls() -> (native_tls::TlsConnector, native_tls::Identity) {
+        // Schannel imports a PKCS#12 identity. OpenSSL makes the localhost certificate and key in memory.
         use openssl::asn1::Asn1Time;
         use openssl::bn::BigNum;
         use openssl::hash::MessageDigest;
@@ -2117,7 +2204,7 @@ mod tests {
         );
     }
 
-    fn exact_bir_fixture() -> (String, String) {
+    fn exact_bir_fixture_unauthenticated() -> (String, String) {
         let file = "00012345300000-1601Cv2018-102026#filer@example.com#.xml";
         let at = chrono::DateTime::parse_from_rfc3339("2026-11-13T07:13:00Z")
             .unwrap()
@@ -2133,6 +2220,17 @@ mod tests {
             1,
         );
         (look_alike, template)
+    }
+
+    fn exact_bir_fixture() -> (String, String) {
+        let (look_alike, template) = exact_bir_fixture_unauthenticated();
+        (look_alike, with_gmail_authentication_pass(&template))
+    }
+
+    fn with_gmail_authentication_pass(message: &str) -> String {
+        format!(
+            "Authentication-Results: mx.google.com; dkim=pass header.d=bir.gov.ph; spf=pass smtp.mailfrom=bir.gov.ph; dmarc=pass header.from=bir.gov.ph\r\n{message}"
+        )
     }
 
     #[test]
@@ -2325,6 +2423,146 @@ mod tests {
             }
         }
     }
+
+    fn poll_unverified_fixture_once(db: &std::sync::Arc<std::sync::Mutex<Database>>) -> String {
+        let (connector, identity) = local_tls();
+        let (look_alike, bir) = exact_bir_fixture_unauthenticated();
+        let (port, commands) = local_imap_fetch_server(identity, look_alike, bir);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = {
+            let guard = db.lock().unwrap();
+            verified_probe_profile(port, &guard)
+        };
+        let _ = fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+            .expect("the local fetch completes");
+        commands.lock().unwrap().join("")
+    }
+
+    fn force_receipt_mail_recheck_state(
+        db: &std::sync::Arc<std::sync::Mutex<Database>>,
+        recheck_count: i64,
+        last_body_read_at: &str,
+        auth_rule_version: i64,
+    ) {
+        db.lock()
+            .unwrap()
+            .conn
+            .execute(
+                "UPDATE receipt_mail_messages
+                 SET recheck_count = ?1, last_body_read_at = ?2, auth_rule_version = ?3",
+                rusqlite::params![recheck_count, last_body_read_at, auth_rule_version],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn a_stored_unverified_mail_is_not_downloaded_on_every_poll() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        for round in 0..3 {
+            let transcript = poll_unverified_fixture_once(&db);
+            let expected = usize::from(round == 0);
+            assert_eq!(
+                transcript.matches("BODY.PEEK[]").count(),
+                expected,
+                "round {round}: three immediate polls download the stored unverified mail once: {transcript}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stored_unverified_mail_can_be_read_again_after_an_hour() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let first = poll_unverified_fixture_once(&db);
+        assert_eq!(first.matches("BODY.PEEK[]").count(), 1, "{first}");
+        let two_hours_ago = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+        force_receipt_mail_recheck_state(
+            &db,
+            0,
+            &two_hours_ago,
+            i64::from(crate::receipt_auth::RECEIPT_AUTHENTICATION_RULE_VERSION),
+        );
+        let second = poll_unverified_fixture_once(&db);
+        assert_eq!(
+            second.matches("BODY.PEEK[]").count(),
+            1,
+            "the hourly backoff permits this re-read: {second}"
+        );
+    }
+
+    #[test]
+    fn a_stored_unverified_mail_stops_at_the_recheck_cap() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let first = poll_unverified_fixture_once(&db);
+        assert_eq!(first.matches("BODY.PEEK[]").count(), 1, "{first}");
+        let two_hours_ago = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+        force_receipt_mail_recheck_state(
+            &db,
+            MAX_UNVERIFIED_RECEIPT_MAIL_RECHECKS,
+            &two_hours_ago,
+            i64::from(crate::receipt_auth::RECEIPT_AUTHENTICATION_RULE_VERSION),
+        );
+        let second = poll_unverified_fixture_once(&db);
+        assert_eq!(
+            second.matches("BODY.PEEK[]").count(),
+            0,
+            "the cap stops ordinary re-reads even after an hour: {second}"
+        );
+    }
+
+    #[test]
+    fn an_authentication_rule_version_change_allows_one_upgrade_reread() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let first = poll_unverified_fixture_once(&db);
+        assert_eq!(first.matches("BODY.PEEK[]").count(), 1, "{first}");
+        force_receipt_mail_recheck_state(
+            &db,
+            MAX_UNVERIFIED_RECEIPT_MAIL_RECHECKS,
+            &chrono::Utc::now().to_rfc3339(),
+            i64::from(crate::receipt_auth::RECEIPT_AUTHENTICATION_RULE_VERSION) - 1,
+        );
+        let second = poll_unverified_fixture_once(&db);
+        assert_eq!(
+            second.matches("BODY.PEEK[]").count(),
+            1,
+            "an older rule version overrides the ordinary backoff once: {second}"
+        );
+    }
+
+    #[test]
+    fn the_same_unverified_message_id_keeps_its_backoff_under_a_new_uid() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (look_alike, bir) = exact_bir_fixture_unauthenticated();
+        for (round, shift) in [(0, 0), (1, 2)] {
+            let (connector, identity) = local_tls();
+            let (port, commands) = local_imap_fetch_server_shifted(
+                identity,
+                look_alike.clone(),
+                bir.clone(),
+                100,
+                shift,
+            );
+            TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+            let profile = {
+                let guard = db.lock().unwrap();
+                verified_probe_profile(port, &guard)
+            };
+            let _ =
+                fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                    .expect("the local fetch completes");
+            let transcript = commands.lock().unwrap().join("");
+            assert_eq!(
+                transcript.matches("BODY.PEEK[]").count(),
+                usize::from(round == 0),
+                "round {round}: a UID change does not reset the unverified mail's backoff: {transcript}"
+            );
+        }
+    }
+
     #[test]
     fn the_same_message_id_is_not_downloaded_again_under_a_new_uid() {
         let database = Database::open_ephemeral().unwrap();
@@ -2373,6 +2611,232 @@ mod tests {
         profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
         guard.save_profile(profile.clone()).unwrap();
         profile
+    }
+
+    fn submit_1601c_for_authentication_test(
+        db: &std::sync::Arc<std::sync::Mutex<Database>>,
+        profile: &TaxpayerProfile,
+    ) -> crate::forms::form_1601c::Form1601CDraft {
+        use crate::db::Claim1601CSubmissionResult;
+        use crate::forms::form_1601c::Form1601CDraft;
+
+        let mut draft = Form1601CDraft::new_from_profile(profile, 2026, 10);
+        draft.is_amended = false;
+        draft.any_taxes_withheld = false;
+        draft.category_of_agent = "P".to_string();
+        draft.compute();
+        let guard = db.lock().unwrap();
+        guard.save_1601c_draft(&draft).unwrap();
+        draft.transition_to_queued().unwrap();
+        guard.save_queued_1601c_draft(&draft).unwrap();
+        let claim = guard
+            .claim_queued_1601c_submission(
+                &draft.tin,
+                draft.taxable_year,
+                draft.month,
+                &draft.queued_submission_fingerprint,
+                &draft.next_retry_at,
+                0,
+            )
+            .unwrap();
+        let Claim1601CSubmissionResult::Claimed {
+            draft: mut claimed,
+            token,
+        } = claim
+        else {
+            panic!("expected a claim");
+        };
+        claimed.transition_to_submitted(draft.default_submission_filename(), false);
+        guard
+            .finish_claimed_1601c_submission(&claimed, &token)
+            .unwrap();
+        let mut stored = guard
+            .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+            .unwrap()
+            .unwrap();
+        stored
+            .queue_authorization
+            .as_mut()
+            .expect("queued fixture records authorization")
+            .authorized_at = "2026-11-13T07:00:00Z".to_string();
+        stored.submitted_at = Some("2026-11-13T07:05:00Z".to_string());
+        let json = serde_json::to_string(&stored).unwrap();
+        guard
+            .conn
+            .execute(
+                "UPDATE form_drafts SET data_json = ?1
+                 WHERE tin = ?2 AND form_code = '1601C' AND taxable_year = ?3 AND quarter = ?4",
+                rusqlite::params![
+                    json,
+                    stored.tin,
+                    i64::from(stored.taxable_year),
+                    i64::from(stored.month)
+                ],
+            )
+            .unwrap();
+        drop(guard);
+        stored
+    }
+
+    /// Through the real poll: the right From and the right body are not enough. A mail
+    /// without a trusted provider pass is stored as evidence but never confirms.
+    #[test]
+    fn a_forged_receipt_without_trusted_pass_is_stored_but_does_not_confirm() {
+        use crate::forms::FilingStatus;
+
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, forged) = exact_bir_fixture_unauthenticated();
+        let (port, _) = local_imap_fetch_server(identity, look_alike, forged);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = verified_fetch_profile(port, &db);
+        let draft = submit_1601c_for_authentication_test(&db, &profile);
+
+        let receipts =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the forged local fetch completes");
+        assert_eq!(receipts.len(), 1, "the forged receipt is kept as evidence");
+        let guard = db.lock().unwrap();
+        let stored = guard
+            .get_submission_receipts_by_filename("00012345300000-1601Cv2018-102026.xml")
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        let verdict = stored.authentication.clone().unwrap_or_default();
+        assert_eq!(
+            crate::receipt_auth::receipt_is_authenticated(&verdict),
+            crate::receipt_auth::Authenticity::NoEvidence
+        );
+        let draft = guard
+            .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(draft.status, FilingStatus::Submitted);
+        assert!(draft.receipt_id.is_none());
+    }
+
+    /// Through the real poll: a top-most Gmail-shaped provider header with DMARC pass
+    /// is enough for the same stored receipt to confirm.
+    #[test]
+    fn a_gmail_dmarc_pass_receipt_confirms_through_the_poll() {
+        use crate::forms::FilingStatus;
+
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, bir) = exact_bir_fixture();
+        let (port, _) = local_imap_fetch_server(identity, look_alike, bir);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = verified_fetch_profile(port, &db);
+        let draft = submit_1601c_for_authentication_test(&db, &profile);
+
+        let receipts =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the authenticated local fetch completes");
+        assert_eq!(receipts.len(), 1);
+        let guard = db.lock().unwrap();
+        let stored = guard
+            .get_submission_receipts_by_filename("00012345300000-1601Cv2018-102026.xml")
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        let verdict = stored.authentication.clone().unwrap_or_default();
+        assert_eq!(
+            crate::receipt_auth::receipt_is_authenticated(&verdict),
+            crate::receipt_auth::Authenticity::Verified
+        );
+        let draft = guard
+            .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(draft.status, FilingStatus::Confirmed);
+        assert_eq!(draft.receipt_id, stored.id);
+    }
+
+    /// Through the real poll: a sender-supplied lower Authentication-Results pass is
+    /// ignored even when it impersonates Gmail; the top-most untrusted header decides nothing.
+    #[test]
+    fn a_lower_forged_authentication_results_pass_does_not_confirm_through_the_poll() {
+        use crate::forms::FilingStatus;
+
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, base) = exact_bir_fixture_unauthenticated();
+        let forged_lower = format!(
+            "Authentication-Results: attacker.example; dmarc=fail header.from=bir.gov.ph\r\nAuthentication-Results: mx.google.com; dmarc=pass header.from=bir.gov.ph\r\n{base}"
+        );
+        let (port, _) = local_imap_fetch_server(identity, look_alike, forged_lower);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = verified_fetch_profile(port, &db);
+        let draft = submit_1601c_for_authentication_test(&db, &profile);
+
+        let receipts =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the lower-forgery local fetch completes");
+        assert_eq!(receipts.len(), 1);
+        let guard = db.lock().unwrap();
+        let stored = guard
+            .get_submission_receipts_by_filename("00012345300000-1601Cv2018-102026.xml")
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        let verdict = stored.authentication.clone().unwrap_or_default();
+        assert_eq!(
+            crate::receipt_auth::receipt_is_authenticated(&verdict),
+            crate::receipt_auth::Authenticity::NoEvidence
+        );
+        let draft = guard
+            .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(draft.status, FilingStatus::Submitted);
+    }
+
+    /// Through the real poll: a provider the host mapping does not know gives no
+    /// trusted evidence, even when its top-most header is physically first.
+    #[test]
+    fn an_unknown_provider_receipt_has_no_evidence_through_the_poll() {
+        use crate::forms::FilingStatus;
+
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, base) = exact_bir_fixture_unauthenticated();
+        let unknown_provider = format!(
+            "Authentication-Results: unknown.example; dkim=pass header.d=bir.gov.ph; dmarc=pass header.from=bir.gov.ph\r\n{base}"
+        );
+        let (port, _) = local_imap_fetch_server(identity, look_alike, unknown_provider);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = verified_fetch_profile(port, &db);
+        let draft = submit_1601c_for_authentication_test(&db, &profile);
+
+        let receipts =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the unknown-provider local fetch completes");
+        assert_eq!(receipts.len(), 1);
+        let guard = db.lock().unwrap();
+        let stored = guard
+            .get_submission_receipts_by_filename("00012345300000-1601Cv2018-102026.xml")
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        let verdict = stored.authentication.clone().unwrap_or_default();
+        assert!(!verdict.trusted_header);
+        assert_eq!(
+            crate::receipt_auth::receipt_is_authenticated(&verdict),
+            crate::receipt_auth::Authenticity::NoEvidence
+        );
+        let draft = guard
+            .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(draft.status, FilingStatus::Submitted);
     }
 
     fn stored_receipt_count(db: &std::sync::Arc<std::sync::Mutex<Database>>) -> i64 {
@@ -2569,11 +3033,12 @@ mod tests {
             let at = chrono::DateTime::parse_from_rfc3339(received)
                 .unwrap()
                 .with_timezone(&chrono::Utc);
-            let bir = crate::mock_bir::receipt_eml(file, at).replacen(
-                &format!("From: Mock BIR <{}>", crate::mock_bir::MOCK_SENDER),
-                "From: BIR <ebirforms-noreply@bir.gov.ph>",
-                1,
-            );
+            let bir =
+                with_gmail_authentication_pass(&crate::mock_bir::receipt_eml(file, at).replacen(
+                    &format!("From: Mock BIR <{}>", crate::mock_bir::MOCK_SENDER),
+                    "From: BIR <ebirforms-noreply@bir.gov.ph>",
+                    1,
+                ));
             let look_alike = bir.replacen(
                 "From: BIR <ebirforms-noreply@bir.gov.ph>",
                 "From: \"ebirforms-noreply@bir.gov.ph\" <someone@example.com>",

@@ -58,7 +58,7 @@ fn default_log_dir() -> PathBuf {
 }
 
 fn env_path(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name)
+    bir_core::test_env::var_os(name)
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
 }
@@ -473,7 +473,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("temp dir");
         let log = directory.path().join("custom.log");
         let pid = directory.path().join("custom.pid");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 (LOG_ENV, Some(log.to_str().expect("utf8"))),
                 (PID_ENV, Some(pid.to_str().expect("utf8"))),
@@ -490,7 +490,7 @@ mod tests {
     fn database_path_override_keeps_pid_and_log_off_the_live_data_dir() {
         let directory = tempfile::tempdir().expect("temp dir");
         let db = directory.path().join("demo.db");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 (LOG_ENV, None::<&str>),
                 (PID_ENV, None::<&str>),
@@ -627,7 +627,7 @@ mod tests {
     fn spawn_detached_writes_pid_log_and_second_live_pid_is_detectable() {
         let directory = tempfile::tempdir().expect("temp dir");
         let (log, pid) = isolate_paths(directory.path());
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (LOG_ENV, Some(log.to_str().expect("utf8"))),
                 (PID_ENV, Some(pid.to_str().expect("utf8"))),
@@ -684,7 +684,7 @@ mod tests {
 
     #[test]
     fn detached_stderr_masks_eprintln_and_panic() {
-        if std::env::var_os(DETACHED_ENV).is_some() {
+        if bir_core::test_env::var_os(DETACHED_ENV).is_some() {
             let installed = bir_core::logging::install(bir_core::logging::InstallOptions {
                 stdout: true,
                 developer_mode: false,
@@ -708,7 +708,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("temp dir");
         let (log, pid) = isolate_paths(directory.path());
         let app_log_dir = directory.path().join("app-logs");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (LOG_ENV, Some(log.to_str().expect("utf8"))),
                 (PID_ENV, Some(pid.to_str().expect("utf8"))),

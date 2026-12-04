@@ -1,7 +1,7 @@
 """End-to-end suites for the app, run through gpui-agent recipes, the same on every platform.
 
     python3 scripts/e2e <target> [suite] [options]      (or: just e2e <target> [suite] [options])
-    python3 scripts/e2e check [suite]                   (no app: every recipe of the suite is checked)
+    python3 scripts/e2e check [suite|all]               (no app: every recipe of the suite is checked)
 
 <target> is macos, linux, windows, ios (the Simulator) or android (the emulator). A run:
 
@@ -51,6 +51,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -107,8 +108,10 @@ SIGN_IN_SETUP_SOLO = "setup-solo"
 SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
 # `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
 SIGN_IN_COMPLETION_IDS = ("frame",)
-# The account sign-in boundary includes owner-PIN creation/unlock and the mock client sign-in it can offer on a
-# lock page. PIN text still has to be a fixture in mock mode (is_secret_entry).
+# Account sign-in, device-admin setup, or the owner lock may ask for this device's owner PIN before setup
+# or migration, and a returning account may meet the owner lock after the email code. The account sign-in boundary
+# includes owner-PIN creation/unlock and the mock client sign-in it can offer on a lock page. Mock mode supplies
+# one invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
 SIGN_IN_OWNER_PIN_IDS = (
     "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done", "set-pin-error",
     "owner-lock-page", "owner-lock-pin",
@@ -152,6 +155,7 @@ MOCK_ACCOUNT_URL = f"http://{MOCK_ACCOUNT_ADDR}"
 MOCK_ACCOUNT_LISTENING = f"[mock-account] listening on {MOCK_ACCOUNT_URL}"
 MOCK_ACCOUNT_FIRST_CODE = 246810
 MOCK_ACCOUNT_CODE_COUNT = 8
+MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
 MOCK_REVIEW_ACCOUNT = "account-review@example.com"
@@ -868,7 +872,7 @@ def is_sign_in_step(step, params=None):
     return False
 
 
-def sign_in_recipe_problem(step, params=None, accounts="bypass"):
+def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=False):
     """Why a step cannot be in a recipe marked sign_in, or None. The rule is allow-list based because the runner's own
     gpui-agent op names and the app's stable id prefixes are not recipe-chosen strings: a recipe can name gate-root or
     fpQueue, but cannot make `fp-*` begin with `gate-`, `sign-in-` or `setup-`. An unresolved placeholder is checked
@@ -895,40 +899,44 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     # `--delivery` at lines 2311-2321, assert's `--id`, `--target`, `--name`, `--value`, `--role`, `--checked`,
     # `--exists`, `--absent`, `--visible`, `--in-viewport`/`--in_viewport` and key=value forms (including
     # `state`/`states`) at lines 2323-2424, and wait_until's timeout at lines 2446-2475. In a sign_in recipe the
-    # runner models only target selection; assertion state, fingerprints and pacing hide semantics this boundary
-    # does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused. Mock mode uses
-    # only invented example.com accounts and runner-supplied codes, so unambiguous JSON evidence may pace typing
-    # and screenshot the observation points.
+    # runner models target selection plus wait_until's visibility/absence check; the remaining assertion state,
+    # fingerprints and pacing hide semantics this boundary does not check, so they are refused. Unambiguous JSON evidence may
+    # carry a screenshot before a secret has been typed; mock mode uses only invented example.com accounts and
+    # runner-supplied codes, so it may also pace typing.
     mock_evidence = accounts == "mock" and not step.get("tokens")
     mock_pace = mock_evidence and op == "type"
-    mock_shot = mock_evidence and op in ("assert", "wait_until")
+    screenshot_allowed = not step.get("tokens") and not secret_started and op in ("assert", "wait_until")
     for flag in ("--screenshot", "--fp", "--key-delay-ms"):
-        allowed = (flag == "--key-delay-ms" and mock_pace) or (flag == "--screenshot" and mock_shot)
+        allowed = (flag == "--key-delay-ms" and mock_pace) or (flag == "--screenshot" and screenshot_allowed)
         if flag in tokens and not allowed:
             return f"flag {flag!r}"
     for field in ("screenshot", "key_delay_ms", "expect_fingerprint"):
-        allowed = (field == "key_delay_ms" and mock_pace) or (field == "screenshot" and mock_shot)
+        allowed = (field == "key_delay_ms" and mock_pace) or (field == "screenshot" and screenshot_allowed)
         if field in step and not allowed:
             return f"flag {field.replace('_', '-')!r}"
     if op in ("assert", "wait_until"):
         allowed = {"--id", "--target", "--name"}
         if op == "wait_until":
-            allowed |= {"--timeout-ms", "--timeout_ms"}
-        if mock_evidence:
+            allowed |= {"--timeout-ms", "--timeout_ms", "--absent"}
+        if screenshot_allowed:
             allowed.add("--screenshot")
         for token in tokens:
             if token.startswith("--") and token not in allowed:
                 return f"flag {token!r}"
             if "=" in token and not token.startswith("-"):
-                key = token.split("=", 1)[0].replace("-", "_")
-                if key not in {"id", "target", "name"} and not (op == "wait_until" and key == "timeout_ms"):
+                key, value = token.split("=", 1)
+                key = key.replace("-", "_")
+                visible_wait = op == "wait_until" and key == "visible" and value.lower() in ("true", "false")
+                if (key not in {"id", "target", "name"} and not visible_wait
+                        and not (op == "wait_until" and key == "timeout_ms")):
                     return f"flag {key!r}"
         unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
-                     "state", "states", "fp"}
-        if not mock_evidence:
-            unmodeled |= {"screenshot", "key_delay_ms"}
+                     "state", "states", "fp", "key_delay_ms"}
+        if not screenshot_allowed:
+            unmodeled.add("screenshot")
         for field in unmodeled & set(step):
-            if field in step and step.get(field) is not None:
+            visible_wait_field = op == "wait_until" and field in ("visible", "absent") and isinstance(step.get(field), bool)
+            if field in step and step.get(field) is not None and not visible_wait_field:
                 return f"flag {field.replace('_', '-')!r}"
     target = step.get("target")
     if target is None and op in TARGET_OPS:
@@ -973,17 +981,30 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     return None
 
 
+def enters_sign_in_secret(step, params=None, names=None):
+    """Whether this step enters a secret control; later screenshots could expose what was typed.
+
+    This deliberately uses the bypass-mode reading of `is_secret_entry`: the mock account
+    exceptions make typing the runner's own code or first PIN legal, but they are still secrets
+    after which screenshots must stop.
+    """
+    return is_secret_entry(step, params, names, accounts="bypass")
+
+
 def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
     """What a recipe's steps must not do, as sentences, with `params` bound."""
     problems = []
+    secret_started = False
     for step in steps:
         what = step.get("target") or step.get("name") or step.get("op")
         if entry.get("sign_in"):
-            boundary = sign_in_recipe_problem(step, params, accounts=accounts)
+            boundary = sign_in_recipe_problem(step, params, accounts=accounts, secret_started=secret_started)
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
                                 f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "
                                 "first-run setup boundary")
+        if entry.get("sign_in") and enters_sign_in_secret(step, params, names):
+            secret_started = True
         if is_send_step(step, params) and not entry.get("send"):
             problems.append(f"{file} presses {what!r}, a send step, but the suite does not mark the recipe "
                             "\"send\": true")
@@ -999,7 +1020,7 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
 
 
 def is_loopback_url(url):
-    return bool(re.match(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url or ""))
+    return bool(url and "@" not in url and re.match(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url))
 
 
 def send_env_ok(env):
@@ -1011,6 +1032,7 @@ def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_C
     """The invented sign-in fixtures a mock run exposes to recipes: two example.com accounts and the mock's first
     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
     params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com",
+              "account_alpha": "alpha@example.com", "account_bravo": "bravo@example.com",
               "owner_pin": "1357", "account_review": MOCK_REVIEW_ACCOUNT}
     for number in range(1, count + 1):
         params[f"code_{number}"] = f"{first + number - 1:06d}"
@@ -1187,6 +1209,20 @@ def test_account_step_problem(step, accounts):
 VARIANT_KEYS = ("phone", "desktop") + TARGETS + ("file",)
 
 
+def suite_files(suites=SUITES):
+    """Every suite json in the suites folder: {"v": 1, "recipes": [...]}. Recipe files (steps in json) share the
+    folder and are not suites."""
+    out = []
+    for path in sorted(Path(suites).glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("v") == 1 and isinstance(data.get("recipes"), list):
+            out.append(path)
+    return out
+
+
 def load_suite(name, suites=SUITES):
     path = Path(name)
     if not path.suffix:
@@ -1285,6 +1321,10 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         problems.append('suite "mock_relay" may only be true')
     if suite.get("mock_relay") is True and accounts != "mock":
         problems.append('suite "mock_relay" needs --accounts mock')
+    if "runner_mock_relay" in suite and not isinstance(suite.get("runner_mock_relay"), bool):
+        problems.append('suite "runner_mock_relay" is true or false')
+    if suite.get("runner_mock_relay") is True and suite.get("mock_relay") is True:
+        problems.append('suite "runner_mock_relay" and "mock_relay" are two different loopback relay proofs; choose one')
     counts = suite.get("mock_counts")
     if counts is not None:
         if suite.get("mock_relay") is not True:
@@ -1304,25 +1344,34 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         allowed_accounts = wanted_accounts if isinstance(wanted_accounts, list) else [wanted_accounts] if wanted_accounts else []
         if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
             problems.append(f"{where}: accounts names an unknown accounts mode")
-        if not account_mode_applies(entry, accounts):
-            continue
-        if not name or name in seen:
-            problems.append(f"{where}: needs a unique name")
-        seen.add(name)
+        # A file that is missing or does not parse is broken in every accounts mode: check it before the
+        # mode's skip, or a suite whose recipes are all another mode's (the lock suites are mock-only) checks
+        # clean while naming files that do not exist.
         files = entry_files(entry)
         if not files:
             problems.append(f"{where}: names no recipe file (file, phone, desktop or a target)")
-        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(runner_params)
+        parsed = {}
         for file in dict.fromkeys(files):
             path = (base / file).resolve()
             if not path.is_file():
                 problems.append(f"{where}: {file} does not exist")
                 continue
             try:
-                steps = recipe_steps(path)
+                parsed[file] = recipe_steps(path)
             except SuiteError as error:
                 problems.append(f"{where}: {error}")
+        if not account_mode_applies(entry, accounts):
+            continue
+        if not name or name in seen:
+            problems.append(f"{where}: needs a unique name")
+        seen.add(name)
+        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(runner_params)
+        for file in dict.fromkeys(files):
+            if file not in parsed:
                 continue
+            path = (base / file).resolve()
+            steps = parsed[file]
+            problems.extend(f"{where}: {problem}" for problem in relaunch_structure_problems(path))
             missing = sorted(placeholders(path) - supplied)
             if missing:
                 problems.append(f"{where}: {file} uses ${', $'.join(missing)}, which the suite does not supply")
@@ -1785,18 +1834,41 @@ def write_ios_system_recipe_parts(path, positions, folder):
     return sequence
 
 
-def ios_system_simctl(action, log):
-    """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None."""
-    bundle = "com.longbridge.nsh.host"
+def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
+    """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None.
+
+    `udid` is the run's own Simulator (never simctl's `booted` guess, which can be another machine's
+    left-booted device). Foregrounding relaunches through `relaunch` — the same nsh-run-agent path as
+    the first launch — because a bare `simctl launch` of a killed app starts it without the agent
+    token, the device folder or the account seams: outside the control plane entirely.
+    """
+    if not udid:
+        return (f"simctl {action} cannot target a device: the run's own booted Simulator is not identified"
+                " (none or several are booted)")
     if action == "background":
-        command = ["xcrun", "simctl", "openurl", "booted", "https://example.com/"]
+        command = ["xcrun", "simctl", "openurl", udid, "https://example.com/"]
+    elif not callable(relaunch):
+        return ("simctl foreground cannot relaunch outside nsh-run-agent: the runner did not provide the"
+                " agent relaunch path")
     else:
-        command = ["xcrun", "simctl", "launch", "booted", bundle]
-    run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    output = (run.stderr or run.stdout or "").strip()
-    log.line("ios-system", action, output or "done", 0)
-    if run.returncode:
-        return f"simctl {action} failed: {output}"
+        command = None
+    if command is not None:
+        try:
+            run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return f"simctl {action} timed out after {timeout}s: the Simulator did not answer"
+        except OSError as error:
+            return f"simctl {action} could not start xcrun: {error}"
+        output = (run.stderr or run.stdout or "").strip()
+        log.line("ios-system", action, output or "done", 0)
+        if run.returncode:
+            return f"simctl {action} failed: {output}"
+    else:
+        refused = relaunch()
+        log.line("ios-system", action, refused or "relaunched through the agent path", 0)
+        if refused:
+            return f"the agent-path relaunch failed: {refused}"
     # The lifecycle notification and the window's settle need wall-clock time; keep the app visibly away long
     # enough that a missing lock cannot hide inside the same frame.
     time.sleep(2.0 if action == "background" else 1.0)
@@ -1812,7 +1884,8 @@ def run_ios_system_recipe(result, entry, path, params, folder, log, context, age
     system_error = None
     for item in sequence:
         if item["kind"] == "system":
-            system_error = ios_system_simctl(item["action"], log)
+            system_error = ios_system_simctl(item["action"], context.get("ios_udid") or booted_simulator(),
+                                             log, relaunch=context.get("ios_relaunch"))
             if system_error:
                 terminal = {"part": parts[-1] if parts else {"id_map": {}}, "code": 1, "stdout": "",
                             "stderr": f"{item['id']}: {system_error}", "receipt": None, "receipt_path": None}
@@ -2067,6 +2140,109 @@ def plan_entry(entry, suite, context):
     return file, None, None
 
 
+def relaunch_steps(path):
+    """The positions of runner-owned `relaunch` ops in a JSON recipe (zero-based step indexes)."""
+    if not is_json_recipe(path):
+        return []
+    return [index for index, step in enumerate(recipe_steps(path)) if step.get("op") == "relaunch"]
+
+
+def without_relaunch_steps(path, output):
+    """Write a JSON recipe with runner-owned relaunch steps removed, for gpui-agent validation."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data["steps"] = [step for step in data.get("steps") or [] if step.get("op") != "relaunch"]
+    Path(output).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return Path(output)
+
+
+def normalized_relaunch_disconnect(receipt):
+    """A receipt copy whose terminal no-reply is the expected disconnect before relaunch, or the original receipt."""
+    if not isinstance(receipt, dict) or receipt.get("ok"):
+        return receipt, False
+    steps = receipt.get("steps") or []
+    if not steps:
+        return receipt, False
+    last = steps[-1]
+    if last.get("error_code") != "no_reply" or "connection closed" not in str(last.get("error") or ""):
+        return receipt, False
+    fixed = dict(receipt)
+    fixed_steps = [dict(step) for step in steps]
+    fixed_steps[-1].update(ok=True, error=None, error_code=None,
+                           note="expected disconnect before runner relaunch")
+    fixed["steps"] = fixed_steps
+    fixed["ok"] = all(step.get("ok") for step in fixed_steps)
+    return fixed, True
+
+
+def relaunch_structure_problems(path):
+    """Structural problems in a recipe's runner-owned relaunch ops."""
+    steps = recipe_steps(path)
+    at = [index for index, step in enumerate(steps) if step.get("op") == "relaunch"]
+    if not at:
+        return []
+    if not is_json_recipe(path):
+        return [f"{path}: op relaunch needs a JSON recipe"]
+    problems = []
+    for index in at:
+        step_id = steps[index].get("id") or f"s{index + 1}"
+        if index == 0:
+            problems.append(f"{path}: relaunch step {step_id} has no driven step before it")
+        if index == len(steps) - 1:
+            problems.append(f"{path}: relaunch step {step_id} has no driven step after it")
+        if index + 1 in at:
+            problems.append(f"{path}: relaunch step {step_id} is consecutive with another relaunch")
+    return problems
+
+
+def steps_without_cross_part_needs(steps):
+    """Copies of `steps` whose `needs` name only steps inside this relaunch part; sequence across parts is the runner's."""
+    local = {step.get("id") for step in steps}
+    fixed = []
+    for step in steps:
+        item = dict(step)
+        needs = item.get("needs")
+        if isinstance(needs, list):
+            kept = [need for need in needs if need in local]
+            if kept:
+                item["needs"] = kept
+            else:
+                item.pop("needs", None)
+        fixed.append(item)
+    return fixed
+
+
+def write_relaunch_parts(path, folder):
+    """Write the non-relaunch runs of a JSON recipe, in order; each part says whether a relaunch follows it."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    parts = []
+    current = []
+    for step in data.get("steps") or []:
+        if step.get("op") == "relaunch":
+            if current:
+                parts.append({"steps": current, "relaunch_after": True})
+                current = []
+            continue
+        current.append(step)
+    if current:
+        parts.append({"steps": current, "relaunch_after": False})
+    written = []
+    for number, part in enumerate(parts, 1):
+        part_path = Path(folder) / f"relaunch-part-{number}.json"
+        piece = dict(data)
+        piece["steps"] = steps_without_cross_part_needs(part["steps"])
+        if isinstance(piece.get("params"), list):
+            used = set()
+            for step in part["steps"]:
+                used |= placeholders_in_step(step, step_ids(path))
+            piece["params"] = [param for param in piece["params"] if param_declaration_name(param) in used]
+        part_path.write_text(json.dumps(piece, indent=1) + "\n", encoding="utf-8")
+        ids = [step.get("id") or f"s{index}" for index, step in enumerate(part["steps"], 1)]
+        written.append({"path": part_path, "start": 0, "end": len(part["steps"]), "number": number,
+                        "ids": ids, "id_map": {step_id: step_id for step_id in ids},
+                        "relaunch_after": part["relaunch_after"]})
+    return written
+
+
 def run_entry(index, entry, suite, context, agent, log, out):
     started = time.monotonic()
     result = {"name": entry["name"], "status": None, "ms": 0, "note": None, "file": None}
@@ -2118,6 +2294,53 @@ def run_entry(index, entry, suite, context, agent, log, out):
     if ios_system_positions:
         return run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder,
                                      ios_system_positions, note, started)
+    relaunch_at = relaunch_steps(path)
+    if relaunch_at:
+        if context.get("relaunch") is None:
+            result.update(status="refused", error="op relaunch needs a desktop app launched by this runner")
+            result["ms"] = round((time.monotonic() - started) * 1000)
+            return result
+        parts = write_relaunch_parts(path, folder)
+        runs = []
+        terminal = None
+        for part in parts:
+            number = part["number"]
+            code, stdout, stderr, receipt, receipt_path = run_recipe_file(
+                agent, part["path"], params, entry, folder, log, receipt_name=f"relaunch-part-{number}-receipt.json",
+                screenshot_dir=folder / f"relaunch-part-{number}-shots")
+            if part["relaunch_after"]:
+                receipt, expected_disconnect = normalized_relaunch_disconnect(receipt)
+                if expected_disconnect and receipt.get("ok"):
+                    # gpui-agent cannot answer after a real quit; the relaunch itself is the proof that the process
+                    # ended and came back rather than merely dropping its control socket.
+                    code = 0
+            run = {"part": part, "code": code, "stdout": stdout, "stderr": stderr, "receipt": receipt,
+                   "receipt_path": receipt_path}
+            runs.append(run)
+            if not (code == 0 and isinstance(receipt, dict) and receipt.get("ok")):
+                terminal = run
+                break
+            if part["relaunch_after"]:
+                try:
+                    agent = context["relaunch"]()
+                except SuiteError as error:
+                    terminal = {**run, "code": 1, "stderr": str(error), "receipt": None}
+                    break
+        if terminal is None:
+            terminal = runs[-1]
+        if (context.pop("relaunch_layout_proof_needed", False) and terminal["code"] == 0
+                and isinstance(terminal.get("receipt"), dict) and terminal["receipt"].get("ok")):
+            if not mock_layout_is_proven(context["data"], context, log, need_database=False, timeout_s=10):
+                terminal = {**terminal, "code": 1,
+                            "stderr": "the relaunched app did not prove the same scratch device after the recipe: " +
+                                      str(context.get("layout_error") or "app.info did not answer"),
+                            "receipt": None}
+        if recorder:
+            result["video"] = recorder.stop()
+        merged, merged_path = write_merged_receipt(path, parts, runs, folder)
+        redact_file(merged_path, log)
+        return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged,
+                             note, started, context, agent, log, folder)
     if not late:
         code, stdout, stderr, receipt, _ = run_recipe_file(agent, path, params, entry, folder, log)
         if recorder:
@@ -2216,6 +2439,65 @@ def mock_count_problems(path, expected):
         if actual != wanted:
             problems.append(f"{route}: {actual} POST(s), expected {wanted}")
     return problems
+
+
+def mock_relay_listening_url(path):
+    """The loopback URL in the relay child's listening line, or None."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        if line.startswith(MOCK_RELAY_LISTENING):
+            url = line[len(MOCK_RELAY_LISTENING):].strip()
+            return url if is_loopback_url(url) else None
+    return None
+
+
+def start_mock_relay(just, env, out, log, timeout_s, popen=None, sleep=None):
+    """Start this run's own loopback mock relay; its inbox stays in the evidence folder."""
+    popen = popen_child if popen is None else popen
+    sleep = time.sleep if sleep is None else sleep
+    out = Path(out)
+    root = out / "mock-relay"
+    command = [just, "mock-relay", "--bind", "127.0.0.1", "--port", "0", "--dir", str(root), "--no-forward"]
+    kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        with (out / "mock-relay.log").open("a", encoding="utf-8") as relay_log:
+            kwargs["stdout"] = relay_log
+            proc = popen(command, **kwargs)
+    except OSError as error:
+        raise SuiteError(f"mock relay: cannot start {' '.join(command)}: {error}") from None
+    log.line("mock-relay", " ".join(command[1:]), "started", 0)
+    t0 = time.monotonic()
+    try:
+        while True:
+            if proc.poll() is not None:
+                raise SuiteError(f"mock relay: mock_relay ended (exit {proc.returncode}) before listening; "
+                                 f"see {out / 'mock-relay.log'}")
+            url = mock_relay_listening_url(out / "mock-relay.log")
+            if url:
+                break
+            if time.monotonic() - t0 >= timeout_s:
+                raise SuiteError(f"mock relay: mock_relay did not listen in {timeout_s} s; see {out / 'mock-relay.log'}")
+            sleep(1)
+    except BaseException:
+        stop(proc, log, "mock-relay")
+        raise
+    log.line("mock-relay", url, "listening", (time.monotonic() - t0) * 1000)
+    return proc, url, root
+
+
+def mock_relay_submission_count(root):
+    """How many submission files the mock relay accepted into its inbox."""
+    inbox = Path(root) / "inbox"
+    if not inbox.is_dir():
+        return 0
+    return sum(1 for path in inbox.rglob("*") if path.is_file())
 
 
 def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None):
@@ -2580,7 +2862,12 @@ def env_guard_problems(info, removed):
 
 def check(suite_name, cli, accounts="bypass"):
     """Every recipe of the suite checked without an app: the suite's own rules, then `gpui-agent recipe validate` for
-    each file the installed client can read. Exit 0 when nothing is wrong."""
+    each file the installed client can read. Exit 0 when nothing is wrong. `all` checks every suite in the folder."""
+    if suite_name == "all":
+        worst = 0
+        for path in suite_files():
+            worst = max(worst, check(str(path), cli, accounts))
+        return worst
     suite = load_suite(suite_name)
     problems = check_suite(suite, extra_params=mock_account_params() if accounts == "mock" else None,
                            accounts=accounts)
@@ -2597,8 +2884,18 @@ def check(suite_name, cli, accounts="bypass"):
                 if paced and not version_at_least(cli_version, needed_cli or "999.0.0"):
                     print(f"skip  {file}: paced typing needs gpui-agent-cli {needed_cli}")
                     continue
-                done = run_child([cli, "recipe", "--schema", str(SCHEMA), "validate", str(path)],
-                                      capture_output=True, text=True)
+                validate_path = path
+                temp_validate = None
+                if relaunch_steps(path):
+                    temp_validate = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+                    temp_validate.close()
+                    validate_path = without_relaunch_steps(path, temp_validate.name)
+                try:
+                    done = run_child([cli, "recipe", "--schema", str(SCHEMA), "validate", str(validate_path)],
+                                          capture_output=True, text=True)
+                finally:
+                    if temp_validate is not None:
+                        Path(temp_validate.name).unlink(missing_ok=True)
                 validated += 1
                 if done.returncode:
                     problems.append(f"{entry['name']}: {file}: {(done.stderr or done.stdout).strip()[-300:]}")
@@ -2817,6 +3114,8 @@ def run(args):
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     if args.accounts == "test" and not cli_supports_type_stdin(args.cli):
         raise SuiteError("--accounts test needs a gpui-agent-cli whose type command supports --stdin")
+    if suite.get("runner_mock_relay") and args.accounts != "mock":
+        raise SuiteError('suite "runner_mock_relay" needs --accounts mock: the relay proof is part of the controlled loopback run')
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
     out = out.expanduser().resolve()
@@ -2852,6 +3151,8 @@ def run(args):
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
     proc = None
     mock_proc = None
+    relay_proc = None
+    relay_root = None
     mock_reverse = None
     android_dev_env_state = {}
     results = []
@@ -2884,6 +3185,11 @@ def run(args):
                                            practice=MOCK_REVIEW_ACCOUNT if mock_relay else None)
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
+        if suite.get("runner_mock_relay"):
+            relay_proc, relay_url, relay_root = start_mock_relay(args.just, env, out, log, args.launch_timeout)
+            env["BIR_RELAY_URL"] = relay_url
+            env["E2E_MOCK_RELAY"] = relay_url
+            header["mock_relay_url"] = relay_url
         if not args.no_launch:
             if args.accounts in ("mock", "test"):
                 db = mock_db
@@ -2954,11 +3260,62 @@ def run(args):
             raise SuiteError(f"the app on {addr} does not answer app.info with \"database\": \"test\" "
                              f"({header['database'] or 'no answer'}): drive only a test build on a scratch database")
         context = {"target": args.target, "form_factor": form_factor, "features": features,
-                   "env": os.environ if args.no_launch else env, "launched": not args.no_launch,
+                   "env": os.environ if args.no_launch else env, "launched": not args.no_launch, "data": data,
                    "database": header["database"], "params": account_params, "accounts": args.accounts,
                    "data_plane": header["data_plane"], "allow_send": args.allow_send,
                    "device_dir": mock_device_dir, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None}
+        if not args.no_launch and args.target == "ios":
+            # The iOS lock path's foreground relaunch: the same nsh-run-agent launch as the first one,
+            # so a killed app comes back inside the control plane rather than bare (#1044 box 7).
+            context["ios_udid"] = booted_simulator()
+
+            def ios_relaunch():
+                """Start the same scratch-device iOS app again through nsh-run-agent (the first launch's
+                own path); answer an error string or None."""
+                nonlocal proc, window
+                if proc is not None:
+                    stop(proc, log)
+                    proc = None
+                try:
+                    shutil.copyfile(out / "app.log", out / "app-before-relaunch.log")
+                except OSError:
+                    pass
+                proc = launch(args.target, db, env, out, log, args.just)
+                window = Agent(args.cli, addr, env, log, args.reply_timeout_ms)
+                hello = wait_for(window, proc, args.launch_timeout, log, "window plane after the agent-path relaunch")
+                if not hello:
+                    return f"the relaunched window's control plane on {addr} never answered"
+                log.line("relaunch", str(mock_device_dir or db), "same scratch device and data", 0)
+                return None
+
+            context["ios_relaunch"] = ios_relaunch
+        if launched_desktop:
+            def relaunch_app():
+                """Start the same scratch-device desktop app again after a recipe's runner-owned relaunch op."""
+                nonlocal proc, window
+                stop(proc, log)
+                proc = None
+                try:
+                    shutil.copyfile(out / "app.log", out / "app-before-relaunch.log")
+                except OSError:
+                    pass
+                deadline = time.monotonic() + 30
+                while (port_answers(addr) or port_answers(data_plane(addr))) and time.monotonic() < deadline:
+                    time.sleep(0.25)
+                if port_answers(addr) or port_answers(data_plane(addr)):
+                    raise SuiteError(f"the app did not release {addr} before relaunch")
+                proc = launch(args.target, db, env, out, log, args.just)
+                window = Agent(args.cli, addr, env, log, args.reply_timeout_ms)
+                hello = wait_for(window, proc, args.launch_timeout, log, "window plane after relaunch")
+                if not hello:
+                    raise SuiteError(f"the relaunched window's control plane on {addr} never answered")
+                if args.accounts == "mock" and mock_device_dir:
+                    context["relaunch_layout_proof_needed"] = True
+                log.line("relaunch", str(mock_device_dir or db), "same scratch device and data", 0)
+                return window
+
+            context["relaunch"] = relaunch_app
         if args.accounts in ("mock", "test"):
             header["rooms_mode"] = True
             header["device_dir"] = str(mock_device_dir)
@@ -3072,10 +3429,14 @@ def run(args):
             if mock_reverse:
                 remove_android_mock_reverse(mock_reverse, log)
             stop_mock_account(mock_proc, log)
+            stop(relay_proc, log, "mock-relay")
         finally:
             try:
+                if relay_root is not None:
+                    header["mock_relay_submissions"] = mock_relay_submission_count(relay_root)
                 redact_file(out / "app.log", log)
                 redact_file(out / "mock-account.log", log)
+                redact_file(out / "mock-relay.log", log)
             finally:
                 try:
                     if args.accounts == "test" and test_signin_pending:

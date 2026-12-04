@@ -1711,7 +1711,7 @@ mod tests {
     #[test]
     #[ignore = "requires EBIRFORMS_1702RT_SOURCE_DIR pointing to the reviewed external source pack"]
     fn locked_external_plain_and_encrypted_sources_match_hashes_and_roundtrip() {
-        let source_dir = std::env::var("EBIRFORMS_1702RT_SOURCE_DIR")
+        let source_dir = crate::test_env::var("EBIRFORMS_1702RT_SOURCE_DIR")
             .expect("set EBIRFORMS_1702RT_SOURCE_DIR to the reviewed 1702RTv2018c folder");
         let directory = std::path::Path::new(&source_dir);
         let plain = std::fs::read(directory.join("00000000000000-1702RTv2018C-122025.xml"))

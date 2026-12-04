@@ -1,6 +1,6 @@
 // The owner-PIN lock page as a component. Every decision and action is the injected LockInterface; nothing here is
 // the app's real lock.
-import { cleanup, signal, View } from "nsh";
+import { cleanup, effect, signal, View } from "nsh";
 import { Dialog, PinCells, Text } from "../../ui";
 import { ErrorLine, Labelled, OpenPage, PageButton, PageHeading, SoftLine, TextLink } from "./parts";
 import { maskAccount, type LockInterface } from "./lockInterface";
@@ -23,6 +23,25 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   const forgotNote = signal(false);
   const signOutAsk = signal(false);
   const reread = () => state.set(props.face.lockState());
+  let automaticAsked = false;
+  effect(() => {
+    const next = props.face.lockState();
+    state.set(next);
+    // Windows Hello asks once by itself; Face ID and Touch ID wait for their button. The PIN remains visible as
+    // the fallback while the system sheet is up; a cancel changes nothing.
+    if (
+      !automaticAsked &&
+      props.automatic !== false &&
+      next.biometric === "windows_hello" &&
+      next.has_pin &&
+      !next.unlocked &&
+      !next.store_lost &&
+      next.wait_secs <= 0
+    ) {
+      automaticAsked = true;
+      setTimeout(props.face.biometric, 0);
+    }
+  });
   const timer = setInterval(() => {
     if (state().wait_secs > 0) reread();
   }, 1000);
@@ -47,8 +66,9 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   };
   const biometric = () => state().biometric;
   const forgot = () => {
-    props.face.forgot();
-    forgotNote.set(props.face.forgotShowsFallback());
+    void Promise.resolve(props.face.forgot())
+      .then((verified) => forgotNote.set(!verified))
+      .catch(() => forgotNote.set(true));
   };
   const signOutPressed = () => {
     if (state().returns_waiting > 0) signOutAsk.set(true);
@@ -58,18 +78,6 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
     signOutAsk.set(false);
     void props.face.signOut();
   };
-  // Windows Hello asks once by itself; Face ID and Touch ID wait for their button. The PIN remains visible as
-  // the fallback while the system sheet is up; a cancel changes nothing.
-  if (
-    props.automatic !== false &&
-    biometric() === "windows_hello" &&
-    state().has_pin &&
-    !state().unlocked &&
-    !state().store_lost &&
-    state().wait_secs <= 0
-  ) {
-    setTimeout(props.face.biometric, 0);
-  }
   return (
     <OpenPage testID="owner-lock-page">
       <PageHeading testID="owner-lock-heading">Unlock eBIRForms</PageHeading>
