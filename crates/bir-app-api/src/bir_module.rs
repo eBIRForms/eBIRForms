@@ -4453,11 +4453,14 @@ fn backup_copy_completed(source: &std::path::Path, target: &std::path::Path) -> 
     .map_err(|error| format!("backup destination open: {error}"))?;
     to.busy_timeout(std::time::Duration::from_secs(2))
         .map_err(|error| format!("backup destination busy timeout: {error}"))?;
-    let backup =
-        rusqlite::backup::Backup::new(&from, &mut to).map_err(|error| format!("backup start: {error}"))?;
+    let backup = rusqlite::backup::Backup::new(&from, &mut to)
+        .map_err(|error| format!("backup start: {error}"))?;
     let started = std::time::Instant::now();
     loop {
-        match backup.step(128).map_err(|error| format!("backup copy: {error}"))? {
+        match backup
+            .step(128)
+            .map_err(|error| format!("backup copy: {error}"))?
+        {
             rusqlite::backup::StepResult::Done => break,
             rusqlite::backup::StepResult::More => {}
             rusqlite::backup::StepResult::Busy | rusqlite::backup::StepResult::Locked => {
