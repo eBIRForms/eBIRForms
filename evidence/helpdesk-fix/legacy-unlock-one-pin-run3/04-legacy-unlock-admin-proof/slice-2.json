@@ -1,0 +1,120 @@
+{
+ "v": 1,
+ "name": "legacy-unlock-admin-proof",
+ "app": "bir-shell",
+ "params": [
+  "tin_field",
+  "tin",
+  "name",
+  "address",
+  "zip",
+  "rdo",
+  "tin_root"
+ ],
+ "steps": [
+  {
+   "id": "tin",
+   "op": "set_value",
+   "target": "$tin_field",
+   "value": "$tin"
+  },
+  {
+   "id": "name",
+   "op": "set_value",
+   "target": "new-tp-name",
+   "value": "$name"
+  },
+  {
+   "id": "address",
+   "op": "set_value",
+   "target": "new-tp-registered_address",
+   "value": "$address"
+  },
+  {
+   "id": "zip-trigger",
+   "op": "click",
+   "target": "new-tp-zip_code-trigger"
+  },
+  {
+   "id": "zip-search-ready",
+   "op": "wait_until",
+   "target": "new-tp-zip_code-search",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "zip-search",
+   "op": "set_value",
+   "target": "new-tp-zip_code-search",
+   "value": "$zip"
+  },
+  {
+   "id": "zip-option",
+   "op": "wait_until",
+   "target": "new-tp-zip_code-opt-$zip",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "zip-choose",
+   "op": "click",
+   "target": "new-tp-zip_code-opt-$zip"
+  },
+  {
+   "id": "rdo-trigger",
+   "op": "click",
+   "target": "new-tp-rdo_code-trigger"
+  },
+  {
+   "id": "rdo-search-ready",
+   "op": "wait_until",
+   "target": "new-tp-rdo_code-search",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "rdo-search",
+   "op": "set_value",
+   "target": "new-tp-rdo_code-search",
+   "value": "$rdo"
+  },
+  {
+   "id": "rdo-option",
+   "op": "wait_until",
+   "target": "new-tp-rdo_code-opt-$rdo",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "rdo-choose",
+   "op": "click",
+   "target": "new-tp-rdo_code-opt-$rdo"
+  },
+  {
+   "id": "save-taxpayer",
+   "op": "click",
+   "target": "new-tp-save",
+   "screenshot": true
+  },
+  {
+   "id": "taxpayer-profile",
+   "op": "wait_until",
+   "target": "tp-tabs-profile",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "home",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "home-scroll",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 650
+  },
+  {
+   "id": "taxpayer-on-home",
+   "op": "wait_until",
+   "target": "home-tp-$tin_root",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}

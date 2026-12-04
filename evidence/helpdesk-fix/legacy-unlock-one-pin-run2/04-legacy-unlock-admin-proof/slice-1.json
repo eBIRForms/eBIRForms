@@ -1,0 +1,90 @@
+{
+ "v": 1,
+ "name": "legacy-unlock-admin-proof",
+ "app": "bir-shell",
+ "params": [
+  "start_option"
+ ],
+ "steps": [
+  {
+   "id": "admin-row",
+   "op": "assert",
+   "target": "account-row",
+   "visible": true,
+   "screenshot": true
+  },
+  {
+   "id": "open-account-menu",
+   "op": "click",
+   "target": "account-row"
+  },
+  {
+   "id": "menu-account",
+   "op": "wait_until",
+   "target": "menu-account",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "open-settings",
+   "op": "click",
+   "target": "menu-account"
+  },
+  {
+   "id": "settings-nav",
+   "op": "wait_until",
+   "target": "settings-nav-account",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "open-account-settings",
+   "op": "click",
+   "target": "settings-nav-account"
+  },
+  {
+   "id": "security-scroll",
+   "op": "scroll",
+   "target": "settings-scroll",
+   "dy": 700
+  },
+  {
+   "id": "security-open",
+   "op": "wait_until",
+   "target": "settings-security",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "add-taxpayer",
+   "op": "wait_until",
+   "target": "settings-add-account",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "open-new-taxpayer",
+   "op": "click",
+   "target": "settings-add-account"
+  },
+  {
+   "id": "new-taxpayer-page",
+   "op": "wait_until",
+   "target": "new-tp-start-trigger",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "start-trigger",
+   "op": "click",
+   "target": "new-tp-start-trigger"
+  },
+  {
+   "id": "start-option",
+   "op": "wait_until",
+   "target": "$start_option",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "choose-start",
+   "op": "click",
+   "target": "$start_option"
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+2026-12-04T16:26:03.417Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-04T16:26:04.944Z	mock-account	127.0.0.1:3008	listening	1526ms
+2026-12-04T16:26:04.944Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162601-e1048cef\bir_data.db	started	0ms
+2026-12-04T16:26:11.545Z	wait	window plane	ready	6598ms
+2026-12-04T16:26:11.548Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162601-e1048cef\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T16:26:16.037Z	recipe	sign-in-mock-fresh	pass	4428ms
+2026-12-04T16:26:16.058Z	app.info	info	answered	21ms
+2026-12-04T16:26:16.624Z	recipe	setup-start	pass	564ms
+2026-12-04T16:26:17.416Z	resolve	$tin_field	new-tp-tin	42ms
+2026-12-04T16:26:23.458Z	recipe	sign-up	pass	6834ms
+2026-12-04T16:26:23.616Z	recipe	client-second-profile	pass	157ms
+2026-12-04T16:26:30.589Z	recipe	enable-client-handoff	pass	6973ms
+2026-12-04T16:26:32.670Z	recipe	client-sign-in-open	pass	2081ms
+2026-12-04T16:26:33.787Z	recipe	client-sign-in-submit	pass	1117ms
+2026-12-04T16:26:35.419Z	recipe	client-scope-proof	pass	1631ms
+2026-12-04T16:26:38.692Z	recipe	owner-return-first-pin	pass	3274ms
+2026-12-04T16:26:38.771Z	stop	app	stopped	78ms
+2026-12-04T16:26:38.827Z	stop	mock-account	stopped	55ms
+2026-12-04T16:26:38.828Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-162601-e1048cef	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-162601-e1048cef\\rooms\\e6a018ec8ad0e31eb1bdde8a92b4ea84\\bir_data.db'	0ms

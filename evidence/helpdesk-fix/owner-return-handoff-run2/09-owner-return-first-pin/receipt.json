@@ -1,0 +1,74 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "windows-owner-return-first-pin",
+  "fingerprint": "fnv1a64:b776aba50dd3af91",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 36
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 353
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 33
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 377
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 708
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 36
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 31
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1474
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 185,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-owner-return-handoff-2\\09-owner-return-first-pin\\010-s10.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-owner-return-handoff-2\\09-owner-return-first-pin\\010-s10.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3245
+}

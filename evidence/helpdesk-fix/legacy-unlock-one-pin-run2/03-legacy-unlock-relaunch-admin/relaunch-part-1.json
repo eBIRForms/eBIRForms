@@ -1,0 +1,17 @@
+{
+ "v": 1,
+ "name": "legacy-unlock-relaunch-admin",
+ "app": "bir-shell",
+ "params": [
+  "quit_key"
+ ],
+ "steps": [
+  {
+   "id": "quit",
+   "op": "keybinding",
+   "binding": "$quit_key",
+   "scope": "global",
+   "confirm": true
+  }
+ ]
+}

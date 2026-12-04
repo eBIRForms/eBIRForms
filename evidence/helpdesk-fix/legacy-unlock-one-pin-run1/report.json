@@ -1,0 +1,60 @@
+{
+ "suite": "legacy-unlock-one-pin",
+ "target": "windows",
+ "started": "20261204-162151",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-1",
+ "cli_version": "0.5.0",
+ "app_commit": "5efbd4e3",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-162151-a3b6dc97",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-162151-a3b6dc97\\rooms\\b9210198f513d446cf6e59c2aecc7252\\bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 1917,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "legacy-unlock-one-pin",
+   "status": "pass",
+   "ms": 1286,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-one-pin.wants"
+  },
+  {
+   "name": "legacy-unlock-relaunch-admin",
+   "status": "pass",
+   "ms": 10188,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-relaunch-admin.json"
+  },
+  {
+   "name": "legacy-unlock-admin-proof",
+   "status": "pass",
+   "ms": 12919,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-admin-proof.json"
+  }
+ ]
+}

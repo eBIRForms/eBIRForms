@@ -1,0 +1,63 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:f425a60457209a07",
+ "session_reused": true,
+ "elapsed_ms": 1256,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-2\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\001-owner-page.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-2\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\003-home-as-admin.png",
+   "ok": true
+  }
+ ],
+ "recipe": "legacy-unlock-relaunch-admin.json",
+ "steps": [
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 165,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-page",
+   "ok": true,
+   "elapsed_ms": 130,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-2\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\001-owner-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "type-owner-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 732
+  },
+  {
+   "id": "home-as-admin",
+   "ok": true,
+   "elapsed_ms": 190,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-legacy-unlock-one-pin-2\\03-legacy-unlock-relaunch-admin\\relaunch-part-2-shots\\003-home-as-admin.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "no-sign-in-page",
+   "ok": true,
+   "elapsed_ms": 37
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:f58a71636adbce55",
+  "fnv1a64:f425a60457209a07"
+ ],
+ "split": true,
+ "ok": true
+}

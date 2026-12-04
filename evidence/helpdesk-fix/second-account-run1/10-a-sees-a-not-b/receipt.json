@@ -1,0 +1,59 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "second-account-a-only",
+  "fingerprint": "fnv1a64:5b73c46eac303923",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 31
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 154,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-second-account-1\\10-a-sees-a-not-b\\002-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 415
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 35
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 30
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 221,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-second-account-1\\10-a-sees-a-not-b\\006-s6.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-second-account-1\\10-a-sees-a-not-b\\002-s2.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-second-account-1\\10-a-sees-a-not-b\\006-s6.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 890
+}

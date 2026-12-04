@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "sign-out-mock-desktop",
+  "fingerprint": "fnv1a64:032317c8eb10e63d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 354
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 31
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 489
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 26
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 373
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 56
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 566
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 45
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 679
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 151,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-second-account-3\\04-sign-out-a\\011-s11.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\winhd-second-account-3\\04-sign-out-a\\011-s11.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2782
+}

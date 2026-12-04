@@ -1,0 +1,15 @@
+cargo run --locked -p bir-core --features mock-account --bin mock_account -- --auto-approve --bind 127.0.0.1 --port 3008
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running `C:\Users\Administrator\BuwizNsh\target-helpdesk-fix\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008`
+[mock-account] listening on http://127.0.0.1:3008 (auto-approve: true, email sign-in: on, code: •••••••• and up, one per request, code life: 300s, resend after: 300s)
+[mock-account] each email sign-in code is printed below as it is sent ("sign-in code for <email>: <code>")
+[mock-account] DEVELOPMENT ONLY: no passwords; all state disappears on exit
+[mock-account] POST /auth/email/start
+[mock-account] sign-in code for account-a@example.com: ••••••••
+[mock-account] POST /auth/email/verify
+[mock-account] GET /me
+[mock-account] GET /me
+[mock-account] GET /me
+error: process didn't exit successfully: `C:\Users\Administrator\BuwizNsh\target-helpdesk-fix\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)
