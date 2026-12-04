@@ -773,6 +773,20 @@ test("desktop: the owner PIN page's focus order has only its own controls while 
   expect(app.shows("id:owner-lock-page")).toBe(true);
 }, 30_000);
 
+test("desktop: a lock with only client PINs returns to Set PIN; a normal owner room stays locked", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: false, ownerLocked: false, clientCredentialOnly: true, clientHandoff: true } } });
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.wait(150);
+  expect(app.shows("id:set-pin-page")).toBe(true);
+  expect(app.shows("id:owner-lock-page")).toBe(false);
+
+  const normal = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await normal.waitFor("id:frame", { timeout: 5000 });
+  await normal.keyboard.press("mod+l");
+  await normal.waitFor("id:owner-lock-page", { timeout: 5000 });
+}, 30_000);
+
 test("desktop: client sign-in cannot replace the locked recovery-key step or finish it", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, firstRun: true, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "2468", clientHandoff: true, setupActionProbe: true } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
