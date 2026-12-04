@@ -70,20 +70,20 @@
   {
    "name": "client-sign-in-open",
    "required": true,
-   "linux": "linux-client-sign-in-open.json",
+   "linux": "client-sign-in-open.json",
    "macos": "macos-client-sign-in-open.json",
-   "ios": "linux-client-sign-in-open.json"
+   "ios": "client-sign-in-open.json"
   },
   {
    "name": "client-sign-in-submit",
    "required": true,
    "sign_in": true,
-   "file": "linux-client-sign-in-submit.json"
+   "file": "client-sign-in-submit.json"
   },
   {
    "name": "client-scope-proof",
    "required": true,
-   "file": "linux-client-scope-proof.json"
+   "file": "client-scope-proof.json"
   },
   {
    "name": "owner-return-first-pin",
