@@ -984,6 +984,7 @@ impl LegacyClaim {
                             &legacy,
                             &room.room_id,
                             &copy,
+                            true,
                             &mut mark_verified,
                         ) {
                             Ok(aside) => Some(aside),
@@ -1113,18 +1114,20 @@ impl LegacyClaim {
         let room_file = self.layout.room_database(&room.room_id);
         let mut empty_room_aside = false;
         if !offer && files::exists(&room_file).map_err(io_failure)? {
-            let truncated_move_copy = record.as_ref().is_some_and(|record| {
+            let interrupted_move_copy = record.as_ref().is_some_and(|record| {
                 record.step == Step::Copied
                     && record.room_id() == Some(room.room_id.clone())
-                    && files::is_truncated_copy_of(&room_file, &legacy)
+                    && record_is_claimant(record, who)
             });
             if files::room_is_empty(&room_file) {
                 empty_room_aside = true;
-            } else if truncated_move_copy {
-                // A crash in the copy window left a prefix of this very legacy file. Park it
-                // before the session opens the room: opening that partial database would migrate
-                // or fail on copy output as though it were room data, and the retry would never
-                // reach the credential again. The partial bytes are preserved, never deleted.
+            } else if interrupted_move_copy {
+                // A crash in the online-backup window leaves copy output that need not be a byte
+                // prefix of the source (much of it can still be in the room WAL). The durable
+                // Copied step is what identifies it. Park it before the session opens the room:
+                // opening that partial database would migrate or fail on copy output as though it
+                // were room data, and the retry would never reach the credential again. Anything
+                // a worker wrote there is preserved aside too, never deleted.
                 files::park_partial_room_copy(&room_file, &self.layout.room_dir(&room.room_id))
                     .map_err(io_failure)?;
             } else {
@@ -2171,6 +2174,11 @@ impl ReadyClaim {
             );
         }
 
+        // Whether this same claimant's earlier attempt already entered the room-copy window.
+        // The durable Copied step is proof that non-pristine output at this room path may be that
+        // attempt's partial SQLite backup, even though it is not proof the copy finished.
+        let copy_output_may_exist = record.step == Step::Copied;
+
         // 3. The raw safety copy.
         let copy = match files::raw_safety_copy(&claim.layout, &room, &legacy) {
             Ok(copy) => copy,
@@ -2182,6 +2190,8 @@ impl ReadyClaim {
                 return claim.failed(transient, Step::Unlocked);
             }
         };
+        // Copied names the verified safety copy, never proof that the room copy finished. Only
+        // the Moved record written after verification closes that window.
         record.raw_user_version = Some(copy.user_version);
         record.raw_sha256 = Some(copy.raw_sha256.clone());
         record.zip = Some(copy.zip_name.clone());
@@ -2210,6 +2220,7 @@ impl ReadyClaim {
             &legacy,
             &room.room_id,
             &copy,
+            copy_output_may_exist,
             &mut mark_verified,
         ) {
             Ok(aside) => aside,
@@ -2306,6 +2317,11 @@ impl Offer {
     /// The words of the offer (ruled).
     pub const MESSAGE: &'static str =
         "Tax profiles from an older version of eBIRForms were found on this device.";
+
+    /// The room this verified offer is allowed to write. A session or slot switch never widens it.
+    pub fn room(&self) -> &RoomId {
+        &self.gate.room.room_id
+    }
 
     /// The whole-profile export of the file imported into `room`, then the file renamed aside.
     /// The content-keyed consumption record makes a repeated add, a crash mid-add and another

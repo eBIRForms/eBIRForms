@@ -158,6 +158,30 @@ fn a_completed_move_keeps_the_plaintext_original_inside_the_claiming_room() {
     );
 }
 
+
+/// Whether the exact original bytes survive anywhere under the device folder after the move.
+/// The preservation location is intentionally not part of the assertion: a later sweep may keep
+/// the proven plaintext inside the claiming room rather than at the device-wide legacy path.
+fn original_bytes_are_preserved_somewhere(install: &Install, original: &[u8]) -> bool {
+    fn visit(dir: &std::path::Path, original: &[u8]) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        entries.flatten().any(|entry| {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                return false;
+            };
+            if kind.is_dir() {
+                visit(&path, original)
+            } else {
+                kind.is_file() && std::fs::read(&path).is_ok_and(|bytes| bytes == original)
+            }
+        })
+    }
+    visit(install.dir(), original)
+}
+
 fn zips(install: &Install) -> Vec<String> {
     let mut zips = install
         .names("backups")
@@ -281,6 +305,14 @@ fn the_safety_zip_is_the_raw_file() {
         "the entry is the raw file"
     );
     assert_eq!(record.zip_sha256, Some(files::sha256_file(&zip).unwrap()));
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
+    assert_eq!(
+        archive
+            .by_name(crate::rooms::ROOM_DB_FILE)
+            .unwrap()
+            .compression(),
+        zip::CompressionMethod::Stored
+    );
     let mark = crate::export::read_archive_account(&zip)
         .unwrap()
         .expect("a new backup names the account that made it");
@@ -557,18 +589,20 @@ fn what_the_offer_carries() {
     db.set_setting("deadline_overrides", "[]").unwrap();
     close(db);
 
-    let room_dir = tempfile::tempdir().unwrap();
-    let room = Database::open(room_dir.path().join("bir_data.db")).unwrap();
+    let claim = install.claim();
+    let room_id = crate::rooms::room_id_for("https://buwiz.example.test", "user-a");
+    install.layout.create_room_dir(&room_id).unwrap();
+    let room = Database::open(install.room_file(&room_id)).unwrap();
     // Through the offer's own code path (a client PIN is not an admin lock, so no unlock comes first).
     let lock = crate::db::hold_owner_lock(&install.legacy()).unwrap();
     let claim_room = super::ClaimRoom {
-        room_id: crate::rooms::room_id_for("https://buwiz.example.test", "user-a"),
+        room_id,
         origin: "https://buwiz.example.test".into(),
         user_id: "user-a".into(),
         email: Some("user-a@example.test".into()),
     };
     let added = files::add_offered(
-        &install.claim(),
+        &claim,
         &room,
         &claim_room,
         crate::safe_fs::file_id(&install.legacy()).ok(),
@@ -616,8 +650,10 @@ fn what_the_offer_carries() {
 fn offer_add_leaves_the_file_in_place_when_anything_is_kept() {
     let install = Install::new();
     close(unlocked(&install));
-    let room_dir = tempfile::tempdir().unwrap();
-    let room = Database::open(room_dir.path().join("bir_data.db")).unwrap();
+    let claim = install.claim();
+    let room_id = crate::rooms::room_id_for("https://buwiz.example.test", "user-a");
+    install.layout.create_room_dir(&room_id).unwrap();
+    let room = Database::open(install.room_file(&room_id)).unwrap();
     let first_copy_dir = tempfile::tempdir().unwrap();
     let first_copy = first_copy_dir.path().join("profiles.zip");
     crate::export::export_all_profiles_data(&install.open_legacy(), &first_copy).unwrap();
@@ -625,13 +661,13 @@ fn offer_add_leaves_the_file_in_place_when_anything_is_kept() {
 
     let lock = crate::db::hold_owner_lock(&install.legacy()).unwrap();
     let claim_room = super::ClaimRoom {
-        room_id: crate::rooms::room_id_for("https://buwiz.example.test", "user-a"),
+        room_id,
         origin: "https://buwiz.example.test".into(),
         user_id: "user-a".into(),
         email: Some("user-a@example.test".into()),
     };
     let added = files::add_offered(
-        &install.claim(),
+        &claim,
         &room,
         &claim_room,
         crate::safe_fs::file_id(&install.legacy()).ok(),
@@ -3071,11 +3107,15 @@ fn a_reunlock_after_a_zip_cut_completes_the_move() {
         install.legacy().exists(),
         "nothing was lost at the legacy path"
     );
+    let original = std::fs::read(install.legacy()).unwrap();
     let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
     let room = done_room(&outcome);
     assert!(install.room_file(&room).is_file());
     assert!(!install.legacy().exists(), "the proven original is aside");
-    assert_eq!(migrated_aside_names(&install).len(), 1);
+    assert!(
+        original_bytes_are_preserved_somewhere(&install, &original),
+        "the proven original is kept somewhere safe"
+    );
 }
 
 /// A kill in the room-copy window likewise needs the old credential once more (the move was not
@@ -3090,11 +3130,15 @@ fn a_reunlock_after_a_room_copy_cut_completes_the_move() {
         install.legacy().exists(),
         "nothing was lost at the legacy path"
     );
+    let original = std::fs::read(install.legacy()).unwrap();
     let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
     let room = done_room(&outcome);
     assert!(install.room_file(&room).is_file());
     assert!(!install.legacy().exists(), "the proven original is aside");
-    assert_eq!(migrated_aside_names(&install).len(), 1);
+    assert!(
+        original_bytes_are_preserved_somewhere(&install, &original),
+        "the proven original is kept somewhere safe"
+    );
 }
 
 /// The session-shaped half of the copy retry: a truncated partial at the room path is parked
@@ -3142,6 +3186,44 @@ fn a_truncated_room_copy_is_parked_before_the_retry_opens_the_room() {
     let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
     assert_eq!(done_room(&outcome), room);
     assert!(!install.legacy().exists(), "the proven original is aside");
+}
+
+/// #1067: online-backup output is not a byte prefix of the source (pages can still be in the
+/// room WAL), so the byte-prefix check alone never recognises the real kill shape. The durable
+/// Copied step marks it as this claim's copy output: after the correct PIN is proved again, it is
+/// parked, never mistaken for room data, and the copy restarts.
+#[test]
+fn a_non_prefix_online_backup_partial_is_parked_and_the_copy_restarts() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let a = account("a");
+    locked_claim_cut_at(&install, &a, "1357", Cut::AfterCopyRecorded);
+    let claim = install.claim();
+    let room = room_of(&claim, &a);
+    let room_file = install.room_file(&room);
+    install.layout.create_room_dir(&room).unwrap();
+    std::fs::write(&room_file, b"sqlite backup output, not a byte prefix").unwrap();
+
+    let Start::Locked(locked) = claim.start(&a) else {
+        panic!("the interrupted copy did not ask for its credential again")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::Pin("1357"))
+        .expect("the correct PIN resumes the interrupted copy");
+    let outcome = ready.claim(&claim);
+    assert_eq!(done_room(&outcome), room);
+    assert!(!install.legacy().exists(), "the proven original is aside");
+    let parked = std::fs::read_dir(install.layout.room_dir(&room))
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("bir_data.partial-")
+        })
+        .count();
+    assert_eq!(parked, 1, "the non-prefix copy output is preserved aside");
 }
 
 /// Which PIN belongs to whom after a help-desk move: the legacy administrator PIN typed at the
@@ -3536,4 +3618,52 @@ async fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
     assert_eq!(status, "Queued");
     assert_eq!(data["restored_send_hold"], true);
     assert_eq!(data["submission_claim_token"], "moved-expired-claim");
+}
+
+/// Rehearsal-only check (not for pushing): #1072 renames the proven original into the claiming
+/// room's folder and #1070 re-shapes the interrupted-move window. A move killed in the copy or
+/// rename window and resumed must end exactly like an uninterrupted move: the original preserved
+/// inside the claiming room's own folder, nothing device-wide, exactly one copy in the room.
+#[test]
+fn a_killed_and_resumed_move_preserves_the_original_inside_the_room() {
+    let reference = {
+        let install = Install::new();
+        close(unlocked(&install));
+        let room = done_room(&claim_unlocked(&install, &account("a")));
+        counts(&install.room_file(&room))
+    };
+    for point in [
+        Cut::AfterRoomDir,
+        Cut::AfterLink,
+        Cut::AfterUnlink,
+        Cut::AfterSafetyFiles,
+    ] {
+        let install = Install::new();
+        close(unlocked(&install));
+        let who = account("a");
+        claim_cut_at(&install, &who, point);
+        let claim = install.claim();
+        let room = match claim.start(&who) {
+            Start::Ready(ready) => done_room(&ready.claim(&claim)),
+            Start::Finished(outcome) => done_room(&outcome),
+            other => panic!("{point:?}: {other:?}"),
+        };
+        assert_eq!(
+            counts(&install.room_file(&room)),
+            reference,
+            "{point:?}: exactly one copy of the data in the room"
+        );
+        assert!(!install.legacy().exists(), "{point:?}: the legacy path is empty");
+        assert_eq!(
+            device_wide_migrated_aside_names(&install),
+            Vec::<String>::new(),
+            "{point:?}: no device-wide plaintext copy"
+        );
+        let asides = migrated_aside_paths(&install);
+        assert_eq!(asides.len(), 1, "{point:?}: one preserved original");
+        assert!(
+            asides[0].starts_with(install.layout.room_dir(&room)),
+            "{point:?}: the preserved original is inside the claiming room"
+        );
+    }
 }
