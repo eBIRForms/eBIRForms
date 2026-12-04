@@ -1,0 +1,14 @@
+2026-12-04T13:48:09.470Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\1120-exact\runs-c5c\lock-forgot-mock-2\mock-state	started	0ms
+2026-12-04T13:48:11.000Z	mock-account	127.0.0.1:3008	listening	1530ms
+2026-12-04T13:48:12.060Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-134807-1d37bc2b\bir_data.db	legacy fixture generated	0ms
+2026-12-04T13:48:12.060Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-134807-1d37bc2b\bir_data.db	started	0ms
+2026-12-04T13:48:18.187Z	wait	window plane	ready	6125ms
+2026-12-04T13:48:18.187Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-134807-1d37bc2b\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:48:23.219Z	recipe	sign-in-mock	pass	4984ms
+2026-12-04T13:48:23.253Z	app.info	info	answered	34ms
+2026-12-04T13:48:28.164Z	recipe	lock-forgot-mock	pass	4909ms
+2026-12-04T13:48:28.164Z	runner	assert-mock-pin-reset-mails	mock account recorded the code mail and the notice mail	0ms
+2026-12-04T13:48:28.164Z	recipe	pin-reset-mails	pass	0ms
+2026-12-04T13:48:28.219Z	stop	app	stopped	55ms
+2026-12-04T13:48:28.280Z	stop	mock-account	stopped	60ms
+2026-12-04T13:48:28.283Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-134807-1d37bc2b	mock device store and scratch database removed	0ms

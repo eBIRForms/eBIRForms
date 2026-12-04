@@ -1,0 +1,53 @@
+{
+ "v": 1,
+ "name": "manual1120-reset-quit",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "frame",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "account",
+   "op": "click",
+   "target": "account-row"
+  },
+  {
+   "id": "menu",
+   "op": "wait_until",
+   "target": "menu-lock",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "lock",
+   "op": "click",
+   "target": "menu-lock"
+  },
+  {
+   "id": "lockpage",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "forgot",
+   "op": "click",
+   "target": "lock-forgot"
+  },
+  {
+   "id": "codepage",
+   "op": "wait_until",
+   "target": "lock-reset-code",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "quit",
+   "op": "key",
+   "target": "lock-reset-code",
+   "key": "mod+q"
+  }
+ ],
+ "params": []
+}

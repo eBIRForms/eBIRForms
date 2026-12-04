@@ -1,0 +1,76 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "nsh530-lock-b",
+  "fingerprint": "fnv1a64:9a6e8b6411f1e312",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "lb1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 344
+    },
+    {
+      "id": "lb2",
+      "ok": true,
+      "elapsed_ms": 36
+    },
+    {
+      "id": "lb3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 385
+    },
+    {
+      "id": "lb4",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "lb5",
+      "ok": true,
+      "elapsed_ms": 126,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1120-exact\\runs-c5c\\nsh530-one-account-b-1\\out\\02-lock-b\\005-lb5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lb6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 399
+    },
+    {
+      "id": "lb7wait",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "lb7note",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "lb7page",
+      "ok": true,
+      "elapsed_ms": 140,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1120-exact\\runs-c5c\\nsh530-one-account-b-1\\out\\02-lock-b\\009-lb7page.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1120-exact\\runs-c5c\\nsh530-one-account-b-1\\out\\02-lock-b\\005-lb5.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1120-exact\\runs-c5c\\nsh530-one-account-b-1\\out\\02-lock-b\\009-lb7page.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1450
+}

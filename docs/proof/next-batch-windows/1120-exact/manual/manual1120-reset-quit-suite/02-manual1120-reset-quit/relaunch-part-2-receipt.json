@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "manual1120-reset-quit",
+  "fingerprint": "fnv1a64:cd47f8cc9c786eee",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "lockagain",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "codenotrestored",
+      "ok": true,
+      "elapsed_ms": 320
+    },
+    {
+      "id": "typepin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 674
+    },
+    {
+      "id": "home",
+      "ok": true,
+      "elapsed_ms": 38
+    }
+  ],
+  "elapsed_ms": 1045
+}

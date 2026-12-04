@@ -1,0 +1,60 @@
+{
+ "suite": "windows-hello-no-hardware",
+ "target": "windows",
+ "started": "20261204-134935",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\1120-exact\\runs-c5c\\windows-hello-no-hardware-3\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "c5c5592b",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-134935-95251b08",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-134935-95251b08\\rooms\\fdad7f5abfcf7c00988a917ec63dbbc1\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4594,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 578,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 6755,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up.wants"
+  },
+  {
+   "name": "windows-hello-no-hardware",
+   "status": "pass",
+   "ms": 3204,
+   "note": null,
+   "file": "agent-recipes\\e2e\\windows-hello-no-hardware.wants"
+  }
+ ]
+}

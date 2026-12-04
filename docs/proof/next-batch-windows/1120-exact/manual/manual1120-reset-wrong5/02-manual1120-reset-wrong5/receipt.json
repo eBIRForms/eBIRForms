@@ -1,0 +1,133 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "manual1120-reset-wrong5",
+  "fingerprint": "fnv1a64:5313c0f9715e5b25",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 45
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 442
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 41
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 417
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 444
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 667
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 16
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 416
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 16
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 413
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 378
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 366
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "elapsed_ms": 22
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "elapsed_ms": 8
+    }
+  ],
+  "elapsed_ms": 3769
+}

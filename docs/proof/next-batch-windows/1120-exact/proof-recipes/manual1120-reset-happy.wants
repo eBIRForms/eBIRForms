@@ -1,0 +1,22 @@
+# Manual-style Windows Forgot PIN happy path: mock mail code, Set PIN, Home; then old PIN refused and new PIN opens.
+wait_until frame --timeout-ms 20000
+click account-row
+wait_until menu-lock --timeout-ms 5000
+click menu-lock
+wait_until owner-lock-page --timeout-ms 10000
+click lock-forgot
+wait_until lock-reset-code --timeout-ms 10000
+type lock-reset-code $code_2
+wait_until set-pin-page --timeout-ms 10000
+type set-pin-first $owner_pin_reset
+type set-pin-again $owner_pin_reset
+click set-pin-done
+wait_until frame --timeout-ms 20000
+click account-row
+wait_until menu-lock --timeout-ms 5000
+click menu-lock
+wait_until owner-lock-page --timeout-ms 10000
+type owner-lock-pin $owner_pin
+wait_until owner-lock-error --timeout-ms 5000
+type owner-lock-pin $owner_pin_reset
+wait_until frame --timeout-ms 20000

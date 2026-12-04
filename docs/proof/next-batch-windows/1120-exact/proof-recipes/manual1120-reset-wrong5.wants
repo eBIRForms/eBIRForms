@@ -1,0 +1,24 @@
+# Manual-style Windows Forgot PIN wrong-code proof: five wrong mock reset codes leave the reset panel and show the server sentence.
+wait_until frame --timeout-ms 20000
+click account-row
+wait_until menu-lock --timeout-ms 5000
+click menu-lock
+wait_until owner-lock-page --timeout-ms 10000
+click lock-forgot
+wait_until lock-reset-code --timeout-ms 10000
+type lock-reset-code 000001
+wait_until lock-reset-message --timeout-ms 5000
+wait 700
+type lock-reset-code 000002
+wait_until lock-reset-message --timeout-ms 5000
+wait 700
+type lock-reset-code 000003
+wait_until lock-reset-message --timeout-ms 5000
+wait 700
+type lock-reset-code 000004
+wait_until lock-reset-message --timeout-ms 5000
+wait 700
+type lock-reset-code 000005
+wait_until lock-reset-message --timeout-ms 5000
+wait 1200
+assert lock-reset-message

@@ -1,0 +1,56 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "manual1120-reset-quit",
+  "fingerprint": "fnv1a64:a759a3c19c221fe2",
+  "session_reused": false,
+  "steps": [
+    {
+      "id": "frame",
+      "ok": true,
+      "elapsed_ms": 35
+    },
+    {
+      "id": "account",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 446
+    },
+    {
+      "id": "menu",
+      "ok": true,
+      "elapsed_ms": 37
+    },
+    {
+      "id": "lock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 352
+    },
+    {
+      "id": "lockpage",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "forgot",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 437
+    },
+    {
+      "id": "codepage",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "quit",
+      "ok": false,
+      "error": "connection closed",
+      "error_code": "no_reply",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 420
+    }
+  ],
+  "elapsed_ms": 1753
+}

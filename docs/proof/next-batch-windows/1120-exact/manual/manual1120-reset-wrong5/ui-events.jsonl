@@ -1,0 +1,9 @@
+{"t": 1796391798.4885952, "id": "set-pin-page", "text": "set-pin-page"}
+{"t": 1796391799.6159768, "id": "set-pin-page", "text": "<absent>"}
+{"t": 1796391800.1553612, "id": "frame", "text": "frame"}
+{"t": 1796391801.2185152, "id": "owner-lock-page", "text": "owner-lock-page"}
+{"t": 1796391801.2186823, "id": "frame", "text": "<absent>"}
+{"t": 1796391801.6809025, "id": "lock-reset-sent", "text": "We sent a 6-digit reset code to ac\u2022\u2022\u2022@example.com"}
+{"t": 1796391801.6810474, "id": "lock-reset-code", "text": "PIN reset code, 6 digits"}
+{"t": 1796391802.3667943, "id": "lock-reset-message", "text": "That reset code is not right."}
+{"t": 1796391804.0162811, "id": "lock-reset-message", "text": "Too many wrong codes. Ask for a new reset code."}

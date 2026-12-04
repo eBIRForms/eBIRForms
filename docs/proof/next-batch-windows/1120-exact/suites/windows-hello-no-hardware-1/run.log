@@ -1,0 +1,14 @@
+2026-12-04T13:48:50.472Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\1120-exact\runs-c5c\windows-hello-no-hardware-1\mock-state	started	0ms
+2026-12-04T13:48:51.993Z	mock-account	127.0.0.1:3008	listening	1519ms
+2026-12-04T13:48:51.993Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-134848-4096a5e8\bir_data.db	started	0ms
+2026-12-04T13:48:58.147Z	wait	window plane	ready	6152ms
+2026-12-04T13:48:58.148Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-134848-4096a5e8\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T13:49:02.749Z	recipe	sign-in-mock-fresh	pass	4563ms
+2026-12-04T13:49:02.786Z	app.info	info	answered	36ms
+2026-12-04T13:49:03.341Z	recipe	setup-start	pass	554ms
+2026-12-04T13:49:04.156Z	resolve	$tin_field	new-tp-tin	33ms
+2026-12-04T13:49:09.842Z	recipe	sign-up	pass	6501ms
+2026-12-04T13:49:13.116Z	recipe	windows-hello-no-hardware	pass	3274ms
+2026-12-04T13:49:13.190Z	stop	app	stopped	73ms
+2026-12-04T13:49:13.253Z	stop	mock-account	stopped	62ms
+2026-12-04T13:49:13.255Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-134848-4096a5e8	mock device store and scratch database removed	0ms

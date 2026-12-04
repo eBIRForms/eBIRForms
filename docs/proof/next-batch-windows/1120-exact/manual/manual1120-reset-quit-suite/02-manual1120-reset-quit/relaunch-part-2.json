@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "name": "manual1120-reset-quit",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "lockagain",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "codenotrestored",
+   "op": "assert",
+   "target": "lock-reset-code",
+   "exists": false
+  },
+  {
+   "id": "typepin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "home",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}

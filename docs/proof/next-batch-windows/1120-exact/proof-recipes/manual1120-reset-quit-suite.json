@@ -1,0 +1,1 @@
+{"v": 1, "plant": "legacy-fixture", "description": "Manual-style Windows Forgot PIN quit/reopen on the code page.", "recipes": [{"name": "sign-in-mock", "file": "sign-in-mock.wants", "sign_in": true, "required": true, "accounts": "mock"}, {"name": "manual1120-reset-quit", "file": "manual1120-reset-quit.json", "required": true, "accounts": "mock", "yes": true}]}

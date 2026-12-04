@@ -1,0 +1,83 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:cd47f8cc9c786eee",
+ "session_reused": true,
+ "elapsed_ms": 2798,
+ "recipe": "manual1120-reset-quit.json",
+ "steps": [
+  {
+   "id": "frame",
+   "ok": true,
+   "elapsed_ms": 35
+  },
+  {
+   "id": "account",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 446
+  },
+  {
+   "id": "menu",
+   "ok": true,
+   "elapsed_ms": 37
+  },
+  {
+   "id": "lock",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 352
+  },
+  {
+   "id": "lockpage",
+   "ok": true,
+   "elapsed_ms": 14
+  },
+  {
+   "id": "forgot",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 437
+  },
+  {
+   "id": "codepage",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 420,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "lockagain",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "codenotrestored",
+   "ok": true,
+   "elapsed_ms": 320
+  },
+  {
+   "id": "typepin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 674
+  },
+  {
+   "id": "home",
+   "ok": true,
+   "elapsed_ms": 38
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:a759a3c19c221fe2",
+  "fnv1a64:cd47f8cc9c786eee"
+ ],
+ "split": true,
+ "ok": true
+}

@@ -1,0 +1,1 @@
+{"v":1,"plant":"legacy-fixture","description":"Manual-style Windows Forgot PIN five-wrong-code proof.","recipes":[{"name":"sign-in-mock","file":"sign-in-mock.wants","sign_in":true,"required":true,"accounts":"mock"},{"name":"manual1120-reset-wrong5","file":"manual1120-reset-wrong5.wants","required":true,"accounts":"mock"}]}
