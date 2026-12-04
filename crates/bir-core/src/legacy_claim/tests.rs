@@ -158,7 +158,6 @@ fn a_completed_move_keeps_the_plaintext_original_inside_the_claiming_room() {
     );
 }
 
-
 /// Whether the exact original bytes survive anywhere under the device folder after the move.
 /// The preservation location is intentionally not part of the assertion: a later sweep may keep
 /// the proven plaintext inside the claiming room rather than at the device-wide legacy path.
@@ -3653,7 +3652,10 @@ fn a_killed_and_resumed_move_preserves_the_original_inside_the_room() {
             reference,
             "{point:?}: exactly one copy of the data in the room"
         );
-        assert!(!install.legacy().exists(), "{point:?}: the legacy path is empty");
+        assert!(
+            !install.legacy().exists(),
+            "{point:?}: the legacy path is empty"
+        );
         assert_eq!(
             device_wide_migrated_aside_names(&install),
             Vec::<String>::new(),
