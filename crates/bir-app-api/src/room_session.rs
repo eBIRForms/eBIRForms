@@ -266,7 +266,16 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     // A Lock, sign-out or account switch while the OS proof, probe or blocking move runs must
     // not be overridden by this late answer.
     let generation = crate::account_gate::room_lock_generation();
-    let epoch = crate::session::snapshot().epoch;
+    let start_snapshot = crate::session::snapshot();
+    let epoch = start_snapshot.epoch;
+    if matches!(start_snapshot.note, crate::session::Note::LegacyUnlockOffer)
+        && crate::bir_module::owner_room_lock_up()
+    {
+        tracing::warn!("locked older data offer refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
     let credential = match kind {
         "pin" => bir_core::legacy_claim::LegacyCredential::Pin(secret),
         "authenticator" => bir_core::legacy_claim::LegacyCredential::AuthenticatorCode(secret),
@@ -338,12 +347,18 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         )) => locked,
         _ => locked_offer_now(&claim, &claimant)?,
     };
+    if crate::bir_module::owner_room_lock_up() {
+        tracing::warn!("locked older data offer refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
     let offer = match locked.unlock(&claim, credential) {
         Ok(offer) => offer,
         Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
     };
-    // The legacy credential is already verified; it authorizes this one merge even while the
-    // ordinary room unlock page is still up, but only into the room the offer itself claimed.
+    // The owner proof is already bound, and the legacy credential is verified. The merge may
+    // write only into the room the offer itself claimed.
     // Read the session once here: a stale slot or an account switch during verification must
     // never turn the verified credential into a write into another room.
     let open_session = crate::session::snapshot();
@@ -361,7 +376,6 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         Ok(added) => {
             drop(room);
             crate::session::clear_offer_note();
-            unlock_after_legacy_success(generation, epoch);
             crate::session::post_menu_notice();
             Ok(HostObject::new()
                 .field("kind", "ok")
@@ -1145,7 +1159,13 @@ mod tests {
         drop(device);
         assert!(
             crate::bir_module::database_handle().is_err(),
-            "positive control: the owner-locked room refuses data before the legacy proof"
+            "positive control: the owner-locked room refuses data before the owner proof"
+        );
+        let generation = crate::account_gate::room_lock_generation();
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "the owner proof binds the room before the locked offer is answered"
         );
         let future = legacy_unlock_try(&HostArguments::new(vec![
             HostValue::Str("pin".into()),
@@ -1165,7 +1185,7 @@ mod tests {
         );
         assert!(
             crate::account_gate::room_unlocked(),
-            "the verified legacy credential binds the owner room after the offer import"
+            "the merge leaves the already-proven owner room open"
         );
         assert!(
             !scratch.layout.legacy_database().exists(),
@@ -1220,6 +1240,113 @@ mod tests {
         );
         offer_answer("add").expect("Add imports after the owner unlock");
         let room = scratch.room.lock().unwrap();
+        assert!(room.get_profile_by_tin("72345678800000").unwrap().is_some());
+    }
+
+    /// A locked offer is still an offer: the legacy credential proves the older file, never the
+    /// occupied room's owner lock. While that lock is up the page and verb stay closed, consume
+    /// nothing, and count no retry; after the owner proof the same legacy PIN may merge.
+    #[test]
+    fn a_locked_offer_waits_for_the_owner_unlock_before_its_legacy_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        let device = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        device
+            .execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![scratch.room_id.as_str(), "https://buwiz.example.test", "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+        device
+            .execute(
+                "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![
+                    scratch.room_id.as_str(),
+                    "owner-pin-phc",
+                    "2026-01-01T00:00:00Z"
+                ],
+            )
+            .unwrap();
+        drop(device);
+
+        crate::session::sign_out();
+        crate::session::permit_claim_threads();
+        let stored_a = write_stored("user-a");
+        let owner_a = crate::session::Owner::of_stored(&stored_a).unwrap();
+        crate::session::begin_open(owner_a, 1, crate::session::OpenWhy::SignIn);
+        crate::session::join_claim_threads();
+        assert!(
+            crate::bir_module::database_handle().is_err(),
+            "positive control: the owner-locked room refuses ordinary data"
+        );
+        assert!(
+            crate::session::migration_state().is_none(),
+            "the locked offer is reachable before the owner unlock"
+        );
+        let failures_before = bir_core::rooms::DeviceStore::open(&scratch.layout)
+            .unwrap()
+            .attempts(&bir_core::owner_lock::AttemptKey::legacy())
+            .unwrap()
+            .failures;
+
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let error = futures::executor::block_on(future)
+            .expect_err("the legacy PIN bypassed the occupied room's owner lock");
+        assert!(
+            error.message().contains("owner"),
+            "the refusal does not name the owner unlock: {}",
+            error.message()
+        );
+        assert!(scratch.layout.legacy_database().exists());
+        let failures_after = bir_core::rooms::DeviceStore::open(&scratch.layout)
+            .unwrap()
+            .attempts(&bir_core::owner_lock::AttemptKey::legacy())
+            .unwrap()
+            .failures;
+        assert_eq!(
+            failures_after, failures_before,
+            "the refusal consumed a retry"
+        );
+
+        let generation = crate::account_gate::room_lock_generation();
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "positive control: the owner proof binds this room"
+        );
+        assert!(
+            matches!(
+                crate::session::migration_state(),
+                Some(crate::session::MigrationState::LegacyUnlock)
+            ),
+            "the legacy unlock page did not return after the owner unlock"
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future)
+            .expect("the legacy PIN merges after the owner unlock");
+        let HostValue::Object(fields) = answer else {
+            panic!("the offer unlock answers an object: {answer:?}");
+        };
+        assert_eq!(
+            fields
+                .iter()
+                .find(|(key, _)| key == "kind")
+                .map(|(_, value)| value),
+            Some(&HostValue::Str("ok".into()))
+        );
+        let room_handle = crate::session::snapshot().room.expect("the room is open").0;
+        let room = room_handle.lock().unwrap();
         assert!(room.get_profile_by_tin("72345678800000").unwrap().is_some());
     }
 

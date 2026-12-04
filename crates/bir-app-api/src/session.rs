@@ -60,6 +60,9 @@ pub enum Note {
     },
     /// A locked pre-rooms file waits for its own unlock; it is never opened in place.
     LegacyUnlock,
+    /// A locked pre-rooms file offered into an occupied room: unlike a first claim, its
+    /// credential proves only the older file, never the room's existing owner data.
+    LegacyUnlockOffer,
 }
 
 /// Why nothing opened. The gate is locked; the migration page reads the kind.
@@ -1395,6 +1398,7 @@ enum LookupNote {
     Permanent { detail: String },
     Offered,
     LegacyUnlock,
+    LegacyUnlockOffer,
 }
 
 /// The account's own room id by the device-store lookup (rooms A1): known, or the id a new empty
@@ -1463,6 +1467,7 @@ fn lookup_target(layout: &Layout, owner: &Owner, note: LookupNote) -> (Target, O
             room: room_id.clone(),
         },
         LookupNote::LegacyUnlock => Note::LegacyUnlock,
+        LookupNote::LegacyUnlockOffer => Note::LegacyUnlockOffer,
     };
     (
         Target::Room {
@@ -1637,8 +1642,20 @@ fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target 
 
 /// B1(b): legacy mode in place is only for a locked install with no rooms. Once any room exists,
 /// the signed-in account's own room opens and the locked file is only a note for later.
-fn locked_legacy_target(layout: &Layout, owner: &Owner) -> (Target, Option<OpenSpec>) {
-    lookup_target(layout, owner, LookupNote::LegacyUnlock)
+fn locked_legacy_target(
+    layout: &Layout,
+    owner: &Owner,
+    offered: bool,
+) -> (Target, Option<OpenSpec>) {
+    lookup_target(
+        layout,
+        owner,
+        if offered {
+            LookupNote::LegacyUnlockOffer
+        } else {
+            LookupNote::LegacyUnlock
+        },
+    )
 }
 
 /// A migration-record read failure for the page: the OS error and any path stay in the log.
@@ -1792,7 +1809,7 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
             // no rooms.
             (Target::NotHere(PathBuf::new()), Some(OpenSpec::NamedFile))
         }
-        Start::Locked(_locked) => locked_legacy_target(&layout, owner),
+        Start::Locked(_locked) => locked_legacy_target(&layout, owner, false),
         Start::Finished(outcome) => {
             let record = match claim.record() {
                 Ok(record) => record,
@@ -1802,7 +1819,7 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
         }
         Start::Offer(offer) => match offer {
             bir_core::legacy_claim::OfferStart::Locked(_locked_offer) => {
-                locked_legacy_target(&layout, owner)
+                locked_legacy_target(&layout, owner, true)
             }
             bir_core::legacy_claim::OfferStart::Open(_open_offer) => {
                 // The offer waits for the page; the account's room opens, never merged (§A.3.6).
@@ -2219,6 +2236,7 @@ pub fn migration_state() -> Option<MigrationState> {
     // it is what tells the page a plain relaunch's boot (no file to move) from a real move.
     let legacy_present = bir_core::rooms::Layout::here().legacy_database().is_file();
     let session = locked();
+    let mut locked_offer = false;
     let state = (|| match &session.phase {
         Phase::Opening { owner, .. } => Some(if legacy_present {
             // #527: whose move is it? The legacy file's presence says a move is in play, but
@@ -2268,16 +2286,19 @@ pub fn migration_state() -> Option<MigrationState> {
             }),
             Note::Offered { .. } => Some(MigrationState::Offered),
             Note::LegacyUnlock => Some(MigrationState::LegacyUnlock),
+            Note::LegacyUnlockOffer => {
+                locked_offer = true;
+                Some(MigrationState::LegacyUnlock)
+            }
         },
         Phase::SignedOut | Phase::Legacy { .. } | Phase::Quitting => None,
     })();
     drop(session);
-    if matches!(state, Some(MigrationState::Offered)) {
-        // An open offer carries no credential of its own. While the owner lock is up it must
-        // wait behind that lock; the note stays in the phase and returns after the proof.
-        let lock_configured =
-            !crate::bir_module::open_room_has_no_lock_configured().unwrap_or(false);
-        if lock_configured && !crate::account_gate::room_unlocked() {
+    if matches!(state, Some(MigrationState::Offered)) || locked_offer {
+        // An offer carries no proof of the room's own rows: an open offer carries no credential,
+        // and a locked offer's credential proves only the older file. Both wait behind the owner
+        // lock; the note stays in the phase and returns after the owner proof.
+        if crate::bir_module::owner_room_lock_up() {
             return None;
         }
     }
