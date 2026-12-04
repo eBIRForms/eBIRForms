@@ -1483,6 +1483,8 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     set -euo pipefail
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || { echo "nsh-run-agent: set GPUI_AGENT_TOKEN first"; exit 1; }
     root="$(pwd -P)"
+    # A Linux nsh2404 wrapper is written for one checkout; make it refuse another worktree rather than silently build it.
+    export NSH_APP_DIR="$root/nsh"
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
@@ -1570,6 +1572,18 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ "${BUWIZ_RELAY_SEND:-}" = 1 ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
         keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"
     fi
+    if [ -n "${E2E_MOCK_RELAY:-}" ]; then
+        if [[ "${BIR_RELAY_URL:-}" == *@* ]] || [[ ! "${BIR_RELAY_URL:-}" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+(/|$) ]]; then
+            echo "nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback" >&2
+            exit 1
+        fi
+        if [ "$E2E_MOCK_RELAY" != "${BIR_RELAY_URL:-}" ]; then
+            echo "nsh-run-agent: E2E_MOCK_RELAY does not match the runner-started BIR_RELAY_URL" >&2
+            exit 1
+        fi
+        keep="$keep BIR_RELAY_URL"
+    fi
+    unset E2E_MOCK_RELAY
     export BIR_GUARD_KEEP="$keep"
     source scripts/dotenv-skip-guard.sh
     port="${GPUI_AGENT_ADDR##*:}"
@@ -1816,7 +1830,20 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     # other listed name dotenv-load exported is removed (#751).
     $keep = @((Get-Content scripts/test-guard-keep-agent.txt | Where-Object { $_ -and -not $_.StartsWith('#') }))
     if ($env:E2E_ACCOUNTS -eq 'mock' -and $env:BUWIZ_RELAY_SEND -eq '1' -and $env:BUWIZ_TRUST_KEYS) { $keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS') }
-    $env:BIR_GUARD_KEEP = $keep -join ' '
+    $guardKeep = $keep -join ' '
+    if ($env:E2E_MOCK_RELAY) {
+        if ($env:BIR_RELAY_URL.Contains('@') -or $env:BIR_RELAY_URL -notmatch '^http://(localhost|127\.0\.0\.1|\[::1\]):\d+(/|$)') {
+            [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback')
+            exit 1
+        }
+        if ($env:E2E_MOCK_RELAY -cne $env:BIR_RELAY_URL) {
+            [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_RELAY does not match the runner-started BIR_RELAY_URL')
+            exit 1
+        }
+        $guardKeep = "$guardKeep BIR_RELAY_URL"
+    }
+    Remove-Item Env:E2E_MOCK_RELAY -ErrorAction SilentlyContinue
+    $env:BIR_GUARD_KEEP = $guardKeep
     . ./scripts/test-guard-prologue.ps1
     if ('{{target}}' -eq 'android') {
         # Same Android hand-off as the Unix recipe: the dry-run switches and the data plane's switch and address are baked
@@ -1999,6 +2026,14 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
 # End to end: run a suite of gpui-agent recipes against the real app (just e2e <target> [suite] [--allow-send])
 e2e target="check" suite="smoke" *args="":
     {{PYTHON}} scripts/e2e {{quote(target)}} {{quote(suite)}} {{args}}
+
+# Microsoft Store screenshots on a seeded scratch device; default Windows, pass another target only for a port of the suite.
+store-shots target="windows" *args="":
+    {{PYTHON}} scripts/e2e {{quote(target)}} store-shots --accounts mock {{args}}
+
+# App Store screenshots on a seeded scratch device; default iOS, pass macos/linux/windows/android for another target.
+store-shots-apple target="ios" *args="":
+    {{PYTHON}} scripts/e2e {{quote(target)}} store-shots-apple --accounts mock {{args}}
 
 # NSH: the Android device choice and token hand-off of nsh-run-agent, against a stand-in adb (no device needed).
 [unix]

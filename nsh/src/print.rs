@@ -3344,7 +3344,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("temp");
         let shared_temp = tempfile::tempdir().expect("shared temp");
         let temp = shared_temp.path().to_str().unwrap().to_owned();
-        let pdf = temp_env::with_vars(
+        let pdf = bir_core::test_env::with_vars_scoped(
             [("TEMP", Some(temp.as_str())), ("TMP", Some(temp.as_str()))],
             || platform_pdf("2551Q", &html, folder.path().join("print")),
         )
@@ -4549,7 +4549,7 @@ mod tests {
             developer_mode: false,
             default_filter: "nsh_app_ebirforms=info,bir_app_api=info,bir_core=info,panic=error",
         };
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(folder.path().as_os_str())),
                 ("RUST_LOG", None),

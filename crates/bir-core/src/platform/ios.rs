@@ -11,7 +11,7 @@ pub fn data_dir() -> PathBuf {
 /// [`data_dir`] without creating it. Always a folder: the temp folder stands in for a missing `HOME`.
 pub(super) fn data_dir_path() -> Option<PathBuf> {
     Some(
-        std::env::var_os("HOME")
+        crate::test_env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
             .join("Library")
