@@ -37,6 +37,14 @@ export type VerifyResult =
 
 export type MaybePromise<T> = T | Promise<T>;
 
+export type PinResetStart =
+  | { kind: "code"; expires_in: number }
+  | { kind: "unavailable"; message: string | null };
+
+export type PinResetVerify =
+  | { kind: "verified" }
+  | { kind: "wrong" | "expired" | "unavailable"; message: string | null };
+
 export interface LockInterface {
   lockState(): LockState & LockPresentation;
   /** Live device biometric when the real adapter knows it asynchronously; the static state remains the test/simple fallback. */
@@ -47,6 +55,10 @@ export interface LockInterface {
   biometric(): void;
   /** Ask for the platform owner proof. True only when the owner was verified and the reset may continue. */
   forgot(): MaybePromise<boolean>;
+  /** Start the account-server email reset after the device-owner proof did not open the reset. */
+  startReset(): MaybePromise<PinResetStart>;
+  /** Check the emailed reset code. Verified is the only answer that may show Set PIN. */
+  verifyReset(code: string): MaybePromise<PinResetVerify>;
   signOut(): MaybePromise<void>;
   clientSignIn(): void;
 }

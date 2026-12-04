@@ -16,6 +16,7 @@ pub mod client_scope;
 pub mod client_session;
 pub mod cloud_account;
 pub mod cloud_email;
+pub mod cloud_pin_reset;
 pub mod dashboard_module;
 pub mod hooks;
 pub mod host_lock;
