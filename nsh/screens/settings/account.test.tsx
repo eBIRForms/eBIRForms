@@ -17,6 +17,29 @@ test("desktop: Settings > Security offers Windows Hello and its switch asks the 
   expect(calls(app).filter((call) => call === "set_owner_biometrics true")).toEqual(["set_owner_biometrics true"]);
 }, 30_000);
 
+test("desktop: after a sign-out and a new sign-in, opening Account checks that sign-in with the server again", async () => {
+  const app = await openSettings(WIDE, { cloud: "in", solo: true }, "account");
+  await app.waitFor(ready);
+  await app.waitFor("text:calls: cloud_account_refresh");
+  expect(calls(app).filter((call) => call === "cloud_account_refresh")).toHaveLength(1);
+  await app.press("id:settings-account-sign-out");
+  await app.waitFor("id:settings-sign-out-yes");
+  await app.press("id:settings-sign-out-yes");
+  await app.waitFor("id:gate-start");
+  await app.press("id:gate-start-continue");
+  await app.waitFor("id:gate-email-page");
+  await app.type("id:gate-email", "juana@example.com");
+  await app.press("id:gate-continue");
+  await app.waitFor("id:gate-code-boxes");
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:frame", { timeout: 15000 });
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-nav-account", { timeout: 15000 });
+  await app.press("id:settings-nav-account");
+  await app.waitFor(ready, { timeout: 15000 });
+  await app.waitUntil(() => calls(app).filter((call) => call === "cloud_account_refresh").length === 2, { timeout: 5000 });
+}, 60_000);
+
 for (const { name, size } of SIZES) {
   const device = name === "phone" ? "this device" : "this computer";
   const profileHeading = name === "phone" ? "Profile on this device" : "Profile on this computer";

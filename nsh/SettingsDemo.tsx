@@ -172,7 +172,10 @@ function fakeCloud(kind: "out" | "in" | "practice"): void {
     return status;
   });
   // The gate that Sign in shows never reaches the host's email sign-in.
-  fakeEmail(bir as unknown as Record<string, unknown>, {}, note, SIGNED_IN);
+  fakeEmail(bir as unknown as Record<string, unknown>, {}, note, SIGNED_IN, () => undefined, (email) => {
+    status = { ...SIGNED_IN, email };
+    return status;
+  });
   swap("cloud_account_sign_out", () => async () => {
     note("cloud_account_sign_out");
     status = SIGNED_OUT;
