@@ -1,0 +1,9 @@
+build: app 3b291a9a, nsh 88cc9f24 beside it, tool nsh 0.6.1 (88cc9f2), cargo 1.99.0 (5f94df478 2026-08-27) (/Users/devin/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/cargo), folder /Users/devin/BuwizNsh/target-nsh-1079
+✓ built the Rust crate nsh-app-ebirforms (737ms, 7 warnings: -v shows them)
+✓ built App.tsx (1.7 MB js, 6.2 MB bytecode, 213ms)
+✓ built the development host for macOS (755ms, 8 warnings: -v shows them)
+• macOS (ip-172-16-5-2.us-west-2.compute.internal) connected, build 1
+• macOS (ip-172-16-5-2.us-west-2.compute.internal) disconnected
+error the macOS host exited with signal: 9 (SIGKILL)
+gpui-agent listening on 127.0.0.1:17500 (platform=desktop, app=bir-shell)
+error: recipe `nsh-run-agent` failed with exit code 1
