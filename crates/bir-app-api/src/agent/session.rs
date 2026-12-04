@@ -85,6 +85,12 @@ impl UiQueue {
             }
         }
     }
+
+    /// Drop everything still waiting. A close or room switch makes a queued command stale: it was
+    /// issued against the room that is gone and must never run in the next one.
+    pub fn clear(&self) {
+        self.inner.lock().expect("agent ui queue").clear();
+    }
 }
 
 impl Default for UiQueue {
@@ -175,6 +181,7 @@ impl Session {
         self.db_generation = None;
         self.selected_tin = None;
         self.open = None;
+        self.commands.clear();
     }
 
     pub fn needs_db(&self) -> bool {
@@ -354,6 +361,15 @@ impl Session {
                 .ok_or("profile.save requires args.tin")?,
         )?;
         let name = optional_str(args, "name");
+        let pin = optional_str(args, "pin");
+        if let Some(pin) = pin.as_deref() {
+            if pin.len() != 4 || !pin.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err("profile.save args.pin must be exactly 4 digits".to_string());
+            }
+            if !bir_core::db::test_environment() {
+                return Err("profile.save args.pin is a test-environment fixture only".to_string());
+            }
+        }
         let birth = optional_str(args, "birth_date")
             .map(|raw| {
                 chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d")
@@ -441,6 +457,11 @@ impl Session {
                 .map_err(|error| error.to_string())?;
             created.taxpayer.name
         };
+        if let Some(pin) = pin {
+            let pin_hash = bir_core::pin::hash(&pin).map_err(|error| error.to_string())?;
+            db.set_taxpayer_pin_hash(&root, Some(&pin_hash))
+                .map_err(|error| error.to_string())?;
+        }
         if db
             .get_setting("access_mode")
             .map_err(|error| error.to_string())?
@@ -1000,6 +1021,71 @@ impl Session {
             object.insert("refused".into(), Value::Object(refused));
         }
         Ok(DispatchResult::json(result))
+    }
+
+    /// Test-driver fixture for the receipt-authenticity screens: store one unverified
+    /// receipt beside an already Submitted return. This is deliberately unavailable
+    /// outside the e2e/test environment; it writes no mail and never confirms anything.
+    fn test_store_unverified_receipt(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if std::env::var("EBIR_TEST_ENV").ok().as_deref() != Some("1") {
+            return Err(
+                "test.store_unverified_receipt is available only in the test environment".into(),
+            );
+        }
+        let code = args
+            .get("code")
+            .and_then(Value::as_str)
+            .ok_or("test.store_unverified_receipt requires args.code")?;
+        let year = require_year(args, "test.store_unverified_receipt")?;
+        let period = optional_u8(args, "period").unwrap_or(0);
+        let tin = self.taxpayer(args, "test.store_unverified_receipt")?;
+        let db = self.lock_db()?;
+        let draft: Value = db
+            .get_form_draft(&tin, code, year, Some(period))
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| {
+                format!(
+                    "test.store_unverified_receipt found no stored {code} return for the period"
+                )
+            })?;
+        let status = draft
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if status != "Submitted" {
+            return Err(format!(
+                "test.store_unverified_receipt needs a Submitted return, not {status}"
+            ));
+        }
+        let filename = draft
+            .get("submission_filename")
+            .and_then(Value::as_str)
+            .ok_or("the Submitted return has no submission filename")?;
+        let now = chrono::Utc::now();
+        let confirmation = bir_core::receipt::BirReceiptConfirmation {
+            filename: filename.to_string(),
+            date_received: now.date_naive(),
+            time_received: now.time(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: format!("Test fixture receipt for {filename}"),
+            raw_html: None,
+        };
+        let (receipt, _) = db
+            .save_submission_receipt_with_email_date_and_authentication(
+                &confirmation,
+                Some(&now.to_rfc3339()),
+                Some(&bir_core::receipt_auth::ReceiptAuthenticationVerdict::default()),
+            )
+            .map_err(|error| error.to_string())?;
+        let (_, root) = tin_parts(&tin)?;
+        drop(db);
+        self.commands
+            .push(json!({"op": "refresh", "tin_root": root}));
+        Ok(DispatchResult::json(json!({
+            "stored": true,
+            "receipt_id": receipt.id,
+            "authenticity": "NoEvidence",
+        })))
     }
 
     fn form_needs_you(&mut self) -> Result<DispatchResult, String> {
@@ -1563,6 +1649,10 @@ impl Session {
         bir_core::background_cron::set_submission_paused(true);
         let hold = args.get("hold").and_then(Value::as_bool) != Some(false);
         let claimed = args.get("claimed").and_then(Value::as_bool) == Some(true);
+        // `started: false` leaves the fixture's own claim unstarted: the restore-held row a
+        // crash leaves when the worker had the claim but the upload never began. Nothing
+        // reached the relay, so there is nothing to resolve and the person cancels the queue.
+        let started = args.get("started").and_then(Value::as_bool) != Some(false);
         let (kind, draft_value) = {
             let open = self.open.as_ref().ok_or("open a 2551Q first (form.open)")?;
             (open.kind, open.draft.clone())
@@ -1664,14 +1754,15 @@ impl Session {
             let bir_core::db::Claim2551QSubmissionResult::Claimed { draft, token } = claim else {
                 return Err("the fixture's queued row could not be claimed".into());
             };
-            if !db
-                .mark_claimed_2551q_put_started(
-                    &typed.tin,
-                    typed.taxable_year,
-                    typed.quarter,
-                    &token,
-                )
-                .map_err(|error| error.to_string())?
+            if started
+                && !db
+                    .mark_claimed_2551q_put_started(
+                        &typed.tin,
+                        typed.taxable_year,
+                        typed.quarter,
+                        &token,
+                    )
+                    .map_err(|error| error.to_string())?
             {
                 return Err("the fixture's claim could not be marked mid-upload".into());
             }
@@ -1839,6 +1930,9 @@ const INVOKES: &[Invoke] = &[
     }),
     invoke("test.restore_hold", |session, args| {
         session.test_restore_hold(args)
+    }),
+    invoke("test.store_unverified_receipt", |session, args| {
+        session.test_store_unverified_receipt(args)
     }),
     invoke("form.save_draft", |session, _| session.form_save_draft()),
     invoke("form.dismiss", |session, args| session.form_dismiss(args)),
@@ -2548,6 +2642,7 @@ mod tests {
         };
         crate::session::signed_in(&stored_a, 1).expect("A signs in");
         let queue = UiQueue::new();
+        crate::agent::install_queue(queue.clone());
         queue.push(json!({"op": "go", "view": "returns"}));
         assert!(
             queue.pop().is_some(),
@@ -2558,6 +2653,10 @@ mod tests {
         // The real transition: A signs out, B signs in. Both verbs advance the machine's
         // epoch exactly as production's do.
         crate::session::sign_out();
+        assert!(
+            queue.inner.lock().unwrap().is_empty(),
+            "closing the account session clears its queued commands immediately"
+        );
         let stored_b = bir_core::cloud_account::StoredAccount {
             server_url: "https://buwiz.example.test".into(),
             access_token: "access-b".into(),
@@ -2585,6 +2684,22 @@ mod tests {
         bir_core::account_session::clear_stored();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
+        crate::agent::install_queue(UiQueue::new());
+    }
+
+    #[test]
+    fn rebuild_clears_commands_queued_for_the_old_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let queue = UiQueue::new();
+        let mut session = Session::new(queue.clone());
+        queue.push(json!({"op": "go", "view": "returns"}));
+        session.rebuild();
+        assert!(
+            queue.inner.lock().unwrap().is_empty(),
+            "the rebuild drops the old room's queue immediately"
+        );
     }
 
     use super::*;
@@ -2604,6 +2719,21 @@ mod tests {
         let mut session = Session::new(UiQueue::new());
         session.set_db(db, None);
         session
+    }
+
+    #[test]
+    fn rebuild_clears_commands_queued_against_the_old_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let commands = UiQueue::new();
+        commands.push(json!({"op": "go", "view": "filings"}));
+        let mut session = Session::new(commands.clone());
+        session.rebuild();
+        assert!(
+            commands.pop().is_none(),
+            "a room rebuild drops stale UI commands"
+        );
     }
 
     /// Every top-level argument each invoke's handler reads. `call` refuses
@@ -2653,7 +2783,11 @@ mod tests {
         ("form.review_in_app", &[]),
         ("form.send", &[]),
         ("test.pause_submission", &[]),
-        ("test.restore_hold", &["hold", "claimed"]),
+        ("test.restore_hold", &["hold", "claimed", "started"]),
+        (
+            "test.store_unverified_receipt",
+            &["code", "year", "period", "tin"],
+        ),
         ("form.save_draft", &[]),
         ("form.dismiss", &["discard"]),
         ("form.file", &[]),
@@ -2674,6 +2808,7 @@ mod tests {
         "zip_code",
         "phone",
         "email",
+        "pin",
         "year",
         "tax_classification",
         "income_tax_election",
@@ -3000,7 +3135,7 @@ mod tests {
             return;
         }
         let mut session = Session::new(UiQueue::new());
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
@@ -3030,7 +3165,7 @@ mod tests {
             return;
         }
         let mut session = session();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
@@ -3084,6 +3219,35 @@ mod tests {
                 .is_none(),
             "a refused create added the taxpayer"
         );
+    }
+
+    #[test]
+    fn profile_save_can_seed_a_fixture_client_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "pin": "4321"}),
+        )
+        .unwrap();
+        let stored = session
+            .lock_db()
+            .unwrap()
+            .taxpayer_credentials(ROOT)
+            .unwrap()
+            .pin_hash
+            .expect("client PIN hash");
+        assert!(matches!(
+            bir_core::pin::check(&stored, "4321"),
+            Ok(bir_core::pin::Check::Match { .. })
+        ));
+        assert!(matches!(
+            bir_core::pin::check(&stored, "1234"),
+            Ok(bir_core::pin::Check::Miss)
+        ));
     }
 
     #[test]

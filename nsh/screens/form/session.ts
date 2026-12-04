@@ -5166,11 +5166,9 @@ export class FormSession {
     return this.leaveSaid;
   }
 
-  /** Typing flushed and saved now where autosave may (the frame awaits it before quit or navigation). False when a save was refused (toasted). */
-  async flushNow(): Promise<boolean> {
-    if (this.disposed) return true;
-    if (this.reopening || this.st.loading) await this.ready();
-    if (this.reopening) await this.idle();
+  /** Typing flushed and saved in this turn where autosave may. False when a save was refused (toasted). */
+  flushNowSync(): boolean {
+    if (this.disposed || this.reopening || this.st.loading) return true;
     this.leaveFocusedNow(true);
     const failed = this.finish();
     this.syncPreviewNow();
@@ -5192,6 +5190,14 @@ export class FormSession {
     if (failed) this.toast(failed, "triangle-alert");
     this.leaveSaid = failed;
     return !failed;
+  }
+
+  /** Typing flushed and saved now where autosave may (the frame awaits it before quit or navigation). False when a save was refused (toasted). */
+  async flushNow(): Promise<boolean> {
+    if (this.disposed) return true;
+    if (this.reopening || this.st.loading) await this.ready();
+    if (this.reopening) await this.idle();
+    return this.flushNowSync();
   }
 
   /** The page goes: what is typed is flushed and, where autosave may, saved (a refusal is toasted); Undo and timers stop. */

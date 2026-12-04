@@ -713,7 +713,7 @@ pub(crate) fn prepare_process_at(database: &Path) -> bool {
 /// locking a file the process never opens); or the owner's data (never written beside, as the door refuses it).
 #[cfg(any(not(target_os = "android"), test))]
 fn guarded_database() -> Option<PathBuf> {
-    let setting = std::env::var("BIR_SINGLE_INSTANCE").ok();
+    let setting = bir_core::test_env::var("BIR_SINGLE_INSTANCE").ok();
     if !guard_wanted(setting.as_deref(), bir_core::db::test_environment())
         || crate::door::scratch_database_wanted()
     {
@@ -1322,7 +1322,7 @@ mod tests {
         let _turn = serial();
         let (folder, database) = scratch();
         let named = database.display().to_string();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("EBIR_TEST_ENV", Some("1")),
@@ -1642,7 +1642,7 @@ mod tests {
                 ("EBIR_TEST_ENV", test_env),
                 ("BIR_DATABASE_PATH", path),
             ];
-            temp_env::with_vars(vars, || {
+            bir_core::test_env::with_vars_scoped(vars, || {
                 bir_core::db::set_database_path_override(None);
                 guards::with_home_for_test(folder.path(), guarded_database)
             })
@@ -1757,7 +1757,7 @@ mod tests {
     fn a_launch_on_the_owners_folders_writes_nothing_there() {
         const CHILD: &str = "NSH_DESKTOP_OWNER_FOLDERS_CHILD";
         const TEST: &str = "desktop::tests::a_launch_on_the_owners_folders_writes_nothing_there";
-        if std::env::var_os(CHILD).is_none() {
+        if bir_core::test_env::var_os(CHILD).is_none() {
             // This launch proof owns the process environment. In the shared test process another
             // engine test can read BIR_DATABASE_PATH while temp_env has it pointing here and create
             // the very folder this test is proving untouched.
@@ -1786,7 +1786,7 @@ mod tests {
         ] {
             let database = home.path().join(relative).join("bir_data.db");
             let named = database.display().to_string();
-            temp_env::with_vars(
+            bir_core::test_env::with_vars_scoped(
                 [
                     ("BIR_SINGLE_INSTANCE", Some("1")),
                     ("BIR_DATABASE_PATH", Some(named.as_str())),
@@ -1806,8 +1806,8 @@ mod tests {
     #[test]
     fn child_process() {
         let (Some(database), Ok(mode)) = (
-            std::env::var_os("NSH_DESKTOP_TEST_DB"),
-            std::env::var("NSH_DESKTOP_TEST_MODE"),
+            bir_core::test_env::var_os("NSH_DESKTOP_TEST_DB"),
+            bir_core::test_env::var("NSH_DESKTOP_TEST_MODE"),
         ) else {
             return;
         };

@@ -76,11 +76,22 @@ interface Params extends EmailParams {
   ownerPin?: string;
   ownerPinSet?: boolean;
   ownerLocked?: boolean;
+  ownerProof?: "verified" | "unavailable";
+  /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
+  ownerLockReadFailAfterLockNow?: number;
   ownerWaiting?: number;
+  /** The client-handoff switch a locked owner page offers. */
+  clientHandoff?: boolean;
   /** The fake room has biometric unlock switched on. */
   ownerBiometric?: boolean;
+  /** The device offers this biometric with the room switch still off (the Set PIN offer). */
+  ownerBiometricOffer?: boolean;
+  /** Which biometric the fake device offers; face_id unless named. */
+  ownerBiometricKind?: "face_id" | "touch_id" | "windows_hello";
   /** Delay the fake biometric proof this many milliseconds, so a test can inspect the prompt-pending state. */
   ownerBiometricUnlockMs?: number;
+  /** Delay the fake biometric availability read this many milliseconds, as a host round trip can arrive after the lock page. */
+  ownerBiometricStateMs?: number;
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
@@ -116,6 +127,20 @@ const ROOM_EXTRA = [
   { root: "123456788", input: { tin_root: "123-456-788", name: "Invented Ventures Corp", taxpayer_type: "Corporation" as const, head_office: { rdo_code: "039", registered_address: "Pasig", zip_code: "1600" } } },
 ];
 let roomReadsLive = false;
+
+/** The owner-room fake's persisted host-side client record. Process death keeps device storage, not this engine's memory. */
+const OWNER_CLIENT_RECORD_KEY = "fixture.owner-client-record";
+let ownerClientRecord = false;
+const ownerClientRecordRead = Storage.getItem(OWNER_CLIENT_RECORD_KEY)
+  .then((value) => {
+    ownerClientRecord = value === "1";
+  })
+  .catch(() => {});
+
+function writeOwnerClientRecord(active: boolean): void {
+  ownerClientRecord = active;
+  void (active ? Storage.setItem(OWNER_CLIENT_RECORD_KEY, "1") : Storage.removeItem(OWNER_CLIENT_RECORD_KEY)).catch(() => {});
+}
 
 /** The host functions the app called that this fixture answers (the readout lists them). */
 const calls = signal<string[]>([]);
@@ -359,8 +384,9 @@ function fakeAccount(p: Params): void {
       return realClosed();
     };
   }
+  if (p.clientHandoff === true) h.client_handoff_state = () => ({ enabled: true });
   if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
-    const expected = p.ownerPin ?? "1234";
+    let expected = p.ownerPin ?? "1234";
     const owner = {
       room_open: p.ownerRoom === true,
       store_lost: false,
@@ -371,17 +397,58 @@ function fakeAccount(p: Params): void {
       failures: 0,
       wait_secs: 0,
     };
-    h.owner_lock_state = () => ({ ...owner, room_open: p.ownerRoom === true || gateOpen });
+    const realSignInPin = bir.sign_in_taxpayer_pin;
+    h.sign_in_taxpayer_pin = (tinRoot: string, pin: string) => {
+      const ok = realSignInPin(tinRoot, pin);
+      if (ok) writeOwnerClientRecord(true);
+      return ok;
+    };
+    const realSignInTotp = bir.sign_in_taxpayer_totp;
+    h.sign_in_taxpayer_totp = (tinRoot: string, token: string) => {
+      const ok = realSignInTotp(tinRoot, token);
+      if (ok) writeOwnerClientRecord(true);
+      return ok;
+    };
+    // ownerLockReadFailAfterLockNow: once the backgrounding lock_now lands, skip that many
+    // display reads and throw exactly once — landing inside the verify() check a typed PIN
+    // drives on the idle lock page, as a transient store read failure would (#1056).
+    let lockNowSeen = false;
+    let lockStateReadsAfterLockNow = 0;
+    let lockStateFailOnceSpent = false;
+    h.owner_lock_state = () => {
+      if (lockNowSeen && !lockStateFailOnceSpent && p.ownerLockReadFailAfterLockNow !== undefined) {
+        lockStateReadsAfterLockNow += 1;
+        if (lockStateReadsAfterLockNow > (p.ownerLockReadFailAfterLockNow as number)) {
+          lockStateFailOnceSpent = true;
+          throw new Error("injected lock-read failure");
+        }
+      }
+      const redacted = ownerClientRecord;
+      return {
+        ...owner,
+        room_open: p.ownerRoom === true || gateOpen,
+        has_pin: redacted ? null : owner.has_pin,
+        has_credential: redacted ? null : owner.has_credential,
+        needs_totp: redacted ? null : false,
+        totp_proven: redacted ? null : false,
+        set_at: redacted ? null : owner.set_at,
+      };
+    };
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
       owner.has_pin = true;
       owner.has_credential = true;
-      owner.unlocked = true;
+      // The real host writes the PIN and nothing more: the room opens only through verify_owner_pin, so a
+      // reset that never verifies stays locked here exactly as it does on device.
+      expected = pin;
       return null;
     };
     h.verify_owner_pin = async (pin: string) => {
       called("verify_owner_pin");
       if (pin === expected) {
+        // The host's one-step client-session rule (#1058): a correct owner PIN after a client session
+        // opens the owner's frame directly, and the client record clears because the owner is back.
+        if (ownerClientRecord) writeOwnerClientRecord(false);
         owner.unlocked = true;
         return true;
       }
@@ -390,21 +457,33 @@ function fakeAccount(p: Params): void {
     };
     h.lock_now = () => {
       called("lock_now");
+      lockNowSeen = true;
       if (!owner.has_pin) return false;
       owner.unlocked = false;
       return true;
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
-    h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
+    const biometricKind = p.ownerBiometricKind ?? ("face_id" as const);
+    let biometricEnabled = p.ownerBiometric === true;
+    const biometricAvailable = () => p.ownerBiometric === true || p.ownerBiometricOffer === true;
+    h.owner_biometric_state = async () => {
+      if (p.ownerBiometricStateMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricStateMs));
+      return { kind: biometricAvailable() ? biometricKind : ("none" as const), enabled: biometricEnabled };
+    };
+    h.set_owner_biometrics = async (enabled: boolean) => {
+      called(`set_owner_biometrics ${enabled}`);
+      biometricEnabled = enabled;
+      return { kind: biometricAvailable() ? biometricKind : ("none" as const), enabled: biometricEnabled, proof: enabled ? ("verified" as const) : ("not_needed" as const) };
+    };
     h.prove_device_owner = async () => {
       called("prove_device_owner");
-      return { proof: "verified" as const };
+      return { proof: p.ownerProof === "unavailable" ? ("unavailable" as const) : ("verified" as const) };
     };
     h.unlock_owner_biometric = async () => {
       called("unlock_owner_biometric");
       if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
       owner.unlocked = true;
-      return { kind: "face_id" as const, enabled: true, proof: "verified" as const, unlocked: true };
+      return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: true, client_ended: false };
     };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
@@ -655,4 +734,4 @@ function Demo() {
   );
 }
 
-mount(Demo);
+void ownerClientRecordRead.then(() => mount(Demo));

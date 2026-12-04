@@ -80,6 +80,10 @@ pub fn register(module: HostModule) -> HostModule {
         .function("welcome_first_time", |_| welcome_first_time())
 }
 
+fn launch_auth_bypass_enabled() -> bool {
+    crate::account_gate::auth_bypass_enabled()
+}
+
 /// Pause filing, then open the UI only when a saved session still qualifies.
 /// Call this before the menu bar is built and before the database worker starts.
 pub fn prepare_launch() {
@@ -98,7 +102,7 @@ pub fn prepare_launch() {
     if let Err(error) = crate::session::init(layout.device_dir()) {
         tracing::info!("device guard not held at launch: {error}");
     }
-    if crate::account_gate::auth_bypass_enabled() {
+    if launch_auth_bypass_enabled() {
         // §9: the bypass is the machine's own door, so check_invariants knows to step aside.
         crate::session::bypass_unlock();
         crate::session::sync_pause();
@@ -903,7 +907,7 @@ mod tests {
             return;
         }
         const SCRATCH: &str = "BIR_SHELL_FORGET_SERVER_URL_SCRATCH";
-        if std::env::var_os(SCRATCH).is_some() {
+        if bir_core::test_env::var_os(SCRATCH).is_some() {
             delete_saved_server_url_on_startup();
             return;
         }
@@ -1017,7 +1021,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let file = dir.path().join("account.json");
             bir_core::db::set_database_path_override(Some(dir.path().join("bir_data.db")));
-            let result = temp_env::with_vars(
+            let result = bir_core::test_env::with_vars_scoped(
                 [
                     ("BUWIZ_NO_KEYCHAIN", Some("1")),
                     ("BUWIZ_SERVER_URL", Some(SERVER)),
@@ -2147,7 +2151,7 @@ mod tests {
                 // really reads, no cache update, no machine.
                 let mut other = stored("access-b", "refresh-b");
                 other.user_id = "u2".into();
-                let path = std::env::var_os("BUWIZ_CLOUD_ACCOUNT_FILE")
+                let path = bir_core::test_env::var_os("BUWIZ_CLOUD_ACCOUNT_FILE")
                     .map(std::path::PathBuf::from)
                     .unwrap_or_else(|| {
                         bir_core::platform::device_dir().join("buwiz-cloud-account.json")

@@ -45,6 +45,22 @@ test("desktop: every lock action calls the interface", async () => {
   await app.waitFor("text:calls: biometric,forgot,signOut,clientSignIn");
 });
 
+test("desktop: Forgot PIN shows the plain note when the owner proof is not verified", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false } } });
+  expect(app.shows("id:lock-forgot-note")).toBe(false);
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-forgot-note");
+  expect(app.texts()).toContain("PIN reset is not available yet. Try again later.");
+});
+
+test("desktop: Forgot PIN keeps the note closed when the owner proof is verified", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("text:calls: forgot");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(app.shows("id:lock-forgot-note")).toBe(false);
+});
+
 test("desktop: Set PIN mismatch is shown, then matching PINs call set once", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "set" } } });
   expect(app.texts()).toContain("Set a PIN for this device");
@@ -127,4 +143,26 @@ test("desktop: the PIN entry reopens when the store's wait reaches zero", async 
   await app.waitFor("text:Try again in 0:02");
   await app.press("id:fx-lock");
   await app.waitFor("id:owner-lock-pin");
+});
+
+test("desktop: a read failure during the check says to try again, never Wrong PIN (#1056)", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", retry: true } } });
+  await app.type("id:owner-lock-pin", "0000");
+  await app.waitFor("text:The lock could not be read just then. Try again.", { timeout: 5000 });
+  expect(app.texts()).not.toContain("Wrong PIN.");
+  expect(app.shows("id:owner-lock-error")).toBe(false);
+});
+
+test("desktop: the client-ended line tells an authenticator-code owner what comes next (#1056)", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", clientEnded: true, totp: true } } });
+  await app.type("id:owner-lock-pin", "000000");
+  await app.waitFor("id:owner-lock-client-ended", { timeout: 5000 });
+  expect(app.texts()).toContain("Client sign-in ended. Enter your authenticator code, then the owner PIN, to unlock.");
+  expect(app.texts()).not.toContain("Client sign-in ended. Enter the owner PIN again to unlock.");
+});
+
+test("desktop: the client-ended line for a PIN-only owner still says to enter the owner PIN again", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", clientEnded: true } } });
+  await app.type("id:owner-lock-pin", "0000");
+  await app.waitFor("text:Client sign-in ended. Enter the owner PIN again to unlock.", { timeout: 5000 });
 });

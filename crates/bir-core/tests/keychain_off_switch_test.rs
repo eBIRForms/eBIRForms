@@ -10,7 +10,7 @@ fn with_the_keychain_off_and_no_test_env_there_is_no_database_key() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let path = directory.path().join("bir_data.db");
 
-    temp_env::with_vars(
+    bir_core::test_env::with_vars(
         [
             ("BUWIZ_NO_KEYCHAIN", Some("1")),
             ("EBIR_TEST_ENV", None::<&str>),
@@ -33,7 +33,7 @@ fn the_test_env_key_still_wins_over_the_switch() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let path = directory.path().join("bir_data.db");
 
-    temp_env::with_vars(
+    bir_core::test_env::with_vars(
         [
             ("BUWIZ_NO_KEYCHAIN", Some("1")),
             ("EBIR_TEST_ENV", Some("1")),

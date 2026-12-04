@@ -248,6 +248,7 @@ static NEXT_ENGINE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 /// How long an engine's end waits for its worker to stop before it drops
 /// what is left (the same bound a desktop quit always had).
 const WORKER_STOP_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
+const WORKER_THREAD_NAME: &str = "bir-submission-worker";
 /// What dropping the worker's runtime may take once the bound is spent: tasks
 /// are dropped, not waited for; this only covers a task that is inside a
 /// blocking call at that moment.
@@ -269,6 +270,17 @@ thread_local! {
     /// copy still had it): the next open on this engine does what the launch
     /// could not, so "Try again" ends with a running worker.
     static LAUNCH_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A thread of the submission worker's own runtime. Blocking pool threads count too:
+    /// shutdown waits for them, so they can never synchronously wait for that shutdown.
+    static IN_SUBMISSION_WORKER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn submission_worker_runtime_builder() -> tokio::runtime::Builder {
+    let mut builder = tokio::runtime::Builder::new_multi_thread();
+    builder.enable_all();
+    builder.thread_name(WORKER_THREAD_NAME);
+    builder.on_thread_start(|| IN_SUBMISSION_WORKER.with(|inside| inside.set(true)));
+    builder
 }
 
 pub(crate) fn this_engine() -> u64 {
@@ -476,9 +488,7 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
     // 16 MiB stacks: the relay client's send future (crates/bir-submit) overflows a default stack in a debug
     // build. The worker's loop and its tasks run on the runtime's threads.
     const WORKER_STACK: usize = 16 * 1024 * 1024;
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .thread_name("bir-submission-worker")
+    let runtime = match submission_worker_runtime_builder()
         .thread_stack_size(WORKER_STACK)
         .build()
     {
@@ -552,7 +562,16 @@ fn take_worker(engine: Option<u64>) -> TakenWorker {
 }
 
 /// Wait for a taken worker to stop and drop it (see [`SubmissionWorker::stop_and_drop`]).
+/// Test-only: the next finish_worker panics, reproducing a dying finisher for #1033's proof.
+#[cfg(test)]
+pub(crate) static FINISH_WORKER_PANIC_FOR_TEST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 fn finish_worker(taken: TakenWorker, ended: u64) {
+    #[cfg(test)]
+    if FINISH_WORKER_PANIC_FOR_TEST.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        panic!("the test's injected finish panic");
+    }
     match taken {
         TakenWorker::None => {}
         TakenWorker::Others(owner) => tracing::info!(
@@ -859,15 +878,56 @@ fn launch_on(handle: std::sync::Arc<std::sync::Mutex<Database>>) {
 /// Take the process's submission worker for an owner-ending close. Rooms mode keeps one worker
 /// across room opens while a session lives, but that worker's queued sends, polls and scheduled
 /// jobs are account work: when the owner ends they must not run into the next account's sign-in.
-/// The close takes it inside SESSION so a sign-in committing in the outside-SESSION finish still
-/// finds the slot empty and starts its own worker through [`ensure_worker`].
+/// The close takes it inside SESSION so the worker slot is empty before the sign-in machine
+/// releases its lock; the session's close handoff then keeps the next claim and worker start
+/// ordered after this worker's finish.
 pub(crate) fn take_submission_worker_for_close() -> TakenWorker {
     take_worker(None)
 }
 
 /// Finish a worker taken by [`take_submission_worker_for_close`] after SESSION is released.
-pub(crate) fn finish_taken_submission_worker(taken: TakenWorker) {
-    finish_worker(taken, this_engine());
+/// Inside the worker's own runtime the finish is handed to a blocking thread: waiting there for
+/// the runtime drop deadlocks the task that must yield before the runtime can end.
+pub(crate) fn finish_taken_submission_worker(
+    taken: TakenWorker,
+    after: impl FnOnce() + Send + 'static,
+) {
+    let ended = this_engine();
+    if !IN_SUBMISSION_WORKER.with(|inside| inside.get()) {
+        finish_worker(taken, ended);
+        after();
+        return;
+    }
+    // The stop signal itself does not block: send it before the handoff so the loop starts
+    // ending even while the finisher thread is still being scheduled.
+    if let TakenWorker::Taken(worker) = &taken {
+        worker.stop.stop();
+    }
+    let work = std::sync::Arc::new(std::sync::Mutex::new(Some((taken, after))));
+    let for_thread = work.clone();
+    let spawned = std::thread::Builder::new()
+        .name("bir-submission-worker-close".into())
+        .spawn(move || {
+            let taken = for_thread
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take();
+            if let Some((worker, after)) = taken {
+                finish_worker(worker, ended);
+                after();
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!("submission worker close could not spawn its finisher: {error}");
+        let taken = work
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        if let Some((worker, after)) = taken {
+            finish_worker(worker, ended);
+            after();
+        }
+    }
 }
 
 /// Whether a submission worker runs in this process.
@@ -1099,7 +1159,20 @@ pub(crate) fn clear_thread_database_slot_for_tests() {
 /// test (one thread each) runs against its own scratch data and never opens
 /// the live database through `BIR_DATABASE_PATH`.
 #[cfg(test)]
+thread_local! {
+    static EPHEMERAL_TEST_TURNS: std::cell::RefCell<
+        Vec<std::sync::RwLockReadGuard<'static, ()>>,
+    > = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
 pub(crate) fn use_ephemeral_database() {
+    EPHEMERAL_TEST_TURNS.with(|turns| {
+        let mut turns = turns.borrow_mut();
+        if turns.is_empty() && !bir_core::db::room_path_test_write_held() {
+            turns.push(bir_core::db::room_path_test_read());
+        }
+    });
     // Its device settings in memory too: never a device.db in a real folder. A scratch
     // database is a new room, never a continuation of a taxpayer session of the last one.
     bir_core::rooms::use_ephemeral_device_store();
@@ -2499,6 +2572,17 @@ fn mac_login(
         if matched && LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.get()) {
             crate::account_gate::lock_room_unlocked();
         }
+        // A device login is enough to end a stale client session, but not enough to open the
+        // owner's room out of it: the owner still enters the PIN or recovery key next.
+        if matched && crate::client_session::client_session_active_here() {
+            if crate::account_gate::room_lock_generation() == locks_then {
+                crate::bir_module::with_account_database(|db| {
+                    crate::client_session::clear_taxpayer_sign_in(db)?;
+                    Ok(())
+                })?;
+            }
+            return Ok(HostValue::Bool(false));
+        }
         let unlocked = matched
             && crate::account_gate::unlock_room(
                 locks_then,
@@ -3334,14 +3418,26 @@ pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
 
 /// The receipt page a confirmed draft appends — the shell port of the painted
 /// `form_html_preview_launcher::receipt_page_for`.
-pub(crate) fn receipt_page(
-    db: &Database,
-    receipt_id: Option<i64>,
+fn receipt_authentication_line(receipt: &bir_core::db::SubmissionReceipt) -> Option<String> {
+    let verdict = receipt.authentication.clone()?;
+    let authenticity = bir_core::receipt_auth::receipt_is_authenticated(&verdict);
+    let reason = bir_core::receipt_auth::receipt_authentication_reason(&verdict);
+    Some(match authenticity {
+        bir_core::receipt_auth::Authenticity::Verified => {
+            "Receipt email verified by the mailbox provider.".to_string()
+        }
+        bir_core::receipt_auth::Authenticity::NotVerified
+        | bir_core::receipt_auth::Authenticity::NoEvidence => {
+            format!("Receipt email received, not verified: {reason}.")
+        }
+    })
+}
+
+fn receipt_page_from_row(
+    receipt: &bir_core::db::SubmissionReceipt,
     mailbox: &str,
-) -> Option<bir_print::frozen_html::ReceiptPage> {
-    let receipt_id = receipt_id?;
-    let receipt = db.get_submission_receipt_by_id(receipt_id).ok().flatten()?;
-    Some(bir_print::frozen_html::ReceiptPage {
+) -> bir_print::frozen_html::ReceiptPage {
+    bir_print::frozen_html::ReceiptPage {
         filename: receipt.filename.clone(),
         subject: "Tax Return Receipt Confirmation".to_string(),
         from: receipt
@@ -3357,12 +3453,75 @@ pub(crate) fn receipt_page(
             .email_received_at
             .as_deref()
             .and_then(bir_core::receipt::display_email_received_at),
+        authentication_line: receipt_authentication_line(receipt),
         body_text: receipt.raw_text.clone(),
         body_html: receipt
             .raw_html
             .as_deref()
             .map(bir_core::receipt::sanitized_receipt_html),
-    })
+    }
+}
+
+pub(crate) fn receipt_page(
+    db: &Database,
+    receipt_id: Option<i64>,
+    mailbox: &str,
+) -> Option<bir_print::frozen_html::ReceiptPage> {
+    let receipt_id = receipt_id?;
+    let receipt = db.get_submission_receipt_by_id(receipt_id).ok().flatten()?;
+    Some(receipt_page_from_row(&receipt, mailbox))
+}
+
+fn receipt_belongs_to_printed_send(
+    receipt: &bir_core::db::SubmissionReceipt,
+    authorized_at: Option<&str>,
+    submitted_at: Option<&str>,
+) -> bool {
+    let Some(submitted_at) = submitted_at else {
+        return false;
+    };
+    let date_str = format!("{}T{}", receipt.received_date, receipt.received_time);
+    let Ok(receipt_naive) = chrono::NaiveDateTime::parse_from_str(&date_str, "%Y-%m-%dT%H:%M:%S")
+    else {
+        return false;
+    };
+    let Some(offset) = chrono::FixedOffset::east_opt(8 * 3600) else {
+        return false;
+    };
+    use chrono::TimeZone;
+    let Some(receipt_dt) = offset.from_local_datetime(&receipt_naive).single() else {
+        return false;
+    };
+    bir_core::filing_queue::receipt_belongs_to_this_generation(
+        receipt_dt,
+        authorized_at,
+        submitted_at,
+    )
+}
+
+/// The linked receipt page, or the still-unlinked receipt stored for this exact send.
+/// An unverified receipt never becomes `receipt_id`; this fallback is what lets the
+/// person open it while the return stays Submitted. The filename is not enough on an
+/// amendment: the original and amendment share it, so the fallback also applies the
+/// same generation check that keeps the original's mail from confirming the amendment.
+fn receipt_page_for_send(
+    db: &Database,
+    receipt_id: Option<i64>,
+    submission_filename: Option<&str>,
+    authorized_at: Option<&str>,
+    submitted_at: Option<&str>,
+    mailbox: &str,
+) -> Option<bir_print::frozen_html::ReceiptPage> {
+    if let Some(page) = receipt_page(db, receipt_id, mailbox) {
+        return Some(page);
+    }
+    let filename = submission_filename?;
+    let receipt = db
+        .get_submission_receipts_by_filename(filename)
+        .ok()?
+        .into_iter()
+        .find(|receipt| receipt_belongs_to_printed_send(receipt, authorized_at, submitted_at))?;
+    Some(receipt_page_from_row(&receipt, mailbox))
 }
 
 /// The stored draft's print field map (writer key -> value) and, for a
@@ -3392,7 +3551,17 @@ pub(crate) fn print_fields(
                 .get_2551q_draft(tin, year, q)
                 .map_err(|error| HostError::new(error.to_string()))?
                 .ok_or_else(|| HostError::new("No saved 2551Q draft for that period"))?;
-            let page = receipt_page(db, draft.receipt_id, &draft.email);
+            let page = receipt_page_for_send(
+                db,
+                draft.receipt_id,
+                draft.submission_filename.as_deref(),
+                draft
+                    .queue_authorization
+                    .as_ref()
+                    .map(|authorization| authorization.authorized_at.as_str()),
+                draft.submitted_at.as_deref(),
+                &draft.email,
+            );
             Ok((
                 draft.to_print_field_map(),
                 page,
@@ -3406,7 +3575,17 @@ pub(crate) fn print_fields(
                 .get_1601c_draft(tin, year, month)
                 .map_err(|error| HostError::new(error.to_string()))?
                 .ok_or_else(|| HostError::new("No saved 1601C draft for that period"))?;
-            let page = receipt_page(db, draft.receipt_id, &draft.email_address);
+            let page = receipt_page_for_send(
+                db,
+                draft.receipt_id,
+                draft.submission_filename.as_deref(),
+                draft
+                    .queue_authorization
+                    .as_ref()
+                    .map(|authorization| authorization.authorized_at.as_str()),
+                draft.submitted_at.as_deref(),
+                &draft.email_address,
+            );
             Ok((
                 draft.to_print_field_map(),
                 page,
@@ -3425,9 +3604,16 @@ pub(crate) fn print_fields(
                     .ok_or_else(|| {
                         HostError::new(format!("No saved {form_code} draft for that period"))
                     })?;
-                let page = receipt_page(
+                let page = receipt_page_for_send(
                     db,
                     draft.lifecycle().receipt_id,
+                    draft.lifecycle().submission_filename.as_deref(),
+                    draft
+                        .lifecycle()
+                        .queue_authorization
+                        .as_ref()
+                        .map(|authorization| authorization.authorized_at.as_str()),
+                    draft.lifecycle().submitted_at.as_deref(),
                     draft.submission_email(),
                 );
                 Ok((draft.print_field_map(), page, is_dry_run(&draft.lifecycle().status, draft.lifecycle().submitted_dry_run), draft.draft_id()))
@@ -3891,6 +4077,11 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                     .field("duplicates_merged", counts.duplicates_merged as i64)
                     .field("profiles_refused", counts.profiles_refused as i64)
                     .field("profiles_merged", counts.profiles_merged as i64)
+                    .field("profile_details_kept", counts.profile_details_kept as i64)
+                    .field(
+                        "profile_details_filled",
+                        counts.profile_details_filled as i64,
+                    )
                     .field(
                         "unreadable_parts",
                         HostValue::Array(
@@ -4248,6 +4439,51 @@ fn copy_completed(source: &std::path::Path, target: &std::path::Path) -> std::io
     result
 }
 
+/// Copy `source` logically into `target` through SQLite's online backup, fresh connections on
+/// both sides. The destination is overwritten inside SQLite's own transaction, so a crash or
+/// failure can leave only the destination's previous database or the complete copy — never a
+/// torn mixture. Unlike copy_completed's rename this needs no handle-free target: Windows
+/// refuses to rename over a file another connection holds open (os error 32), and the open
+/// room holds the database across the undo.
+fn backup_copy_completed(source: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    let from = rusqlite::Connection::open_with_flags(
+        source,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| format!("backup source open: {error}"))?;
+    from.busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|error| format!("backup source busy timeout: {error}"))?;
+    let mut to = rusqlite::Connection::open_with_flags(
+        target,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+            | rusqlite::OpenFlags::SQLITE_OPEN_CREATE
+            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| format!("backup destination open: {error}"))?;
+    to.busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|error| format!("backup destination busy timeout: {error}"))?;
+    let backup = rusqlite::backup::Backup::new(&from, &mut to)
+        .map_err(|error| format!("backup start: {error}"))?;
+    let started = std::time::Instant::now();
+    loop {
+        match backup
+            .step(128)
+            .map_err(|error| format!("backup copy: {error}"))?
+        {
+            rusqlite::backup::StepResult::Done => break,
+            rusqlite::backup::StepResult::More => {}
+            rusqlite::backup::StepResult::Busy | rusqlite::backup::StepResult::Locked => {
+                if started.elapsed() > std::time::Duration::from_secs(5) {
+                    return Err("the database is being written by another connection".to_string());
+                }
+            }
+            other => return Err(format!("the database cannot be used ({other:?})")),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    Ok(())
+}
+
 /// R1: sending pauses for the import's check-to-swap span and unpauses on every exit — success,
 /// refusal or failure — re-derived from the session unless the restore cannot be proved safe
 /// to unpause; a sign-out meanwhile stays paused either way.
@@ -4504,24 +4740,21 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
         restore_safety_copy_record(&parent, previous_copy_record.clone());
     };
 
-    // The swap itself: the way-back copy goes where the live file was, its -wal and
-    // -shm retired first — they belong to the file being replaced, never to the copy.
-    // The main file is never removed first: the way-back copy is copied complete to a
-    // temporary sibling, fsynced, and only then renamed over the checkpointed live file.
-    // A failed copy or rename therefore leaves the live database file in place.
-    let install = (|| -> Result<(), String> {
-        for suffix in ["-wal", "-shm"] {
-            let file = std::path::PathBuf::from(format!("{}{suffix}", db_path.display()));
-            if file.exists() {
-                std::fs::remove_file(&file).map_err(|error| error.to_string())?;
-            }
-        }
-        #[cfg(test)]
-        if FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            return Err("the test's injected copy failure".to_string());
-        }
-        copy_completed(&way_back, &db_path).map_err(|error| error.to_string())
-    })();
+    // The copy goes back logically through SQLite's online backup, never by replacing the
+    // file: Windows refuses to rename over a file another connection holds open (os error 32),
+    // and the open room holds the database across the undo. The backup writes inside SQLite's
+    // own transaction, so a failure leaves the live database whole — and the way-back copy is
+    // still on disk beside it either way.
+    #[cfg(test)]
+    let fail_install_copy =
+        FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let fail_install_copy = false;
+    let install: Result<(), String> = if fail_install_copy {
+        Err("the test's injected copy failure".to_string())
+    } else {
+        backup_copy_completed(&way_back, &db_path)
+    };
 
     #[cfg(test)]
     let fail_undo_reopen =
@@ -5463,6 +5696,8 @@ export interface ImportResult {
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
 /** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
@@ -5527,6 +5762,64 @@ mod tests {
     use gpui_shell::HostArguments;
 
     const TIN: &str = "12345678800000";
+
+    /// #962: finishing the worker from one of its own runtime tasks must hand the runtime
+    /// drop off that task. Inside the task the old shape waits out the shutdown timeout.
+    #[test]
+    fn finishing_a_worker_inside_its_own_runtime_does_not_wait_for_the_drop() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let runtime = submission_worker_runtime_builder().build().unwrap();
+        let stop = bir_core::background_cron::CronStop::new();
+        let (finished_tx, finished) = std::sync::mpsc::channel();
+        let loop_stop = stop.clone();
+        let (loop_started_tx, loop_started_rx) = std::sync::mpsc::channel();
+        runtime.spawn(async move {
+            let _ = loop_started_tx.send(());
+            while !loop_stop.is_stopped() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            let _ = finished_tx.send(());
+        });
+        let (worker_tx, worker_rx) = std::sync::mpsc::channel();
+        let (elapsed_tx, elapsed_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        runtime.spawn(async move {
+            let worker = worker_rx.recv().unwrap();
+            let started = std::time::Instant::now();
+            finish_taken_submission_worker(worker, move || {
+                let _ = done_tx.send(());
+            });
+            let _ = elapsed_tx.send(started.elapsed());
+        });
+        let worker = SubmissionWorker {
+            engine: this_engine(),
+            stop,
+            runtime,
+            finished,
+        };
+        loop_started_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .expect("the worker loop started");
+        let finish_started = std::time::Instant::now();
+        worker_tx.send(TakenWorker::Taken(worker)).unwrap();
+        let elapsed = elapsed_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("the close task answered");
+        assert!(
+            elapsed < std::time::Duration::from_secs(1),
+            "the in-task close stalled: {elapsed:?}"
+        );
+        done_rx
+            .recv_timeout(std::time::Duration::from_secs(7))
+            .expect("the handed-off worker finish completed");
+        let finish_elapsed = finish_started.elapsed();
+        assert!(
+            finish_elapsed < std::time::Duration::from_secs(4),
+            "the worker finish still held the room for the shutdown timeout: {finish_elapsed:?}"
+        );
+    }
 
     /// AL1/e: the production rooms-mode RoomSource carries the owner and epoch of the same
     /// snapshot as the room Arc. A session change immediately after that snapshot changes nothing
@@ -5603,6 +5896,80 @@ mod tests {
                 },
             })
             .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// An amendment is a new send generation even when its filename is the original's.
+    /// The original's confirmation mail is evidence of the original send, never a receipt
+    /// page for the amendment that has no receipt of its own yet.
+    #[test]
+    fn an_amendments_print_page_does_not_show_the_originals_receipt() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let profile = demo_profile();
+        let tin = profile.tin.full();
+        let filename = "00012345300000-2551Qv2018-122026Q1.xml";
+        let mut draft =
+            bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 1);
+        draft.is_amended = true;
+        draft.status = bir_core::forms::FilingStatus::Submitted;
+        draft.submission_filename = Some(filename.to_string());
+        draft.submitted_at = Some("2026-06-02T15:00:00+08:00".to_string());
+        let mut authorization = bir_core::filing_queue::QueueAuthorization::new(
+            "2551Q",
+            tin.clone(),
+            draft.period_code(),
+            bir_core::filing_queue::QueueAuthSource::Gui,
+        );
+        authorization.authorized_at = "2026-06-02T14:59:00+08:00".to_string();
+        draft.queue_authorization = Some(authorization);
+        let draft_json = serde_json::to_string(&draft).unwrap();
+
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, status, data_json, updated_at)
+                     VALUES (?1, '2551Q', 2026, 1, 'Submitted', ?2, '2026-06-02 15:00:00')",
+                    (&tin, &draft_json),
+                )
+                .map_err(db_error)?;
+            let receipt = bir_core::receipt::BirReceiptConfirmation {
+                filename: filename.to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(15, 1, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+                raw_text: "the original send's receipt".to_string(),
+                raw_html: None,
+            };
+            db.save_submission_receipt_with_email_date(&receipt, None)
+                .map_err(db_error)?;
+            let (_, page, _, _) = print_fields(db, &tin, "2551Q", 2026, Some(1))?;
+            assert!(
+                page.is_none(),
+                "the amendment must not print the original send's receipt"
+            );
+
+            let amendment_receipt = bir_core::receipt::BirReceiptConfirmation {
+                filename: filename.to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 6, 2).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(15, 5, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+                raw_text: "the amendment's own receipt".to_string(),
+                raw_html: None,
+            };
+            db.save_submission_receipt_with_email_date(&amendment_receipt, None)
+                .map_err(db_error)?;
+            let (_, page, _, _) = print_fields(db, &tin, "2551Q", 2026, Some(1))?;
+            assert_eq!(
+                page.map(|page| page.body_text).as_deref(),
+                Some("the amendment's own receipt"),
+                "a receipt of this amendment generation still prints"
+            );
             Ok(())
         })
         .unwrap();
@@ -7980,7 +8347,7 @@ mod tests {
         if crate::test_isolation::isolate() {
             return;
         }
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [("BIR_LOG_DIR", None::<&str>), ("BIR_DATABASE_PATH", None)],
             || {
                 db::set_database_path_override(None);
@@ -8085,7 +8452,7 @@ mod tests {
     fn signed_in_as<R>(user_id: &str, email: &str, body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -8115,7 +8482,7 @@ mod tests {
     /// `body` with no saved sign-in.
     fn signed_out<R>(body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -8920,6 +9287,74 @@ mod tests {
             .args([
                 "--exact",
                 "bir_module::tests::undo_last_import_puts_back_the_pre_import_data",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok"),
+            "the child ran"
+        );
+    }
+
+    /// The undo must work while another connection holds the database open, the
+    /// way the open room does in the running app: Windows refuses to rename over
+    /// a file with open handles (os error 32), so restoring the copy by replacing
+    /// the file fails there.
+    #[test]
+    fn undo_last_import_with_the_database_held_open() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const SCRATCH: &str = "BIR_SHELL_UNDO_HELD_OPEN_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(
+                db::app_database_path(),
+                scratch.join("bir_data.db"),
+                "the scratch database"
+            );
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-held-inputs");
+            let archive = profile_archive(&inputs);
+            import_archive_from(&archive).unwrap();
+            assert!(archive_imported(), "the import ran");
+            // The running app's room holds the database open across the undo; a
+            // second live connection stands in for it.
+            let held = rusqlite::Connection::open(scratch.join("bir_data.db")).unwrap();
+            undo_last_import(&args(vec![])).unwrap();
+            drop(held);
+            assert!(
+                !archive_imported(),
+                "the archived profile is gone after the undo"
+            );
+            assert!(
+                profile_names().contains(&"Example Trading Corp".to_string()),
+                "what was there before is back: {:?}",
+                profile_names()
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-held-open");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_last_import_with_the_database_held_open",
                 "--nocapture",
             ])
             .current_dir(scratch.path())
@@ -11230,7 +11665,7 @@ mod tests {
             return;
         }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 bir_core::platform::set_device_dir_override(Some(scratch.clone()));
@@ -11280,7 +11715,7 @@ mod tests {
             return;
         }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
@@ -11345,7 +11780,7 @@ mod tests {
             return;
         }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
@@ -13265,6 +13700,30 @@ mod tests {
             "a strictly newer file no longer imports: {rows:?}"
         );
     }
+
+    #[test]
+    fn unchecked_receipt_evidence_has_no_authentication_banner() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let receipt = bir_core::db::SubmissionReceipt {
+            id: None,
+            filename: "123456789000-1601C-102026.xml".to_string(),
+            tin: "123456789000".to_string(),
+            form_type: "1601C".to_string(),
+            period: "102026".to_string(),
+            received_date: "2026-11-13".to_string(),
+            received_time: "07:13:00".to_string(),
+            source_from: None,
+            raw_text: "receipt".to_string(),
+            raw_html: None,
+            email_received_at: None,
+            authentication: None,
+            created_at: None,
+        };
+        assert_eq!(receipt_authentication_line(&receipt), None);
+    }
+
     #[test]
     fn client_scope_tin_roots_are_read_by_characters_and_digits() {
         if crate::test_isolation::isolate() {

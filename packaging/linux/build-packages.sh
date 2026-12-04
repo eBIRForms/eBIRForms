@@ -31,6 +31,8 @@ test -x "$payload/$name"
 test ! -e "$payload/ebirforms-no-self-update"
 # Print preview reads these beside the executable, not from NSH assets.
 cp -a "$ROOT/print-overrides" "$payload/print-overrides"
+# NSH writes a generic launcher into the portable payload; use the curated Linux metadata there too, as the system packages do.
+install -m644 "$ROOT/assets/linux/dev.goldcoders.bir.desktop" "$payload/dev.goldcoders.bir.desktop"
 python3 "$ROOT/scripts/audit_no_legacy.py" --package-root "$payload"
 base="eBIRForms-Linux-${ARCH}-${VERSION}"
 tar -czf "$OUT/$base.tar.gz" -C "$stage" "$name"
@@ -91,7 +93,7 @@ if [ "$ARCH" = x64 ]; then
     tar -czf "$stage/arch/payload.tar.gz" -C "$system" .
     cat > "$stage/arch/PKGBUILD" <<EOF
 pkgname=ebirforms
-pkgver=$(printf '%s' "$VERSION" | tr '+-~' '...')
+pkgver=$(printf '%s' "$VERSION" | sed 's/[+~-]/./g')
 pkgrel=1
 pkgdesc='Philippine BIR tax return filing application'
 arch=('x86_64')
@@ -109,7 +111,7 @@ EOF
     cat > "$stage/arch/.PKGINFO" <<EOF
 pkgname = ebirforms
 pkgbase = ebirforms
-pkgver = $(printf '%s' "$VERSION" | tr '+-~' '...')-1
+pkgver = $(printf '%s' "$VERSION" | sed 's/[+~-]/./g')-1
 pkgdesc = Philippine BIR tax return filing application
 url = https://github.com/eBIRForms/eBIRForms
 builddate = $(date +%s)

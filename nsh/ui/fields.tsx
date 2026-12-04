@@ -1204,7 +1204,12 @@ function DigitCellInput(props: DigitCellEditProps) {
     correcting = undefined;
     if (clearFrom !== undefined) {
       const nativeRaw = raw;
-      if (raw.startsWith(clearFrom)) {
+      if (pasted && raw === clearFrom) {
+        // Exactly the cleared code can also be the stale native copy; the paste event makes this one new input.
+        clearFrom = undefined;
+        clearTo = "";
+        clearNative = undefined;
+      } else if (raw.startsWith(clearFrom)) {
         raw = clearTo + raw.slice(clearFrom.length);
         clearNative = nativeRaw;
       } else if (
