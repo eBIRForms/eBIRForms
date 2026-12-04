@@ -1079,9 +1079,6 @@ pub fn cut_next_offer_after_importing_mark_for_test() {
     CUT_AFTER_IMPORTING_MARK.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// §A.3.6 Add: the whole-profile export imported into `room`, then the legacy file renamed aside.
-/// The consumption record is content-keyed, so the same file is never imported twice.
-
 fn database_main_file(room: &crate::db::Database) -> Result<Option<PathBuf>, rusqlite::Error> {
     let mut statement = room.conn.prepare("PRAGMA database_list")?;
     let mut rows = statement.query([])?;
@@ -1114,6 +1111,8 @@ fn room_is_the_claim_room(
     }))
 }
 
+/// §A.3.6 Add: the whole-profile export imported into `room`, then the legacy file renamed aside.
+/// The consumption record is content-keyed, so the same file is never imported twice.
 pub(super) fn add_offered(
     claim: &super::LegacyClaim,
     room: &crate::db::Database,
