@@ -1,0 +1,92 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:80b533a340370f67",
+ "session_reused": true,
+ "elapsed_ms": 6052,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055243/04-draft-gate-row9b-steps/relaunch-part-2-shots/003-offer.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055243/04-draft-gate-row9b-steps/relaunch-part-2-shots/004-real-lock-window.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055243/04-draft-gate-row9b-steps/relaunch-part-2-shots/007-decisive.png",
+   "ok": true
+  }
+ ],
+ "recipe": "draft-gate-row9b-steps.json",
+ "steps": [
+  {
+   "id": "home-own",
+   "ok": true,
+   "elapsed_ms": 41
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 166,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-first",
+   "ok": true,
+   "elapsed_ms": 14
+  },
+  {
+   "id": "right-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 779
+  },
+  {
+   "id": "offer",
+   "ok": true,
+   "elapsed_ms": 98,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055243/04-draft-gate-row9b-steps/relaunch-part-2-shots/003-offer.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "real-lock-window",
+   "ok": true,
+   "elapsed_ms": 72,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055243/04-draft-gate-row9b-steps/relaunch-part-2-shots/004-real-lock-window.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "not-now",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 505
+  },
+  {
+   "id": "settle",
+   "ok": true,
+   "elapsed_ms": 0
+  },
+  {
+   "id": "decisive",
+   "ok": true,
+   "elapsed_ms": 4372,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055243/04-draft-gate-row9b-steps/relaunch-part-2-shots/007-decisive.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:04b37dbd5bcc6a0f",
+  "fnv1a64:80b533a340370f67"
+ ],
+ "split": true,
+ "ok": true
+}

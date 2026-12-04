@@ -1,0 +1,8 @@
+# e2e draft-gate-row4-suite on macos
+
+App ac67fa74, gpui-agent-cli 0.5.0, host desktop (desktop), features: press, scroll, hover, drag, viewport, press_within, assert_states, snapshot_since, snapshot_compact, expect_fingerprint, secret_redaction, screenshot_inline.
+
+| # | recipe | result | ms | failing step | error / note |
+|---|---|---|---|---|---|
+| 1 | draft-gate-signin-pin | pass | 4752 |  |  |
+| 2 | draft-gate-row4-steps | fail | 7510 | quit2 | unknown binding `menu.eBIRForms/Quit eBIRForms#38` [screenshot](02-draft-gate-row4-steps/failure.png) |

@@ -1,0 +1,101 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:77299ab427403f79",
+ "session_reused": true,
+ "elapsed_ms": 2313,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052531/02-draft-gate-row4-steps/relaunch-part-2-shots/003-legacy-page.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052531/02-draft-gate-row4-steps/relaunch-part-2-shots/005-setup-after-not-mine.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052531/02-draft-gate-row4-steps/relaunch-part-2-shots/007-after-solo.png",
+   "ok": true
+  }
+ ],
+ "recipe": "draft-gate-row4-steps.json",
+ "steps": [
+  {
+   "id": "setup-unanswered",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 215,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-first",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "right-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 814
+  },
+  {
+   "id": "legacy-page",
+   "ok": true,
+   "elapsed_ms": 87,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052531/02-draft-gate-row4-steps/relaunch-part-2-shots/003-legacy-page.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "not-mine",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 508
+  },
+  {
+   "id": "setup-after-not-mine",
+   "ok": true,
+   "elapsed_ms": 87,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052531/02-draft-gate-row4-steps/relaunch-part-2-shots/005-setup-after-not-mine.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "answer-solo",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 487
+  },
+  {
+   "id": "after-solo",
+   "ok": true,
+   "elapsed_ms": 93,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052531/02-draft-gate-row4-steps/relaunch-part-2-shots/007-after-solo.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "quit2",
+   "ok": false,
+   "error": "unknown binding `menu.eBIRForms/Quit eBIRForms#38`",
+   "error_code": "host_error",
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 0
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:9fca4e7e26846e0d",
+  "fnv1a64:77299ab427403f79"
+ ],
+ "split": true,
+ "ok": false
+}

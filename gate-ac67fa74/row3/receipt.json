@@ -1,0 +1,101 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:da2ed144e86fe86f",
+ "session_reused": true,
+ "elapsed_ms": 121520,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052006/02-draft-gate-row3-steps/relaunch-part-2-shots/001-owner-first.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052006/02-draft-gate-row3-steps/relaunch-part-2-shots/005-plus1s.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052006/02-draft-gate-row3-steps/relaunch-part-2-shots/006-plus2s.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052006/02-draft-gate-row3-steps/relaunch-part-2-shots/007-home.png",
+   "ok": true
+  }
+ ],
+ "recipe": "draft-gate-row3-steps.json",
+ "steps": [
+  {
+   "id": "setup-unanswered",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 231,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-first",
+   "ok": true,
+   "elapsed_ms": 98,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052006/02-draft-gate-row3-steps/relaunch-part-2-shots/001-owner-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "no-legacy-page",
+   "ok": true,
+   "elapsed_ms": 220
+  },
+  {
+   "id": "no-frame",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "right-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 693
+  },
+  {
+   "id": "plus1s",
+   "ok": true,
+   "elapsed_ms": 88,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052006/02-draft-gate-row3-steps/relaunch-part-2-shots/005-plus1s.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "plus2s",
+   "ok": true,
+   "elapsed_ms": 79,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052006/02-draft-gate-row3-steps/relaunch-part-2-shots/006-plus2s.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "home",
+   "ok": false,
+   "error": "wait_until timed out: node `frame` not found",
+   "error_code": "timeout",
+   "elapsed_ms": 120088,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-052006/02-draft-gate-row3-steps/relaunch-part-2-shots/007-home.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:cf6aec84d42ffc6f",
+  "fnv1a64:da2ed144e86fe86f"
+ ],
+ "split": true,
+ "ok": false
+}

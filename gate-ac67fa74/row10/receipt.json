@@ -1,0 +1,84 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:3b744c64819cbbda",
+ "session_reused": true,
+ "elapsed_ms": 1900,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055519/02-draft-gate-row10-steps/relaunch-part-2-shots/004-real-lock-window.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055519/02-draft-gate-row10-steps/relaunch-part-2-shots/006-after-type.png",
+   "ok": true
+  }
+ ],
+ "recipe": "draft-gate-row10-steps.json",
+ "steps": [
+  {
+   "id": "setup-unanswered",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "quit",
+   "ok": true,
+   "error": null,
+   "error_code": null,
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 237,
+   "note": "expected disconnect before runner relaunch"
+  },
+  {
+   "id": "owner-first",
+   "ok": true,
+   "elapsed_ms": 21
+  },
+  {
+   "id": "right-pin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 791
+  },
+  {
+   "id": "legacy-page",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "real-lock-window",
+   "ok": true,
+   "elapsed_ms": 75,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055519/02-draft-gate-row10-steps/relaunch-part-2-shots/004-real-lock-window.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "type-••••••••",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 655
+  },
+  {
+   "id": "after-type",
+   "ok": true,
+   "elapsed_ms": 88,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261204-055519/02-draft-gate-row10-steps/relaunch-part-2-shots/006-after-type.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "still-no-frame",
+   "ok": true,
+   "elapsed_ms": 11
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:90b5d8208decb0a8",
+  "fnv1a64:3b744c64819cbbda"
+ ],
+ "split": true,
+ "ok": true
+}
