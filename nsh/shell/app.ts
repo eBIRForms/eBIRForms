@@ -399,15 +399,21 @@ const ownerLockFace: LockInterface = {
       toast("Client sign-in ended. Enter the owner PIN or recovery key to open eBIRForms.", "lock");
     },
   }),
-  forgot: () => {
+  forgot: async () => {
     // Linux has no OS owner check. Where the OS can check the owner, the proof may use a fresh
-    // email sign-in's one locked reset; everywhere else LockPage keeps its plain fallback.
-    if (!ownerProofCanReset()) return;
-    void proveOwnerForForgotPin().then((answer) => {
-      if (answer.proof === "verified") ownerGate.set("set");
-    });
+    // email sign-in's one locked reset; every unavailable or unverified answer keeps the plain fallback.
+    if (!ownerProofCanReset()) return false;
+    try {
+      const answer = await proveOwnerForForgotPin();
+      if (answer.proof === "verified") {
+        ownerGate.set("set");
+        return true;
+      }
+    } catch {
+      // A host error is not an owner proof; the page keeps its plain fallback.
+    }
+    return false;
   },
-  forgotShowsFallback: () => !ownerProofCanReset(),
   signOut: async () => {
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();
