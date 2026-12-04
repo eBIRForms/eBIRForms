@@ -20,9 +20,8 @@
   },
   {
    "name": "legacy-unlock-relaunch-admin",
-   "file": "legacy-unlock-relaunch-admin.json",
+   "macos": "legacy-unlock-relaunch-admin.json",
    "linux": "legacy-unlock-relaunch-admin-linux.json",
-   "phone": "legacy-unlock-relaunch-admin-linux.json",
    "windows": "legacy-unlock-relaunch-admin-windows.json",
    "required": true,
    "accounts": "mock",

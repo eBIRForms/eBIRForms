@@ -16,9 +16,8 @@
     },
     {
       "name": "legacy-v020-relaunch-admin",
-      "file": "legacy-v020-relaunch-admin.json",
+      "macos": "legacy-v020-relaunch-admin.json",
       "linux": "legacy-v020-relaunch-admin-linux.json",
-      "phone": "legacy-v020-relaunch-admin-linux.json",
       "windows": "legacy-v020-relaunch-admin-windows.json",
       "required": true,
       "accounts": "mock",
