@@ -85,6 +85,10 @@ interface Params extends EmailParams {
   /** A TOTP-only owner lock (the pre-owner-PIN upgrade): this is the correct six-digit code. */
   ownerTotp?: string;
   ownerLocked?: boolean;
+  /** The filing data has a client PIN but no owner credential: lockable, yet owner_lock_state has no owner credential. */
+  clientCredentialOnly?: boolean;
+  /** Count the owner-proof verbs and answer them as passed, without an OS prompt or a real one-time key. */
+  ownerProofProbe?: boolean;
   ownerProof?: "verified" | "unavailable";
   /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
   ownerLockReadFailAfterLockNow?: number;
@@ -501,7 +505,7 @@ function fakeAccount(p: Params): void {
     h.lock_now = () => {
       called("lock_now");
       lockNowSeen = true;
-      if (!owner.has_credential) return false;
+      if (!owner.has_credential && p.clientCredentialOnly !== true) return false;
       owner.unlocked = false;
       return true;
     };
@@ -531,6 +535,28 @@ function fakeAccount(p: Params): void {
       }
       owner.unlocked = true;
       return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: true, client_ended: false };
+    };
+  }
+  if (p.ownerProofProbe === true) {
+    const realAuthState = bir.auth_state;
+    const realVerifyAdminPin = bir.verify_admin_pin;
+    const realVerifyAdminTotp = bir.verify_admin_totp;
+    h.auth_state = () => ({ ...realAuthState(), mac_login_available: true });
+    h.verify_admin_pin = (pin: string) => {
+      called("verify_admin_pin");
+      return realVerifyAdminPin(pin);
+    };
+    h.verify_admin_totp = (token: string) => {
+      called("verify_admin_totp");
+      return realVerifyAdminTotp(token);
+    };
+    h.use_recovery_key = () => {
+      called("use_recovery_key");
+      return true;
+    };
+    h.mac_login = async () => {
+      called("mac_login");
+      return true;
     };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
@@ -754,6 +780,27 @@ function Demo() {
             }}
           />
           <Text testID="demo-probe-result">{probeResult()}</Text>
+        </If>
+        <If when={p.ownerProofProbe === true}>
+          <AppButton
+            testID="demo-submit-recovery"
+            label="Test: submit recovery"
+            size="sm"
+            onPress={() => {
+              auth.setTin("000000000");
+              auth.setRecovery("probe-key");
+              auth.submitRecoveryKey();
+            }}
+          />
+          <AppButton
+            testID="demo-submit-mac-login"
+            label="Test: submit computer login"
+            size="sm"
+            onPress={() => {
+              auth.setTin("000000000");
+              void auth.submitMacLogin();
+            }}
+          />
         </If>
         <If when={p.setupActionProbe === true}>
           <AppButton testID="demo-finish-helpdesk" label="Test: finish helpdesk" size="sm" onPress={() => auth.finishHelpdeskSetup()} />
