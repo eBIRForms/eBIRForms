@@ -335,12 +335,26 @@ pub enum RecordedFailure {
 
 /// The logical content a legacy database must have after SQLite's online backup copies it.
 /// The backup's output is not byte-for-byte the source, so equality is the schema, its
-/// row counts and its `user_version`, with the destination's integrity check beside them.
+/// row counts, typed row content and `user_version`, with the destination's integrity check beside them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CopyProof {
     pub user_version: i32,
     pub schema_sha256: String,
     pub row_counts: std::collections::BTreeMap<String, u64>,
+    /// Every row's typed values, independent of storage order.
+    #[serde(default)]
+    pub content_sha256: String,
+}
+
+impl CopyProof {
+    /// Whether this recorded proof describes `actual`. A pre-content-proof record has an empty
+    /// content digest and keeps its old schema-plus-count meaning; every proof written now is strict.
+    pub(crate) fn matches(&self, actual: &Self) -> bool {
+        self.user_version == actual.user_version
+            && self.schema_sha256 == actual.schema_sha256
+            && self.row_counts == actual.row_counts
+            && (self.content_sha256.is_empty() || self.content_sha256 == actual.content_sha256)
+    }
 }
 
 /// `device.db`'s `migration` row `legacy` (PLAN §A.3.2), written at `synchronous = FULL` after each step.
@@ -355,10 +369,6 @@ pub struct Record {
     pub user_id: Option<String>,
     pub email: Option<String>,
     pub unlocked_by: Option<UnlockedBy>,
-    /// The claimant had an empty room, set aside at step 4.
-    pub empty_room_aside: bool,
-    /// The name it was set aside under, in the room folder.
-    pub empty_room_file: Option<String>,
     pub os_login_used: bool,
     pub raw_user_version: Option<i32>,
     pub raw_sha256: Option<String>,
@@ -393,7 +403,7 @@ pub struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_pin_phc: Option<PinPhc>,
 }
-impl_pii_format!(Record, user_id, email, empty_room_file);
+impl_pii_format!(Record, user_id, email);
 
 /// The PHC string of the owner PIN typed at the legacy unlock: stored as it is, never printed (C9).
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -971,7 +981,7 @@ impl LegacyClaim {
                         zip_sha256: record.zip_sha256.clone().unwrap_or_default(),
                         proof: record.copy_proof.clone(),
                     };
-                    let aside = if record.step < Step::Moved {
+                    let (aside, room_owner_lock) = if record.step < Step::Moved {
                         let mut settled = record.clone();
                         settled.hash_checked = true;
                         settled.step = Step::Moved;
@@ -986,7 +996,7 @@ impl LegacyClaim {
                             &copy,
                             &mut mark_verified,
                         ) {
-                            Ok(aside) => Some(aside),
+                            Ok((aside, lock)) => (Some(aside), Some(lock)),
                             Err(transient) => {
                                 return Err(record_room_failure(Failure::Transient(transient)));
                             }
@@ -996,7 +1006,7 @@ impl LegacyClaim {
                         // still present. finish_after_move owns that compatibility window and
                         // renames it aside after the room proof; re-running the copy here would
                         // demand a safety zip those old records did not carry in the same shape.
-                        None
+                        (None, None)
                     };
                     drop(lock);
                     let mut record = record.clone();
@@ -1011,9 +1021,9 @@ impl LegacyClaim {
                     record.step = record.step.max(Step::Moved);
                     self.write_record(&record)
                         .map_err(|error| record_room_failure(store_failure(error)))?;
-                    return Ok(Start::Finished(record_room_outcome(
-                        self.finish_after_move(&room, record),
-                    )));
+                    let finished = self.finish_after_move(&room, record);
+                    drop(room_owner_lock);
+                    return Ok(Start::Finished(record_room_outcome(finished)));
                 }
                 let moved_here = record.moved()
                     || (!legacy_present
@@ -1111,7 +1121,6 @@ impl LegacyClaim {
         // A file seen while the record says moved or done reappeared; a room with data never takes it by a rename.
         let mut offer = record.as_ref().is_some_and(Record::moved);
         let room_file = self.layout.room_database(&room.room_id);
-        let mut empty_room_aside = false;
         if !offer && files::exists(&room_file).map_err(io_failure)? {
             let truncated_move_copy = record.as_ref().is_some_and(|record| {
                 record.step == Step::Copied
@@ -1119,7 +1128,7 @@ impl LegacyClaim {
                     && files::is_truncated_copy_of(&room_file, &legacy)
             });
             if files::room_is_empty(&room_file) {
-                empty_room_aside = true;
+                // Pristine schema is overwritten in place; nothing is recorded about it.
             } else if truncated_move_copy {
                 // A crash in the copy window left a prefix of this very legacy file. Park it
                 // before the session opens the room: opening that partial database would migrate
@@ -1201,14 +1210,10 @@ impl LegacyClaim {
                 OfferStart::Open(Offer { gate })
             })
         } else if gate.probe.locked() {
-            Start::Locked(LockedClaim {
-                gate,
-                empty_room_aside,
-            })
+            Start::Locked(LockedClaim { gate })
         } else {
             Start::Ready(ReadyClaim {
                 gate,
-                empty_room_aside,
                 unlocked_by: UnlockedBy::NoLock,
                 owner_pin_phc: None,
             })
@@ -1965,7 +1970,6 @@ impl Gate {
 #[derive(Debug)]
 pub struct LockedClaim {
     gate: Gate,
-    empty_room_aside: bool,
 }
 
 /// A try that did not open the file: why ([`Refused::reason`]), and the page back for the next try
@@ -2022,7 +2026,6 @@ impl LockedClaim {
         match self.gate.try_credential(claim, &credential) {
             Ok(unlocked_by) => Ok(ReadyClaim {
                 gate: self.gate,
-                empty_room_aside: self.empty_room_aside,
                 unlocked_by,
                 owner_pin_phc: None,
             }),
@@ -2043,7 +2046,6 @@ impl LockedClaim {
 #[derive(Debug)]
 pub struct ReadyClaim {
     gate: Gate,
-    empty_room_aside: bool,
     unlocked_by: UnlockedBy,
     owner_pin_phc: Option<PinPhc>,
 }
@@ -2068,7 +2070,6 @@ impl ReadyClaim {
     pub fn claim(self, claim: &LegacyClaim) -> Outcome {
         let ReadyClaim {
             gate,
-            empty_room_aside,
             unlocked_by,
             owner_pin_phc,
         } = self;
@@ -2143,7 +2144,6 @@ impl ReadyClaim {
         record.user_id = Some(room.user_id.clone());
         record.email = room.email.clone();
         record.unlocked_by = Some(unlocked_by);
-        record.empty_room_aside = empty_room_aside;
         record.legacy_file = probe.identity();
         record.os_login_used = unlocked_by == UnlockedBy::ComputerLogin || record.os_login_used;
         record.failure = None;
@@ -2205,14 +2205,14 @@ impl ReadyClaim {
                 .write_record(&settled)
                 .map_err(|error| store_transient(error, true))
         };
-        let aside = match files::move_into_room(
+        let (aside, room_owner_lock) = match files::move_into_room(
             &claim.layout,
             &legacy,
             &room.room_id,
             &copy,
             &mut mark_verified,
         ) {
-            Ok(aside) => aside,
+            Ok(result) => result,
             Err(transient) => return claim.failed(transient, Step::Copied),
         };
         record.legacy_aside_file = Some(aside);
@@ -2229,6 +2229,7 @@ impl ReadyClaim {
         drop(lock);
 
         let outcome = claim.finish_after_move(&room, record);
+        drop(room_owner_lock);
         drop(run);
         outcome
     }
