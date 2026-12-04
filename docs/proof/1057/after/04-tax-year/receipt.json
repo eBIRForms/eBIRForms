@@ -88,14 +88,14 @@
       "ok": true,
       "elapsed_ms": 118,
       "screenshot": {
-        "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/04-tax-year/015-s15.png",
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/04-tax-year/015-s15.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/04-tax-year/015-s15.png",
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/04-tax-year/015-s15.png",
       "ok": true
     }
   ],

@@ -50,7 +50,7 @@
       "ok": true,
       "elapsed_ms": 210,
       "screenshot": {
-        "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/008-s0h.png",
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/008-s0h.png",
         "ok": true
       }
     },
@@ -71,7 +71,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 977,
       "screenshot": {
-        "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/011-s16.png",
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/011-s16.png",
         "ok": true
       }
     },
@@ -111,7 +111,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 544,
       "screenshot": {
-        "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/017-s23.png",
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/017-s23.png",
         "ok": true
       }
     },
@@ -121,7 +121,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 441,
       "screenshot": {
-        "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/018-s24.png",
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/018-s24.png",
         "ok": true
       }
     },
@@ -165,7 +165,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 2599,
       "screenshot": {
-        "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/025-s25.png",
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/025-s25.png",
         "ok": true
       }
     },
@@ -175,7 +175,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 1568,
       "screenshot": {
-        "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/026-s26.png",
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/026-s26.png",
         "ok": true
       }
     },
@@ -189,7 +189,7 @@
       "ok": true,
       "elapsed_ms": 231,
       "screenshot": {
-        "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/028-s28.png",
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/028-s28.png",
         "ok": true
       }
     },
@@ -201,31 +201,31 @@
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/008-s0h.png",
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/008-s0h.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/011-s16.png",
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/011-s16.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/017-s23.png",
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/017-s23.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/018-s24.png",
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/018-s24.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/025-s25.png",
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/025-s25.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/026-s26.png",
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/026-s26.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/028-s28.png",
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/06-prepare-queue/028-s28.png",
       "ok": true
     }
   ],

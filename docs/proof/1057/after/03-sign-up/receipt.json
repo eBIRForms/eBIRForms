@@ -5,19 +5,19 @@
  "elapsed_ms": 7604,
  "screenshots": [
   {
-   "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/011-s11.png",
+   "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/011-s11.png",
    "ok": true
   },
   {
-   "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/016-s16.png",
+   "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/016-s16.png",
    "ok": true
   },
   {
-   "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/017-s17.png",
+   "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/017-s17.png",
    "ok": true
   },
   {
-   "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/019-s19.png",
+   "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/019-s19.png",
    "ok": true
   }
  ],
@@ -104,7 +104,7 @@
    "delivery_status": "delivered_unverified",
    "elapsed_ms": 485,
    "screenshot": {
-    "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/011-s11.png",
+    "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/011-s11.png",
     "ok": true
    }
   },
@@ -136,7 +136,7 @@
    "delivery_status": "delivered_unverified",
    "elapsed_ms": 452,
    "screenshot": {
-    "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/016-s16.png",
+    "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/016-s16.png",
     "ok": true
    }
   },
@@ -146,7 +146,7 @@
    "delivery_status": "delivered_unverified",
    "elapsed_ms": 1534,
    "screenshot": {
-    "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/017-s17.png",
+    "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/017-s17.png",
     "ok": true
    }
   },
@@ -160,7 +160,7 @@
    "ok": true,
    "elapsed_ms": 150,
    "screenshot": {
-    "path": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/019-s19.png",
+    "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/03-sign-up/slice-2-shots/019-s19.png",
     "ok": true
    }
   }

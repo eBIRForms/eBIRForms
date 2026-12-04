@@ -2,7 +2,7 @@
  "suite": "1044-server-ending-save",
  "target": "macos",
  "started": "20261204-004412",
- "out": "/Users/devin/repos/ebirforms-1053/docs/proof/1057/after",
+ "out": "$HOME/repos/ebirforms-1053/docs/proof/1057/after",
  "cli_version": "0.5.0",
  "app_commit": "ca7d7d20",
  "mock_relay_url": "http://127.0.0.1:63823",
@@ -26,8 +26,8 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-004412-0c19df6e",
- "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261204-004412-0c19df6e/rooms/6c11af0fe40483a04648c8064974dc3a/bir_data.db",
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261204-004412-0c19df6e",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261204-004412-0c19df6e/rooms/6c11af0fe40483a04648c8064974dc3a/bir_data.db",
  "mock_relay_submissions": 0,
  "recipes": [
   {
