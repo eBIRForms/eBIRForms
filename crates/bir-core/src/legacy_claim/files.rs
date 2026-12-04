@@ -1027,6 +1027,38 @@ pub fn cut_next_offer_after_importing_mark_for_test() {
 
 /// §A.3.6 Add: the whole-profile export imported into `room`, then the legacy file renamed aside.
 /// The consumption record is content-keyed, so the same file is never imported twice.
+fn database_main_file(room: &crate::db::Database) -> Result<Option<PathBuf>, rusqlite::Error> {
+    let mut statement = room.conn.prepare("PRAGMA database_list")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == "main" {
+            let file: String = row.get(2)?;
+            return Ok((!file.is_empty()).then_some(PathBuf::from(file)));
+        }
+    }
+    Ok(None)
+}
+
+fn room_is_the_claim_room(
+    layout: &Layout,
+    room: &crate::db::Database,
+    claim_room: &ClaimRoom,
+) -> Result<bool, Transient> {
+    let opened = database_main_file(room)
+        .map_err(|error| sqlite_transient("database list", &error, false))?;
+    let expected = layout.room_database(&claim_room.room_id);
+    Ok(opened.is_some_and(|opened| {
+        match (
+            crate::safe_fs::file_id(&expected),
+            crate::safe_fs::file_id(&opened),
+        ) {
+            (Ok(expected), Ok(opened)) => expected == opened,
+            _ => false,
+        }
+    }))
+}
+
 pub(super) fn add_offered(
     claim: &super::LegacyClaim,
     room: &crate::db::Database,
@@ -1036,6 +1068,13 @@ pub(super) fn add_offered(
     let layout = &claim.layout;
     let legacy = layout.legacy_database();
     let fail = |transient: Transient| Failure::Transient(transient);
+    if !room_is_the_claim_room(layout, room, claim_room).map_err(fail)? {
+        return Err(fail(transient(
+            TransientCause::FileChanged,
+            false,
+            "the verified older data belongs to another account",
+        )));
+    }
     if crate::safe_fs::file_id(&legacy).ok() != probed || probed.is_none() {
         return Err(fail(transient(
             TransientCause::FileChanged,

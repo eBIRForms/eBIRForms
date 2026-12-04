@@ -2308,6 +2308,11 @@ impl Offer {
     pub const MESSAGE: &'static str =
         "Tax profiles from an older version of eBIRForms were found on this device.";
 
+    /// The room this verified offer is allowed to write. A session or slot switch never widens it.
+    pub fn room(&self) -> &RoomId {
+        &self.gate.room.room_id
+    }
+
     /// The whole-profile export of the file imported into `room`, then the file renamed aside.
     /// The content-keyed consumption record makes a repeated add, a crash mid-add and another
     /// account's claim explicit instead of duplicating profiles.

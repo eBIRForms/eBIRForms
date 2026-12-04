@@ -534,18 +534,20 @@ fn what_the_offer_carries() {
     db.set_setting("deadline_overrides", "[]").unwrap();
     close(db);
 
-    let room_dir = tempfile::tempdir().unwrap();
-    let room = Database::open(room_dir.path().join("bir_data.db")).unwrap();
+    let claim = install.claim();
+    let room_id = crate::rooms::room_id_for("https://buwiz.example.test", "user-a");
+    install.layout.create_room_dir(&room_id).unwrap();
+    let room = Database::open(install.room_file(&room_id)).unwrap();
     // Through the offer's own code path (a client PIN is not an admin lock, so no unlock comes first).
     let lock = crate::db::hold_owner_lock(&install.legacy()).unwrap();
     let claim_room = super::ClaimRoom {
-        room_id: crate::rooms::room_id_for("https://buwiz.example.test", "user-a"),
+        room_id,
         origin: "https://buwiz.example.test".into(),
         user_id: "user-a".into(),
         email: Some("user-a@example.test".into()),
     };
     let added = files::add_offered(
-        &install.claim(),
+        &claim,
         &room,
         &claim_room,
         crate::safe_fs::file_id(&install.legacy()).ok(),
@@ -593,8 +595,10 @@ fn what_the_offer_carries() {
 fn offer_add_leaves_the_file_in_place_when_anything_is_kept() {
     let install = Install::new();
     close(unlocked(&install));
-    let room_dir = tempfile::tempdir().unwrap();
-    let room = Database::open(room_dir.path().join("bir_data.db")).unwrap();
+    let claim = install.claim();
+    let room_id = crate::rooms::room_id_for("https://buwiz.example.test", "user-a");
+    install.layout.create_room_dir(&room_id).unwrap();
+    let room = Database::open(install.room_file(&room_id)).unwrap();
     let first_copy_dir = tempfile::tempdir().unwrap();
     let first_copy = first_copy_dir.path().join("profiles.zip");
     crate::export::export_all_profiles_data(&install.open_legacy(), &first_copy).unwrap();
@@ -602,13 +606,13 @@ fn offer_add_leaves_the_file_in_place_when_anything_is_kept() {
 
     let lock = crate::db::hold_owner_lock(&install.legacy()).unwrap();
     let claim_room = super::ClaimRoom {
-        room_id: crate::rooms::room_id_for("https://buwiz.example.test", "user-a"),
+        room_id,
         origin: "https://buwiz.example.test".into(),
         user_id: "user-a".into(),
         email: Some("user-a@example.test".into()),
     };
     let added = files::add_offered(
-        &install.claim(),
+        &claim,
         &room,
         &claim_room,
         crate::safe_fs::file_id(&install.legacy()).ok(),

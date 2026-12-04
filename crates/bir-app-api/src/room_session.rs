@@ -343,8 +343,17 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
     };
     // The legacy credential is already verified; it authorizes this one merge even while the
-    // ordinary room unlock page is still up. The session binding is written after the merge succeeds.
-    let handle = crate::bir_module::open_database_slot()?;
+    // ordinary room unlock page is still up, but only into the room the offer itself claimed.
+    // Read the session once here: a stale slot or an account switch during verification must
+    // never turn the verified credential into a write into another room.
+    let open_session = crate::session::snapshot();
+    let mismatched = "the verified older data belongs to another account";
+    let Some((handle, _, Some(open_room), _)) = &open_session.room else {
+        return Err(HostError::new(mismatched));
+    };
+    if open_room != offer.room() {
+        return Err(HostError::new(mismatched));
+    }
     let room = handle
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -652,7 +661,7 @@ mod tests {
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
     use super::{
-        claim_read_error, legacy_unlock_try, offer_answer_error, register,
+        claim_read_error, legacy_unlock_try, legacy_unlock_try_work, offer_answer_error, register,
         unlock_after_legacy_success,
     };
 
@@ -1294,6 +1303,109 @@ mod tests {
                 Some(crate::session::MigrationState::Offered)
             ),
             "positive control: the unmarked reappeared file was not offered"
+        );
+    }
+
+    /// The legacy proof is room-scoped. If the account changes after that proof but before the
+    /// merge chooses the open slot, the merge must refuse rather than write A's offered data into B.
+    #[test]
+    fn a_verified_offer_never_merges_into_a_switched_accounts_open_slot() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        let stored_a = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .expect("A is signed in");
+        let claimant_a = bir_core::legacy_claim::Claimant {
+            server_url: stored_a.server_url,
+            user_id: stored_a.user_id,
+            email: stored_a.email,
+            practice: stored_a.practice,
+        };
+        let claim = bir_core::legacy_claim::LegacyClaim::at(scratch.layout.clone()).unwrap();
+        let locked = match claim.start(&claimant_a) {
+            bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(
+                locked,
+            )) => locked,
+            started => panic!("A's occupied room must produce a locked offer: {started:?}"),
+        };
+        let offer = locked
+            .unlock(
+                &claim,
+                bir_core::legacy_claim::LegacyCredential::Pin("1357"),
+            )
+            .expect("the correct legacy PIN verifies");
+
+        crate::session::sign_out();
+        let stored_b = write_stored("user-b");
+        let owner_b = crate::session::Owner::of_stored(&stored_b).unwrap();
+        crate::session::begin_open(owner_b, 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        let b_room_id = bir_core::rooms::room_id_for("https://buwiz.example.test", "user-b");
+        std::fs::create_dir_all(scratch.layout.room_dir(&b_room_id)).unwrap();
+        let b_path = scratch.layout.room_database(&b_room_id);
+        let b_handle = Arc::new(Mutex::new(Database::open(&b_path).unwrap()));
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: b_room_id.clone(),
+                note: crate::session::Note::None,
+                count_opened: false,
+            },
+            Some((b_handle.clone(), b_path)),
+        );
+        assert_ne!(b_room_id, scratch.room_id);
+
+        let slot = crate::bir_module::open_database_slot().expect("B's open slot");
+        let b_db = slot.lock().unwrap();
+        assert!(
+            offer.add(&claim, &b_db).is_err(),
+            "A's verified legacy credential wrote into B's open room slot"
+        );
+        assert!(
+            b_db.get_profile_by_tin("72345678800000").unwrap().is_none(),
+            "B's room received A's offered profile"
+        );
+    }
+
+    /// The inverse race fails closed too: B is the stored sign-in and verifies B's offer, while
+    /// A's room is still the session's open slot. The one session read and the offer's room must
+    /// mismatch before any write reaches A.
+    #[test]
+    fn a_verified_offer_for_b_never_merges_into_as_still_open_slot() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        lock_legacy_with_pin(&scratch.layout, "723456788", "1357");
+        write_stored("user-b");
+        assert_eq!(
+            crate::session::snapshot()
+                .room
+                .as_ref()
+                .and_then(|room| room.2.as_ref()),
+            Some(&scratch.room_id),
+            "positive control: A's slot is still open after B's sign-in write"
+        );
+
+        let error = legacy_unlock_try_work("pin", "1357")
+            .expect_err("B's verified legacy credential reached A's still-open room slot");
+        assert!(
+            error.message().contains("belongs to another account"),
+            "the refusal is the ordinary other-account outcome: {}",
+            error.message()
+        );
+        let a_db = scratch.room.lock().unwrap();
+        assert!(
+            a_db.get_profile_by_tin("72345678800000").unwrap().is_none(),
+            "A's still-open slot received B's offered profile"
+        );
+        drop(a_db);
+        assert!(
+            scratch.layout.legacy_database().exists(),
+            "a refused merge must not consume the legacy file"
         );
     }
 
