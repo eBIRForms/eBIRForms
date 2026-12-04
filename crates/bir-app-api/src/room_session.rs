@@ -243,7 +243,30 @@ fn claim_outcome_result(outcome: bir_core::legacy_claim::Outcome) -> HostResult 
     }
 }
 
+fn unlock_after_legacy_success(locks_then: u64, epoch_then: u64) {
+    if crate::session::snapshot().epoch != epoch_then {
+        tracing::warn!(
+            "legacy unlock finished after the session moved on; its owner unlock was not bound"
+        );
+        return;
+    }
+    match crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner) {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::warn!("legacy unlock moved the room but its owner unlock did not bind")
+        }
+        Err(error) => {
+            tracing::warn!("legacy unlock moved the room but its owner unlock failed: {error}")
+        }
+    }
+}
+
 fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
+    // The proof belongs to the lock generation and session epoch standing when its verb starts.
+    // A Lock, sign-out or account switch while the OS proof, probe or blocking move runs must
+    // not be overridden by this late answer.
+    let generation = crate::account_gate::room_lock_generation();
+    let epoch = crate::session::snapshot().epoch;
     let credential = match kind {
         "pin" => bir_core::legacy_claim::LegacyCredential::Pin(secret),
         "authenticator" => bir_core::legacy_claim::LegacyCredential::AuthenticatorCode(secret),
@@ -260,6 +283,25 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     let claimant = claimant_now()?;
     let claim = legacy_claim_now()?;
     let started = claim.start(&claimant);
+    if matches!(
+        &started,
+        bir_core::legacy_claim::Start::Finished(bir_core::legacy_claim::Outcome::Done { .. })
+    ) {
+        let bir_core::legacy_claim::Start::Finished(outcome) = started else {
+            unreachable!()
+        };
+        // A duplicate completion event after the move is success, never a second claim.
+        crate::session::clear_offer_note();
+        unlock_after_legacy_success(generation, epoch);
+        crate::session::post_menu_notice();
+        return claim_outcome_result(outcome);
+    }
+    if matches!(&started, bir_core::legacy_claim::Start::Failed(_)) {
+        let bir_core::legacy_claim::Start::Failed(failure) = started else {
+            unreachable!()
+        };
+        return claim_outcome_result(failure.into());
+    }
     if let bir_core::legacy_claim::Start::Locked(locked) = started {
         let ready = match locked.unlock(&claim, credential) {
             Ok(ready) => ready,
@@ -272,7 +314,20 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         } else {
             ready
         };
-        return claim_outcome_result(ready.claim(&claim));
+        // The claim is blocking file and SQLite work, so it must not take the
+        // application-level room mutex: session lock discipline makes that mutex innermost
+        // and never held across this kind of work. The copy proof is settled inside core
+        // before the rename; a worker row after it is room data, not copy evidence.
+        let outcome = ready.claim(&claim);
+        if matches!(outcome, bir_core::legacy_claim::Outcome::Done { .. }) {
+            // The successful legacy credential is itself the owner's proof for this move. End the
+            // migration note and unlock the already-open room in the same answer, so this launch
+            // continues into the frame instead of returning to the legacy or owner-lock page.
+            crate::session::clear_offer_note();
+            unlock_after_legacy_success(generation, epoch);
+            crate::session::post_menu_notice();
+        }
+        return claim_outcome_result(outcome);
     }
     let locked = locked_offer_now(&claim, &claimant)?;
     let offer = match locked.unlock(&claim, credential) {
@@ -560,7 +615,10 @@ mod tests {
     use bir_core::tax_profile::{BranchFacts, NewTaxpayer};
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
-    use super::{claim_read_error, legacy_unlock_try, offer_answer_error, register};
+    use super::{
+        claim_read_error, legacy_unlock_try, offer_answer_error, register,
+        unlock_after_legacy_success,
+    };
 
     /// The OS proof is held open inside the verb. The synchronous host call must already have returned a
     /// future; the prompt itself runs on the named worker thread, never on the engine thread.
@@ -870,6 +928,10 @@ mod tests {
             practice: false,
         })
         .unwrap();
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
         let legacy_db = Database::open(layout.legacy_database()).unwrap();
         add_taxpayer(&legacy_db, "723456788", "Offered Profile");
         legacy_db.close().unwrap();
@@ -880,6 +942,28 @@ mod tests {
             practice: false,
         };
         let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
+        let room_path = layout.room_database(&room_id);
+        let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        let worker_room_handle = room_handle.clone();
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::LegacyUnlock,
+                count_opened: false,
+            },
+            Some((room_handle, room_path)),
+        );
+        assert!(
+            matches!(
+                crate::session::migration_state(),
+                Some(crate::session::MigrationState::LegacyUnlock)
+            ),
+            "the page starts on legacy unlock"
+        );
 
         assert!(
             bir_core::cloud_account::load_stored_account()
@@ -887,13 +971,41 @@ mod tests {
                 .is_some(),
             "the direct-claim scratch is signed in before the verb"
         );
+        // N3: a worker or host call may already hold the application-level room mutex.
+        // The migration uses fresh SQLite connections and must not wait for that mutex;
+        // before the lock-order fix this shape blocked before the first migration record.
+        let held_room = worker_room_handle
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let future = legacy_unlock_try(&HostArguments::new(vec![
             HostValue::Str("pin".into()),
             HostValue::Str("1357".into()),
         ]))
         .expect("the verb answers a future");
-        let answer =
-            futures::executor::block_on(future).expect("the direct locked claim completes");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(futures::executor::block_on(future));
+        });
+        let moved_while_held = (0..100).any(|_| {
+            let moved = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
+                .and_then(|claim| claim.record())
+                .ok()
+                .flatten()
+                .is_some_and(|record| record.step >= bir_core::legacy_claim::Step::Moved);
+            if !moved {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            moved
+        });
+        assert!(
+            moved_while_held,
+            "the legacy claim waited for the application-level room mutex before its move"
+        );
+        drop(held_room);
+        let answer = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the direct locked claim completes once the room mutex is free")
+            .expect("the direct locked claim completes");
         let HostValue::Object(fields) = answer else {
             panic!("the direct claim answers an object: {answer:?}");
         };
@@ -929,6 +1041,14 @@ mod tests {
             "the old data moved into the room"
         );
         assert!(
+            crate::session::migration_state().is_none(),
+            "the same launch leaves the legacy-unlock page after the move"
+        );
+        assert!(
+            crate::account_gate::room_unlocked(),
+            "the successful legacy credential unlocks the owner room in the same launch"
+        );
+        assert!(
             !layout.legacy_database().exists(),
             "the verified original is no longer at the legacy path"
         );
@@ -948,6 +1068,31 @@ mod tests {
         bir_core::account_session::clear_stored();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
+    }
+
+    /// A lock taken while the credential's blocking move runs wins over the late success answer:
+    /// the move may finish, but it must not reopen a room its session generation no longer owns.
+    #[test]
+    fn legacy_success_does_not_override_a_lock_during_the_move() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _scratch = offer_scratch();
+        let generation = crate::account_gate::room_lock_generation();
+        let epoch = crate::session::snapshot().epoch;
+        assert!(
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .unwrap(),
+            "positive control: the same generation unlocks"
+        );
+        assert!(crate::account_gate::room_unlocked());
+        crate::account_gate::lock_room_unlocked();
+        assert!(!crate::account_gate::room_unlocked());
+        unlock_after_legacy_success(generation, epoch);
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "the late legacy success does not reopen the locked room"
+        );
     }
 
     /// Add imports the offered file into the account's own room through the real migration verb,
