@@ -30,6 +30,9 @@ test("a focused amount typed before the server-ending notice is saved before ack
   await page.waitUntil(() => page.value(BOX) === "1234567.89", { timeout: 3000 });
   await page.keyboard.press("cmd+shift+f12");
 
+  // First prove the notice path called the save at all; a skipped save must fail on this named probe, not hide
+  // behind the still-open page's memory or a long acknowledgement wait.
+  await page.waitFor("text:savecalls 1", { timeout: 10_000 });
   await page.waitFor("text:saveack 1", { timeout: 15_000 });
   // The acknowledgement is before the close: the non-blurring save ran, and the keys, caret and typed text stayed in the box.
   expect(page.value(BOX)).toBe("1234567.89");
