@@ -1,0 +1,84 @@
+{
+ "v": 1,
+ "name": "legacy524-ios-lockhold",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "room-ready",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "leave-for-relaunch",
+   "op": "system",
+   "action": "background"
+  },
+  {
+   "id": "relaunch-by-foreground",
+   "op": "system",
+   "action": "foreground"
+  },
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-hidden",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-unlock-hidden",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "frame-hidden",
+   "op": "assert",
+   "target": "frame",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "leave",
+   "op": "system",
+   "action": "background"
+  },
+  {
+   "id": "return",
+   "op": "system",
+   "action": "foreground"
+  },
+  {
+   "id": "owner-lock-after-return",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "offer-hidden-after-return",
+   "op": "assert",
+   "target": "migration-offer",
+   "exists": false
+  },
+  {
+   "id": "legacy-unlock-hidden-after-return",
+   "op": "assert",
+   "target": "legacy-unlock",
+   "exists": false
+  },
+  {
+   "id": "frame-hidden-after-return",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  }
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:d2c812c42f5f95f1",
+ "session_reused": true,
+ "elapsed_ms": 803,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-035110/04-legacy524-ios-lockhold/system-slice-3-shots/001-owner-lock-after-return.png",
+   "ok": true
+  }
+ ],
+ "recipe": "legacy524-ios-lockhold.json",
+ "steps": [
+  {
+   "id": "room-ready",
+   "ok": true,
+   "elapsed_ms": 5
+  },
+  {
+   "id": "owner-lock-first",
+   "ok": true,
+   "elapsed_ms": 191,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-035110/04-legacy524-ios-lockhold/system-slice-2-shots/001-owner-lock-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-hidden",
+   "ok": true,
+   "elapsed_ms": 143
+  },
+  {
+   "id": "legacy-unlock-hidden",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "frame-hidden",
+   "ok": true,
+   "elapsed_ms": 153,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-035110/04-legacy524-ios-lockhold/system-slice-2-shots/004-frame-hidden.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "owner-lock-after-return",
+   "ok": true,
+   "elapsed_ms": 160,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261204-035110/04-legacy524-ios-lockhold/system-slice-3-shots/001-owner-lock-after-return.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "offer-hidden-after-return",
+   "ok": true,
+   "elapsed_ms": 141
+  },
+  {
+   "id": "legacy-unlock-hidden-after-return",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "frame-hidden-after-return",
+   "ok": true,
+   "elapsed_ms": 2
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:4647053f5b30251f",
+  "fnv1a64:0a4e53138698ebe0",
+  "fnv1a64:d2c812c42f5f95f1"
+ ],
+ "split": true,
+ "ok": true
+}
