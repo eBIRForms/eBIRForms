@@ -2,9 +2,6 @@
   "v": 1,
   "description": "A database produced by the released v0.2.0 macOS app, locked with its invented old PIN, is opened through the visible migration page and moved into the mock account's room. The automated rehearsal proves the per-table rows; this recipe proves the person's path.",
   "plant": "released-v020-lock",
-  "params": {
-    "owner_pin": "2468"
-  },
   "recipes": [
     {
       "name": "sign-in-legacy-mock",
@@ -18,11 +15,11 @@
       "required": true
     },
     {
-      "name": "legacy-unlock-relaunch-admin",
-      "file": "legacy-unlock-relaunch-admin.json",
-      "linux": "legacy-unlock-relaunch-admin-linux.json",
-      "phone": "legacy-unlock-relaunch-admin-linux.json",
-      "windows": "legacy-unlock-relaunch-admin-linux.json",
+      "name": "legacy-v020-relaunch-admin",
+      "file": "legacy-v020-relaunch-admin.json",
+      "linux": "legacy-v020-relaunch-admin-linux.json",
+      "phone": "legacy-v020-relaunch-admin-linux.json",
+      "windows": "legacy-v020-relaunch-admin-linux.json",
       "required": true,
       "accounts": "mock",
       "resolve": {
