@@ -807,11 +807,14 @@ pub(super) fn rename_legacy_aside(legacy: &Path, device_dir: &Path) -> Result<St
 /// above: the bytes are still exactly the move record's, so the data is provably preserved in the
 /// room and the zip and renaming it now loses nothing. Best-effort — a holder still open means the
 /// next start tries again; any other outcome leaves the file for the record to govern.
-pub(super) fn finish_deferred_aside(legacy: &Path, device_dir: &Path) {
+pub(super) fn finish_deferred_aside(legacy: &Path, device_dir: &Path) -> Option<String> {
     let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
     let name = format!("bir_data.migrated-{stamp}.db");
     if crate::safe_fs::rename_no_replace(legacy, &device_dir.join(&name)).is_ok() {
         let _ = crate::safe_fs::sync_dir(device_dir);
+        Some(name)
+    } else {
+        None
     }
 }
 

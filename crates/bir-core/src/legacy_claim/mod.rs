@@ -1001,9 +1001,7 @@ impl LegacyClaim {
                     drop(lock);
                     let mut record = record.clone();
                     let copy_verified = aside.is_some();
-                    if let Some(aside) = aside
-                        && !aside.is_empty()
-                    {
+                    if let Some(aside) = aside {
                         record.legacy_aside_file = Some(aside);
                     }
                     if copy_verified {
@@ -1144,14 +1142,15 @@ impl LegacyClaim {
         // it is free — the bytes still match the move record exactly, so nothing is lost either way.
         if let Some(record) = &record
             && record.step == Step::Done
-            && record
-                .legacy_aside_file
-                .as_deref()
-                .is_none_or(str::is_empty)
+            && matches!(record.legacy_aside_file.as_deref(), Some(""))
             && record.raw_sha256.as_deref() == Some(content_sha256.as_str())
         {
-            files::finish_deferred_aside(&legacy, self.layout.device_dir());
-            if !files::exists(&legacy).unwrap_or(true) {
+            if let Some(aside) = files::finish_deferred_aside(&legacy, self.layout.device_dir()) {
+                let mut finished = record.clone();
+                finished.legacy_aside_file = Some(aside);
+                if let Err(error) = self.write_record(&finished) {
+                    tracing::warn!("finished deferred legacy aside not recorded: {error}");
+                }
                 return Ok(Start::Nothing);
             }
         }
@@ -1459,7 +1458,7 @@ impl LegacyClaim {
         if files::exists(&legacy).unwrap_or(false) {
             match files::rename_legacy_aside(&legacy, self.layout.device_dir()) {
                 Ok(aside) => {
-                    if record.legacy_aside_file.is_none() && !aside.is_empty() {
+                    if record.legacy_aside_file.is_none() {
                         record.legacy_aside_file = Some(aside);
                     }
                 }
@@ -2206,9 +2205,7 @@ impl ReadyClaim {
             Ok(aside) => aside,
             Err(transient) => return claim.failed(transient, Step::Copied),
         };
-        if !aside.is_empty() {
-            record.legacy_aside_file = Some(aside);
-        }
+        record.legacy_aside_file = Some(aside);
         // The settled proof was already written before the original was renamed aside;
         // finish_after_move never re-proves the live room.
         record.hash_checked = true;
