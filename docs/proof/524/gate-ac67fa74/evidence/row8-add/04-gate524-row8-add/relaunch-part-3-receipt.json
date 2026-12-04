@@ -1,0 +1,46 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "gate524-gate524-row8-add",
+  "fingerprint": "fnv1a64:10a47b2ab9f03040",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "owner-lock-after-quit",
+      "ok": true,
+      "elapsed_ms": 260,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-140220\\04-gate524-row8-add\\relaunch-part-3-shots\\001-owner-lock-after-quit.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "owner-pin-again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 628
+    },
+    {
+      "id": "home-after-owner-pin",
+      "ok": false,
+      "error": "wait_until timed out: node `frame` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 20260,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-140220\\04-gate524-row8-add\\relaunch-part-3-shots\\003-home-after-owner-pin.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-140220\\04-gate524-row8-add\\relaunch-part-3-shots\\001-owner-lock-after-quit.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-140220\\04-gate524-row8-add\\relaunch-part-3-shots\\003-home-after-owner-pin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 21150
+}

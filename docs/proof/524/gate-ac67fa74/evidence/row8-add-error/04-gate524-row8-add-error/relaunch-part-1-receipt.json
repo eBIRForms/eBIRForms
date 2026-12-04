@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate524-gate524-row8-add",
+  "fingerprint": "fnv1a64:35f1dd9a5e8c0714",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "room-ready",
+      "ok": true,
+      "elapsed_ms": 34
+    }
+  ],
+  "elapsed_ms": 34
+}

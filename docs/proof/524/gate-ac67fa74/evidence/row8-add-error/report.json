@@ -1,0 +1,66 @@
+{
+ "suite": "windows-524-row8-add-error-suite",
+ "target": "windows",
+ "started": "20261204-140458",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-140458",
+ "cli_version": "0.5.0",
+ "app_commit": "ac67fa74",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-140458-8798d1e2",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-140458-8798d1e2\\rooms\\2e3044c6f24b925bf9409de9fdfa6efc\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh-pin",
+   "status": "pass",
+   "ms": 4711,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\sign-in-mock-fresh-pin.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 745,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7324,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\sign-up.wants"
+  },
+  {
+   "name": "gate524-row8-add-error",
+   "status": "fail",
+   "ms": 15777,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\524\\gate524-row8-add-error.json",
+   "step": "capture-add-error-tree",
+   "error": "node `proof-end-never` not found",
+   "error_code": "not_found",
+   "line": null,
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-140458\\04-gate524-row8-add-error\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-140458\\04-gate524-row8-add-error\\failure-tree.json"
+  }
+ ]
+}

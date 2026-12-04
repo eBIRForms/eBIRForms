@@ -1,0 +1,106 @@
+{
+ "v": 1,
+ "name": "gate524-gate524-row8-no",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "room-ready",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "owner-lock-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "offer-after-owner-pin",
+   "op": "wait_until",
+   "target": "migration-offer",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "native-x-close-pause",
+   "op": "wait",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "close-ask",
+   "op": "wait_until",
+   "target": "close-ask",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "choose-hide",
+   "op": "click",
+   "target": "close-ask-hide"
+  },
+  {
+   "id": "hidden-pause",
+   "op": "wait",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "reopen",
+   "op": "keybinding",
+   "binding": "$reopen_key",
+   "scope": "focused",
+   "activate": true
+  },
+  {
+   "id": "after-reopen-pause",
+   "op": "wait",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "page-after-reopen",
+   "op": "assert",
+   "target": "shell",
+   "exists": true,
+   "screenshot": true
+  },
+  {
+   "id": "gate524-row8-no",
+   "op": "click",
+   "target": "migration-offer-no"
+  },
+  {
+   "id": "after-click-settle",
+   "op": "wait",
+   "timeout_ms": 2000
+  },
+  {
+   "id": "after-click-page",
+   "op": "assert",
+   "target": "shell",
+   "exists": true,
+   "screenshot": true
+  },
+  {
+   "id": "capture-final-tree",
+   "op": "assert",
+   "target": "proof-end-never",
+   "exists": true,
+   "screenshot": true
+  }
+ ],
+ "params": [
+  "pin",
+  "reopen_key"
+ ]
+}
