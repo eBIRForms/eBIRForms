@@ -1109,7 +1109,8 @@ pub fn close_signed_in_elsewhere(disk_owner: &bir_core::account_session::OwnerKe
         bir_core::account_session::cache_owner(None);
         close_locked(&mut session, &CloseKind::OwnerEnds, cache_key)
     };
-    post_menu_notice();
+    // Signed in elsewhere is the same owner-ending close for the shell: post the gate notice too.
+    post_server_ended_notice();
     finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
@@ -3393,6 +3394,8 @@ mod tests {
             raw_sha256: None,
             zip: None,
             zip_sha256: None,
+            copy_proof: None,
+            legacy_aside_file: None,
             hash_checked: false,
             open_checked: false,
             step: bir_core::legacy_claim::Step::Copied,
@@ -3420,6 +3423,101 @@ mod tests {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect()
+    }
+
+    /// The logical proof shape `copy_proof` records, computed in the test because the proof is
+    /// deliberately internal to bir-core's copy path.
+    fn logical_copy_proof_for_test(path: &std::path::Path) -> bir_core::legacy_claim::CopyProof {
+        use sha2::Digest;
+        let conn = rusqlite::Connection::open(path).unwrap();
+        let user_version: i32 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        let objects = {
+            let mut statement = conn
+                .prepare("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name, tbl_name")
+                .unwrap();
+            statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                    ))
+                })
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        let mut schema = sha2::Sha256::new();
+        let mut row_counts = std::collections::BTreeMap::new();
+        for (kind, name, table, sql) in objects {
+            for part in [
+                Some(kind.as_str()),
+                Some(name.as_str()),
+                Some(table.as_str()),
+                sql.as_deref(),
+            ] {
+                match part {
+                    Some(part) => {
+                        schema.update((part.len() as u64).to_be_bytes());
+                        schema.update(part.as_bytes());
+                    }
+                    None => schema.update([0xff]),
+                }
+            }
+            if kind == "table" {
+                let count: i64 = conn
+                    .query_row(
+                        &format!("SELECT count(*) FROM \"{}\"", name.replace('"', "\"\"")),
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                row_counts.insert(name, count.max(0) as u64);
+            }
+        }
+        let schema_sha256 = schema
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        bir_core::legacy_claim::CopyProof {
+            user_version,
+            schema_sha256,
+            row_counts,
+        }
+    }
+
+    /// A crash image at Copied whose record has valid legacy copy evidence but whose room is
+    /// still the empty room the backup never reached. This is the kill-or-transient copy window.
+    fn write_copied_empty_room_image(scratch: &Scratch, owner: &Owner) {
+        locked_legacy_file(scratch);
+        create_device_store(scratch);
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        let room_file = scratch.layout.room_database(&room_id);
+        std::fs::create_dir_all(room_file.parent().unwrap()).unwrap();
+        Database::open(&room_file).unwrap().close().unwrap();
+        let proof = logical_copy_proof_for_test(&scratch.layout.legacy_database());
+        let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        let record = bir_core::legacy_claim::Record {
+            stamp: "test-stamp".into(),
+            room: Some(room_id.as_str().to_owned()),
+            origin: Some(owner.origin.clone()),
+            user_id: Some(owner.user_id.clone()),
+            email: Some(format!("{}@example.test", owner.user_id)),
+            unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::Pin),
+            raw_sha256: Some(sha256_file(&scratch.layout.legacy_database())),
+            copy_proof: Some(proof),
+            step: bir_core::legacy_claim::Step::Copied,
+            ..bir_core::legacy_claim::Record::default()
+        };
+        conn.execute(
+            "INSERT OR REPLACE INTO migration (key, value) VALUES ('legacy', ?1)",
+            rusqlite::params![serde_json::to_string(&record).unwrap()],
+        )
+        .unwrap();
     }
 
     /// A crash image of A's move already in A's room, with the legacy name gone: a valid closed
@@ -3455,6 +3553,8 @@ mod tests {
             raw_sha256: Some(raw_sha256),
             zip: None,
             zip_sha256: None,
+            copy_proof: None,
+            legacy_aside_file: None,
             hash_checked: false,
             open_checked: false,
             step,
@@ -3917,6 +4017,42 @@ mod tests {
             );
         }
         clear_device_store_open_failures();
+    }
+
+    /// N1 (#1040's last read): a kill or transient failure after the Copied record but before the
+    /// backup reached the room must not make the room unopenable forever. The relaunch still asks
+    /// the legacy credential, but the account's empty room opens behind that note; Try again is not
+    /// a permanent Blocked::Transient loop.
+    #[test]
+    fn a_copied_record_whose_empty_room_never_received_the_copy_opens_with_the_unlock_note() {
+        crate::test_isolation::run_in_child(
+            "session::tests::a_copied_record_whose_empty_room_never_received_the_copy_opens_with_the_unlock_note",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner = seed_stored("user-a", false);
+                write_copied_empty_room_image(&scratch, &owner);
+                permit_claim_threads();
+                begin_open(owner.clone(), 1, OpenWhy::SignIn);
+                join_claim_threads();
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Open,
+                    "the unfinished Copied record blocked the room instead of reopening the unlock flow: {:?}",
+                    migration_state()
+                );
+                let (_, _, room_id, _) = snapshot().room.expect("the account's room open");
+                assert_eq!(
+                    room_id.expect("a room id"),
+                    bir_core::rooms::room_id_for(&owner.origin, &owner.user_id)
+                );
+                assert!(
+                    matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
+                    "the locked copy-window retry did not return to the legacy unlock note: {:?}",
+                    migration_state()
+                );
+            },
+        );
     }
 
     /// B1(b): with rooms present, a locked legacy file is only a note in the account's own room —

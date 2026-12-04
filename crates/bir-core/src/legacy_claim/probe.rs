@@ -197,6 +197,10 @@ fn read_copy(copy: &Path) -> Result<Probe, Failure> {
                 &format!("quick_check: {check}"),
             ));
         }
+        // The full integrity check belongs to the move, once; the credential probe runs on
+        // every start and cannot pay a cost that grows with the file. Index-only damage this
+        // quick check does not cover is therefore not permanent here: the old file survived it,
+        // and the move's one check rebuilds the derived indexes in its copy.
         let user_version: i32 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .map_err(|error| sqlite_failure("user_version", error))?;

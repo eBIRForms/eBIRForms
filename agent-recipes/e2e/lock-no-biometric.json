@@ -12,8 +12,11 @@
   {
    "name": "lock-no-biometric",
    "file": "lock-no-biometric.wants",
+   "linux": "lock-no-biometric-linux.wants",
    "required": true,
    "macos": "lock-no-biometric-macos.wants",
+   "ios": "lock-no-biometric-phone.wants",
+   "phone": "lock-no-biometric-phone.wants",
    "accounts": "mock"
   }
  ],

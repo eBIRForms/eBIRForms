@@ -259,7 +259,6 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   updates.announce();
   let seenRevision = 0;
   let screenLocksWere: number | null = null;
-  let serverEndedSeen = 0;
   cleanup(
     startPolls(
       [
@@ -271,12 +270,6 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
             const seen = native.poll();
             screenLocksWere = screenLockPoll(screenLocksWere, seen.screenLocks, () => app.lockOwnerNow());
             if (seen.activate) showMain();
-            // A server-ended sign-in is an explicit close generation, not a chrome edge: the recurring tick
-            // locks the account gate even when the open page makes no further host call.
-            if (seen.serverEndedNotice !== serverEndedSeen) {
-              serverEndedSeen = seen.serverEndedNotice;
-              if (!app.cloudLocked()) app.lockCloud();
-            }
             if (seen.menuRevision !== seenRevision) {
               seenRevision = seen.menuRevision;
               refreshes.update((n) => n + 1);

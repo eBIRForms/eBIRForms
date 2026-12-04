@@ -1,7 +1,9 @@
 //! PLAN §A.8, A2: the claim's tests. Every one runs in a temporary device folder of its own.
 
 use std::panic::AssertUnwindSafe;
+use std::path::PathBuf;
 
+use super::files::BACKUP_BUSY_LIMIT_MS;
 use super::fixtures::*;
 use super::*;
 
@@ -68,6 +70,15 @@ fn locked_claim_cut_at(install: &Install, who: &Claimant, pin: &str, point: Cut)
     assert!(result.is_err(), "the claim was not cut at {point:?}");
 }
 
+/// Shape the record as the pre-backup mover wrote it: no logical copy proof was
+/// recorded then, so the compatibility path proves the byte copy once.
+fn make_pre_backup_record(claim: &LegacyClaim) {
+    let mut record = claim.record().unwrap().unwrap();
+    record.copy_proof = None;
+    record.hash_checked = false;
+    claim.write_record(&record).unwrap();
+}
+
 /// Run `observe` when the claim reaches `point`.
 fn at_point(point: Cut, observe: impl FnOnce() + 'static) {
     AT_POINT.with(|slot| *slot.borrow_mut() = Some((point, Box::new(observe))));
@@ -78,6 +89,73 @@ fn done_room(outcome: &Outcome) -> RoomId {
         Outcome::Done { room, .. } => room.clone(),
         other => panic!("not done: {other:?}"),
     }
+}
+
+fn migrated_aside_paths(install: &Install) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Ok(rooms) = std::fs::read_dir(install.layout.rooms_dir()) {
+        for room in rooms.flatten() {
+            if let Ok(entries) = std::fs::read_dir(room.path()) {
+                paths.extend(entries.flatten().map(|entry| entry.path()).filter(|path| {
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| {
+                            name.starts_with("bir_data.migrated-") && name.ends_with(".db")
+                        })
+                }));
+            }
+        }
+    }
+    paths.sort();
+    paths
+}
+
+fn migrated_aside_names(install: &Install) -> Vec<String> {
+    let mut names: Vec<String> = migrated_aside_paths(install)
+        .into_iter()
+        .filter_map(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+fn device_wide_migrated_aside_names(install: &Install) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(install.dir())
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.migrated-") && name.ends_with(".db"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+/// #1055: once the move is proven, the plaintext original is preserved only inside the
+/// claiming account's own room. Nothing device-wide may keep one account's plaintext data.
+#[test]
+fn a_completed_move_keeps_the_plaintext_original_inside_the_claiming_room() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let outcome = claim_unlocked(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(
+        device_wide_migrated_aside_names(&install),
+        Vec::<String>::new(),
+        "no device-wide plaintext copy"
+    );
+    let asides = migrated_aside_paths(&install);
+    assert_eq!(asides.len(), 1, "the proven original remains preserved");
+    assert!(
+        asides[0].starts_with(install.layout.room_dir(&room)),
+        "the preserved original belongs to the claiming room"
+    );
 }
 
 fn zips(install: &Install) -> Vec<String> {
@@ -215,27 +293,6 @@ fn the_safety_zip_is_the_raw_file() {
     let restore = tempfile::tempdir().unwrap();
     let staged = crate::import::stage_database_zip(&zip, &restore.path().join("bir_data.db"));
     assert!(staged.is_ok(), "{:?}", staged.err());
-}
-
-/// A copy cut before publication leaves a partial temporary file, never a partial room file;
-/// the next copy removes that partial and publishes bytes identical to the source.
-#[test]
-fn a_cut_room_copy_starts_again_and_publishes_verified_bytes() {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("source.db");
-    let target = dir.path().join("bir_data.db");
-    let bytes = (0_u8..=255).cycle().take(128 * 1024).collect::<Vec<_>>();
-    std::fs::write(&source, &bytes).unwrap();
-    let temp = files::copying_temp_path(&target);
-    std::fs::write(&temp, &bytes[..1024]).unwrap();
-
-    files::copy_no_replace(&source, &target).unwrap();
-
-    assert_eq!(std::fs::read(&target).unwrap(), bytes);
-    assert!(
-        !temp.exists(),
-        "the temporary name is published, not left behind"
-    );
 }
 
 // ---------------------------------------------------------------------------------------------- resume
@@ -1141,9 +1198,9 @@ fn copy_window_finishes_the_verified_unlink() {
         "both names"
     );
     assert_eq!(
-        std::fs::read(install.legacy()).unwrap(),
-        std::fs::read(install.room_file(&room)).unwrap(),
-        "the unverified copy is byte for byte the still-protected original"
+        counts(&install.legacy()),
+        counts(&install.room_file(&room)),
+        "the unverified backup is logically the still-protected original"
     );
     match claim.start(&who) {
         Start::Finished(Outcome::Done { room: done, .. }) => assert_eq!(done, room),
@@ -1184,22 +1241,29 @@ fn a_truncated_room_copy_from_the_old_window_is_copied_again() {
         before[..3],
         "every row reached the room, so the partial file was not opened as data"
     );
+    let parked = install
+        .names(&format!("rooms/{room}"))
+        .into_iter()
+        .filter(|name| name.starts_with("bir_data.partial-"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        parked.len(),
+        1,
+        "the partial prefix is parked, never deleted"
+    );
     assert!(
         std::fs::metadata(&room_file).unwrap().len() > expected_len / 2,
         "the partial prefix itself was never published as the room"
     );
-    assert!(
-        !files::copying_temp_path(&room_file).exists(),
-        "the verified temporary name was published"
-    );
     assert!(!install.legacy().exists());
+    assert_eq!(migrated_aside_names(&install).len(), 1);
 }
 
-/// N2: an account with an empty room, cut before and after the empty file is set aside: either way the empty file
-/// ends set aside and the data is linked in.
+/// N2: an empty room is never renamed out from under its opener. Whether the cut is before
+/// or after the online backup, the resume copies the data into that same room path.
 #[test]
-fn empty_room_aside_window_moves_it_then_links() {
-    for point in [Cut::AfterRoomDir, Cut::AfterEmptyAside] {
+fn empty_room_copy_window_keeps_the_same_room_path() {
+    for point in [Cut::AfterRoomDir, Cut::AfterLink] {
         let install = Install::new();
         close(unlocked(&install));
         let who = account("b");
@@ -1216,56 +1280,42 @@ fn empty_room_aside_window_moves_it_then_links() {
         };
         let names = install.names(&format!("rooms/{room}"));
         assert!(
-            names.iter().any(|name| name.starts_with("bir_data.empty-")),
-            "{point:?}: {names:?}"
+            !names.iter().any(|name| name.starts_with("bir_data.empty-")),
+            "{point:?}: no empty-room rename is made: {names:?}"
         );
         assert!(
             !files::room_is_empty(&install.room_file(&room)),
-            "{point:?}: the data is in"
+            "{point:?}: the data is in the same room path"
         );
         assert!(!install.legacy().exists());
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+        let record = claim.record().unwrap().unwrap();
+        assert!(
+            record
+                .legacy_aside_file
+                .as_deref()
+                .is_some_and(|name| name.starts_with("bir_data.migrated-")),
+            "the record names the preserved original"
+        );
     }
 }
 
-/// #521 (2): a move cut off after the empty room's file was set aside still records the file
-/// it set aside — the resume's move answers no aside (the file is already aside), so the
-/// record's name comes from the room folder.
+/// #1038: the session opens the empty room underneath the legacy-unlock page
+/// (locked_legacy_target answers Target::Room), and it is still open when the correct
+/// PIN's claim runs the move. The online backup copies into that file in place, so the
+/// open room neither blocks the move nor needs a close/reopen transition.
 #[test]
-fn a_cut_after_the_empty_aside_still_records_the_aside_file() {
+fn the_correct_pin_is_not_locked_out_by_the_open_empty_room() {
     let install = Install::new();
-    close(unlocked(&install));
+    close(solo(&install, Some("2468"), None));
     let who = account("b");
     let claim = install.claim();
     let room = room_of(&claim, &who);
     install.layout.create_room_dir(&room).unwrap();
-    close(Database::open(install.room_file(&room)).unwrap());
-    claim_cut_at(&install, &who, Cut::AfterEmptyAside);
-    // The cut-off run's record never named the aside.
-    let claim = install.claim();
-    match claim.start(&who) {
-        Start::Ready(ready) => done_room(&ready.claim(&claim)),
-        Start::Finished(outcome) => done_room(&outcome),
-        other => panic!("{other:?}"),
-    };
-    let record = claim.record().unwrap().unwrap();
-    let aside = record
-        .empty_room_file
-        .as_deref()
-        .unwrap_or_default()
-        .to_string();
-    assert!(
-        aside.starts_with("bir_data.empty-"),
-        "the record names the set-aside file: {aside:?}"
-    );
-    assert!(
-        install
-            .room_file(&room)
-            .parent()
-            .unwrap()
-            .join(&aside)
-            .exists(),
-        "the named file is there"
-    );
+    let open_room = Database::open(install.room_file(&room)).unwrap();
+    let outcome = claim_locked(&install, &who, LegacyCredential::Pin("2468"));
+    drop(open_room);
+    done_room(&outcome);
 }
 
 // ---------------------------------------------------------------------------------------------- run-time checks
@@ -1279,6 +1329,7 @@ fn hash_check_failure_keeps_the_file_and_the_zip() {
     let who = account("a");
     claim_cut_at(&install, &who, Cut::AfterRoomRow);
     let claim = install.claim();
+    make_pre_backup_record(&claim);
     let room = room_of(&claim, &who);
     // Something wrote the moved file before the check.
     raw(
@@ -1345,8 +1396,13 @@ fn step_6_failure_is_moved_not_opened_and_opens_no_empty_room() {
     assert!(names.contains(&"bir_data.db.owner.lock".to_string()));
     assert_eq!(zips(&install).len(), 1, "the zip is kept inside the room");
     assert!(
-        install.legacy().exists(),
-        "verification failed before the legacy file was renamed or removed"
+        !install.legacy().exists(),
+        "the proven original has left the live legacy path"
+    );
+    assert_eq!(
+        migrated_aside_names(&install).len(),
+        1,
+        "and it remains preserved under its rename-aside name"
     );
 }
 
@@ -1390,7 +1446,7 @@ fn transient_failure_says_copy_saved_only_after_step_3() {
     }
     drop(foreign);
 
-    // After step 3: something opened the file between the copy and the move.
+    // After step 3: a reader holding the source open does not block SQLite's online backup.
     let claim = install.claim();
     let Start::Ready(ready) = claim.start(&account("a")) else {
         panic!("not ready")
@@ -1404,20 +1460,35 @@ fn transient_failure_says_copy_saved_only_after_step_3() {
             .unwrap();
         *keep.borrow_mut() = Some(conn);
     });
-    match ready.claim(&claim) {
-        Outcome::Transient(transient) => {
-            assert_eq!(transient.cause, TransientCause::WalReturned);
-            assert!(transient.copy_saved);
-            assert!(
-                transient
-                    .message("this app's storage")
-                    .contains("and a copy is saved in this app's storage/backups.")
-            );
-        }
-        other => panic!("{other:?}"),
+    let outcome = ready.claim(&claim);
+    assert!(
+        matches!(outcome, Outcome::Done { .. }),
+        "the online backup copies a live source: {outcome:?}"
+    );
+    #[cfg(not(windows))]
+    {
+        assert!(!install.legacy().exists(), "the proven original is aside");
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+        drop(holder);
     }
-    assert!(install.legacy().exists(), "nothing moved");
-    drop(holder);
+    // Windows: SQLite opens its files without FILE_SHARE_DELETE, so a held file cannot be
+    // renamed aside for anyone; the move still finishes — the proof is durable in the room
+    // and the zip — and the next claim start sets the original aside once the holder lets go.
+    #[cfg(windows)]
+    {
+        assert!(
+            install.legacy().exists(),
+            "the held original waits for the holder"
+        );
+        drop(holder);
+        let finished = install.claim();
+        let _ = finished.start(&account("a"));
+        assert!(
+            !install.legacy().exists(),
+            "the aside finishes once the holder lets go"
+        );
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+    }
 }
 
 /// A `-wal` that keeps coming back stays transient, with its cause named, however often; never an empty room.
@@ -1679,6 +1750,95 @@ fn probe_scratch_is_under_data_dir_and_swept() {
     std::fs::write(scratch.join("probe-1-1").join("bir_data.db"), b"copy").unwrap();
     claim.sweep();
     assert!(install.names(SCRATCH_DIR).is_empty());
+}
+
+fn add_repairable_index(db: &Database) -> i64 {
+    db.conn
+        .execute_batch(
+            "CREATE TABLE index_damage_probe(v TEXT NOT NULL);
+             CREATE INDEX index_damage_probe_v ON index_damage_probe(v);",
+        )
+        .unwrap();
+    for index in 0..200 {
+        db.conn
+            .execute(
+                "INSERT INTO index_damage_probe(v) VALUES (?1)",
+                rusqlite::params![format!("value-{index:04}")],
+            )
+            .unwrap();
+    }
+    db.conn
+        .query_row(
+            "SELECT rootpage FROM sqlite_master WHERE name = 'index_damage_probe_v'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn damage_one_index_entry(path: &std::path::Path, index_rootpage: i64) {
+    let mut bytes = std::fs::read(path).unwrap();
+    let page_size = 4096_usize;
+    let offset = (index_rootpage as usize - 1) * page_size + 1025;
+    bytes[offset] ^= 1;
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// #1055: the probe's quick check is enough for its credential answer. The one full
+/// integrity check belongs to the move; damage isolated to derived indexes is repaired
+/// there rather than misread as a permanently damaged file the old app survived.
+#[test]
+fn index_only_damage_is_repaired_by_the_moves_one_integrity_check() {
+    files::reset_integrity_checks_for_test();
+    let install = Install::new();
+    let db = unlocked(&install);
+    let index_rootpage = add_repairable_index(&db);
+    close(db);
+    damage_one_index_entry(&install.legacy(), index_rootpage);
+    {
+        let conn = rusqlite::Connection::open(install.legacy()).unwrap();
+        let quick: String = conn
+            .query_row("PRAGMA quick_check", [], |row| row.get(0))
+            .unwrap();
+        let integrity: Vec<String> = conn
+            .prepare("PRAGMA integrity_check")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(quick, "ok", "the fixture is index-only damage");
+        assert_ne!(
+            integrity,
+            ["ok"],
+            "the fixture must fail a full integrity check"
+        );
+    }
+
+    assert_eq!(
+        probe_legacy(&install.layout).unwrap(),
+        LegacyProbe::Unlocked,
+        "index-only damage is not the probe's permanent-damage answer"
+    );
+    let who = account("a");
+    let outcome = claim_unlocked(&install, &who);
+    let room = done_room(&outcome);
+    assert_eq!(
+        files::integrity_checks_for_test(),
+        1,
+        "the probe does not repeat the full check; the move runs it once"
+    );
+    let conn = rusqlite::Connection::open(install.room_file(&room)).unwrap();
+    let integrity: String = conn
+        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(integrity, "ok", "the moved copy's indexes were rebuilt");
+    let rows: i64 = conn
+        .query_row("SELECT count(*) FROM index_damage_probe", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(rows, 200);
 }
 
 /// X2: A3a's legacy mode stops at the probe: a locked file answers Locked with its kinds, and nothing is written.
@@ -2070,7 +2230,7 @@ fn a_cut_after_the_empty_aside_then_a_second_account_signs_in() {
     let a_room = room_of(&claim, &a);
     install.layout.create_room_dir(&a_room).unwrap();
     close(Database::open(install.room_file(&a_room)).unwrap());
-    claim_cut_at(&install, &a, Cut::AfterEmptyAside);
+    claim_cut_at(&install, &a, Cut::AfterRoomDir);
     // The decided rule: B signs in next and is told nothing — the file was claimed by the
     // first account even though the cut came before the link. Nothing is taken, nothing read.
     let claim = install.claim();
@@ -2103,8 +2263,8 @@ fn a_cut_after_the_empty_aside_then_a_second_account_signs_in() {
     );
     let names = install.names(&format!("rooms/{a_room}"));
     assert!(
-        names.iter().any(|name| name.starts_with("bir_data.empty-")),
-        "the set-aside file is still named beside it: {names:?}"
+        !names.iter().any(|name| name.starts_with("bir_data.empty-")),
+        "the empty room is never renamed out from under its opener: {names:?}"
     );
     // The first account's own later start resumes the move and finishes it in its own room.
     let claim = install.claim();
@@ -2221,9 +2381,10 @@ fn a_stale_record_never_finishes_on_the_accounts_own_room() {
 
 /// C2 (review of A2): after a cut between the link and the unlink, another process (an older eBIRForms,
 /// bir-headless) may open bir_data.db before this one starts. The resume unlinks the legacy name only under the
-/// legacy lock and with no -wal or -shm beside it; otherwise it waits (transient), with both names kept.
+/// A reader does not stop the online-backup resume: SQLite copies live sources. A foreign owner
+/// lock still keeps the resume transient, with both the old file and the room copy kept.
 #[test]
-fn the_link_window_resume_waits_for_another_opener() {
+fn the_backup_window_resume_copies_live_sources_but_waits_for_the_owner_lock() {
     let install = Install::new();
     close(unlocked(&install));
     let who = account("a");
@@ -2231,24 +2392,39 @@ fn the_link_window_resume_waits_for_another_opener() {
     let claim = install.claim();
     let room = room_of(&claim, &who);
 
-    // Another program has the file open through its own connection.
     let other = Connection::open(install.legacy()).unwrap();
     other
         .execute_batch("PRAGMA journal_mode = WAL; SELECT count(*) FROM settings;")
         .unwrap();
     match claim.start(&who) {
-        Start::Failed(Failure::Transient(transient)) => {
-            assert_eq!(transient.cause, TransientCause::WalReturned)
-        }
-        other => panic!("{other:?}"),
+        Start::Finished(Outcome::Done { room: done, .. }) => assert_eq!(done, room),
+        other => panic!("a live source must not block the online backup: {other:?}"),
     }
-    assert!(
-        install.legacy().exists() && install.room_file(&room).exists(),
-        "both names kept"
-    );
     drop(other);
+    #[cfg(not(windows))]
+    {
+        assert!(!install.legacy().exists());
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+    }
+    // Windows: the held file cannot be renamed aside while it is open (no FILE_SHARE_DELETE);
+    // the next claim start finishes the aside once the holder has let go.
+    #[cfg(windows)]
+    {
+        let finished = install.claim();
+        let _ = finished.start(&who);
+        assert!(
+            !install.legacy().exists(),
+            "the aside finishes once the holder lets go"
+        );
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+    }
 
-    // Another process holds the legacy lock.
+    // The owner lock is still the cross-process boundary.
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    claim_cut_at(&install, &who, Cut::AfterLink);
+    let claim = install.claim();
     #[cfg(unix)]
     {
         use std::os::fd::AsRawFd;
@@ -2259,7 +2435,6 @@ fn the_link_window_resume_waits_for_another_opener() {
             .truncate(false)
             .open(crate::db::live_owner_lock_path(&install.legacy()))
             .unwrap();
-        // SAFETY: a valid descriptor.
         assert_eq!(
             unsafe { libc::flock(foreign.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
             0
@@ -2270,15 +2445,217 @@ fn the_link_window_resume_waits_for_another_opener() {
             }
             other => panic!("{other:?}"),
         }
-        assert!(install.legacy().exists() && install.room_file(&room).exists());
+        assert!(install.legacy().exists() && install.room_file(&room_of(&claim, &who)).exists());
+        drop(foreign);
     }
-
-    // With nobody else on it, the resume finishes.
     match claim.start(&who) {
-        Start::Finished(Outcome::Done { room: done, .. }) => assert_eq!(done, room),
+        Start::Finished(Outcome::Done { .. }) => {}
         other => panic!("{other:?}"),
     }
-    assert!(!install.legacy().exists());
+}
+
+/// B1 (#1040 review): a room with any durable state is not "empty" merely because it has
+/// no profile. Settings, inbox credentials, calendar links and jobs make it non-pristine;
+/// the legacy file is offered for the merge path instead of overwriting that room in place.
+#[test]
+fn a_room_with_any_state_is_offered_not_overwritten() {
+    for (name, write) in [
+        (
+            "settings",
+            "INSERT INTO settings (key, value) VALUES ('fixture.setting', 'kept')",
+        ),
+        (
+            "inbox",
+            "INSERT INTO inbox_oauth_tokens (email, imap_user, refresh_token, updated_at) VALUES ('inbox@example.test', 'inbox@example.test', 'fixture-token', '2026-01-01T00:00:00Z')",
+        ),
+        (
+            "calendar",
+            "INSERT INTO profile_calendar_links (profile_tin, google_calendar_id, calendar_name) VALUES ('12345678800000', 'fixture-calendar', 'Fixture calendar')",
+        ),
+        (
+            "jobs",
+            "INSERT INTO job_queue (name) VALUES ('fixture-job')",
+        ),
+    ] {
+        let install = Install::new();
+        close(unlocked(&install));
+        let who = account("a");
+        let claim = install.claim();
+        let room = room_of(&claim, &who);
+        install.layout.create_room_dir(&room).unwrap();
+        let room_file = install.room_file(&room);
+        let db = Database::open(&room_file).unwrap();
+        if name != "calendar" {
+            db.conn.execute_batch(write).unwrap();
+        }
+        close(db);
+        if name == "calendar" {
+            // A calendar row can outlive the profile it once belonged to when an old or
+            // externally repaired database has foreign keys off. Even that orphan is
+            // durable room state, so the claim must never overwrite it.
+            let conn = Connection::open(&room_file).unwrap();
+            conn.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
+            conn.execute_batch(write).unwrap();
+        }
+        let before = std::fs::read(&room_file).unwrap();
+        let started = claim.start(&who);
+        assert!(
+            matches!(started, Start::Offer(_)),
+            "{name}: a non-pristine room must use the merge offer, got {started:?}"
+        );
+        assert!(
+            install.legacy().exists(),
+            "{name}: the legacy file is untouched"
+        );
+        assert_eq!(
+            std::fs::read(&room_file).unwrap(),
+            before,
+            "{name}: the room is byte for byte unchanged, never overwritten"
+        );
+    }
+}
+
+/// B2 (#1040 review): after step 4's verification settles the copy proof, a worker row
+/// written into the room is not a hash mismatch. The finish never re-proves the live room;
+/// it keeps the copied legacy rows and the concurrent row.
+#[test]
+fn a_concurrent_write_after_the_settled_copy_never_locks_out_the_owner() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    let room_file = install.room_file(&room);
+    at_point(Cut::AfterUnlink, move || {
+        // Another handle, as the room worker would use: the legacy file is already
+        // aside, while the old finish still had its live-room re-proof ahead of it.
+        let (written, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let conn = Connection::open(&room_file).unwrap();
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('worker.after-copy', 'kept')",
+                [],
+            )
+            .unwrap();
+            written.send(()).unwrap();
+        });
+        wait.recv().unwrap();
+    });
+    let outcome = claim_unlocked(&install, &who);
+    assert!(
+        matches!(outcome, Outcome::Done { .. }),
+        "the settled copy must finish despite the worker row: {outcome:?}"
+    );
+    let room_file = install.room_file(&room);
+    let conn = Connection::open(&room_file).unwrap();
+    let worker_row: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM settings WHERE key = 'worker.after-copy'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(worker_row, 1, "the concurrent row survived the move");
+    assert_eq!(
+        counts(&room_file)[..3],
+        counts(
+            migrated_aside_paths(&install)
+                .first()
+                .expect("the migrated original is aside")
+        )[..3],
+        "the legacy rows are still the moved rows"
+    );
+}
+
+/// A legacy database whose page size differs from the open WAL room is normalised through
+/// a scratch `VACUUM INTO`: the original bytes stay untouched and the first backup succeeds.
+#[test]
+fn a_non_4096_legacy_page_size_is_copied_into_the_wal_room() {
+    let install = Install::new();
+    close(unlocked(&install));
+    {
+        let conn = Connection::open(install.legacy()).unwrap();
+        let journal_mode: String = conn
+            .query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(journal_mode, "delete");
+        conn.pragma_update(None, "page_size", 8192_i64).unwrap();
+        conn.execute_batch("VACUUM").unwrap();
+        let page_size: i64 = conn
+            .query_row("PRAGMA page_size", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(page_size, 8192);
+    }
+    let source_before = std::fs::read(install.legacy()).unwrap();
+    let who = account("a");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    install.layout.create_room_dir(&room).unwrap();
+    close(Database::open(install.room_file(&room)).unwrap());
+    let outcome = claim_unlocked(&install, &who);
+    assert!(
+        matches!(outcome, Outcome::Done { .. }),
+        "the non-4096 source must be handled: {outcome:?}"
+    );
+    let aside = migrated_aside_names(&install);
+    assert_eq!(
+        aside.len(),
+        1,
+        "the original is renamed aside, never altered in place"
+    );
+    assert_eq!(
+        std::fs::read(migrated_aside_paths(&install).first().unwrap()).unwrap(),
+        source_before,
+        "the aside keeps the original non-4096 bytes exactly"
+    );
+    let conn = Connection::open(install.room_file(&room)).unwrap();
+    let room_page_size: i64 = conn
+        .query_row("PRAGMA page_size", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(room_page_size, 4096);
+}
+
+/// A destination write lock that never clears makes the online backup answer a transient
+/// Busy state, never a torn copy or a permanent lock-out; once the writer leaves, retry completes.
+#[test]
+fn a_busy_room_backup_is_transient_and_retries() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    install.layout.create_room_dir(&room).unwrap();
+    close(Database::open(install.room_file(&room)).unwrap());
+    let room_file = install.room_file(&room);
+    let mut blocker = Connection::open(&room_file).unwrap();
+    blocker
+        .busy_timeout(std::time::Duration::from_millis(1))
+        .unwrap();
+    let transaction = blocker.transaction().unwrap();
+    transaction
+        .execute(
+            "INSERT INTO settings (key, value) VALUES ('busy.fixture', 'held')",
+            [],
+        )
+        .unwrap();
+    BACKUP_BUSY_LIMIT_MS.with(|limit| limit.set(Some(20)));
+    let outcome = claim_unlocked(&install, &who);
+    BACKUP_BUSY_LIMIT_MS.with(|limit| limit.set(None));
+    match outcome {
+        Outcome::Transient(transient) => {
+            assert_eq!(transient.cause, TransientCause::WalReturned);
+            assert!(transient.copy_saved);
+        }
+        other => panic!("a busy destination must be transient: {other:?}"),
+    }
+    assert!(install.legacy().exists(), "nothing moved while Busy");
+    transaction.rollback().unwrap();
+    drop(blocker);
+    let outcome = claim_unlocked(&install, &who);
+    assert!(
+        matches!(outcome, Outcome::Done { .. }),
+        "the retry after the writer leaves must finish: {outcome:?}"
+    );
 }
 
 /// C3 (review of A2): a full disk at any step is transient (Try again), never "moved, not opened" for this build; the
@@ -2501,7 +2878,7 @@ fn a_foreign_transient_in_the_link_window_is_definitive_and_neutral() {
     claim_cut_at(&install, &a, Cut::AfterLink);
     // B's sign-in is another process after the cut: the process-local definitive set starts empty.
     clear_started_for_test(install.layout.device_dir());
-    std::fs::write(install.legacy().with_extension("db-wal"), b"wal").unwrap();
+    INJECT_AT.with(|at| at.set(Some(Inject::Link)));
     let claim = install.claim();
     let b = account("b");
     assert!(
@@ -2536,6 +2913,7 @@ fn a_read_error_at_the_room_check_is_transient_not_closed() {
     let a = account("a");
     claim_cut_at(&install, &a, Cut::AfterCopyRecorded);
     let claim = install.claim();
+    make_pre_backup_record(&claim);
     let room = room_of(&claim, &a);
     install.layout.create_room_dir(&room).unwrap();
     // A move the record never learned of: the legacy file is the room file now.
@@ -2680,6 +3058,139 @@ fn a_room_open_is_refused_before_start_and_the_claim_still_finishes() {
     open_room_guarded(&install.layout, &room).expect("the room opens once the claim ran");
 }
 
+/// A kill while the safety zip is written is not a one-way busy page: the next launch offers the
+/// old credential again, and entering it completes the move. The partial zip is removed and the
+/// whole copy is written again under the room.
+#[test]
+fn a_reunlock_after_a_zip_cut_completes_the_move() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let a = account("a");
+    locked_claim_cut_at(&install, &a, "1357", Cut::AfterZipWritten);
+    assert!(
+        install.legacy().exists(),
+        "nothing was lost at the legacy path"
+    );
+    let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
+    let room = done_room(&outcome);
+    assert!(install.room_file(&room).is_file());
+    assert!(!install.legacy().exists(), "the proven original is aside");
+    assert_eq!(migrated_aside_names(&install).len(), 1);
+}
+
+/// A kill in the room-copy window likewise needs the old credential once more (the move was not
+/// proven); that one answer must restart the copy and finish rather than wait forever.
+#[test]
+fn a_reunlock_after_a_room_copy_cut_completes_the_move() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let a = account("a");
+    locked_claim_cut_at(&install, &a, "1357", Cut::AfterCopyRecorded);
+    assert!(
+        install.legacy().exists(),
+        "nothing was lost at the legacy path"
+    );
+    let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
+    let room = done_room(&outcome);
+    assert!(install.room_file(&room).is_file());
+    assert!(!install.legacy().exists(), "the proven original is aside");
+    assert_eq!(migrated_aside_names(&install).len(), 1);
+}
+
+/// The session-shaped half of the copy retry: a truncated partial at the room path is parked
+/// before any room open, so the relaunch can open a clean room and the repeated credential can
+/// finish. Before this, the partial itself was opened as the room and the retry never completed.
+#[test]
+fn a_truncated_room_copy_is_parked_before_the_retry_opens_the_room() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let a = account("a");
+    locked_claim_cut_at(&install, &a, "1357", Cut::AfterCopyRecorded);
+    let claim = install.claim();
+    let room = room_of(&claim, &a);
+    let room_file = install.room_file(&room);
+    install.layout.create_room_dir(&room).unwrap();
+    let legacy_bytes = std::fs::read(install.legacy()).unwrap();
+    std::fs::write(&room_file, &legacy_bytes[..100]).unwrap();
+
+    let started = claim.start(&a);
+    assert!(
+        matches!(started, Start::Locked(_)),
+        "the retry must still ask the old credential: {started:?}"
+    );
+    drop(started);
+    assert!(
+        !room_file.exists(),
+        "the partial copy stayed at the room path to be opened as the room"
+    );
+    let parked = std::fs::read_dir(install.layout.room_dir(&room))
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("bir_data.partial-")
+        })
+        .count();
+    assert_eq!(parked, 1, "the partial copy is preserved aside");
+    drop(
+        crate::db::Database::open(&room_file)
+            .expect("the retry opens a clean room before the legacy credential"),
+    );
+
+    let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
+    assert_eq!(done_room(&outcome), room);
+    assert!(!install.legacy().exists(), "the proven original is aside");
+}
+
+/// Which PIN belongs to whom after a help-desk move: the legacy administrator PIN typed at the
+/// legacy unlock is the room owner PIN; it is not a client taxpayer PIN. The client taxpayer PIN
+/// is copied with that taxpayer and stays client-scoped, so typing the owner PIN at a taxpayer
+/// sign-in is correctly rejected while the client's own PIN remains present for that client.
+#[test]
+fn after_a_helpdesk_move_the_admin_pin_is_the_owner_pin_and_client_pins_stay_client_scoped() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let who = account("owner");
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::Pin("1357"))
+        .expect("the legacy administrator PIN opens the file")
+        .with_owner_pin_phc(crate::pin::hash("1357").unwrap());
+    let outcome = ready.claim(&claim);
+    let room = done_room(&outcome);
+    let store = crate::rooms::DeviceStoreRef::File(install.layout.clone());
+    let now = crate::boot_clock::read();
+    assert_eq!(
+        crate::owner_lock::verify_owner_pin(&store, &room, "1357", &now).unwrap(),
+        crate::owner_lock::Attempt::Matched,
+        "the legacy administrator PIN opens the owner lock after the move"
+    );
+    assert!(
+        matches!(
+            crate::owner_lock::verify_owner_pin(&store, &room, "5000", &now).unwrap(),
+            crate::owner_lock::Attempt::Missed { .. }
+        ),
+        "a client taxpayer PIN is not the owner PIN"
+    );
+    let conn = Connection::open(install.room_file(&room)).unwrap();
+    let client_hash: Option<String> = conn
+        .query_row(
+            "SELECT pin_hash FROM taxpayers WHERE tin_root = '423456788'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(
+        client_hash.is_some(),
+        "the first client taxpayer's own PIN is still stored with that client"
+    );
+}
+
 // ------------------------------------------------------------------------- L1, the orchestrator's ruling
 
 /// The mark protects nothing and can strand a person: after a kill during the copy (the record is
@@ -2767,14 +3278,20 @@ fn the_test_guard_is_the_production_room_open_rule() {
     let install = Install::new();
     close(unlocked(&install));
     let a = account("a");
-    let outcome = claim_unlocked(&install, &a);
-    let room = done_room(&outcome);
-    // The started half is satisfied for this session now. Wound the record back to Copied — a
-    // kill mid-move — so only the evidence half can refuse the open.
+    // Cut after the online backup has written the room but before the proof is settled and the
+    // original is renamed aside. The record is still Copied, the room matches its copy proof,
+    // and opening it would put unchecked move evidence at stake.
+    claim_cut_at(&install, &a, Cut::AfterLink);
     let claim = install.claim();
-    let mut wounded = claim.record().unwrap().expect("the claim's record");
-    wounded.step = Step::Copied;
-    claim.write_record(&wounded).unwrap();
+    let record = claim.record().unwrap().expect("the claim's record");
+    assert_eq!(record.step, Step::Copied);
+    let room = crate::rooms::RoomId::parse(
+        record
+            .room
+            .as_deref()
+            .expect("the copied record names the room"),
+    )
+    .unwrap();
     let refused = open_room_guarded(&install.layout, &room);
     assert!(
         refused.is_err(),
@@ -2794,6 +3311,7 @@ fn a_transient_room_check_does_not_open_the_room() {
     let a = account("a");
     claim_cut_at(&install, &a, Cut::AfterCopyRecorded);
     let claim = install.claim();
+    make_pre_backup_record(&claim);
     let room = room_of(&claim, &a);
     install.layout.create_room_dir(&room).unwrap();
     std::fs::rename(install.legacy(), install.room_file(&room)).unwrap();

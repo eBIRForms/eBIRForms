@@ -42,6 +42,8 @@ export function cloud_account_refresh(): Promise<CloudAccountStatus>;
 export function cloud_account_sign_out(): Promise<CloudAccountStatus>;
 export function cloud_account_session_opened(): null;
 export function cloud_account_session_closed(): null;
+/** Counts server-ended sign-ins whose close ran in this process; the shell compares generations so the gate returns on every platform. */
+export function cloud_account_server_ended_notice(): number;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 "#;
@@ -54,6 +56,11 @@ pub fn register(module: HostModule) -> HostModule {
         .async_function("cloud_account_sign_out", sign_out)
         .function("cloud_account_session_opened", |_| session_opened())
         .function("cloud_account_session_closed", |_| session_closed())
+        .function("cloud_account_server_ended_notice", |_| {
+            Ok(HostValue::Number(
+                crate::session::server_ended_notice() as f64
+            ))
+        })
         .function("welcome_first_time", |_| welcome_first_time())
 }
 
@@ -2149,6 +2156,7 @@ mod tests {
                 set_test_refresh_http(Some(Box::new(move || {
                     Box::new(ScriptHttp(std::sync::Arc::clone(&factory_server)))
                 })));
+                let notice_before = crate::session::server_ended_notice();
                 let verb =
                     crate::cloud_account::refresh_account(&gpui_shell::HostArguments::default())
                         .expect("the refresh verb spawns");
@@ -2167,6 +2175,11 @@ mod tests {
                 assert!(
                     bir_core::account_session::stored_owner().is_none(),
                     "the stale cache was never cleared — it would re-close B on every refresh"
+                );
+                assert_eq!(
+                    crate::session::server_ended_notice(),
+                    notice_before + 1,
+                    "the signed-in-elsewhere close did not post the shared shell's gate notice"
                 );
                 let on_disk = bir_core::cloud_account::load_stored_account()
                     .unwrap()

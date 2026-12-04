@@ -17,6 +17,9 @@ export interface DebugLockParams {
   client?: boolean;
   auto?: boolean;
   forgotVerified?: boolean;
+  clientEnded?: boolean;
+  totp?: boolean;
+  retry?: boolean;
 }
 
 const calls = signal<string[]>([]);
@@ -51,7 +54,7 @@ export function resetDebugLock(params: DebugLockParams): void {
     store_lost: params.lost === true,
     has_pin: true,
     has_credential: true,
-    needs_totp: false,
+    needs_totp: params.totp === true,
     totp_proven: false,
     set_at: null,
     unlocked: false,
@@ -67,10 +70,17 @@ export function resetDebugLock(params: DebugLockParams): void {
 
 const stub: LockInterface = {
   lockState: () => state(),
-  verifyTotp: async (_token) => ({ kind: "wrong" }),
+  biometricKind: () => state().biometric,
+  verifyTotp: async (_token) => (current.clientEnded ? { kind: "client-ended" } : { kind: "wrong" }),
   verify: async (_pin) => {
     calls.set([...calls(), "verify"]);
-    const result: VerifyResult = current.wrong ? { kind: "wrong" } : { kind: "ok" };
+    const result: VerifyResult = current.retry
+      ? { kind: "retry" }
+      : current.clientEnded
+        ? { kind: "client-ended" }
+        : current.wrong
+          ? { kind: "wrong" }
+          : { kind: "ok" };
     return result;
   },
   set: async (_pin) => {
@@ -129,6 +139,7 @@ export function DebugLockPages(props: DebugLockParams & { controls?: boolean }) 
           <Button testID="fx-set" onPress={() => { page.set("set"); version.set(version() + 1); }}><Text>set</Text></Button>
           <Button testID="fx-wait" onPress={() => remount({ wait_secs: 65, store_lost: false })}><Text>wait</Text></Button>
           <Button testID="fx-lost" onPress={() => remount({ store_lost: true, wait_secs: 0 })}><Text>lost</Text></Button>
+          <Button testID="fx-face" onPress={() => state.set({ ...state(), biometric: "face_id" })}><Text>face</Text></Button>
           <Text testID="fx-calls">{`calls: ${calls().join(",")}`}</Text>
         </View>
       </If>
