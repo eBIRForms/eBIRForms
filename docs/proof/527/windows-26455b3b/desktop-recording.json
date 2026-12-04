@@ -1,0 +1,16 @@
+{
+ "started_utc": "2026-12-04T10:50:31.941347+00:00",
+ "ended_utc": "2026-12-04T10:51:40.380474+00:00",
+ "command": [
+  "just",
+  "e2e",
+  "windows",
+  "C:\\Users\\Administrator\\proof-logs\\527\\windows-notice-facts-mock.json",
+  "--accounts",
+  "mock",
+  "--allow-send"
+ ],
+ "run_exit": 0,
+ "ffmpeg_exit": 0,
+ "recording": "C:\\Users\\Administrator\\proof-logs\\527-26455b3b-desktop.mp4"
+}

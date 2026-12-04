@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "description": "#527 Windows notification facts: account A signs in through the loopback mock, creates a 2551Q through the normal first-run flow, queues it in dry-run/loopback-relay mode, holds the desktop for toast evidence, signs out, then account B signs in. Never a live send.",
+ "runner_mock_relay": true,
+ "runner_mock_relay_failure": "none",
+ "runner_steps": ["await-mock-relay-submission"],
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E NOTICE FACTS",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "year": "2026"
+ },
+ "recipes": [
+  {"name":"sign-in-mock-fresh","file":"sign-in-mock-fresh.wants","sign_in":true,"required":true,"accounts":"mock"},
+  {"name":"setup-start","file":"setup-start.wants","required":true},
+  {"name":"sign-up","desktop":"sign-up.wants","required":true,"resolve":{"tin_field":{"role":["textbox","textfield"],"name_regex":"^TIN, 9 digits","before_first_use":true}}},
+  {"name":"tax-year","file":"tax-year.wants","required":true},
+  {"name":"profile-facts","file":"profile-facts.wants","plane":"data","required":true},
+  {"name":"open-2551q","desktop":"open-2551q.wants","required":true},
+  {"name":"prepare-queue","desktop":"queue-desktop.json","required":true},
+  {"name":"queue-return","file":"queue-positive-527.wants","send":true,"required":true,"precondition":"Explicit dry-run queue rehearsal only; runner mock relay is loopback."},
+  {"name":"positive-send-arrives","runner":"await-mock-relay-submission","required":true,"accounts":"mock","count":1,"timeout_ms":30000,"precondition":"Proves the queued rehearsal reached only the runner-started loopback mock relay."},
+  {"name":"notice-wait-frame","file":"notice-wait-frame.wants","required":true},
+  {"name":"sign-out-a","desktop":"sign-out-mock-desktop.wants","required":true},
+  {"name":"notice-wait-gate","file":"notice-wait-gate.wants","required":true},
+  {"name":"account-b-sign-in","file":"account-927-b.wants","sign_in":true,"required":true,"accounts":"mock"},
+  {"name":"notice-wait-b","file":"notice-wait-b.wants","required":true}
+ ]
+}

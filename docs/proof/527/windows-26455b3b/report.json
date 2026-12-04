@@ -1,0 +1,132 @@
+{
+ "suite": "windows-notice-facts-mock",
+ "target": "windows",
+ "started": "20261204-105035",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261204-105035",
+ "cli_version": "0.5.0",
+ "app_commit": "26455b3b",
+ "mock_relay_url": "http://127.0.0.1:56054",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-105035-793a7cba",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-105035-793a7cba\\rooms\\a37753b750a3f94bc77681d46430ea5b\\bir_data.db",
+ "mock_relay_submissions": 1,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4787,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 725,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7386,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 4193,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\tax-year.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 119,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\profile-facts.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 1942,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\open-2551q.wants"
+  },
+  {
+   "name": "prepare-queue",
+   "status": "pass",
+   "ms": 19241,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\queue-desktop.json"
+  },
+  {
+   "name": "queue-return",
+   "status": "pass",
+   "ms": 1236,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\queue-positive-527.wants"
+  },
+  {
+   "name": "positive-send-arrives",
+   "status": "pass",
+   "ms": 1,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "notice-wait-frame",
+   "status": "pass",
+   "ms": 364,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\notice-wait-frame.wants"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "pass",
+   "ms": 3098,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "notice-wait-gate",
+   "status": "pass",
+   "ms": 267,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\notice-wait-gate.wants"
+  },
+  {
+   "name": "account-b-sign-in",
+   "status": "pass",
+   "ms": 4513,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\account-927-b.wants"
+  },
+  {
+   "name": "notice-wait-b",
+   "status": "pass",
+   "ms": 282,
+   "note": null,
+   "file": "C:\\Users\\Administrator\\proof-logs\\527\\notice-wait-b.wants"
+  }
+ ]
+}
