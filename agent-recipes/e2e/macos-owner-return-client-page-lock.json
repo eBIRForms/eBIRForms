@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "name": "macos-owner-return-client-page-lock",
+ "params": [],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "account-row",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s2",
+   "op": "key",
+   "target": "nav-home",
+   "key": "mod+l"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "lock-client-sign-in"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "sign-in",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}
