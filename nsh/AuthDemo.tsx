@@ -419,7 +419,7 @@ function fakeAccount(p: Params): void {
       called("unlock_owner_biometric");
       if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
       owner.unlocked = true;
-      return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: true };
+      return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: true, client_ended: false };
     };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
