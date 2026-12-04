@@ -45,7 +45,7 @@ mod reader;
 pub(crate) mod receipts;
 mod setups;
 pub use queueable::{AmendmentBase, ClaimQueueableResult, RevertedForAmendment};
-pub use receipts::ReceiptConfirmationOutcome;
+pub use receipts::{ReceiptConfirmationOutcome, ReceiptMailBodyReadState};
 pub use setups::SetupApplied;
 mod submissions;
 pub(crate) mod taxpayers;
