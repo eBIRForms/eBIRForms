@@ -1,0 +1,12 @@
+2026-12-04T15:08:47.890Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\batch12-pre-a2557f67\windows-runs\lock-no-biometric-p1r3\mock-state	started	0ms
+2026-12-04T15:08:49.416Z	mock-account	127.0.0.1:3008	listening	1525ms
+2026-12-04T15:08:50.513Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150846-84be4aa8\bir_data.db	legacy fixture generated	0ms
+2026-12-04T15:08:50.513Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150846-84be4aa8\bir_data.db	started	0ms
+2026-12-04T15:08:56.653Z	wait	window plane	ready	6138ms
+2026-12-04T15:08:56.653Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150846-84be4aa8\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:09:01.902Z	recipe	sign-in-mock	pass	5211ms
+2026-12-04T15:09:01.941Z	app.info	info	answered	39ms
+2026-12-04T15:09:02.918Z	recipe	lock-no-biometric	pass	975ms
+2026-12-04T15:09:02.991Z	stop	app	stopped	73ms
+2026-12-04T15:09:03.046Z	stop	mock-account	stopped	54ms
+2026-12-04T15:09:03.049Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150846-84be4aa8	mock device store and scratch database removed	0ms

@@ -1,0 +1,4 @@
+{"run": "review-account-refusal-allowsend-1", "rc": 0, "seconds": 45.9, "total": 2, "passed": 2, "failures": []}
+{"run": "review-account-refusal-allowsend-2", "rc": 0, "seconds": 23.6, "total": 2, "passed": 2, "failures": []}
+{"run": "review-account-refusal-allowsend-3", "rc": 0, "seconds": 23.9, "total": 2, "passed": 2, "failures": []}
+{"run": "review-account-refusal-allowsend-4", "rc": 0, "seconds": 23.9, "total": 2, "passed": 2, "failures": []}

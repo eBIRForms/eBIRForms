@@ -1,0 +1,13 @@
+2026-12-04T15:37:22.364Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\batch12-pre-a2557f67\windows-runs\review-account-refusal-allowsend-4\mock-state --practice account-review@example.com	started	0ms
+2026-12-04T15:37:23.892Z	mock-account	127.0.0.1:3008	listening	1528ms
+2026-12-04T15:37:25.002Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-153720-8b8bd9ba\rooms\c5b757cfb5d850eb8770ebb74939cb23\bir_data.db	legacy fixture generated	0ms
+2026-12-04T15:37:25.062Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-153720-8b8bd9ba\bir_data.db	started	0ms
+2026-12-04T15:37:31.230Z	wait	window plane	ready	6167ms
+2026-12-04T15:37:31.232Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-153720-8b8bd9ba\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:37:36.049Z	recipe	sign-in-review-account	pass	4784ms
+2026-12-04T15:37:36.089Z	app.info	info	answered	40ms
+2026-12-04T15:37:36.213Z	resolve	$draft_card	due-11111111400000-0619E-2026-11	49ms
+2026-12-04T15:37:44.477Z	recipe	review-account-refusal	pass	8383ms
+2026-12-04T15:37:44.541Z	stop	app	stopped	63ms
+2026-12-04T15:37:44.600Z	stop	mock-account	stopped	59ms
+2026-12-04T15:37:44.603Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-153720-8b8bd9ba	mock device store and scratch database removed	0ms

@@ -1,0 +1,46 @@
+{
+ "suite": "legacy-unlock-one-pin",
+ "target": "windows",
+ "started": "20261204-150903",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\legacy-unlock-one-pin-p1r3\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "a2557f67",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-150903-e6a607d1",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-150903-e6a607d1\\rooms\\7ac75f7e2e712d899f16a5214274f0ea\\bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-sign-in",
+   "status": "pass",
+   "ms": 1931,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-sign-in.wants"
+  },
+  {
+   "name": "legacy-unlock-one-pin",
+   "status": "pass",
+   "ms": 1149,
+   "note": null,
+   "file": "agent-recipes\\e2e\\legacy-unlock-one-pin.wants"
+  }
+ ]
+}

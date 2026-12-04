@@ -1,0 +1,12 @@
+2026-12-04T15:05:34.133Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\batch12-pre-a2557f67\windows-runs\sign-out-mock-p1r2\mock-state	started	0ms
+2026-12-04T15:05:35.660Z	mock-account	127.0.0.1:3008	listening	1527ms
+2026-12-04T15:05:36.772Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150532-372c502a\bir_data.db	legacy fixture generated	0ms
+2026-12-04T15:05:36.773Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150532-372c502a\bir_data.db	started	0ms
+2026-12-04T15:05:42.916Z	wait	window plane	ready	6142ms
+2026-12-04T15:05:42.917Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150532-372c502a\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:05:48.213Z	recipe	sign-in-mock	pass	5259ms
+2026-12-04T15:05:48.242Z	app.info	info	answered	29ms
+2026-12-04T15:05:51.002Z	recipe	sign-out-mock	pass	2758ms
+2026-12-04T15:05:51.059Z	stop	app	stopped	56ms
+2026-12-04T15:05:51.110Z	stop	mock-account	stopped	51ms
+2026-12-04T15:05:51.112Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150532-372c502a	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-150532-372c502a\\rooms\\71837979785b512f1aad69429acc6b1a\\bir_data.db'	0ms

@@ -1,0 +1,95 @@
+{
+ "suite": "owner-return-handoff",
+ "target": "windows",
+ "started": "20261204-150123",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\owner-return-handoff-p1r1\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "a2557f67",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-150123-f83ac6e4",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-150123-f83ac6e4\\rooms\\24db389ebcfae09b8a166d3b946e0dfe\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4674,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 548,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 6802,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up-windows.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "status": "pass",
+   "ms": 208,
+   "note": null,
+   "file": "agent-recipes\\e2e\\client-second-profile.json"
+  },
+  {
+   "name": "enable-client-handoff",
+   "status": "pass",
+   "ms": 6836,
+   "note": null,
+   "file": "agent-recipes\\e2e\\windows-enable-client-handoff.json"
+  },
+  {
+   "name": "client-sign-in-open",
+   "status": "pass",
+   "ms": 2070,
+   "note": null,
+   "file": "agent-recipes\\e2e\\windows-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "pass",
+   "ms": 1082,
+   "note": null,
+   "file": "agent-recipes\\e2e\\client-sign-in-submit.json"
+  },
+  {
+   "name": "client-scope-proof",
+   "status": "pass",
+   "ms": 1697,
+   "note": null,
+   "file": "agent-recipes\\e2e\\client-scope-proof.json"
+  },
+  {
+   "name": "owner-return-first-pin",
+   "status": "pass",
+   "ms": 3293,
+   "note": null,
+   "file": "agent-recipes\\e2e\\windows-owner-return.json"
+  }
+ ]
+}

@@ -1,0 +1,145 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "slice-2",
+  "fingerprint": "fnv1a64:bbc195a72a9d5825",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 648
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 665
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 635
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 394
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 34
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 395
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 20
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 472,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p0r1\\out\\03-sign-up\\slice-2-shots\\008-s8.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 356
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 30
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 362
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 25
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 473,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p0r1\\out\\03-sign-up\\slice-2-shots\\013-s13.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 528,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p0r1\\out\\03-sign-up\\slice-2-shots\\014-s14.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "elapsed_ms": 23
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 508
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 30
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "elapsed_ms": 158,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p0r1\\out\\03-sign-up\\slice-2-shots\\018-s18.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p0r1\\out\\03-sign-up\\slice-2-shots\\008-s8.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p0r1\\out\\03-sign-up\\slice-2-shots\\013-s13.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p0r1\\out\\03-sign-up\\slice-2-shots\\014-s14.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p0r1\\out\\03-sign-up\\slice-2-shots\\018-s18.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5764
+}

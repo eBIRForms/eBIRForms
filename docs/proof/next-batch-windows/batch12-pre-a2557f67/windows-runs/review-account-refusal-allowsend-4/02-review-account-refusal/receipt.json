@@ -1,0 +1,94 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:76c54f6e7535a38e",
+ "session_reused": true,
+ "elapsed_ms": 8299,
+ "screenshots": [
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-4\\out\\02-review-account-refusal\\slice-2-shots\\004-form.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-4\\out\\02-review-account-refusal\\slice-2-shots\\006-queue-after.png",
+   "ok": true
+  },
+  {
+   "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-4\\out\\02-review-account-refusal\\slice-2-shots\\008-refusal.png",
+   "ok": true
+  }
+ ],
+ "recipe": "review-account-refusal-desktop.json",
+ "steps": [
+  {
+   "id": "settle",
+   "ok": true,
+   "elapsed_ms": 0
+  },
+  {
+   "id": "drafts-loaded",
+   "ok": true,
+   "elapsed_ms": 51
+  },
+  {
+   "id": "card",
+   "ok": true,
+   "elapsed_ms": 40
+  },
+  {
+   "id": "scroll-card",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1407
+  },
+  {
+   "id": "open",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 364
+  },
+  {
+   "id": "form",
+   "ok": true,
+   "elapsed_ms": 230,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-4\\out\\02-review-account-refusal\\slice-2-shots\\004-form.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "queue",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1397
+  },
+  {
+   "id": "queue-after",
+   "ok": true,
+   "elapsed_ms": 145,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-4\\out\\02-review-account-refusal\\slice-2-shots\\006-queue-after.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "toast-gone",
+   "ok": true,
+   "elapsed_ms": 4466
+  },
+  {
+   "id": "refusal",
+   "ok": true,
+   "elapsed_ms": 194,
+   "screenshot": {
+    "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-4\\out\\02-review-account-refusal\\slice-2-shots\\008-refusal.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:a4c7f18cf58c5c0b",
+  "fnv1a64:76c54f6e7535a38e"
+ ],
+ "split": true,
+ "ok": true
+}

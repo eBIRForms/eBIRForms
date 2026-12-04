@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "name": "e2e-review-account-refusal-desktop",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "drafts-loaded",
+   "op": "wait_until",
+   "target": "home-tile-drafts",
+   "name": "Drafts: 1",
+   "timeout_ms": 10000,
+   "needs": [
+    "settle"
+   ]
+  }
+ ]
+}

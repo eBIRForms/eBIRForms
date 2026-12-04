@@ -1,0 +1,19 @@
+2026-12-04T15:01:25.573Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\batch12-pre-a2557f67\windows-runs\owner-return-handoff-p1r1\mock-state	started	0ms
+2026-12-04T15:01:27.089Z	mock-account	127.0.0.1:3008	listening	1515ms
+2026-12-04T15:01:27.089Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150123-f83ac6e4\bir_data.db	started	0ms
+2026-12-04T15:01:33.262Z	wait	window plane	ready	6170ms
+2026-12-04T15:01:33.262Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150123-f83ac6e4\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:01:37.987Z	recipe	sign-in-mock-fresh	pass	4674ms
+2026-12-04T15:01:38.045Z	app.info	info	answered	56ms
+2026-12-04T15:01:38.594Z	recipe	setup-start	pass	548ms
+2026-12-04T15:01:39.411Z	resolve	$tin_field	new-tp-tin	39ms
+2026-12-04T15:01:45.396Z	recipe	sign-up	pass	6802ms
+2026-12-04T15:01:45.605Z	recipe	client-second-profile	pass	208ms
+2026-12-04T15:01:52.441Z	recipe	enable-client-handoff	pass	6836ms
+2026-12-04T15:01:54.512Z	recipe	client-sign-in-open	pass	2070ms
+2026-12-04T15:01:55.594Z	recipe	client-sign-in-submit	pass	1082ms
+2026-12-04T15:01:57.290Z	recipe	client-scope-proof	pass	1697ms
+2026-12-04T15:02:00.583Z	recipe	owner-return-first-pin	pass	3293ms
+2026-12-04T15:02:00.650Z	stop	app	stopped	66ms
+2026-12-04T15:02:00.709Z	stop	mock-account	stopped	58ms
+2026-12-04T15:02:00.711Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150123-f83ac6e4	mock device store and scratch database removed	0ms

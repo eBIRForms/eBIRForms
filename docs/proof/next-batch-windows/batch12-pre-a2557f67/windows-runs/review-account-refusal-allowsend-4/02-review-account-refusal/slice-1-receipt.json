@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-review-account-refusal-desktop",
+  "fingerprint": "fnv1a64:a4c7f18cf58c5c0b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "settle",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "drafts-loaded",
+      "ok": true,
+      "elapsed_ms": 51
+    }
+  ],
+  "elapsed_ms": 52
+}

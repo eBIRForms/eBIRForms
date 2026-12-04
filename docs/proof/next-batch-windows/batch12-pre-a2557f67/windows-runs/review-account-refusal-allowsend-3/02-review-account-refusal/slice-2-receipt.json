@@ -1,0 +1,79 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-review-account-refusal-desktop",
+  "fingerprint": "fnv1a64:76c54f6e7535a38e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "card",
+      "ok": true,
+      "elapsed_ms": 44
+    },
+    {
+      "id": "scroll-card",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1385
+    },
+    {
+      "id": "open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 376
+    },
+    {
+      "id": "form",
+      "ok": true,
+      "elapsed_ms": 225,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-3\\out\\02-review-account-refusal\\slice-2-shots\\004-form.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "queue",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1384
+    },
+    {
+      "id": "queue-after",
+      "ok": true,
+      "elapsed_ms": 139,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-3\\out\\02-review-account-refusal\\slice-2-shots\\006-queue-after.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "toast-gone",
+      "ok": true,
+      "elapsed_ms": 4367
+    },
+    {
+      "id": "refusal",
+      "ok": true,
+      "elapsed_ms": 189,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-3\\out\\02-review-account-refusal\\slice-2-shots\\008-refusal.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-3\\out\\02-review-account-refusal\\slice-2-shots\\004-form.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-3\\out\\02-review-account-refusal\\slice-2-shots\\006-queue-after.png",
+      "ok": true
+    },
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-3\\out\\02-review-account-refusal\\slice-2-shots\\008-refusal.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 8113
+}

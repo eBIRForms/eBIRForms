@@ -1,0 +1,12 @@
+2026-12-04T14:55:27.654Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\batch12-pre-a2557f67\windows-runs\sign-out-mock-p0r1\mock-state	started	0ms
+2026-12-04T14:55:29.166Z	mock-account	127.0.0.1:3008	listening	1511ms
+2026-12-04T14:55:30.271Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-145526-47477382\bir_data.db	legacy fixture generated	0ms
+2026-12-04T14:55:30.272Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-145526-47477382\bir_data.db	started	0ms
+2026-12-04T14:55:36.398Z	wait	window plane	ready	6125ms
+2026-12-04T14:55:36.399Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-145526-47477382\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T14:55:41.760Z	recipe	sign-in-mock	pass	5323ms
+2026-12-04T14:55:41.791Z	app.info	info	answered	30ms
+2026-12-04T14:55:44.418Z	recipe	sign-out-mock	pass	2626ms
+2026-12-04T14:55:44.483Z	stop	app	stopped	65ms
+2026-12-04T14:55:44.539Z	stop	mock-account	stopped	55ms
+2026-12-04T14:55:44.542Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-145526-47477382	mock device store and scratch database removed	0ms

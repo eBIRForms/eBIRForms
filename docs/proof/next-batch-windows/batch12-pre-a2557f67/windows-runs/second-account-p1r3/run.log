@@ -1,0 +1,21 @@
+2026-12-04T15:09:57.271Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\batch12-pre-a2557f67\windows-runs\second-account-p1r3\mock-state	started	0ms
+2026-12-04T15:09:58.786Z	mock-account	127.0.0.1:3008	listening	1514ms
+2026-12-04T15:09:58.786Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150955-0955c4bb\bir_data.db	started	0ms
+2026-12-04T15:10:04.917Z	wait	window plane	ready	6129ms
+2026-12-04T15:10:04.918Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150955-0955c4bb\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:10:09.548Z	recipe	sign-in-a	pass	4566ms
+2026-12-04T15:10:09.576Z	app.info	info	answered	26ms
+2026-12-04T15:10:10.147Z	recipe	setup-a	pass	570ms
+2026-12-04T15:10:10.914Z	resolve	$tin_field	new-tp-tin	31ms
+2026-12-04T15:10:16.778Z	recipe	taxpayer-a	pass	6630ms
+2026-12-04T15:10:19.340Z	recipe	sign-out-a	pass	2563ms
+2026-12-04T15:10:23.790Z	recipe	sign-in-b	pass	4450ms
+2026-12-04T15:10:24.337Z	recipe	setup-b	pass	547ms
+2026-12-04T15:10:25.146Z	resolve	$tin_field	new-tp-tin	31ms
+2026-12-04T15:10:30.712Z	recipe	taxpayer-b	pass	6374ms
+2026-12-04T15:10:33.293Z	recipe	sign-out-b	pass	2580ms
+2026-12-04T15:10:36.894Z	recipe	sign-in-a-return	pass	3602ms
+2026-12-04T15:10:37.764Z	recipe	a-sees-a-not-b	pass	869ms
+2026-12-04T15:10:37.827Z	stop	app	stopped	62ms
+2026-12-04T15:10:37.876Z	stop	mock-account	stopped	49ms
+2026-12-04T15:10:37.880Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150955-0955c4bb	not removed: [WinError 5] Access is denied: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-150955-0955c4bb\\rooms\\38de90f9a2e5e20840bbac84dfce5947\\bir_data.db-shm'	0ms

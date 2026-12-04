@@ -1,0 +1,14 @@
+2026-12-04T15:08:23.325Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\batch12-pre-a2557f67\windows-runs\windows-hello-no-hardware-p1r3\mock-state	started	0ms
+2026-12-04T15:08:24.846Z	mock-account	127.0.0.1:3008	listening	1521ms
+2026-12-04T15:08:24.855Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150821-111db3b5\bir_data.db	started	0ms
+2026-12-04T15:08:30.987Z	wait	window plane	ready	6130ms
+2026-12-04T15:08:30.988Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150821-111db3b5\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:08:35.659Z	recipe	sign-in-mock-fresh	pass	4644ms
+2026-12-04T15:08:35.711Z	app.info	info	answered	51ms
+2026-12-04T15:08:36.279Z	recipe	setup-start	pass	566ms
+2026-12-04T15:08:37.125Z	resolve	$tin_field	new-tp-tin	35ms
+2026-12-04T15:08:42.799Z	recipe	sign-up	pass	6519ms
+2026-12-04T15:08:46.083Z	recipe	windows-hello-no-hardware	pass	3284ms
+2026-12-04T15:08:46.135Z	stop	app	stopped	51ms
+2026-12-04T15:08:46.186Z	stop	mock-account	stopped	51ms
+2026-12-04T15:08:46.187Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-150821-111db3b5	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-150821-111db3b5\\rooms\\d3f9e66c847a05bf67644b3840ee6d53\\bir_data.db'	0ms

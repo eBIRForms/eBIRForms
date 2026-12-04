@@ -1,0 +1,69 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "windows-owner-return",
+  "fingerprint": "fnv1a64:d5df3922939dcc76",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 34
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 343
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 36
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 410
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 767
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 36
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1460
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 173,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\owner-return-handoff-p1r1\\out\\09-owner-return-first-pin\\009-s10.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\owner-return-handoff-p1r1\\out\\09-owner-return-first-pin\\009-s10.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3271
+}

@@ -1,0 +1,13 @@
+2026-12-04T15:36:58.440Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\batch12-pre-a2557f67\windows-runs\review-account-refusal-allowsend-3\mock-state --practice account-review@example.com	started	0ms
+2026-12-04T15:36:59.968Z	mock-account	127.0.0.1:3008	listening	1526ms
+2026-12-04T15:37:01.081Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-153656-9cd6d4bf\rooms\c5b757cfb5d850eb8770ebb74939cb23\bir_data.db	legacy fixture generated	0ms
+2026-12-04T15:37:01.133Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-153656-9cd6d4bf\bir_data.db	started	0ms
+2026-12-04T15:37:07.347Z	wait	window plane	ready	6212ms
+2026-12-04T15:37:07.348Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-153656-9cd6d4bf\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T15:37:12.267Z	recipe	sign-in-review-account	pass	4888ms
+2026-12-04T15:37:12.320Z	app.info	info	answered	52ms
+2026-12-04T15:37:12.442Z	resolve	$draft_card	due-11111111400000-0619E-2026-11	59ms
+2026-12-04T15:37:20.572Z	recipe	review-account-refusal	pass	8247ms
+2026-12-04T15:37:20.627Z	stop	app	stopped	54ms
+2026-12-04T15:37:20.677Z	stop	mock-account	stopped	49ms
+2026-12-04T15:37:20.678Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-153656-9cd6d4bf	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-153656-9cd6d4bf\\rooms\\c5b757cfb5d850eb8770ebb74939cb23\\bir_data.db'	0ms

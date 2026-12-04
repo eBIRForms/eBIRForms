@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "client-scope-proof",
+  "fingerprint": "fnv1a64:fd12cd7348564368",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 32
+    },
+    {
+      "id": "s1a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1413
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 171,
+      "screenshot": {
+        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p1r1\\out\\09-client-scope-proof\\003-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 30
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\client-handoff-p1r1\\out\\09-client-scope-proof\\003-s2.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1649
+}

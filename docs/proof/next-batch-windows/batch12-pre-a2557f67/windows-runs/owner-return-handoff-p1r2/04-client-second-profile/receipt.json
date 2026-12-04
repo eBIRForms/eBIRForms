@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "client-second-profile",
+  "fingerprint": "fnv1a64:71d6d7c3ef0ae50c",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "seed-owner-pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 37,
+      "result": {
+        "created": false,
+        "name": "E2E OWNER TAXPAYER",
+        "status": "ok",
+        "tin": "11111111400000"
+      }
+    },
+    {
+      "id": "save-client",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 35,
+      "result": {
+        "created": true,
+        "name": "E2E CLIENT TAXPAYER",
+        "status": "ok",
+        "tin": "00065432100000"
+      }
+    },
+    {
+      "id": "select-owner",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 38,
+      "result": {
+        "candidates": [
+          {
+            "archived": false,
+            "branch": "00000",
+            "last4": "0000",
+            "name": "E2E OWNER TAXPAYER",
+            "rdo": "040",
+            "selected": false,
+            "tin": "11111111400000"
+          }
+        ],
+        "selected": {
+          "tin": "11111111400000"
+        },
+        "status": "ok"
+      }
+    }
+  ],
+  "elapsed_ms": 110
+}

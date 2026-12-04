@@ -1,0 +1,16 @@
+2026-12-04T14:53:50.784Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --state C:\Users\Administrator\BuwizNsh\evidence\batch12-pre-a2557f67\windows-runs\legacy-unlock-one-pin-p0r1\mock-state	started	0ms
+2026-12-04T14:53:52.299Z	mock-account	127.0.0.1:3008	listening	1514ms
+2026-12-04T14:53:53.446Z	plant	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-145349-d104786a\bir_data.db	legacy fixture generated	0ms
+2026-12-04T14:53:53.447Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-145349-d104786a\bir_data.db	started	0ms
+2026-12-04T14:53:59.601Z	wait	window plane	ready	6153ms
+2026-12-04T14:53:59.602Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-145349-d104786a\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-04T14:54:01.600Z	recipe	legacy-unlock-sign-in	pass	1969ms
+2026-12-04T14:54:01.623Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	22ms
+2026-12-04T14:54:01.894Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	20ms
+2026-12-04T14:54:02.162Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	17ms
+2026-12-04T14:54:02.467Z	app.info	info	no answer: error: The app is locked. Sign in on the computer first, then ask again.	54ms
+2026-12-04T14:54:02.737Z	app.info	info	answered	18ms
+2026-12-04T14:54:04.048Z	recipe	legacy-unlock-one-pin	pass	1310ms
+2026-12-04T14:54:04.104Z	stop	app	stopped	55ms
+2026-12-04T14:54:04.155Z	stop	mock-account	stopped	51ms
+2026-12-04T14:54:04.157Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261204-145349-d104786a	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-145349-d104786a\\rooms\\b08df67588edb1a407e6aa1e8ed00b3a\\bir_data.db'	0ms

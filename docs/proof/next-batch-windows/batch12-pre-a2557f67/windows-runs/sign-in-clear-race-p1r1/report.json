@@ -1,0 +1,38 @@
+{
+ "suite": "sign-in-clear-race",
+ "target": "windows",
+ "started": "20261204-150200",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\sign-in-clear-race-p1r1\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "a2557f67",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-150200-7727c9f4",
+ "recipes": [
+  {
+   "name": "sign-in-clear-race",
+   "status": "pass",
+   "ms": 11186,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-clear-race-steps.json"
+  }
+ ]
+}

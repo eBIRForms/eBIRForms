@@ -1,0 +1,46 @@
+{
+ "suite": "review-account-refusal",
+ "target": "windows",
+ "started": "20261204-153656",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\review-account-refusal-allowsend-3\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "a2557f67",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-153656-9cd6d4bf",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-153656-9cd6d4bf\\rooms\\c5b757cfb5d850eb8770ebb74939cb23\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-review-account",
+   "status": "pass",
+   "ms": 4888,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-review.wants"
+  },
+  {
+   "name": "review-account-refusal",
+   "status": "pass",
+   "ms": 8247,
+   "note": null,
+   "file": "agent-recipes\\e2e\\review-account-refusal-desktop.json"
+  }
+ ]
+}

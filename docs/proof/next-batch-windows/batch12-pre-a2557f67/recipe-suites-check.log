@@ -1,0 +1,2 @@
+suites 50 problem_suites 1
+PROBLEM agent-recipes/e2e\android-420.json rc 1 FAIL  recipe 5 (money-home): android-420-money-home.json: step h2 needs system.foreground, which android phone hosts do not list in hello.features | FAIL  recipe 5 (money-home): android-420-money-home.json: step h8 needs system.foreground, which android phone hosts do not list in hello.features | android-420.json: 5 recipes, 8 files validated by gpui-agent-cli 0.5.0, 2 problem(s)

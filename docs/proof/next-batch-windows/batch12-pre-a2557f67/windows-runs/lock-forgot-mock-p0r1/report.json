@@ -1,0 +1,53 @@
+{
+ "suite": "lock-forgot-mock",
+ "target": "windows",
+ "started": "20261204-143027",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\batch12-pre-a2557f67\\windows-runs\\lock-forgot-mock-p0r1\\out",
+ "cli_version": "0.5.0",
+ "app_commit": "a2557f67",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-143027-d6a4a7ae",
+ "database_path": "C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261204-143027-d6a4a7ae\\rooms\\d9407ed1d95e89657be2f2f7e6cc02cc\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 7775,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock.wants"
+  },
+  {
+   "name": "lock-forgot-mock",
+   "status": "pass",
+   "ms": 5016,
+   "note": null,
+   "file": "agent-recipes\\e2e\\lock-forgot-mock.wants"
+  },
+  {
+   "name": "pin-reset-mails",
+   "status": "pass",
+   "ms": 0,
+   "note": null,
+   "file": null
+  }
+ ]
+}
