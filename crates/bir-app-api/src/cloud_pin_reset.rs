@@ -101,7 +101,7 @@ fn step_value(step: &str, expires_in: i64, error: Option<&PinResetError>) -> Hos
         .into())
 }
 
-fn start_now(
+pub(crate) fn start_now(
     http: &mut dyn cloud_account::Http,
     device_name: Option<&str>,
     now: i64,
@@ -141,7 +141,7 @@ fn check_value(outcome: &str, error: Option<&PinResetError>) -> HostResult {
         .into())
 }
 
-fn verify_now(http: &mut dyn cloud_account::Http, code: &str, now: i64) -> HostResult {
+pub(crate) fn verify_now(http: &mut dyn cloud_account::Http, code: &str, now: i64) -> HostResult {
     let pending = pending_lock().clone();
     let Some(pending) = pending else {
         return check_value("unavailable", Some(&PinResetError::Unavailable));
@@ -156,7 +156,14 @@ fn verify_now(http: &mut dyn cloud_account::Http, code: &str, now: i64) -> HostR
     match pin_reset::verify(http, &server_url, &token, &pending.request_id, code) {
         Ok(_verified) => {
             *pending_lock() = None;
-            crate::owner_lock_module::record_email_sign_in_for_reset();
+            // Invalidate any unlock already in flight before touching the client truth; the room
+            // database write lock then serializes the clear with a client sign-in, and only the new
+            // lock generation receives the reset proof.
+            crate::account_gate::lock_room_unlocked();
+            crate::bir_module::with_account_database(|db| {
+                crate::client_session::clear_taxpayer_sign_in(db)
+            })?;
+            crate::owner_lock_module::record_pin_reset_proof();
             check_value("verified", None)
         }
         Err(error @ PinResetError::Refused { .. }) => {

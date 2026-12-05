@@ -71,6 +71,15 @@ function clientHandoffNow(): boolean {
   }
 }
 
+/** Client entry waits while a reset proof is still owed its new PIN. */
+function ownerResetPendingNow(): boolean {
+  try {
+    return store.call("owner_lock_state").reset_waiting === true;
+  } catch {
+    return false;
+  }
+}
+
 /** TIN plus that account's own PIN or authenticator code. */
 function submitSignIn(): void {
   dismissWaitingNotice();
@@ -78,6 +87,7 @@ function submitSignIn(): void {
   if ("error" in t) return fail(t.error);
   if (t.admin && app.clientSignInEntry()) return fail(CLIENT_ENTRY_OWNER_PROOF);
   if (!t.admin && !clientHandoffNow()) return fail("Client sign-in is off.");
+  if (ownerResetPendingNow()) return fail("The owner is setting a new PIN. Try again after that.");
   const totp = method() === "totp";
   const code = totp ? tpTotp() : tpPin();
   const short = codeLengthError(totp, code);

@@ -1,0 +1,180 @@
+{
+ "v": 1,
+ "description": "ios mock-account proof for #532 box 2: a client without a PIN receives one only through the selected profile screens; a wrong owner PIN writes nothing; client sign-in then reaches only that client; the owner returns; removal makes the same sign-in fail.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E OWNER TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "tin_root": "111111114",
+  "owner_tin_root": "111111114",
+  "client_tin": "00065432100000",
+  "client_tin_root": "000654321",
+  "client_name": "E2E CLIENT TAXPAYER",
+  "pin": "1357",
+  "client_pin": "4321",
+  "owner_pin": "1357",
+  "wrong_owner_pin": "9753"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock",
+   "file": "sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "required": true,
+   "file": "setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "required": true,
+   "linux": "sign-up-linux.wants",
+   "macos": "sign-up-macos.wants",
+   "ios": "sign-up-phone.json",
+   "windows": "sign-up-windows.wants",
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "client-second-profile-no-pin",
+   "plane": "data",
+   "required": true,
+   "file": "client-second-profile-no-pin.json"
+  },
+  {
+   "name": "row-absent-handoff-off",
+   "required": true,
+   "file": "client-pin-row-absent-ios.json"
+  },
+  {
+   "name": "enable-client-handoff",
+   "required": true,
+   "linux": "linux-enable-client-handoff.json",
+   "macos": "macos-enable-client-handoff.json",
+   "ios": "ios-enable-client-handoff.json",
+   "windows": "windows-enable-client-handoff.json"
+  },
+  {
+   "name": "row-present-handoff-on",
+   "required": true,
+   "file": "client-pin-row-present-ios.json"
+  },
+  {
+   "name": "owner-row-absent",
+   "required": true,
+   "file": "client-pin-owner-row-absent-ios.json"
+  },
+  {
+   "name": "wrong-owner-writes-nothing",
+   "required": true,
+   "file": "client-pin-wrong-owner-ios.json",
+   "accounts": "mock"
+  },
+  {
+   "name": "wrong-write-open-signin",
+   "required": true,
+   "file": "client-pin-sign-in-open-ios.json"
+  },
+  {
+   "name": "wrong-write-signin-refused",
+   "required": true,
+   "file": "client-pin-sign-in-refused-ios.json",
+   "accounts": "mock",
+   "sign_in": true
+  },
+  {
+   "name": "owner-return-before-set",
+   "required": true,
+   "file": "client-pin-owner-return-ios.json",
+   "accounts": "mock",
+   "sign_in": true
+  },
+  {
+   "name": "set-client-pin-through-screens",
+   "required": true,
+   "file": "client-pin-set-ios.json",
+   "accounts": "mock"
+  },
+  {
+   "name": "client-sign-in-open",
+   "required": true,
+   "linux": "client-sign-in-open.json",
+   "macos": "macos-client-sign-in-open.json",
+   "ios": "client-sign-in-open.json",
+   "windows": "windows-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "required": true,
+   "sign_in": true,
+   "file": "client-sign-in-submit.json",
+   "accounts": "mock"
+  },
+  {
+   "name": "client-scope-proof",
+   "required": true,
+   "file": "client-scope-proof.json"
+  },
+  {
+   "name": "owner-return-client-logout",
+   "required": true,
+   "file": "client-pin-client-logout-ios.json"
+  },
+  {
+   "name": "owner-return-after-client",
+   "required": true,
+   "file": "client-pin-owner-return-signin.json",
+   "accounts": "mock",
+   "sign_in": true
+  },
+  {
+   "name": "owner-home-after-client",
+   "required": true,
+   "file": "client-pin-owner-home-ios.json"
+  },
+  {
+   "name": "owner-logout-locks",
+   "file": "client-pin-logout-lock-ios.json",
+   "required": true
+  },
+  {
+   "name": "owner-unlock-after-logout",
+   "sign_in": true,
+   "accounts": "mock",
+   "file": "client-pin-owner-unlock.json",
+   "required": true
+  },
+  {
+   "name": "remove-client-pin-through-screens",
+   "required": true,
+   "file": "client-pin-remove-ios.json",
+   "accounts": "mock"
+  },
+  {
+   "name": "removed-open-signin",
+   "required": true,
+   "file": "client-pin-sign-in-open-ios.json"
+  },
+  {
+   "name": "removed-signin-refused",
+   "required": true,
+   "file": "client-pin-sign-in-refused-ios.json",
+   "accounts": "mock",
+   "sign_in": true
+  }
+ ]
+}
