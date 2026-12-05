@@ -83,10 +83,22 @@
    "id": "s9"
   },
   {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "s9s"
+  },
+  {
+   "op": "press",
+   "target": "settings-client-pin-owner-cells",
+   "id": "s10p"
+  },
+  {
    "op": "type",
    "target": "settings-client-pin-owner-cells",
    "text": "$pin",
-   "id": "s10"
+   "id": "s10",
+   "key_delay_ms": 120
   },
   {
    "op": "wait_until",

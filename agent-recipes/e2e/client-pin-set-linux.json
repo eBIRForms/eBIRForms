@@ -73,10 +73,16 @@
    "id": "s7"
   },
   {
+   "op": "press",
+   "target": "settings-client-pin-cells",
+   "id": "s8p"
+  },
+  {
    "op": "type",
    "target": "settings-client-pin-cells",
    "text": "$client_pin",
-   "id": "s8"
+   "id": "s8",
+   "key_delay_ms": 120
   },
   {
    "op": "click",
@@ -90,10 +96,22 @@
    "id": "s10"
   },
   {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "s10s"
+  },
+  {
+   "op": "press",
+   "target": "settings-client-pin-owner-cells",
+   "id": "s11p"
+  },
+  {
    "op": "type",
    "target": "settings-client-pin-owner-cells",
    "text": "$pin",
-   "id": "s11"
+   "id": "s11",
+   "key_delay_ms": 120
   },
   {
    "op": "wait_until",

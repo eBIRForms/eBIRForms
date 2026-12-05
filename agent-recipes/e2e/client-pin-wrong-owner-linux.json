@@ -73,10 +73,16 @@
    "id": "w1"
   },
   {
+   "op": "press",
+   "target": "settings-client-pin-cells",
+   "id": "w2p"
+  },
+  {
    "op": "type",
    "target": "settings-client-pin-cells",
    "text": "$client_pin",
-   "id": "w2"
+   "id": "w2",
+   "key_delay_ms": 120
   },
   {
    "op": "click",
@@ -90,10 +96,22 @@
    "id": "w4"
   },
   {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "w4s"
+  },
+  {
+   "op": "press",
+   "target": "settings-client-pin-owner-cells",
+   "id": "w5p"
+  },
+  {
    "op": "type",
    "target": "settings-client-pin-owner-cells",
    "text": "$wrong_owner_pin",
-   "id": "w5"
+   "id": "w5",
+   "key_delay_ms": 120
   },
   {
    "op": "wait_until",
