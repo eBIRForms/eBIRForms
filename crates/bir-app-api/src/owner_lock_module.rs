@@ -2671,8 +2671,7 @@ mod tests {
         .unwrap();
     }
 
-    fn write_first_pin_client_room(room: &Room) {
-        write_first_pin_claim(room, bir_core::legacy_claim::UnlockedBy::RecoveryKey);
+    fn write_first_pin_client_room() {
         crate::bir_module::with_lock_database(|db| {
             db.set_setting("access_mode", "helpdesk")
                 .map_err(|error| HostError::new(error.to_string()))?;
@@ -2719,8 +2718,10 @@ mod tests {
     }
 
     fn sign_first_pin_client_in(room: &Room) {
-        write_first_pin_client_room(room);
+        write_first_pin_client_room();
         sign_fixture_client_in();
+        // The record predates the completed older-data claim in these fixtures: the claim row lands after it.
+        write_first_pin_claim(room, bir_core::legacy_claim::UnlockedBy::RecoveryKey);
         assert!(crate::client_session::client_session_active_here());
         assert!(crate::account_gate::room_unlocked());
     }
@@ -3168,7 +3169,7 @@ mod tests {
     }
 
     fn write_plain_client_room(room: &Room) {
-        write_first_pin_client_room(room);
+        write_first_pin_client_room();
         rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
             .unwrap()
             .execute(
@@ -3385,6 +3386,226 @@ mod tests {
                 .map_err(|error| HostError::new(error.to_string()))
         })
         .unwrap();
+    }
+
+    fn write_first_pin_entry_room(room: &Room, solo: bool) {
+        write_first_pin_claim(room, bir_core::legacy_claim::UnlockedBy::RecoveryKey);
+        crate::bir_module::with_lock_database(|db| {
+            for (root, name) in [
+                ("000111225", "Owner Example Corp"),
+                ("000123453", "Client Example Corp"),
+            ] {
+                db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                    tin_root: root.into(),
+                    name: name.into(),
+                    taxpayer_type: bir_core::profile::TaxpayerType::Corporation,
+                    birth_date: None,
+                    head_office: bir_core::tax_profile::BranchFacts {
+                        rdo_code: "043".into(),
+                        registered_address: "2 Sample Road, Makati".into(),
+                        zip_code: "1200".into(),
+                        phone: "0280000001".into(),
+                        email: "books@example.com".into(),
+                    },
+                })
+                .map_err(|error| HostError::new(error.to_string()))?;
+            }
+            db.set_taxpayer_pin_hash("000123453", Some(&bir_core::crypto::hash_pin("4321")))
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_taxpayer_totp_secret("000123453", Some(FIRST_PIN_TOTP_SECRET))
+                .map_err(|error| HostError::new(error.to_string()))?;
+            if solo {
+                db.set_setting("admin_tin_root", "000111225")
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_setting("access_mode", "solo")
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_taxpayer_pin_hash("000111225", Some(&bir_core::crypto::hash_pin("0817")))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_taxpayer_totp_secret("000111225", Some(FIRST_PIN_TOTP_SECRET))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+            } else {
+                db.set_setting("access_mode", "helpdesk")
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_setting("app_lock_pin_hash", &bir_core::crypto::hash_pin("0817"))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_setting("app_totp_secret", FIRST_PIN_TOTP_SECRET)
+                    .map_err(|error| HostError::new(error.to_string()))?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn first_pin_entry_attempts(room_name: &str, solo: bool, claiming: bool) {
+        let room = Room::open(room_name);
+        write_first_pin_entry_room(&room, solo);
+        assert_eq!(state()["first_pin_proof_required"], true);
+        if claiming {
+            assert!(
+                crate::account_gate::unlock_room(
+                    crate::account_gate::room_lock_generation(),
+                    crate::account_gate::UnlockSubject::Owner,
+                )
+                .unwrap()
+            );
+        }
+        assert_eq!(crate::account_gate::room_unlocked(), claiming);
+        let bir = crate::bir_module::module();
+        let code = first_pin_current_code(FIRST_PIN_TOTP_SECRET);
+        let cases = [
+            (
+                "verify_taxpayer_pin",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("4321".into()),
+                ],
+            ),
+            (
+                "verify_taxpayer_totp",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str(code.clone()),
+                ],
+            ),
+            (
+                "sign_in_taxpayer_pin",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("4321".into()),
+                ],
+            ),
+            (
+                "sign_in_taxpayer_totp",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str(code.clone()),
+                ],
+            ),
+            (
+                "open_taxpayer_with_admin_pin",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("0817".into()),
+                ],
+            ),
+            (
+                "open_taxpayer_with_admin_totp",
+                vec![HostValue::Str("000123453".into()), HostValue::Str(code)],
+            ),
+        ];
+        for _round in 0..6 {
+            for (verb, arguments) in &cases {
+                assert_eq!(
+                    bir.call(verb, &HostArguments::new(arguments.clone()))
+                        .unwrap(),
+                    HostValue::Bool(false),
+                    "{verb} opened the proof-required room"
+                );
+                assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+                assert_eq!(crate::account_gate::room_unlocked(), claiming);
+            }
+        }
+        let store = bir_core::rooms::device_store_here();
+        let client_key = bir_core::owner_lock::AttemptKey::client(Some(&room.id), "000123453");
+        let admin_key = bir_core::owner_lock::AttemptKey::admin(Some(&room.id));
+        assert_eq!(
+            store
+                .with(false, |store| store.attempts(&client_key))
+                .unwrap()
+                .unwrap(),
+            bir_core::owner_lock::AttemptRow::default()
+        );
+        assert_eq!(
+            store
+                .with(false, |store| store.attempts(&admin_key))
+                .unwrap()
+                .unwrap(),
+            bir_core::owner_lock::AttemptRow::default()
+        );
+    }
+
+    #[test]
+    fn first_pin_client_credentials_do_not_open_a_helpdesk_proof_required_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_entry_attempts("user-first-pin-client-entry-helpdesk", false, false);
+    }
+
+    #[test]
+    fn first_pin_client_credentials_do_not_open_a_solo_proof_required_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_entry_attempts("user-first-pin-client-entry-solo", true, false);
+    }
+
+    #[test]
+    fn first_pin_client_credentials_do_not_open_a_claiming_helpdesk_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_entry_attempts("user-first-pin-client-claiming-helpdesk", false, true);
+    }
+
+    #[test]
+    fn first_pin_client_credentials_do_not_open_a_claiming_solo_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_entry_attempts("user-first-pin-client-claiming-solo", true, true);
+    }
+
+    #[test]
+    fn first_pin_client_sign_in_returns_after_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-client-after-owner-pin");
+        write_first_pin_entry_room(&room, false);
+        rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
+            .unwrap()
+            .execute(
+                "UPDATE owner_lock SET pin_phc = ?1 WHERE room_id = ?2",
+                params![bir_core::crypto::hash_pin("0817"), room.id.as_str()],
+            )
+            .unwrap();
+        assert_eq!(state()["first_pin_proof_required"], false);
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(true)
+        );
+    }
+
+    #[test]
+    fn typed_pin_and_never_proof_rooms_keep_client_sign_in() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-client-typed-pin-claim");
+        write_first_pin_entry_room(&room, false);
+        write_first_pin_claim(&room, bir_core::legacy_claim::UnlockedBy::Pin);
+        assert_eq!(state()["first_pin_proof_required"], false);
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(true)
+        );
     }
 
     #[test]

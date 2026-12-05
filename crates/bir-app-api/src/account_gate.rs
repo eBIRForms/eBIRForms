@@ -89,6 +89,12 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
             return Ok(false);
         }
     }
+    // A client never opens a room whose first owner PIN still owes its proof, whatever verb reached here.
+    if matches!(subject, UnlockSubject::Client(_))
+        && crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some()
+    {
+        return Ok(false);
+    }
     // The client truth is the persisted sign-in record, never process memory. An owner subject
     // clears it before the owner binding write; a client subject writes exactly that client's TIN.
     // A read failure is not a client session for this proof. The record changes only when this proof
