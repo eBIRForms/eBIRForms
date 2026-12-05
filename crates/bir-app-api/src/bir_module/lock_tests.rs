@@ -173,6 +173,69 @@ fn locked_account_room_with_filing_pin() -> LegacyRoom {
     room
 }
 
+/// A rooms-mode account room in the ordinary Open phase, with a real owner PIN in device.db.
+fn open_account_room_with_owner_pin() -> LegacyRoom {
+    let turn = crate::open_room::room_test_turn();
+    let folder = tempfile::tempdir().unwrap();
+    bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+    let layout = bir_core::rooms::Layout::at(folder.path().to_path_buf());
+    std::fs::create_dir_all(layout.device_dir()).unwrap();
+    let id = bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test");
+    bir_core::rooms::DeviceStore::open(&layout)
+        .unwrap()
+        .add_room(&bir_core::rooms::RoomRecord {
+            room_id: id.clone(),
+            origin: "https://api.buwiz.test".into(),
+            user_id: "lock-test".into(),
+            email: None,
+            created_at: "2026-12-01T00:00:00+00:00".into(),
+            from_legacy: false,
+        })
+        .unwrap();
+    layout.create_room_dir(&id).unwrap();
+    let claimant = bir_core::legacy_claim::Claimant {
+        server_url: "https://api.buwiz.test".into(),
+        user_id: "lock-test".into(),
+        email: None,
+        practice: false,
+    };
+    let _ = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
+        .unwrap()
+        .start(&claimant);
+    let (handle, _) = crate::session::open_room_in_place_for_test(
+        &layout,
+        id,
+        "lock-test".into(),
+        "https://api.buwiz.test".into(),
+    )
+    .unwrap();
+    crate::account_gate::set_unlocked(true);
+    let room = LegacyRoom {
+        _turn: turn,
+        folder,
+        handle,
+    };
+    owner_async("set_owner_pin", "0817").unwrap();
+    assert!(crate::account_gate::room_unlocked());
+    room
+}
+
+fn handoff_on() {
+    with_database(|db| {
+        db.set_setting("client_handoff", "1").map_err(db_error)?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn client_pin_write(tin: &str, pin: HostValue, owner_pin: &str) -> HostResult {
+    futures::executor::block_on(set_client_pin(&args(vec![
+        text(tin),
+        pin,
+        text(owner_pin),
+    ]))?)
+}
+
 fn mark_account_room(room: &LegacyRoom) {
     let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
     let id = bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test");
@@ -209,6 +272,186 @@ fn locked<T>(result: Result<T, HostError>, way: &str) {
         error.message(),
         crate::account_gate::LOCKED_MESSAGE,
         "{way}"
+    );
+}
+
+#[test]
+fn set_client_pin_sets_changes_and_removes_the_pin_through_the_owner_gate() {
+    isolated(
+        "set_client_pin_sets_changes_and_removes_the_pin_through_the_owner_gate",
+        || {
+            let _room = open_account_room_with_owner_pin();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            handoff_on();
+
+            assert_eq!(
+                client_pin_write(OTHER_TIN, text("2468"), "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            let stored = with_database(|db| Ok(taxpayer_credentials(db, OTHER_ROOT)?.pin_hash))
+                .unwrap()
+                .unwrap();
+            assert!(stored.starts_with("$argon2id$"), "{stored}");
+            assert!(lock_now());
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+                HostValue::Bool(true),
+                "the PIN written through the screens' verb signs the client in"
+            );
+            let refused = client_pin_write(OTHER_TIN, text("9999"), "0817").unwrap_err();
+            assert_eq!(refused.message(), crate::client_scope::CLIENT_WRITE_REFUSED);
+            assert_eq!(
+                owner_async("verify_owner_pin", "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+
+            assert_eq!(
+                client_pin_write(OTHER_TIN, text("1357"), "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            assert!(lock_now());
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+                HostValue::Bool(false),
+                "the replaced PIN no longer opens"
+            );
+            crate::account_gate::lock_room_unlocked();
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("1357")])).unwrap(),
+                HostValue::Bool(true),
+                "the replacement opens"
+            );
+            assert_eq!(
+                owner_async("verify_owner_pin", "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+
+            assert_eq!(
+                client_pin_write(OTHER_TIN, HostValue::Null, "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            assert!(
+                with_database(|db| Ok(taxpayer_credentials(db, OTHER_ROOT)?.pin_hash.is_none()))
+                    .unwrap()
+            );
+            assert!(lock_now());
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("1357")])).unwrap(),
+                HostValue::Bool(false),
+                "a removed PIN no longer opens"
+            );
+        },
+    );
+}
+
+#[test]
+fn set_client_pin_refuses_wrong_owner_handoff_off_owner_profile_and_a_locked_room() {
+    isolated(
+        "set_client_pin_refuses_wrong_owner_handoff_off_owner_profile_and_a_locked_room",
+        || {
+            let _room = open_account_room_with_owner_pin();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+
+            let off = client_pin_write(OTHER_TIN, text("2468"), "0817").unwrap_err();
+            assert!(
+                off.message().contains("Turn client sign-in on"),
+                "{}",
+                off.message()
+            );
+            handoff_on();
+            assert_eq!(
+                client_pin_write(OTHER_TIN, text("2468"), "9999").unwrap(),
+                HostValue::Bool(false),
+                "a wrong owner PIN writes nothing"
+            );
+            assert!(
+                with_database(|db| Ok(taxpayer_credentials(db, OTHER_ROOT)?.pin_hash.is_none()))
+                    .unwrap()
+            );
+            assert!(
+                client_pin_write(TIN, text("2468"), "0817").is_err(),
+                "the solo owner's own profile is refused"
+            );
+            assert!(
+                client_pin_write("123", text("2468"), "0817").is_err(),
+                "a malformed TIN is refused"
+            );
+            assert!(
+                client_pin_write("11122233300000", text("2468"), "0817").is_err(),
+                "a TIN outside the room is refused"
+            );
+            assert!(
+                client_pin_write(OTHER_TIN, text("0817"), "0817").is_err(),
+                "the client PIN cannot equal the owner PIN"
+            );
+            assert!(lock_now());
+            assert!(
+                set_client_pin(&args(vec![text(OTHER_TIN), text("2468"), text("0817")])).is_err(),
+                "a locked room refuses before the write starts"
+            );
+        },
+    );
+}
+
+#[test]
+fn client_pin_write_clears_branch_copies_and_the_client_record() {
+    isolated(
+        "set_client_pin_clears_branch_copies_the_attempt_count_and_the_client_record",
+        || {
+            let _room = open_account_room_with_owner_pin();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            handoff_on();
+            with_database(|db| {
+                let mut profile = db.get_profile(OTHER_TIN).map_err(db_error)?.unwrap();
+                profile.profile_pin_hash = Some("stale-branch-copy".into());
+                db.save_profile(profile).map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let layout = bir_core::rooms::Layout::at(_room.folder.path().to_path_buf());
+            let room_id = bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test");
+            let key = bir_core::owner_lock::AttemptKey::client(Some(&room_id), OTHER_ROOT);
+            let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
+            let now = bir_core::boot_clock::read();
+            for _ in 0..6 {
+                let pending = match store.begin_try(&key, &now).unwrap() {
+                    bir_core::owner_lock::Begun::Ready(pending) => pending,
+                    bir_core::owner_lock::Begun::Waiting(_) => panic!("unexpected wait"),
+                };
+                store
+                    .settle_try(&pending, bir_core::owner_lock::TryOutcome::Missed)
+                    .unwrap();
+            }
+            assert!(store.attempts(&key).unwrap().failures > 0);
+
+            assert_eq!(
+                client_pin_write(OTHER_TIN, text("2468"), "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            assert_eq!(store.attempts(&key).unwrap().failures, 0);
+            with_database(|db| {
+                assert!(taxpayer_credentials(db, OTHER_ROOT)?.pin_hash.is_some());
+                let profile = db.get_profile(OTHER_TIN).map_err(db_error)?.unwrap();
+                assert_eq!(profile.profile_pin_hash, None);
+
+                // The exported verb refuses a live client scope before it reaches here. The transactional
+                // write itself is tested directly for the narrower race it closes: a record naming this
+                // same root that appears after the gate is removed with the PIN write, never left behind.
+                crate::client_session::record_taxpayer_sign_in(db, OTHER_ROOT)?;
+                db.write_client_pin_hash_for_profile(OTHER_TIN, None, || true)
+                    .map_err(db_error)?;
+                assert_eq!(crate::client_session::client_scope(db)?, None);
+                assert!(taxpayer_credentials(db, OTHER_ROOT)?.pin_hash.is_none());
+                Ok(())
+            })
+            .unwrap();
+        },
     );
 }
 

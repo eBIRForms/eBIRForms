@@ -10,6 +10,7 @@
 //   pin       the admin PIN to set before the app starts ("1234"); needs solo. With a PIN the app starts at the sign-in screen,
 //             so a test that wants Settings passes signin too
 //   biometric "windows_hello": the host offers Windows Hello, at first off; the Settings switch flips the fake state
+//   clientpin "on" | "off": fake the client-handoff switch and the owner-gated client-PIN write; the owner PIN is 0817 and calls never record a PIN
 //   signin    true: the admin is signed in (session admin) once the frame is up; "taxpayer": the demo taxpayer is (session taxpayer)
 //   jobs      true: a fake job table (a queued filing, a scheduled job, a failed one, an archived one, a completed one): delete,
 //             archive, purge and cancel_queued change it, and every call is listed in the readout
@@ -55,6 +56,7 @@ interface Params {
   second?: boolean | "nopin";
   pin?: string;
   biometric?: "windows_hello";
+  clientpin?: "on" | "off";
   totpSecret?: string;
   signin?: boolean | "taxpayer";
   google?: boolean | "unavailable" | "unavailable-connected" | "browser-fail";
@@ -326,6 +328,28 @@ function fakeBiometric(): void {
   });
 }
 
+function fakeClientPin(enabledAtStart: boolean): void {
+  let enabled = enabledAtStart;
+  const creds = new Map(bir.list_taxpayers().map((t) => [t.tin_root, bir.taxpayer_auth(t.tin_root)]));
+  swap("taxpayer_auth", () => (root) => creds.get(String(root)) ?? { has_pin: false, has_totp: false });
+  swap("client_handoff_state", () => () => ({ enabled, client_active: app.session().kind === "taxpayer" }));
+  swap("set_client_handoff", () => (on) => {
+    enabled = Boolean(on);
+    note(`set_client_handoff ${on}`);
+    return null;
+  });
+  swap("verify_owner_pin", () => async (pin) => pin === "0817");
+  swap("set_client_pin", () => async (tin, pin, ownerPin) => {
+    const root = String(tin).replace(/[- ]/g, "").slice(0, 9);
+    const owner = ownerPin === "0817" ? "owner-ok" : "owner-miss";
+    note(`set_client_pin ${root} ${pin === null ? "remove" : "write"} ${owner}`);
+    if (ownerPin !== "0817") return false;
+    const before = creds.get(root) ?? { has_pin: false, has_totp: false };
+    creds.set(root, { ...before, has_pin: pin !== null });
+    return true;
+  });
+}
+
 function seed(p: Params): void {
   const taxpayer = createDemoTaxpayer();
   const head = taxpayer.branches[0];
@@ -361,6 +385,7 @@ function Demo() {
   if (p.ebir) fakeEbir(p.ebir);
   if (p.update) fakeUpdate();
   if (p.biometric) fakeBiometric();
+  if (p.clientpin) fakeClientPin(p.clientpin === "on");
   if (p.google) fakeGoogle(p.google === true || p.google === "browser-fail", p.google === "unavailable-connected", p.google === "browser-fail");
   if (p.hotkey === "refuse") fakeHotkeyRefusal();
   if (p.hotkey === "note") noteHotkey();

@@ -1702,7 +1702,7 @@ function endSession(message: string | undefined, keepClientBit: boolean, ownerLo
   // Asked of the host now: a read that fails locks anyway (the lock screen says why and offers Retry), never opens.
   // Client sign-in starts from the owner lock itself, so that page's existence is already the proof of a PIN.
   if (!ownerLockAlreadyProven && s.kind !== "taxpayer" && readAccess() === false) {
-    toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
+    toast("With no device PIN there is nothing to sign back in with.", "lock");
     return;
   }
   // The focused amount is part of the session being put away: leave it now, as quitting or navigating does, before the lock hides the page.
@@ -1779,6 +1779,11 @@ function lockApp(): void {
 }
 
 function logOut(): void {
+  readOwnerGate();
+  if (ownerLockApplies() && session().kind !== "taxpayer") {
+    lockOwnerNow();
+    return;
+  }
   endSession("Signed out.", false);
   // A sign-in after Log out starts from Home, whoever signs in.
   lockedFrom = null;
