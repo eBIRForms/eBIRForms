@@ -336,7 +336,7 @@ function fakeClientPin(enabledAtStart: boolean): void {
   swap("owner_lock_state", () => () => ({
     room_open: true,
     store_lost: false,
-    has_pin: true,
+    has_pin: (app.session().kind === "taxpayer" ? null : true) as unknown as boolean,
     has_credential: true,
     needs_totp: false,
     totp_proven: false,

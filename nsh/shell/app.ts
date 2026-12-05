@@ -303,7 +303,7 @@ function readOwnerGate(): OwnerGate {
   const decision = ownerGateForLockState(state);
   if (decision.gate === "locked" && ownerGate() !== "locked") prefetchBiometricKind();
   if (decision.pinIsSet && !pinIsSetSeen()) pinIsSet.update((n) => n + 1);
-  pinIsSetSeen.set(decision.pinIsSet);
+  if (state.has_pin !== null) pinIsSetSeen.set(decision.pinIsSet);
   return decision.gate;
 }
 
