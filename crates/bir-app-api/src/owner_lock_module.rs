@@ -34,17 +34,24 @@ static FIRST_PIN_PROVEN: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
 
 /// A completed email-code sign-in permits exactly one locked Set PIN for the same account.
 /// It is not a room unlock, and a device-owner prompt never creates one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AccountSignInProofSource {
+    EmailSignIn,
+    PinReset,
+}
+
 struct AccountSignInProof {
     origin: String,
     user_id: String,
     epoch: u64,
     locks: u64,
     at: std::time::Instant,
+    source: AccountSignInProofSource,
 }
 
 static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<AccountSignInProof>> = Mutex::new(None);
 
-pub(crate) fn record_email_sign_in_for_reset() {
+fn record_email_sign_in_proof(source: AccountSignInProofSource) {
     let snapshot = crate::session::snapshot();
     let Some(owner) = snapshot.owner else {
         tracing::warn!(
@@ -60,7 +67,16 @@ pub(crate) fn record_email_sign_in_for_reset() {
         epoch: snapshot.epoch,
         locks: crate::account_gate::room_lock_generation(),
         at: std::time::Instant::now(),
+        source,
     });
+}
+
+pub(crate) fn record_email_sign_in_for_reset() {
+    record_email_sign_in_proof(AccountSignInProofSource::EmailSignIn);
+}
+
+pub(crate) fn record_pin_reset_proof() {
+    record_email_sign_in_proof(AccountSignInProofSource::PinReset);
 }
 
 fn email_sign_in_proof_state(
@@ -93,6 +109,16 @@ fn email_sign_in_proof_matches(room: &RoomId) -> bool {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     email_sign_in_proof_state(room, &proof).2
+}
+
+fn pin_reset_proof_matches(room: &RoomId) -> bool {
+    let proof = ACCOUNT_SIGN_IN_PROOF
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    email_sign_in_proof_state(room, &proof).2
+        && proof
+            .as_ref()
+            .is_some_and(|proof| proof.source == AccountSignInProofSource::PinReset)
 }
 
 fn take_email_sign_in_proof_for_reset(room: &RoomId) -> bool {
@@ -216,9 +242,12 @@ pub(crate) fn first_pin_proof_required_for_open_room() -> Option<RoomId> {
     first_pin_proof_required(&room).then_some(room)
 }
 
-pub(crate) fn first_pin_proof_pending_for_open_room() -> Option<RoomId> {
-    let room = open_room().ok()?;
-    (first_pin_proof_required(&room) && !first_pin_proof_matches(&room)).then_some(room)
+/// Whether this process holds a reset proof that Set PIN has not consumed yet.
+pub(crate) fn owner_pin_reset_proof_waiting_for_open_room() -> bool {
+    let Ok(room) = open_room() else {
+        return false;
+    };
+    pin_reset_proof_matches(&room)
 }
 
 pub(crate) fn is_unlocked(_room: &RoomId) -> bool {
@@ -282,6 +311,7 @@ fn owner_lock_state() -> HostResult {
             .field("needs_totp", false)
             .field("totp_proven", false)
             .field("reset_proven", false)
+            .field("reset_waiting", false)
             .field("first_pin_proof_required", false)
             .field("first_pin_proof_proven", false)
             .field("recovery_key", false)
@@ -325,6 +355,7 @@ fn owner_lock_state() -> HostResult {
         .field("needs_totp", needs_totp)
         .field("totp_proven", proven_totp)
         .field("reset_proven", email_sign_in_proof_matches(&room))
+        .field("reset_waiting", pin_reset_proof_matches(&room))
         .field("first_pin_proof_required", first_required)
         .field("first_pin_proof_proven", first_proven)
         .field("recovery_key", recovery_key)
@@ -961,6 +992,8 @@ export interface OwnerLockState {
     totp_proven: boolean;
     /** A fresh email-code sign-in for this same account succeeded in this session; the next Set PIN is the reset. */
     reset_proven: boolean;
+    /** A PIN-reset verification from this session is still waiting for its replacement PIN. */
+    reset_waiting: boolean;
     /** This room came from a locked older file and its first owner PIN still needs a fresh proof in this process. */
     first_pin_proof_required: boolean;
     /** That fresh proof exists in this process; a relaunch or lock forgets it. */
@@ -1690,6 +1723,71 @@ mod tests {
                     HostValue::Bool(true)
                 );
             },
+        );
+    }
+
+    #[test]
+    fn ordinary_email_sign_in_does_not_restrict_an_unlocked_owner_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-email-proof-reset");
+        call("set_owner_pin", pin("0817")).unwrap();
+        crate::account_gate::lock_room_unlocked();
+        verify_email_code_for_reset(&room);
+        assert_eq!(state()["reset_proven"], true);
+        assert_eq!(state()["reset_waiting"], false);
+        assert_eq!(
+            call("verify_owner_pin", pin("0817")).unwrap(),
+            HostValue::Bool(true)
+        );
+        assert!(crate::account_gate::room_unlocked());
+        assert!(
+            crate::client_scope::before("list_taxpayers", &HostArguments::new(vec![])).is_ok(),
+            "an ordinary email sign-in is not a PIN reset waiting for Set PIN"
+        );
+    }
+
+    #[test]
+    fn ordinary_email_sign_in_does_not_restrict_a_room_without_an_owner_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-email-proof-reset");
+        verify_email_code_for_reset(&room);
+        assert_eq!(state()["reset_proven"], true);
+        assert_eq!(state()["reset_waiting"], false);
+        assert!(
+            crate::client_scope::before("setup_solo", &HostArguments::new(vec![])).is_ok(),
+            "a device that never had a PIN is not locked out by signing in"
+        );
+    }
+
+    #[test]
+    fn ordinary_email_sign_in_does_not_block_a_client_sign_in() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-email-proof-reset");
+        write_plain_client_room(&room);
+        call("set_owner_pin", pin("0817")).unwrap();
+        sign_fixture_client_in();
+        crate::account_gate::lock_room_unlocked();
+        verify_email_code_for_reset(&room);
+        assert_eq!(state()["reset_proven"], true);
+        assert_eq!(state()["reset_waiting"], false);
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(true),
+            "an ordinary sign-in never uses the reset re-entry refusal"
         );
     }
 
@@ -2671,8 +2769,7 @@ mod tests {
         .unwrap();
     }
 
-    fn write_first_pin_client_room(room: &Room) {
-        write_first_pin_claim(room, bir_core::legacy_claim::UnlockedBy::RecoveryKey);
+    fn write_first_pin_client_room() {
         crate::bir_module::with_lock_database(|db| {
             db.set_setting("access_mode", "helpdesk")
                 .map_err(|error| HostError::new(error.to_string()))?;
@@ -2719,8 +2816,10 @@ mod tests {
     }
 
     fn sign_first_pin_client_in(room: &Room) {
-        write_first_pin_client_room(room);
+        write_first_pin_client_room();
         sign_fixture_client_in();
+        // The record predates the completed older-data claim in these fixtures: the claim row lands after it.
+        write_first_pin_claim(room, bir_core::legacy_claim::UnlockedBy::RecoveryKey);
         assert!(crate::client_session::client_session_active_here());
         assert!(crate::account_gate::room_unlocked());
     }
@@ -3131,7 +3230,7 @@ mod tests {
     }
 
     #[test]
-    fn first_pin_mac_login_proof_in_a_client_session_ends_it_locked_before_recording() {
+    fn first_pin_mac_login_is_refused_in_a_client_session() {
         if crate::test_isolation::isolate() {
             return;
         }
@@ -3145,30 +3244,21 @@ mod tests {
 
         let room = Room::open("user-first-pin-client-mac-login");
         sign_first_pin_client_in(&room);
-        let answer = futures::executor::block_on(
-            crate::bir_module::module()
-                .begin(
-                    "mac_login",
-                    &HostArguments::new(vec![HostValue::Str("unlock".into())]),
-                )
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(answer, HostValue::Bool(COMPUTER_LOGIN_COMPILED));
-        if COMPUTER_LOGIN_COMPILED {
-            assert_first_pin_client_proof_state();
-        } else {
-            assert_eq!(
-                crate::account_gate::client_scope().unwrap().as_deref(),
-                Some("000123453")
-            );
-            assert!(crate::account_gate::room_unlocked());
-            assert_eq!(state()["first_pin_proof_proven"], false);
-        }
+        let answer = crate::bir_module::module().begin(
+            "mac_login",
+            &HostArguments::new(vec![HostValue::Str("unlock".into())]),
+        );
+        assert!(answer.is_err(), "mac_login is outside the first-PIN table");
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+        assert!(crate::account_gate::room_unlocked());
+        assert_eq!(state()["first_pin_proof_proven"], false);
     }
 
     fn write_plain_client_room(room: &Room) {
-        write_first_pin_client_room(room);
+        write_first_pin_client_room();
         rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
             .unwrap()
             .execute(
@@ -3269,7 +3359,367 @@ mod tests {
     }
 
     #[test]
-    fn first_pin_unoffered_mac_login_still_ends_a_client_session_locked() {
+    fn pin_reset_verbs_open_only_while_a_client_session_is_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-locked-client-pin-reset");
+        sign_plain_client_in(&room);
+        assert_open_client_scope();
+        for verb in [
+            "cloud_pin_reset_start",
+            "cloud_pin_reset_verify",
+            "cloud_pin_reset_cancel",
+        ] {
+            assert!(
+                crate::client_scope::before(verb, &HostArguments::new(vec![])).is_err(),
+                "an unlocked client session must not reach {verb}"
+            );
+        }
+        crate::account_gate::lock_room_unlocked();
+        assert!(!crate::account_gate::room_unlocked());
+        for verb in [
+            "cloud_pin_reset_start",
+            "cloud_pin_reset_verify",
+            "cloud_pin_reset_cancel",
+        ] {
+            assert!(
+                crate::client_scope::before(verb, &HostArguments::new(vec![])).is_err(),
+                "a client PIN alone is not an owner credential for {verb}"
+            );
+        }
+        assert!(
+            crate::client_scope::before("cloud_account_sign_out", &HostArguments::new(vec![]))
+                .is_err(),
+            "sign-out stays refused"
+        );
+    }
+
+    #[test]
+    fn pin_reset_verbs_open_with_a_locked_owner_credential() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-locked-owner-pin-reset");
+        write_plain_client_room(&room);
+        call("set_owner_pin", pin("0817")).unwrap();
+        sign_fixture_client_in();
+        crate::account_gate::lock_room_unlocked();
+        for verb in [
+            "cloud_pin_reset_start",
+            "cloud_pin_reset_verify",
+            "cloud_pin_reset_cancel",
+        ] {
+            assert!(
+                crate::client_scope::before(verb, &HostArguments::new(vec![])).is_ok(),
+                "the locked owner page may reach {verb}"
+            );
+        }
+        assert!(
+            crate::client_scope::before("cloud_account_sign_out", &HostArguments::new(vec![]))
+                .is_err(),
+            "sign-out stays refused"
+        );
+    }
+
+    struct PinResetFake {
+        starts: u32,
+        verify_status: u16,
+        verify_code: &'static str,
+        unlock_during_verify: bool,
+    }
+
+    impl bir_core::cloud_account::Http for PinResetFake {
+        fn exchange(
+            &mut self,
+            request: &bir_core::cloud_account::HttpRequest,
+        ) -> Result<bir_core::cloud_account::HttpResponse, bir_core::cloud_account::CloudError>
+        {
+            if request.url.ends_with("/api/pin-reset/start") {
+                self.starts += 1;
+                return Ok(bir_core::cloud_account::HttpResponse {
+                    status: 200,
+                    body: format!(
+                        r#"{{"request_id":"reset-request-{}","expires_in":600}}"#,
+                        self.starts
+                    ),
+                });
+            }
+            if request.url.ends_with("/api/pin-reset/verify") {
+                if self.unlock_during_verify {
+                    assert!(
+                        crate::account_gate::unlock_room(
+                            crate::account_gate::room_lock_generation(),
+                            crate::account_gate::UnlockSubject::Client("000123453".into()),
+                        )
+                        .unwrap()
+                    );
+                }
+                if self.verify_status == 200 {
+                    return Ok(bir_core::cloud_account::HttpResponse {
+                        status: 200,
+                        body: r#"{"verified":true,"device":"this device","at":1000}"#.into(),
+                    });
+                }
+                return Ok(bir_core::cloud_account::HttpResponse {
+                    status: self.verify_status,
+                    body: format!(
+                        r#"{{"error":{{"code":"{}","message":"The code is refused."}}}}"#,
+                        self.verify_code
+                    ),
+                });
+            }
+            Err(bir_core::cloud_account::CloudError::Network(
+                "unexpected reset path".into(),
+            ))
+        }
+    }
+
+    fn write_pin_reset_account(user: &str) {
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://api.buwiz.com".into(),
+            access_token: "access".into(),
+            refresh_token: "refresh".into(),
+            access_expires_at_unix: 2_000,
+            user_id: user.into(),
+            email: Some("owner@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+    }
+
+    fn locked_client_pin_reset_room(user: &str) -> Room {
+        let room = Room::open(user);
+        write_plain_client_room(&room);
+        call("set_owner_pin", pin("0817")).unwrap();
+        sign_fixture_client_in();
+        assert_open_client_scope();
+        crate::account_gate::lock_room_unlocked();
+        assert!(!crate::account_gate::room_unlocked());
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+        write_pin_reset_account(user);
+        room
+    }
+
+    fn pin_reset_start(fake: &mut PinResetFake) {
+        let started = crate::cloud_pin_reset::start_now(fake, None, 1_000).unwrap();
+        assert_eq!(crate::bir_module::to_json(&started)["step"], "code");
+    }
+
+    #[test]
+    fn pin_reset_with_a_locked_client_record_clears_it_and_permits_one_reset() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-client";
+        let _room = locked_client_pin_reset_room(user);
+        let generation_then = crate::account_gate::room_lock_generation();
+        let mut fake = PinResetFake {
+            starts: 0,
+            verify_status: 200,
+            verify_code: "",
+            unlock_during_verify: false,
+        };
+        pin_reset_start(&mut fake);
+        let checked = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&checked)["outcome"], "verified");
+        assert!(crate::account_gate::room_lock_generation() > generation_then);
+        assert_client_proof_locked();
+        assert_eq!(state()["reset_proven"], true);
+        assert_eq!(state()["reset_waiting"], true);
+        let client = crate::bir_module::module().call(
+            "sign_in_taxpayer_pin",
+            &HostArguments::new(vec![
+                HostValue::Str("000123453".into()),
+                HostValue::Str("4321".into()),
+            ]),
+        );
+        assert_eq!(client.unwrap(), HostValue::Bool(false));
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        assert!(!crate::account_gate::room_unlocked());
+        call("set_owner_pin", pin("2468")).unwrap();
+        assert_eq!(state()["reset_proven"], false);
+        assert_eq!(state()["reset_waiting"], false);
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(true)
+        );
+    }
+
+    #[test]
+    fn pin_reset_without_a_client_record_still_permits_one_reset() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-no-client";
+        let room = Room::open(user);
+        write_plain_client_room(&room);
+        call("set_owner_pin", pin("0817")).unwrap();
+        crate::account_gate::lock_room_unlocked();
+        write_pin_reset_account(user);
+        let mut fake = PinResetFake {
+            starts: 0,
+            verify_status: 200,
+            verify_code: "",
+            unlock_during_verify: false,
+        };
+        pin_reset_start(&mut fake);
+        let checked = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&checked)["outcome"], "verified");
+        assert!(!crate::account_gate::room_unlocked());
+        assert_eq!(state()["reset_proven"], true);
+        call("set_owner_pin", pin("2468")).unwrap();
+    }
+
+    #[test]
+    fn pin_reset_lock_before_the_new_pin_leads_back_to_the_email_code() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-lock-before-pin";
+        let _room = locked_client_pin_reset_room(user);
+        let mut fake = PinResetFake {
+            starts: 0,
+            verify_status: 200,
+            verify_code: "",
+            unlock_during_verify: false,
+        };
+        pin_reset_start(&mut fake);
+        let checked = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&checked)["outcome"], "verified");
+        assert_eq!(state()["reset_proven"], true);
+        call("lock_now", vec![]).unwrap();
+        assert_eq!(state()["reset_proven"], false);
+        assert_eq!(
+            call("set_owner_pin", pin("2468")).unwrap_err().message(),
+            "Unlock with your current PIN first."
+        );
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(true)
+        );
+        crate::account_gate::lock_room_unlocked();
+        pin_reset_start(&mut fake);
+        assert_eq!(
+            fake.starts, 2,
+            "the lock ended the proof, so start asks again"
+        );
+    }
+
+    #[test]
+    fn pin_reset_proof_does_not_survive_a_process_restart() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-restart-before-pin";
+        let _room = locked_client_pin_reset_room(user);
+        let mut fake = PinResetFake {
+            starts: 0,
+            verify_status: 200,
+            verify_code: "",
+            unlock_during_verify: false,
+        };
+        pin_reset_start(&mut fake);
+        let checked = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&checked)["outcome"], "verified");
+        assert_eq!(state()["reset_proven"], true);
+        *ACCOUNT_SIGN_IN_PROOF
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        assert_eq!(state()["reset_proven"], false);
+        assert_eq!(
+            call("set_owner_pin", pin("2468")).unwrap_err().message(),
+            "Unlock with your current PIN first."
+        );
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(true)
+        );
+    }
+
+    #[test]
+    fn pin_reset_wrong_and_expired_codes_change_nothing_with_a_client_record() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-client-wrong";
+        let _room = locked_client_pin_reset_room(user);
+        let generation_then = crate::account_gate::room_lock_generation();
+        let mut fake = PinResetFake {
+            starts: 0,
+            verify_status: 400,
+            verify_code: "invalid_code",
+            unlock_during_verify: false,
+        };
+        pin_reset_start(&mut fake);
+        let wrong = crate::cloud_pin_reset::verify_now(&mut fake, "000000", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&wrong)["outcome"], "wrong");
+        fake.verify_code = "code_expired";
+        let expired = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_020).unwrap();
+        assert_eq!(crate::bir_module::to_json(&expired)["outcome"], "expired");
+        assert_eq!(crate::account_gate::room_lock_generation(), generation_then);
+        assert!(!crate::account_gate::room_unlocked());
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+        assert_eq!(state()["reset_proven"], false);
+    }
+
+    #[test]
+    fn pin_reset_verify_outruns_a_client_unlock_in_flight() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-client-race";
+        let _room = locked_client_pin_reset_room(user);
+        let generation_then = crate::account_gate::room_lock_generation();
+        let mut fake = PinResetFake {
+            starts: 0,
+            verify_status: 200,
+            verify_code: "",
+            unlock_during_verify: true,
+        };
+        pin_reset_start(&mut fake);
+        let checked = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&checked)["outcome"], "verified");
+        assert!(crate::account_gate::room_lock_generation() > generation_then);
+        assert_client_proof_locked();
+        assert_eq!(state()["reset_proven"], true);
+        call("set_owner_pin", pin("2468")).unwrap();
+    }
+
+    #[test]
+    fn first_pin_unoffered_mac_login_is_refused_before_the_os_prompt() {
         if crate::test_isolation::isolate() {
             return;
         }
@@ -3287,24 +3737,15 @@ mod tests {
         assert_eq!(state()["first_pin_proof_required"], true);
         assert_eq!(state()["device_proof"], false);
         crate::account_gate::lock_room_unlocked();
-        let answer = futures::executor::block_on(
-            crate::bir_module::module()
-                .begin(
-                    "mac_login",
-                    &HostArguments::new(vec![HostValue::Str("unlock".into())]),
-                )
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(answer, HostValue::Bool(false));
-        if COMPUTER_LOGIN_COMPILED {
-            assert_eq!(crate::account_gate::client_scope().unwrap(), None);
-        } else {
-            assert_eq!(
-                crate::account_gate::client_scope().unwrap().as_deref(),
-                Some("000123453")
-            );
-        }
+        let answer = crate::bir_module::module().begin(
+            "mac_login",
+            &HostArguments::new(vec![HostValue::Str("unlock".into())]),
+        );
+        assert!(answer.is_err(), "mac_login is outside the first-PIN table");
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
         assert!(!crate::account_gate::room_unlocked());
         assert!(crate::account_gate::ensure_unlocked().is_err());
         assert_eq!(state()["first_pin_proof_proven"], false);
@@ -3387,6 +3828,295 @@ mod tests {
         .unwrap();
     }
 
+    fn write_first_pin_entry_room(room: &Room, solo: bool) {
+        write_first_pin_claim(room, bir_core::legacy_claim::UnlockedBy::RecoveryKey);
+        crate::bir_module::with_lock_database(|db| {
+            for (root, name) in [
+                ("000111225", "Owner Example Corp"),
+                ("000123453", "Client Example Corp"),
+            ] {
+                db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                    tin_root: root.into(),
+                    name: name.into(),
+                    taxpayer_type: bir_core::profile::TaxpayerType::Corporation,
+                    birth_date: None,
+                    head_office: bir_core::tax_profile::BranchFacts {
+                        rdo_code: "043".into(),
+                        registered_address: "2 Sample Road, Makati".into(),
+                        zip_code: "1200".into(),
+                        phone: "0280000001".into(),
+                        email: "books@example.com".into(),
+                    },
+                })
+                .map_err(|error| HostError::new(error.to_string()))?;
+            }
+            db.set_taxpayer_pin_hash("000123453", Some(&bir_core::crypto::hash_pin("4321")))
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_taxpayer_totp_secret("000123453", Some(FIRST_PIN_TOTP_SECRET))
+                .map_err(|error| HostError::new(error.to_string()))?;
+            if solo {
+                db.set_setting("admin_tin_root", "000111225")
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_setting("access_mode", "solo")
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_taxpayer_pin_hash("000111225", Some(&bir_core::crypto::hash_pin("0817")))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_taxpayer_totp_secret("000111225", Some(FIRST_PIN_TOTP_SECRET))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+            } else {
+                db.set_setting("access_mode", "helpdesk")
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_setting("app_lock_pin_hash", &bir_core::crypto::hash_pin("0817"))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_setting("app_totp_secret", FIRST_PIN_TOTP_SECRET)
+                    .map_err(|error| HostError::new(error.to_string()))?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn first_pin_entry_attempts(room_name: &str, solo: bool, claiming: bool) {
+        let room = Room::open(room_name);
+        write_first_pin_entry_room(&room, solo);
+        assert_eq!(state()["first_pin_proof_required"], true);
+        if claiming {
+            assert!(
+                crate::account_gate::unlock_room(
+                    crate::account_gate::room_lock_generation(),
+                    crate::account_gate::UnlockSubject::Owner,
+                )
+                .unwrap()
+            );
+        }
+        assert_eq!(crate::account_gate::room_unlocked(), claiming);
+        let bir = crate::bir_module::module();
+        let code = first_pin_current_code(FIRST_PIN_TOTP_SECRET);
+        let cases = [
+            (
+                "verify_taxpayer_pin",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("4321".into()),
+                ],
+            ),
+            (
+                "verify_taxpayer_totp",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str(code.clone()),
+                ],
+            ),
+            (
+                "sign_in_taxpayer_pin",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("4321".into()),
+                ],
+            ),
+            (
+                "sign_in_taxpayer_totp",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str(code.clone()),
+                ],
+            ),
+            (
+                "open_taxpayer_with_admin_pin",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("0817".into()),
+                ],
+            ),
+            (
+                "open_taxpayer_with_admin_totp",
+                vec![HostValue::Str("000123453".into()), HostValue::Str(code)],
+            ),
+        ];
+        for _round in 0..6 {
+            for (verb, arguments) in &cases {
+                assert_eq!(
+                    bir.call(verb, &HostArguments::new(arguments.clone()))
+                        .unwrap(),
+                    HostValue::Bool(false),
+                    "{verb} opened the proof-required room"
+                );
+                assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+                assert_eq!(crate::account_gate::room_unlocked(), claiming);
+            }
+        }
+        let store = bir_core::rooms::device_store_here();
+        let client_key = bir_core::owner_lock::AttemptKey::client(Some(&room.id), "000123453");
+        let admin_key = bir_core::owner_lock::AttemptKey::admin(Some(&room.id));
+        assert_eq!(
+            store
+                .with(false, |store| store.attempts(&client_key))
+                .unwrap()
+                .unwrap(),
+            bir_core::owner_lock::AttemptRow::default()
+        );
+        assert_eq!(
+            store
+                .with(false, |store| store.attempts(&admin_key))
+                .unwrap()
+                .unwrap(),
+            bir_core::owner_lock::AttemptRow::default()
+        );
+    }
+
+    #[test]
+    fn first_pin_refuses_every_registered_verb_outside_the_allow_list() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-registration-table");
+        write_first_pin_entry_room(&room, false);
+        assert_eq!(state()["first_pin_proof_required"], true);
+        let module = crate::bir_module::module();
+        for name in module.function_names() {
+            let answer = crate::client_scope::before(&name, &HostArguments::new(vec![]));
+            if !crate::client_scope::first_pin_allows(&name) {
+                assert!(
+                    answer.is_err(),
+                    "{name} acted outside the first-PIN allow-list"
+                );
+            }
+        }
+        assert!(
+            crate::client_scope::before("owner_lock_state", &HostArguments::new(vec![])).is_ok()
+        );
+    }
+
+    #[test]
+    fn first_pin_room_verbs_stay_refused_after_a_proof_until_the_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-after-proof-table");
+        write_first_pin_entry_room(&room, false);
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting(
+                "admin_recovery_key_hash",
+                &bir_core::crypto::hash_recovery_key("AAAA-BBBB-CCCC-DDDD"),
+            )
+            .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(state()["first_pin_proof_required"], true);
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "use_recovery_key",
+                    &HostArguments::new(vec![HostValue::Str("AAAA-BBBB-CCCC-DDDD".into())]),
+                )
+                .unwrap(),
+            HostValue::Bool(true)
+        );
+        assert_eq!(state()["first_pin_proof_proven"], true);
+        let rotated =
+            crate::bir_module::module().call("create_recovery_key", &HostArguments::new(vec![]));
+        assert_eq!(
+            rotated.unwrap_err().message(),
+            "Set the owner PIN for this device first."
+        );
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(false)
+        );
+    }
+
+    #[test]
+    fn first_pin_client_credentials_do_not_open_a_helpdesk_proof_required_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_entry_attempts("user-first-pin-client-entry-helpdesk", false, false);
+    }
+
+    #[test]
+    fn first_pin_client_credentials_do_not_open_a_solo_proof_required_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_entry_attempts("user-first-pin-client-entry-solo", true, false);
+    }
+
+    #[test]
+    fn first_pin_client_credentials_do_not_open_a_claiming_helpdesk_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_entry_attempts("user-first-pin-client-claiming-helpdesk", false, true);
+    }
+
+    #[test]
+    fn first_pin_client_credentials_do_not_open_a_claiming_solo_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_entry_attempts("user-first-pin-client-claiming-solo", true, true);
+    }
+
+    #[test]
+    fn first_pin_client_sign_in_returns_after_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-client-after-owner-pin");
+        write_first_pin_entry_room(&room, false);
+        rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
+            .unwrap()
+            .execute(
+                "UPDATE owner_lock SET pin_phc = ?1 WHERE room_id = ?2",
+                params![bir_core::crypto::hash_pin("0817"), room.id.as_str()],
+            )
+            .unwrap();
+        assert_eq!(state()["first_pin_proof_required"], false);
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(true)
+        );
+    }
+
+    #[test]
+    fn typed_pin_and_never_proof_rooms_keep_client_sign_in() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-client-typed-pin-claim");
+        write_first_pin_entry_room(&room, false);
+        write_first_pin_claim(&room, bir_core::legacy_claim::UnlockedBy::Pin);
+        assert_eq!(state()["first_pin_proof_required"], false);
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(true)
+        );
+    }
+
     #[test]
     fn first_pin_admin_pin_does_not_open_a_proof_required_room() {
         if crate::test_isolation::isolate() {
@@ -3453,6 +4183,282 @@ mod tests {
         );
         assert!(!crate::account_gate::room_unlocked());
         assert!(crate::account_gate::ensure_unlocked().is_err());
+    }
+
+    fn first_pin_client_write_is_refused(room_name: &str, verb: &str, arguments: Vec<HostValue>) {
+        let room = Room::open(room_name);
+        write_first_pin_entry_room(&room, false);
+        assert_eq!(state()["first_pin_proof_required"], true);
+        assert!(
+            crate::account_gate::unlock_room(
+                crate::account_gate::room_lock_generation(),
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .unwrap()
+        );
+        let before = crate::bir_module::with_lock_database(|db| {
+            db.taxpayer_credentials("000123453")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        let result = crate::bir_module::module().call(verb, &HostArguments::new(arguments));
+        assert_eq!(
+            result.unwrap_err().message(),
+            "Set the owner PIN for this device first."
+        );
+        let after = crate::bir_module::with_lock_database(|db| {
+            db.taxpayer_credentials("000123453")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(after.pin_hash, before.pin_hash);
+        assert_eq!(after.totp_secret, before.totp_secret);
+    }
+
+    #[test]
+    fn first_pin_taxpayer_pin_is_not_written_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_client_write_is_refused(
+            "user-first-pin-set-taxpayer-pin",
+            "set_taxpayer_pin",
+            vec![
+                HostValue::Str("000123453".into()),
+                HostValue::Str("9999".into()),
+            ],
+        );
+    }
+
+    #[test]
+    fn first_pin_profile_pin_is_not_written_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_client_write_is_refused(
+            "user-first-pin-set-profile-pin",
+            "set_profile_pin",
+            vec![
+                HostValue::Str("00012345300000".into()),
+                HostValue::Str("9999".into()),
+            ],
+        );
+    }
+
+    #[test]
+    fn first_pin_taxpayer_totp_is_not_written_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ";
+        first_pin_client_write_is_refused(
+            "user-first-pin-set-taxpayer-totp",
+            "set_taxpayer_totp",
+            vec![
+                HostValue::Str("000123453".into()),
+                HostValue::Str(secret.into()),
+                HostValue::Str(first_pin_current_code(secret).into()),
+            ],
+        );
+    }
+
+    #[test]
+    fn first_pin_profile_totp_is_not_written_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ";
+        first_pin_client_write_is_refused(
+            "user-first-pin-set-profile-totp",
+            "set_profile_totp",
+            vec![
+                HostValue::Str("00012345300000".into()),
+                HostValue::Str(secret.into()),
+                HostValue::Str(first_pin_current_code(secret).into()),
+            ],
+        );
+    }
+
+    #[test]
+    fn first_pin_client_writes_return_after_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-client-writes-after-owner-pin");
+        write_first_pin_entry_room(&room, false);
+        rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
+            .unwrap()
+            .execute(
+                "UPDATE owner_lock SET pin_phc = ?1 WHERE room_id = ?2",
+                params![bir_core::crypto::hash_pin("0817"), room.id.as_str()],
+            )
+            .unwrap();
+        assert_eq!(state()["first_pin_proof_required"], false);
+        assert!(
+            crate::account_gate::unlock_room(
+                crate::account_gate::room_lock_generation(),
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .unwrap()
+        );
+        let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ";
+        let code = first_pin_current_code(secret);
+        for (verb, arguments) in [
+            (
+                "set_taxpayer_pin",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("9999".into()),
+                ],
+            ),
+            (
+                "set_profile_pin",
+                vec![
+                    HostValue::Str("00012345300000".into()),
+                    HostValue::Str("9999".into()),
+                ],
+            ),
+            (
+                "set_taxpayer_totp",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str(secret.into()),
+                    HostValue::Str(code.clone().into()),
+                ],
+            ),
+            (
+                "set_profile_totp",
+                vec![
+                    HostValue::Str("00012345300000".into()),
+                    HostValue::Str(secret.into()),
+                    HostValue::Str(code.clone().into()),
+                ],
+            ),
+        ] {
+            assert_eq!(
+                crate::bir_module::module()
+                    .call(verb, &HostArguments::new(arguments))
+                    .unwrap(),
+                HostValue::Null,
+                "{verb} stayed closed after the owner PIN existed"
+            );
+        }
+    }
+
+    fn first_pin_setup_room(room_name: &str, owner_pin: bool) -> Room {
+        let room = Room::open(room_name);
+        write_first_pin_entry_room(&room, true);
+        if owner_pin {
+            rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
+                .unwrap()
+                .execute(
+                    "UPDATE owner_lock SET pin_phc = ?1 WHERE room_id = ?2",
+                    params![bir_core::crypto::hash_pin("0817"), room.id.as_str()],
+                )
+                .unwrap();
+        }
+        assert!(
+            crate::account_gate::unlock_room(
+                crate::account_gate::room_lock_generation(),
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .unwrap()
+        );
+        room
+    }
+
+    fn setup_change_call(verb: &str, arguments: Vec<HostValue>) -> Result<HostValue, HostError> {
+        crate::bir_module::module().call(verb, &HostArguments::new(arguments))
+    }
+
+    #[test]
+    fn first_pin_change_owner_is_refused_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = first_pin_setup_room("user-first-pin-change-owner", false);
+        let result = setup_change_call(
+            "change_owner",
+            vec![
+                HostValue::Str("000123453".into()),
+                HostValue::Str("0817".into()),
+                HostValue::Null,
+            ],
+        );
+        assert_eq!(
+            result.unwrap_err().message(),
+            "Set the owner PIN for this device first."
+        );
+        let admin_root = crate::bir_module::with_lock_database(|db| {
+            db.get_setting("admin_tin_root")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(admin_root.as_deref(), Some("000111225"));
+    }
+
+    #[test]
+    fn first_pin_change_to_helpdesk_is_refused_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = first_pin_setup_room("user-first-pin-change-helpdesk", false);
+        let result = setup_change_call(
+            "change_to_helpdesk",
+            vec![
+                HostValue::Str("0817".into()),
+                HostValue::Null,
+                HostValue::Str("9999".into()),
+            ],
+        );
+        assert_eq!(
+            result.unwrap_err().message(),
+            "Set the owner PIN for this device first."
+        );
+        let mode = crate::bir_module::with_lock_database(|db| {
+            db.get_setting("access_mode")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(mode.as_deref(), Some("solo"));
+    }
+
+    #[test]
+    fn first_pin_change_owner_returns_after_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = first_pin_setup_room("user-first-pin-change-owner-open", true);
+        assert!(
+            setup_change_call(
+                "change_owner",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("0817".into()),
+                    HostValue::Null,
+                ],
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn first_pin_change_to_helpdesk_returns_after_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = first_pin_setup_room("user-first-pin-change-helpdesk-open", true);
+        assert!(
+            setup_change_call(
+                "change_to_helpdesk",
+                vec![
+                    HostValue::Str("0817".into()),
+                    HostValue::Null,
+                    HostValue::Str("9999".into()),
+                ],
+            )
+            .is_ok()
+        );
     }
 
     #[test]

@@ -77,15 +77,30 @@ def suite_files(root):
             yield path, data
 
 
+def narrow_targets_for(suite_name):
+    """The phone or narrow-Linux targets a suite can run on; desktop-only platform suites have none."""
+    name = suite_name.lower()
+    if "ios" in name:
+        return {"ios": NARROW_TARGETS["ios"]}
+    if "android" in name:
+        return {"android": NARROW_TARGETS["android"]}
+    if "linux" in name:
+        return {"linux": NARROW_TARGETS["linux"]}
+    if "windows" in name or "macos" in name:
+        return {}
+    return NARROW_TARGETS
+
+
 def desktop_only_recipe_tuples(root):
     """Every hit as `(suite, entry, target, recipe, selector)`, scanning what ios, android and narrow Linux can select."""
     root = Path(root)
     hits = []
     for suite_path, suite in suite_files(root):
         base = suite_path.parent
+        targets = narrow_targets_for(suite_path.name)
         for index, entry in enumerate(suite["recipes"], 1):
             name = entry.get("name") or f"recipe {index}"
-            for target, form_factor in NARROW_TARGETS.items():
+            for target, form_factor in targets.items():
                 for recipe in candidate_files(entry, target, form_factor):
                     path = (base / recipe).resolve()
                     if not path.is_file():
@@ -114,6 +129,13 @@ class DesktopOnlySelectorTests(unittest.TestCase):
                 self.assertIn(f'testID="{selector}"', line_of(ROOT, file, line), f"{file}:{line}")
                 self.assertIn(f'testID="{narrow_selector}"', line_of(ROOT, narrow_file, narrow_line),
                               f"{narrow_file}:{narrow_line}")
+
+    def test_narrow_targets_follow_only_the_suite_platform_name(self):
+        self.assertEqual(narrow_targets_for("restore-hold.json"), NARROW_TARGETS)
+        self.assertEqual(narrow_targets_for("switcher-cover-print-phone.json"), NARROW_TARGETS)
+        self.assertEqual(narrow_targets_for("owner-forgot-pin-client-macos.json"), {})
+        self.assertEqual(narrow_targets_for("owner-forgot-pin-client-windows.json"), {})
+        self.assertEqual(narrow_targets_for("owner-forgot-pin-client-ios.json"), {"ios": "phone"})
 
     def test_no_desktop_only_selector_in_a_phone_or_narrow_linux_recipe(self):
         hits = desktop_only_recipe_tuples(ROOT)
