@@ -557,6 +557,86 @@ fn client_pin_write_refusals_leave_the_hash_and_attempt_count_untouched() {
 }
 
 #[test]
+fn authenticator_sign_in_follows_the_retired_solo_credential_rule() {
+    isolated(
+        "authenticator_sign_in_follows_the_retired_solo_credential_rule",
+        || {
+            let _room = open_account_room_with_owner_pin();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            with_database(|db| {
+                db.set_taxpayer_totp_secret(ROOT, Some(SECRET))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_taxpayer_totp_secret(OTHER_ROOT, Some(SECRET))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+
+            for handoff in ["0", "1"] {
+                if !crate::account_gate::room_unlocked() {
+                    owner_async("verify_owner_pin", "0817").unwrap();
+                }
+                with_database(|db| db.set_setting("client_handoff", handoff).map_err(db_error))
+                    .unwrap();
+                crate::account_gate::lock_room_unlocked();
+                assert_eq!(
+                    sign_in_taxpayer_totp(&args(vec![text(ROOT), text(&current_code(SECRET))]))
+                        .unwrap(),
+                    HostValue::Bool(false),
+                    "the retired solo credential never signs in"
+                );
+                assert!(!crate::account_gate::room_unlocked());
+                with_lock_database(|db| {
+                    assert_eq!(setting(db, "taxpayer_sign_in_tin_root")?, None);
+                    Ok(())
+                })
+                .unwrap();
+            }
+
+            assert_eq!(
+                sign_in_taxpayer_totp(&args(vec![text(OTHER_ROOT), text(&current_code(SECRET))]))
+                    .unwrap(),
+                HostValue::Bool(true),
+                "a client's own authenticator still signs in"
+            );
+            assert!(crate::account_gate::room_unlocked());
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap().as_deref(),
+                Some(OTHER_ROOT)
+            );
+        },
+    );
+}
+
+#[test]
+fn authenticator_sign_in_without_an_owner_pin_is_unchanged() {
+    isolated(
+        "authenticator_sign_in_without_an_owner_pin_is_unchanged",
+        || {
+            let room = open_account_room_with_owner_pin();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            with_database(|db| {
+                db.set_taxpayer_totp_secret(ROOT, Some(SECRET))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+            delete_owner_pin(room.folder.path());
+            crate::account_gate::lock_room_unlocked();
+            assert_eq!(
+                sign_in_taxpayer_totp(&args(vec![text(ROOT), text(&current_code(SECRET))]))
+                    .unwrap(),
+                HostValue::Bool(true)
+            );
+            assert!(crate::account_gate::room_unlocked());
+        },
+    );
+}
+
+#[test]
 fn client_pin_write_clears_branch_copies_and_the_client_record() {
     isolated(
         "client_pin_write_clears_branch_copies_and_the_client_record",

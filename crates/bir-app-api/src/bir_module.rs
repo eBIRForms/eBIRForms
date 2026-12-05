@@ -2285,6 +2285,9 @@ fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
             if retired_solo_admin_pin(db, &tin_root)? {
                 return Ok(false);
             }
+            if retired_solo_admin_pin(db, &tin_root)? {
+                return Ok(false);
+            }
             let matched = totp_matches(credentials.totp_secret.as_deref(), token);
             if matched {
                 if !client_sign_in_write_is_current(locks_then) {
