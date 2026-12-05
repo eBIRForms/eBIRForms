@@ -49,6 +49,8 @@ pub struct SendFacts<'a> {
     /// The worker keeps a relay send it did not see end (`relay_pending`): it
     /// asks Buwiz how it ended.
     pub relay_pending: bool,
+    /// The pending send belongs to a server the saved sign-in has left (or no sign-in remains).
+    pub server_left: bool,
     /// A restore or move found send evidence on this row; it is never sent again automatically.
     pub restored_send_hold: bool,
 }
@@ -197,7 +199,11 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
         FilingStatus::Queued if facts.restored_send_hold => {
             Some(SendState::new("held", RESTORE_HELD_LINE))
         }
-        FilingStatus::Queued if facts.claimed => Some(if facts.in_flight {
+        FilingStatus::Queued if facts.claimed => Some(if facts.server_left {
+            let mut state = SendState::new("waiting", "Waiting for the server you left.");
+            state.can_resolve = true;
+            state
+        } else if facts.in_flight {
             SendState::new("sending", SENDING_LINE)
         } else if facts.relay_pending {
             SendState::new("checking", CHECKING_LINE)
@@ -244,6 +250,39 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
     }
 }
 
+/// Whether the saved sign-in has left the server a pending relay send belongs to. A read error
+/// is not evidence of leaving: it never changes what a filing says.
+fn relay_pending_server_left(pending: Option<&str>) -> bool {
+    let saved = bir_core::cloud_account::load_stored_account_shared()
+        .ok()
+        .map(|saved| saved.map(|saved| saved.server_url));
+    relay_pending_server_left_for(pending, saved.as_ref().map(|saved| saved.as_deref()))
+}
+
+/// The pure half of [`relay_pending_server_left`]: `Some(None)` is signed out, `Some(Some(_))`
+/// the saved server, and `None` a read error (never evidence that a server was left).
+fn relay_pending_server_left_for(pending: Option<&str>, saved: Option<Option<&str>>) -> bool {
+    let (Some(pending), Some(saved)) = (pending, saved) else {
+        return false;
+    };
+    let Some(server) = serde_json::from_str::<serde_json::Value>(pending)
+        .ok()
+        .and_then(|value| value.get("server")?.as_str().map(str::to_owned))
+    else {
+        return false;
+    };
+    let Some(saved) = saved else {
+        return false;
+    };
+    let (Ok(saved), Ok(pending)) = (
+        bir_core::rooms::room_origin(saved),
+        bir_core::rooms::room_origin(&server),
+    ) else {
+        return false;
+    };
+    saved != pending
+}
+
 /// The facts of a return on the generic submission path.
 pub fn facts_of_lifecycle(lifecycle: &SubmissionLifecycle, in_flight: bool) -> SendFacts<'_> {
     SendFacts {
@@ -257,6 +296,7 @@ pub fn facts_of_lifecycle(lifecycle: &SubmissionLifecycle, in_flight: bool) -> S
         submitted_dry_run: lifecycle.submitted_dry_run,
         has_relay_receipt: lifecycle.relay_receipt.is_some(),
         relay_pending: lifecycle.relay_pending.is_some(),
+        server_left: relay_pending_server_left(lifecycle.relay_pending.as_deref()),
         restored_send_hold: lifecycle.restored_send_hold,
     }
 }
@@ -274,6 +314,7 @@ pub fn facts_of_1601c(draft: &Form1601CDraft, in_flight: bool) -> SendFacts<'_> 
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
         relay_pending: draft.relay_pending.is_some(),
+        server_left: relay_pending_server_left(draft.relay_pending.as_deref()),
         restored_send_hold: draft.restored_send_hold,
     }
 }
@@ -291,6 +332,7 @@ pub fn facts_of_2551q(draft: &Form2551QDraft, in_flight: bool) -> SendFacts<'_> 
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
         relay_pending: draft.relay_pending.is_some(),
+        server_left: relay_pending_server_left(draft.relay_pending.as_deref()),
         restored_send_hold: draft.restored_send_hold,
     }
 }
@@ -338,15 +380,102 @@ pub fn send_of_stored(summary: &FormDraftSummary, json: &str) -> Option<SendStat
     }
 }
 
+fn unverified_receipt_send(
+    db: &Database,
+    status: &FilingStatus,
+    submission_filename: Option<&str>,
+) -> Result<Option<SendState>, bir_core::db::DbError> {
+    if !matches!(status, FilingStatus::Submitted) {
+        return Ok(None);
+    }
+    let Some(filename) = submission_filename else {
+        return Ok(None);
+    };
+    let Some(receipt) = db
+        .get_submission_receipts_by_filename(filename)?
+        .into_iter()
+        .next()
+    else {
+        return Ok(None);
+    };
+    let Some(verdict) = receipt.authentication.clone() else {
+        return Ok(None);
+    };
+    if bir_core::receipt_auth::receipt_is_authenticated(&verdict)
+        == bir_core::receipt_auth::Authenticity::Verified
+    {
+        return Ok(None);
+    }
+    let reason = bir_core::receipt_auth::receipt_authentication_reason(&verdict);
+    Ok(Some(SendState::new(
+        "receipt_unverified",
+        format!("Receipt email received, not verified: {reason}."),
+    )))
+}
+
+fn send_of_stored_with_receipts(
+    db: &Database,
+    summary: &FormDraftSummary,
+    json: &str,
+) -> Result<Option<SendState>, bir_core::db::DbError> {
+    if matches!(summary.status, FilingStatus::Confirmed | FilingStatus::Paid) {
+        return Ok(None);
+    }
+    let flying = in_flight(summary);
+    match summary.form_code.as_str() {
+        "2551Q" => crate::screen_form_module::out_of_line(|| {
+            let Ok(draft) = serde_json::from_str::<Form2551QDraft>(json) else {
+                return Ok(None);
+            };
+            if let Some(state) =
+                unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
+            {
+                return Ok(Some(state));
+            }
+            Ok(send_state(&facts_of_2551q(&draft, flying)))
+        }),
+        "1601C" => crate::screen_form_module::out_of_line(|| {
+            let Ok(draft) = serde_json::from_str::<Form1601CDraft>(json) else {
+                return Ok(None);
+            };
+            if let Some(state) =
+                unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
+            {
+                return Ok(Some(state));
+            }
+            Ok(send_state(&facts_of_1601c(&draft, flying)))
+        }),
+        code => {
+            let Some(kind) = QueueableKind::from_form_code(code) else {
+                return Ok(None);
+            };
+            let _ = kind;
+            let Ok(lifecycle) = serde_json::from_str::<SubmissionLifecycle>(json) else {
+                return Ok(None);
+            };
+            if let Some(state) = unverified_receipt_send(
+                db,
+                &lifecycle.status,
+                lifecycle.submission_filename.as_deref(),
+            )? {
+                return Ok(Some(state));
+            }
+            Ok(send_state(&facts_of_lifecycle(&lifecycle, flying)))
+        }
+    }
+}
+
 /// `send` of the stored return `draft_id`: the JSON of its [`SendState`], or
 /// null.
 pub fn stored_send(db: &Database, draft_id: i64) -> Result<Value, bir_core::db::DbError> {
-    Ok(db
-        .draft_summary_and_json(draft_id)?
-        .and_then(|(summary, json)| send_of_stored(&summary, &json))
-        .map_or(Value::Null, |state| {
+    let Some((summary, json)) = db.draft_summary_and_json(draft_id)? else {
+        return Ok(Value::Null);
+    };
+    Ok(
+        send_of_stored_with_receipts(db, &summary, &json)?.map_or(Value::Null, |state| {
             serde_json::to_value(state).unwrap_or(Value::Null)
-        }))
+        }),
+    )
 }
 
 #[cfg(test)]
@@ -368,6 +497,7 @@ mod tests {
             submitted_dry_run: false,
             has_relay_receipt: false,
             relay_pending: false,
+            server_left: false,
             restored_send_hold: false,
         }
     }
@@ -386,6 +516,85 @@ mod tests {
             next_try_at: next.map(str::to_string),
             can_resolve: resolve,
         })
+    }
+
+    fn lifecycle_summary() -> FormDraftSummary {
+        FormDraftSummary {
+            id: 1,
+            tin: "00012345300000".to_string(),
+            form_code: "1701Q".to_string(),
+            taxable_year: 2026,
+            quarter: Some(1),
+            month: None,
+            status: FilingStatus::Submitted,
+            updated_at: "2026-11-13T07:05:00Z".to_string(),
+        }
+    }
+
+    fn receipt_confirmation(filename: &str) -> bir_core::receipt::BirReceiptConfirmation {
+        bir_core::receipt::BirReceiptConfirmation {
+            filename: filename.to_string(),
+            date_received: chrono::NaiveDate::from_ymd_opt(2026, 11, 13).unwrap(),
+            time_received: chrono::NaiveTime::from_hms_opt(15, 13, 0).unwrap(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: "receipt".to_string(),
+            raw_html: None,
+        }
+    }
+
+    #[test]
+    fn an_unverified_receipt_is_shown_on_the_submitted_return() {
+        let db = Database::open_ephemeral().unwrap();
+        let filename = "00012345300000-1701Qv2018-122026Q1.xml";
+        db.save_submission_receipt_with_email_date_and_authentication(
+            &receipt_confirmation(filename),
+            None,
+            Some(&bir_core::receipt_auth::ReceiptAuthenticationVerdict::default()),
+        )
+        .unwrap();
+        let lifecycle = SubmissionLifecycle {
+            status: FilingStatus::Submitted,
+            relay_receipt: Some("relay-receipt".to_string()),
+            submission_filename: Some(filename.to_string()),
+            ..SubmissionLifecycle::default()
+        };
+        let json = serde_json::to_string(&lifecycle).unwrap();
+        let state = super::send_of_stored_with_receipts(&db, &lifecycle_summary(), &json)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state.stage, "receipt_unverified");
+        assert!(
+            state
+                .line
+                .starts_with("Receipt email received, not verified: "),
+            "{}",
+            state.line
+        );
+        assert!(
+            state.line.contains("did not leave usable"),
+            "{}",
+            state.line
+        );
+    }
+
+    #[test]
+    fn null_receipt_evidence_means_not_checked_and_has_no_unverified_stage() {
+        let db = Database::open_ephemeral().unwrap();
+        let filename = "00012345300000-1701Qv2018-122026Q1.xml";
+        db.save_submission_receipt_with_email_date(&receipt_confirmation(filename), None)
+            .unwrap();
+        let lifecycle = SubmissionLifecycle {
+            status: FilingStatus::Submitted,
+            relay_receipt: Some("relay-receipt".to_string()),
+            submission_filename: Some(filename.to_string()),
+            ..SubmissionLifecycle::default()
+        };
+        let json = serde_json::to_string(&lifecycle).unwrap();
+        assert!(
+            super::send_of_stored_with_receipts(&db, &lifecycle_summary(), &json)
+                .unwrap()
+                .is_none_or(|state| state.stage != "receipt_unverified")
+        );
     }
 
     #[test]
@@ -790,6 +999,71 @@ mod tests {
         assert_eq!(split_reason("Text (tin 2)"), ("Text (tin 2)", None));
         assert_eq!(split_reason("Text ()"), ("Text ()", None));
         assert_eq!(split_reason("Text"), ("Text", None));
+    }
+
+    /// #527 box 20: a relay send whose server was left is not an eternal "sending"/"checking"
+    /// row. It is shown as waiting for that server and the person may clear it by hand through
+    /// the existing unknown-send answer. The in-flight positive control keeps its own wording
+    /// when the server was not left.
+    #[test]
+    fn a_send_for_a_server_left_is_waiting_and_manually_resolvable() {
+        for in_flight in [false, true] {
+            let send = send_state(&SendFacts {
+                status: &FilingStatus::Queued,
+                claimed: true,
+                put_started: true,
+                in_flight,
+                relay_pending: true,
+                server_left: true,
+                ..facts(&FilingStatus::Queued)
+            })
+            .expect("a queued claimed send has a state");
+            assert_eq!(send.stage, "waiting");
+            assert_eq!(send.line, "Waiting for the server you left.");
+            assert!(send.can_resolve, "no manual way to clear it");
+        }
+        let control = send_state(&SendFacts {
+            status: &FilingStatus::Queued,
+            claimed: true,
+            put_started: true,
+            in_flight: true,
+            relay_pending: true,
+            server_left: false,
+            ..facts(&FilingStatus::Queued)
+        })
+        .expect("the control has a state");
+        assert_eq!(control.stage, "sending");
+        assert!(!control.can_resolve);
+        let neutral = send_state(&SendFacts {
+            status: &FilingStatus::Queued,
+            claimed: true,
+            put_started: true,
+            in_flight: false,
+            relay_pending: true,
+            server_left: false,
+            ..facts(&FilingStatus::Queued)
+        })
+        .expect("the neutral relay-pending state exists");
+        assert_eq!(neutral.stage, "checking");
+        assert!(!neutral.can_resolve);
+
+        let pending = r#"{"submission_id":"s1","server":"https://server-a.example"}"#;
+        assert!(relay_pending_server_left_for(
+            Some(pending),
+            Some(Some("https://server-b.example"))
+        ));
+        assert!(!relay_pending_server_left_for(Some(pending), Some(None)));
+        for same in ["https://server-a.example/", "https://SERVER-A.example:443"] {
+            assert!(!relay_pending_server_left_for(
+                Some(pending),
+                Some(Some(same))
+            ));
+        }
+        assert!(!relay_pending_server_left_for(Some(pending), None));
+        assert!(!relay_pending_server_left_for(
+            Some(r#"{"submission_id":"s1"}"#),
+            Some(None)
+        ));
     }
 
     #[test]

@@ -7,11 +7,11 @@ license = "MIT OR Apache-2.0"
 keywords = ["nshm"]
 
 [dependencies]
-nsh-core = "0.8.0"
+nsh-core = "0.8.1"
 log = "0.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = "0.8.0"
+nsh-platform-linux = "0.8.1"
 gtk4 = "0.11"
 gdk4-x11 = "0.11"
 gdk4-wayland = { version = "0.11", features = ["wayland_crate"] }

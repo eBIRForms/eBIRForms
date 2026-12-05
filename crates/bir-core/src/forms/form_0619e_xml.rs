@@ -1003,7 +1003,7 @@ mod tests {
     fn locked_external_package_proves_0619e_payload_flow_but_not_transport_acceptance() {
         use super::super::form_0619e as evidence;
 
-        let path = std::env::var("EBIRFORMS_PACKAGE_PATH")
+        let path = crate::test_env::var("EBIRFORMS_PACKAGE_PATH")
             .expect("set EBIRFORMS_PACKAGE_PATH to reviewed BIRForms.exe");
         let package = std::fs::read(path).expect("official package must be readable");
         assert_eq!(
@@ -1125,7 +1125,7 @@ mod tests {
     #[test]
     #[ignore = "requires EBIRFORMS_0619E_SOURCE_DIR pointing to the reviewed external source pack"]
     fn locked_external_0619e_source_pack_matches_hashes_and_semantically_replays() {
-        let source_dir = std::env::var("EBIRFORMS_0619E_SOURCE_DIR")
+        let source_dir = crate::test_env::var("EBIRFORMS_0619E_SOURCE_DIR")
             .expect("set EBIRFORMS_0619E_SOURCE_DIR to the exact reviewed 0619E folder");
         let directory = std::path::Path::new(&source_dir);
 

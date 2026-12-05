@@ -2,12 +2,8 @@
 //!
 //! Stores profiles, form data, submission history.
 //!
-//! With the cargo feature `sqlcipher` (default) the data is transparently
-//! AES-256 encrypted using SQLCipher, and the master key is stored in the OS
-//! keychain. With the feature off (the NSH app) it is plain SQLite: no key, no
-//! keychain, and a file that is not plain SQLite is an error that is never
-//! renamed. Either way a file of the other kind is refused and left in place
-//! (see [`database_file_kind`]).
+//! The app ships plain SQLite: no key and no keychain. A file that is not plain
+//! SQLite is refused and left in place (see [`database_file_kind`]).
 //!
 //! This module is split into domain-specific sub-modules:
 //! - `profiles` — Taxpayer profile CRUD
@@ -45,7 +41,7 @@ mod reader;
 pub(crate) mod receipts;
 mod setups;
 pub use queueable::{AmendmentBase, ClaimQueueableResult, RevertedForAmendment};
-pub use receipts::ReceiptConfirmationOutcome;
+pub use receipts::{ReceiptConfirmationOutcome, ReceiptMailBodyReadState};
 pub use setups::SetupApplied;
 mod submissions;
 pub(crate) mod taxpayers;
@@ -118,6 +114,9 @@ pub struct SubmissionReceipt {
     pub raw_html: Option<String>,
     /// The confirmation email's own `Date` header (RFC 3339), when known.
     pub email_received_at: Option<String>,
+    /// Sender-authentication evidence read from the receiving provider's own
+    /// Authentication-Results header. `None` is a pre-v28 row, not a pass.
+    pub authentication: Option<crate::receipt_auth::ReceiptAuthenticationVerdict>,
     pub created_at: Option<String>,
 }
 impl_pii_format!(SubmissionReceipt, filename, tin; id, form_type, period, received_date, received_time, email_received_at, created_at);
@@ -666,7 +665,7 @@ pub fn test_environment() -> bool {
 }
 
 /// Whether single-room mode may exist in this process: a debug build, or a
-/// test environment ([`test_environment`]). Accounts-and-lock PLAN §A.2, I3.
+/// test environment ([`test_environment`]).
 pub fn single_room_allowed() -> bool {
     single_room_allowed_in(cfg!(debug_assertions), test_environment())
 }
@@ -694,7 +693,7 @@ pub fn ignored_database_path() -> Option<PathBuf> {
     (!single_room_allowed()).then(named_database).flatten()
 }
 
-/// Single-room mode (PLAN §A.2): one file, named by an explicit override
+/// Single-room mode: one file, named by an explicit override
 /// ([`set_database_path_override`] or `BIR_DATABASE_PATH`), *is* the room.
 /// Only in a debug build or a test environment (I3). In a release build
 /// outside a test environment the name is ignored, with one warning line, so
@@ -727,20 +726,53 @@ pub fn single_room_database() -> Option<PathBuf> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-static ROOM_PATH_TEST_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static ROOM_PATH_TEST_TURN: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
 /// One turn for every test touching the process-wide open-room path: the tests run in parallel in
 /// one process, and the path is process-wide in production now — never per-thread — so a test that
 /// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
 /// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
 #[cfg(any(test, feature = "test-support"))]
-pub fn room_path_test_turn() -> std::sync::MutexGuard<'static, ()> {
+thread_local! {
+    static ROOM_PATH_TEST_WRITE_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The write side of the test turn. Its drop releases the thread's write-depth marker.
+#[cfg(any(test, feature = "test-support"))]
+pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+
+#[cfg(any(test, feature = "test-support"))]
+impl Drop for RoomPathTestTurn {
+    fn drop(&mut self) {
+        ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.set(depth.get() - 1));
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn room_path_test_write_held() -> bool {
+    ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.get() > 0)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn room_path_test_turn() -> RoomPathTestTurn {
+    let guard = ROOM_PATH_TEST_TURN
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.set(depth.get() + 1));
+    RoomPathTestTurn(guard)
+}
+
+/// A victim test's read turn: process-global account and room writers wait while an
+/// ephemeral-database test is mid-check. This is the other half of the test turn; production
+/// code never takes it.
+#[cfg(any(test, feature = "test-support"))]
+pub fn room_path_test_read() -> std::sync::RwLockReadGuard<'static, ()> {
     ROOM_PATH_TEST_TURN
-        .lock()
+        .read()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The open room's database file, once a room is open (PLAN §A.4): process-wide, never per-thread.
+/// The open room's database file, once a room is open: process-wide, never per-thread.
 /// The slot is one room for the whole process, so every engine thread — the print preview's included —
 /// reads the same room, and a sign-out written on any thread (the account thread's) clears it for all.
 static OPEN_ROOM_DATABASE: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
@@ -2301,7 +2333,9 @@ impl Database {
         let grant = SendGrant {
             tin,
             form,
-            granted_at: chrono::Utc::now().to_rfc3339(),
+            // #669: every stored timestamp in the one canonical UTC form, so the
+            // places that sort or take the latest by text compare correctly.
+            granted_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
         };
         grants.push(grant.clone());
         self.write_send_grants(&grants)?;
@@ -2750,6 +2784,29 @@ mod tests {
     /// must go through the TIN-aware masking. The keychain CLI's stderr is
     /// another program's error output embedded in a database error the same
     /// way.
+    /// #669 box 5: every stored timestamp is written in the one canonical UTC form
+    /// `YYYY-MM-DD HH:MM:SS`, so text sorting and latest-by-text compare correctly.
+    /// A send grant's time must not be an RFC 3339 string with its own shape.
+    #[test]
+    fn a_send_grants_time_is_stored_in_the_canonical_form() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("grants.db");
+        let db = super::Database::open(&path).unwrap();
+        let grant = db.grant_send("12345678900000", "1601C").unwrap();
+        let canonical = crate::db::taxpayers::canonical_stored_timestamp(&grant.granted_at);
+        assert_eq!(
+            canonical.as_deref(),
+            Some(grant.granted_at.as_str()),
+            "granted_at {:?} is not already in the canonical stored form",
+            grant.granted_at
+        );
+        assert!(
+            !grant.granted_at.contains('T') && !grant.granted_at.ends_with('Z'),
+            "granted_at {:?} carries the RFC 3339 shape",
+            grant.granted_at
+        );
+    }
+
     #[test]
     fn database_error_text_is_masked_as_tin_bearing() {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
@@ -2990,14 +3047,14 @@ mod tests {
 
     #[test]
     fn app_database_path_defaults_to_data_dir_bir_data() {
-        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
             assert_eq!(app_database_path(), default_database_path());
             assert_eq!(
                 default_database_path(),
                 crate::platform::data_dir().join("bir_data.db")
             );
         });
-        temp_env::with_var("BIR_DATABASE_PATH", Some(""), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(""), || {
             assert_eq!(app_database_path(), default_database_path());
         });
     }
@@ -3006,7 +3063,7 @@ mod tests {
     fn app_database_path_honors_bir_database_path_override() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let override_path = directory.path().join("ci-bir.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(&override_path), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(&override_path), || {
             assert_eq!(app_database_path(), override_path);
             assert_ne!(app_database_path(), default_database_path());
         });
@@ -3029,7 +3086,7 @@ mod tests {
         let named = tempfile::tempdir().expect("temporary directory");
         let from_env = named.path().join("env").join("bir_data.db");
         let in_process = named.path().join("thread").join("bir_data.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(&from_env), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(&from_env), || {
             if cfg!(debug_assertions) || test_environment() {
                 assert_eq!(single_room_database(), Some(from_env.clone()));
                 assert_eq!(app_database_path(), from_env);
@@ -3051,7 +3108,7 @@ mod tests {
     fn database_path_override_is_ignored_in_release() {
         let named = tempfile::tempdir().expect("temporary directory");
         let path = named.path().join("bir_data.db");
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", None),
                 ("BIR_DATABASE_PATH", Some(path.to_str().expect("utf8"))),
@@ -3077,7 +3134,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("temporary directory");
         let room = folder.path().join("rooms").join("a").join("bir_data.db");
         let named = folder.path().join("named.db");
-        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
             set_open_room_database(Some(room.clone()));
             assert_eq!(app_database_path(), room);
             set_database_path_override(Some(named.clone()));
@@ -3100,10 +3157,15 @@ mod tests {
         let named = tempfile::tempdir().expect("temporary directory");
         let from_env = named.path().join("from-env.db");
         let in_process = named.path().join("in-process.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(&from_env), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(&from_env), || {
             assert_eq!(app_database_path(), from_env);
             set_database_path_override(Some(in_process.clone()));
-            let seen_elsewhere = std::thread::spawn(app_database_path).join().unwrap();
+            let seen_elsewhere = std::thread::spawn(|| {
+                crate::test_env::inherit_write_scope();
+                app_database_path()
+            })
+            .join()
+            .unwrap();
             let seen_here = app_database_path();
             set_database_path_override(None);
             assert_eq!(seen_here, in_process);
@@ -3119,7 +3181,7 @@ mod tests {
         let named = tempfile::tempdir().expect("temporary directory");
         let first_file = named.path().join("first.db");
         let second_file = named.path().join("second.db");
-        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        crate::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
             let (named_tx, named_rx) = std::sync::mpsc::channel();
             let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
             let first = {
@@ -3167,7 +3229,7 @@ mod tests {
         let named = tempfile::tempdir().expect("temporary directory");
         let mine = named.path().join("mine.db");
         let its_own = named.path().join("its-own.db");
-        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        crate::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
             set_database_path_override(Some(mine.clone()));
             let handed = capture_database_path_override();
             let uninformed = std::thread::spawn(app_database_path).join().unwrap();
@@ -3225,7 +3287,7 @@ mod tests {
             (Some("2"), false),
             (Some("enabled"), false),
         ] {
-            temp_env::with_vars(
+            crate::test_env::with_vars(
                 [
                     ("EBIR_TEST_ENV", value),
                     ("BIR_SFTP_DRY_RUN", None),
@@ -3276,7 +3338,7 @@ mod tests {
     fn open_live_database_is_file_backed_not_ephemeral() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("live.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             let (db, opened, recovered) = open_live_database().expect("open live file db");
             assert_eq!(opened, db_path);
             assert!(recovered.is_none());
@@ -3759,7 +3821,7 @@ mod tests {
     fn open_live_database_seeds_the_shipped_holidays() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("seeded.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             let (db, _, _) = open_live_database().expect("open live file db");
             assert!(
                 db.get_deadline_overrides()
@@ -3773,7 +3835,7 @@ mod tests {
     fn second_open_live_database_is_refused_until_first_drops() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("owned.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             let (first, opened, _) = open_live_database().expect("first live owner");
             assert_eq!(opened, db_path);
             let error = match open_live_database() {
@@ -3804,7 +3866,7 @@ mod tests {
     fn owner_lock_taken_twice_in_one_process_reuses_it() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("bir_data.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             let hold = hold_owner_lock(&db_path).expect("the whole-run hold");
             let again = hold_owner_lock(&db_path).expect("a second hold is the same lock");
             let (db, opened, _) = open_live_database().expect("the app opens its own file");
@@ -3891,7 +3953,7 @@ mod tests {
     #[test]
     fn owner_lock_still_refuses_another_process() {
         const CHILD: &str = "BIR_CORE_OWNER_LOCK_CHILD";
-        if let Some(path) = std::env::var_os(CHILD) {
+        if let Some(path) = crate::test_env::var_os(CHILD) {
             let db_path = PathBuf::from(path);
             assert!(matches!(
                 try_acquire_live_owner_lock(&db_path),
@@ -3940,7 +4002,7 @@ mod tests {
     fn open_serve_database_does_not_quarantine() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let db_path = directory.path().join("serve.db");
-        temp_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
+        crate::test_env::with_var("BIR_DATABASE_PATH", Some(db_path.as_os_str()), || {
             {
                 let db = Database::open(&db_path).expect("seed");
                 db.set_setting("probe", "keep").expect("write");
@@ -4100,7 +4162,7 @@ mod tests {
             (Some("1"), MasterKeyPlan::TestKey),
             (Some("true"), MasterKeyPlan::TestKey),
         ] {
-            temp_env::with_vars(
+            crate::test_env::with_vars(
                 [
                     ("EBIR_TEST_ENV", value),
                     (crate::platform::NO_KEYCHAIN_ENV, Some("1")),
@@ -4218,7 +4280,7 @@ mod tests {
     #[test]
     fn the_plain_build_keeps_its_database_in_the_nsh_data_folder() {
         let home = tempfile::tempdir().expect("temporary home");
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("HOME", Some(home.path().as_os_str())),
                 ("XDG_DATA_HOME", None),

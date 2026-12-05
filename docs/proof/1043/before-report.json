@@ -1,0 +1,101 @@
+{
+ "suite": "owner-return-handoff",
+ "target": "macos",
+ "started": "20261203-104039",
+ "out": "<home>/proof1043-before",
+ "cli_version": "0.5.0",
+ "app_commit": "f135cb6e",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "<home>/BuwizNsh/agents/e2e-macos-20261203-104039-2668922c",
+ "database_path": "<home>/BuwizNsh/agents/e2e-macos-20261203-104039-2668922c/rooms/61f5969460404c23e7067f89390e0974/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4803,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 611,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 8181,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-macos.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "status": "pass",
+   "ms": 163,
+   "note": null,
+   "file": "agent-recipes/e2e/client-second-profile.json"
+  },
+  {
+   "name": "enable-client-handoff",
+   "status": "pass",
+   "ms": 4629,
+   "note": null,
+   "file": "agent-recipes/e2e/macos-enable-client-handoff.json"
+  },
+  {
+   "name": "client-sign-in-open",
+   "status": "pass",
+   "ms": 1823,
+   "note": null,
+   "file": "agent-recipes/e2e/macos-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "status": "pass",
+   "ms": 1194,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-sign-in-submit.json"
+  },
+  {
+   "name": "client-scope-proof",
+   "status": "pass",
+   "ms": 1522,
+   "note": null,
+   "file": "agent-recipes/e2e/linux-client-scope-proof.json"
+  },
+  {
+   "name": "owner-return-first-pin",
+   "status": "fail",
+   "ms": 11344,
+   "note": null,
+   "file": "agent-recipes/e2e/owner-return-first-pin.json",
+   "step": "s7",
+   "error": "wait_until timed out: node `frame` not found",
+   "error_code": "timeout",
+   "line": null,
+   "screenshot": "<home>/proof1043-before/09-owner-return-first-pin/failure.png",
+   "tree": "<home>/proof1043-before/09-owner-return-first-pin/failure-tree.json"
+  }
+ ]
+}

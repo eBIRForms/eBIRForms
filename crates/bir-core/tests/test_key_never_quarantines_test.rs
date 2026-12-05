@@ -34,7 +34,7 @@ fn a_file_the_test_key_cannot_open_is_never_quarantined() {
     let named = path.display().to_string();
 
     for test_env in ["1", "true"] {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("EBIR_TEST_ENV", Some(test_env)),
@@ -86,7 +86,7 @@ fn the_test_key_is_used_only_in_a_test_environment() {
         (Some("1"), true),
         (Some("true"), true),
     ] {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [("BUWIZ_NO_KEYCHAIN", Some("1")), ("EBIR_TEST_ENV", value)],
             || match Database::get_or_create_master_key() {
                 Ok(key) => {

@@ -110,6 +110,8 @@ export function auth_state(): AuthState;
 export function taxpayer_auth(tin_root: string): ProfileAuth;
 /** pin: exactly 4 digits, or null to clear. */
 export function set_taxpayer_pin(tin_root: string, pin: string | null): null;
+/** Set, change (`pin`) or clear (`null`) one client profile's PIN after the owner PIN in the same call matches. True means the write committed. */
+export function set_client_pin(tin: string, pin: string | null, owner_pin: string): Promise<boolean>;
 /** Set (with a current code from the app) or clear (null) a taxpayer's authenticator. */
 export function set_taxpayer_totp(tin_root: string, secret: string | null, code?: string): null;
 export function verify_taxpayer_pin(tin_root: string, pin: string): boolean;
@@ -190,6 +192,8 @@ export interface ImportResult {
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
 /** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
@@ -270,6 +274,8 @@ export function cloud_account_refresh(): Promise<CloudAccountStatus>;
 export function cloud_account_sign_out(): Promise<CloudAccountStatus>;
 export function cloud_account_session_opened(): null;
 export function cloud_account_session_closed(): null;
+/** Counts server-ended sign-ins whose close ran in this process; the shell compares generations so the gate returns on every platform. */
+export function cloud_account_server_ended_notice(): number;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 
@@ -294,9 +300,24 @@ export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
 
+export interface CloudPinResetStep {
+    step: "code" | "unavailable";
+    expires_in: number;
+    message: string | null;
+}
+export interface CloudPinResetCheck {
+    outcome: "verified" | "wrong" | "expired" | "unavailable";
+    message: string | null;
+}
+export function cloud_pin_reset_start(device_name: string | null): Promise<CloudPinResetStep>;
+export function cloud_pin_reset_verify(code: string): Promise<CloudPinResetCheck>;
+export function cloud_pin_reset_cancel(): null;
+
 export interface ClientHandoffState {
     /** Whether the device offers client sign-in. */
     enabled: boolean;
+    /** A taxpayer client scope is active now; never which TIN it is. */
+    client_active: boolean;
 }
 /** Read the client-handoff switch. */
 export function client_handoff_state(): ClientHandoffState;
@@ -935,7 +956,7 @@ export interface ReturnRow {
 }
 /** What a screen says about a return's send (bir-app-api `send_state.rs`). */
 export interface SendState {
-    stage: "queued" | "sending" | "checking" | "waiting" | "held" | "needs_attention" | "refused" | "sent" | "test_sent";
+    stage: "queued" | "sending" | "checking" | "waiting" | "held" | "needs_attention" | "refused" | "sent" | "test_sent" | "receipt_unverified";
     /** The sentence the person reads. */
     line: string;
     /** The code a refusal's reason ended in (`tin_not_active`), else null. */
@@ -1031,6 +1052,18 @@ export interface OwnerLockState {
     needs_totp: boolean;
     /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
     totp_proven: boolean;
+    /** A fresh email-code sign-in for this same account succeeded in this session; the next Set PIN is the reset. */
+    reset_proven: boolean;
+    /** A PIN-reset verification from this session is still waiting for its replacement PIN. */
+    reset_waiting: boolean;
+    /** This room came from a locked older file and its first owner PIN still needs a fresh proof in this process. */
+    first_pin_proof_required: boolean;
+    /** That fresh proof exists in this process; a relaunch or lock forgets it. */
+    first_pin_proof_proven: boolean;
+    /** The filing file still carries the administrator recovery key, so it can be offered as a proof. */
+    recovery_key: boolean;
+    /** The upgrade page's own device-login fallback is still available for this file on this device. */
+    device_proof: boolean;
     /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
     biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
@@ -1074,8 +1107,10 @@ export function set_owner_biometrics(enabled: boolean): Promise<OwnerBiometricAn
 
 export interface OwnerBiometricUnlock extends OwnerBiometricState {
     proof: OwnerProof;
-    /** True only after the OS verified the enrolled biometry; exactly what a correct owner PIN would release. */
+    /** True only after the OS verified the enrolled biometry outside a client session; exactly what a correct owner PIN would release. */
     unlocked: boolean;
+    /** True when the proof ended a stale client session and left the owner's room locked for the PIN or recovery key. */
+    client_ended: boolean;
 }
 /** Unlock the open room with its enrolled biometry; cancelled or unavailable changes nothing. */
 export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;

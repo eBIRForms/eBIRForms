@@ -723,12 +723,19 @@ jobs:
       run: python -m unittest discover -s scripts/tests -v
 
   scripts-windows:
-    name: Python script tests (Windows)
+    name: Python script tests (Windows, shard ${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.scripts_windows == 'true'
     runs-on: windows-latest
     # A script test has hung on Windows before; without a limit a hung job holds a runner for six hours.
+    # The limit is unchanged: two shards halve the wall time instead (the suite's cost is the file count,
+    # ~57 fast files, not one runaway). scripts/sharded_unittest.py assigns by sorted position and
+    # scripts/tests/test_shard_coverage.py pins that every file lands in exactly one shard.
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
     - uses: actions/checkout@v4
 
@@ -746,7 +753,7 @@ jobs:
       run: cargo install just --version 1.45.0 --locked
 
     - name: Test Python scripts
-      run: python -m unittest discover -s scripts/tests -v
+      run: python scripts/sharded_unittest.py ${{ matrix.shard }} 2 -v
 
   # The validation-rules audits check the extracted official rule corpus
   # (rules/, bir-rules*, form_rules), a library the app does not use for

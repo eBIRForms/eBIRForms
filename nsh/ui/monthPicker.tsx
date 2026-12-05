@@ -120,7 +120,7 @@ export function MonthPicker(props: MonthPickerProps) {
   const trigger = (
     <IconButton
       icon="calendar"
-      tooltip={props.label}
+      accessibilityLabel={props.label}
       testID={props.testID}
       disabled={props.disabled}
       pressed={open()}

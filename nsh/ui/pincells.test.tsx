@@ -69,8 +69,9 @@ for (const size of [
     // The public driver's fastest burst is key presses back to back, with no test-side wait between them;
     // parallel copies keep the event loop busy enough to expose a key/selection ordering race.
     await Promise.all(apps.map(async (app) => {
-      await app.press("id:p");
       for (let round = 0; round < 6; round++) {
+        // Clearing is itself a pressable control on a desktop and takes the keys; tap back into the code as the person does.
+        await app.press("id:p");
         for (const key of "246810") await app.keyboard.press(key);
         expect(app.value("id:p")).toBe("246810");
         await app.press("id:clear-code");
@@ -90,6 +91,22 @@ for (const size of [
     await app.keyboard.press("Backspace");
     await app.keyboard.press("6");
     expect(app.texts()).toContain("DoneCount: 2");
+  });
+
+  test(`${size.name}: paste of exactly the just-cleared code is new input, even after the clear window`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "123456");
+    expect(app.texts()).toContain("DoneCount: 1");
+    await app.press("id:clear-code");
+    await app.paste("id:p", { text: "123456" });
+    expect(app.value("id:p")).toBe("123456");
+    expect(app.texts()).toContain("DoneCount: 2");
+    await app.press("id:clear-code");
+    await app.wait(300);
+    await app.paste("id:p", { text: "123456" });
+    expect(app.value("id:p")).toBe("123456");
+    expect(app.texts()).toContain("DoneCount: 3");
   });
 
   test(`${size.name}: a tap inside the code never moves the edit point or the drawn caret`, async () => {

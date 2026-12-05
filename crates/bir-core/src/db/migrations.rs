@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 27;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 29;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -421,6 +421,10 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         INSERT OR IGNORE INTO schema_feature_gates (feature, introduced_version)
         VALUES ('restore_held_sends', 27);
         ",
+        // v28: Sender-authentication evidence on stored receipt mail (Rust-side).
+        "SELECT 1; -- v28 marker: receipt authentication evidence",
+        // v29: bounded re-read state for unverified receipt mail (Rust-side).
+        "SELECT 1; -- v29 marker: bounded receipt mail rereads",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -503,6 +507,14 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             if version == 26 {
                 migrate_v26_receipt_rows_one_per_mail(conn)?;
             }
+
+            if version == 28 {
+                migrate_v28_receipt_authentication(conn)?;
+            }
+
+            if version == 29 {
+                migrate_v29_receipt_mail_rechecks(conn)?;
+            }
         } else {
             break;
         }
@@ -564,6 +576,13 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     // keys is left exactly as it is.
     migrate_v26_receipt_rows_one_per_mail(conn)?;
 
+    // Heal partially upgraded v28 databases. Nullable columns keep every existing
+    // Confirmed return exactly as it was; old receipt bodies did not retain the
+    // Authentication-Results header, so no verdict is invented for them. The v29 mail
+    // reread state starts empty, which lets one bounded upgrade read happen.
+    ensure_receipt_authentication_columns(conn)?;
+    ensure_receipt_mail_recheck_columns(conn)?;
+
     Ok(())
 }
 
@@ -596,6 +615,72 @@ fn ensure_receipt_mail_messages_table(conn: &Connection) -> Result<(), DbError> 
             .any(|name| name.map(|name| name == "message_id").unwrap_or(false));
         if !has_message_id {
             conn.execute_batch("ALTER TABLE receipt_mail_messages ADD COLUMN message_id TEXT;")?;
+        }
+    }
+    Ok(())
+}
+
+fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool, DbError> {
+    if !table_exists(conn, table)? {
+        return Ok(false);
+    }
+    let exists = conn
+        .prepare(&format!("PRAGMA table_info({table})"))?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .any(|name| name.map(|name| name == column).unwrap_or(false));
+    Ok(exists)
+}
+
+fn ensure_receipt_authentication_columns(conn: &Connection) -> Result<(), DbError> {
+    if !table_exists(conn, "submission_receipts")? {
+        return Ok(());
+    }
+    for (column, definition) in [
+        ("auth_trusted_header", "INTEGER"),
+        ("auth_dkim_result", "TEXT"),
+        ("auth_dkim_domain", "TEXT"),
+        ("auth_dkim_aligned", "INTEGER"),
+        ("auth_spf_result", "TEXT"),
+        ("auth_spf_domain", "TEXT"),
+        ("auth_spf_aligned", "INTEGER"),
+        ("auth_dmarc_result", "TEXT"),
+        ("auth_dmarc_domain", "TEXT"),
+        ("auth_dmarc_aligned", "INTEGER"),
+    ] {
+        if !column_exists(conn, "submission_receipts", column)? {
+            conn.execute_batch(&format!(
+                "ALTER TABLE submission_receipts ADD COLUMN {column} {definition};"
+            ))?;
+        }
+    }
+    Ok(())
+}
+
+/// v28: evidence columns only. A return already Confirmed before this migration stays
+/// Confirmed; because pre-v28 rows did not store the receiving provider's header, their
+/// evidence columns stay NULL and their receipts are shown as without evidence rather
+/// than either promoted or demoted.
+fn migrate_v28_receipt_authentication(conn: &Connection) -> Result<(), DbError> {
+    ensure_receipt_authentication_columns(conn)
+}
+
+fn migrate_v29_receipt_mail_rechecks(conn: &Connection) -> Result<(), DbError> {
+    ensure_receipt_mail_recheck_columns(conn)
+}
+
+fn ensure_receipt_mail_recheck_columns(conn: &Connection) -> Result<(), DbError> {
+    if !table_exists(conn, "receipt_mail_messages")? {
+        return Ok(());
+    }
+    for (column, definition) in [
+        ("recheck_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("last_body_read_at", "TEXT"),
+        ("auth_rule_version", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
+        if !column_exists(conn, "receipt_mail_messages", column)? {
+            conn.execute_batch(&format!(
+                "ALTER TABLE receipt_mail_messages ADD COLUMN {column} {definition};"
+            ))?;
         }
     }
     Ok(())
@@ -793,6 +878,8 @@ fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
+    (29, "receipt_mail_messages", Some("recheck_count")),
+    (28, "submission_receipts", Some("auth_trusted_header")),
     (27, "schema_feature_gates", None),
     (26, "submission_receipts", Some("content_key")),
     (25, "receipt_mail_messages", None),
@@ -2315,6 +2402,77 @@ mod tests {
             conn.execute_batch(sql).unwrap();
             assert_eq!(version_by_shape(&conn).unwrap(), expected, "{sql}");
         }
+        conn.execute_batch(
+            "CREATE TABLE submission_receipts (id INTEGER PRIMARY KEY);
+             ALTER TABLE submission_receipts ADD COLUMN content_key TEXT;",
+        )
+        .unwrap();
+        assert_eq!(version_by_shape(&conn).unwrap(), 26);
+        conn.execute_batch(
+            "ALTER TABLE submission_receipts ADD COLUMN auth_trusted_header INTEGER;",
+        )
+        .unwrap();
+        assert_eq!(version_by_shape(&conn).unwrap(), 28);
+    }
+
+    #[test]
+    fn v28_adds_authentication_evidence_columns_once_and_leaves_existing_rows_null() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        let columns: std::collections::BTreeSet<String> = conn
+            .prepare("PRAGMA table_info(submission_receipts)")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(1))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        for column in [
+            "auth_trusted_header",
+            "auth_dkim_result",
+            "auth_dkim_domain",
+            "auth_dkim_aligned",
+            "auth_spf_result",
+            "auth_spf_domain",
+            "auth_spf_aligned",
+            "auth_dmarc_result",
+            "auth_dmarc_domain",
+            "auth_dmarc_aligned",
+        ] {
+            assert!(columns.contains(column), "missing {column}");
+        }
+        conn.execute(
+            "INSERT INTO submission_receipts
+             (filename, tin, form_type, period, received_date, received_time, raw_text)
+             VALUES ('legacy.xml', '00012345300000', '1601C', '102026', '2026-11-13', '15:13:00', 'legacy receipt')",
+            [],
+        )
+        .unwrap();
+        migrate_v28_receipt_authentication(&conn).unwrap();
+        let trusted: Option<i64> = conn
+            .query_row(
+                "SELECT auth_trusted_header FROM submission_receipts WHERE filename = 'legacy.xml'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(trusted, None, "no evidence is invented for a pre-v28 row");
+    }
+
+    #[test]
+    fn v29_adds_bounded_receipt_mail_recheck_columns_once() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        let columns: std::collections::BTreeSet<String> = conn
+            .prepare("PRAGMA table_info(receipt_mail_messages)")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(1))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        for column in ["recheck_count", "last_body_read_at", "auth_rule_version"] {
+            assert!(columns.contains(column), "missing {column}");
+        }
+        migrate_v29_receipt_mail_rechecks(&conn).unwrap();
     }
 
     /// A copy of a current database that lost its `user_version` (what
@@ -4712,7 +4870,7 @@ mod tests {
     /// older build would ignore, so the database itself must be newer than every pre-hold build.
     #[test]
     fn test_v27_marks_the_restore_hold_schema_boundary() {
-        assert_eq!(CURRENT_MIGRATION_VERSION, 27);
+        assert_eq!(CURRENT_MIGRATION_VERSION, 29);
         let conn = test_conn();
         migrate_database(&conn).unwrap();
         conn.execute_batch("PRAGMA user_version = 25;").unwrap();
@@ -4720,7 +4878,15 @@ mod tests {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 27);
+        assert_eq!(version, 29);
+        let introduced: i64 = conn
+            .query_row(
+                "SELECT introduced_version FROM schema_feature_gates WHERE feature = 'restore_held_sends'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(introduced, 27);
     }
 
     /// A pre-v25 verified mailbox cannot be carried forward without the password because
@@ -5026,5 +5192,72 @@ mod tests {
                 "version {old_version}: row content intact"
             );
         }
+    }
+    /// #524 box 7: the database the released public v0.2.0 app wrote (committed at
+    /// `docs/proof/524/v0.2.0-release-produced.db`, invented fixture data only) opens the way the
+    /// app opens an older database: the schema migrations carry it from v0.2.0's version 24 to
+    /// today's version and its rows survive — the one taxpayer, the one draft and the six
+    /// settings readable through the app's own read calls. The test works on a copy: the
+    /// committed file is never opened for writing.
+    #[test]
+    fn the_released_v020_database_migrates_to_today_with_its_rows_readable() {
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/proof/524/v0.2.0-release-produced.db");
+        let committed_bytes = std::fs::read(&source).unwrap();
+
+        let folder = tempfile::tempdir().unwrap();
+        let copy = folder.path().join("bir_data.db");
+        std::fs::write(&copy, &committed_bytes).unwrap();
+        let before: i64 = rusqlite::Connection::open(&copy)
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(before, 24, "the committed file is v0.2.0's schema");
+
+        let db = crate::db::Database::open(&copy).unwrap();
+        let version: i64 = rusqlite::Connection::open(&copy)
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(
+            version,
+            super::CURRENT_MIGRATION_VERSION as i64,
+            "the migrations finish at today's version"
+        );
+
+        let profile = db
+            .get_profile("12345678800000")
+            .unwrap()
+            .expect("the v0.2.0 taxpayer is readable after the migration");
+        assert_eq!(profile.full_name, "Owner Trading");
+
+        let drafts = db.list_draft_summaries("12345678800000", 2026).unwrap();
+        assert_eq!(drafts.len(), 1, "the one v0.2.0 draft survives");
+        assert_eq!(drafts[0].form_code, "0619E");
+
+        for key in [
+            "deadline_overrides",
+            "official_holidays_seeded",
+            "google_calendar_sync_requested",
+            "admin_tin_root",
+            "access_mode",
+            "admin_recovery_key_hash",
+        ] {
+            assert!(
+                db.get_setting(key).unwrap().is_some(),
+                "setting {key} is readable after the migration"
+            );
+        }
+        assert_eq!(
+            db.get_setting("access_mode").unwrap().as_deref(),
+            Some("solo")
+        );
+
+        drop(db);
+        assert_eq!(
+            std::fs::read(&source).unwrap(),
+            committed_bytes,
+            "the committed fixture file is untouched"
+        );
     }
 }
