@@ -1,0 +1,61 @@
+{
+ "params": [
+  "client_pin"
+ ],
+ "steps": [
+  {
+   "op": "wait_until",
+   "target": "settings-client-pin-cells",
+   "timeout_ms": 10000,
+   "id": "s1"
+  },
+  {
+   "op": "type",
+   "target": "settings-client-pin-cells",
+   "text": "$client_pin",
+   "id": "s2"
+  },
+  {
+   "op": "click",
+   "target": "settings-client-pin-save",
+   "id": "s3"
+  },
+  {
+   "op": "wait_until",
+   "target": "settings-client-pin-owner-cells",
+   "timeout_ms": 10000,
+   "id": "s4"
+  },
+  {
+   "op": "type",
+   "target": "settings-client-pin-owner-cells",
+   "text": "$client_pin",
+   "id": "s5"
+  },
+  {
+   "op": "wait",
+   "timeout_ms": 1200,
+   "id": "s6"
+  },
+  {
+   "op": "assert",
+   "target": "settings-client-pin-remove",
+   "exists": false,
+   "id": "s7"
+  },
+  {
+   "op": "click",
+   "target": "settings-client-pin-cancel",
+   "id": "s8"
+  },
+  {
+   "op": "wait_until",
+   "target": "settings-client-pin-owner",
+   "timeout_ms": 10000,
+   "exists": false,
+   "id": "s9"
+  }
+ ],
+ "v": 1,
+ "name": "client-pin-wrong-owner-ios"
+}

@@ -1,0 +1,57 @@
+{
+ "v": 1,
+ "name": "client-pin-owner-return-after-client-ios",
+ "params": [
+  "pin",
+  "owner_tin_root",
+  "client_tin_root"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "nb-menu-lock",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s3",
+   "op": "click",
+   "target": "nb-menu-lock"
+  },
+  {
+   "id": "s4",
+   "op": "wait_until",
+   "target": "owner-lock-pin",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s5",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "s6",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "s7",
+   "op": "assert",
+   "target": "home-tp-$owner_tin_root",
+   "visible": true
+  },
+  {
+   "id": "s8",
+   "op": "assert",
+   "target": "home-tp-$client_tin_root",
+   "visible": true
+  }
+ ]
+}
