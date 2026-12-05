@@ -14,7 +14,8 @@
   "amount_shown": "1,234.56",
   "tin_root": "111111114",
   "year": "2026",
-  "bstart": "01/01/2020"
+  "bstart": "01/01/2020",
+  "owner_pin": "1357"
  },
  "recipes": [
   {
@@ -69,7 +70,9 @@
   {
    "name": "store-lock-page",
    "required": true,
-   "desktop": "store-lock-page.json"
+   "desktop": "store-lock-page.json",
+   "linux": "store-lock-page-linux.json",
+   "accounts": "mock"
   },
   {
    "name": "store-03-forms",
