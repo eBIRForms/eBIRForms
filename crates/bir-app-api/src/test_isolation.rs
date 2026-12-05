@@ -164,11 +164,21 @@ mod tests {
                 continue;
             };
             let test_code = &text[tests_start..];
-            for verb in CLOSING_VERBS {
-                if test_code.contains(verb) {
-                    failures.push(format!(
-                        "{rel}: test code calls {verb} — a gate-closing verb outside the                          child-isolated modules flips the process-wide sign-in state under parallel                          tests; move the scenario into a flipper module or wrap it with                          crate::test_isolation::isolate()"
-                    ));
+            // Per test, as the refusal text always said: a scenario wrapped in isolate() or
+            // run_in_child( re-execs in a child process, so its flips die with that process and are
+            // allowed anywhere; the same verb in a test without either wrapper is not.
+            for one_test in test_code.split("#[test]").skip(1) {
+                if one_test.contains("test_isolation::isolate()")
+                    || one_test.contains("test_isolation::run_in_child(")
+                {
+                    continue;
+                }
+                for verb in CLOSING_VERBS {
+                    if one_test.contains(verb) {
+                        failures.push(format!(
+                            "{rel}: test code calls {verb} — a gate-closing verb outside the                          child-isolated modules flips the process-wide sign-in state under parallel                          tests; move the scenario into a flipper module or wrap it with                          crate::test_isolation::isolate()"
+                        ));
+                    }
                 }
             }
         }
