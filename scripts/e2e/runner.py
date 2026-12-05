@@ -817,7 +817,7 @@ def is_mock_pin_fixture(step, params):
         return False
     target = step.get("target")
     if target not in {"set-pin-first", "set-pin-again", "settings-pin-cells", "settings-client-handoff-owner-cells",
-                      "owner-lock-pin", "auth-tp-pin"}:
+                      "settings-client-pin-cells", "settings-client-pin-owner-cells", "owner-lock-pin", "auth-tp-pin"}:
         return False
     found = PARAM.fullmatch(step.get("text") or "")
     if not found:

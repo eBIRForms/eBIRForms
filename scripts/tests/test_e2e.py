@@ -371,7 +371,8 @@ class SafetyTests(unittest.TestCase):
 
     def test_mock_device_pin_fixtures_are_allowed_only_on_their_test_controls(self):
         params = {"pin": "1234", "client_pin": "4321"}
-        for target in ("set-pin-first", "set-pin-again", "settings-pin-cells", "owner-lock-pin", "auth-tp-pin"):
+        for target in ("set-pin-first", "set-pin-again", "settings-pin-cells", "settings-client-pin-cells",
+                       "settings-client-pin-owner-cells", "owner-lock-pin", "auth-tp-pin"):
             step = {"op": "type", "target": target, "text": "$pin"}
             self.assertFalse(E2E.is_secret_entry(step, params, accounts="mock"), target)
             self.assertTrue(E2E.is_secret_entry(step, params, accounts="bypass"), target)
