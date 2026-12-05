@@ -1592,7 +1592,7 @@ export function startServerEndedNoticeWatch(tickMs = 250): () => void {
               const cap = new Promise<"capped">((done) => {
                 timer = setTimeout(() => done("capped"), SERVER_ENDING_SAVE_CAP_MS);
               });
-              const finished = saveNowDetailed().then(() => "finished" as const);
+              const finished = saveNowDetailed(ending).then(() => "finished" as const);
               if ((await Promise.race([finished, cap])) === "capped") {
                 store.logScreen("warn", `server-ending save: still running after ${SERVER_ENDING_SAVE_CAP_MS / 1000} seconds; the close moved on`);
               }

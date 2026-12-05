@@ -1132,11 +1132,24 @@ pub fn close_signed_in_elsewhere(disk_owner: &bir_core::account_session::OwnerKe
 struct ServerEndingSave {
     notice: u64,
     acks: std::collections::HashMap<u64, std::collections::HashSet<String>>,
+    /// The session epoch of the room that was open when each generation posted — the room that
+    /// generation's pre-close save belongs to. A save carrying the generation writes only while the
+    /// open room is still that one; anywhere else it is refused and the edit is dropped, never misfiled.
+    post_epochs: std::collections::HashMap<u64, u64>,
+    /// Generations whose close is still deciding (posted, the server-ended path not yet finished).
+    /// While one is pending and the open room is no longer the room it posted against, a write that
+    /// does not carry the generation is not the ending room's own save: it is refused, because the
+    /// shell's one save of that ending carries the generation and everything else is a straggler.
+    pending: std::collections::HashSet<u64>,
     watchers: std::collections::HashMap<String, ServerEndingWatcher>,
 }
 
 struct ServerEndingWatcher {
     last_read: std::time::Instant,
+    /// The notice value this watcher's last read returned — the ending it has actually seen. An ack
+    /// counts only for exactly this generation: a watcher that never read the ending cannot release
+    /// its close, however the ack reaches the host.
+    read_generation: u64,
     suspended: bool,
 }
 
@@ -1176,9 +1189,11 @@ pub fn server_ending_notice(watcher: &str) -> u64 {
         .entry(watcher.to_owned())
         .and_modify(|watch| {
             watch.last_read = now;
+            watch.read_generation = notice;
         })
         .or_insert(ServerEndingWatcher {
             last_read: now,
+            read_generation: notice,
             suspended: false,
         });
     notice
@@ -1196,6 +1211,11 @@ pub fn server_ending_save_done(watcher: &str, generation: u64) {
         let Some(watch) = state.watchers.get_mut(watcher) else {
             return;
         };
+        if generation != watch.read_generation {
+            // The watcher never read this ending (its last read returned another generation), so
+            // this ack is not evidence the ending's focused edit was seen, let alone saved.
+            return;
+        }
         watch.suspended = false;
         state
             .acks
@@ -1206,20 +1226,53 @@ pub fn server_ending_save_done(watcher: &str, generation: u64) {
     server_ending_save().1.notify_all();
 }
 
+/// Whether a write carrying this server-ending generation still faces the room its edit was read
+/// in: the generation is a posted one and the session epoch is still the one the post captured.
+/// Anything else — an unknown generation, a closed or replaced room — is false, and the write is
+/// refused: the edit is dropped, never written into another sign-in's room.
+pub(crate) fn server_ending_room_current(generation: u64) -> bool {
+    let state = server_ending_lock();
+    state
+        .post_epochs
+        .get(&generation)
+        .is_some_and(|epoch| *epoch == bir_core::session_epoch::current())
+}
+
+/// The server-ended path finished deciding this generation, however it ended: nothing about it is
+/// pending any more. A close that ran moved the epoch, which the generation-carrying write checks;
+/// a close that did not run left the room as it was, so there is nothing to guard against.
+pub(crate) fn server_ending_close_decided(generation: u64) {
+    let mut state = server_ending_lock();
+    state.pending.remove(&generation);
+}
+
+/// Whether a write that carries no server-ending generation must be refused: a generation's close
+/// is still deciding and the open room is already not the room that generation posted against, so
+/// this write cannot be the ending room's own pre-close save (that one carries the generation).
+pub(crate) fn server_ending_stranger_write(generation_epoch: u64) -> bool {
+    let state = server_ending_lock();
+    state.pending.iter().any(|generation| {
+        state
+            .post_epochs
+            .get(generation)
+            .is_some_and(|epoch| *epoch != generation_epoch)
+    })
+}
+
 /// Post the pre-close generation and, only where a live shell watcher is reading, give it a bounded
 /// chance to save what is focused. Runs before SESSION is taken, so the save's host writes cannot
 /// deadlock here.
-fn wait_for_server_ending_save() {
+fn wait_for_server_ending_save() -> u64 {
     wait_for_server_ending_save_inner(
         std::time::Duration::from_secs(2),
         std::time::Duration::from_secs(3),
-    );
+    )
 }
 
 fn wait_for_server_ending_save_inner(
     watcher_fresh_for: std::time::Duration,
     save_grace: std::time::Duration,
-) {
+) -> u64 {
     let (generation, armed) = {
         let mut state = server_ending_lock();
         state.notice += 1;
@@ -1227,6 +1280,11 @@ fn wait_for_server_ending_save_inner(
         // end: only the live generation and the one before it are kept, so the map never grows past two.
         let live = state.notice;
         state.acks.retain(|generation, _| *generation + 1 >= live);
+        state.post_epochs.retain(|generation, _| *generation + 1 >= live);
+        state
+            .post_epochs
+            .insert(live, bir_core::session_epoch::current());
+        state.pending.insert(live);
         let now = std::time::Instant::now();
         let armed = state
             .watchers
@@ -1239,7 +1297,7 @@ fn wait_for_server_ending_save_inner(
         (state.notice, armed)
     };
     if armed.is_empty() {
-        return;
+        return generation;
     }
     let deadline = std::time::Instant::now() + save_grace;
     let mut state = server_ending_lock();
@@ -1272,6 +1330,7 @@ fn wait_for_server_ending_save_inner(
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         state = next;
     }
+    generation
 }
 
 /// server_ended (§4, F8', revision 5's A): the sign-in of `owner` ended at the server in the
@@ -1346,7 +1405,7 @@ pub fn server_ended(
     hooks::at("server_ended.after_clear");
     // The shell's non-blurring save belongs exactly here: the end is known and the stored credential
     // is already revoked locally, but the room is still open and neither SESSION nor the account lock is held.
-    wait_for_server_ending_save();
+    let ending_generation = wait_for_server_ending_save();
     // Step 2: the one SESSION section — cache and close together. F5: WHATEVER the epoch — the
     // disk held the exact failed credential, so this ending IS about the current sign-in, from
     // whenever it was sent. (c): WHATEVER the cache held, too — the disk match is the evidence,
@@ -1359,6 +1418,7 @@ pub fn server_ended(
             // The save wait is outside SESSION, so a quit can land inside it. Quitting is terminal here too:
             // acknowledging the save must never let this close overwrite it with SignedOut.
             tracing::info!("server_ended close refused: the session quit during the save wait");
+            server_ending_close_decided(ending_generation);
             return false;
         }
         let now = bir_core::account_session::cache_owner_with_generation();
@@ -1366,6 +1426,7 @@ pub fn server_ended(
             // F1: a signed_in won the gap — closing now would end the new sign-in's listeners,
             // lock its gate and forget its key.
             tracing::info!("server_ended's close refused: a signed_in landed in the gap");
+            server_ending_close_decided(ending_generation);
             return false;
         }
         // (12): the credential matched the disk — this ending IS the owner's even when the
@@ -1378,6 +1439,7 @@ pub fn server_ended(
     // The real path's close, as in sign_out (F2): the old slot's room goes and the menu shows it.
     post_server_ended_notice();
     finish_close(&mut outcome, ForgetMode::Backgrounded);
+    server_ending_close_decided(ending_generation);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);

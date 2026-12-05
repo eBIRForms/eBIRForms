@@ -22,7 +22,7 @@ test("typing across the server-ending notice saves every digit in the room when 
   await page.waitFor("text:BIR Form 2551Q");
   await page.press("id:fp-nav-2");
   await page.waitFor(BOX, { timeout: 15_000 });
-  await page.press(BOX);
+  // clear() focuses the input itself on this kit line, where press is for pressable controls only.
   await page.clear(BOX);
   // Arm the server's end in the middle of typing. The fixture holds the watcher until the whole number is in the
   // box, then the second key starts the notice poll: the typing really crosses the armed end, while the acknowledgement

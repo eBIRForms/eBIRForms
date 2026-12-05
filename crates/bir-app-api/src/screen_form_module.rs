@@ -300,8 +300,8 @@ export function screen_form_remove_row(form_code: string, draft: object, row_key
 /** "Use profile values" on a draft that differs from the tax profile (`profile_differs`), and "Update from tax profile": every profile box the filer did not edit takes the profile's value, and they follow later profile changes. `facts`: facts just answered from the return's cards; then only the boxes they fill move, and one the filer typed or picked on this return keeps its value. Nothing is saved; save the draft. `asks`: the cards still asked. */
 export function screen_form_use_profile(form_code: string, year: number, period: number, draft: object, facts?: ScreenFormFact[]): ScreenFormFilled & { asks: ScreenFormAsk[] };
 export function screen_form_validate(form_code: string, draft: object): Promise<ScreenFormValidated>;
-/** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
-export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
+/** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. `server_ending`: the server-ending generation the shell's pre-close save read the edit under — the write runs only while the room that ending posted against is still open, and is refused (the edit dropped, never misfiled) once it closed or was replaced. Ordinary saves pass nothing. */
+export function screen_form_save(form_code: string, draft: object, expected?: object | null, server_ending?: number | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
 export function screen_form_print(form_code: string, draft: object): { path: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
@@ -7213,6 +7213,39 @@ pub(crate) fn mark_inline_clearances_seen(
 
 fn screen_form_save(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(arguments.string(0)?)?;
+    // The fourth argument, when the shell's pre-close save sends it, is the server-ending generation
+    // the focused edit was read under. The write then runs only while the open room is still the one
+    // that ending posted against; a closed or replaced room refuses it and the edit is dropped,
+    // never written into another sign-in's room.
+    let ending_generation = match arguments.get(3) {
+        None | Some(HostValue::Null) => None,
+        Some(HostValue::Number(number)) if number.fract() == 0. && *number >= 0. => {
+            Some(*number as u64)
+        }
+        Some(_) => {
+            return Err(host_error(
+                "the server-ending generation must be a whole number or null",
+            ));
+        }
+    };
+    match ending_generation {
+        // The write names the ending it belongs to: it runs only in the room that ending posted
+        // against, now or ever — a capped or hung save reaching the host after the close is dropped.
+        Some(generation) if !crate::session::server_ending_room_current(generation) => {
+            return Err(host_error(
+                "the ending room has closed before this save: the focused edit is dropped",
+            ));
+        }
+        // No generation carried: while a server-ending close is still deciding and the open room is
+        // already another account's, this write cannot be the ending room's own pre-close save (that
+        // one carries the generation), so it is a straggler of the closing room and is refused.
+        None if crate::session::server_ending_stranger_write(bir_core::session_epoch::current()) => {
+            return Err(host_error(
+                "the ending room has closed before this save: the focused edit is dropped",
+            ));
+        }
+        _ => {}
+    }
     let mut draft = draft_argument(arguments, 1)?;
     if let Some(mark) = take_sample_mark(&mut draft) {
         return save_sample(kind, draft, &mark);
