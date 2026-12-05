@@ -16885,6 +16885,122 @@ mod tests {
         let _ = april;
     }
 
+    /// Attack row for #1053: the server-ending pre-close save belongs to the room whose end
+    /// posted it. A save that reaches the host only after another account's room has opened must
+    /// be refused, never written into that next room.
+    #[test]
+    fn a_late_server_ending_client_save_never_lands_in_the_next_accounts_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+
+        fn stored_owner(user_id: &str) -> crate::session::Owner {
+            let stored = bir_core::cloud_account::StoredAccount {
+                server_url: "https://buwiz.example.test".to_string(),
+                access_token: format!("access-{user_id}"),
+                refresh_token: format!("refresh-{user_id}"),
+                access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+                user_id: user_id.to_string(),
+                email: Some(format!("{user_id}@example.test")),
+                offline: false,
+                last_refresh_unix: 0,
+                practice: false,
+            };
+            bir_core::account_session::save_stored(&stored).unwrap();
+            bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(
+                &stored,
+            ));
+            crate::session::Owner::of_stored(&stored).unwrap()
+        }
+        fn open_room(folder: &std::path::Path, name: &str, user_id: &str) -> crate::session::Owner {
+            let owner = stored_owner(user_id);
+            crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+            let epoch = crate::session::snapshot().epoch;
+            let path = folder.join(name);
+            let handle = std::sync::Arc::new(std::sync::Mutex::new(Database::open(&path).unwrap()));
+            let target = crate::session::Target::Room {
+                room_id: bir_core::rooms::room_id_for(&owner.origin, &owner.user_id),
+                note: crate::session::Note::None,
+                count_opened: false,
+            };
+            crate::session::commit(epoch, target, Some((handle, path)));
+            assert_eq!(
+                crate::session::snapshot().phase_kind,
+                crate::session::PhaseKind::Open
+            );
+            owner
+        }
+
+        let owner_a = open_room(folder.path(), "account-a.db", "user-a");
+        install_profile();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "123456788"))
+            .unwrap();
+        let opened = open("1601C", 3);
+        let key = "frm1601c:txtTax14";
+        let filled = fill("1601C", &opened["draft"], json!({ key: "4242.42" }));
+        assert!(
+            filled["rejected"].get(key).is_none(),
+            "the marker edit did not enter the draft: {}",
+            filled["rejected"]
+        );
+        let late_save = filled["draft"].clone();
+
+        // The server ends account A and the shell reads the pre-close generation, but its save
+        // is still hung. While the bounded close waits, account B signs in and opens its room.
+        let watcher = "late-save-shell";
+        let before = crate::session::server_ending_notice(watcher);
+        let end_key = bir_core::account_session::OwnerKey {
+            origin: owner_a.origin.clone(),
+            user_id: owner_a.user_id.clone(),
+        };
+        let end_epoch = crate::session::snapshot().epoch;
+        let end_device_dir = folder.path().to_path_buf();
+        let ending = std::thread::spawn(move || {
+            bir_core::platform::set_device_dir_override(Some(end_device_dir));
+            crate::session::server_ended(end_key, end_epoch, "refresh-user-a".to_string())
+        });
+        let mut generation = before;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while generation == before {
+            generation = crate::session::server_ending_notice(watcher);
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the server-ending generation never posted"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+
+        let owner_b = open_room(folder.path(), "account-b.db", "user-b");
+        assert_ne!(owner_a, owner_b);
+        let answer = call("screen_form_save", vec!["1601C".into(), json(late_save)]);
+        let leaked = raw_count(
+            "SELECT COUNT(*) FROM form_drafts WHERE form_code = '1601C' AND data_json LIKE '%4242.42%'",
+        );
+        crate::session::server_ending_save_done(watcher, generation);
+        assert!(
+            !ending.join().expect("the server-ending thread panicked"),
+            "account A's server-ended close must not close account B's sign-in"
+        );
+        assert_eq!(
+            leaked, 0,
+            "the previous account's edit landed in the next account's room"
+        );
+        assert!(
+            answer.is_err(),
+            "the previous account's late save succeeded in the next account's room"
+        );
+    }
+
     /// `value` with every number as f64: the host's JSON bridge writes 0 for
     /// a stored 0.0.
     fn numbers_as_f64(value: &Value) -> Value {
