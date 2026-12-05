@@ -1,0 +1,113 @@
+{
+ "v": 1,
+ "description": "macOS mock-account proof: the client hand-off is enabled, a second taxpayer signs in with its invented client PIN, and the owner returns by way of the client sign-in page: the owner locks, opens Client sign-in, the admin TIN and PIN are submitted and the page stays the client sign-in page, then Back to owner PIN and the owner PIN. After the return the owner Home shows the owner row and the client row. The owner row is also asserted before the hand-off.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E OWNER TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "tin_root": "111111114",
+  "owner_tin_root": "111111114",
+  "client_tin": "00065432100000",
+  "client_tin_root": "000654321",
+  "client_name": "E2E CLIENT TAXPAYER",
+  "pin": "1357",
+  "client_pin": "4321"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock",
+   "file": "sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "required": true,
+   "file": "setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   },
+   "linux": "sign-up-linux.wants",
+   "macos": "sign-up-macos.wants",
+   "ios": "sign-up-phone.json",
+   "windows": "sign-up-windows.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "plane": "data",
+   "required": true,
+   "file": "client-second-profile.json"
+  },
+  {
+   "name": "enable-client-handoff",
+   "required": true,
+   "linux": "linux-enable-client-handoff.json",
+   "macos": "macos-enable-client-handoff.json",
+   "ios": "ios-enable-client-handoff.json",
+   "may_scroll": {
+    "ios": [
+     "s8"
+    ]
+   },
+   "may_scroll_reason": {
+    "ios": "s8 may scroll because the phone Settings account pane places the client hand-off switch below the first viewport"
+   },
+   "windows": "windows-enable-client-handoff.json"
+  },
+  {
+   "name": "owner-row-visible",
+   "required": true,
+   "file": "owner-row-visible.json"
+  },
+  {
+   "name": "client-sign-in-open",
+   "required": true,
+   "linux": "client-sign-in-open.json",
+   "macos": "macos-client-sign-in-open.json",
+   "ios": "client-sign-in-open.json",
+   "windows": "windows-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "required": true,
+   "sign_in": true,
+   "file": "client-sign-in-submit.json"
+  },
+  {
+   "name": "client-scope-proof",
+   "required": true,
+   "file": "client-scope-proof.json"
+  },
+  {
+   "name": "client-page-lock",
+   "required": true,
+   "macos": "macos-owner-return-client-page-lock.json"
+  },
+  {
+   "name": "client-page-back",
+   "required": true,
+   "sign_in": true,
+   "macos": "macos-owner-return-client-page-back.json"
+  },
+  {
+   "name": "client-page-owner",
+   "required": true,
+   "macos": "macos-owner-return-client-page-owner.json"
+  }
+ ]
+}

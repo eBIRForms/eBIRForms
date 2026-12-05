@@ -11,6 +11,12 @@ export interface LockState {
   has_credential: boolean;
   needs_totp: boolean;
   totp_proven: boolean;
+  first_pin_proof_required: boolean;
+  first_pin_proof_proven: boolean;
+  recovery_key: boolean;
+  device_proof: boolean;
+  /** Whether a fresh account email proof will currently let a locked reset write the PIN. */
+  reset_proven: boolean;
   set_at: string | null;
   unlocked: boolean;
   failures: number;
@@ -55,6 +61,10 @@ export interface LockInterface {
   biometric(): void;
   /** Ask for the platform owner proof. True only when the owner was verified and the reset may continue. */
   forgot(): MaybePromise<boolean>;
+  /** Whether this platform can prove the person through the device login. */
+  deviceProofAvailable?(): boolean;
+  /** In a locked-legacy first-PIN state this records a proof only; it never unlocks the room here. */
+  useRecoveryKey(key: string): MaybePromise<boolean>;
   /** Start the account-server email reset after the device-owner proof did not open the reset. */
   startReset(): MaybePromise<PinResetStart>;
   /** Check the emailed reset code. Verified is the only answer that may show Set PIN. */

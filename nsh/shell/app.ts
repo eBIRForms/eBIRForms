@@ -165,7 +165,7 @@ function lockCloudGate(): void {
 }
 
 /** The account room's own gate: checking (fail closed), open, the PIN lock, or the first PIN still to set. */
-type OwnerGate = "checking" | "open" | "locked" | "set" | "offer";
+type OwnerGate = "checking" | "open" | "locked" | "set" | "offer" | "prove";
 const ownerGate = signal<OwnerGate>("checking");
 /** The open database is an account room (never a legacy/test single-room database). */
 const ownerLockApplies = signal(false);
@@ -340,6 +340,11 @@ function ownerLockPageState() {
     has_credential: true,
     needs_totp: false,
     totp_proven: false,
+    first_pin_proof_required: false,
+    first_pin_proof_proven: false,
+    recovery_key: false,
+    device_proof: false,
+    reset_proven: false,
     set_at: null,
     unlocked: false,
     failures: 0,
@@ -375,7 +380,11 @@ async function ownerPinAccepted(): Promise<void> {
   await accountOpened(bootStart);
   // Client entry put the owner's session away without any client credential passing. Every verified
   // owner proof restores it here, once the room gate is really open; a verified client never takes this path.
-  if (restoreClientEntry && ownerGate() === "open") startSession(lockedFrom ?? { kind: "open" });
+  if (restoreClientEntry && ownerGate() === "open") {
+    // A lock can hide a client frame, but a client frame is never the owner's place to restore.
+    const restore = lockedFrom?.kind === "taxpayer" ? { kind: "open" as const } : (lockedFrom ?? { kind: "open" as const });
+    startSession(restore);
+  }
 }
 
 
@@ -442,7 +451,14 @@ const ownerLockFace: LockInterface = {
     }
   },
   set: async (pin) => {
-    await bir.set_owner_pin(pin);
+    try {
+      await bir.set_owner_pin(pin);
+    } catch (error) {
+      const message = errorText(error);
+      if (message.includes("Prove this older data is yours first")) setOwnerGate(readOwnerGate());
+      else if (message.includes("Unlock with your current PIN first")) setOwnerGate("locked");
+      throw error;
+    }
     pinIsSet.update((n) => n + 1);
     const lockState = readOwnerLockState();
     if (lockState && !lockState.unlocked) {
@@ -479,13 +495,27 @@ const ownerLockFace: LockInterface = {
     try {
       const answer = await proveOwnerForForgotPin();
       if (answer.proof === "verified") {
-        setOwnerGate("set");
+        dropTaxpayerSessionForLockedOwner();
+        const state = readOwnerLockState();
+        if (state?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
+        else if (state?.reset_proven === true) setOwnerGate("set");
+        else return false;
         return true;
       }
     } catch {
       // A host error is not an owner proof; the page keeps its plain fallback.
     }
     return false;
+  },
+  deviceProofAvailable: () => ownerProofCanReset() && readOwnerLockState()?.device_proof === true,
+  useRecoveryKey: (key) => {
+    try {
+      const ok = bir.use_recovery_key(key);
+      if (ok) setOwnerGate(readOwnerGate());
+      return ok;
+    } catch {
+      return false;
+    }
   },
   startReset: async () => {
     try {
@@ -501,7 +531,8 @@ const ownerLockFace: LockInterface = {
     try {
       const answer = await bir.cloud_pin_reset_verify(code);
       if (answer.outcome === "verified") {
-        setOwnerGate("set");
+        if (readOwnerLockState()?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
+        else setOwnerGate("set");
         return { kind: "verified" as const };
       }
       return { kind: answer.outcome, message: answer.message };
