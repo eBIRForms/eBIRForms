@@ -3675,6 +3675,49 @@ mod tests {
         assert_invariants();
     }
 
+    /// Attack row for #1053: a registered watcher that has not read this ending must not be able
+    /// to release its close by guessing the small generation. Reading the notice is the proof the
+    /// shell had a chance to save what was focused.
+    #[test]
+    fn an_unread_server_ending_ack_does_not_release_the_close() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let watcher = "unread-generation-attacker";
+        let before = server_ending_notice(watcher);
+        let (done, finished) = std::sync::mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            wait_for_server_ending_save_inner(
+                std::time::Duration::from_millis(500),
+                std::time::Duration::from_millis(300),
+            );
+            let _ = done.send(());
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while server_ending_lock().notice == before {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the server-ending generation never posted"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        // The attacker never reads the posted generation; it only guesses the next small integer.
+        server_ending_save_done(watcher, before + 1);
+        assert!(
+            finished
+                .recv_timeout(std::time::Duration::from_millis(50))
+                .is_err(),
+            "a watcher that never read the ending released its close"
+        );
+        let read = server_ending_notice(watcher);
+        server_ending_save_done(watcher, read);
+        finished
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("the read acknowledgement never released the close");
+        waiter.join().expect("the server-ending waiter panicked");
+    }
+
     /// #1057: Quitting is terminal even when the quit lands inside the bounded pre-close save wait:
     /// the wait's acknowledgement must never let the server-ended close overwrite Quitting.
     #[test]
