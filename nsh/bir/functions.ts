@@ -374,6 +374,9 @@ export const set_auto_update_download = (...args: Parameters<typeof Host.set_aut
 export const set_client_handoff = (...args: Parameters<typeof Host.set_client_handoff>): ReturnType<typeof Host.set_client_handoff> =>
   Door.call("set_client_handoff", args) as ReturnType<typeof Host.set_client_handoff>;
 
+export const set_client_pin = (...args: Parameters<typeof Host.set_client_pin>): ReturnType<typeof Host.set_client_pin> =>
+  Door.callAsync("set_client_pin", args) as unknown as ReturnType<typeof Host.set_client_pin>;
+
 export const set_global_hotkey = (...args: Parameters<typeof Host.set_global_hotkey>): ReturnType<typeof Host.set_global_hotkey> =>
   Door.call("set_global_hotkey", args) as ReturnType<typeof Host.set_global_hotkey>;
 
@@ -706,6 +709,7 @@ export const bir = {
   set_admin_totp,
   set_auto_update_download,
   set_client_handoff,
+  set_client_pin,
   set_global_hotkey,
   set_inbox_app_password,
   set_inbox_tracking,
@@ -872,6 +876,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "set_admin_totp", kind: "sync" },
   { name: "set_auto_update_download", kind: "sync" },
   { name: "set_client_handoff", kind: "sync" },
+  { name: "set_client_pin", kind: "async" },
   { name: "set_global_hotkey", kind: "sync" },
   { name: "set_inbox_app_password", kind: "sync" },
   { name: "set_inbox_tracking", kind: "sync" },

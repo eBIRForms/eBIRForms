@@ -429,7 +429,7 @@ fn worker() -> std::sync::mpsc::Sender<Job> {
 }
 
 /// Queue `work` on the `owner-pin` worker and answer its result to the page when it ends.
-fn off_the_engine(
+pub(crate) fn off_the_engine(
     work: impl FnOnce() -> HostResult + Send + 'static,
 ) -> Result<HostFuture, HostError> {
     let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();

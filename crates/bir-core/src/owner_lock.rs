@@ -219,6 +219,18 @@ impl DeviceStore {
         })
     }
 
+    /// Clear `key`'s persisted count, serialized with every try of that subject in this process.
+    /// The owner-mediated client-PIN write uses it to rescue a client already waiting.
+    pub fn clear_attempts(&self, key: &AttemptKey) -> Result<(), DeviceStoreError> {
+        let lock = subject_lock(key);
+        let _one_at_a_time = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.conn.execute(
+            "DELETE FROM pin_attempts WHERE room_id = ?1 AND subject = ?2",
+            params![key.room_id, key.subject.key()],
+        )?;
+        Ok(())
+    }
+
     /// Commit the result of a check, in one write transaction that reads the row as it is now: a match resets the
     /// count; a miss adds one and, on the 6th, 12th... in a row, starts the wait it reaches. A wait that is running
     /// now, though none was when the try was read, wins: the miss is counted all the same, a match resets nothing,

@@ -171,6 +171,8 @@ const ownerGate = signal<OwnerGate>("checking");
 const ownerLockApplies = signal(false);
 /** True only while the sign-in page entered through the owner lock's Client sign-in link is up. */
 const clientSignInEntry = signal(false);
+/** True while a client's sign-out page sits in front of an owner lock it has already written to the host. */
+const clientSignOutBehindOwnerLock = signal(false);
 /** The client link put an owner session away and no client credential has passed; an owner proof restores it. */
 let restoreOwnerSessionAfterClientEntry = false;
 /** The owner is proven only when the room gate is really open; the client page gate is never owner proof. */
@@ -301,7 +303,7 @@ function readOwnerGate(): OwnerGate {
   const decision = ownerGateForLockState(state);
   if (decision.gate === "locked" && ownerGate() !== "locked") prefetchBiometricKind();
   if (decision.pinIsSet && !pinIsSetSeen()) pinIsSet.update((n) => n + 1);
-  pinIsSetSeen.set(decision.pinIsSet);
+  if (state.has_pin !== null) pinIsSetSeen.set(decision.pinIsSet);
   return decision.gate;
 }
 
@@ -380,9 +382,11 @@ async function ownerPinAccepted(): Promise<void> {
   await accountOpened(bootStart);
   // Client entry put the owner's session away without any client credential passing. Every verified
   // owner proof restores it here, once the room gate is really open; a verified client never takes this path.
-  if (restoreClientEntry && ownerGate() === "open") {
-    // A lock can hide a client frame, but a client frame is never the owner's place to restore.
-    const restore = lockedFrom?.kind === "taxpayer" ? { kind: "open" as const } : (lockedFrom ?? { kind: "open" as const });
+  // A client sign-out leaves the taxpayer frame it dropped in lockedFrom: the owner proof ends on
+  // the owner's Home, never back on the client page and never in the client's frame.
+  if ((restoreClientEntry || appLocked()) && ownerGate() === "open") {
+    // A client sign-out leaves the legacy sign-in lock up; owner proof ends on owner Home, never a client frame.
+    const restore = restoreClientEntry && lockedFrom?.kind !== "taxpayer" ? (lockedFrom ?? { kind: "open" as const }) : { kind: "open" as const };
     startSession(restore);
   }
 }
@@ -557,14 +561,20 @@ const ownerLockFace: LockInterface = {
   },
 };
 
-/** Leave the client sign-in page without opening anything: the host room never left its lock. */
+/** Leave the client sign-in page without opening anything: locking still asks the owner's PIN. */
 function backToOwnerPin(): void {
-  if (!clientSignInEntry()) return;
+  if (!ownerPinLockAvailable()) return;
   lockOwnerNow();
+}
+
+/** Whether the sign-in page can offer the way back to the owner's PIN lock. */
+function ownerPinLockAvailable(): boolean {
+  return clientSignInEntry() || (ownerLockApplies() && pinIsSetSeen());
 }
 
 /** Lock the account room now. False only where this database is not an account room or it has no credential to lock behind. */
 function lockOwnerNow(): boolean {
+  clientSignOutBehindOwnerLock.set(false);
   // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
   // no-op there too; never reset the email page the person was typing into.
   if (cloudLocked()) return false;
@@ -1702,7 +1712,7 @@ function endSession(message: string | undefined, keepClientBit: boolean, ownerLo
   // Asked of the host now: a read that fails locks anyway (the lock screen says why and offers Retry), never opens.
   // Client sign-in starts from the owner lock itself, so that page's existence is already the proof of a PIN.
   if (!ownerLockAlreadyProven && s.kind !== "taxpayer" && readAccess() === false) {
-    toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
+    toast("With no device PIN there is nothing to sign back in with.", "lock");
     return;
   }
   // The focused amount is part of the session being put away: leave it now, as quitting or navigating does, before the lock hides the page.
@@ -1741,6 +1751,7 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
     restoreOwnerSessionAfterClientEntry = false;
     session.set(next);
     appLocked.set(false);
+    clientSignOutBehindOwnerLock.set(false);
   });
   lockedFrom = null;
   sessionChanged();
@@ -1779,6 +1790,27 @@ function lockApp(): void {
 }
 
 function logOut(): void {
+  readOwnerGate();
+  if (ownerLockApplies() && session().kind !== "taxpayer") {
+    lockOwnerNow();
+    return;
+  }
+  if (ownerLockApplies() && session().kind === "taxpayer") {
+    // Lock the room before the client session is cleared; the signed-out page is only a way back, never an open room.
+    formUi.leaveFocused();
+    let hostLocked = false;
+    try {
+      hostLocked = bir.lock_now();
+    } catch {
+      hostLocked = true;
+    }
+    if (hostLocked) clientSignOutBehindOwnerLock.set(true);
+    endSession("Signed out.", false);
+    if (hostLocked) setOwnerGate(readOwnerGate());
+    // A sign-in after Log out starts from Home, whoever signs in.
+    lockedFrom = null;
+    return;
+  }
   endSession("Signed out.", false);
   // A sign-in after Log out starts from Home, whoever signs in.
   lockedFrom = null;
@@ -2153,6 +2185,8 @@ export const app = {
   accessError: readOnly(accessError),
   clientSessionRefusal: readOnly(clientSessionRefusal),
   clientSignInEntry: readOnly(clientSignInEntry),
+  clientSignOutBehindOwnerLock: readOnly(clientSignOutBehindOwnerLock),
+  ownerPinLockAvailable,
   backToOwnerPin,
   retryAccess,
   /** Whether the admin has a PIN or an authenticator, asked of the host now: null when it could not say. Never the cached read. */

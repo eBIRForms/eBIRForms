@@ -817,13 +817,16 @@ def is_mock_pin_fixture(step, params):
         return False
     target = step.get("target")
     if target not in {"set-pin-first", "set-pin-again", "settings-pin-cells", "settings-client-handoff-owner-cells",
-                      "owner-lock-pin", "auth-tp-pin"}:
+                      "settings-client-pin-cells", "settings-client-pin-owner-cells", "owner-lock-pin", "auth-tp-pin"}:
         return False
     found = PARAM.fullmatch(step.get("text") or "")
     if not found:
         return False
     name = found.group(1) or found.group(2)
-    return name in {"pin", "client_pin"} and bool(re.fullmatch(r"\d{4}", str((params or {}).get(name) or "")))
+    if name in {"pin", "client_pin"} and bool(re.fullmatch(r"\d{4}", str((params or {}).get(name) or ""))):
+        return True
+    return (name == "wrong_owner_pin" and target == "settings-client-pin-owner-cells"
+            and bool(re.fullmatch(r"\d{4}", str((params or {}).get(name) or ""))))
 
 
 def is_secret_entry(step, params=None, names=None, accounts="bypass"):
@@ -959,7 +962,8 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
             unmodeled.add("screenshot")
         for field in unmodeled & set(step):
             visible_wait_field = op == "wait_until" and field in ("visible", "absent") and isinstance(step.get(field), bool)
-            if field in step and step.get(field) is not None and not visible_wait_field:
+            frame_exists = op == "assert" and field == "exists" and step.get("target") == "frame" and step.get(field) is False
+            if field in step and step.get(field) is not None and not visible_wait_field and not frame_exists:
                 return f"flag {field.replace('_', '-')!r}"
     target = step.get("target")
     if target is None and op in TARGET_OPS:
