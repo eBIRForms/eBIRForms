@@ -10296,6 +10296,87 @@ mod tests {
     }
 
     #[test]
+    fn the_write_binding_never_reaches_disk_print_or_a_queued_submission() {
+        setup();
+        // The binding key the host mints into a draft while a room is open, injected here the
+        // way the page would carry it back: nothing downstream may keep it.
+        let key = "screen_form_write_token";
+
+        // Disk: a save strips it, so the stored bytes never carry it.
+        let opened = open("1601C", 7);
+        let mut carrying = opened["draft"].clone();
+        carrying[key] = json!(42);
+        let saved = call(
+            "screen_form_save",
+            vec!["1601C".into(), json(carrying)],
+        )
+        .unwrap_or_else(|error| panic!("1601C saves: {}", error.message()));
+        let id = saved["id"].as_i64().expect("the save answers the row id");
+        let (status, bytes) = raw_row(id);
+        assert_eq!(status, "Draft");
+        assert!(
+            !bytes.contains(key),
+            "the stored draft bytes carry the write binding"
+        );
+
+        // Print: the print map is built from the same carrying draft; no print field is the key.
+        with_database(|db| {
+            let mut print_draft = saved["draft"].clone();
+            print_draft[key] = json!(42);
+            let (fields, _, _) = print_map(db, AgentFormKind::Form1601C, &print_draft)
+                .expect("the print map builds");
+            let serialized = serde_json::to_string(&fields).unwrap();
+            assert!(
+                !serialized.contains(key),
+                "the print fields carry the write binding"
+            );
+            Ok::<(), HostError>(())
+        })
+        .unwrap();
+
+        // A queued submission: the queue writes typed bytes, and the key is not in them.
+        let opened = open("0619E", 7);
+        let saved = save("0619E", &opened["draft"]);
+        set_eopt_tier_for_a_late_queue(&saved["draft"]);
+        let mut carrying = saved["draft"].clone();
+        carrying[key] = json!(42);
+        call(
+            "screen_form_queue",
+            vec!["0619E".into(), crate::bir_module::json(carrying)],
+        )
+        .unwrap_or_else(|error| panic!("0619E queues with the binding key present: {}", error.message()));
+        with_database(|db| {
+            let tables = db
+                .conn_for_tests()
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+                .unwrap()
+                .query_map([], |row| row.get::<_, String>(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            for table in tables {
+                let mut stmt = db
+                    .conn_for_tests()
+                    .prepare(&format!("SELECT * FROM \"{table}\""))
+                    .unwrap();
+                let columns = stmt.column_count();
+                let mut rows = stmt.query([]).unwrap();
+                while let Some(row) = rows.next().unwrap() {
+                    for index in 0..columns {
+                        if let Ok(text) = row.get::<_, String>(index) {
+                            assert!(
+                                !text.contains(key),
+                                "table {table} carries the write binding"
+                            );
+                        }
+                    }
+                }
+            }
+            Ok::<(), HostError>(())
+        })
+        .unwrap();
+    }
+
     fn screen_form_queue_queues_a_saved_draft_and_refuses_the_rest() {
         setup();
         let unsupported = call(
