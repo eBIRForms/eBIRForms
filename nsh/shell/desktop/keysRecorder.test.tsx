@@ -13,6 +13,19 @@ const QUIT = "id:settings-quit-key";
 const HIDE = "id:settings-hide-key";
 const asking = (params: Record<string, unknown> = {}) => ({ host: { params: { start: "section=keyboard", quit: "fake", ...params } } });
 
+// Linux with a panel hosting StatusNotifier icons; the real module is inert in the macOS headless process.
+const linuxTray = {
+  modules: {
+    "nsh-global-menu": {
+      "Tray.available": true,
+      "GlobalMenu.active": false,
+      "GlobalMenu.available": true,
+      "GlobalMenu.follow": false,
+      "GlobalMenu.onChange": () => undefined,
+    },
+  },
+};
+
 /** What Settings stored ("desktop.close"), {} before anything was. */
 const stored = (app: App): { quit?: string; hide?: string; close?: string } => JSON.parse(app.storage()["desktop.close"] ?? "{}");
 const hidden = (app: App) => app.window("main").state()?.visible === false;
@@ -85,7 +98,7 @@ test("a key is removed with Delete while recording: the item stays in the menu w
 
 for (const platform of ["windows", "linux"] as const) {
   test(`${platform}: the close button's choice is Ask, Hide to tray or Quit, stored with the keys; Super+Q can be bound for Quit`, async () => {
-    const app = await open(ENTRY, { width: 1440, height: 900, platform, ...asking() });
+    const app = await open(ENTRY, { width: 1440, height: 900, platform, ...(platform === "linux" ? linuxTray : {}), ...asking() });
     await app.waitFor("id:settings-close", { timeout: 30000 });
     expect(app.texts()).toContain("Close button (✕)");
     expect(app.texts()).toContain("Ask");

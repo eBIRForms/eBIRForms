@@ -16,6 +16,20 @@ const ENTRY = "../../DesktopDemo.tsx";
 const WIDE = { width: 1440, height: 900, platform: "macos" as const };
 const asking = (params: Record<string, unknown> = {}) => ({ host: { params } });
 
+// A Linux desktop with a StatusNotifier host. The module's real answer is false in the macOS headless process (its
+// Linux implementation is inert there), so these tests give it the desktop they describe.
+const linuxTray = (available: boolean) => ({
+  modules: {
+    "nsh-global-menu": {
+      "Tray.available": available,
+      "GlobalMenu.active": false,
+      "GlobalMenu.available": available,
+      "GlobalMenu.follow": false,
+      "GlobalMenu.onChange": () => undefined,
+    },
+  },
+});
+
 /** What the fixture last wrote of what a hidden window cannot show: the Dock icon, the tray's menu, the quits. */
 function posted(app: App): { dock: boolean; tray: string[]; quits: number } | null {
   const raw = app.storage()["fixture.desktop"];
@@ -236,7 +250,7 @@ for (const platform of ["windows", "linux"] as const) {
   const SIZE = { width: 1440, height: 900, platform };
 
   test(`${platform}: the close button asks "Hide to tray or Quit?"; Esc keeps the window, Quit quits, and the hide key never asks`, async () => {
-    const app = await open(ENTRY, { ...SIZE, ...asking({ quit: "fake" }) });
+    const app = await open(ENTRY, { ...SIZE, ...(platform === "linux" ? linuxTray(true) : {}), ...asking({ quit: "fake" }) });
     await app.waitFor("id:sidebar");
     await app.window("main").pressClose();
     await app.waitFor("id:close-ask");
@@ -266,7 +280,7 @@ for (const platform of ["windows", "linux"] as const) {
   });
 
   test(`${platform}: "Don't ask again" remembers Hide to tray: it is stored, and the next close hides without asking`, async () => {
-    const app = await open(ENTRY, { ...SIZE, ...asking({ quit: "fake" }) });
+    const app = await open(ENTRY, { ...SIZE, ...(platform === "linux" ? linuxTray(true) : {}), ...asking({ quit: "fake" }) });
     await app.waitFor("id:sidebar");
     await app.window("main").pressClose();
     await app.waitFor("id:close-ask");
@@ -303,7 +317,7 @@ test("macOS: the Dock icon comes back with every show, NSH's own reopen (the Fin
 
 test("linux without a tray icon (GNOME without AppIndicator): the close question offers Quit, Enter quits, and nothing hides into nothing", async () => {
   const NO_TRAY = { width: 1440, height: 900, platform: "linux" as const, tray: false };
-  const app = await open(ENTRY, { ...NO_TRAY, ...asking({ quit: "fake" }) });
+  const app = await open(ENTRY, { ...NO_TRAY, ...linuxTray(false), ...asking({ quit: "fake" }) });
   await app.waitFor("id:sidebar");
   await app.window("main").pressClose();
   await app.waitFor("id:close-ask");
@@ -314,7 +328,7 @@ test("linux without a tray icon (GNOME without AppIndicator): the close question
   await app.waitFor("text:quits=1");
 
   // A remembered "Hide to tray" asks instead; the hide key minimizes the window (the taskbar brings it back) rather than hiding it.
-  const kept = await open(ENTRY, { ...NO_TRAY, storage: { "desktop.close": JSON.stringify({ close: "hide" }) }, ...asking({ quit: "fake" }) });
+  const kept = await open(ENTRY, { ...NO_TRAY, ...linuxTray(false), storage: { "desktop.close": JSON.stringify({ close: "hide" }) }, ...asking({ quit: "fake" }) });
   await kept.waitFor("text:close=hide");
   await kept.window("main").pressClose();
   await kept.waitFor("id:close-ask");

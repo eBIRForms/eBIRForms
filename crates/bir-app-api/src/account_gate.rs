@@ -89,22 +89,52 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
             return Ok(false);
         }
     }
-    // The client truth is the persisted sign-in record, never process memory. This is the one writer
-    // reached by verified proofs and by the host's own first-unlock paths (a room with no credential,
-    // or the first owner PIN being set). An owner subject clears the record before the binding write;
-    // a client subject writes exactly that client's TIN. A wrong proof never reaches this writer.
-    crate::bir_module::with_account_database(|db| match &subject {
-        UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db),
-        UnlockSubject::Client(tin_root) => {
-            crate::client_session::record_taxpayer_sign_in(db, tin_root)
+    // A client never opens a room whose first owner PIN still owes its proof, whatever verb reached here.
+    if matches!(subject, UnlockSubject::Client(_))
+        && (crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+            || crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room())
+    {
+        return Ok(false);
+    }
+    // The client truth is the persisted sign-in record, never process memory. An owner subject
+    // clears it before the owner binding write; a client subject writes exactly that client's TIN.
+    // A read failure is not a client session for this proof. The record changes only when this proof
+    // has client truth to change: an owner proof with no client session is already the owner's room
+    // truth, so it must not take the room database lock only to delete a row that is not there (the
+    // migration path must finish while the room worker holds that lock).
+    let client_session = matches!(crate::account_gate::client_scope(), Ok(Some(_)));
+    if client_session || matches!(subject, UnlockSubject::Client(_)) {
+        // Check the generation again inside the room database write. A reset or owner proof can
+        // invalidate this proof while its credential check is in flight; without the in-write
+        // check this record could land after that proof has already cleared the client truth.
+        let wrote = crate::bir_module::with_account_database(|db| {
+            if room_unlock_state().locks != locks_then {
+                return Ok(false);
+            }
+            match &subject {
+                UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db)?,
+                UnlockSubject::Client(tin_root) => {
+                    crate::client_session::record_taxpayer_sign_in(db, tin_root)?
+                }
+            }
+            Ok(true)
+        })?;
+        if !wrote {
+            return Ok(false);
         }
-    })?;
+    }
     {
         let mut state = room_unlock_state();
         if state.locks != locks_then {
             return Ok(false);
         }
         state.binding = Some(binding);
+    }
+    if matches!(subject, UnlockSubject::Owner) {
+        // The other half of the older-data gate: a silent first claim skipped at the open
+        // decision because this proof was owed runs now that the proof has landed. Runs after
+        // the binding write, outside every lock the machine holds.
+        crate::session::resume_gated_legacy_ready();
     }
     Ok(true)
 }

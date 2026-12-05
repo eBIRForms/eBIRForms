@@ -4834,7 +4834,7 @@ mod tests {
         let device_dir = dir.path().join("device");
         std::fs::create_dir_all(&device_dir).unwrap();
         crate::platform::set_device_dir_override(Some(device_dir.clone()));
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),

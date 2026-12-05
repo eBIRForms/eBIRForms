@@ -1,0 +1,8 @@
+# Locked older data with a recovery key: the fixed invented key moves it in the first process, and the owner
+# proof made by that move reaches only this device's Set PIN page. The recipe stops there so the relaunch proof is separate.
+wait_until legacy-unlock --timeout-ms 20000
+assert legacy-unlock-recovery --visible --screenshot
+type legacy-unlock-recovery $legacy_recovery_key
+click legacy-unlock-recovery-go
+wait_until set-pin-page --timeout-ms 20000 --screenshot
+assert set-pin-first --visible

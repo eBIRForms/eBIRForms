@@ -15,6 +15,10 @@ const totpSecret = signal<string | null>(null);
 const recoveryKey = signal<string | null>(null);
 const ownerPin = signal("");
 const ownerPinAsked = signal<"on" | "off" | null>(null);
+const clientPin = signal("");
+const clientOwnerPin = signal("");
+const clientPinAsked = signal<"write" | "remove" | null>(null);
+const clientPinBusy = signal(false);
 const biometric = signal<OwnerBiometricState | null>(null);
 const biometricBusy = signal(false);
 let biometricAsked = false;
@@ -49,6 +53,15 @@ export const security = {
   setOwnerPin: (v: string): void => ownerPin.set(v),
   /** Whether the card is asking for that PIN. */
   ownerPinAsked: (): "on" | "off" | null => ownerPinAsked(),
+  /** The client PIN typed in the selected profile's row; never kept after an attempt. */
+  clientPin: (): string => clientPin(),
+  setClientPin: (v: string): void => clientPin.set(v),
+  /** The owner PIN typed for that row's fresh owner check; never kept after an attempt. */
+  clientOwnerPin: (): string => clientOwnerPin(),
+  setClientOwnerPin: (v: string): void => clientOwnerPin.set(v),
+  /** Whether that row is asking for the owner PIN, and for which change. */
+  clientPinAsked: (): "write" | "remove" | null => clientPinAsked(),
+  clientPinBusy: (): boolean => clientPinBusy(),
 };
 
 /** The device biometric switch Settings shows, or null while unavailable/unknown (fail closed: nothing shows). */
@@ -89,6 +102,10 @@ export function leaveSecurity(): void {
   recoveryKey.set(null);
   ownerPin.set("");
   ownerPinAsked.set(null);
+  clientPin.set("");
+  clientOwnerPin.set("");
+  clientPinAsked.set(null);
+  clientPinBusy.set(false);
   biometric.set(null);
   biometricAsked = false;
 }
@@ -135,6 +152,54 @@ export async function turnClientHandoffWithOwnerPin(): Promise<void> {
     ownerPinAsked.set(null);
   } catch (error) {
     fail(error);
+  }
+}
+
+/** Ask for the fresh owner PIN before writing the selected profile's client PIN. */
+export function askClientPinWrite(): void {
+  if (clientPin().length !== 4) return void toast("Type all 4 digits of the client PIN first.", "lock");
+  clientOwnerPin.set("");
+  clientPinAsked.set("write");
+}
+
+export function askClientPinRemove(): void {
+  clientOwnerPin.set("");
+  clientPinAsked.set("remove");
+}
+
+export function cancelClientPinWrite(): void {
+  clientPin.set("");
+  clientOwnerPin.set("");
+  clientPinAsked.set(null);
+}
+
+/** Write the selected profile's client PIN in the same host call that checks the owner PIN. */
+export async function confirmClientPinWrite(tin: string): Promise<void> {
+  const action = clientPinAsked();
+  if (!action || clientPinBusy()) return;
+  const typedOwner = clientOwnerPin();
+  const typedClient = clientPin();
+  clientOwnerPin.set("");
+  if (typedOwner.length !== 4) return void toast("Type all 4 digits of the owner's PIN first.", "lock");
+  if (action !== "remove" && typedClient.length !== 4) {
+    clientPinAsked.set(null);
+    return void toast("Type all 4 digits of the client PIN first.", "lock");
+  }
+  clientPin.set("");
+  clientPinBusy.set(true);
+  try {
+    const written = await store.writeAsync("set_client_pin", tin, action === "remove" ? null : typedClient, typedOwner);
+    if (!written) {
+      clientPinAsked.set(null);
+      toast("Wrong PIN.", "lock");
+      return;
+    }
+    clientPinAsked.set(null);
+    toast(action === "remove" ? "Client PIN removed." : "Client PIN saved.", "lock");
+  } catch (error) {
+    fail(error);
+  } finally {
+    clientPinBusy.set(false);
   }
 }
 
