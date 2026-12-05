@@ -1,0 +1,10 @@
+# The one source for the Native Shell kit line and the two control-plane pins.
+# Workflow, setup-script and justfile consumers read these keys through scripts/kit_pins.py.
+# Cargo cannot include another TOML file, so scripts/kit_pins.py check proves the Cargo manifests agree.
+kit_repository = "hexuria/nsh"
+kit_branch = "line/0.8.1"
+kit_version = "0.8.1"
+kit_ref = "719b9861a1e5ad38f03cb7a819d74ea0ec6a0fad"
+plug_repository = "hexuria/nsh-gpui-agent"
+plug_ref = "9f0805466e38cc19ffe2c7f220734a51c311af74"
+gpui_agent_version = "0.5.0"

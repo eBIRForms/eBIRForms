@@ -113,7 +113,7 @@ def refresh_lockfiles(root: Path) -> None:
                 marker in detail.lower() for marker in missing
             ):
                 detail = (
-                    f"{detail}; needs ../nsh checked out at NSH_PINNED_REF "
+                    f"{detail}; needs ../nsh checked out at kit_ref in nsh/kit-pins.toml "
                     "from .github/workflows/nsh.yml"
                 )
             raise RuntimeError(f"cargo metadata failed for {relative}: {detail}")

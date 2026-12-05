@@ -182,7 +182,7 @@ test("desktop: the account menu offers Lock app, Account settings and Log out", 
   await app.press("id:account-row");
   await app.press("id:menu-lock");
   // No PIN is set, so there would be nothing to sign back in with.
-  await app.waitFor("text:Set your PIN in Settings first. With no PIN there is nothing to sign back in with.");
+  await app.waitFor("text:With no device PIN there is nothing to sign back in with.");
   expect(app.shows("id:sidebar")).toBe(true);
 });
 

@@ -145,8 +145,9 @@ test("desktop: a good list then a failed refresh keeps the list but marks it sta
 }, 40_000);
 
 test("desktop: when the signed-in owner changes a failing read clears the old owner's chips", async () => {
-  // Owner A's list was read at start; the owner flips and B's read fails: nothing of A's may show for B.
-  const app = await desk({ tins: "activated", tinsErrorAfter: 1, tinsOwnerFlipAfter: 1 });
+  // Owner A's list was read at start; upstream 0.8 reports the startup focus as a return, so one cached lifecycle read
+  // happens before the press. The owner then flips and B's read fails: nothing of A's may show for B.
+  const app = await desk({ tins: "activated", tinsErrorAfter: 1, tinsOwnerFlipAfter: 2 });
   await app.waitFor("id:tp-tin-status-state");
   await app.waitUntil(() => tinsCalls(app).length >= 1, { timeout: 8000 });
   await app.press("id:context-pill");

@@ -13,6 +13,7 @@
 import type { JSX } from "nsh";
 import { cleanup, computed, effect, keymap, signal, untracked, View } from "nsh";
 import { currentWindow, GlobalShortcut, Menu, type MenuItem, Tray } from "nsh/desktop";
+import { GlobalMenu } from "nsh-global-menu";
 import { menuOs } from "../chrome";
 import { screenLockPoll } from "../lockEvents";
 import { store } from "../store";
@@ -23,7 +24,7 @@ import { AppButton, Checkbox, Dialog, Text } from "../../ui";
 import { signOut as signOutOfTheAccount } from "../../screens/settings/cloud";
 import {
   aboutOpen, answerClose, answerSending, closeAsk, closePressed, listenToQuitRequests, mainWindow, perform, sendingAsk, setSignOutHandler,
-  showMain, shellChromeMemory, toggleMain, trayShows, useSendingCount, windowShown,
+  showMain, toggleMain, trayShows, useSendingCount, windowShown,
 } from "./actions";
 import { loadClosePrefs } from "./app_keys";
 import { createHotkey } from "./hotkey";
@@ -127,7 +128,7 @@ function CloseDialog() {
             else={
               <>
                 <AppButton testID="close-ask-cancel" label="Cancel" onPress={() => answer(null)} />
-                <AppButton testID="close-ask-quit" variant="primary" label="Quit" onPress={() => answer("quit")} />
+                <AppButton testID="close-ask-quit" variant="primary" label="Quit" focusRef={(ref) => ref.focus()} onPress={() => answer("quit")} />
               </>
             }
           >
@@ -199,6 +200,10 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   // The platform's own quits (the Dock's Quit, a logout on macOS, Ctrl+Q) run the same check as the menu's Quit (actions.ts).
   cleanup(listenToQuitRequests());
 
+  // KDE's Global Menu follows the application menu on Linux (nsh-global-menu): started from the shell's mount,
+  // where a reactive runtime exists — a call at module evaluation has none, and the follower installs lazily there.
+  GlobalMenu.follow();
+
   // The application menu follows the state it depends on.
   const refreshes = signal(0);
   effect(() => {
@@ -254,7 +259,6 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   updates.announce();
   let seenRevision = 0;
   let screenLocksWere: number | null = null;
-  let chromeWasOpen = false;
   cleanup(
     startPolls(
       [
@@ -266,11 +270,6 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
             const seen = native.poll();
             screenLocksWere = screenLockPoll(screenLocksWere, seen.screenLocks, () => app.lockOwnerNow());
             if (seen.activate) showMain();
-            const chrome = shellChromeMemory(seen.chromeOpen, app.chromeVisible(), chromeWasOpen);
-            chromeWasOpen = chrome.wasOpen;
-            // A server-ended sign-in closes the shell chrome without a Settings/menu sign-out. Reflect that
-            // host notice in the gate signal so every sign-in reset watching the gate runs on this route too.
-            if (chrome.externallyClosed && !app.cloudLocked() && !(app.ownerLockApplies() && app.ownerGate() !== "open")) app.setCloudLocked(true);
             if (seen.menuRevision !== seenRevision) {
               seenRevision = seen.menuRevision;
               refreshes.update((n) => n + 1);

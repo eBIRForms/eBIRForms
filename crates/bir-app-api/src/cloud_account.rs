@@ -42,6 +42,8 @@ export function cloud_account_refresh(): Promise<CloudAccountStatus>;
 export function cloud_account_sign_out(): Promise<CloudAccountStatus>;
 export function cloud_account_session_opened(): null;
 export function cloud_account_session_closed(): null;
+/** Counts server-ended sign-ins whose close ran in this process; the shell compares generations so the gate returns on every platform. */
+export function cloud_account_server_ended_notice(): number;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 "#;
@@ -54,7 +56,16 @@ pub fn register(module: HostModule) -> HostModule {
         .async_function("cloud_account_sign_out", sign_out)
         .function("cloud_account_session_opened", |_| session_opened())
         .function("cloud_account_session_closed", |_| session_closed())
+        .function("cloud_account_server_ended_notice", |_| {
+            Ok(HostValue::Number(
+                crate::session::server_ended_notice() as f64
+            ))
+        })
         .function("welcome_first_time", |_| welcome_first_time())
+}
+
+fn launch_auth_bypass_enabled() -> bool {
+    crate::account_gate::auth_bypass_enabled()
 }
 
 /// Pause filing, then open the UI only when a saved session still qualifies.
@@ -75,7 +86,7 @@ pub fn prepare_launch() {
     if let Err(error) = crate::session::init(layout.device_dir()) {
         tracing::info!("device guard not held at launch: {error}");
     }
-    if crate::account_gate::auth_bypass_enabled() {
+    if launch_auth_bypass_enabled() {
         // §9: the bypass is the machine's own door, so check_invariants knows to step aside.
         crate::session::bypass_unlock();
         crate::session::sync_pause();
@@ -880,7 +891,7 @@ mod tests {
             return;
         }
         const SCRATCH: &str = "BIR_SHELL_FORGET_SERVER_URL_SCRATCH";
-        if std::env::var_os(SCRATCH).is_some() {
+        if bir_core::test_env::var_os(SCRATCH).is_some() {
             delete_saved_server_url_on_startup();
             return;
         }
@@ -994,7 +1005,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let file = dir.path().join("account.json");
             bir_core::db::set_database_path_override(Some(dir.path().join("bir_data.db")));
-            let result = temp_env::with_vars(
+            let result = bir_core::test_env::with_vars_scoped(
                 [
                     ("BUWIZ_NO_KEYCHAIN", Some("1")),
                     ("BUWIZ_SERVER_URL", Some(SERVER)),
@@ -2124,7 +2135,7 @@ mod tests {
                 // really reads, no cache update, no machine.
                 let mut other = stored("access-b", "refresh-b");
                 other.user_id = "u2".into();
-                let path = std::env::var_os("BUWIZ_CLOUD_ACCOUNT_FILE")
+                let path = bir_core::test_env::var_os("BUWIZ_CLOUD_ACCOUNT_FILE")
                     .map(std::path::PathBuf::from)
                     .unwrap_or_else(|| {
                         bir_core::platform::device_dir().join("buwiz-cloud-account.json")
@@ -2145,6 +2156,7 @@ mod tests {
                 set_test_refresh_http(Some(Box::new(move || {
                     Box::new(ScriptHttp(std::sync::Arc::clone(&factory_server)))
                 })));
+                let notice_before = crate::session::server_ended_notice();
                 let verb =
                     crate::cloud_account::refresh_account(&gpui_shell::HostArguments::default())
                         .expect("the refresh verb spawns");
@@ -2163,6 +2175,11 @@ mod tests {
                 assert!(
                     bir_core::account_session::stored_owner().is_none(),
                     "the stale cache was never cleared — it would re-close B on every refresh"
+                );
+                assert_eq!(
+                    crate::session::server_ended_notice(),
+                    notice_before + 1,
+                    "the signed-in-elsewhere close did not post the shared shell's gate notice"
                 );
                 let on_disk = bir_core::cloud_account::load_stored_account()
                     .unwrap()

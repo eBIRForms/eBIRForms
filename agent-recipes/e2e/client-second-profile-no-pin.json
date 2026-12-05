@@ -1,0 +1,42 @@
+{
+ "params": [
+  "client_tin",
+  "client_name",
+  "tin",
+  "pin"
+ ],
+ "steps": [
+  {
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "pin": "$pin"
+   },
+   "id": "s1"
+  },
+  {
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$client_tin",
+    "name": "$client_name",
+    "taxpayer_type": "Corporation",
+    "rdo_code": "040",
+    "registered_address": "2 TEST ST",
+    "zip_code": "1000"
+   },
+   "id": "s2"
+  },
+  {
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "$tin"
+   },
+   "id": "s3"
+  }
+ ],
+ "v": 1,
+ "name": "client-second-profile-no-pin"
+}

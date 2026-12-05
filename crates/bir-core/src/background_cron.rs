@@ -870,6 +870,8 @@ static TOKEN_TRANSPORT_OPENS: std::sync::atomic::AtomicUsize =
 #[cfg(any(test, feature = "test-support"))]
 static TOKEN_TRANSPORT_CALLS: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
+#[cfg(test)]
+static TOKEN_STORE_HOOK: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
 
 /// The cron tests' transport stub: no network, but its session open really asks the process-wide
 /// AccountTokens for a token. That is the production send's token path under the spawned job's
@@ -929,6 +931,14 @@ impl SubmissionTransport for TokenFetchingTransport {
     > {
         let _ = session;
         TOKEN_TRANSPORT_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        #[cfg(test)]
+        if let Some(hook) = TOKEN_STORE_HOOK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+        {
+            hook();
+        }
         Box::pin(async move { Ok(crate::transport::StoreReport::default()) })
     }
 
@@ -4268,6 +4278,10 @@ mod tests {
     impl Drop for TokenTransportReset {
         fn drop(&mut self) {
             USE_TOKEN_FETCHING_TRANSPORT.store(false, std::sync::atomic::Ordering::SeqCst);
+            TOKEN_STORE_HOOK
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take();
             crate::account_session::cache_owner(None);
             crate::session_epoch::set(self.epoch);
         }
@@ -4677,7 +4691,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4749,7 +4763,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4808,6 +4822,88 @@ mod tests {
         .await;
     }
 
+    /// #527 box 14: filing truth outlives the device key. The send's transport accepts the
+    /// return, the sign-in teardown forgets the key before the worker writes the outcome, and
+    /// the accepted return still finishes Submitted — never demoted back to not-sent.
+    #[tokio::test(flavor = "current_thread")]
+    async fn forgetting_the_device_key_while_a_send_is_in_flight_keeps_the_sent_outcome() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        let device_dir = dir.path().join("device");
+        std::fs::create_dir_all(&device_dir).unwrap();
+        crate::platform::set_device_dir_override(Some(device_dir.clone()));
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let stored_a = cron_stored_for("user-a");
+                crate::account_session::save_stored(&stored_a).unwrap();
+                let owner_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
+                crate::account_session::cache_owner(Some(owner_a.clone()));
+                let epoch_a = crate::session_epoch::current() + 1;
+                crate::session_epoch::set(epoch_a);
+                let key_path = device_dir.join("buwiz_submit_device_key.txt");
+                std::fs::write(&key_path, "key-of-a").unwrap();
+                assert!(
+                    crate::relay::adopt_device_key(&owner_a),
+                    "the send's key was not its owner's"
+                );
+                assert_eq!(crate::relay::device_key_owner().as_ref(), Some(&owner_a));
+                let forget_owner = owner_a.clone();
+                *TOKEN_STORE_HOOK
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(move || {
+                    crate::relay::forget_device_key_for(&forget_owner);
+                }));
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                let profile = reviewed_profile();
+                process_submission_queue(
+                    &profile,
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(owner_a.clone()),
+                    epoch_a,
+                )
+                .await;
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                let stored = loop {
+                    let stored = db
+                        .lock()
+                        .unwrap()
+                        .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                        .unwrap()
+                        .unwrap();
+                    if stored.status == FilingStatus::Submitted {
+                        break stored;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the accepted send did not stay sent: {:?} / {:?}",
+                        stored.status,
+                        stored.last_error
+                    );
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                };
+                assert_eq!(stored.status, FilingStatus::Submitted);
+                assert!(
+                    stored.submission_claim_token.is_none(),
+                    "the finished send kept its claim"
+                );
+                assert!(!key_path.exists(), "the test did not forget the device key");
+                assert_eq!(crate::relay::device_key_owner(), None);
+                wait_for_no_active_jobs().await;
+            },
+        )
+        .await;
+        crate::platform::set_device_dir_override(None);
+    }
+
     /// LB5: the real `OfferStart::Locked` case. The reappeared PIN-locked file still has A's
     /// Queued return, but it is never opened in place or imported; the one send is the copy already
     /// in A's room. TokenFetchingTransport is the positive control that the room send really fires.
@@ -4818,7 +4914,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4947,7 +5043,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5018,7 +5114,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5079,7 +5175,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5141,7 +5237,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5715,7 +5811,7 @@ mod tests {
     #[test]
     fn a_real_worker_start_queues_again_a_job_cut_off_while_running() {
         const CHILD: &str = "BIR_CORE_CRON_REQUEUE_CHILD";
-        if std::env::var_os(CHILD).is_none() {
+        if crate::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -5790,7 +5886,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -7056,7 +7152,7 @@ mod tests {
             default_filter: crate::logging::shell_filter(false),
         };
 
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -7099,7 +7195,7 @@ mod tests {
             developer_mode: false,
             default_filter: crate::logging::shell_filter(false),
         };
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -7642,7 +7738,7 @@ mod tests {
     /// A build with nowhere to send (not a dry run, no mock, no `direct-bir`) leaves a queued return exactly as it
     /// is: no job starts for it, no attempt is counted and it does not go back to Draft.
     #[cfg(not(feature = "direct-bir"))]
-    #[tokio::test]
+    #[tokio::test(flavor = "current_thread")]
     async fn a_build_with_nowhere_to_send_leaves_the_queue_alone() {
         let _queue_turn = queue_transport_test_turn().await;
         let _epoch_turn = crate::session_epoch::test_turn();
@@ -7658,7 +7754,7 @@ mod tests {
                 queued.quarter
             ),
         );
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars(
             [
                 ("EBIR_TEST_ENV", None),
                 ("BIR_SFTP_DRY_RUN", None),
@@ -9043,6 +9139,11 @@ mod tests {
                 },
             ))
             .unwrap();
+        // temp_env on purpose (#945): the practice worker under test is production code that
+        // reads the real process environment and drives shared machinery inside the closure — a
+        // blocking test_env tier would hold the writer lock against the machinery's own readers.
+        // The test already re-execs itself in a child process (the CHILD env gate above), so the
+        // mutation dies with the child and no other test can observe it.
         temp_env::with_vars(
             [
                 (
@@ -9192,16 +9293,17 @@ mod tests {
     #[test]
     #[ignore = "needs a local Buwiz server in dry-run mode"]
     fn relay_end_to_end_against_a_local_dry_run_server() {
-        let server = std::env::var("BUWIZ_SERVER_URL").expect("BUWIZ_SERVER_URL");
-        let cookie_file = std::env::var("RELAY_E2E_COOKIE_FILE").expect("RELAY_E2E_COOKIE_FILE");
+        let server = crate::test_env::var("BUWIZ_SERVER_URL").expect("BUWIZ_SERVER_URL");
+        let cookie_file =
+            crate::test_env::var("RELAY_E2E_COOKIE_FILE").expect("RELAY_E2E_COOKIE_FILE");
         assert!(
-            std::env::var("BUWIZ_TRUST_KEYS").is_ok(),
+            crate::test_env::var("BUWIZ_TRUST_KEYS").is_ok(),
             "BUWIZ_TRUST_KEYS"
         );
         let scratch = tempfile::tempdir().unwrap();
         let database = scratch.path().join("bir_data.db");
         let account = scratch.path().join("account.json");
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_DATABASE_PATH", Some(database.to_str().unwrap())),
                 (
@@ -11220,7 +11322,7 @@ mod tests {
     #[test]
     fn each_loop_stops_on_its_own_signal_and_the_next_is_not_born_stopped() {
         const CHILD: &str = "BIR_CORE_CRON_LOOP_CHILD";
-        if std::env::var_os(CHILD).is_none() {
+        if crate::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",

@@ -1,0 +1,145 @@
+{
+ "v": 1,
+ "name": "client-pin-owner-row-absent-linux",
+ "params": [
+  "name",
+  "client_name"
+ ],
+ "steps": [
+  {
+   "op": "click",
+   "target": "nb-search",
+   "id": "s1"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000,
+   "id": "s2"
+  },
+  {
+   "op": "type",
+   "target": "palette-input",
+   "text": "$name",
+   "id": "s3"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-item-0",
+   "timeout_ms": 10000,
+   "id": "s4a"
+  },
+  {
+   "op": "click",
+   "target": "palette-item-0",
+   "id": "s4b"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000,
+   "exists": false,
+   "id": "s5"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "id": "s6"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-header",
+   "name": "$name",
+   "timeout_ms": 10000,
+   "id": "s6n"
+  },
+  {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "s6b"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-sec-agent",
+   "timeout_ms": 10000,
+   "visible": true,
+   "id": "s6c"
+  },
+  {
+   "op": "assert",
+   "target": "settings-client-pin",
+   "exists": false,
+   "screenshot": true,
+   "id": "s7"
+  },
+  {
+   "op": "click",
+   "target": "nb-search",
+   "id": "s8"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000,
+   "id": "s9"
+  },
+  {
+   "op": "type",
+   "target": "palette-input",
+   "text": "$client_name",
+   "id": "s10"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-item-0",
+   "timeout_ms": 10000,
+   "id": "s11a"
+  },
+  {
+   "op": "click",
+   "target": "palette-item-0",
+   "id": "s11b"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000,
+   "exists": false,
+   "id": "s12"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "id": "s13"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-header",
+   "name": "$client_name",
+   "timeout_ms": 10000,
+   "id": "s13n"
+  },
+  {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "s13b"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-archive",
+   "timeout_ms": 10000,
+   "id": "s13c",
+   "visible": true
+  },
+  {
+   "op": "wait_until",
+   "target": "settings-client-pin",
+   "timeout_ms": 10000,
+   "id": "s14"
+  }
+ ]
+}

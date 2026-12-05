@@ -1,0 +1,46 @@
+{
+  "name": "nsh530-lock-b",
+  "steps": [
+    {
+      "id": "lb1",
+      "op": "click",
+      "target": "nb-avatar"
+    },
+    {
+      "id": "lb2",
+      "op": "wait_until",
+      "target": "nb-menu-lock",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "lb3",
+      "op": "click",
+      "target": "nb-menu-lock"
+    },
+    {
+      "id": "lb4",
+      "op": "wait_until",
+      "target": "owner-lock-page",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "lb5",
+      "op": "assert",
+      "target": "owner-lock-account",
+      "name": "br\u2022\u2022\u2022@example.com",
+      "screenshot": true
+    },
+    {
+      "id": "lb6",
+      "op": "click",
+      "target": "lock-forgot"
+    },
+    {
+      "id": "lb7",
+      "op": "wait_until",
+      "target": "lock-reset-sent",
+      "timeout_ms": 10000,
+      "screenshot": true
+    }
+  ]
+}

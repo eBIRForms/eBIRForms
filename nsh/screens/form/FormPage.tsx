@@ -148,7 +148,10 @@ export function FormPage(props: FormPageProps) {
     if (behind()) untracked(() => s.refreshQueued());
   });
 
-  const width = signal(untracked(() => windowSize().width));
+  const measuredWidth = signal(untracked(() => windowSize().width));
+  // A 0.8 headless/desktop resize can reach the window after first render. The wide layout measured then can overflow and
+  // otherwise keep itself wide forever, so the real window width is always an upper bound even inside the shell.
+  const width = computed(() => Math.min(measuredWidth(), windowSize().width));
   // The old shell's measures (app/main.js layout(), form_page.js drawFormSplit and formColumnBox), from the page's own
   // width (the pane it fills): 32 side padding (16 under 640), a column of at most 1120 less that padding, the side
   // list from 760 of column, set in by the column's centring edge, and the form 22 beside the list, at most
@@ -177,7 +180,7 @@ export function FormPage(props: FormPageProps) {
       target: () => ({ tin: props.tin, formCode: props.formCode, year: props.year, period: props.period }),
       ready: () => s.ready(),
       choose: (edits, clear) => s.choose(edits, clear),
-      leaveFocused: () => s.leaveFocusedNow(true),
+      leaveFocused: () => void s.flushNowSync(),
     }),
   );
 
@@ -284,7 +287,7 @@ export function FormPage(props: FormPageProps) {
 
   const schema = s.schema;
   return (
-    <View testID="form-page" class="min-h-0 flex-1 flex-row" onLayout={(e) => width.set(e.bounds.size.width)}>
+    <View testID="form-page" class="min-h-0 flex-1 flex-row" style={{ maxWidth: windowSize().width }} onLayout={(e) => measuredWidth.set(e.bounds.size.width)}>
       <If when={wide() && schema && !s.header().error && !s.header().loading}>
         <Navigator s={s} edge={edge()} />
       </If>
@@ -294,6 +297,7 @@ export function FormPage(props: FormPageProps) {
           testID="form-scroll"
           keyboardShouldPersistTaps="handled"
           class="min-h-0 flex-1"
+          style={{ marginBottom: narrow() ? NARROW_PILL_HEIGHT + 32 : 0 }}
           contentClass={wide() ? "pt-7 pr-7.5 pb-28 pl-5.5" : narrow() ? "px-4 pt-5 pb-32" : "px-8 pt-7 pb-28"}
           onScroll={(e) => followScroll(e.offset.y)}
           onLayout={(e) => {

@@ -206,23 +206,17 @@ jobs:
             done
           fi
 
-      # One pin for every workflow: NSH_PINNED_REF in nsh.yml.
-      - name: Read the NSH pin
+      - name: Read the kit pins
         id: nsh-pin
-        shell: bash
-        run: |
-          ref="$(awk '/^  NSH_PINNED_REF:/ { print $2; exit }' .github/workflows/nsh.yml)"
-          repository="$(awk '/^  NSH_REPOSITORY:/ { print $2; exit }' .github/workflows/nsh.yml)"
-          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "NSH_PINNED_REF in nsh.yml is not a commit: $ref" >&2; exit 1; }
-          [ -n "$repository" ] || { echo "NSH_REPOSITORY missing from nsh.yml" >&2; exit 1; }
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "repository=$repository" >> "$GITHUB_OUTPUT"
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
 
       - name: Check out NSH (the pinned commit, beside buwiz-forms)
         uses: actions/checkout@v4
         with:
-          repository: ${{ steps.nsh-pin.outputs.repository }}
-          ref: ${{ steps.nsh-pin.outputs.ref }}
+          repository: ${{ steps.nsh-pin.outputs.kit_repository }}
+          ref: ${{ steps.nsh-pin.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -239,7 +233,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.nsh-pin.outputs.ref }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.nsh-pin.outputs.kit_ref }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -421,12 +415,17 @@ jobs:
       - name: Check out the manifest script
         uses: actions/checkout@v4
 
+      - name: Read the kit pins
+        id: kit-pins
+        if: env.NSH_UPDATE_KEY != ''
+        uses: ./.github/actions/kit-pins
+
       - name: Check out pinned NSH CLI
         if: env.NSH_UPDATE_KEY != ''
         uses: actions/checkout@v4
         with:
-          repository: hexuria/nsh
-          ref: 88cc9f247be48ced75e5146843efcff13b8dcb67
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           path: .ci-nsh
           persist-credentials: false
 

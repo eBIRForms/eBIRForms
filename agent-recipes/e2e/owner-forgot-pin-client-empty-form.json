@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "name": "owner-forgot-pin-client-empty-form",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "assert",
+      "target": "auth-tin",
+      "value": "",
+      "screenshot": true
+    },
+    {
+      "id": "s2",
+      "op": "assert",
+      "target": "auth-tp-pin",
+      "value": ""
+    }
+  ]
+}

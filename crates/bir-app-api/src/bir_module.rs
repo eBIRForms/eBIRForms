@@ -162,6 +162,52 @@ pub fn database_handle() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, H
     open_database_slot()
 }
 
+/// Whether the open room has an owner credential and that lock is still up.
+pub(crate) fn owner_room_lock_up() -> bool {
+    !open_room_has_no_lock_configured().unwrap_or(false) && !crate::account_gate::room_unlocked()
+}
+
+/// Whether the locked room has an owner credential (a client credential never counts).
+pub(crate) fn owner_credential_lock_up() -> bool {
+    if crate::account_gate::room_unlocked() {
+        return false;
+    }
+    let Some(room) = crate::session::snapshot()
+        .room
+        .and_then(|(_, _, room, _)| room)
+        .or_else(bir_core::db::open_room_id)
+    else {
+        return false;
+    };
+    let store = bir_core::rooms::device_store_here();
+    let owner_configured = bir_core::owner_lock::owner_lock(&store, &room)
+        .ok()
+        .flatten()
+        .is_some_and(|lock| lock.pin_phc.is_some() || lock.biometrics_on);
+    let (legacy_pin, legacy_totp) = filing_admin_lock_kinds().unwrap_or((None, false));
+    owner_configured || legacy_pin.is_some() || legacy_totp
+}
+
+/// Whether the named room already has an owner PIN in this device's lock store. A read failure
+/// fails shut (treated as configured): the older-data gate errs on the side of the owner proof.
+pub(crate) fn owner_pin_configured_for(room: &bir_core::rooms::RoomId) -> bool {
+    let store = bir_core::rooms::device_store_here();
+    match bir_core::owner_lock::owner_lock(&store, room) {
+        Ok(lock) => lock.is_some_and(|lock| lock.pin_phc.is_some()),
+        Err(_) => true,
+    }
+}
+
+/// The one older-data gate: the account HAS an owner PIN and the room is not yet unlocked by the
+/// owner. While it holds, nothing about older data is reachable or acts — no first claim of any
+/// credential kind, no silent claim, no not-mine mark; the offers already wait the same way.
+pub(crate) fn owner_pin_lock_up() -> bool {
+    match bir_core::db::open_room_id() {
+        Some(room) => owner_pin_configured_for(&room) && !crate::account_gate::room_unlocked(),
+        None => false,
+    }
+}
+
 /// Whether a room — the machine's open room, or legacy mode's single-room slot — is open.
 pub(crate) fn room_is_open() -> bool {
     crate::session::snapshot().room.is_some()
@@ -208,7 +254,7 @@ pub(crate) fn open_room_has_no_lock_configured() -> Result<bool, HostError> {
         let owner_lock_configured = bir_core::owner_lock::owner_lock(&store, &room)
             .map_err(|error| HostError::new(error.to_string()))?
             .is_some_and(|lock| lock.pin_phc.is_some() || lock.biometrics_on);
-        if owner_lock_configured {
+        if owner_lock_configured || crate::owner_lock_module::first_pin_proof_required(&room) {
             return Ok(false);
         }
         return with_account_database(|db| Ok(!database_has_lock_configured(db, false)?));
@@ -562,7 +608,16 @@ fn take_worker(engine: Option<u64>) -> TakenWorker {
 }
 
 /// Wait for a taken worker to stop and drop it (see [`SubmissionWorker::stop_and_drop`]).
+/// Test-only: the next finish_worker panics, reproducing a dying finisher for #1033's proof.
+#[cfg(test)]
+pub(crate) static FINISH_WORKER_PANIC_FOR_TEST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 fn finish_worker(taken: TakenWorker, ended: u64) {
+    #[cfg(test)]
+    if FINISH_WORKER_PANIC_FOR_TEST.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        panic!("the test's injected finish panic");
+    }
     match taken {
         TakenWorker::None => {}
         TakenWorker::Others(owner) => tracing::info!(
@@ -1004,6 +1059,18 @@ fn ensure_owner_proof_allowed() -> Result<(), HostError> {
     }
 }
 
+fn client_credential_entry_blocked() -> bool {
+    crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+        || crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room()
+}
+
+/// Whether a client sign-in still belongs to the lock generation it captured before checking the
+/// credential. Rechecked inside the room database write so a proof invalidated by a reset or owner
+/// proof cannot write its client record after that proof has cleared the client truth.
+fn client_sign_in_write_is_current(locks_then: u64) -> bool {
+    crate::account_gate::room_lock_generation() == locks_then
+}
+
 /// The 9-digit taxpayer root of `tin`, by characters rather than bytes. Anything but ASCII digits is no root.
 fn tin_root_chars(tin: &str) -> Option<String> {
     let root: String = tin.chars().filter(|ch| *ch != '-').take(9).collect();
@@ -1075,6 +1142,12 @@ pub(crate) fn filing_admin_lock_kinds() -> Result<(Option<String>, bool), HostEr
         }
         None => Ok((None, false)),
     })
+}
+
+/// Whether the filing file still carries the administrator recovery key. Its presence is lock-page metadata,
+/// never the key itself.
+pub(crate) fn filing_admin_recovery_key_configured() -> Result<bool, HostError> {
+    with_lock_database(|db| Ok(setting(db, RECOVERY_KEY_HASH)?.is_some()))
 }
 
 /// Whether the filing file administrator's authenticator accepts `token`, without exposing the secret.
@@ -1900,12 +1973,24 @@ fn auth_state() -> HostResult {
             ),
             None => (HostValue::Null, HostValue::Null),
         };
+        // The owner PIN replaces every legacy administrator code (PIN and authenticator alike):
+        // once one exists the verify verbs already refuse them, so the state the shell reads must
+        // say they are gone — an upgraded room whose unretired rows still sit in the filing file
+        // heals here, at its next unlock, with no migration. The recovery key is not a sign-in
+        // code (it is the written-down owner proof) and keeps its own fact.
+        let legacy_admin_retired = open_room_owner_pin_exists()?;
         Ok(HostObject::new()
             .field("setup_complete", mode.is_some())
             .field("mode", mode_name)
             .field("admin_root", admin_root)
-            .field("has_admin_pin", credentials.pin_hash.is_some())
-            .field("has_admin_totp", credentials.totp_secret.is_some())
+            .field(
+                "has_admin_pin",
+                credentials.pin_hash.is_some() && !legacy_admin_retired,
+            )
+            .field(
+                "has_admin_totp",
+                credentials.totp_secret.is_some() && !legacy_admin_retired,
+            )
             .field(
                 "has_recovery_key",
                 setting(db, RECOVERY_KEY_HASH)?.is_some(),
@@ -1937,7 +2022,122 @@ fn set_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     ensure_client_scope_allows_tin(&tin_root)?;
     let pin = pin_argument(arguments.value(1)?)?;
+    if pin.is_some() && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| write_taxpayer_pin(db, &tin_root, pin.as_deref()))
+}
+
+/// A branch TIN normalized to its exact stored form: fourteen ASCII digits, no separators.
+fn client_profile_tin_argument(raw: &str) -> Result<String, HostError> {
+    let tin: String = raw.chars().filter(|ch| !matches!(ch, '-' | ' ')).collect();
+    if tin.len() == 14 && tin.bytes().all(|byte| byte.is_ascii_digit()) {
+        Ok(tin)
+    } else {
+        Err(HostError::new("A tax profile's TIN is exactly 14 digits."))
+    }
+}
+
+/// Set, change or clear one client tax profile's PIN. The owner's PIN is an argument of the same
+/// call and is checked under the owner lock's persisted limit on the PIN worker; no proof state is
+/// kept. True means the write committed; false means only that the owner PIN did not match.
+fn set_client_pin(
+    arguments: &gpui_shell::HostArguments,
+) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
+    crate::account_gate::ensure_unlocked()?;
+    let tin = client_profile_tin_argument(arguments.string(0)?)?;
+    let pin = pin_argument(arguments.value(1)?)?;
+    let owner_pin = arguments.string(2)?;
+    if !bir_core::owner_lock::is_pin(owner_pin) {
+        return Err(HostError::new("A PIN is 4 digits."));
+    }
+    if pin.as_deref() == Some(owner_pin) {
+        return Err(HostError::new(
+            "A client PIN cannot be the same as the owner PIN.",
+        ));
+    }
+    if crate::session::snapshot().phase_kind != crate::session::PhaseKind::Open {
+        return Err(HostError::new(
+            "Wait until this account has finished opening before changing a client PIN.",
+        ));
+    }
+    if crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some() {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
+    if crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room() {
+        return Err(HostError::new(
+            "Finish the owner PIN reset before changing a client PIN.",
+        ));
+    }
+    if crate::account_gate::client_scope()?.is_some() {
+        return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+    }
+    let Some(room) = bir_core::db::open_room_id() else {
+        return Err(HostError::new("This account's room is not set up yet."));
+    };
+    let store = bir_core::rooms::device_store_here();
+    let owner_lock = bir_core::owner_lock::owner_lock(&store, &room)
+        .map_err(|error| HostError::new(error.to_string()))?;
+    if owner_lock.and_then(|lock| lock.pin_phc).is_none() {
+        return Err(HostError::new(
+            "No PIN is set for this account on this device.",
+        ));
+    }
+    let owner_pin = bir_core::pin::Zeroizing::new(owner_pin.to_owned());
+    let locks_then = crate::account_gate::room_lock_generation();
+    crate::owner_lock_module::off_the_engine(move || {
+        let root = with_database(|db| {
+            if crate::client_session::client_session_active(db) {
+                return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+            }
+            if !crate::client_handoff_module::client_handoff_enabled(db)? {
+                return Err(HostError::new(
+                    "Turn client sign-in on before setting a client PIN.",
+                ));
+            }
+            let profile = get_profile_by_tin(db, &tin)?;
+            let root = tin_root_chars(&profile.tin.full().to_string())
+                .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
+            bir_core::tax_profile::reject_reserved_tin_root(&root).map_err(db_error)?;
+            if solo_admin_root(db)?.as_deref() == Some(root.as_str()) {
+                return Err(HostError::new(
+                    "This taxpayer is the owner account; the owner PIN is the device lock.",
+                ));
+            }
+            taxpayer_credentials(db, &root)?;
+            Ok::<String, HostError>(root)
+        })?;
+        let attempt = bir_core::owner_lock::verify_owner_pin(
+            &store,
+            &room,
+            &owner_pin,
+            &bir_core::boot_clock::read(),
+        )
+        .map_err(|error| HostError::new(error.to_string()))?;
+        if !crate::auth_limiter::answer(attempt)? {
+            return Ok(HostValue::Bool(false));
+        }
+        let hash = pin
+            .as_deref()
+            .map(pin_hash_off_engine)
+            .transpose()
+            .map_err(|error| HostError::new(error.to_string()))?;
+        let key = bir_core::owner_lock::AttemptKey::client(Some(&room), &root);
+        with_database(|db| {
+            db.write_client_pin_hash_for_profile(&tin, hash.as_deref(), || {
+                crate::account_gate::room_lock_generation() == locks_then
+                    && crate::session::snapshot().phase_kind == crate::session::PhaseKind::Open
+                    && !crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room()
+                    && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_none()
+            })
+            .map_err(db_error)?;
+            store
+                .with(true, |store| store.clear_attempts(&key))
+                .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(HostValue::Bool(true))
+        })
+    })
 }
 
 /// A PIN written from B1 on is Argon2id before it is stored: the old fixed-salt form is only ever read.
@@ -1963,6 +2163,11 @@ fn set_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     ensure_client_scope_allows_tin(&tin_root)?;
     let secret = totp_argument(arguments, 1)?;
+    if secret.is_some()
+        && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         db.set_taxpayer_totp_secret(&tin_root, secret.as_deref())
             .map(|_| HostValue::Null)
@@ -1976,6 +2181,9 @@ fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let pin = arguments.string(1)?;
+    if client_credential_entry_blocked() {
+        return Ok(HostValue::Bool(false));
+    }
     let mut rehash = None;
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
@@ -2005,6 +2213,9 @@ fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let token = arguments.string(1)?;
+    if client_credential_entry_blocked() {
+        return Ok(HostValue::Bool(false));
+    }
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
@@ -2026,6 +2237,9 @@ fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let pin = arguments.string(1)?;
+    if client_credential_entry_blocked() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let mut rehash = None;
@@ -2039,6 +2253,9 @@ fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
                 client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
             rehash = upgrade;
             if matched {
+                if !client_sign_in_write_is_current(locks_then) {
+                    return Ok(false);
+                }
                 crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
             }
             Ok(matched)
@@ -2060,13 +2277,22 @@ fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let token = arguments.string(1)?;
+    if client_credential_entry_blocked() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
+            if retired_solo_admin_pin(db, &tin_root)? {
+                return Ok(false);
+            }
             let matched = totp_matches(credentials.totp_secret.as_deref(), token);
             if matched {
+                if !client_sign_in_write_is_current(locks_then) {
+                    return Ok(false);
+                }
                 crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
             }
             Ok(matched)
@@ -2087,6 +2313,9 @@ fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostRe
     ensure_owner_proof_allowed()?;
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let pin = arguments.string(1)?;
+    if client_credential_entry_blocked() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let mut rehash = None;
@@ -2101,6 +2330,9 @@ fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostRe
                     let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
                     rehash = upgrade;
                     if matched {
+                        if !client_sign_in_write_is_current(locks_then) {
+                            return Ok(false);
+                        }
                         crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
                     }
                     matched
@@ -2125,6 +2357,9 @@ fn open_taxpayer_with_admin_totp(arguments: &gpui_shell::HostArguments) -> HostR
     ensure_owner_proof_allowed()?;
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let token = arguments.string(1)?;
+    if client_credential_entry_blocked() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let ok = auth_limiter::guarded_admin(|| {
@@ -2138,6 +2373,9 @@ fn open_taxpayer_with_admin_totp(arguments: &gpui_shell::HostArguments) -> HostR
                     let matched =
                         totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token);
                     if matched {
+                        if !client_sign_in_write_is_current(locks_then) {
+                            return Ok(false);
+                        }
                         crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
                     }
                     matched
@@ -2160,6 +2398,10 @@ fn set_profile_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
     ensure_client_scope_allows_tin(&tin)?;
     let pin = pin_argument(arguments.value(1)?)?;
+    if pin.is_some() && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         let root = tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
             .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
@@ -2173,6 +2415,11 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
     ensure_client_scope_allows_tin(&tin)?;
     let secret = totp_argument(arguments, 1)?;
+    if secret.is_some()
+        && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         let root = tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
             .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
@@ -2184,6 +2431,9 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
+    if client_credential_entry_blocked() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let pin = arguments.string(0)?;
     let mut rehash = None;
@@ -2219,6 +2469,9 @@ thread_local! {
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
+    if client_credential_entry_blocked() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let token = arguments.string(0)?;
     let ok = auth_limiter::guarded_admin(|| {
@@ -2259,6 +2512,10 @@ const KEEP_ONE_WAY_IN: &str = "The admin must keep at least one way to sign in. 
 fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_not_client_scoped()?;
     let pin = pin_argument(arguments.value(0)?)?;
+    if pin.is_some() && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => write_taxpayer_pin(db, &root, pin.as_deref()),
         AccessMode::Helpdesk => match pin {
@@ -2280,6 +2537,11 @@ fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn set_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_not_client_scoped()?;
     let secret = totp_argument(arguments, 0)?;
+    if secret.is_some()
+        && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => db
             .set_taxpayer_totp_secret(&root, secret.as_deref())
@@ -2430,6 +2692,9 @@ fn change_owner(arguments: &gpui_shell::HostArguments) -> HostResult {
     let root = tin_root_argument(arguments.string(0)?)?;
     let pin = optional_text(arguments, 1);
     let code = optional_text(arguments, 2);
+    if crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some() {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         let mode = require_access_mode(db)?;
         confirm_admin(db, &mode, pin.as_deref(), code.as_deref())?;
@@ -2457,6 +2722,9 @@ fn change_to_helpdesk(arguments: &gpui_shell::HostArguments) -> HostResult {
     let code = optional_text(arguments, 1);
     let new_pin =
         pin_argument(arguments.value(2)?)?.ok_or_else(|| HostError::new("A PIN is 4 digits."))?;
+    if crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some() {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         let mode = require_access_mode(db)?;
         if mode == AccessMode::Helpdesk {
@@ -2515,6 +2783,14 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
     if matches && LOCK_AFTER_RECOVERY_KEY_CHECK.with(|lock| lock.get()) {
         crate::account_gate::lock_room_unlocked();
     }
+    if matches
+        && let Some(room) = crate::owner_lock_module::first_pin_proof_required_for_open_room()
+    {
+        // Deliberately proof-only here: the stored key is neither consumed nor rotated, exactly as the
+        // batch tree treats it after the legacy claim. The first PIN changes no recovery-key state.
+        crate::owner_lock_module::prove_first_pin_outside_client_session(&room)?;
+        return Ok(HostValue::Bool(true));
+    }
     let unlocked = matches
         && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
     if unlocked {
@@ -2562,6 +2838,38 @@ fn mac_login(
         #[cfg(test)]
         if matched && LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.get()) {
             crate::account_gate::lock_room_unlocked();
+        }
+        if matched && crate::account_gate::room_lock_generation() != locks_then {
+            return Ok(HostValue::Bool(false));
+        }
+        let client_session = matched && crate::client_session::client_session_active_here();
+        if matched
+            && let Some(room) = crate::owner_lock_module::first_pin_proof_required_for_open_room()
+        {
+            let offered = bir_core::legacy_claim::first_owner_pin_device_proof_offered(
+                &bir_core::rooms::device_store_here(),
+                &room,
+            );
+            if offered {
+                crate::owner_lock_module::prove_first_pin_outside_client_session(&room)?;
+            } else if client_session {
+                crate::bir_module::with_account_database(|db| {
+                    crate::account_gate::lock_room_unlocked();
+                    crate::client_session::clear_taxpayer_sign_in(db)?;
+                    Ok(())
+                })?;
+            }
+            return Ok(HostValue::Bool(offered));
+        }
+        // A device login is enough to end a stale client session, but not enough to open the
+        // owner's room out of it: the owner still enters the PIN or recovery key next.
+        if client_session {
+            crate::bir_module::with_account_database(|db| {
+                crate::account_gate::lock_room_unlocked();
+                crate::client_session::clear_taxpayer_sign_in(db)?;
+                Ok(())
+            })?;
+            return Ok(HostValue::Bool(false));
         }
         let unlocked = matched
             && crate::account_gate::unlock_room(
@@ -3452,13 +3760,44 @@ pub(crate) fn receipt_page(
     Some(receipt_page_from_row(&receipt, mailbox))
 }
 
+fn receipt_belongs_to_printed_send(
+    receipt: &bir_core::db::SubmissionReceipt,
+    authorized_at: Option<&str>,
+    submitted_at: Option<&str>,
+) -> bool {
+    let Some(submitted_at) = submitted_at else {
+        return false;
+    };
+    let date_str = format!("{}T{}", receipt.received_date, receipt.received_time);
+    let Ok(receipt_naive) = chrono::NaiveDateTime::parse_from_str(&date_str, "%Y-%m-%dT%H:%M:%S")
+    else {
+        return false;
+    };
+    let Some(offset) = chrono::FixedOffset::east_opt(8 * 3600) else {
+        return false;
+    };
+    use chrono::TimeZone;
+    let Some(receipt_dt) = offset.from_local_datetime(&receipt_naive).single() else {
+        return false;
+    };
+    bir_core::filing_queue::receipt_belongs_to_this_generation(
+        receipt_dt,
+        authorized_at,
+        submitted_at,
+    )
+}
+
 /// The linked receipt page, or the still-unlinked receipt stored for this exact send.
 /// An unverified receipt never becomes `receipt_id`; this fallback is what lets the
-/// person open it while the return stays Submitted.
+/// person open it while the return stays Submitted. The filename is not enough on an
+/// amendment: the original and amendment share it, so the fallback also applies the
+/// same generation check that keeps the original's mail from confirming the amendment.
 fn receipt_page_for_send(
     db: &Database,
     receipt_id: Option<i64>,
     submission_filename: Option<&str>,
+    authorized_at: Option<&str>,
+    submitted_at: Option<&str>,
     mailbox: &str,
 ) -> Option<bir_print::frozen_html::ReceiptPage> {
     if let Some(page) = receipt_page(db, receipt_id, mailbox) {
@@ -3469,7 +3808,7 @@ fn receipt_page_for_send(
         .get_submission_receipts_by_filename(filename)
         .ok()?
         .into_iter()
-        .next()?;
+        .find(|receipt| receipt_belongs_to_printed_send(receipt, authorized_at, submitted_at))?;
     Some(receipt_page_from_row(&receipt, mailbox))
 }
 
@@ -3504,6 +3843,11 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft
+                    .queue_authorization
+                    .as_ref()
+                    .map(|authorization| authorization.authorized_at.as_str()),
+                draft.submitted_at.as_deref(),
                 &draft.email,
             );
             Ok((
@@ -3523,6 +3867,11 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft
+                    .queue_authorization
+                    .as_ref()
+                    .map(|authorization| authorization.authorized_at.as_str()),
+                draft.submitted_at.as_deref(),
                 &draft.email_address,
             );
             Ok((
@@ -3547,6 +3896,12 @@ pub(crate) fn print_fields(
                     db,
                     draft.lifecycle().receipt_id,
                     draft.lifecycle().submission_filename.as_deref(),
+                    draft
+                        .lifecycle()
+                        .queue_authorization
+                        .as_ref()
+                        .map(|authorization| authorization.authorized_at.as_str()),
+                    draft.lifecycle().submitted_at.as_deref(),
                     draft.submission_email(),
                 );
                 Ok((draft.print_field_map(), page, is_dry_run(&draft.lifecycle().status, draft.lifecycle().submitted_dry_run), draft.draft_id()))
@@ -4010,6 +4365,11 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                     .field("duplicates_merged", counts.duplicates_merged as i64)
                     .field("profiles_refused", counts.profiles_refused as i64)
                     .field("profiles_merged", counts.profiles_merged as i64)
+                    .field("profile_details_kept", counts.profile_details_kept as i64)
+                    .field(
+                        "profile_details_filled",
+                        counts.profile_details_filled as i64,
+                    )
                     .field(
                         "unreadable_parts",
                         HostValue::Array(
@@ -4064,9 +4424,63 @@ pub(crate) fn restore_database_archive(archive: &std::path::Path, stamp: u64) ->
             ));
         }
     };
+    refuse_foreign_pre_rooms_backup(archive, session.owner.as_ref())?;
     let staged = bir_core::import::stage_database_zip(archive, &db_path)
         .map_err(|error| HostError::new(error.to_string()))?;
     restore_staged_database(staged, &db_path, stamp)
+}
+
+/// #527 box 13: a `bir_data.pre-rooms-*` zip is not a device-wide backup. It belongs to the
+/// account the move's durable record names; without that exact ownership proof the real restore
+/// verb refuses before the archive is even staged.
+fn refuse_foreign_pre_rooms_backup(
+    archive: &std::path::Path,
+    owner: Option<&crate::session::Owner>,
+) -> Result<(), HostError> {
+    let refusal = || {
+        HostError::new(
+            "This backup belongs to another account. Sign in as the account it belongs to before restoring it.",
+        )
+    };
+    let unproven = || {
+        HostError::new(
+            "This backup cannot be restored because this device cannot prove the account it belongs to.",
+        )
+    };
+    let layout = bir_core::rooms::Layout::here();
+    if !layout.device_db().is_file() {
+        return Err(unproven());
+    }
+    let Ok(claim) = bir_core::legacy_claim::LegacyClaim::at(layout) else {
+        return Err(unproven());
+    };
+    let Ok(Some(record)) = claim.record() else {
+        return Err(unproven());
+    };
+    let zip_hash = pre_rooms_archive_sha256(archive);
+    let entry_hash = bir_core::legacy_claim::zip_entry_sha256(archive).ok();
+    let zip_matches = zip_hash
+        .as_deref()
+        .is_some_and(|hash| record.zip_sha256.as_deref() == Some(hash));
+    let entry_matches = entry_hash
+        .as_deref()
+        .is_some_and(|hash| record.raw_sha256.as_deref() == Some(hash));
+    if !zip_matches && !entry_matches {
+        return Ok(());
+    }
+    if entry_matches && !zip_matches && record.zip_sha256.is_some() {
+        return Err(refusal());
+    }
+    let Some(owner) = owner else {
+        return Err(refusal());
+    };
+    let owns = record.origin.as_deref() == Some(owner.origin.as_str())
+        && record.user_id.as_deref() == Some(owner.user_id.as_str());
+    if owns { Ok(()) } else { Err(refusal()) }
+}
+
+fn pre_rooms_archive_sha256(path: &std::path::Path) -> Option<String> {
+    bir_core::legacy_claim::file_sha256(path).ok()
 }
 
 #[cfg(test)]
@@ -4311,6 +4725,51 @@ fn copy_completed(source: &std::path::Path, target: &std::path::Path) -> std::io
         let _ = std::fs::remove_file(&temp);
     }
     result
+}
+
+/// Copy `source` logically into `target` through SQLite's online backup, fresh connections on
+/// both sides. The destination is overwritten inside SQLite's own transaction, so a crash or
+/// failure can leave only the destination's previous database or the complete copy — never a
+/// torn mixture. Unlike copy_completed's rename this needs no handle-free target: Windows
+/// refuses to rename over a file another connection holds open (os error 32), and the open
+/// room holds the database across the undo.
+fn backup_copy_completed(source: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    let from = rusqlite::Connection::open_with_flags(
+        source,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| format!("backup source open: {error}"))?;
+    from.busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|error| format!("backup source busy timeout: {error}"))?;
+    let mut to = rusqlite::Connection::open_with_flags(
+        target,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+            | rusqlite::OpenFlags::SQLITE_OPEN_CREATE
+            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| format!("backup destination open: {error}"))?;
+    to.busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|error| format!("backup destination busy timeout: {error}"))?;
+    let backup = rusqlite::backup::Backup::new(&from, &mut to)
+        .map_err(|error| format!("backup start: {error}"))?;
+    let started = std::time::Instant::now();
+    loop {
+        match backup
+            .step(128)
+            .map_err(|error| format!("backup copy: {error}"))?
+        {
+            rusqlite::backup::StepResult::Done => break,
+            rusqlite::backup::StepResult::More => {}
+            rusqlite::backup::StepResult::Busy | rusqlite::backup::StepResult::Locked => {
+                if started.elapsed() > std::time::Duration::from_secs(5) {
+                    return Err("the database is being written by another connection".to_string());
+                }
+            }
+            other => return Err(format!("the database cannot be used ({other:?})")),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    Ok(())
 }
 
 /// R1: sending pauses for the import's check-to-swap span and unpauses on every exit — success,
@@ -4569,24 +5028,21 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
         restore_safety_copy_record(&parent, previous_copy_record.clone());
     };
 
-    // The swap itself: the way-back copy goes where the live file was, its -wal and
-    // -shm retired first — they belong to the file being replaced, never to the copy.
-    // The main file is never removed first: the way-back copy is copied complete to a
-    // temporary sibling, fsynced, and only then renamed over the checkpointed live file.
-    // A failed copy or rename therefore leaves the live database file in place.
-    let install = (|| -> Result<(), String> {
-        for suffix in ["-wal", "-shm"] {
-            let file = std::path::PathBuf::from(format!("{}{suffix}", db_path.display()));
-            if file.exists() {
-                std::fs::remove_file(&file).map_err(|error| error.to_string())?;
-            }
-        }
-        #[cfg(test)]
-        if FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            return Err("the test's injected copy failure".to_string());
-        }
-        copy_completed(&way_back, &db_path).map_err(|error| error.to_string())
-    })();
+    // The copy goes back logically through SQLite's online backup, never by replacing the
+    // file: Windows refuses to rename over a file another connection holds open (os error 32),
+    // and the open room holds the database across the undo. The backup writes inside SQLite's
+    // own transaction, so a failure leaves the live database whole — and the way-back copy is
+    // still on disk beside it either way.
+    #[cfg(test)]
+    let fail_install_copy =
+        FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let fail_install_copy = false;
+    let install: Result<(), String> = if fail_install_copy {
+        Err("the test's injected copy failure".to_string())
+    } else {
+        backup_copy_completed(&way_back, &db_path)
+    };
 
     #[cfg(test)]
     let fail_undo_reopen =
@@ -5260,6 +5716,7 @@ pub fn module() -> HostModule {
         .function("auth_state", |_| auth_state())
         .function("taxpayer_auth", taxpayer_auth)
         .function("set_taxpayer_pin", set_taxpayer_pin)
+        .async_function("set_client_pin", set_client_pin)
         .function("set_taxpayer_totp", set_taxpayer_totp)
         .function("verify_taxpayer_pin", verify_taxpayer_pin)
         .function("verify_taxpayer_totp", verify_taxpayer_totp)
@@ -5309,6 +5766,7 @@ pub fn module() -> HostModule {
         .function("shell_set_chrome", shell_set_chrome);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
+    let module = crate::cloud_pin_reset::register(module);
     let module = crate::client_handoff_module::register(module);
     let module = crate::client_session::register(module);
     let module = crate::tax_profile_module::register(module);
@@ -5321,9 +5779,10 @@ pub fn module() -> HostModule {
     module
         .hook_functions(crate::client_scope::before, crate::client_scope::after)
         .declarations(format!(
-            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}",
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}",
             crate::cloud_account::DECLARATIONS,
             crate::cloud_email::DECLARATIONS,
+            crate::cloud_pin_reset::DECLARATIONS,
             crate::client_handoff_module::DECLARATIONS,
             crate::client_session::DECLARATIONS,
             crate::tax_profile_module::DECLARATIONS,
@@ -5448,6 +5907,8 @@ export function auth_state(): AuthState;
 export function taxpayer_auth(tin_root: string): ProfileAuth;
 /** pin: exactly 4 digits, or null to clear. */
 export function set_taxpayer_pin(tin_root: string, pin: string | null): null;
+/** Set, change (`pin`) or clear (`null`) one client profile's PIN after the owner PIN in the same call matches. True means the write committed. */
+export function set_client_pin(tin: string, pin: string | null, owner_pin: string): Promise<boolean>;
 /** Set (with a current code from the app) or clear (null) a taxpayer's authenticator. */
 export function set_taxpayer_totp(tin_root: string, secret: string | null, code?: string): null;
 export function verify_taxpayer_pin(tin_root: string, pin: string): boolean;
@@ -5528,6 +5989,8 @@ export interface ImportResult {
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
 /** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
@@ -5726,6 +6189,80 @@ mod tests {
                 },
             })
             .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// An amendment is a new send generation even when its filename is the original's.
+    /// The original's confirmation mail is evidence of the original send, never a receipt
+    /// page for the amendment that has no receipt of its own yet.
+    #[test]
+    fn an_amendments_print_page_does_not_show_the_originals_receipt() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let profile = demo_profile();
+        let tin = profile.tin.full();
+        let filename = "00012345300000-2551Qv2018-122026Q1.xml";
+        let mut draft =
+            bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 1);
+        draft.is_amended = true;
+        draft.status = bir_core::forms::FilingStatus::Submitted;
+        draft.submission_filename = Some(filename.to_string());
+        draft.submitted_at = Some("2026-06-02T15:00:00+08:00".to_string());
+        let mut authorization = bir_core::filing_queue::QueueAuthorization::new(
+            "2551Q",
+            tin.clone(),
+            draft.period_code(),
+            bir_core::filing_queue::QueueAuthSource::Gui,
+        );
+        authorization.authorized_at = "2026-06-02T14:59:00+08:00".to_string();
+        draft.queue_authorization = Some(authorization);
+        let draft_json = serde_json::to_string(&draft).unwrap();
+
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, status, data_json, updated_at)
+                     VALUES (?1, '2551Q', 2026, 1, 'Submitted', ?2, '2026-06-02 15:00:00')",
+                    (&tin, &draft_json),
+                )
+                .map_err(db_error)?;
+            let receipt = bir_core::receipt::BirReceiptConfirmation {
+                filename: filename.to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(15, 1, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+                raw_text: "the original send's receipt".to_string(),
+                raw_html: None,
+            };
+            db.save_submission_receipt_with_email_date(&receipt, None)
+                .map_err(db_error)?;
+            let (_, page, _, _) = print_fields(db, &tin, "2551Q", 2026, Some(1))?;
+            assert!(
+                page.is_none(),
+                "the amendment must not print the original send's receipt"
+            );
+
+            let amendment_receipt = bir_core::receipt::BirReceiptConfirmation {
+                filename: filename.to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 6, 2).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(15, 5, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+                raw_text: "the amendment's own receipt".to_string(),
+                raw_html: None,
+            };
+            db.save_submission_receipt_with_email_date(&amendment_receipt, None)
+                .map_err(db_error)?;
+            let (_, page, _, _) = print_fields(db, &tin, "2551Q", 2026, Some(1))?;
+            assert_eq!(
+                page.map(|page| page.body_text).as_deref(),
+                Some("the amendment's own receipt"),
+                "a receipt of this amendment generation still prints"
+            );
             Ok(())
         })
         .unwrap();
@@ -6031,6 +6568,72 @@ mod tests {
             let again = resolve(code, period, "received").unwrap_err();
             assert_eq!(again.message(), NOT_WAITING_FOR_AN_ANSWER, "{code}");
         }
+    }
+
+    /// #527 box 20: when the pending relay send belongs to a server the device no longer signs
+    /// into, the row is resolvable by hand. "Received" closes it as the filing truth the person
+    /// confirmed; "not received" releases it to Draft. Both clear the pending relay record.
+    #[test]
+    fn a_send_waiting_for_a_server_left_can_be_cleared_by_hand() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+                server_url: "https://server-b.example".into(),
+                access_token: "test-access".into(),
+                refresh_token: "test-refresh".into(),
+                access_expires_at_unix: 4_000_000_000,
+                user_id: "user-a".into(),
+                email: None,
+                offline: false,
+                last_refresh_unix: 0,
+                practice: false,
+            })
+            .unwrap();
+            let pending = r#"{"submission_id":"s1","server":"https://server-left.example"}"#;
+            for (code, period, reason_key, answer, wanted) in [
+                ("2551Q", 1, "last_error", "received", "Submitted"),
+                ("1601C", 2, "submission_error", "not_received", "Draft"),
+            ] {
+                let id = unknown_outcome(code, period, reason_key);
+                with_database(|db| {
+                    db.conn_for_tests()
+                        .execute(
+                            "UPDATE form_drafts SET data_json = json_set(data_json, '$.relay_pending', ?1) WHERE id = ?2",
+                            (pending, id),
+                        )
+                        .unwrap();
+                    Ok(())
+                })
+                .unwrap();
+                assert_eq!(send_of(id)["stage"], "waiting", "{code}");
+                assert_eq!(
+                    send_of(id)["line"],
+                    "Waiting for the server you left.",
+                    "{code}"
+                );
+                assert_eq!(send_of(id)["can_resolve"], true, "{code}");
+                resolve(code, period, answer).unwrap();
+                let (status, stored) = stored_row(id);
+                assert_eq!(status, wanted, "{code}");
+                assert!(
+                    stored
+                        .get("relay_pending")
+                        .is_none_or(serde_json::Value::is_null),
+                    "{code}: relay_pending survived the manual clear: {stored}"
+                );
+            }
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        // One child process keeps the account-file answer stable: the shared sign-in cache is
+        // process-wide, while the parent suite writes sign-in files in parallel.
+        run_in_scratch_process(
+            "a_send_waiting_for_a_server_left_can_be_cleared_by_hand",
+            &ScratchDir::new("server-left-clear"),
+        );
     }
 
     /// While the worker asks Buwiz how the send went (`checking`), neither answer is taken and nothing moves.
@@ -8037,7 +8640,7 @@ mod tests {
         if crate::test_isolation::isolate() {
             return;
         }
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [("BIR_LOG_DIR", None::<&str>), ("BIR_DATABASE_PATH", None)],
             || {
                 db::set_database_path_override(None);
@@ -8142,7 +8745,7 @@ mod tests {
     fn signed_in_as<R>(user_id: &str, email: &str, body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -8172,7 +8775,7 @@ mod tests {
     /// `body` with no saved sign-in.
     fn signed_out<R>(body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -8977,6 +9580,74 @@ mod tests {
             .args([
                 "--exact",
                 "bir_module::tests::undo_last_import_puts_back_the_pre_import_data",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok"),
+            "the child ran"
+        );
+    }
+
+    /// The undo must work while another connection holds the database open, the
+    /// way the open room does in the running app: Windows refuses to rename over
+    /// a file with open handles (os error 32), so restoring the copy by replacing
+    /// the file fails there.
+    #[test]
+    fn undo_last_import_with_the_database_held_open() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const SCRATCH: &str = "BIR_SHELL_UNDO_HELD_OPEN_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(
+                db::app_database_path(),
+                scratch.join("bir_data.db"),
+                "the scratch database"
+            );
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-held-inputs");
+            let archive = profile_archive(&inputs);
+            import_archive_from(&archive).unwrap();
+            assert!(archive_imported(), "the import ran");
+            // The running app's room holds the database open across the undo; a
+            // second live connection stands in for it.
+            let held = rusqlite::Connection::open(scratch.join("bir_data.db")).unwrap();
+            undo_last_import(&args(vec![])).unwrap();
+            drop(held);
+            assert!(
+                !archive_imported(),
+                "the archived profile is gone after the undo"
+            );
+            assert!(
+                profile_names().contains(&"Example Trading Corp".to_string()),
+                "what was there before is back: {:?}",
+                profile_names()
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-held-open");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_last_import_with_the_database_held_open",
                 "--nocapture",
             ])
             .current_dir(scratch.path())
@@ -10275,6 +10946,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
+        write_neutral_legacy_claim_record(&layout);
         let source = Database::open(scratch.join("source.db")).unwrap();
         source
             .create_taxpayer(new_taxpayer("987654320", "Restored Holdings Inc"))
@@ -10420,7 +11092,64 @@ mod tests {
             Ok(())
         })
         .unwrap();
+        write_neutral_legacy_claim_record(&layout);
         scratch
+    }
+
+    /// Ordinary restore fixtures carry a completed claim record that matches no archive: with no
+    /// positive legacy-backup proof missing, the content rule below is what the test exercises.
+    pub(super) fn write_neutral_legacy_claim_record(layout: &bir_core::rooms::Layout) {
+        write_legacy_claim_record(layout, legacy_claim_record("not-user-a", None, None));
+    }
+
+    fn legacy_claim_record(
+        user_id: &str,
+        raw_sha256: Option<String>,
+        zip_sha256: Option<String>,
+    ) -> bir_core::legacy_claim::Record {
+        bir_core::legacy_claim::Record {
+            stamp: "stamp".into(),
+            room: None,
+            origin: Some("example.test".into()),
+            user_id: Some(user_id.into()),
+            email: None,
+            unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
+            os_login_used: false,
+            raw_user_version: None,
+            raw_sha256,
+            zip: Some("bir_data.pre-rooms-test-deadbeef.zip".into()),
+            zip_sha256,
+            copy_proof: None,
+            legacy_aside_file: None,
+            hash_checked: false,
+            open_checked: false,
+            step: bir_core::legacy_claim::Step::Done,
+            failure: None,
+            done_at: Some("2026-12-01T00:00:00+00:00".into()),
+            launch_days: Vec::new(),
+            room_opened_since: false,
+            zip_deleted_at: None,
+            legacy_file: None,
+            owner_pin_phc: None,
+        }
+    }
+
+    fn write_legacy_claim_record(
+        layout: &bir_core::rooms::Layout,
+        record: bir_core::legacy_claim::Record,
+    ) {
+        let store = bir_core::rooms::DeviceStore::open(layout).unwrap();
+        drop(store);
+        let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+        conn.execute(
+            "INSERT INTO migration (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![
+                bir_core::legacy_claim::RECORD_KEY,
+                serde_json::to_string(&record).unwrap()
+            ],
+        )
+        .unwrap();
     }
 
     /// A database backup archive of a database holding "Restored Holdings Inc".
@@ -10598,6 +11327,137 @@ mod tests {
         run_in_scratch_process(
             "a_database_archive_that_fails_its_checks_changes_nothing",
             &ScratchDir::new("unfit"),
+        );
+    }
+
+    /// #527 box 13: a pre-rooms safety zip is the claiming account's backup, never a device-wide
+    /// backup. A record naming another account refuses the real restore verb before anything is
+    /// staged; the same zip with its own account's record restores (the positive control).
+    #[test]
+    fn a_pre_rooms_backup_restores_only_for_the_account_it_belongs_to() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let good = good_database_archive(&scratch);
+            let original_name = scratch
+                .join("inputs")
+                .join("bir_data.pre-rooms-test-deadbeef.zip");
+            std::fs::copy(&good, &original_name).unwrap();
+            let archive = scratch.join("inputs").join("renamed-backup.zip");
+            std::fs::copy(&original_name, &archive).unwrap();
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            let archive_hash = pre_rooms_archive_sha256(&archive).unwrap();
+            let archive_entry_hash = bir_core::legacy_claim::zip_entry_sha256(&archive).unwrap();
+            let write_record = |user_id: &str, zip_sha256: Option<String>| {
+                write_legacy_claim_record(
+                    &layout,
+                    legacy_claim_record(user_id, Some(archive_entry_hash.clone()), zip_sha256),
+                );
+            };
+
+            write_record("user-b", Some(archive_hash.clone()));
+            let error = restore_database_archive(&archive, 41)
+                .expect_err("another account restored the pre-rooms backup");
+            assert!(
+                error.message().contains("belongs to another account"),
+                "{}",
+                error.message()
+            );
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            write_record("user-a", Some("00".repeat(32)));
+            let error = restore_database_archive(&archive, 42)
+                .expect_err("a different zip under the recorded name restored");
+            assert!(
+                error.message().contains("belongs to another account"),
+                "{}",
+                error.message()
+            );
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            write_record("user-a", Some(archive_hash));
+            restore_database_archive(&archive, 43).expect("the owning account restores");
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_pre_rooms_backup_restores_only_for_the_account_it_belongs_to",
+            &ScratchDir::new("pre-rooms-owner"),
+        );
+    }
+
+    fn assert_restore_refused_without_claim_proof(scratch: &std::path::Path) {
+        let archive = good_database_archive(scratch);
+        let error = restore_database_archive(&archive, 44)
+            .expect_err("a restore without positive claim proof was allowed");
+        assert!(
+            error
+                .message()
+                .contains("cannot prove the account it belongs to"),
+            "{}",
+            error.message()
+        );
+        assert_eq!(profile_names(), ["Kept Trading Corp"]);
+    }
+
+    #[test]
+    fn pre_rooms_restore_fails_closed_without_the_device_database() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            std::fs::remove_file(scratch.join("device.db")).unwrap();
+            assert_restore_refused_without_claim_proof(&scratch);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "pre_rooms_restore_fails_closed_without_the_device_database",
+            &ScratchDir::new("pre-rooms-no-device-db"),
+        );
+    }
+
+    #[test]
+    fn pre_rooms_restore_fails_closed_when_the_claim_store_is_unreadable() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            std::fs::write(scratch.join("device.db"), b"not a sqlite database").unwrap();
+            assert_restore_refused_without_claim_proof(&scratch);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "pre_rooms_restore_fails_closed_when_the_claim_store_is_unreadable",
+            &ScratchDir::new("pre-rooms-unreadable-claim"),
+        );
+    }
+
+    #[test]
+    fn pre_rooms_restore_fails_closed_without_a_claim_record() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let conn = rusqlite::Connection::open(scratch.join("device.db")).unwrap();
+            conn.execute(
+                "DELETE FROM migration WHERE key = ?1",
+                rusqlite::params![bir_core::legacy_claim::RECORD_KEY],
+            )
+            .unwrap();
+            drop(conn);
+            assert_restore_refused_without_claim_proof(&scratch);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "pre_rooms_restore_fails_closed_without_a_claim_record",
+            &ScratchDir::new("pre-rooms-no-claim-record"),
         );
     }
 
@@ -11098,7 +11958,7 @@ mod tests {
             return;
         }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 bir_core::platform::set_device_dir_override(Some(scratch.clone()));
@@ -11118,6 +11978,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
+                write_neutral_legacy_claim_record(&layout);
                 let archive = good_database_archive(&scratch);
                 // Even a single-room name on this thread must not split the import: the open room is
                 // the database slot, so it is the file the archive replaces.
@@ -11147,7 +12008,7 @@ mod tests {
             return;
         }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
@@ -11167,6 +12028,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
+                write_neutral_legacy_claim_record(&layout);
                 let archive = good_database_archive(&scratch);
                 FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
                 FAIL_NEXT_RESTORE_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -11211,7 +12073,7 @@ mod tests {
             return;
         }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
-            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
@@ -11243,6 +12105,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
+                write_neutral_legacy_claim_record(&layout);
                 let archive = good_database_archive(&scratch);
                 FAIL_NEXT_RESTORE_INSTALL.store(true, std::sync::atomic::Ordering::SeqCst);
                 FAIL_NEXT_RESTORE_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
