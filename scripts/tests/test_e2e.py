@@ -160,7 +160,7 @@ class RealSuitesTests(unittest.TestCase):
         names carry ios, android, windows, apple, store, probe, switcher or a device size) never run on Linux,
         so only the platform-neutral accounts-and-lock suites must wire every row the same way."""
         import collections
-        platform_bound = ("ios", "android", "windows", "apple", "store", "probe", "switcher", "420", "hello")
+        platform_bound = ("ios", "android", "windows", "macos", "apple", "store", "probe", "switcher", "420", "hello")
         uses = collections.defaultdict(list)
         for path in E2E.suite_files():
             suite = E2E.load_suite(str(path))
