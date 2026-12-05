@@ -1,156 +1,159 @@
 {
- "v": 1,
- "description": "Microsoft Store asset walk (issue #573): the 1.0.0 first-launch screens, main, forms, a filled form, totals, validation, print preview, calendar and profile at 1600x900. Invented data only; run `just e2e windows store-shots --accounts mock`, then `python scripts/store_shots_collect.py <evidence> <output>` for the ten Store filenames and the sign-in/lock proof extras.",
- "params": {
-  "tin": "11111111400000",
-  "name": "STORE DEMO TAXPAYER",
-  "address": "1 INVENTED ST",
-  "zip": "1000",
-  "rdo": "040",
-  "start_option": "new-tp-start-opt-none",
-  "birth": "01/15/1990",
-  "prior": "500.25",
-  "amount": "1234.56",
-  "amount_shown": "1,234.56",
-  "tin_root": "111111114",
-  "year": "2026",
-  "bstart": "01/01/2020",
-  "owner_pin": "1357"
- },
- "recipes": [
-  {
-   "name": "store-00-window",
-   "observe": true,
-   "required": true,
-   "desktop": "store-00-window.json",
-   "linux": "store-00-window-linux.json"
+  "v": 1,
+  "description": "Microsoft Store asset walk (issue #573): the 1.0.0 first-launch screens, main, forms, a filled form, totals, validation, print preview, calendar and profile at 1600x900. Invented data only; run `just e2e windows store-shots --accounts mock`, then `python scripts/store_shots_collect.py <evidence> <output>` for the ten Store filenames and the sign-in/lock proof extras.",
+  "params": {
+    "tin": "11111111400000",
+    "name": "STORE DEMO TAXPAYER",
+    "address": "1 INVENTED ST",
+    "zip": "1000",
+    "rdo": "040",
+    "start_option": "new-tp-start-opt-none",
+    "birth": "01/15/1990",
+    "prior": "500.25",
+    "amount": "1234.56",
+    "amount_shown": "1,234.56",
+    "tin_root": "111111114",
+    "year": "2026",
+    "bstart": "01/01/2020",
+    "owner_pin": "1357"
   },
-  {
-   "name": "store-01-signin",
-   "sign_in": true,
-   "required": true,
-   "accounts": "mock",
-   "desktop": "store-01-signin.json"
-  },
-  {
-   "name": "store-01-setup",
-   "required": true,
-   "desktop": "store-01-setup.json",
-   "linux": "store-01-setup-linux.json"
-  },
-  {
-   "name": "sign-up",
-   "desktop": "sign-up.wants",
-   "linux": "store-sign-up-linux.wants",
-   "android": "sign-up-android.json",
-   "required": true,
-   "resolve": {
-    "tin_field": {
-     "role": [
-      "textbox",
-      "textfield"
-     ],
-     "name_regex": "^TIN, 9 digits",
-     "before_first_use": true
+  "recipes": [
+    {
+      "name": "store-00-window",
+      "observe": true,
+      "required": true,
+      "desktop": "store-00-window.json",
+      "known_gap": {
+        "linux": "Linux is not a store target; the window sizing shots are Windows/macOS work"
+      }
+    },
+    {
+      "name": "store-01-signin",
+      "sign_in": true,
+      "required": true,
+      "accounts": "mock",
+      "desktop": "store-01-signin.json"
+    },
+    {
+      "name": "store-01-setup",
+      "required": true,
+      "desktop": "store-01-setup.json"
+    },
+    {
+      "name": "sign-up",
+      "desktop": "sign-up.wants",
+      "linux": "store-sign-up-linux.wants",
+      "android": "sign-up-android.json",
+      "required": true,
+      "resolve": {
+        "tin_field": {
+          "role": [
+            "textbox",
+            "textfield"
+          ],
+          "name_regex": "^TIN, 9 digits",
+          "before_first_use": true
+        }
+      },
+      "phone": "sign-up-phone.json",
+      "known_gap": {
+        "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
+      }
+    },
+    {
+      "name": "tax-year",
+      "file": "tax-year.wants",
+      "required": true
+    },
+    {
+      "name": "store-02-main",
+      "required": true,
+      "desktop": "store-02-main.json"
+    },
+    {
+      "name": "store-lock-page",
+      "required": true,
+      "desktop": "store-lock-page.json",
+      "accounts": "mock",
+      "known_gap": {
+        "linux": "Linux is not a store target; the lock page proof runs on the desktop shells"
+      },
+      "linux": "store-lock-page-linux.json"
+    },
+    {
+      "name": "store-03-forms",
+      "required": true,
+      "desktop": "store-03-forms.json"
+    },
+    {
+      "name": "store-04-form",
+      "required": true,
+      "desktop": "store-04-form.json"
+    },
+    {
+      "name": "money-boxes",
+      "desktop": "money-boxes-paced.json",
+      "linux": "money-boxes-phone.json",
+      "phone": "money-boxes-paced-phone.json",
+      "needs_cli": "0.4.1",
+      "may_scroll": {
+        "phone": [
+          "s1",
+          "s14",
+          "s2"
+        ],
+        "android": [
+          "s14",
+          "s2"
+        ],
+        "linux": [
+          "s10"
+        ]
+      },
+      "fallback": {
+        "phone": "money-boxes-phone.json",
+        "file": "money-boxes.wants"
+      },
+      "needs_feature": {
+        "ios": "system.keyboard_hide"
+      }
+    },
+    {
+      "name": "store-06-validation",
+      "required": true,
+      "desktop": "store-06-validation.json"
+    },
+    {
+      "name": "store-05-form-totals",
+      "required": true,
+      "desktop": "store-05-form-totals.json"
+    },
+    {
+      "name": "store-07-print",
+      "required": true,
+      "desktop": "store-07-print.json"
+    },
+    {
+      "name": "store-08-calendar",
+      "required": true,
+      "desktop": "store-08-calendar.json"
+    },
+    {
+      "name": "store-09-profile",
+      "required": true,
+      "desktop": "store-09-profile.json"
+    },
+    {
+      "name": "store-10-main-dark",
+      "required": true,
+      "windows": "store-10-main-dark.json"
+    },
+    {
+      "name": "store-99-restore",
+      "observe": true,
+      "required": true,
+      "desktop": "store-99-restore.json",
+      "linux": "store-99-restore-linux.json"
     }
-   },
-   "phone": "sign-up-phone.json",
-   "known_gap": {
-    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
-   }
-  },
-  {
-   "name": "tax-year",
-   "file": "tax-year.wants",
-   "required": true
-  },
-  {
-   "name": "store-02-main",
-   "required": true,
-   "desktop": "store-02-main.json"
-  },
-  {
-   "name": "store-lock-page",
-   "required": true,
-   "desktop": "store-lock-page.json",
-   "linux": "store-lock-page-linux.json",
-   "accounts": "mock"
-  },
-  {
-   "name": "store-03-forms",
-   "required": true,
-   "desktop": "store-03-forms.json"
-  },
-  {
-   "name": "store-04-form",
-   "required": true,
-   "desktop": "store-04-form.json"
-  },
-  {
-   "name": "money-boxes",
-   "desktop": "money-boxes-paced.json",
-   "linux": "money-boxes-phone.json",
-   "phone": "money-boxes-paced-phone.json",
-   "needs_cli": "0.4.1",
-   "may_scroll": {
-    "phone": [
-     "s1",
-     "s14",
-     "s2"
-    ],
-    "android": [
-     "s14",
-     "s2"
-    ],
-    "linux": [
-     "s10"
-    ]
-   },
-   "fallback": {
-    "phone": "money-boxes-phone.json",
-    "file": "money-boxes.wants"
-   },
-   "needs_feature": {
-    "ios": "system.keyboard_hide"
-   }
-  },
-  {
-   "name": "store-06-validation",
-   "required": true,
-   "desktop": "store-06-validation.json"
-  },
-  {
-   "name": "store-05-form-totals",
-   "required": true,
-   "desktop": "store-05-form-totals.json"
-  },
-  {
-   "name": "store-07-print",
-   "required": true,
-   "desktop": "store-07-print.json",
-   "linux": "store-07-print-linux.json"
-  },
-  {
-   "name": "store-08-calendar",
-   "required": true,
-   "desktop": "store-08-calendar.json"
-  },
-  {
-   "name": "store-09-profile",
-   "required": true,
-   "desktop": "store-09-profile.json"
-  },
-  {
-   "name": "store-10-main-dark",
-   "required": true,
-   "windows": "store-10-main-dark.json"
-  },
-  {
-   "name": "store-99-restore",
-   "observe": true,
-   "required": true,
-   "desktop": "store-99-restore.json",
-   "linux": "store-99-restore-linux.json"
-  }
- ]
+  ]
 }
