@@ -1165,6 +1165,12 @@ pub fn server_ending_notice(watcher: &str) -> u64 {
     let mut state = server_ending_lock();
     let notice = state.notice;
     let now = std::time::Instant::now();
+    // A reading shell heartbeats many times a minute, so a watcher silent for ten minutes is a dead
+    // shell's entry: dropping it keeps one entry per live shell, never one per shell that ever ran.
+    // A live shell that resumes later simply registers again on its next read.
+    state
+        .watchers
+        .retain(|_, watch| now.duration_since(watch.last_read) <= std::time::Duration::from_secs(600));
     state
         .watchers
         .entry(watcher.to_owned())
@@ -1217,6 +1223,10 @@ fn wait_for_server_ending_save_inner(
     let (generation, armed) = {
         let mut state = server_ending_lock();
         state.notice += 1;
+        // Acks of a close already posted and answered (or timed out) are not evidence for any later
+        // end: only the live generation and the one before it are kept, so the map never grows past two.
+        let live = state.notice;
+        state.acks.retain(|generation, _| *generation + 1 >= live);
         let now = std::time::Instant::now();
         let armed = state
             .watchers
@@ -1246,10 +1256,8 @@ fn wait_for_server_ending_save_inner(
                     .acks
                     .get(&generation)
                     .is_some_and(|acks| acks.contains(watcher));
-                if !answered {
-                    if let Some(watch) = state.watchers.get_mut(watcher) {
-                        watch.suspended = true;
-                    }
+                if !answered && let Some(watch) = state.watchers.get_mut(watcher) {
+                    watch.suspended = true;
                 }
             }
             tracing::warn!(
