@@ -274,6 +274,7 @@ function fakeAccount(p: Params): void {
   let migrationKind = (p.ownerUnlockMigration ?? p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
   let ownerMigrationLocked = () => false;
   let ownerResetProof = false;
+  let ownerPinResetWaiting = false;
   if (p.keptThrow) {
     // A synchronous throw, not a rejection: the migration note's storage read inside loadKept is not
     // try-wrapped, so this lands before the admin-lock read exactly as an unexpected exception would.
@@ -485,12 +486,16 @@ function fakeAccount(p: Params): void {
         recovery_key: redacted ? null : owner.recovery_key,
         device_proof: redacted ? null : owner.device_proof,
         reset_proven: redacted ? null : ownerResetProof,
+        reset_waiting: redacted ? null : ownerPinResetWaiting,
         set_at: redacted ? null : owner.set_at,
       };
     };
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
-      if (p.ownerProofExpiresBeforeSet === true) ownerResetProof = false;
+      if (p.ownerProofExpiresBeforeSet === true) {
+        ownerResetProof = false;
+        ownerPinResetWaiting = false;
+      }
       const firstProof = owner.first_pin_proof_proven || ownerResetProof;
       if (owner.first_pin_proof_required && !owner.unlocked && !firstProof) throw new Error("Prove this older data is yours first.");
       const adoptingTotp = !owner.has_pin && p.ownerTotp !== undefined && owner.totp_proven;
@@ -499,6 +504,7 @@ function fakeAccount(p: Params): void {
       }
       owner.first_pin_proof_proven = false;
       ownerResetProof = false;
+      ownerPinResetWaiting = false;
       owner.has_pin = true;
       owner.has_credential = true;
       // The real host writes the PIN and nothing more: the room opens only through verify_owner_pin, so a
@@ -543,6 +549,7 @@ function fakeAccount(p: Params): void {
       lockNowSeen = true;
       if (!owner.has_credential && p.clientCredentialOnly !== true) return false;
       ownerResetProof = false;
+      ownerPinResetWaiting = false;
       owner.unlocked = false;
       return true;
     };
@@ -560,6 +567,7 @@ function fakeAccount(p: Params): void {
         if (p.adminPin) realVerifyAdminPin(p.adminPin);
       }
       ownerResetProof = true;
+      ownerPinResetWaiting = true;
       return { outcome: "verified" as const, message: null };
     };
     h.cloud_pin_reset_cancel = () => {

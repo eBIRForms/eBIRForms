@@ -34,17 +34,24 @@ static FIRST_PIN_PROVEN: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
 
 /// A completed email-code sign-in permits exactly one locked Set PIN for the same account.
 /// It is not a room unlock, and a device-owner prompt never creates one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AccountSignInProofSource {
+    EmailSignIn,
+    PinReset,
+}
+
 struct AccountSignInProof {
     origin: String,
     user_id: String,
     epoch: u64,
     locks: u64,
     at: std::time::Instant,
+    source: AccountSignInProofSource,
 }
 
 static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<AccountSignInProof>> = Mutex::new(None);
 
-pub(crate) fn record_email_sign_in_for_reset() {
+fn record_email_sign_in_proof(source: AccountSignInProofSource) {
     let snapshot = crate::session::snapshot();
     let Some(owner) = snapshot.owner else {
         tracing::warn!(
@@ -60,7 +67,16 @@ pub(crate) fn record_email_sign_in_for_reset() {
         epoch: snapshot.epoch,
         locks: crate::account_gate::room_lock_generation(),
         at: std::time::Instant::now(),
+        source,
     });
+}
+
+pub(crate) fn record_email_sign_in_for_reset() {
+    record_email_sign_in_proof(AccountSignInProofSource::EmailSignIn);
+}
+
+pub(crate) fn record_pin_reset_proof() {
+    record_email_sign_in_proof(AccountSignInProofSource::PinReset);
 }
 
 fn email_sign_in_proof_state(
@@ -93,6 +109,16 @@ fn email_sign_in_proof_matches(room: &RoomId) -> bool {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     email_sign_in_proof_state(room, &proof).2
+}
+
+fn pin_reset_proof_matches(room: &RoomId) -> bool {
+    let proof = ACCOUNT_SIGN_IN_PROOF
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    email_sign_in_proof_state(room, &proof).2
+        && proof
+            .as_ref()
+            .is_some_and(|proof| proof.source == AccountSignInProofSource::PinReset)
 }
 
 fn take_email_sign_in_proof_for_reset(room: &RoomId) -> bool {
@@ -221,7 +247,7 @@ pub(crate) fn owner_pin_reset_proof_waiting_for_open_room() -> bool {
     let Ok(room) = open_room() else {
         return false;
     };
-    email_sign_in_proof_matches(&room)
+    pin_reset_proof_matches(&room)
 }
 
 pub(crate) fn is_unlocked(_room: &RoomId) -> bool {
@@ -285,6 +311,7 @@ fn owner_lock_state() -> HostResult {
             .field("needs_totp", false)
             .field("totp_proven", false)
             .field("reset_proven", false)
+            .field("reset_waiting", false)
             .field("first_pin_proof_required", false)
             .field("first_pin_proof_proven", false)
             .field("recovery_key", false)
@@ -328,6 +355,7 @@ fn owner_lock_state() -> HostResult {
         .field("needs_totp", needs_totp)
         .field("totp_proven", proven_totp)
         .field("reset_proven", email_sign_in_proof_matches(&room))
+        .field("reset_waiting", pin_reset_proof_matches(&room))
         .field("first_pin_proof_required", first_required)
         .field("first_pin_proof_proven", first_proven)
         .field("recovery_key", recovery_key)
@@ -1693,6 +1721,71 @@ mod tests {
                     HostValue::Bool(true)
                 );
             },
+        );
+    }
+
+    #[test]
+    fn ordinary_email_sign_in_does_not_restrict_an_unlocked_owner_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-email-proof-reset");
+        call("set_owner_pin", pin("0817")).unwrap();
+        crate::account_gate::lock_room_unlocked();
+        verify_email_code_for_reset(&room);
+        assert_eq!(state()["reset_proven"], true);
+        assert_eq!(state()["reset_waiting"], false);
+        assert_eq!(
+            call("verify_owner_pin", pin("0817")).unwrap(),
+            HostValue::Bool(true)
+        );
+        assert!(crate::account_gate::room_unlocked());
+        assert!(
+            crate::client_scope::before("list_taxpayers", &HostArguments::new(vec![])).is_ok(),
+            "an ordinary email sign-in is not a PIN reset waiting for Set PIN"
+        );
+    }
+
+    #[test]
+    fn ordinary_email_sign_in_does_not_restrict_a_room_without_an_owner_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-email-proof-reset");
+        verify_email_code_for_reset(&room);
+        assert_eq!(state()["reset_proven"], true);
+        assert_eq!(state()["reset_waiting"], false);
+        assert!(
+            crate::client_scope::before("setup_solo", &HostArguments::new(vec![])).is_ok(),
+            "a device that never had a PIN is not locked out by signing in"
+        );
+    }
+
+    #[test]
+    fn ordinary_email_sign_in_does_not_block_a_client_sign_in() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-email-proof-reset");
+        write_plain_client_room(&room);
+        call("set_owner_pin", pin("0817")).unwrap();
+        sign_fixture_client_in();
+        crate::account_gate::lock_room_unlocked();
+        verify_email_code_for_reset(&room);
+        assert_eq!(state()["reset_proven"], true);
+        assert_eq!(state()["reset_waiting"], false);
+        assert_eq!(
+            crate::bir_module::module()
+                .call(
+                    "sign_in_taxpayer_pin",
+                    &HostArguments::new(vec![
+                        HostValue::Str("000123453".into()),
+                        HostValue::Str("4321".into()),
+                    ]),
+                )
+                .unwrap(),
+            HostValue::Bool(true),
+            "an ordinary sign-in never uses the reset re-entry refusal"
         );
     }
 
@@ -3436,6 +3529,7 @@ mod tests {
         assert!(crate::account_gate::room_lock_generation() > generation_then);
         assert_client_proof_locked();
         assert_eq!(state()["reset_proven"], true);
+        assert_eq!(state()["reset_waiting"], true);
         let client = crate::bir_module::module().call(
             "sign_in_taxpayer_pin",
             &HostArguments::new(vec![
@@ -3448,6 +3542,7 @@ mod tests {
         assert!(!crate::account_gate::room_unlocked());
         call("set_owner_pin", pin("2468")).unwrap();
         assert_eq!(state()["reset_proven"], false);
+        assert_eq!(state()["reset_waiting"], false);
         assert_eq!(
             crate::bir_module::module()
                 .call(
