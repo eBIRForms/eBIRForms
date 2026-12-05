@@ -16,6 +16,6 @@ click menu-account
 wait_until settings-nav-account --timeout-ms 5000
 click settings-nav-account
 wait_until settings-security --timeout-ms 5000 --screenshot
-assert settings-pin --exists
+assert settings-pin --absent
 assert settings-biometric --absent
 assert settings-biometric-switch --absent

@@ -2077,6 +2077,20 @@ pub fn open_legacy_in_place_for_test(
     Ok((handle, generation))
 }
 
+/// Test door: put the same owner back into its opening phase, keeping the room handles in place.
+#[cfg(test)]
+pub(crate) fn force_opening_phase_for_test() {
+    let mut session = locked();
+    let Some(owner) = session.phase.owner().cloned() else {
+        panic!("no owner phase is installed");
+    };
+    session.phase = Phase::Opening {
+        owner,
+        engine: 0,
+        why: OpenWhy::SignIn,
+    };
+}
+
 /// Test door: a rooms-mode open installed directly into the phase, as
 /// [`open_legacy_in_place_for_test`] installs the legacy-in-place phase.
 #[cfg(test)]

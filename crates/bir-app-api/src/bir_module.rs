@@ -2124,9 +2124,6 @@ fn set_client_pin(
             .transpose()
             .map_err(|error| HostError::new(error.to_string()))?;
         let key = bir_core::owner_lock::AttemptKey::client(Some(&room), &root);
-        store
-            .with(true, |store| store.clear_attempts(&key))
-            .map_err(|error| HostError::new(error.to_string()))?;
         with_database(|db| {
             db.write_client_pin_hash_for_profile(&tin, hash.as_deref(), || {
                 crate::account_gate::room_lock_generation() == locks_then
@@ -2135,6 +2132,9 @@ fn set_client_pin(
                     && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_none()
             })
             .map_err(db_error)?;
+            store
+                .with(true, |store| store.clear_attempts(&key))
+                .map_err(|error| HostError::new(error.to_string()))?;
             Ok(HostValue::Bool(true))
         })
     })
@@ -2246,9 +2246,6 @@ fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
-            if retired_solo_admin_pin(db, &tin_root)? {
-                return Ok(false);
-            }
             let (matched, upgrade) =
                 client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
             rehash = upgrade;
@@ -2285,6 +2282,9 @@ fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
+            if retired_solo_admin_pin(db, &tin_root)? {
+                return Ok(false);
+            }
             let matched = totp_matches(credentials.totp_secret.as_deref(), token);
             if matched {
                 if !client_sign_in_write_is_current(locks_then) {

@@ -330,7 +330,32 @@ function fakeBiometric(): void {
 
 function fakeClientPin(enabledAtStart: boolean): void {
   let enabled = enabledAtStart;
+  let ownerUnlocked = true;
   const creds = new Map(bir.list_taxpayers().map((t) => [t.tin_root, bir.taxpayer_auth(t.tin_root)]));
+  const pins = new Map([...creds.keys()].map((root) => [root, creds.get(root)?.has_pin ? "5678" : null]));
+  swap("owner_lock_state", () => () => ({
+    room_open: true,
+    store_lost: false,
+    has_pin: true,
+    has_credential: true,
+    needs_totp: false,
+    totp_proven: false,
+    reset_proven: false,
+    reset_waiting: false,
+    first_pin_proof_required: false,
+    first_pin_proof_proven: false,
+    recovery_key: false,
+    device_proof: false,
+    biometrics_on: false,
+    set_at: "2026-12-05T00:00:00Z",
+    unlocked: ownerUnlocked,
+    failures: 0,
+    wait_secs: 0,
+  }));
+  swap("lock_now", () => () => {
+    ownerUnlocked = false;
+    return true;
+  });
   swap("taxpayer_auth", () => (root) => creds.get(String(root)) ?? { has_pin: false, has_totp: false });
   swap("client_handoff_state", () => () => ({ enabled, client_active: app.session().kind === "taxpayer" }));
   swap("set_client_handoff", () => (on) => {
@@ -338,14 +363,20 @@ function fakeClientPin(enabledAtStart: boolean): void {
     note(`set_client_handoff ${on}`);
     return null;
   });
-  swap("verify_owner_pin", () => async (pin) => pin === "0817");
+  swap("verify_owner_pin", () => async (pin) => {
+    ownerUnlocked = pin === "0817";
+    return ownerUnlocked;
+  });
   swap("set_client_pin", () => async (tin, pin, ownerPin) => {
     const root = String(tin).replace(/[- ]/g, "").slice(0, 9);
     const owner = ownerPin === "0817" ? "owner-ok" : "owner-miss";
-    note(`set_client_pin ${root} ${pin === null ? "remove" : "write"} ${owner}`);
+    const beforePin = pins.get(root) ?? null;
+    const action = pin === null ? "remove" : beforePin === null ? "write" : pin === beforePin ? "write-same" : "write-change";
+    note(`set_client_pin ${root} ${action} ${owner}`);
     if (ownerPin !== "0817") return false;
     const before = creds.get(root) ?? { has_pin: false, has_totp: false };
     creds.set(root, { ...before, has_pin: pin !== null });
+    pins.set(root, typeof pin === "string" ? pin : null);
     return true;
   });
 }

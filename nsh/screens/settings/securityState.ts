@@ -181,11 +181,16 @@ export async function confirmClientPinWrite(tin: string): Promise<void> {
   const typedClient = clientPin();
   clientOwnerPin.set("");
   if (typedOwner.length !== 4) return void toast("Type all 4 digits of the owner's PIN first.", "lock");
+  if (action !== "remove" && typedClient.length !== 4) {
+    clientPinAsked.set(null);
+    return void toast("Type all 4 digits of the client PIN first.", "lock");
+  }
   clientPin.set("");
   clientPinBusy.set(true);
   try {
     const written = await store.writeAsync("set_client_pin", tin, action === "remove" ? null : typedClient, typedOwner);
     if (!written) {
+      clientPinAsked.set(null);
       toast("Wrong PIN.", "lock");
       return;
     }

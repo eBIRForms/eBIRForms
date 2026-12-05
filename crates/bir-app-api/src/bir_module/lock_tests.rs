@@ -13,6 +13,8 @@ const ROOT: &str = "123456788";
 const TIN: &str = "12345678800000";
 const OTHER_ROOT: &str = "987654321";
 const OTHER_TIN: &str = "98765432100000";
+const THIRD_ROOT: &str = "555666777";
+const THIRD_TIN: &str = "55566677700000";
 const SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 
 fn current_code(secret: &str) -> String {
@@ -228,6 +230,35 @@ fn handoff_on() {
     .unwrap();
 }
 
+fn stored_pin_hash(room: &LegacyRoom, root: &str) -> Option<String> {
+    let guard = bir_core::lock_timing::lock(&room.handle).unwrap();
+    taxpayer_credentials(&guard, root).unwrap().pin_hash
+}
+
+fn plant_first_pin_proof_required(room_id: &bir_core::rooms::RoomId, folder: &std::path::Path) {
+    let record = bir_core::legacy_claim::Record {
+        room: Some(room_id.as_str().to_owned()),
+        unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::Authenticator),
+        step: bir_core::legacy_claim::Step::Fixed,
+        ..Default::default()
+    };
+    let conn =
+        rusqlite::Connection::open(bir_core::rooms::Layout::at(folder.to_path_buf()).device_db())
+            .unwrap();
+    conn.execute(
+        "INSERT OR REPLACE INTO migration (key, value) VALUES ('legacy', ?1)",
+        [serde_json::to_string(&record).unwrap()],
+    )
+    .unwrap();
+}
+
+fn delete_owner_pin(folder: &std::path::Path) {
+    let conn =
+        rusqlite::Connection::open(bir_core::rooms::Layout::at(folder.to_path_buf()).device_db())
+            .unwrap();
+    conn.execute("DELETE FROM owner_lock", []).unwrap();
+}
+
 fn client_pin_write(tin: &str, pin: HostValue, owner_pin: &str) -> HostResult {
     futures::executor::block_on(set_client_pin(&args(vec![
         text(tin),
@@ -283,6 +314,7 @@ fn set_client_pin_sets_changes_and_removes_the_pin_through_the_owner_gate() {
             let _room = open_account_room_with_owner_pin();
             create_taxpayer(ROOT, "Example Trading Corp");
             create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            create_taxpayer(THIRD_ROOT, "Third Trading Corp");
             setup_solo(&args(vec![text(ROOT)])).unwrap();
             handoff_on();
 
@@ -300,8 +332,10 @@ fn set_client_pin_sets_changes_and_removes_the_pin_through_the_owner_gate() {
                 HostValue::Bool(true),
                 "the PIN written through the screens' verb signs the client in"
             );
-            let refused = client_pin_write(OTHER_TIN, text("9999"), "0817").unwrap_err();
-            assert_eq!(refused.message(), crate::client_scope::CLIENT_WRITE_REFUSED);
+            for tin in [OTHER_TIN, TIN, THIRD_TIN] {
+                let refused = client_pin_write(tin, text("9999"), "0817").unwrap_err();
+                assert_eq!(refused.message(), crate::client_scope::CLIENT_WRITE_REFUSED);
+            }
             assert_eq!(
                 owner_async("verify_owner_pin", "0817").unwrap(),
                 HostValue::Bool(true)
@@ -398,11 +432,136 @@ fn set_client_pin_refuses_wrong_owner_handoff_off_owner_profile_and_a_locked_roo
 }
 
 #[test]
+fn set_client_pin_refuses_reset_first_pin_non_open_no_owner_pin_and_reserved_states() {
+    isolated(
+        "set_client_pin_refuses_reset_first_pin_non_open_no_owner_pin_and_reserved_states",
+        || {
+            let room = open_account_room_with_owner_pin();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            handoff_on();
+            assert_eq!(
+                client_pin_write(OTHER_TIN, text("2468"), "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            let stored = stored_pin_hash(&room, OTHER_ROOT);
+            assert!(stored.is_some());
+
+            crate::owner_lock_module::record_pin_reset_proof();
+            assert!(
+                client_pin_write(OTHER_TIN, text("9999"), "0817").is_err(),
+                "a reset waiting to be finished refuses"
+            );
+            assert_eq!(stored_pin_hash(&room, OTHER_ROOT), stored);
+            crate::account_gate::lock_room_unlocked();
+
+            crate::session::force_opening_phase_for_test();
+            assert!(
+                client_pin_write(OTHER_TIN, text("9999"), "0817").is_err(),
+                "a room that is still opening refuses"
+            );
+            assert_eq!(stored_pin_hash(&room, OTHER_ROOT), stored);
+        },
+    );
+}
+
+#[test]
+fn set_client_pin_refuses_first_pin_proof_no_owner_pin_and_the_reserved_root() {
+    isolated(
+        "set_client_pin_refuses_first_pin_proof_no_owner_pin_and_the_reserved_root",
+        || {
+            let room = open_account_room_with_owner_pin();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            handoff_on();
+            let room_id = bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test");
+            plant_first_pin_proof_required(&room_id, room.folder.path());
+            delete_owner_pin(room.folder.path());
+            let refused = client_pin_write(OTHER_TIN, text("2468"), "0817").unwrap_err();
+            assert!(
+                refused.message().contains("Set the owner PIN"),
+                "{}",
+                refused.message()
+            );
+            assert!(stored_pin_hash(&room, OTHER_ROOT).is_none());
+
+            rusqlite::Connection::open(
+                bir_core::rooms::Layout::at(room.folder.path().to_path_buf())
+                    .room_database(&room_id),
+            )
+            .unwrap()
+            .execute(
+                "UPDATE profiles SET tin = '00000000000000' WHERE tin = ?1",
+                [OTHER_TIN],
+            )
+            .unwrap();
+            crate::owner_lock_module::prove_first_pin(&room_id);
+            owner_async("set_owner_pin", "0817").unwrap();
+            assert!(
+                client_pin_write("00000000000000", text("2468"), "0817").is_err(),
+                "the reserved help-desk root refuses"
+            );
+        },
+    );
+}
+
+#[test]
+fn client_pin_write_refusals_leave_the_hash_and_attempt_count_untouched() {
+    isolated(
+        "client_pin_write_refusals_leave_the_hash_and_attempt_count_untouched",
+        || {
+            let room = open_account_room_with_owner_pin();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            handoff_on();
+            with_database(|db| {
+                db.set_setting("client_handoff", "0").map_err(db_error)?;
+                let refused = db
+                    .write_client_pin_hash_for_profile(OTHER_TIN, Some("planted"), || true)
+                    .expect_err("hand-off off inside the write refuses");
+                assert!(refused.to_string().contains("Turn client sign-in on"));
+                assert!(taxpayer_credentials(db, OTHER_ROOT)?.pin_hash.is_none());
+                db.set_setting("client_handoff", "1").map_err(db_error)?;
+                let refused = db
+                    .write_client_pin_hash_for_profile(OTHER_TIN, Some("planted"), || false)
+                    .expect_err("a stale generation refuses");
+                assert!(refused.to_string().contains("locked before the client PIN"));
+                assert!(taxpayer_credentials(db, OTHER_ROOT)?.pin_hash.is_none());
+                Ok(())
+            })
+            .unwrap();
+
+            let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
+            let room_id = bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test");
+            let key = bir_core::owner_lock::AttemptKey::client(Some(&room_id), OTHER_ROOT);
+            let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
+            let now = bir_core::boot_clock::read();
+            let pending = match store.begin_try(&key, &now).unwrap() {
+                bir_core::owner_lock::Begun::Ready(pending) => pending,
+                bir_core::owner_lock::Begun::Waiting(_) => panic!("unexpected wait"),
+            };
+            store
+                .settle_try(&pending, bir_core::owner_lock::TryOutcome::Missed)
+                .unwrap();
+            let before = store.attempts(&key).unwrap();
+
+            crate::session::force_opening_phase_for_test();
+            assert!(client_pin_write(OTHER_TIN, text("2468"), "0817").is_err());
+            assert!(stored_pin_hash(&room, OTHER_ROOT).is_none());
+            assert_eq!(store.attempts(&key).unwrap(), before);
+        },
+    );
+}
+
+#[test]
 fn client_pin_write_clears_branch_copies_and_the_client_record() {
     isolated(
-        "set_client_pin_clears_branch_copies_the_attempt_count_and_the_client_record",
+        "client_pin_write_clears_branch_copies_and_the_client_record",
         || {
-            let _room = open_account_room_with_owner_pin();
+            let room = open_account_room_with_owner_pin();
             create_taxpayer(ROOT, "Example Trading Corp");
             create_taxpayer(OTHER_ROOT, "Other Trading Corp");
             setup_solo(&args(vec![text(ROOT)])).unwrap();
@@ -414,7 +573,7 @@ fn client_pin_write_clears_branch_copies_and_the_client_record() {
                 Ok(())
             })
             .unwrap();
-            let layout = bir_core::rooms::Layout::at(_room.folder.path().to_path_buf());
+            let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
             let room_id = bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test");
             let key = bir_core::owner_lock::AttemptKey::client(Some(&room_id), OTHER_ROOT);
             let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
