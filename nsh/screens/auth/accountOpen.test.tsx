@@ -979,7 +979,7 @@ for (const os of ["linux", "android"] as const) {
 }
 
 test("desktop: client sign-in waits while a reset proof is owed its PIN", async () => {
-  const app = await open(ENTRY, { ...WIDE, platform: "linux", host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1357", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true, ownerResetProof: true } } });
+  const app = await open(ENTRY, { ...WIDE, platform: "linux", host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1357", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true, ownerPinResetWaiting: true } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   await app.press("id:lock-client-sign-in");
   await app.waitFor("id:sign-in", { timeout: 5000 });
