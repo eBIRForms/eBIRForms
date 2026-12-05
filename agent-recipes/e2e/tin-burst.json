@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "description": "The segmented TIN control takes a machine-speed digit burst in order. Reproduces the NSH 0.8.0 selection-order regression; mock accounts only.",
+ "params": {
+  "tin_burst": "000123453000",
+  "tin_root": "000123453"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock-locked.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "tin-burst",
+   "file": "tin-burst.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  }
+ ],
+ "plant": "legacy-fixture-locked"
+}

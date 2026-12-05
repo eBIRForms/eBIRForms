@@ -202,8 +202,8 @@ if ($LASTEXITCODE -ne 0 -and $restartNeeded) {
 
 $repo = Split-Path $PSScriptRoot -Parent
 $checkout = Join-Path (Split-Path $repo -Parent) 'nsh'
-$pin = (Select-String -Path "$repo\.github\workflows\nsh.yml" -Pattern '^\s*NSH_PINNED_REF:\s*([0-9a-f]+)').Matches[0].Groups[1].Value
-if (-not $pin) { throw 'NSH_PINNED_REF not found' }
+$pin = (& python "$repo\scripts\kit_pins.py" get kit_ref 2>$null | Select-Object -First 1)
+if (-not $pin) { throw 'kit_ref not found in nsh/kit-pins.toml' }
 if (-not (Test-Path $checkout)) {
     git clone https://github.com/hexuria/nsh $checkout
     Assert-Native 'NSH clone failed'

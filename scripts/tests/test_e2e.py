@@ -2415,6 +2415,7 @@ class AccountsMockTests(unittest.TestCase):
                 ("legacy-fixture", "bypass", "without mock"),
                 ("other-generator", "mock", "legacy-fixture"),
                 ("legacy-fixture", "mock", None),
+                ("legacy-fixture-locked", "mock", None),
                 ("released-v020-lock", "mock", None),
                 ("locked-recovery-fixture", "mock", None),
             ):
@@ -2480,6 +2481,10 @@ class AccountsMockTests(unittest.TestCase):
                 planted = E2E.plant_legacy_fixture("just", device, log, run=run)
             self.assertEqual(planted, device / "bir_data.db")
             self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db")]])
+            calls.clear()
+            planted = E2E.plant_legacy_fixture("just", device, log, "legacy-fixture-locked", run=run)
+            self.assertEqual(planted, device / "bir_data.db")
+            self.assertEqual(calls, [["just", "legacy-fixture-locked", str(device / "bir_data.db")]])
             calls.clear()
             with mock.patch.object(E2E, "just_has_recipe", return_value=True):
                 E2E.plant_legacy_fixture("just", device, log, locked=True, run=run)
@@ -3495,7 +3500,7 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual((steps[email_type + 1].get("op"), steps[email_type + 1].get("action")),
                              ("system", "keyboard_hide"), android_file)
             hides = [step for step in steps if step.get("op") == "system" and step.get("action") == "keyboard_hide"]
-            expected = 5 if android_file == "queue-android.json" else 2
+            expected = 6 if android_file == "queue-android.json" else 2
             self.assertEqual(len(hides), expected, android_file)
         for linux_file in ("queue-linux.json", "queue-send-linux.json"):
             linux_steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / linux_file)

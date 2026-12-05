@@ -7,6 +7,7 @@
 
 $script:PrebuiltScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $script:PrebuiltPinFile = Join-Path (Split-Path $script:PrebuiltScriptDir -Parent) 'impeccable.pin'
+$script:PrebuiltKitPinsFile = Join-Path (Split-Path (Split-Path $script:PrebuiltScriptDir -Parent) -Parent) 'nsh\kit-pins.toml'
 
 # The fixed release table. Only these two repositories are ours; no other crate
 # may take the download route.
@@ -38,6 +39,12 @@ $script:PrebuiltReleaseTable = @{
 $script:PrebuiltFailedStep = ''
 
 function Read-PrebuiltPin([string]$Key) {
+    if ($Key -eq 'GPUI_AGENT_CLI_VERSION' -and (Test-Path -LiteralPath $script:PrebuiltKitPinsFile)) {
+        foreach ($line in Get-Content -LiteralPath $script:PrebuiltKitPinsFile -ErrorAction SilentlyContinue) {
+            if ($line -match '^gpui_agent_version = "([^"]+)"$') { return $matches[1] }
+        }
+        return
+    }
     foreach ($line in Get-Content -LiteralPath $script:PrebuiltPinFile -ErrorAction SilentlyContinue) {
         if ($line -match "^$([regex]::Escape($Key))=(\S+)") { return $matches[1] }
     }

@@ -89,6 +89,18 @@
    "exists": false
   },
   {
+   "id": "s11a",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -2400
+  },
+  {
+   "id": "s11b",
+   "op": "wait_until",
+   "target": "fp-part-0",
+   "timeout_ms": 5000
+  },
+  {
    "id": "s12",
    "op": "wait_until",
    "target": "fp-save-state",
