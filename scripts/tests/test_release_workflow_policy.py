@@ -101,9 +101,11 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         for workflow, job in ((self.workflow, "release"), (self.macos_workflow, "publish")):
             publish = self.job(job, workflow)
             self.assertIn("secrets.NSH_UPDATE_KEY", publish)
-            self.assertIn("hexuria/nsh", publish)
-            self.assertIn("88cc9f247be48ced75e5146843efcff13b8dcb67", publish)
+            self.assertIn("./.github/actions/kit-pins", publish)
+            self.assertIn("${{ steps.kit-pins.outputs.kit_repository }}", publish)
+            self.assertIn("${{ steps.kit-pins.outputs.kit_ref }}", publish)
             self.assertIn("cargo install --locked --path", publish)
+            self.assertNotIn("c47f05efb2aa2f3f8e6028400a51a060d24e16a6", publish)
         # The NSH app reads forms/: a change there runs its type check and tests (scripts/ci_plan.py decides for
         # both ci.yml and nsh.yml).
         plan = (REPOSITORY_ROOT / "scripts/ci_plan.py").read_text()

@@ -41,8 +41,9 @@ test("typing in an amount box across a validation tick keeps every digit and the
     await page.press("id:fp-nav-2");
     const box = "id:fp-frm2551Qv2018:txt15";
     await page.waitFor(box, { timeout: 15_000 });
-    await page.press(box);
-    for (const ch of "12345") {
+    // `type` is the input-focus step on this kit line; `press` is for pressable controls.
+    await page.type(box, "1");
+    for (const ch of "2345") {
       await page.keyboard.press(ch);
       await page.waitUntil(() => (page.value(box) ?? "").endsWith(ch), { timeout: 1500 });
     }

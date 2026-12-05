@@ -2989,6 +2989,23 @@ pub mod fixture {
         Ok(())
     }
 
+    /// The same fixture already set up as a solo owner with a local sign-in. The verifier is a
+    /// fixture marker, not a PIN: the proof drives only the public TIN cells, never a code.
+    pub fn write_locked_legacy_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_legacy_fixture(run_folder, target)?;
+        let db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
+        db.set_taxpayer_pin_hash(
+            "123456788",
+            Some("$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"),
+        )
+        .map_err(|error| error.to_string())?;
+        db.set_setting("admin_tin_root", "123456788")
+            .map_err(|error| error.to_string())?;
+        db.set_setting("access_mode", "solo")
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     /// The planted file with a help-desk legacy lock: `1357` is the administrator credential the
     /// legacy unlock accepts, while `123456788`'s taxpayer PIN is `2222`. This is a fixed invented
     /// scratch fixture only; those values are never secrets.
@@ -3174,6 +3191,35 @@ pub mod fixture {
                 drafts,
                 vec!["Draft".to_owned(), "Queued".to_owned()],
                 "the solo fixture keeps both planted returns"
+            );
+        }
+
+        #[test]
+        fn the_locked_fixture_is_a_solo_owner_behind_a_local_sign_in() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_locked_legacy_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            assert_eq!(
+                db.get_setting("access_mode").unwrap().as_deref(),
+                Some("solo")
+            );
+            assert_eq!(
+                db.get_setting("admin_tin_root").unwrap().as_deref(),
+                Some("123456788")
+            );
+            let pin_hash: Option<String> = db
+                .conn
+                .query_row(
+                    "SELECT pin_hash FROM taxpayers WHERE tin_root = '123456788'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert!(
+                pin_hash
+                    .as_deref()
+                    .is_some_and(|hash| hash.starts_with("$argon2id$"))
             );
         }
 
