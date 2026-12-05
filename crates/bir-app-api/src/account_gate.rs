@@ -91,7 +91,8 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
     }
     // A client never opens a room whose first owner PIN still owes its proof, whatever verb reached here.
     if matches!(subject, UnlockSubject::Client(_))
-        && crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some()
+        && (crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+            || crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room())
     {
         return Ok(false);
     }

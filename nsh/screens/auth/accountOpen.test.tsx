@@ -978,6 +978,30 @@ for (const os of ["linux", "android"] as const) {
   }, 30_000);
 }
 
+test("desktop: client sign-in waits while a reset proof is owed its PIN", async () => {
+  const app = await open(ENTRY, { ...WIDE, platform: "linux", host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1357", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true, ownerResetProof: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("text:The owner is setting a new PIN. Try again after that.", { timeout: 5000 });
+  expect(app.texts()).not.toContain("session: taxpayer 000111225");
+}, 15_000);
+
+test("desktop: a lock from Set PIN after a verified reset leads back to the email code", async () => {
+  const app = await open(ENTRY, { ...WIDE, platform: "linux", host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1357", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true, ownerResetCode: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-reset-code", { timeout: 5000 });
+  await app.type("id:lock-reset-code", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-reset-code", { timeout: 5000 });
+}, 15_000);
+
 test("desktop: a refused admin sign-in during client entry does not make the owner proof restore the client", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1357", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", clientHandoff: true } } });
   await app.waitFor("id:auth-card", { timeout: 5000 });
