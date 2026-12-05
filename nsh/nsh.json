@@ -19,6 +19,7 @@
     "clipboard": true,
     "notifications": true,
     "openUrl": true,
+    "picker": true,
     "process": {
       "env": [
         "BIR_PRINT_PREVIEW_SIZE"
