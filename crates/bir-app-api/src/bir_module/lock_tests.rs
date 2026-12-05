@@ -477,6 +477,14 @@ fn set_client_pin_refuses_first_pin_proof_no_owner_pin_and_the_reserved_root() {
             setup_solo(&args(vec![text(ROOT)])).unwrap();
             handoff_on();
             let room_id = bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test");
+            delete_owner_pin(room.folder.path());
+            let refused = client_pin_write(OTHER_TIN, text("2468"), "0817").unwrap_err();
+            assert_eq!(
+                refused.message(),
+                "No PIN is set for this account on this device."
+            );
+            assert!(stored_pin_hash(&room, OTHER_ROOT).is_none());
+            owner_async("set_owner_pin", "0817").unwrap();
             plant_first_pin_proof_required(&room_id, room.folder.path());
             delete_owner_pin(room.folder.path());
             let refused = client_pin_write(OTHER_TIN, text("2468"), "0817").unwrap_err();
@@ -554,6 +562,34 @@ fn client_pin_write_refusals_leave_the_hash_and_attempt_count_untouched() {
             assert_eq!(store.attempts(&key).unwrap(), before);
         },
     );
+}
+
+#[test]
+fn pin_sign_in_keeps_the_retired_solo_credential_rule() {
+    isolated("pin_sign_in_keeps_the_retired_solo_credential_rule", || {
+        let _room = open_account_room_with_owner_pin();
+        create_taxpayer(ROOT, "Example Trading Corp");
+        setup_solo(&args(vec![text(ROOT)])).unwrap();
+        set_taxpayer_pin(&args(vec![text(ROOT), text("2468")])).unwrap();
+        for handoff in ["0", "1"] {
+            if !crate::account_gate::room_unlocked() {
+                owner_async("verify_owner_pin", "0817").unwrap();
+            }
+            with_database(|db| db.set_setting("client_handoff", handoff).map_err(db_error))
+                .unwrap();
+            crate::account_gate::lock_room_unlocked();
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(ROOT), text("2468")])).unwrap(),
+                HostValue::Bool(false)
+            );
+            assert!(!crate::account_gate::room_unlocked());
+            with_lock_database(|db| {
+                assert_eq!(setting(db, "taxpayer_sign_in_tin_root")?, None);
+                Ok(())
+            })
+            .unwrap();
+        }
+    });
 }
 
 #[test]
