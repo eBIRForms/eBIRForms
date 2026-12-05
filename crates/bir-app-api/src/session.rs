@@ -1136,11 +1136,6 @@ struct ServerEndingSave {
     /// generation's pre-close save belongs to. A save carrying the generation writes only while the
     /// open room is still that one; anywhere else it is refused and the edit is dropped, never misfiled.
     post_epochs: std::collections::HashMap<u64, u64>,
-    /// Generations whose close is still deciding (posted, the server-ended path not yet finished).
-    /// While one is pending and the open room is no longer the room it posted against, a write that
-    /// does not carry the generation is not the ending room's own save: it is refused, because the
-    /// shell's one save of that ending carries the generation and everything else is a straggler.
-    pending: std::collections::HashSet<u64>,
     watchers: std::collections::HashMap<String, ServerEndingWatcher>,
 }
 
@@ -1250,6 +1245,7 @@ fn wait_for_server_ending_save() -> u64 {
     )
 }
 
+#[cfg(test)]
 fn wait_for_server_ending_save_inner(
     watcher_fresh_for: std::time::Duration,
     save_grace: std::time::Duration,
