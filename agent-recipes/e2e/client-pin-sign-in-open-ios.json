@@ -1,0 +1,40 @@
+{
+ "v": 1,
+ "name": "client-pin-sign-in-open-ios",
+ "params": [],
+ "steps": [
+  {
+   "op": "click",
+   "target": "nb-avatar",
+   "id": "s1"
+  },
+  {
+   "op": "wait_until",
+   "target": "nb-menu-lock",
+   "timeout_ms": 5000,
+   "id": "s2"
+  },
+  {
+   "op": "click",
+   "target": "nb-menu-lock",
+   "id": "s3"
+  },
+  {
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000,
+   "id": "s4"
+  },
+  {
+   "op": "click",
+   "target": "lock-client-sign-in",
+   "id": "s5"
+  },
+  {
+   "op": "wait_until",
+   "target": "sign-in",
+   "timeout_ms": 10000,
+   "id": "s6"
+  }
+ ]
+}

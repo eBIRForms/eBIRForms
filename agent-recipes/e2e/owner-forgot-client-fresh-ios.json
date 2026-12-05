@@ -1,10 +1,7 @@
 {
   "v": 1,
-  "name": "linux-client-sign-in-submit",
-  "params": [
-    "client_tin_root",
-    "client_pin"
-  ],
+  "name": "owner-forgot-client-fresh-ios",
+  "params": [],
   "steps": [
     {
       "id": "s1",
@@ -14,21 +11,21 @@
     },
     {
       "id": "s2",
-      "op": "type",
+      "op": "assert",
       "target": "auth-tin",
-      "text": "$client_tin_root"
+      "value": ""
     },
     {
       "id": "s3",
-      "op": "type",
+      "op": "assert",
       "target": "auth-tp-pin",
-      "text": "$client_pin"
+      "value": ""
     },
     {
       "id": "s4",
-      "op": "wait_until",
-      "target": "frame",
-      "timeout_ms": 20000
+      "op": "assert",
+      "target": "auth-owner-pin-return",
+      "screenshot": true
     }
   ]
 }

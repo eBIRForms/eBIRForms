@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "#1038 locked legacy move: a fresh mock sign-in reaches the legacy-unlock page, the one old administrator PIN opens and moves the data, no owner Set PIN page is asked again, and the same launch continues to the frame. Mock accounts on loopback; the fixed fixture PINs are invented test values.",
+ "description": "#1038 locked legacy move: a fresh mock sign-in reaches the legacy-unlock page, the one old administrator PIN opens and moves the data, no owner Set PIN page is asked again, and the same launch continues to the frame. Mock accounts on loopback; the fixed fixture PINs are invented test values, then quit and relaunch: the owner PIN page comes first, the adopted PIN opens it, and Home comes as the help desk admin with no Sign in page \u2014 the upgraded help desk is never locked out of admin.",
  "plant": "locked-fixture",
  "params": {
   "owner_pin": "1357"
@@ -17,6 +17,22 @@
    "name": "legacy-unlock-one-pin",
    "file": "legacy-unlock-one-pin.wants",
    "required": true
+  },
+  {
+   "name": "legacy-unlock-relaunch-admin",
+   "macos": "legacy-unlock-relaunch-admin.json",
+   "linux": "legacy-unlock-relaunch-admin-linux.json",
+   "windows": "legacy-unlock-relaunch-admin-windows.json",
+   "required": true,
+   "accounts": "mock",
+   "resolve": {
+    "quit_key": {
+     "keybinding_chords": [
+      "cmd-q",
+      "ctrl-q"
+     ]
+    }
+   }
   }
  ]
 }

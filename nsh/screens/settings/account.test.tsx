@@ -1,7 +1,7 @@
 // Settings > Account at phone size and at desktop size: the Buwiz account (its one row, Sign out of Buwiz with its question, Sign in
 // showing the gate; the sign-in pages are the gate's only, screens/auth/gate.test.tsx), the profile on this device (who is signed
 // in, its pencils), Google, and Security (PIN, authenticator, recovery key) for the owner, a help desk's admin and a taxpayer. Against a scratch database with the demo taxpayer (SettingsDemo.tsx).
-import { expect, test } from "nsh/test";
+import { type App, expect, test } from "nsh/test";
 import { totpCode } from "../auth/testTotp";
 import { calls, expectTexts, openSettings, SIZES, state, WIDE } from "./testing";
 
@@ -16,6 +16,20 @@ test("desktop: Settings > Security offers Windows Hello and its switch asks the 
   await app.waitUntil(() => calls(app).includes("set_owner_biometrics true"), { timeout: 5000 });
   expect(calls(app).filter((call) => call === "set_owner_biometrics true")).toEqual(["set_owner_biometrics true"]);
 }, 30_000);
+
+/**
+ * The fixture's host calls with the shell's validation noise removed: the shell validates the sign-in on a 5 s tick
+ * (shell/app.ts), so past 5 s an extra `cloud_account_refresh` can land anywhere in the list on a slow machine. The
+ * first refresh (the account card's own check as it opens) is kept; every later one is the watch's.
+ */
+function callsWithoutValidationNoise(app: App): string[] {
+  let refreshes = 0;
+  return calls(app).filter((call) => {
+    if (call !== "cloud_account_refresh") return true;
+    refreshes += 1;
+    return refreshes === 1;
+  });
+}
 
 test("desktop: after a sign-out and a new sign-in, opening Account checks that sign-in with the server again", async () => {
   const app = await openSettings(WIDE, { cloud: "in", solo: true }, "account");
@@ -66,14 +80,16 @@ for (const { name, size } of SIZES) {
     expect(app.texts()).toContain("Cancel");
     await app.press("id:settings-sign-out-cancel");
     await app.waitFor("id:settings-sign-out-confirm", { state: "gone" });
-    expect(calls(app)).toEqual(["cloud_account_refresh"]);
+    expect(callsWithoutValidationNoise(app)).toEqual(["cloud_account_refresh"]);
     expect(state(app)).toContain("cloudLocked=false");
     await app.press("id:settings-account-sign-out");
     await app.waitFor("id:settings-sign-out-yes");
     await app.press("id:settings-sign-out-yes");
     await app.waitFor("text:/cloudLocked=true/");
     await app.waitFor("id:gate-start");
-    expect(calls(app)).toEqual(["cloud_account_refresh", "cloud_account_sign_out", "cloud_account_session_closed"]);
+    // The gate can be up before the host's close is recorded: wait for the call itself, not a moment in time.
+    await app.waitUntil(() => calls(app).includes("cloud_account_session_closed"), { timeout: 15000 });
+    expect(callsWithoutValidationNoise(app)).toEqual(["cloud_account_refresh", "cloud_account_sign_out", "cloud_account_session_closed"]);
   }, 60_000);
 
   test(`${name}: the sign-out count shows while returns wait, and the notice shows once on the sign-in page`, async () => {
@@ -145,7 +161,7 @@ for (const { name, size } of SIZES) {
     // With no PIN there is nothing to sign back in with: Sign out says so and stays.
     const out = await openSettings(size, { solo: true }, "account");
     await out.press("id:settings-sign-out");
-    await out.waitFor("text:Set your PIN in Settings first. With no PIN there is nothing to sign back in with.");
+    await out.waitFor("text:With no device PIN there is nothing to sign back in with.");
     expect(state(out)).toContain("locked=false");
   }, 90_000);
 
@@ -238,41 +254,6 @@ for (const { name, size } of SIZES) {
 }
 
 for (const { name, size } of SIZES) {
-  test(`${name}: a first PIN signs the owner in as the admin, shows a recovery key once, and Change and Remove follow`, async () => {
-    const app = await openSettings(size, { solo: true }, "account");
-    await app.waitFor(ready);
-    expectTexts(app, ["My PIN", name === "phone" ? "Not set. Anyone using this device can open this account" : "Not set. Anyone using this computer can open this account", "Set PIN", "Recovery key", "Made when you set a PIN or authenticator"]);
-    expect(app.shows("id:settings-pin-clear")).toBe(false);
-
-    // Four digits are needed.
-    await app.type("id:settings-pin-cells", "12");
-    await app.press("id:settings-pin-save");
-    await app.waitFor("text:Type all 4 digits of the new PIN first.");
-
-    await app.type("id:settings-pin-cells", "34");
-    await app.press("id:settings-pin-save");
-    await app.waitFor("text:PIN saved. Sign-in asks for it from now on.");
-    // The owner is the admin now: still in Settings, on Account, with the key to write down.
-    await app.waitFor("id:settings-recovery-key", { timeout: 15000 });
-    expect(state(app)).toContain("session=admin");
-    expect(state(app)).toContain("view=settings");
-    expect(app.texts()).toContain("Write it down now. It is shown once and works once.");
-    const key = app.texts().find((t) => /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(t));
-    expect(key).toBeTruthy();
-    expect(app.texts()).toContain("Change");
-    expect(app.shows("id:settings-pin-clear")).toBe(true);
-    expect(app.shows("id:settings-recovery-btn")).toBe(false);
-
-    // The PIN is the owner's: Change takes four new digits.
-    await app.type("id:settings-pin-cells", "5678");
-    await app.press("id:settings-pin-save");
-    await app.waitFor("text:PIN changed.");
-    expect(app.value("id:settings-pin-cells")).toBe("");
-    await app.press("id:settings-pin-clear");
-    await app.waitFor("text:PIN removed.");
-    expect(app.texts()).toContain("Set PIN");
-  }, 90_000);
-
   test(`${name}: an authenticator is added with the key and a code it shows, cancelled, refused when wrong, and removed`, async () => {
     const app = await openSettings(size, { solo: true, pin: "1234", signin: true }, "account");
     await app.waitFor(ready);

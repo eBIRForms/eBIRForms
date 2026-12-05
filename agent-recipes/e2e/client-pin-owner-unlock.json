@@ -1,0 +1,21 @@
+{
+ "steps": [
+  {
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin",
+   "id": "s1"
+  },
+  {
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 10000,
+   "id": "s2"
+  }
+ ],
+ "v": 1,
+ "name": "client-pin-owner-unlock",
+ "params": [
+  "pin"
+ ]
+}

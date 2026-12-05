@@ -1,0 +1,4 @@
+# Ask macOS to prove this computer's owner for the released-v0.2.0 database. EBIR_TEST_OS_LOGIN=1 is the join's
+# explicit test-only route to the real OS sheet; the recipe itself never names or types the machine password.
+wait_until legacy-unlock-computer --timeout-ms 20000 --screenshot
+click legacy-unlock-computer

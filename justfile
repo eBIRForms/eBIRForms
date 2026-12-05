@@ -111,6 +111,10 @@ legacy-fixture target extra="":
     cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- {{quote(target)}} {{extra}}
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+# The same fixture already set up behind its local sign-in (the TIN proof; test-support only).
+legacy-fixture-locked target:
+    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + " --locked-solo" } else { "EBIR_TEST_ENV=1 cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + " --locked-solo" } }}
+
 # In-memory development accounts on localhost:3008 (docs/cloud-account.md).
 mock-account *args="":
     cargo run --locked -p bir-core --features mock-account --bin mock_account -- {{args}}
@@ -769,9 +773,9 @@ _package-mac-appstore args="": build-frozen-html-identity
     # checkouts of the same crate version apart, so a shared folder can link another worktree's bir-core (its forms) with no
     # error, and the package would carry another branch's form data. A CARGO_TARGET_DIR set by the caller still wins.
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/nsh-store}"
-    # A store package comes only from the pinned NSH: the nsh tool built at NSH_PINNED_REF (NSH_TOOLS names its folder,
+    # A store package comes only from the pinned NSH: the nsh tool built at kit_ref in nsh/kit-pins.toml (NSH_TOOLS names its folder,
     # docs/platforms/ios.md) and the ../nsh checkout beside this one at that commit. Anything else is refused.
-    pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$root/.github/workflows/nsh.yml" | head -1)"
+    pin="$({{PYTHON}} "$root/scripts/kit_pins.py" get kit_ref)"
     tool="$(nsh --version 2>/dev/null || echo missing)"
     tool_ref="$(printf '%s' "$tool" | sed -n 's/.*(\([0-9a-f]\{7,\}\)).*/\1/p')"
     kit="$(git -C "$root/../nsh" rev-parse HEAD 2>/dev/null || true)"
@@ -927,7 +931,7 @@ play-bundle *args:
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
-    PIN="$(sed -n 's/^ *NSH_PINNED_REF: *//p' .github/workflows/nsh.yml | head -1)"
+    PIN="$({{PYTHON}} scripts/kit_pins.py get kit_ref)"
     HAVE="$(${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh --version 2>/dev/null || true)"
     case "$HAVE" in
         *"(${PIN:0:7})"*) ;;
@@ -1069,9 +1073,9 @@ ios-appstore: build-frozen-html-identity
     # checkouts of the same crate version apart, so a shared folder can link another worktree's bir-core (its forms) with no
     # error, and the package would carry another branch's form data. A CARGO_TARGET_DIR set by the caller still wins.
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/nsh-store}"
-    # A store package comes only from the pinned NSH: the nsh tool built at NSH_PINNED_REF (NSH_TOOLS names its folder,
+    # A store package comes only from the pinned NSH: the nsh tool built at kit_ref in nsh/kit-pins.toml (NSH_TOOLS names its folder,
     # docs/platforms/ios.md) and the ../nsh checkout beside this one at that commit. Anything else is refused.
-    pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$root/.github/workflows/nsh.yml" | head -1)"
+    pin="$({{PYTHON}} "$root/scripts/kit_pins.py" get kit_ref)"
     tool="$(nsh --version 2>/dev/null || echo missing)"
     tool_ref="$(printf '%s' "$tool" | sed -n 's/.*(\([0-9a-f]\{7,\}\)).*/\1/p')"
     kit="$(git -C "$root/../nsh" rev-parse HEAD 2>/dev/null || true)"
@@ -1147,6 +1151,7 @@ nsh-check *args="":
     #!/usr/bin/env bash
     set -euo pipefail
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
+    {{PYTHON}} scripts/check_nsh_cli_pin.py
     cd nsh
     exec nsh check {{args}}
 
@@ -1158,6 +1163,8 @@ nsh-check *args="":
     $tools = if ($env:NSH_TOOLS) { $env:NSH_TOOLS } else { "$HOME\BuwizNsh\tools" }
     $env:PATH = "$tools\bin;$env:PATH"
     if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "$HOME\BuwizNsh\target-nsh" }
+    python scripts\check_nsh_cli_pin.py
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Set-Location nsh
     nsh check {{args}}
     exit $LASTEXITCODE
@@ -1593,7 +1600,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     if [ "{{target}}" = android ] && [ "$(uname -s)" = Linux ]; then
         # The runtimes `nsh run` (dev) and `nsh package` (release) take, checked against the pin: a runtime that is a
         # link into a checkout's build folder, or was built at another commit, made every test on it a test of another NSH.
-        pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$root/.github/workflows/nsh.yml" | head -1)"
+        pin="$({{PYTHON}} "$root/scripts/kit_pins.py" get kit_ref)"
         for variant in dev release; do
             dir="${NSH_RUNTIME:-$HOME/BuwizNsh/tools/runtime}/android/$variant"
             if [ -L "$dir" ] || [ "$(cat "$dir/nsh-ref" 2>/dev/null || true)" != "$pin" ]; then

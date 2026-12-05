@@ -1,35 +1,33 @@
 {
   "v": 1,
-  "name": "linux-client-scope-proof",
+  "name": "owner-row-visible",
   "params": [
-    "client_tin_root",
     "owner_tin_root"
   ],
   "steps": [
     {
       "id": "s1",
+      "op": "click",
+      "target": "nav-home"
+    },
+    {
+      "id": "s2",
       "op": "wait_until",
       "target": "frame",
       "timeout_ms": 10000
     },
     {
-      "id": "s1a",
+      "id": "s3",
       "op": "scroll",
       "target": "main-scroll",
       "dy": 650
     },
     {
-      "id": "s2",
-      "op": "assert",
-      "target": "home-tp-$client_tin_root",
-      "visible": true,
-      "screenshot": true
-    },
-    {
-      "id": "s3",
+      "id": "s4",
       "op": "assert",
       "target": "home-tp-$owner_tin_root",
-      "exists": false
+      "visible": true,
+      "screenshot": true
     }
   ]
 }

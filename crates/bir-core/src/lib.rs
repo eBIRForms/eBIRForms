@@ -84,6 +84,7 @@ pub mod official_xml;
 pub mod owner_lock;
 pub mod penalties;
 pub mod pin;
+pub mod pin_reset;
 pub mod platform;
 mod private_temp;
 pub mod profile;

@@ -14,6 +14,7 @@ from typing import Dict, List, Tuple
 
 
 PIN_FILE = Path(__file__).resolve().with_name("impeccable.pin")
+KIT_PINS_FILE = Path(__file__).resolve().parents[1] / "nsh" / "kit-pins.toml"
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 
 
@@ -175,6 +176,22 @@ def rewrite_pin_file(pin_file: Path, tool: Tool, version: str, digests: Dict[str
         raise PinUpdateError(f"cannot write {pin_file}: {exc}") from exc
 
 
+def rewrite_kit_gpui_version(kit_pins_file: Path, tool: Tool, version: str) -> None:
+    if tool.name != "gpui-agent-cli":
+        return
+    try:
+        original = kit_pins_file.read_text()
+    except OSError as exc:
+        raise PinUpdateError(f"cannot read {kit_pins_file}: {exc}") from exc
+    updated, count = re.subn(r'(?m)^gpui_agent_version = "[^"]+"$', f'gpui_agent_version = "{version}"', original)
+    if count != 1:
+        raise PinUpdateError(f"{kit_pins_file} must have exactly one gpui_agent_version line")
+    try:
+        atomic_write(kit_pins_file, updated)
+    except OSError as exc:
+        raise PinUpdateError(f"cannot write {kit_pins_file}: {exc}") from exc
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         description="rewrite one prebuilt tool's version and release digest pins"
@@ -191,6 +208,7 @@ def main(argv=None) -> int:
         release = fetch_release(tool, args.version)
         digests = collect_digests(tool, args.version, release)
         rewrite_pin_file(PIN_FILE, tool, args.version, digests)
+        rewrite_kit_gpui_version(KIT_PINS_FILE, tool, args.version)
     except PinUpdateError as exc:
         print(f"update-prebuilt-pins: error: {exc}", file=sys.stderr)
         return 1
