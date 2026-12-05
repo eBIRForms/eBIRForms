@@ -1042,6 +1042,13 @@ fn first_pin_proof_pending() -> bool {
     crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some()
 }
 
+/// Whether a client sign-in still belongs to the lock generation it captured before checking the
+/// credential. Rechecked inside the room database write so a proof invalidated by a reset or owner
+/// proof cannot write its client record after that proof has cleared the client truth.
+fn client_sign_in_write_is_current(locks_then: u64) -> bool {
+    crate::account_gate::room_lock_generation() == locks_then
+}
+
 /// The 9-digit taxpayer root of `tin`, by characters rather than bytes. Anything but ASCII digits is no root.
 fn tin_root_chars(tin: &str) -> Option<String> {
     let root: String = tin.chars().filter(|ch| *ch != '-').take(9).collect();
@@ -2113,6 +2120,9 @@ fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
                 client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
             rehash = upgrade;
             if matched {
+                if !client_sign_in_write_is_current(locks_then) {
+                    return Ok(false);
+                }
                 crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
             }
             Ok(matched)
@@ -2144,6 +2154,9 @@ fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
             let credentials = taxpayer_credentials(db, &tin_root)?;
             let matched = totp_matches(credentials.totp_secret.as_deref(), token);
             if matched {
+                if !client_sign_in_write_is_current(locks_then) {
+                    return Ok(false);
+                }
                 crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
             }
             Ok(matched)
@@ -2181,6 +2194,9 @@ fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostRe
                     let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
                     rehash = upgrade;
                     if matched {
+                        if !client_sign_in_write_is_current(locks_then) {
+                            return Ok(false);
+                        }
                         crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
                     }
                     matched
@@ -2221,6 +2237,9 @@ fn open_taxpayer_with_admin_totp(arguments: &gpui_shell::HostArguments) -> HostR
                     let matched =
                         totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token);
                     if matched {
+                        if !client_sign_in_write_is_current(locks_then) {
+                            return Ok(false);
+                        }
                         crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
                     }
                     matched

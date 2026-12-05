@@ -548,11 +548,17 @@ function fakeAccount(p: Params): void {
     };
     h.cloud_pin_reset_start = async () => {
       called("cloud_pin_reset_start");
+      if (ownerClientRecord && owner.unlocked) return { step: "unavailable" as const, message: null };
       return p.ownerResetCode === true ? { step: "code" as const, expires_in: 600 } : { step: "unavailable" as const, message: null };
     };
     h.cloud_pin_reset_verify = async (code: string) => {
       called(`cloud_pin_reset_verify ${code}`);
       if (code !== "246810") return { outcome: "wrong" as const, message: "That code is not right." };
+      if (ownerClientRecord) {
+        owner.unlocked = false;
+        writeOwnerClientRecord(false);
+        if (p.adminPin) realVerifyAdminPin(p.adminPin);
+      }
       ownerResetProof = true;
       return { outcome: "verified" as const, message: null };
     };
