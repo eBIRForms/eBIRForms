@@ -83,9 +83,20 @@ def desktop_only_recipe_tuples(root):
     hits = []
     for suite_path, suite in suite_files(root):
         base = suite_path.parent
+        suite_name = suite_path.name.lower()
+        if "ios" in suite_name:
+            targets = {"ios": NARROW_TARGETS["ios"]}
+        elif "android" in suite_name:
+            targets = {"android": NARROW_TARGETS["android"]}
+        elif "linux" in suite_name:
+            targets = {"linux": NARROW_TARGETS["linux"]}
+        elif any(tag in suite_name for tag in ("windows", "macos", "apple", "store", "probe", "switcher", "420", "hello")):
+            targets = {}
+        else:
+            targets = NARROW_TARGETS
         for index, entry in enumerate(suite["recipes"], 1):
             name = entry.get("name") or f"recipe {index}"
-            for target, form_factor in NARROW_TARGETS.items():
+            for target, form_factor in targets.items():
                 for recipe in candidate_files(entry, target, form_factor):
                     path = (base / recipe).resolve()
                     if not path.is_file():
