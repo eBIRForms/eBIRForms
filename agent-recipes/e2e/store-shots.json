@@ -22,7 +22,8 @@
    "name": "store-00-window",
    "observe": true,
    "required": true,
-   "desktop": "store-00-window.json"
+   "desktop": "store-00-window.json",
+   "linux": "store-00-window-linux.json"
   },
   {
    "name": "store-01-signin",
