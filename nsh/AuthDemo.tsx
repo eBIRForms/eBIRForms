@@ -542,7 +542,7 @@ function fakeAccount(p: Params): void {
       called("lock_now");
       lockNowSeen = true;
       if (!owner.has_credential && p.clientCredentialOnly !== true) return false;
-      if (owner.unlocked) ownerResetProof = false;
+      ownerResetProof = false;
       owner.unlocked = false;
       return true;
     };

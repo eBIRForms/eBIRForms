@@ -167,6 +167,27 @@ pub(crate) fn owner_room_lock_up() -> bool {
     !open_room_has_no_lock_configured().unwrap_or(false) && !crate::account_gate::room_unlocked()
 }
 
+/// Whether the locked room has an owner credential (a client credential never counts).
+pub(crate) fn owner_credential_lock_up() -> bool {
+    if crate::account_gate::room_unlocked() {
+        return false;
+    }
+    let Some(room) = crate::session::snapshot()
+        .room
+        .and_then(|(_, _, room, _)| room)
+        .or_else(bir_core::db::open_room_id)
+    else {
+        return false;
+    };
+    let store = bir_core::rooms::device_store_here();
+    let owner_configured = bir_core::owner_lock::owner_lock(&store, &room)
+        .ok()
+        .flatten()
+        .is_some_and(|lock| lock.pin_phc.is_some() || lock.biometrics_on);
+    let (legacy_pin, legacy_totp) = filing_admin_lock_kinds().unwrap_or((None, false));
+    owner_configured || legacy_pin.is_some() || legacy_totp
+}
+
 /// Whether the named room already has an owner PIN in this device's lock store. A read failure
 /// fails shut (treated as configured): the older-data gate errs on the side of the owner proof.
 pub(crate) fn owner_pin_configured_for(room: &bir_core::rooms::RoomId) -> bool {
@@ -1038,8 +1059,9 @@ fn ensure_owner_proof_allowed() -> Result<(), HostError> {
     }
 }
 
-fn first_pin_proof_pending() -> bool {
-    crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some()
+fn client_credential_entry_blocked() -> bool {
+    crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+        || crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room()
 }
 
 /// Whether a client sign-in still belongs to the lock generation it captured before checking the
@@ -2048,7 +2070,7 @@ fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let pin = arguments.string(1)?;
-    if first_pin_proof_pending() {
+    if client_credential_entry_blocked() {
         return Ok(HostValue::Bool(false));
     }
     let mut rehash = None;
@@ -2080,7 +2102,7 @@ fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let token = arguments.string(1)?;
-    if first_pin_proof_pending() {
+    if client_credential_entry_blocked() {
         return Ok(HostValue::Bool(false));
     }
     let ok = auth_limiter::guarded_client(&tin_root, || {
@@ -2104,7 +2126,7 @@ fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let pin = arguments.string(1)?;
-    if first_pin_proof_pending() {
+    if client_credential_entry_blocked() {
         return Ok(HostValue::Bool(false));
     }
     let locks_then = crate::account_gate::room_lock_generation();
@@ -2144,7 +2166,7 @@ fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let token = arguments.string(1)?;
-    if first_pin_proof_pending() {
+    if client_credential_entry_blocked() {
         return Ok(HostValue::Bool(false));
     }
     let locks_then = crate::account_gate::room_lock_generation();
@@ -2177,7 +2199,7 @@ fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostRe
     ensure_owner_proof_allowed()?;
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let pin = arguments.string(1)?;
-    if first_pin_proof_pending() {
+    if client_credential_entry_blocked() {
         return Ok(HostValue::Bool(false));
     }
     let locks_then = crate::account_gate::room_lock_generation();
@@ -2221,7 +2243,7 @@ fn open_taxpayer_with_admin_totp(arguments: &gpui_shell::HostArguments) -> HostR
     ensure_owner_proof_allowed()?;
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let token = arguments.string(1)?;
-    if first_pin_proof_pending() {
+    if client_credential_entry_blocked() {
         return Ok(HostValue::Bool(false));
     }
     let locks_then = crate::account_gate::room_lock_generation();
@@ -2295,7 +2317,7 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
-    if first_pin_proof_pending() {
+    if client_credential_entry_blocked() {
         return Ok(HostValue::Bool(false));
     }
     let locks_then = crate::account_gate::room_lock_generation();
@@ -2333,7 +2355,7 @@ thread_local! {
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
-    if first_pin_proof_pending() {
+    if client_credential_entry_blocked() {
         return Ok(HostValue::Bool(false));
     }
     let locks_then = crate::account_gate::room_lock_generation();
