@@ -16453,6 +16453,101 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_late_save_from_the_previous_account_never_lands_in_the_next_accounts_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+
+        fn stored_owner(user_id: &str) -> crate::session::Owner {
+            let stored = bir_core::cloud_account::StoredAccount {
+                server_url: "https://buwiz.example.test".to_string(),
+                access_token: format!("access-{user_id}"),
+                refresh_token: format!("refresh-{user_id}"),
+                access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+                user_id: user_id.to_string(),
+                email: Some(format!("{user_id}@example.test")),
+                offline: false,
+                last_refresh_unix: 0,
+                practice: false,
+            };
+            bir_core::account_session::save_stored(&stored).unwrap();
+            bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(
+                &stored,
+            ));
+            crate::session::Owner::of_stored(&stored).unwrap()
+        }
+        fn open_room(folder: &std::path::Path, name: &str, user_id: &str) -> crate::session::Owner {
+            let owner = stored_owner(user_id);
+            crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+            let epoch = crate::session::snapshot().epoch;
+            let path = folder.join(name);
+            let handle = std::sync::Arc::new(std::sync::Mutex::new(Database::open(&path).unwrap()));
+            let target = crate::session::Target::Room {
+                room_id: bir_core::rooms::room_id_for(&owner.origin, &owner.user_id),
+                note: crate::session::Note::None,
+                count_opened: false,
+            };
+            crate::session::commit(epoch, target, Some((handle, path)));
+            assert_eq!(
+                crate::session::snapshot().phase_kind,
+                crate::session::PhaseKind::Open
+            );
+            owner
+        }
+
+        let owner_a = open_room(folder.path(), "account-a.db", "user-a");
+        install_profile();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "123456788"))
+            .unwrap();
+        let opened = open("1601C", 3);
+        let key = "frm1601c:txtTax14";
+        let filled = fill("1601C", &opened["draft"], json!({ key: "4242.42" }));
+        assert!(
+            filled["rejected"].get(key).is_none(),
+            "the marker edit did not enter the draft: {}",
+            filled["rejected"]
+        );
+        let late_save = filled["draft"].clone();
+
+        // The account server ends A while the page's save is still in flight. The host has no
+        // generation or room token on main: when that save reaches it after B opens, it must
+        // still be refused rather than resolved against whichever room is current then.
+        let end_key = bir_core::account_session::OwnerKey {
+            origin: owner_a.origin.clone(),
+            user_id: owner_a.user_id.clone(),
+        };
+        assert!(crate::session::server_ended(
+            end_key,
+            crate::session::snapshot().epoch,
+            "refresh-user-a".to_string()
+        ));
+
+        let owner_b = open_room(folder.path(), "account-b.db", "user-b");
+        assert_ne!(owner_a, owner_b);
+        let answer = call("screen_form_save", vec!["1601C".into(), json(late_save)]);
+        let leaked = raw_count(
+            "SELECT COUNT(*) FROM form_drafts WHERE form_code = '1601C' AND data_json LIKE '%4242.42%'",
+        );
+        assert_eq!(
+            leaked, 0,
+            "the previous account's edit landed in the next account's room"
+        );
+        assert!(
+            answer.is_err(),
+            "the previous account's late save succeeded in the next account's room"
+        );
+    }
+
     /// A stored row's status column and data, read raw.
     fn raw_row(id: i64) -> (String, String) {
         with_database(|db| {
