@@ -8,14 +8,15 @@ import { AppButton, DigitCells, PinCells, Text, TextField } from "../../ui";
 import { signInLine } from "./logic";
 import { dismissWaitingNotice, returnsWaitingNotice } from "../settings/cloud";
 import { Actions, AuthCard, ErrorLine, Heading, Labelled, TextLink } from "./parts";
-import { auth } from "./state";
+import { auth, CLIENT_ENTRY_OWNER_PROOF } from "./state";
 
 /** The code boxes that can follow the TIN, by name: the screen shows one set at a time (the admin's two can show together). */
 type CodeBox = "pin" | "totp" | "recovery" | "adminPin" | "adminTotp";
 
 export function SignIn() {
   const forAdmin = () => auth.tin().length === 9 && auth.tin() === (app.authState().admin_root ?? "000000000");
-  const line = () => signInLine({ forgot: auth.forgot(), forAdmin: forAdmin(), helpdesk: app.isHelpdesk() });
+  const clientOwnerTin = () => app.clientSignInEntry() && forAdmin();
+  const line = () => (clientOwnerTin() ? CLIENT_ENTRY_OWNER_PROOF : signInLine({ forgot: auth.forgot(), forAdmin: forAdmin(), helpdesk: app.isHelpdesk() }));
   const failed = () => Boolean(auth.error());
   // The TIN's ninth digit hands the keys to the code box that shows, and Backspace in an empty code box hands them back (like the
   // cells of one code: a digit forward at the end, a step back at the start).
@@ -44,7 +45,7 @@ export function SignIn() {
   );
   return (
     <View testID="sign-in" class="min-h-0 flex-1">
-      <If when={app.clientSignInEntry()}>
+      <If when={app.ownerPinLockAvailable()}>
         <View class="absolute top-4 left-4 z-10">
           <TextLink testID="auth-owner-pin-return" label="Back to owner PIN" onPress={app.backToOwnerPin} />
         </View>
@@ -84,7 +85,7 @@ export function SignIn() {
             <PinCells testID="auth-tp-totp" label="Authenticator code" length={6} value={auth.tpTotp()} onChange={auth.setTpTotp} onComplete={(v) => { auth.setTpTotp(v); auth.submitSignIn(); }} error={failed()} focusRef={(f) => (focusOf.totp = f)} onFocus={into("totp")} onBlur={outOf("totp")} />
           </Labelled>
         </If>
-        <If when={auth.forgot() && forAdmin()}>
+        <If when={auth.forgot() && forAdmin() && !app.clientSignInEntry()}>
           <Labelled label="Recovery key">
             <TextField
               testID="auth-recovery"
@@ -112,7 +113,7 @@ export function SignIn() {
             <PinCells testID="auth-admin-totp" label="Admin authenticator code" length={6} value={auth.adminTotp()} onChange={auth.setAdminTotp} onComplete={(v) => { auth.setAdminTotp(v); auth.submitOverride(); }} error={failed()} focusRef={(f) => (focusOf.adminTotp = f)} onFocus={into("adminTotp")} onBlur={outOf("adminTotp")} />
           </Labelled>
         </If>
-        <ErrorLine message={auth.error() ?? app.clientSessionRefusal()} />
+        <ErrorLine testID="sign-in-error" message={auth.error() ?? app.clientSessionRefusal()} />
         <Actions
           left={
             <View class="gap-1">
@@ -124,7 +125,7 @@ export function SignIn() {
           }
           right={<Submit forAdmin={forAdmin()} />}
         />
-        <If when={auth.forgot() && forAdmin() && app.authState().mac_login_available}>
+        <If when={auth.forgot() && forAdmin() && !app.clientSignInEntry() && app.authState().mac_login_available}>
           <View class="items-center">
             <AppButton
               testID="auth-mac-login"
@@ -154,7 +155,7 @@ function Submit(props: { forAdmin: boolean }) {
       <If when={!auth.forgot()}>
         <AppButton testID="auth-submit" label="Sign in" variant="primary" onPress={auth.submitSignIn} />
       </If>
-      <If when={auth.forgot() && props.forAdmin}>
+      <If when={auth.forgot() && props.forAdmin && !app.clientSignInEntry()}>
         <AppButton testID="auth-recovery-submit" label="Use key" variant="primary" onPress={auth.submitRecoveryKey} />
       </If>
       <If when={auth.forgot() && !props.forAdmin}>

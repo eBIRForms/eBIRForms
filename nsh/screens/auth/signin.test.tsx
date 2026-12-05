@@ -193,7 +193,7 @@ test("phone: with no admin code the sign-in offers Open without signing in, and 
   await app.waitFor("id:frame");
   expect(app.texts()).toContain("session: open");
   await app.keyboard.press("mod+l");
-  await app.waitFor("text:Set your PIN in Settings first. With no PIN there is nothing to sign back in with.");
+  await app.waitFor("text:With no device PIN there is nothing to sign back in with.");
   expect(app.shows("id:auth-card")).toBe(false);
 });
 
