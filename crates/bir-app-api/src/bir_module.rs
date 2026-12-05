@@ -162,6 +162,31 @@ pub fn database_handle() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, H
     open_database_slot()
 }
 
+/// Whether the open room has an owner credential and that lock is still up.
+pub(crate) fn owner_room_lock_up() -> bool {
+    !open_room_has_no_lock_configured().unwrap_or(false) && !crate::account_gate::room_unlocked()
+}
+
+/// Whether the named room already has an owner PIN in this device's lock store. A read failure
+/// fails shut (treated as configured): the older-data gate errs on the side of the owner proof.
+pub(crate) fn owner_pin_configured_for(room: &bir_core::rooms::RoomId) -> bool {
+    let store = bir_core::rooms::device_store_here();
+    match bir_core::owner_lock::owner_lock(&store, room) {
+        Ok(lock) => lock.is_some_and(|lock| lock.pin_phc.is_some()),
+        Err(_) => true,
+    }
+}
+
+/// The one older-data gate: the account HAS an owner PIN and the room is not yet unlocked by the
+/// owner. While it holds, nothing about older data is reachable or acts — no first claim of any
+/// credential kind, no silent claim, no not-mine mark; the offers already wait the same way.
+pub(crate) fn owner_pin_lock_up() -> bool {
+    match bir_core::db::open_room_id() {
+        Some(room) => owner_pin_configured_for(&room) && !crate::account_gate::room_unlocked(),
+        None => false,
+    }
+}
+
 /// Whether a room — the machine's open room, or legacy mode's single-room slot — is open.
 pub(crate) fn room_is_open() -> bool {
     crate::session::snapshot().room.is_some()
@@ -208,7 +233,7 @@ pub(crate) fn open_room_has_no_lock_configured() -> Result<bool, HostError> {
         let owner_lock_configured = bir_core::owner_lock::owner_lock(&store, &room)
             .map_err(|error| HostError::new(error.to_string()))?
             .is_some_and(|lock| lock.pin_phc.is_some() || lock.biometrics_on);
-        if owner_lock_configured {
+        if owner_lock_configured || crate::owner_lock_module::first_pin_proof_required(&room) {
             return Ok(false);
         }
         return with_account_database(|db| Ok(!database_has_lock_configured(db, false)?));
@@ -1086,6 +1111,12 @@ pub(crate) fn filing_admin_lock_kinds() -> Result<(Option<String>, bool), HostEr
     })
 }
 
+/// Whether the filing file still carries the administrator recovery key. Its presence is lock-page metadata,
+/// never the key itself.
+pub(crate) fn filing_admin_recovery_key_configured() -> Result<bool, HostError> {
+    with_lock_database(|db| Ok(setting(db, RECOVERY_KEY_HASH)?.is_some()))
+}
+
 /// Whether the filing file administrator's authenticator accepts `token`, without exposing the secret.
 pub(crate) fn filing_admin_totp_matches(token: &str) -> Result<bool, HostError> {
     with_lock_database(|db| {
@@ -1909,12 +1940,24 @@ fn auth_state() -> HostResult {
             ),
             None => (HostValue::Null, HostValue::Null),
         };
+        // The owner PIN replaces every legacy administrator code (PIN and authenticator alike):
+        // once one exists the verify verbs already refuse them, so the state the shell reads must
+        // say they are gone — an upgraded room whose unretired rows still sit in the filing file
+        // heals here, at its next unlock, with no migration. The recovery key is not a sign-in
+        // code (it is the written-down owner proof) and keeps its own fact.
+        let legacy_admin_retired = open_room_owner_pin_exists()?;
         Ok(HostObject::new()
             .field("setup_complete", mode.is_some())
             .field("mode", mode_name)
             .field("admin_root", admin_root)
-            .field("has_admin_pin", credentials.pin_hash.is_some())
-            .field("has_admin_totp", credentials.totp_secret.is_some())
+            .field(
+                "has_admin_pin",
+                credentials.pin_hash.is_some() && !legacy_admin_retired,
+            )
+            .field(
+                "has_admin_totp",
+                credentials.totp_secret.is_some() && !legacy_admin_retired,
+            )
             .field(
                 "has_recovery_key",
                 setting(db, RECOVERY_KEY_HASH)?.is_some(),
@@ -2193,6 +2236,9 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
+    if crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let pin = arguments.string(0)?;
     let mut rehash = None;
@@ -2228,6 +2274,9 @@ thread_local! {
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
+    if crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let token = arguments.string(0)?;
     let ok = auth_limiter::guarded_admin(|| {
@@ -2268,6 +2317,10 @@ const KEEP_ONE_WAY_IN: &str = "The admin must keep at least one way to sign in. 
 fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_not_client_scoped()?;
     let pin = pin_argument(arguments.value(0)?)?;
+    if pin.is_some() && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => write_taxpayer_pin(db, &root, pin.as_deref()),
         AccessMode::Helpdesk => match pin {
@@ -2289,6 +2342,11 @@ fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn set_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_not_client_scoped()?;
     let secret = totp_argument(arguments, 0)?;
+    if secret.is_some()
+        && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => db
             .set_taxpayer_totp_secret(&root, secret.as_deref())
@@ -2524,6 +2582,14 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
     if matches && LOCK_AFTER_RECOVERY_KEY_CHECK.with(|lock| lock.get()) {
         crate::account_gate::lock_room_unlocked();
     }
+    if matches
+        && let Some(room) = crate::owner_lock_module::first_pin_proof_required_for_open_room()
+    {
+        // Deliberately proof-only here: the stored key is neither consumed nor rotated, exactly as the
+        // batch tree treats it after the legacy claim. The first PIN changes no recovery-key state.
+        crate::owner_lock_module::prove_first_pin_outside_client_session(&room)?;
+        return Ok(HostValue::Bool(true));
+    }
     let unlocked = matches
         && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
     if unlocked {
@@ -2572,15 +2638,36 @@ fn mac_login(
         if matched && LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.get()) {
             crate::account_gate::lock_room_unlocked();
         }
-        // A device login is enough to end a stale client session, but not enough to open the
-        // owner's room out of it: the owner still enters the PIN or recovery key next.
-        if matched && crate::client_session::client_session_active_here() {
-            if crate::account_gate::room_lock_generation() == locks_then {
+        if matched && crate::account_gate::room_lock_generation() != locks_then {
+            return Ok(HostValue::Bool(false));
+        }
+        let client_session = matched && crate::client_session::client_session_active_here();
+        if matched
+            && let Some(room) = crate::owner_lock_module::first_pin_proof_required_for_open_room()
+        {
+            let offered = bir_core::legacy_claim::first_owner_pin_device_proof_offered(
+                &bir_core::rooms::device_store_here(),
+                &room,
+            );
+            if offered {
+                crate::owner_lock_module::prove_first_pin_outside_client_session(&room)?;
+            } else if client_session {
                 crate::bir_module::with_account_database(|db| {
+                    crate::account_gate::lock_room_unlocked();
                     crate::client_session::clear_taxpayer_sign_in(db)?;
                     Ok(())
                 })?;
             }
+            return Ok(HostValue::Bool(offered));
+        }
+        // A device login is enough to end a stale client session, but not enough to open the
+        // owner's room out of it: the owner still enters the PIN or recovery key next.
+        if client_session {
+            crate::bir_module::with_account_database(|db| {
+                crate::account_gate::lock_room_unlocked();
+                crate::client_session::clear_taxpayer_sign_in(db)?;
+                Ok(())
+            })?;
             return Ok(HostValue::Bool(false));
         }
         let unlocked = matched
@@ -5477,6 +5564,7 @@ pub fn module() -> HostModule {
         .function("shell_set_chrome", shell_set_chrome);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
+    let module = crate::cloud_pin_reset::register(module);
     let module = crate::client_handoff_module::register(module);
     let module = crate::client_session::register(module);
     let module = crate::tax_profile_module::register(module);
@@ -5489,9 +5577,10 @@ pub fn module() -> HostModule {
     module
         .hook_functions(crate::client_scope::before, crate::client_scope::after)
         .declarations(format!(
-            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}",
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}",
             crate::cloud_account::DECLARATIONS,
             crate::cloud_email::DECLARATIONS,
+            crate::cloud_pin_reset::DECLARATIONS,
             crate::client_handoff_module::DECLARATIONS,
             crate::client_session::DECLARATIONS,
             crate::tax_profile_module::DECLARATIONS,
@@ -10821,8 +10910,6 @@ mod tests {
             user_id: Some(user_id.into()),
             email: None,
             unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-            empty_room_aside: false,
-            empty_room_file: None,
             os_login_used: false,
             raw_user_version: None,
             raw_sha256,

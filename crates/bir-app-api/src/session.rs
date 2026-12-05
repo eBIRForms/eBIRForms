@@ -60,6 +60,9 @@ pub enum Note {
     },
     /// A locked pre-rooms file waits for its own unlock; it is never opened in place.
     LegacyUnlock,
+    /// A locked pre-rooms file offered into an occupied room: unlike a first claim, its
+    /// credential proves only the older file, never the room's existing owner data.
+    LegacyUnlockOffer,
 }
 
 /// Why nothing opened. The gate is locked; the migration page reads the kind.
@@ -1396,6 +1399,7 @@ enum LookupNote {
     Permanent { detail: String },
     Offered,
     LegacyUnlock,
+    LegacyUnlockOffer,
 }
 
 /// The account's own room id by the device-store lookup (rooms A1): known, or the id a new empty
@@ -1464,6 +1468,7 @@ fn lookup_target(layout: &Layout, owner: &Owner, note: LookupNote) -> (Target, O
             room: room_id.clone(),
         },
         LookupNote::LegacyUnlock => Note::LegacyUnlock,
+        LookupNote::LegacyUnlockOffer => Note::LegacyUnlockOffer,
     };
     (
         Target::Room {
@@ -1638,8 +1643,20 @@ fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target 
 
 /// B1(b): legacy mode in place is only for a locked install with no rooms. Once any room exists,
 /// the signed-in account's own room opens and the locked file is only a note for later.
-fn locked_legacy_target(layout: &Layout, owner: &Owner) -> (Target, Option<OpenSpec>) {
-    lookup_target(layout, owner, LookupNote::LegacyUnlock)
+fn locked_legacy_target(
+    layout: &Layout,
+    owner: &Owner,
+    offered: bool,
+) -> (Target, Option<OpenSpec>) {
+    lookup_target(
+        layout,
+        owner,
+        if offered {
+            LookupNote::LegacyUnlockOffer
+        } else {
+            LookupNote::LegacyUnlock
+        },
+    )
 }
 
 /// A migration-record read failure for the page: the OS error and any path stay in the log.
@@ -1782,6 +1799,13 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
                     None,
                 );
             }
+            // The one older-data gate: an owner PIN owed and not yet given means the silent claim
+            // does not run at the open decision. Nothing is consumed — the file stays exactly where
+            // it is — and the owner proof's unlock path resumes it (resume_gated_legacy_ready).
+            let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+            if crate::bir_module::owner_pin_configured_for(&room_id) {
+                return lookup_target(&layout, owner, LookupNote::None);
+            }
             let outcome = ready.claim(&claim);
             outcome_target(&layout, owner, outcome)
         }
@@ -1793,7 +1817,7 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
             // no rooms.
             (Target::NotHere(PathBuf::new()), Some(OpenSpec::NamedFile))
         }
-        Start::Locked(_locked) => locked_legacy_target(&layout, owner),
+        Start::Locked(_locked) => locked_legacy_target(&layout, owner, false),
         Start::Finished(outcome) => {
             let record = match claim.record() {
                 Ok(record) => record,
@@ -1803,7 +1827,7 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
         }
         Start::Offer(offer) => match offer {
             bir_core::legacy_claim::OfferStart::Locked(_locked_offer) => {
-                locked_legacy_target(&layout, owner)
+                locked_legacy_target(&layout, owner, true)
             }
             bir_core::legacy_claim::OfferStart::Open(_open_offer) => {
                 // The offer waits for the page; the account's room opens, never merged (§A.3.6).
@@ -2215,12 +2239,74 @@ pub enum MigrationState {
 }
 
 /// The migration state, computed from the phase in one read (§1: MIGRATION is gone).
+/// The one older-data gate's other half: the silent claim of an unlocked older file skipped at
+/// the open decision because an owner PIN was owed runs here instead — the owner proof's unlock
+/// path calls in once the binding lands. Everything the open decision would have checked is
+/// re-read fresh: the session must still be the same owner's open room with no migration note in
+/// play, and the claim's own start decides again whether the file is a first claim at all (it may
+/// have been consumed, removed or turned into an offer since). Never a practice account.
+pub(crate) fn resume_gated_legacy_ready() {
+    let owner = {
+        let session = locked();
+        match &session.phase {
+            Phase::Open {
+                owner,
+                note: Note::None,
+                ..
+            } if !owner.practice => owner.clone(),
+            _ => return,
+        }
+    };
+    if !crate::account_gate::room_unlocked() {
+        return;
+    }
+    let Some(stored) = crate::cloud_account::load_stored().ok().flatten() else {
+        return;
+    };
+    if stored.user_id != owner.user_id {
+        return;
+    }
+    let layout = Layout::here();
+    if !layout.legacy_database().is_file() {
+        return;
+    }
+    let claim = match LegacyClaim::here() {
+        Ok(claim) => claim,
+        Err(error) => {
+            tracing::warn!("legacy claim not opened for the deferred silent claim ({error})");
+            return;
+        }
+    };
+    let who = claimant_of(&stored);
+    let started = claim.start(&who);
+    let Start::Ready(ready) = started else {
+        return;
+    };
+    if crate::open_room::live_entry_for(&layout.legacy_database()) {
+        tracing::warn!("deferred silent legacy claim skipped: the earlier database is in use");
+        return;
+    }
+    // The gate is the owner proof, and it has just been given: nothing here re-checks it. The
+    // move is the same move the open decision would have run, into the same already-open empty
+    // room the locked first claim uses.
+    match ready.claim(&claim) {
+        outcome @ bir_core::legacy_claim::Outcome::Done { .. } => {
+            drop(outcome);
+            post_menu_notice();
+        }
+        outcome => {
+            tracing::warn!("deferred silent legacy claim did not finish: {outcome:?}");
+        }
+    }
+}
+
 pub fn migration_state() -> Option<MigrationState> {
     // The legacy file's presence is read BEFORE SESSION (a metadata stat, never a lock-holder):
     // it is what tells the page a plain relaunch's boot (no file to move) from a real move.
     let legacy_present = bir_core::rooms::Layout::here().legacy_database().is_file();
     let session = locked();
-    match &session.phase {
+    let mut locked_offer = false;
+    let state = match &session.phase {
         Phase::Opening { owner, .. } => Some(if legacy_present {
             // #527: whose move is it? The legacy file's presence says a move is in play, but
             // when the unfinished record names ANOTHER account the finish running here is
@@ -2269,9 +2355,31 @@ pub fn migration_state() -> Option<MigrationState> {
             }),
             Note::Offered { .. } => Some(MigrationState::Offered),
             Note::LegacyUnlock => Some(MigrationState::LegacyUnlock),
+            Note::LegacyUnlockOffer => {
+                locked_offer = true;
+                Some(MigrationState::LegacyUnlock)
+            }
         },
         Phase::SignedOut | Phase::Legacy { .. } | Phase::Quitting => None,
+    };
+    drop(session);
+    if matches!(state, Some(MigrationState::Offered)) || locked_offer {
+        // An offer carries no proof of the room's own rows: an open offer carries no credential,
+        // and a locked offer's credential proves only the older file. Both wait behind the owner
+        // lock; the note stays in the phase and returns after the owner proof.
+        if crate::bir_module::owner_room_lock_up() {
+            return None;
+        }
     }
+    if matches!(state, Some(MigrationState::LegacyUnlock)) && !locked_offer {
+        // The one older-data gate: the first claim's page (every credential on it included) waits
+        // behind the owner PIN exactly as the offers do. The note stays in the phase and returns
+        // after the owner proof.
+        if crate::bir_module::owner_pin_lock_up() {
+            return None;
+        }
+    }
+    state
 }
 
 /// The offer's "Not now", and its answered-in-success end (§5.11): the note leaves the phase
@@ -3387,8 +3495,6 @@ mod tests {
             user_id: Some(owner.user_id.clone()),
             email: Some(format!("{}@example.test", owner.user_id)),
             unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-            empty_room_aside: false,
-            empty_room_file: None,
             os_login_used: false,
             raw_user_version: None,
             raw_sha256: None,
@@ -3451,6 +3557,7 @@ mod tests {
                 .unwrap()
         };
         let mut schema = sha2::Sha256::new();
+        let mut content = sha2::Sha256::new();
         let mut row_counts = std::collections::BTreeMap::new();
         for (kind, name, table, sql) in objects {
             for part in [
@@ -3475,10 +3582,55 @@ mod tests {
                         |row| row.get(0),
                     )
                     .unwrap();
-                row_counts.insert(name, count.max(0) as u64);
+                row_counts.insert(name.clone(), count.max(0) as u64);
+                content.update((name.len() as u64).to_be_bytes());
+                content.update(name.as_bytes());
+                let mut statement = conn
+                    .prepare(&format!("SELECT * FROM \"{}\"", name.replace('"', "\"\"")))
+                    .unwrap();
+                let columns = statement.column_count();
+                let mut rows = statement.query([]).unwrap();
+                let mut row_hashes = Vec::new();
+                while let Some(row) = rows.next().unwrap() {
+                    let mut row_hash = sha2::Sha256::new();
+                    row_hash.update((columns as u64).to_be_bytes());
+                    for column in 0..columns {
+                        match row.get_ref(column).unwrap() {
+                            rusqlite::types::ValueRef::Null => row_hash.update([0]),
+                            rusqlite::types::ValueRef::Integer(value) => {
+                                row_hash.update([1]);
+                                row_hash.update(value.to_be_bytes());
+                            }
+                            rusqlite::types::ValueRef::Real(value) => {
+                                row_hash.update([2]);
+                                row_hash.update(value.to_bits().to_be_bytes());
+                            }
+                            rusqlite::types::ValueRef::Text(value) => {
+                                row_hash.update([3]);
+                                row_hash.update((value.len() as u64).to_be_bytes());
+                                row_hash.update(value);
+                            }
+                            rusqlite::types::ValueRef::Blob(value) => {
+                                row_hash.update([4]);
+                                row_hash.update((value.len() as u64).to_be_bytes());
+                                row_hash.update(value);
+                            }
+                        }
+                    }
+                    row_hashes.push(row_hash.finalize().to_vec());
+                }
+                row_hashes.sort();
+                for row_hash in row_hashes {
+                    content.update(row_hash);
+                }
             }
         }
         let schema_sha256 = schema
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let content_sha256 = content
             .finalize()
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -3487,6 +3639,7 @@ mod tests {
             user_version,
             schema_sha256,
             row_counts,
+            content_sha256,
         }
     }
 
@@ -3546,8 +3699,6 @@ mod tests {
             user_id: Some(owner.user_id.clone()),
             email: Some(format!("{}@example.test", owner.user_id)),
             unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-            empty_room_aside: false,
-            empty_room_file: None,
             os_login_used: false,
             raw_user_version: None,
             raw_sha256: Some(raw_sha256),
@@ -4536,6 +4687,52 @@ mod tests {
             "the failed retry is not Transient: {:?}",
             migration_state()
         );
+    }
+
+    /// ATTACK REVIEW: an UNLOCKED older file is silently claimed at the open decision with no
+    /// proof at all. When the account has an owner PIN and the room is not yet owner-unlocked,
+    /// that silent merge must wait for the owner's proof: the file stays put and nothing of it
+    /// reaches the room.
+    #[test]
+    fn attack_ready_first_claim_merges_before_the_owner_proof() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        std::fs::create_dir_all(scratch.layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&scratch.layout).unwrap());
+        let owner_a = seed_stored("user-a", false);
+        let legacy_db = Database::open(scratch.layout.legacy_database()).unwrap();
+        add_legacy_taxpayer(&legacy_db, "723456788", "Ready Profile");
+        legacy_db.close().unwrap();
+        let room_id = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
+        let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        conn.execute(
+            "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![room_id.as_str(), owner_a.origin.as_str(), "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+            rusqlite::params![room_id.as_str(), "owner-pin-phc", "2026-01-01T00:00:00Z"],
+        )
+        .unwrap();
+        drop(conn);
+        let _decided = decide_claim(&owner_a);
+        assert!(
+            scratch.layout.legacy_database().is_file(),
+            "RULE BREAK: the unlocked older file was silently moved before the owner's proof"
+        );
+        let room_file = scratch.layout.room_database(&room_id);
+        if room_file.is_file() {
+            let room = Database::open(&room_file).unwrap();
+            assert!(
+                room.get_profile_by_tin("72345678800000").unwrap().is_none(),
+                "RULE BREAK: the silent claim wrote the older data into the room before the owner's proof"
+            );
+            room.close().unwrap();
+        }
     }
 
     /// LB5 through the production wiring: A's sign-in really runs decide_claim, where the Done

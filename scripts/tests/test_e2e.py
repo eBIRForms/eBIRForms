@@ -154,6 +154,31 @@ class RealSuitesTests(unittest.TestCase):
                         problems.append(f"{path.name}: {entry.get('name')}: {error}")
         self.assertEqual(problems, [])
 
+    def test_a_recipe_with_a_linux_variant_in_one_suite_is_not_plain_desktop_in_another(self):
+        """527-server-ended-positive failed 3 of 3 on narrow Linux: its sign-up row ran the desktop recipe
+        while the gate suite wired sign-up-linux.wants for the same recipe name. Platform-bound suites (their
+        names carry ios, android, windows, apple, store, probe, switcher or a device size) never run on Linux,
+        so only the platform-neutral accounts-and-lock suites must wire every row the same way."""
+        import collections
+        platform_bound = ("ios", "android", "windows", "apple", "store", "probe", "switcher", "420", "hello")
+        uses = collections.defaultdict(list)
+        for path in E2E.suite_files():
+            suite = E2E.load_suite(str(path))
+            for entry in suite["recipes"]:
+                if entry.get("runner") or not E2E.entry_files(entry):
+                    continue
+                uses[entry.get("name")].append((path.name, bool(entry.get("linux"))))
+        problems = []
+        for name, rows in sorted(uses.items()):
+            if len(rows) < 2 or not any(linux for _, linux in rows):
+                continue
+            missing = [suite for suite, linux in rows
+                       if not linux and not any(tag in suite.lower() for tag in platform_bound)]
+            if missing:
+                wired = [suite for suite, linux in rows if linux]
+                problems.append(f"{name}: linux wired in {wired} but plain desktop in {missing}")
+        self.assertEqual(problems, [])
+
     def test_check_suite_reports_a_missing_file_whatever_the_mode(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "here.wants", "wait_until frame\n")
@@ -1883,12 +1908,36 @@ class AccountsMockTests(unittest.TestCase):
         params = E2E.mock_account_params()
         fixture = {"op": "type", "target": "legacy-unlock-pin", "text": "$legacy_pin"}
         self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        # The claimed PIN becomes the owner PIN when none exists yet, so the relaunch tail types it there too.
+        self.assertFalse(E2E.is_secret_entry({**fixture, "target": "owner-lock-pin"}, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
         self.assertTrue(E2E.is_secret_entry({**fixture, "target": "settings-pin-cells"}, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry({**fixture, "text": "2468"}, params, accounts="mock"))
         wrong = dict(params)
         wrong["legacy_pin"] = "0000"
         self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
+
+    def test_mock_mode_allows_the_runner_legacy_recovery_key_only_in_the_two_key_boxes(self):
+        params = E2E.mock_account_params()
+        fixture = {"op": "type", "target": "legacy-unlock-recovery", "text": "$legacy_recovery_key"}
+        self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        self.assertFalse(E2E.is_secret_entry({**fixture, "target": "first-pin-proof-key"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the recovery-key box")
+        self.assertTrue(E2E.is_secret_entry(fixture, params, accounts="test"),
+                        "production-test mode still refuses the recovery-key box")
+        for target in ("owner-lock-pin", "legacy-unlock-pin", "gate-code-boxes", "first-pin-proof-reset-code"):
+            with self.subTest(target=target):
+                self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
+        for text in ("AAAA-BBBB-CCCC-DDDD", "$legacy_pin", "$owner_pin", "${legacy_recovery_key}x", ""):
+            with self.subTest(text=text):
+                self.assertTrue(E2E.is_secret_entry({**fixture, "text": text}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["legacy_recovery_key"] = "0000-0000-0000-0000"
+        self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
+        for extra in ({"value": "AAAA-BBBB-CCCC-DDDD"}, {"key": "a"}, {"args": {"text": "AAAA-BBBB-CCCC-DDDD"}},
+                      {"note": "not a type field"}):
+            with self.subTest(extra=extra):
+                self.assertTrue(E2E.is_secret_entry({**fixture, **extra}, params, accounts="mock"))
 
     def test_sign_in_screenshots_stop_after_any_secret_entry(self):
         shot = {"op": "wait_until", "target": "gate-email", "screenshot": True}
@@ -2352,6 +2401,7 @@ class AccountsMockTests(unittest.TestCase):
                 ("legacy-fixture", "mock", None),
                 ("legacy-fixture-locked", "mock", None),
                 ("released-v020-lock", "mock", None),
+                ("locked-recovery-fixture", "mock", None),
             ):
                 with self.subTest(plant=plant, accounts=accounts):
                     suite = suite_of(folder, [{"name": "x", "file": "x.wants", "sign_in": True}])
@@ -2423,6 +2473,10 @@ class AccountsMockTests(unittest.TestCase):
             with mock.patch.object(E2E, "just_has_recipe", return_value=True):
                 E2E.plant_legacy_fixture("just", device, log, locked=True, run=run)
             self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db"), "locked"]])
+            calls.clear()
+            with mock.patch.object(E2E, "just_has_recipe", return_value=True):
+                E2E.plant_legacy_fixture("just", device, log, locked_recovery=True, run=run)
+            self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db"), "locked-recovery"]])
             with mock.patch.object(E2E, "just_has_recipe", return_value=False), \
                     self.assertRaises(E2E.SuiteError) as missing:
                 E2E.plant_legacy_fixture("just", device, log, run=run)
@@ -3069,6 +3123,43 @@ class FileTests(unittest.TestCase):
             self.assertIsNone(error)
             error = E2E.await_mock_relay_submission_now({"count": 2, "timeout_ms": 1}, context, E2E.RunLog(None, echo=False))
             self.assertIn("fewer than the positive control's 2", error)
+
+
+    def test_the_pin_reset_mail_step_reads_the_mock_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            log_path = folder / "mock-account.log"
+            context = {"out": folder}
+            error = E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False))
+            self.assertIn("cannot be read", error)
+            log_path.write_text("[mock-account] PIN reset mail for account-a@example.com: Your eBIRForms PIN reset code\n", encoding="utf-8")
+            error = E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False))
+            self.assertIn("did not record both", error)
+            with log_path.open("a", encoding="utf-8") as out:
+                out.write("[mock-account] PIN reset mail for account-a@example.com: A PIN reset was asked for in eBIRForms\n")
+            self.assertIsNone(E2E.assert_mock_pin_reset_mails_now(context, E2E.RunLog(None, echo=False)))
+
+    def test_the_relay_count_assertion_holds_only_at_the_count_the_end_captured(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            suite = suite_of(folder, [{"name": "nothing-sent", "runner": "assert-mock-relay-count"}])
+            suite["runner_steps"] = ["assert-mock-relay-count"]
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn("needs the suite's mock relay", problems)
+            suite["runner_mock_relay"] = True
+            self.assertEqual(E2E.check_suite(suite, accounts="mock"), [])
+            problems = "\n".join(E2E.check_suite(suite, accounts="bypass"))
+            self.assertIn("needs --accounts mock", problems)
+            root = folder / "mock-relay"
+            (root / "inbox").mkdir(parents=True)
+            context = {"mock_relay_root": root, "mock_relay_count_at_end": 0}
+            error = E2E.assert_mock_relay_count_now({}, context, E2E.RunLog(None, echo=False))
+            self.assertIsNone(error, "an unmoved empty inbox holds")
+            (root / "inbox" / "escaped.xml").write_text("x", encoding="utf-8")
+            error = E2E.assert_mock_relay_count_now({}, context, E2E.RunLog(None, echo=False))
+            self.assertIn("a send escaped after the end", error)
+            error = E2E.assert_mock_relay_count_now({"count": 1}, context, E2E.RunLog(None, echo=False))
+            self.assertIsNone(error, "an explicit count names what the end left when the entry carries one")
 
     def test_starting_the_mock_relay_can_hold_its_first_answers_unavailable(self):
         class Alive:

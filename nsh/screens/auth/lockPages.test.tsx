@@ -57,7 +57,7 @@ test("desktop: every lock action calls the interface", async () => {
   await app.press("id:lock-forgot");
   await app.press("id:lock-sign-out");
   await app.press("id:lock-client-sign-in");
-  await app.waitFor("text:calls: biometric,forgot,signOut,clientSignIn");
+  await app.waitFor("text:calls: biometric,forgot,startReset,signOut,clientSignIn");
 });
 
 test("desktop: Forgot PIN shows the plain note when the owner proof is not verified", async () => {
@@ -66,6 +66,39 @@ test("desktop: Forgot PIN shows the plain note when the owner proof is not verif
   await app.press("id:lock-forgot");
   await app.waitFor("id:lock-forgot-note");
   expect(app.texts()).toContain("PIN reset is not available yet. Try again later.");
+});
+
+
+test("desktop: a started email reset reuses the code boxes and only verified opens the reset", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetCode: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-reset-code");
+  expect(app.texts()).toContain("We sent a 6-digit reset code to an•••@example.com");
+  expect(app.shows("id:lock-forgot-note")).toBe(false);
+  await app.type("id:lock-reset-code", "246810");
+  await app.waitFor("text:calls: forgot,startReset,verifyReset 246810");
+  expect(app.shows("id:lock-reset-code")).toBe(false);
+});
+
+test("desktop: a wrong reset code shows plain words and never touches the old PIN boxes", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetCode: true, resetWrong: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-reset-code");
+  await app.type("id:lock-reset-code", "000000");
+  await app.waitFor("text:That code is not right.");
+  expect(app.shows("id:owner-lock-pin")).toBe(true);
+  expect(app.value("id:owner-lock-pin")).toBe("");
+});
+
+
+test("desktop: an expired reset code leaves the owner PIN path in place", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetCode: true, resetExpired: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-reset-code");
+  await app.type("id:lock-reset-code", "000000");
+  await app.waitFor("text:That reset code has expired. Ask for a new one.");
+  expect(app.shows("id:owner-lock-pin")).toBe(true);
+  expect(app.value("id:owner-lock-pin")).toBe("");
 });
 
 test("desktop: Forgot PIN keeps the note closed when the owner proof is verified", async () => {
@@ -180,4 +213,40 @@ test("desktop: the client-ended line for a PIN-only owner still says to enter th
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", clientEnded: true } } });
   await app.type("id:owner-lock-pin", "0000");
   await app.waitFor("text:Client sign-in ended. Enter the owner PIN again to unlock.", { timeout: 5000 });
+});
+
+test("desktop: the first-owner-PIN proof page shows only existing proofs and accepts the recovery key", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "prove", recoveryKey: true, deviceProof: true } } });
+  expect(app.texts()).toContain("Prove this older data is yours");
+  expect(app.texts()).toContain("It was locked before it was moved here. Prove it is yours once, then choose this device’s PIN.");
+  expect(app.shows("id:first-pin-proof-key")).toBe(true);
+  expect(app.shows("id:first-pin-proof-device")).toBe(true);
+  expect(app.texts()).not.toContain("Client sign-in");
+  await app.type("id:first-pin-proof-key", "0000-0000-0000-0000");
+  await app.press("id:first-pin-proof-key-go");
+  await app.waitFor("text:That recovery key does not match.");
+  await app.clear("id:first-pin-proof-key");
+  await app.type("id:first-pin-proof-key", "AAAA-BBBB-CCCC-DDDD");
+  await app.press("id:first-pin-proof-key-go");
+  await app.waitFor("text:calls: useRecoveryKey 0000-0000-0000-0000,useRecoveryKey AAAA-BBBB-CCCC-DDDD");
+});
+
+test("desktop: an unverified device proof on the first-owner-PIN page says so and keeps the other ways", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "prove", deviceProof: true } } });
+  await app.press("id:first-pin-proof-device");
+  await app.waitFor("id:first-pin-proof-note", { timeout: 5000 });
+  expect(app.texts()).toContain("This device’s login did not verify. Use another way below.");
+  expect(app.shows("id:first-pin-proof-email")).toBe(true);
+  expect(app.shows("id:first-pin-proof-sign-in-again")).toBe(true);
+});
+
+test("desktop: when reset is unavailable the proof page still offers signing in again", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "prove" } } });
+  expect(app.shows("id:first-pin-proof-key")).toBe(false);
+  expect(app.shows("id:first-pin-proof-device")).toBe(false);
+  await app.press("id:first-pin-proof-email");
+  await app.waitFor("id:first-pin-proof-note");
+  expect(app.texts()).toContain("The email proof is not available right now. If this device is offline, connect it and try again, or sign in again below.");
+  await app.press("id:first-pin-proof-sign-in-again");
+  await app.waitFor("text:calls: startReset,signOut");
 });

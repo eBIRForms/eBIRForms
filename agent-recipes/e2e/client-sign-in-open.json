@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "name": "linux-client-sign-in-open",
+  "name": "client-sign-in-open",
   "params": [],
   "steps": [
     {
