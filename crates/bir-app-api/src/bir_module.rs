@@ -2537,6 +2537,9 @@ fn change_owner(arguments: &gpui_shell::HostArguments) -> HostResult {
     let root = tin_root_argument(arguments.string(0)?)?;
     let pin = optional_text(arguments, 1);
     let code = optional_text(arguments, 2);
+    if crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some() {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         let mode = require_access_mode(db)?;
         confirm_admin(db, &mode, pin.as_deref(), code.as_deref())?;
@@ -2564,6 +2567,9 @@ fn change_to_helpdesk(arguments: &gpui_shell::HostArguments) -> HostResult {
     let code = optional_text(arguments, 1);
     let new_pin =
         pin_argument(arguments.value(2)?)?.ok_or_else(|| HostError::new("A PIN is 4 digits."))?;
+    if crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some() {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         let mode = require_access_mode(db)?;
         if mode == AccessMode::Helpdesk {
