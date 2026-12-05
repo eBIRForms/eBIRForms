@@ -66,12 +66,21 @@
    ]
   },
   {
+   "id": "print-sheet-shown",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "print-no-toast"
+   ]
+  },
+  {
    "id": "shot-print",
    "op": "screenshot",
    "path": "print-preview.png",
    "target": "print-window",
    "needs": [
-    "print-no-toast"
+    "print-sheet-shown"
    ]
   },
   {

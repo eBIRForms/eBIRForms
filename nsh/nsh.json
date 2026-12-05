@@ -23,7 +23,8 @@
       "env": [
         "BIR_PRINT_PREVIEW_SIZE"
       ]
-    }
+    },
+    "webview": {}
   },
   "macos": {
     "infoPlist": {
