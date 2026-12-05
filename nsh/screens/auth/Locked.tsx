@@ -26,7 +26,7 @@ const setupShows = () =>
 const soloPending = () => app.setup().pending === "solo" && (setupShows() || !app.appLocked());
 
 /** An unproven owner gate owns the locked column: nothing under it may stay readable or clickable. */
-const ownerGateCoversColumn = () => app.ownerLockApplies() && !app.ownerProven();
+const ownerGateCoversColumn = () => app.ownerLockApplies() && !app.ownerProven() && !app.clientSignOutBehindOwnerLock();
 /** Older data has one exception: with no owner PIN yet, its page is the upgrade flow itself. A real lock or a client page gate covers it. */
 const migrationCovered = () => ownerGateCoversColumn() && (app.ownerGate() === "locked" || app.clientSignInEntry());
 const migrationVisible = () => migrationPage() !== null && !migrationCovered();
@@ -52,7 +52,7 @@ export function LockedScreen() {
       <If when={!migrationVisible() && !app.cloudLocked() && app.ownerGate() === "offer" && app.biometricOffer() !== null}>
         <BiometricOffer kind={app.biometricOffer() ?? "none"} yes={() => app.answerOwnerBiometricOffer(true)} notNow={() => app.answerOwnerBiometricOffer(false)} />
       </If>
-      <If when={!migrationVisible() && !app.cloudLocked() && app.ownerGate() === "locked"}>
+      <If when={!migrationVisible() && !app.cloudLocked() && app.ownerGate() === "locked" && !app.clientSignOutBehindOwnerLock()}>
         <LockPage face={app.ownerLockFace} />
       </If>
       <If when={!migrationVisible() && !app.cloudLocked() && app.clientSignInEntry()}>

@@ -161,7 +161,7 @@ for (const { name, size } of SIZES) {
     // With no PIN there is nothing to sign back in with: Sign out says so and stays.
     const out = await openSettings(size, { solo: true }, "account");
     await out.press("id:settings-sign-out");
-    await out.waitFor("text:Set your PIN in Settings first. With no PIN there is nothing to sign back in with.");
+    await out.waitFor("text:With no device PIN there is nothing to sign back in with.");
     expect(state(out)).toContain("locked=false");
   }, 90_000);
 
@@ -254,41 +254,6 @@ for (const { name, size } of SIZES) {
 }
 
 for (const { name, size } of SIZES) {
-  test(`${name}: a first PIN signs the owner in as the admin, shows a recovery key once, and Change and Remove follow`, async () => {
-    const app = await openSettings(size, { solo: true }, "account");
-    await app.waitFor(ready);
-    expectTexts(app, ["My PIN", name === "phone" ? "Not set. Anyone using this device can open this account" : "Not set. Anyone using this computer can open this account", "Set PIN", "Recovery key", "Made when you set a PIN or authenticator"]);
-    expect(app.shows("id:settings-pin-clear")).toBe(false);
-
-    // Four digits are needed.
-    await app.type("id:settings-pin-cells", "12");
-    await app.press("id:settings-pin-save");
-    await app.waitFor("text:Type all 4 digits of the new PIN first.");
-
-    await app.type("id:settings-pin-cells", "34");
-    await app.press("id:settings-pin-save");
-    await app.waitFor("text:PIN saved. Sign-in asks for it from now on.");
-    // The owner is the admin now: still in Settings, on Account, with the key to write down.
-    await app.waitFor("id:settings-recovery-key", { timeout: 15000 });
-    expect(state(app)).toContain("session=admin");
-    expect(state(app)).toContain("view=settings");
-    expect(app.texts()).toContain("Write it down now. It is shown once and works once.");
-    const key = app.texts().find((t) => /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(t));
-    expect(key).toBeTruthy();
-    expect(app.texts()).toContain("Change");
-    expect(app.shows("id:settings-pin-clear")).toBe(true);
-    expect(app.shows("id:settings-recovery-btn")).toBe(false);
-
-    // The PIN is the owner's: Change takes four new digits.
-    await app.type("id:settings-pin-cells", "5678");
-    await app.press("id:settings-pin-save");
-    await app.waitFor("text:PIN changed.");
-    expect(app.value("id:settings-pin-cells")).toBe("");
-    await app.press("id:settings-pin-clear");
-    await app.waitFor("text:PIN removed.");
-    expect(app.texts()).toContain("Set PIN");
-  }, 90_000);
-
   test(`${name}: an authenticator is added with the key and a code it shows, cancelled, refused when wrong, and removed`, async () => {
     const app = await openSettings(size, { solo: true, pin: "1234", signin: true }, "account");
     await app.waitFor(ready);

@@ -52,7 +52,7 @@ for (const { name, size } of SIZES) {
     expect(app.shows("id:settings-account")).toBe(false);
     expect(app.shows("id:settings-account-card")).toBe(false);
     expect(app.shows("id:settings-google")).toBe(false);
-    expect(app.texts()).toContain("My PIN");
+    expect(app.texts()).toContain("I hand this device to clients");
 
     // The section's name keeps every row of it. (A phone's search sits on the list, so Back first, and the cards on the section's page.)
     if (name === "phone") await backToList(app);

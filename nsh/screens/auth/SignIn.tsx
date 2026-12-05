@@ -45,7 +45,7 @@ export function SignIn() {
   );
   return (
     <View testID="sign-in" class="min-h-0 flex-1">
-      <If when={app.clientSignInEntry()}>
+      <If when={app.ownerPinLockAvailable()}>
         <View class="absolute top-4 left-4 z-10">
           <TextLink testID="auth-owner-pin-return" label="Back to owner PIN" onPress={app.backToOwnerPin} />
         </View>
@@ -113,7 +113,7 @@ export function SignIn() {
             <PinCells testID="auth-admin-totp" label="Admin authenticator code" length={6} value={auth.adminTotp()} onChange={auth.setAdminTotp} onComplete={(v) => { auth.setAdminTotp(v); auth.submitOverride(); }} error={failed()} focusRef={(f) => (focusOf.adminTotp = f)} onFocus={into("adminTotp")} onBlur={outOf("adminTotp")} />
           </Labelled>
         </If>
-        <ErrorLine message={auth.error() ?? app.clientSessionRefusal()} />
+        <ErrorLine testID="sign-in-error" message={auth.error() ?? app.clientSessionRefusal()} />
         <Actions
           left={
             <View class="gap-1">

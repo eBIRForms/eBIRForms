@@ -371,7 +371,8 @@ class SafetyTests(unittest.TestCase):
 
     def test_mock_device_pin_fixtures_are_allowed_only_on_their_test_controls(self):
         params = {"pin": "1234", "client_pin": "4321"}
-        for target in ("set-pin-first", "set-pin-again", "settings-pin-cells", "owner-lock-pin", "auth-tp-pin"):
+        for target in ("set-pin-first", "set-pin-again", "settings-pin-cells", "settings-client-pin-cells",
+                       "settings-client-pin-owner-cells", "owner-lock-pin", "auth-tp-pin"):
             step = {"op": "type", "target": target, "text": "$pin"}
             self.assertFalse(E2E.is_secret_entry(step, params, accounts="mock"), target)
             self.assertTrue(E2E.is_secret_entry(step, params, accounts="bypass"), target)
@@ -379,6 +380,21 @@ class SafetyTests(unittest.TestCase):
         self.assertTrue(E2E.is_secret_entry(step, params, accounts="mock"))
         step = {"op": "type", "target": "new-tp-pin", "text": "$pin"}
         self.assertTrue(E2E.is_secret_entry(step, params, accounts="mock"))
+
+    def test_mock_device_wrong_owner_pin_is_allowed_only_in_the_client_row_gate(self):
+        params = {"pin": "1234", "client_pin": "4321", "wrong_owner_pin": "9753"}
+        step = {"op": "type", "target": "settings-client-pin-owner-cells", "text": "$wrong_owner_pin"}
+        self.assertFalse(E2E.is_secret_entry(step, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(step, params, accounts="bypass"))
+        for target in ("settings-client-pin-cells", "owner-lock-pin", "auth-tp-pin"):
+            with self.subTest(target=target):
+                self.assertTrue(E2E.is_secret_entry({**step, "target": target}, params, accounts="mock"))
+        for text in ("9753", "${wrong_owner_pin}x", ""):
+            with self.subTest(text=text):
+                self.assertTrue(E2E.is_secret_entry({**step, "text": text}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["wrong_owner_pin"] = "12345"
+        self.assertTrue(E2E.is_secret_entry(step, wrong, accounts="mock"))
 
     def test_the_mock_pin_fixture_exempts_only_its_own_target_item(self):
         params = {"pin": "1234"}
@@ -2801,6 +2817,9 @@ class SignInBoundaryParserTests(unittest.TestCase):
     def test_json_sign_in_assertions_refuse_unmodeled_assertion_fields(self):
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "assert", "target": "gate-root", "screenshot": True},
                                                     secret_started=True), "flag 'screenshot'")
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "assert", "target": "frame", "exists": False}))
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "assert", "target": "frame", "exists": True}), "flag 'exists'")
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "assert", "target": "sign-in", "exists": False}), "flag 'exists'")
         for field in ("value", "role", "checked", "exists", "visible", "in_viewport", "absent", "state",
                       "states", "fp", "key_delay_ms"):
             step = {"op": "assert", "target": "gate-root", field: True}

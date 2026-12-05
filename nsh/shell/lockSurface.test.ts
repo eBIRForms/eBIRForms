@@ -144,6 +144,7 @@ const ROOM = new Set([
   "screen_form_validate",
   "set_admin_pin",
   "set_client_handoff",
+  "set_client_pin",
   "set_owner_biometrics",
   "set_admin_totp",
   "set_auto_update_download",

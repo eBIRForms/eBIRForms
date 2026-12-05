@@ -34,6 +34,7 @@ lock_now
 owner_lock_state
 returns_waiting_count
 set_owner_pin
+set_client_pin
 verify_owner_pin
 verify_owner_totp
 safety_copy_status

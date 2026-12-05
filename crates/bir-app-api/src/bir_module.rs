@@ -2029,6 +2029,117 @@ fn set_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     with_database(|db| write_taxpayer_pin(db, &tin_root, pin.as_deref()))
 }
 
+/// A branch TIN normalized to its exact stored form: fourteen ASCII digits, no separators.
+fn client_profile_tin_argument(raw: &str) -> Result<String, HostError> {
+    let tin: String = raw.chars().filter(|ch| !matches!(ch, '-' | ' ')).collect();
+    if tin.len() == 14 && tin.bytes().all(|byte| byte.is_ascii_digit()) {
+        Ok(tin)
+    } else {
+        Err(HostError::new("A tax profile's TIN is exactly 14 digits."))
+    }
+}
+
+/// Set, change or clear one client tax profile's PIN. The owner's PIN is an argument of the same
+/// call and is checked under the owner lock's persisted limit on the PIN worker; no proof state is
+/// kept. True means the write committed; false means only that the owner PIN did not match.
+fn set_client_pin(
+    arguments: &gpui_shell::HostArguments,
+) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
+    crate::account_gate::ensure_unlocked()?;
+    let tin = client_profile_tin_argument(arguments.string(0)?)?;
+    let pin = pin_argument(arguments.value(1)?)?;
+    let owner_pin = arguments.string(2)?;
+    if !bir_core::owner_lock::is_pin(owner_pin) {
+        return Err(HostError::new("A PIN is 4 digits."));
+    }
+    if pin.as_deref() == Some(owner_pin) {
+        return Err(HostError::new(
+            "A client PIN cannot be the same as the owner PIN.",
+        ));
+    }
+    if crate::session::snapshot().phase_kind != crate::session::PhaseKind::Open {
+        return Err(HostError::new(
+            "Wait until this account has finished opening before changing a client PIN.",
+        ));
+    }
+    if crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some() {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
+    if crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room() {
+        return Err(HostError::new(
+            "Finish the owner PIN reset before changing a client PIN.",
+        ));
+    }
+    if crate::account_gate::client_scope()?.is_some() {
+        return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+    }
+    let Some(room) = bir_core::db::open_room_id() else {
+        return Err(HostError::new("This account's room is not set up yet."));
+    };
+    let store = bir_core::rooms::device_store_here();
+    let owner_lock = bir_core::owner_lock::owner_lock(&store, &room)
+        .map_err(|error| HostError::new(error.to_string()))?;
+    if owner_lock.and_then(|lock| lock.pin_phc).is_none() {
+        return Err(HostError::new(
+            "No PIN is set for this account on this device.",
+        ));
+    }
+    let owner_pin = bir_core::pin::Zeroizing::new(owner_pin.to_owned());
+    let locks_then = crate::account_gate::room_lock_generation();
+    crate::owner_lock_module::off_the_engine(move || {
+        let root = with_database(|db| {
+            if crate::client_session::client_session_active(db) {
+                return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+            }
+            if !crate::client_handoff_module::client_handoff_enabled(db)? {
+                return Err(HostError::new(
+                    "Turn client sign-in on before setting a client PIN.",
+                ));
+            }
+            let profile = get_profile_by_tin(db, &tin)?;
+            let root = tin_root_chars(&profile.tin.full().to_string())
+                .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
+            bir_core::tax_profile::reject_reserved_tin_root(&root).map_err(db_error)?;
+            if solo_admin_root(db)?.as_deref() == Some(root.as_str()) {
+                return Err(HostError::new(
+                    "This taxpayer is the owner account; the owner PIN is the device lock.",
+                ));
+            }
+            taxpayer_credentials(db, &root)?;
+            Ok::<String, HostError>(root)
+        })?;
+        let attempt = bir_core::owner_lock::verify_owner_pin(
+            &store,
+            &room,
+            &owner_pin,
+            &bir_core::boot_clock::read(),
+        )
+        .map_err(|error| HostError::new(error.to_string()))?;
+        if !crate::auth_limiter::answer(attempt)? {
+            return Ok(HostValue::Bool(false));
+        }
+        let hash = pin
+            .as_deref()
+            .map(pin_hash_off_engine)
+            .transpose()
+            .map_err(|error| HostError::new(error.to_string()))?;
+        let key = bir_core::owner_lock::AttemptKey::client(Some(&room), &root);
+        with_database(|db| {
+            db.write_client_pin_hash_for_profile(&tin, hash.as_deref(), || {
+                crate::account_gate::room_lock_generation() == locks_then
+                    && crate::session::snapshot().phase_kind == crate::session::PhaseKind::Open
+                    && !crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room()
+                    && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_none()
+            })
+            .map_err(db_error)?;
+            store
+                .with(true, |store| store.clear_attempts(&key))
+                .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(HostValue::Bool(true))
+        })
+    })
+}
+
 /// A PIN written from B1 on is Argon2id before it is stored: the old fixed-salt form is only ever read.
 fn write_taxpayer_pin(db: &Database, tin_root: &str, pin: Option<&str>) -> HostResult {
     let hash = pin
@@ -2174,6 +2285,9 @@ fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
+            if retired_solo_admin_pin(db, &tin_root)? {
+                return Ok(false);
+            }
             let matched = totp_matches(credentials.totp_secret.as_deref(), token);
             if matched {
                 if !client_sign_in_write_is_current(locks_then) {
@@ -5602,6 +5716,7 @@ pub fn module() -> HostModule {
         .function("auth_state", |_| auth_state())
         .function("taxpayer_auth", taxpayer_auth)
         .function("set_taxpayer_pin", set_taxpayer_pin)
+        .async_function("set_client_pin", set_client_pin)
         .function("set_taxpayer_totp", set_taxpayer_totp)
         .function("verify_taxpayer_pin", verify_taxpayer_pin)
         .function("verify_taxpayer_totp", verify_taxpayer_totp)
@@ -5792,6 +5907,8 @@ export function auth_state(): AuthState;
 export function taxpayer_auth(tin_root: string): ProfileAuth;
 /** pin: exactly 4 digits, or null to clear. */
 export function set_taxpayer_pin(tin_root: string, pin: string | null): null;
+/** Set, change (`pin`) or clear (`null`) one client profile's PIN after the owner PIN in the same call matches. True means the write committed. */
+export function set_client_pin(tin: string, pin: string | null, owner_pin: string): Promise<boolean>;
 /** Set (with a current code from the app) or clear (null) a taxpayer's authenticator. */
 export function set_taxpayer_totp(tin_root: string, secret: string | null, code?: string): null;
 export function verify_taxpayer_pin(tin_root: string, pin: string): boolean;

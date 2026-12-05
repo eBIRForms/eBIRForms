@@ -1,0 +1,118 @@
+{
+ "params": [
+  "client_name",
+  "pin"
+ ],
+ "steps": [
+  {
+   "op": "click",
+   "target": "nb-search",
+   "id": "s1"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000,
+   "id": "s2"
+  },
+  {
+   "op": "type",
+   "target": "palette-input",
+   "text": "$client_name",
+   "id": "s3"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-item-0",
+   "timeout_ms": 10000,
+   "id": "s4a"
+  },
+  {
+   "op": "click",
+   "target": "palette-item-0",
+   "id": "s4b"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000,
+   "exists": false,
+   "id": "s5"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "id": "s6"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-header",
+   "name": "$client_name",
+   "timeout_ms": 10000,
+   "id": "s6n"
+  },
+  {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "s6b"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-archive",
+   "timeout_ms": 10000,
+   "id": "s6c",
+   "visible": true
+  },
+  {
+   "op": "wait_until",
+   "target": "settings-client-pin-remove",
+   "timeout_ms": 10000,
+   "id": "s7"
+  },
+  {
+   "op": "click",
+   "target": "settings-client-pin-remove",
+   "id": "s8"
+  },
+  {
+   "op": "wait_until",
+   "target": "settings-client-pin-owner-cells",
+   "timeout_ms": 10000,
+   "id": "s9"
+  },
+  {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "s9s"
+  },
+  {
+   "op": "press",
+   "target": "settings-client-pin-owner-cells",
+   "id": "s10p"
+  },
+  {
+   "op": "type",
+   "target": "settings-client-pin-owner-cells",
+   "text": "$pin",
+   "id": "s10"
+  },
+  {
+   "op": "wait_until",
+   "target": "settings-client-pin-remove",
+   "timeout_ms": 15000,
+   "exists": false,
+   "id": "s11"
+  },
+  {
+   "op": "assert",
+   "target": "settings-client-pin-save",
+   "visible": true,
+   "id": "s12"
+  }
+ ],
+ "v": 1,
+ "name": "client-pin-remove-linux-unpaced"
+}
