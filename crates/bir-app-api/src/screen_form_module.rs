@@ -7236,14 +7236,6 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
                 "the ending room has closed before this save: the focused edit is dropped",
             ));
         }
-        // No generation carried: while a server-ending close is still deciding and the open room is
-        // already another account's, this write cannot be the ending room's own pre-close save (that
-        // one carries the generation), so it is a straggler of the closing room and is refused.
-        None if crate::session::server_ending_stranger_write(bir_core::session_epoch::current()) => {
-            return Err(host_error(
-                "the ending room has closed before this save: the focused edit is dropped",
-            ));
-        }
         _ => {}
     }
     let mut draft = draft_argument(arguments, 1)?;
@@ -16898,7 +16890,6 @@ mod tests {
         crate::open_room::reset_for_tests();
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
-        crate::account_gate::set_unlocked(false);
         bir_core::account_session::clear_stored();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
@@ -16982,7 +16973,17 @@ mod tests {
 
         let owner_b = open_room(folder.path(), "account-b.db", "user-b");
         assert_ne!(owner_a, owner_b);
-        let answer = call("screen_form_save", vec!["1601C".into(), json(late_save)]);
+        // The shell's one pre-close save always carries the generation it read: the straggler this
+        // test rows for is that save, hung past the close and reaching the host in the next room.
+        let answer = call(
+            "screen_form_save",
+            vec![
+                "1601C".into(),
+                json(late_save),
+                HostValue::Null,
+                (generation as i64).into(),
+            ],
+        );
         let leaked = raw_count(
             "SELECT COUNT(*) FROM form_drafts WHERE form_code = '1601C' AND data_json LIKE '%4242.42%'",
         );
@@ -17012,7 +17013,6 @@ mod tests {
         }
         let _turn = crate::session::test_turn();
         bir_core::db::set_open_room_database(None);
-        crate::account_gate::set_unlocked(false);
         bir_core::account_session::clear_stored();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();

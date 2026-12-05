@@ -120,8 +120,12 @@ function App() {
         refillBefore.set(true);
       }} />
       <AppButton label="Unmount cb" size="sm" testID="m-unmount-cb" onPress={() => showCb.set(false)} />
-      <AppButton label="Read cb" size="sm" testID="m-read-cb" onPress={() => cbRead?.()} />
-      <AppButton label="Read two" size="sm" testID="m-read-two" onPress={() => twoRead?.()} />
+      <View testID="m-read-cb" role="button" focusable={false} accessibilityLabel="Read cb" onPress={() => cbRead?.()}>
+        <Text>Read cb</Text>
+      </View>
+      <View testID="m-read-two" role="button" focusable={false} accessibilityLabel="Read two" onPress={() => twoRead?.()}>
+        <Text>Read two</Text>
+      </View>
       <MoneyInput
         width={100}
         label="Two"
