@@ -35,7 +35,8 @@
   {
    "name": "store-01-setup",
    "required": true,
-   "desktop": "store-01-setup.json"
+   "desktop": "store-01-setup.json",
+   "linux": "store-01-setup-linux.json"
   },
   {
    "name": "sign-up",
@@ -126,7 +127,8 @@
   {
    "name": "store-07-print",
    "required": true,
-   "desktop": "store-07-print.json"
+   "desktop": "store-07-print.json",
+   "linux": "store-07-print-linux.json"
   },
   {
    "name": "store-08-calendar",
