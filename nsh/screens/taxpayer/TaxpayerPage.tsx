@@ -23,7 +23,7 @@ const EDITABLE: readonly string[] = ["taxpayer", "branch", "address"];
 function Header(props: { view: TaxpayerTab }) {
   const tin = () => formatTin(app.taxpayer()?.tin_root, app.branch()?.code);
   return (
-    <View testID="tp-header" class="w-full">
+    <View testID="tp-header" accessibilityLabel={app.taxpayer()?.name ?? ""} class="w-full">
       <PageHeader
         title={app.taxpayer()?.name ?? ""}
         avatar={<Avatar name={app.taxpayer()?.name ?? ""} size={40} hueKey={app.taxpayer()?.tin_root} />}
