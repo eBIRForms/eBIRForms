@@ -85,7 +85,7 @@ impl GlobalMenu {
     /// Follows the application menu into the global bar: call once at app
     /// start. Returns whether following is on (false off KDE or with the
     /// opt-out).
-    pub fn follow() -> bool {
+    pub fn follow(_cx: &mut ModuleCx) -> bool {
         #[cfg(target_os = "linux")]
         {
             export::follow();
@@ -100,11 +100,11 @@ impl GlobalMenu {
     /// `listener(true|false)` runs each time [`active`](Self::active)
     /// flips: the panel takes the menu or hands it back to the window.
     /// Registering the first listener starts the following.
-    pub fn on_change(listener: Callback<bool>) {
+    pub fn on_change(listener: Callback<bool>, _cx: &mut ModuleCx) {
         #[cfg(target_os = "linux")]
         export::on_change(listener);
         #[cfg(not(target_os = "linux"))]
-        drop(listener);
+        drop((listener, _cx));
     }
 }
 
@@ -135,13 +135,15 @@ mod non_linux_tests {
     //! The crate still has a native-module root where it is inert: NSH's
     //! all-target describe build can call it, while every answer is false.
 
+    use nsh_core::prelude::ModuleCx;
+
     #[test]
     fn the_native_module_root_describes_the_inert_set() {
         let registry = crate::__nsh_native_module();
         assert_eq!(registry.specifier(), Some("nsh-global-menu"));
         assert!(!crate::GlobalMenu::active());
         assert!(!crate::GlobalMenu::available());
-        assert!(!crate::GlobalMenu::follow());
+        assert!(!crate::GlobalMenu::follow(&mut ModuleCx::default()));
         assert!(!crate::Tray::available());
     }
 }

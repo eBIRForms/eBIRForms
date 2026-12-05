@@ -208,14 +208,76 @@ thread_local! {
     /// The application menu as last posted, for re-placement when the
     /// registrar comes.
     static MENU: RefCell<Vec<MenuItem>> = const { RefCell::new(Vec::new()) };
+    /// The presenting window seen while a surface-marked main-thread task ran.
+    /// The registrar watch is delivered outside such a task, so a late
+    /// registrar ties this remembered window.
+    static PRESENTING: RefCell<Option<glib::WeakRef<gtk4::Window>>> = const { RefCell::new(None) };
+    /// The asynchronous session-bus connection's state.
+    static BUS: RefCell<Bus> = const { RefCell::new(Bus::New) };
 }
 
-/// The session bus of the export: `DBUS_SESSION_BUS_ADDRESS` in tests,
-/// the user's in production — gio answers both.
-fn bus() -> Option<gio::DBusConnection> {
+/// The session-bus connection, made asynchronously on the main thread.
+/// Startup never waits for it: a hung bus simply leaves the export down
+/// and the window keeps its own menu row. The cancellable is kept while
+/// the call is in flight.
+enum Bus {
+    New,
+    Connecting { _cancellable: gio::Cancellable },
+    Ready(gio::DBusConnection),
+    Failed,
+}
+
+/// Starts the asynchronous bus connection when needed, and answers the
+/// connection once it is ready. Main thread only.
+fn bus_main() -> Option<gio::DBusConnection> {
     #[cfg(test)]
     BUS_CALLS.with(|c| c.set(c.get() + 1));
-    gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()
+    enum Ask {
+        Ready(gio::DBusConnection),
+        Start(gio::Cancellable),
+        Wait,
+    }
+    let ask = BUS.with(|b| {
+        match &*b.borrow() {
+            Bus::Ready(bus) => return Ask::Ready(bus.clone()),
+            Bus::Connecting { .. } => return Ask::Wait,
+            Bus::New | Bus::Failed => {}
+        }
+        let cancellable = gio::Cancellable::new();
+        *b.borrow_mut() = Bus::Connecting {
+            _cancellable: cancellable.clone(),
+        };
+        Ask::Start(cancellable)
+    });
+    let start = match ask {
+        Ask::Ready(bus) => return Some(bus),
+        Ask::Start(cancellable) => cancellable,
+        Ask::Wait => return None,
+    };
+    gio::bus_get(gio::BusType::Session, Some(&start), move |answer| {
+        let ready = answer.ok();
+        BUS.with(|b| {
+            *b.borrow_mut() = match &ready {
+                Some(bus) => Bus::Ready(bus.clone()),
+                None => Bus::Failed,
+            };
+        });
+        if ready.is_some() {
+            watch_registrar();
+            main_replace();
+        } else {
+            publish_shared(false, false);
+        }
+    });
+    None
+}
+
+/// The connected session bus, when the asynchronous connect finished.
+fn bus_ready() -> Option<gio::DBusConnection> {
+    BUS.with(|b| match &*b.borrow() {
+        Bus::Ready(bus) => Some(bus.clone()),
+        _ => None,
+    })
 }
 
 /// Whether `name` is owned on the bus: a plain query, safe on any thread.
@@ -243,15 +305,10 @@ pub(crate) fn name_has_owner(bus: &gio::DBusConnection, name: &str) -> bool {
 /// bus call, as `Tray.available` makes it; the watch on the main thread
 /// keeps it true from then on.
 fn registrar_present() -> bool {
-    match REGISTRAR_SHARED.load(Ordering::SeqCst) {
-        1 => true,
-        2 => false,
-        _ => {
-            let up = bus().is_some_and(|bus| name_has_owner(&bus, REGISTRAR));
-            REGISTRAR_SHARED.store(if up { 1 } else { 2 }, Ordering::SeqCst);
-            up
-        }
-    }
+    // Never connect or query the bus on the engine thread: startup must
+    // not wait for a hung session bus. The main thread's asynchronous
+    // connect and watch publish the answer here.
+    REGISTRAR_SHARED.load(Ordering::SeqCst) == 1
 }
 
 /// The Global Menu takes the application menu in this process now.
@@ -279,7 +336,7 @@ fn report() {
     }
     LISTENERS.with(|listeners| {
         for listener in listeners.borrow().iter() {
-            let _ = listener.call(now);
+            listener.post(now);
         }
     });
 }
@@ -360,6 +417,19 @@ fn try_install() {
             report();
         }
     });
+    // The click task: the panel's clicks arrive through PENDING_CLICKS and
+    // are activated here, on the engine thread whose reactive graph owns
+    // the menu handlers.
+    nsh_core::prelude::spawn(async move {
+        let mut seen = CLICKS.generation();
+        loop {
+            seen = CLICKS.after(seen).await;
+            let _ = seen;
+            for action in take_clicks() {
+                activate(&action);
+            }
+        }
+    });
 }
 
 /// The menu changed (or the reactive read first ran): hand it to the
@@ -372,6 +442,9 @@ fn set_menu(items: Vec<MenuItem>) {
     // thread; the menu data crosses inside the closure, never through a
     // shared cell either side could read half-written.
     nsh_core::prelude::run_on_main_thread(move || {
+        if let Some(window) = nsh_platform_linux::presenting_window() {
+            PRESENTING.with(|p| *p.borrow_mut() = Some(window.downgrade()));
+        }
         MENU.with(|m| *m.borrow_mut() = items);
         main_replace();
     });
@@ -405,10 +478,15 @@ fn registrar_up_main() -> bool {
     if let Some(up) = REGISTRAR_UP.with(|u| u.get()) {
         return up;
     }
-    let up = bus().is_some_and(|bus| name_has_owner(&bus, REGISTRAR));
-    REGISTRAR_UP.with(|u| u.set(Some(up)));
+    if bus_main().is_none() {
+        return false;
+    }
+    // The watch itself delivers the initial state asynchronously. Asking
+    // `NameHasOwner` here would be a synchronous bus round-trip on the GTK
+    // main thread, so a bus that connected and then stopped answering would
+    // still freeze the window.
     watch_registrar();
-    up
+    false
 }
 
 /// Watches the registrar's name once per process: a Global Menu widget
@@ -497,9 +575,12 @@ fn active_on_main() -> bool {
 }
 
 /// Ties the presenting window to the export, unless it already is.
-/// Already on the main thread: `presenting_window` answers here.
+/// A menu post is a surface-marked task and answers `presenting_window`;
+/// a late registrar watch is not, so it uses the window that task remembered.
 fn tie_window() {
-    let Some(window) = nsh_platform_linux::presenting_window() else {
+    let window = nsh_platform_linux::presenting_window()
+        .or_else(|| PRESENTING.with(|p| p.borrow().as_ref().and_then(|window| window.upgrade())));
+    let Some(window) = window else {
         return;
     };
     let Some(gdk_surface) = window.surface() else {
@@ -548,7 +629,7 @@ pub(crate) fn untie(number: u64) {
 
 /// Registers the dbusmenu object on the session bus.
 fn publish(entries: Vec<Entry>) -> Option<Export> {
-    let bus = bus()?;
+    let bus = bus_ready()?;
     let info = gio::DBusNodeInfo::for_xml(entries::XML).ok()?;
     let interface = info.lookup_interface(entries::MENU_INTERFACE)?;
     let registration = bus
@@ -602,13 +683,25 @@ fn clicks(ids: &[i32]) -> Vec<MenuAction> {
     })
 }
 
-/// `action` was chosen in the panel: carried out exactly as the window's
-/// menu bar carries it out (the kit's public entry), out of the bus call
-/// since the app's function may change the menu.
+/// Panel clicks waiting for the engine thread. They cross as data through
+/// this queue; the engine task drains and activates them where the
+/// reactive graph and the menu handlers live.
+static PENDING_CLICKS: Mutex<Vec<MenuAction>> = Mutex::new(Vec::new());
+/// Wakes the engine's click task.
+static CLICKS: Flip = Flip::new();
+
+/// `action` was chosen in the panel. The bus method callback is on the
+/// platform main thread, where the reactive graph must never be read, so
+/// the click is only queued here; the engine-thread task installed with
+/// the follower carries it out exactly as the window's menu bar does.
 fn dispatch(action: MenuAction) {
-    glib::idle_add_local_once(move || {
-        activate(&action);
-    });
+    PENDING_CLICKS.lock().expect("clicks lock").push(action);
+    CLICKS.bump();
+}
+
+/// Takes the queued clicks. Engine thread only in production.
+fn take_clicks() -> Vec<MenuAction> {
+    std::mem::take(&mut *PENDING_CLICKS.lock().expect("clicks lock"))
 }
 
 /// The one line the engine answers: the item chosen as if locally.
@@ -668,4 +761,14 @@ pub(crate) fn replace_for_test() {
 #[cfg(test)]
 pub(crate) fn set_menu_for_test(items: Vec<MenuItem>) {
     MENU.with(|m| *m.borrow_mut() = items);
+}
+
+/// Tests drain the click queue as the engine's click task does. The bus
+/// test's driving thread is the engine stand-in, so this never touches the
+/// main thread's glib state.
+#[cfg(test)]
+pub(crate) fn run_clicks_for_test() {
+    for action in take_clicks() {
+        activate(&action);
+    }
 }
