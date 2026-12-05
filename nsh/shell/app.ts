@@ -380,9 +380,11 @@ async function ownerPinAccepted(): Promise<void> {
   await accountOpened(bootStart);
   // Client entry put the owner's session away without any client credential passing. Every verified
   // owner proof restores it here, once the room gate is really open; a verified client never takes this path.
-  if (restoreClientEntry && ownerGate() === "open") {
-    // A lock can hide a client frame, but a client frame is never the owner's place to restore.
-    const restore = lockedFrom?.kind === "taxpayer" ? { kind: "open" as const } : (lockedFrom ?? { kind: "open" as const });
+  // A client sign-out leaves the taxpayer frame it dropped in lockedFrom: the owner proof ends on
+  // the owner's Home, never back on the client page and never in the client's frame.
+  if ((restoreClientEntry || appLocked()) && ownerGate() === "open") {
+    // A client sign-out leaves the legacy sign-in lock up; owner proof ends on owner Home, never a client frame.
+    const restore = restoreClientEntry && lockedFrom?.kind !== "taxpayer" ? (lockedFrom ?? { kind: "open" as const }) : { kind: "open" as const };
     startSession(restore);
   }
 }
@@ -557,10 +559,15 @@ const ownerLockFace: LockInterface = {
   },
 };
 
-/** Leave the client sign-in page without opening anything: the host room never left its lock. */
+/** Leave the client sign-in page without opening anything: locking still asks the owner's PIN. */
 function backToOwnerPin(): void {
-  if (!clientSignInEntry()) return;
+  if (!ownerPinLockAvailable()) return;
   lockOwnerNow();
+}
+
+/** Whether the sign-in page can offer the way back to the owner's PIN lock. */
+function ownerPinLockAvailable(): boolean {
+  return clientSignInEntry() || (ownerLockApplies() && pinIsSetSeen());
 }
 
 /** Lock the account room now. False only where this database is not an account room or it has no credential to lock behind. */
@@ -2158,6 +2165,7 @@ export const app = {
   accessError: readOnly(accessError),
   clientSessionRefusal: readOnly(clientSessionRefusal),
   clientSignInEntry: readOnly(clientSignInEntry),
+  ownerPinLockAvailable,
   backToOwnerPin,
   retryAccess,
   /** Whether the admin has a PIN or an authenticator, asked of the host now: null when it could not say. Never the cached read. */

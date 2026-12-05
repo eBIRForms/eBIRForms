@@ -122,11 +122,45 @@ test("desktop: in an owner-lock session Log out and Settings Sign out lock the a
   await settings.waitFor("id:owner-lock-page");
 }, 60_000);
 
-test("desktop: in a client session Log out still signs out", async () => {
-  const app = await openSettings(WIDE, { solo: true, pin: "1234", signin: "taxpayer", clientpin: "on" }, "account");
+test("desktop: in a client session Log out signs out and keeps the way back to the owner PIN", async () => {
+  const app = await openSettings(WIDE, { solo: true, second: "nopin", pin: "1234", signin: "taxpayer", clientpin: "on" }, "account");
   await app.waitFor("id:settings-security");
   await app.press("id:account-row");
   await app.waitFor("id:menu-logout");
   await app.press("id:menu-logout");
   await app.waitFor("text:Signed out.");
+  await app.waitFor("id:auth-owner-pin-return");
+  await app.press("id:auth-owner-pin-return");
+  await app.waitFor("id:owner-lock-page");
+  await app.type("id:owner-lock-pin", "0817");
+  await app.waitFor("id:home", { timeout: 15000 });
+  expect(app.shows("id:sign-in")).toBe(false);
+  expect(app.shows("id:home-tp-000123453")).toBe(true);
+  expect(app.shows("id:home-tp-000111225")).toBe(true);
+}, 60_000);
+
+test("desktop: after a client Log out, Lock and the owner PIN end on the owner's Home", async () => {
+  const app = await openSettings(WIDE, { solo: true, second: "nopin", pin: "1234", signin: "taxpayer", clientpin: "on" }, "account");
+  await app.waitFor("id:settings-security");
+  await app.press("id:account-row");
+  await app.waitFor("id:menu-logout");
+  await app.press("id:menu-logout");
+  await app.waitFor("text:Signed out.");
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page");
+  await app.type("id:owner-lock-pin", "0817");
+  await app.waitFor("id:home", { timeout: 15000 });
+  expect(app.shows("id:sign-in")).toBe(false);
+  expect(app.shows("id:home-tp-000123453")).toBe(true);
+  expect(app.shows("id:home-tp-000111225")).toBe(true);
+}, 60_000);
+
+test("desktop: without an owner PIN lock the signed-out page has no owner-PIN return", async () => {
+  const app = await openSettings(WIDE, { solo: true, pin: "1234", signin: "taxpayer" }, "account");
+  await app.waitFor("id:settings-security");
+  await app.press("id:account-row");
+  await app.waitFor("id:menu-logout");
+  await app.press("id:menu-logout");
+  await app.waitFor("text:Signed out.");
+  expect(app.shows("id:auth-owner-pin-return")).toBe(false);
 }, 60_000);
