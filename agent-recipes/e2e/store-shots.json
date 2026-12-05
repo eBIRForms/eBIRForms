@@ -142,6 +142,13 @@
    "name": "store-10-main-dark",
    "required": true,
    "windows": "store-10-main-dark.json"
+  },
+  {
+   "name": "store-99-restore",
+   "observe": true,
+   "required": true,
+   "desktop": "store-99-restore.json",
+   "linux": "store-99-restore-linux.json"
   }
  ]
 }

@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "store-99-restore",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "restore",
+   "op": "viewport",
+   "width": 1200,
+   "height": 800
+  }
+ ]
+}
