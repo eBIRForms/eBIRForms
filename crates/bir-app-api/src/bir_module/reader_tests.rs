@@ -355,7 +355,7 @@ fn reads_see_the_main_threads_writes() {
         bir_core::export::export_database_zip(&source, &archive).unwrap();
         drop(source);
         assert_eq!(
-            to_json(&import_archive_from(&archive).unwrap()),
+            to_json(&import_archive_from(&archive, None).unwrap()),
             json!({ "kind": "database" })
         );
         let (forms, took) = while_held(&bir, false, "as_needed_forms", &[json!(YEAR)]);

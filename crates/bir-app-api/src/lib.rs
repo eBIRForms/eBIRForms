@@ -34,6 +34,7 @@ pub mod send_state;
 pub mod session;
 pub mod static_html;
 pub mod tax_profile_module;
+pub(crate) mod write_tokens;
 #[cfg(test)]
 pub(crate) mod test_isolation;
 

@@ -1020,6 +1020,33 @@ pub(crate) fn with_database<R>(
     with_account_database(f)
 }
 
+/// A write bound to the room it was made in: `epoch` is the session epoch the screen captured
+/// when the editing session began. While the session machine has an open room, the epoch check,
+/// the database resolution and the write itself run in the one critical section of
+/// [`crate::session::with_epoch_open_room`], so the write can never be resolved against a room
+/// that replaced it; a write whose room is gone is dropped. Where no room machinery is live at
+/// all (a test's injected or single-room database) there is no room to cross into and the write
+/// Run `f` against the room database a screen write belongs to. While no room is open the
+/// host's test-injected database answers as before. While a room is open the write must carry
+/// the host-minted binding of its editing session: validation proves the binding's room is
+/// still the open room and captures its database handle in one critical section, then the
+/// write runs against that handle — it can never be resolved against the next sign-in's room.
+pub(crate) fn with_database_bound<R>(
+    token: Option<u64>,
+    f: impl FnOnce(&Database) -> Result<R, HostError>,
+) -> Result<R, HostError> {
+    if crate::session::snapshot().phase_kind != crate::session::PhaseKind::Open {
+        return with_database(f);
+    }
+    let Some(token) = token else {
+        return Err(HostError::new(
+            "a write to an open room carries the binding it was opened with",
+        ));
+    };
+    crate::account_gate::ensure_unlocked()?;
+    crate::write_tokens::validate_and_write(token, f)
+}
+
 /// Database access for the Buwiz account itself: the server URL and nothing
 /// that names a taxpayer. Allowed while the filing UI is locked.
 #[track_caller]
@@ -4204,9 +4231,17 @@ fn import_archive(
             "import_archive takes no path; the host opens the file dialog",
         ));
     }
+    // The binding this import was started in: the scan and the filer's pick can outlive the
+    // room they began in, so the merge's write presents this token and lands only while the
+    // room it binds is still the open one.
+    let write_token = crate::write_tokens::mint(
+        with_database(crate::client_session::client_scope)
+            .ok()
+            .flatten(),
+    );
     after_path_prompt(
         |answer| crate::hooks::hooks().prompt_for_open_path("Import", answer),
-        |path| import_archive_from(&path),
+        move |path| import_archive_from(&path, write_token),
     )
 }
 
@@ -4250,7 +4285,7 @@ fn ensure_archive_is_this_account(path: &std::path::Path) -> Result<(), HostErro
 /// full database backup, one with any `profile.json` — top-level, or under
 /// `Profiles/<TIN>/` in a Settings all-profiles backup — is a profile
 /// export, anything else is invalid.
-fn import_archive_from(path: &std::path::Path) -> HostResult {
+fn import_archive_from(path: &std::path::Path, write_token: Option<u64>) -> HostResult {
     // What `import_profile_data` accepts: any `profile.json` — top-level
     // (one profile) or under `Profiles/<TIN>/` (the Settings all-profiles
     // backup). A database backup's marker is a top-level `bir_data.db`.
@@ -4286,7 +4321,7 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
     }
 
     if is_profile {
-        return with_database(|db| {
+        return with_database_bound(write_token, |db| {
             // #523: the way back. Before the merge writes anything, the database as it
             // is now is checkpointed and copied beside itself, exactly as the database
             // archive path does — undoing the import is putting that copy back. A
@@ -9297,7 +9332,7 @@ mod tests {
         let archive = profile_archive(&scratch);
         with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "111222333"))
             .unwrap();
-        let error = import_archive_from(&archive).unwrap_err();
+        let error = import_archive_from(&archive, None).unwrap_err();
         with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         assert!(!archive_imported(), "a refused import added the profile");
@@ -9320,7 +9355,7 @@ mod tests {
         })
         .unwrap();
         with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
-        let answer = import_archive_from(&archive).unwrap();
+        let answer = import_archive_from(&archive, None).unwrap();
         with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(to_json(&answer)["kind"], "profile");
     }
@@ -9339,7 +9374,7 @@ mod tests {
         })
         .unwrap();
         with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
-        let error = import_archive_from(&archive).unwrap_err();
+        let error = import_archive_from(&archive, None).unwrap_err();
         with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(
             error.message(),
@@ -9358,7 +9393,7 @@ mod tests {
         let scratch = ScratchDir::new("profile");
         let archive = profile_archive(&scratch);
         assert_eq!(
-            to_json(&import_archive_from(&archive).unwrap())["kind"],
+            to_json(&import_archive_from(&archive, None).unwrap())["kind"],
             serde_json::json!("profile")
         );
         with_database(|db| {
@@ -9381,7 +9416,7 @@ mod tests {
         std::io::Write::write_all(&mut zip, b"not an export").unwrap();
         zip.finish().unwrap();
         assert_eq!(
-            to_json(&import_archive_from(&other).unwrap()),
+            to_json(&import_archive_from(&other, None).unwrap()),
             serde_json::json!({ "kind": "invalid" })
         );
     }
@@ -9407,7 +9442,7 @@ mod tests {
         bir_core::export::export_all_profiles_data(&source, &archive).unwrap();
         drop(source);
         assert_eq!(
-            to_json(&import_archive_from(&archive).unwrap())["kind"],
+            to_json(&import_archive_from(&archive, None).unwrap())["kind"],
             serde_json::json!("profile")
         );
         with_database(|db| {
@@ -9451,7 +9486,7 @@ mod tests {
             let inputs = ScratchDir::new("undo-copy-inputs");
             let archive = profile_archive(&inputs);
             assert_eq!(
-                to_json(&import_archive_from(&archive).unwrap())["kind"],
+                to_json(&import_archive_from(&archive, None).unwrap())["kind"],
                 serde_json::json!("profile")
             );
             let copies: Vec<String> = std::fs::read_dir(&scratch)
@@ -9548,7 +9583,7 @@ mod tests {
             .unwrap();
             let inputs = ScratchDir::new("undo-inputs");
             let archive = profile_archive(&inputs);
-            import_archive_from(&archive).unwrap();
+            import_archive_from(&archive, None).unwrap();
             assert!(archive_imported(), "the import ran");
             undo_last_import(&args(vec![])).unwrap();
             assert!(
@@ -9624,7 +9659,7 @@ mod tests {
             .unwrap();
             let inputs = ScratchDir::new("undo-held-inputs");
             let archive = profile_archive(&inputs);
-            import_archive_from(&archive).unwrap();
+            import_archive_from(&archive, None).unwrap();
             assert!(archive_imported(), "the import ran");
             // The running app's room holds the database open across the undo; a
             // second live connection stands in for it.
@@ -9691,7 +9726,7 @@ mod tests {
             .unwrap();
             let inputs = ScratchDir::new("undo-busy-inputs");
             let archive = profile_archive(&inputs);
-            import_archive_from(&archive).unwrap();
+            import_archive_from(&archive, None).unwrap();
             assert!(archive_imported(), "the import ran");
             let key = bir_core::background_cron::room_job_key(
                 &crate::open_room::job_key_prefix(),
@@ -9776,7 +9811,7 @@ mod tests {
                     }).unwrap();
                     let inputs = ScratchDir::new("undo-queued-inputs");
                     let archive = profile_archive(&inputs);
-                    import_archive_from(&archive).unwrap();
+                    import_archive_from(&archive, None).unwrap();
                     undo_last_import(&args(vec![])).unwrap();
                     let stored = with_database(|db| {
                         db.get_2551q_draft(&profile.tin.full(), 2024, 1).map_err(db_error)
@@ -9847,7 +9882,7 @@ mod tests {
             .unwrap();
             let inputs = ScratchDir::new("undo-copy-fail-inputs");
             let archive = profile_archive(&inputs);
-            import_archive_from(&archive).unwrap();
+            import_archive_from(&archive, None).unwrap();
             assert!(archive_imported());
             FAIL_NEXT_UNDO_INSTALL_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
             let error = undo_last_import(&args(vec![])).unwrap_err();
@@ -9931,7 +9966,7 @@ mod tests {
                 .unwrap();
             std::io::Write::write_all(&mut zip, b"not json").unwrap();
             zip.finish().unwrap();
-            assert!(import_archive_from(&broken).is_err());
+            assert!(import_archive_from(&broken, None).is_err());
             let mut copies: Vec<String> = std::fs::read_dir(&scratch)
                 .unwrap()
                 .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -10135,7 +10170,7 @@ mod tests {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let inputs = ScratchDir::new("cut2a-profile-inputs");
-            import_archive_from(&profile_archive(&inputs)).unwrap();
+            import_archive_from(&profile_archive(&inputs), None).unwrap();
             let data = db::app_database_path().parent().unwrap().to_path_buf();
             let record_path = data.join(".bir_data.last-safety-copy");
             let record_before = std::fs::read_to_string(&record_path).unwrap();
@@ -10228,7 +10263,7 @@ mod tests {
             })
             .unwrap();
             let inputs = ScratchDir::new("cut2b-profile-inputs");
-            import_archive_from(&profile_archive(&inputs)).unwrap();
+            import_archive_from(&profile_archive(&inputs), None).unwrap();
             let before = with_database(|db| {
                 db.get_2551q_draft(&profile.tin.full(), 2024, 1)
                     .map_err(db_error)
@@ -10303,7 +10338,7 @@ mod tests {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let inputs = ScratchDir::new("cut1-profile-inputs");
-            import_archive_from(&profile_archive(&inputs)).unwrap();
+            import_archive_from(&profile_archive(&inputs), None).unwrap();
             with_database(|db| {
                 db.create_taxpayer(new_taxpayer("111222333", "Edited Before Database Corp"))
                     .map_err(db_error)?;
@@ -10311,7 +10346,7 @@ mod tests {
             })
             .unwrap();
             let archive = good_database_archive(&scratch);
-            import_archive_from(&archive).unwrap();
+            import_archive_from(&archive, None).unwrap();
             assert_eq!(profile_names(), ["Restored Holdings Inc"]);
             undo_last_import(&args(vec![])).unwrap();
             let names = profile_names();
@@ -10415,7 +10450,7 @@ mod tests {
             })
             .unwrap();
             let inputs = ScratchDir::new("cut3-profile-inputs");
-            import_archive_from(&profile_archive(&inputs)).unwrap();
+            import_archive_from(&profile_archive(&inputs), None).unwrap();
             let db_path = db::app_database_path();
             let record_before =
                 std::fs::read_to_string(safety_copy_record_path(db_path.parent().unwrap()))
@@ -10528,7 +10563,7 @@ mod tests {
                 "2026-06-01 00:00:00",
             );
             let inputs = ScratchDir::new("undo-send-started-inputs");
-            import_archive_from(&profile_archive(&inputs)).unwrap();
+            import_archive_from(&profile_archive(&inputs), None).unwrap();
             undo_last_import(&args(vec![])).unwrap();
             let rows = draft_rows("2551Q", 2026);
             assert_eq!(rows.len(), 3, "{rows:?}");
@@ -10602,7 +10637,7 @@ mod tests {
                 "2026-06-01 00:00:00",
             );
             let inputs = ScratchDir::new("undo-reopen-fail-inputs");
-            import_archive_from(&profile_archive(&inputs)).unwrap();
+            import_archive_from(&profile_archive(&inputs), None).unwrap();
             FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
             let error = undo_last_import(&args(vec![])).unwrap_err();
             assert!(
@@ -10690,7 +10725,7 @@ mod tests {
             })
             .unwrap();
             let inputs = ScratchDir::new("undo-failed-install-inputs");
-            import_archive_from(&profile_archive(&inputs)).unwrap();
+            import_archive_from(&profile_archive(&inputs), None).unwrap();
             FAIL_NEXT_UNDO_INSTALL_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
             FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
             let error = undo_last_import(&args(vec![])).unwrap_err();
@@ -10764,7 +10799,7 @@ mod tests {
                 "2026-06-01 00:00:00",
             );
             let inputs = ScratchDir::new("undo-demote-fail-inputs");
-            import_archive_from(&profile_archive(&inputs)).unwrap();
+            import_archive_from(&profile_archive(&inputs), None).unwrap();
             let data = db::app_database_path().parent().unwrap().to_path_buf();
             let copy = std::fs::read_dir(&data)
                 .unwrap()
@@ -10976,11 +11011,11 @@ mod tests {
             },
         )
         .unwrap();
-        let refused = import_archive_from(&other_archive).unwrap_err();
+        let refused = import_archive_from(&other_archive, None).unwrap_err();
         assert_eq!(refused.message(), RESTORE_OTHER_ACCOUNT_REFUSED);
 
         assert_eq!(
-            to_json(&import_archive_from(&archive).unwrap()),
+            to_json(&import_archive_from(&archive, None).unwrap()),
             serde_json::json!({ "kind": "database" })
         );
         assert!(
@@ -11307,7 +11342,7 @@ mod tests {
             std::io::Write::write_all(&mut zip, &b"\x01\x02not-sqlite-".repeat(512)).unwrap();
             zip.finish().unwrap();
 
-            match import_archive_from(&archive) {
+            match import_archive_from(&archive, None) {
                 Ok(_) => panic!("an archive that is not a database was imported"),
                 Err(error) => {
                     assert!(
@@ -13309,7 +13344,7 @@ mod tests {
                 "2026-01-01 00:00:00",
             ),
         );
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(
@@ -13340,7 +13375,7 @@ mod tests {
                 "2026-01-01 00:00:00",
             ),
         );
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(
@@ -13381,7 +13416,7 @@ mod tests {
                 "2026-07-01 00:00:00",
             ),
         );
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("1700", 2025);
         assert_eq!(rows.len(), 1, "a second row for the same return: {rows:?}");
         assert_eq!(rows[0].0, before[0].0, "updated in place by id");
@@ -13441,7 +13476,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         with_database(|db| {
             let facts: String = db
                 .conn_for_tests()
@@ -13496,7 +13531,7 @@ mod tests {
                 "2026-07-01 00:00:00",
             ),
         );
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(
             (rows.len(), rows[0].1.as_str(), rows[0].2.as_str()),
@@ -13540,7 +13575,7 @@ mod tests {
                 "2026-07-01 00:00:00",
             ),
         );
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(
@@ -13570,7 +13605,7 @@ mod tests {
         }])
         .to_string();
         let archive = archive_with_drafts(&scratch, "old-format.zip", legacy_drafts.clone());
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(
@@ -13593,7 +13628,7 @@ mod tests {
             "2026-06-01 00:00:00",
         );
         let archive = archive_with_drafts(&scratch, "old-format-older.zip", legacy_drafts.clone());
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(
@@ -13613,7 +13648,7 @@ mod tests {
             "2026-06-01 00:00:00",
         );
         let archive = archive_with_drafts(&scratch, "old-format-submitted.zip", legacy_drafts);
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(
             (rows.len(), rows[0].1.as_str(), rows[0].2.as_str()),
@@ -13675,7 +13710,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = with_database(|db| {
             let mut statement = db
                 .conn_for_tests()
@@ -13703,7 +13738,7 @@ mod tests {
 
         // Into an empty database both come in.
         setup();
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let count = with_database(|db| {
             let count: i64 = db
                 .conn_for_tests()
@@ -13764,7 +13799,7 @@ mod tests {
                 .to_string(),
             )],
         );
-        let result = import_archive_from(&archive).unwrap();
+        let result = import_archive_from(&archive, None).unwrap();
         let json = to_json(&result);
         let rows = draft_rows("0605", 2025);
         assert_eq!(rows.len(), 2, "nothing inserted: {rows:?}");
@@ -13826,7 +13861,7 @@ mod tests {
             }])
             .to_string(),
         );
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(rows[0].1, "Draft");
@@ -13881,7 +13916,7 @@ mod tests {
                 "2026-05-01 00:00:00",
             ),
         );
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(
@@ -13920,7 +13955,7 @@ mod tests {
                 "2026-07-01T00:00:00Z",
             ),
         );
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(
             rows[0].2, "{\"new\":true}",
@@ -13948,7 +13983,7 @@ mod tests {
                 "2026-01-01 00:00:00",
             ),
         );
-        let json = to_json(&import_archive_from(&archive).unwrap());
+        let json = to_json(&import_archive_from(&archive, None).unwrap());
         // The draft and the base archive's submission both come in, and the
         // profile counts too: a restore that wrote the profile must never
         // say nothing was restored.
@@ -13985,7 +14020,7 @@ mod tests {
                 "2026-07-01 00:00:00",
             ),
         );
-        import_archive_from(&archive).unwrap();
+        import_archive_from(&archive, None).unwrap();
         let rows = draft_rows("2551Q", 2026);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(

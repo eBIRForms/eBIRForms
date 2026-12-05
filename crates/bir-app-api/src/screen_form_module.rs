@@ -41,7 +41,7 @@ use bir_core::profile::TaxpayerProfile;
 use gpui_shell::{HostArguments, HostError, HostModule, HostResult, HostValue};
 use serde_json::{Map, Value, json};
 
-use crate::bir_module::{json, to_json, with_database};
+use crate::bir_module::{json, to_json, with_database, with_database_bound};
 
 mod carry_forward;
 mod catalogs;
@@ -300,8 +300,8 @@ export function screen_form_remove_row(form_code: string, draft: object, row_key
 /** "Use profile values" on a draft that differs from the tax profile (`profile_differs`), and "Update from tax profile": every profile box the filer did not edit takes the profile's value, and they follow later profile changes. `facts`: facts just answered from the return's cards; then only the boxes they fill move, and one the filer typed or picked on this return keeps its value. Nothing is saved; save the draft. `asks`: the cards still asked. */
 export function screen_form_use_profile(form_code: string, year: number, period: number, draft: object, facts?: ScreenFormFact[]): ScreenFormFilled & { asks: ScreenFormAsk[] };
 export function screen_form_validate(form_code: string, draft: object): Promise<ScreenFormValidated>;
-/** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. `server_ending`: the server-ending generation the shell's pre-close save read the edit under — the write runs only while the room that ending posted against is still open, and is refused (the edit dropped, never misfiled) once it closed or was replaced. Ordinary saves pass nothing. */
-export function screen_form_save(form_code: string, draft: object, expected?: object | null, server_ending?: number | null): ScreenFormSaved;
+/** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
+export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
 export function screen_form_print(form_code: string, draft: object): { path: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
@@ -3470,6 +3470,26 @@ fn put_sample_mark(draft: &mut Value, mark: Option<&SampleMark>) {
     }
 }
 
+/// The host-minted write binding a draft carries while its editing session lives: the token
+/// the host made when the draft (or sample, or amendment) opened. It is not draft data — like
+/// the sample mark it is taken off before any agent call or store and put back on what the
+/// page is handed, so validation's typed-model rewrite cannot lose it, and it is never written
+/// into the stored bytes.
+const WRITE_TOKEN_KEY: &str = "screen_form_write_token";
+
+fn take_write_token(draft: &mut Value) -> Option<u64> {
+    let Value::Object(object) = draft else {
+        return None;
+    };
+    object.remove(WRITE_TOKEN_KEY).and_then(|v| v.as_u64())
+}
+
+fn put_write_token(draft: &mut Value, token: Option<u64>) {
+    if let (Some(token), Value::Object(object)) = (token, draft) {
+        object.insert(WRITE_TOKEN_KEY.to_string(), json!(token));
+    }
+}
+
 // The gate keys whose clearing notes a page fill applied inline, kept on
 // the host by draft id rather than in the draft. Validation rewrites the
 // draft through its typed model, so a report inside the draft can be lost
@@ -3865,6 +3885,12 @@ fn open_screen_form(
             // The 1604E rows the filer marked checked (D5).
             let checked = rows_1604::checked_rows(db, kind, &draft);
             let carried = carry_forward::open_fields(db, kind, &tin, &draft);
+            // Mint the write binding this editing session carries in its draft: every save of
+            // it presents the token, and the host writes only while the room it binds is still
+            // the open one and the scope is the one the session opened in.
+            let scope = crate::client_session::client_scope(db).unwrap_or(None);
+            let mut draft = draft;
+            put_write_token(&mut draft, crate::write_tokens::mint(scope));
             Ok((
                 draft,
                 from_profile,
@@ -4178,6 +4204,7 @@ fn opened_json(
     // gross; pre-2020 1702RT computed like BIR); `finish` marks
     // it), for the notices below.
     let stored_pre_2020 = rows_annual_corporate::take_pre_2020_held(&mut draft);
+    let write_token = take_write_token(&mut draft);
     let (mut values, mut errors, status) = evaluate_here(kind, &mut draft, &checked)?;
     if let Value::Array(list) = &mut errors {
         list.extend(rows_annual_corporate::rt_pre_2020_notices(
@@ -4320,6 +4347,7 @@ fn opened_json(
         set: build.other.is_none(),
     });
     put_sample_mark(&mut draft, mark.as_ref());
+    put_write_token(&mut draft, write_token);
     let period_parts: Vec<Value> = parts
         .iter()
         .map(|(key, part)| {
@@ -5181,6 +5209,7 @@ fn screen_form_use_profile(arguments: &HostArguments) -> HostResult {
     let period = page_period(kind.form_code(), arguments.integer(2)?).map_err(host_error)?;
     let mut draft = draft_argument(arguments, 3)?;
     let sample = take_sample_mark(&mut draft);
+    let write_token = take_write_token(&mut draft);
     let amendment = take_amendment_mark(&mut draft);
     if agent::identity(kind, &draft).map_err(host_error)?.status != FilingStatus::Draft {
         return Err(host_error("this return is no longer a draft"));
@@ -5236,6 +5265,7 @@ fn screen_form_use_profile(arguments: &HostArguments) -> HostResult {
         _ => json!([]),
     };
     put_sample_mark(&mut draft, sample.as_ref());
+    put_write_token(&mut draft, write_token);
     put_amendment_mark(&mut draft, amendment);
     Ok(json(json!({
         "draft": draft,
@@ -5560,6 +5590,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(arguments.string(0)?)?;
     let mut draft = draft_argument(arguments, 1)?;
     let sample = take_sample_mark(&mut draft);
+    let write_token = take_write_token(&mut draft);
     let clearance_report_id = clearance_report_id(&draft);
     let amendment = take_amendment_mark(&mut draft);
     let edits = arguments
@@ -5747,6 +5778,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         removal.insert("inline_clearances".to_string(), json!(inline_clearances));
     }
     put_sample_mark(&mut draft, sample.as_ref());
+    put_write_token(&mut draft, write_token);
     put_amendment_mark(&mut draft, amendment);
     Ok(json(json!({
         "draft": draft,
@@ -7068,6 +7100,7 @@ fn screen_form_validate(
     let kind = kind_of(arguments.string(0)?)?;
     let mut draft = draft_argument(arguments, 1)?;
     let sample = take_sample_mark(&mut draft);
+    let write_token = take_write_token(&mut draft);
     let amendment = take_amendment_mark(&mut draft);
     // Read here, on the host's thread: the evaluation runs on its own.
     let (rows_checked, facts) = with_database(|db| {
@@ -7107,6 +7140,7 @@ fn screen_form_validate(
             let penalty_groups = penalties::json(kind, &draft);
             let pool_texts = combs::pool_texts(kind, &draft);
             put_sample_mark(&mut draft, sample.as_ref());
+            put_write_token(&mut draft, write_token);
             put_amendment_mark(&mut draft, amendment);
             Ok(json!({
                 "draft": draft,
@@ -7213,32 +7247,13 @@ pub(crate) fn mark_inline_clearances_seen(
 
 fn screen_form_save(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(arguments.string(0)?)?;
-    // The fourth argument, when the shell's pre-close save sends it, is the server-ending generation
-    // the focused edit was read under. The write then runs only while the open room is still the one
-    // that ending posted against; a closed or replaced room refuses it and the edit is dropped,
-    // never written into another sign-in's room.
-    let ending_generation = match arguments.get(3) {
-        None | Some(HostValue::Null) => None,
-        Some(HostValue::Number(number)) if number.fract() == 0. && *number >= 0. => {
-            Some(*number as u64)
-        }
-        Some(_) => {
-            return Err(host_error(
-                "the server-ending generation must be a whole number or null",
-            ));
-        }
-    };
-    match ending_generation {
-        // The write names the ending it belongs to: it runs only in the room that ending posted
-        // against, now or ever — a capped or hung save reaching the host after the close is dropped.
-        Some(generation) if !crate::session::server_ending_room_current(generation) => {
-            return Err(host_error(
-                "the ending room has closed before this save: the focused edit is dropped",
-            ));
-        }
-        _ => {}
-    }
     let mut draft = draft_argument(arguments, 1)?;
+    // The write binding the host minted when this draft's editing session opened rides in the
+    // draft. While a room is open the write is bound to it: the token's room is proven still
+    // open and its database handle captured in one critical section, so a save reaching the
+    // host after its room closed — a hung or capped pre-close save, an autosave in flight over
+    // a sign-out — is dropped, never written into another sign-in's room.
+    let write_token = take_write_token(&mut draft);
     if let Some(mark) = take_sample_mark(&mut draft) {
         return save_sample(kind, draft, &mark);
     }
@@ -7250,7 +7265,7 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
     let clearance_report_id = clearance_report_id(&draft);
     let amendment = take_amendment_mark(&mut draft);
     let inline_clearances = reported_inline_clearances(clearance_report_id);
-    let id = with_database(|db| {
+    let id = with_database_bound(write_token, |db| {
         if amendment.is_none()
             && let Some(expected) = expected.as_ref()
         {
@@ -7778,6 +7793,9 @@ fn screen_form_amend(
         let from_profile =
             load_draft(db, kind, &profile, year, period, true, None).map_err(host_error)?;
         let carried = carry_forward::open_fields(db, kind, &tin, &amended);
+        let scope = crate::client_session::client_scope(db).unwrap_or(None);
+        let mut amended = amended;
+        put_write_token(&mut amended, crate::write_tokens::mint(scope));
         Ok((amended, from_profile, status, updated_at, filed_id, carried))
     })?;
     Ok(async move {
@@ -8039,6 +8057,7 @@ fn draft_with_staged_edits(
     let mut draft = draft_argument(arguments, 1)?;
     let preview_key = print_preview_key_for_draft(kind.form_code(), &draft);
     let mut sample = take_sample_mark(&mut draft);
+    let write_token = take_write_token(&mut draft);
     take_amendment_mark(&mut draft);
     if let Some(edits) = arguments.value(2).ok().and_then(|v| v.as_object()) {
         let edits: Map<String, Value> =
@@ -8054,6 +8073,7 @@ fn draft_with_staged_edits(
             }
         }
     }
+    put_write_token(&mut draft, write_token);
     Ok((draft, sample, opened_dry_run, preview_key))
 }
 
@@ -16548,6 +16568,89 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_save_from_the_other_scope_never_lands_in_the_same_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".to_string(),
+            access_token: "access-user-a".to_string(),
+            refresh_token: "refresh-user-a".to_string(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".to_string(),
+            email: Some("user-a@example.test".to_string()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        let path = folder.path().join("account-a.db");
+        let handle = std::sync::Arc::new(std::sync::Mutex::new(Database::open(&path).unwrap()));
+        let target = crate::session::Target::Room {
+            room_id: bir_core::rooms::room_id_for(&owner.origin, &owner.user_id),
+            note: crate::session::Note::None,
+            count_opened: false,
+        };
+        crate::session::commit(epoch, target, Some((handle, path)));
+        install_profile();
+
+        // The page's draft opens in the owner's scope and carries that scope in its binding.
+        let opened = open("1601C", 3);
+        let key = "frm1601c:txtTax14";
+        let filled = fill("1601C", &opened["draft"], json!({ key: "4242.42" }));
+        assert!(filled["rejected"].get(key).is_none());
+
+        // A client signs in inside the same room — the room and its incarnation are unchanged,
+        // but the scope the write was opened in is gone.
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "123456788"))
+            .unwrap();
+        let answer = call(
+            "screen_form_save",
+            vec!["1601C".into(), json(filled["draft"].clone())],
+        );
+        assert!(
+            answer.is_err(),
+            "the owner scope's late save succeeded in the client's scope"
+        );
+        let leaked = raw_count(
+            "SELECT COUNT(*) FROM form_drafts WHERE form_code = '1601C' AND data_json LIKE '%4242.42%'",
+        );
+        assert_eq!(leaked, 0, "the other scope's edit landed in the room");
+
+        // And the other way round: a draft opened in the client's scope cannot write once the
+        // client is gone.
+        let client_opened = open("1601C", 4);
+        let client_filled = fill("1601C", &client_opened["draft"], json!({ key: "1313.13" }));
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
+        let answer = call(
+            "screen_form_save",
+            vec!["1601C".into(), json(client_filled["draft"].clone())],
+        );
+        assert!(
+            answer.is_err(),
+            "the client scope's late save succeeded in the owner's scope"
+        );
+        let leaked = raw_count(
+            "SELECT COUNT(*) FROM form_drafts WHERE form_code = '1601C' AND data_json LIKE '%1313.13%'",
+        );
+        assert_eq!(leaked, 0, "the client scope's edit landed after the client left");
+    }
+
     /// A stored row's status column and data, read raw.
     fn raw_row(id: i64) -> (String, String) {
         with_database(|db| {
@@ -17076,7 +17179,6 @@ mod tests {
                 "1601C".into(),
                 json(late_save),
                 HostValue::Null,
-                (generation as i64).into(),
             ],
         );
         let leaked = raw_count(
@@ -17202,7 +17304,6 @@ mod tests {
                 "1601C".into(),
                 json(late_save),
                 HostValue::Null,
-                (generation as i64).into(),
             ],
         );
         let leaked = raw_count(
@@ -17301,9 +17402,15 @@ mod tests {
         let key = "frm1601c:txtTax14";
         let filled = fill("1601C", &opened["draft"], json!({ key: "7777.77" }));
         assert!(filled["rejected"].get(key).is_none());
+        // The screen's save carries the write binding its editing session opened with, inside
+        // the draft itself: the rightful write of the room that is open.
         let answer = call(
             "screen_form_save",
-            vec!["1601C".into(), json(filled["draft"].clone())],
+            vec![
+                "1601C".into(),
+                json(filled["draft"].clone()),
+                HostValue::Null,
+            ],
         );
         let saved = raw_count(
             "SELECT COUNT(*) FROM form_drafts WHERE form_code = '1601C' AND data_json LIKE '%7777.77%'",

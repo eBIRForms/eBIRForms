@@ -517,10 +517,10 @@ export async function flushNowDetailed(): Promise<FlushNowResult> {
  * closed room, and a form whose finish() declines the save (for example an unsaved amendment or an incomplete sample)
  * has no saved-text guarantee.
  */
-export async function saveNowDetailed(serverEnding?: number): Promise<FlushNowResult> {
+export async function saveNowDetailed(): Promise<FlushNowResult> {
   const done = await Promise.all(
     [...live].map(async (s) => {
-      const ok = await s.savePendingNow(serverEnding);
+      const ok = await s.savePendingNow();
       return { ok, failure: s.flushFailure() };
     }),
   );
@@ -3992,7 +3992,7 @@ export class FormSession {
   }
 
   /** Save a return (old save()). announce: an explicit save toasts. True when saved. */
-  private saveReturn(announce: boolean, serverEnding?: number): boolean {
+  private saveReturn(announce: boolean): boolean {
     const s = this.st;
     if (!s.draft) return false;
     this.unquiet();
@@ -4012,7 +4012,7 @@ export class FormSession {
         this.applyFill(f, edits);
         edits = {};
       }
-      const r = bir.screen_form_save(s.target.formCode, s.draft, null, serverEnding ?? null);
+      const r = bir.screen_form_save(s.target.formCode, s.draft);
       this.wrote("screen_form_save");
       // Saved, the return has a new state: a removal's Undo would bring back a draft older than the stored one.
       this.retireRemovalUndo();
@@ -5138,7 +5138,7 @@ export class FormSession {
   }
 
   /** Flush what is typed and save it now where autosave may. The reason it is not saved, or null. */
-  private finish(serverEnding?: number): string | null {
+  private finish(): string | null {
     const s = this.st;
     if (!s.draft || !s.editable || s.loading || this.reopening) return null;
     this.cancelAutosave();
@@ -5159,7 +5159,7 @@ export class FormSession {
       }
     }
     if (!s.dirty || s.sample || !this.canAutosave()) return null;
-    if (this.saveReturn(false, serverEnding)) return null;
+    if (this.saveReturn(false)) return null;
     return s.saveState.state === "failed" ? s.saveState.message : null;
   }
 
@@ -5184,12 +5184,12 @@ export class FormSession {
   }
 
   /** The focused amount is read with the keys still in its box, then the normal save path is attempted without cutting typing off. */
-  async savePendingNow(serverEnding?: number): Promise<boolean> {
+  async savePendingNow(): Promise<boolean> {
     if (this.disposed) return true;
     if (this.reopening || this.st.loading) await this.ready();
     if (this.reopening) await this.idle();
     this.readFocusedNow();
-    const failed = this.finish(serverEnding);
+    const failed = this.finish();
     this.syncPreviewNow();
     this.publish();
     if (failed) this.toast(failed, "triangle-alert");

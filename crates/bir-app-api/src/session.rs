@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bir_core::db::Database;
+use gpui_shell::HostError;
 use bir_core::rooms::RoomId;
 
 /// The stored sign-in's identity: the normalised server origin, the user id, and whether the
@@ -239,6 +240,31 @@ pub fn snapshot() -> Snap {
     }
 }
 
+/// Run `work` with the room database while the session lock proves the open room is still the
+/// incarnation `room_id` + `generation` name: the one critical section of a bound write, the
+/// same pattern [`with_same_room_open`] uses for a room's final irreversible step. The room's
+/// database is resolved and the work runs inside the lock, so neither a close nor a replace can
+/// interleave; a write whose room closed or was replaced is refused before it begins.
+pub(crate) fn with_incarnation_open_room<R>(
+    room_id: Option<&RoomId>,
+    generation: u64,
+    work: impl FnOnce(&Database) -> Result<R, HostError>,
+    dropped: impl FnOnce() -> HostError,
+) -> Result<R, HostError> {
+    let session = locked();
+    let Phase::Open { room, .. } = &session.phase else {
+        return Err(dropped());
+    };
+    if room.room_id.as_ref() != room_id || room.generation != generation {
+        return Err(dropped());
+    }
+    let handle = room.handle.clone();
+    let guard = bir_core::lock_timing::lock(&handle)
+        .map_err(|_| HostError::new("database lock poisoned"))?;
+    crate::client_handoff_module::migrate_client_handoff(&guard)?;
+    work(&guard)
+}
+
 /// Run `work` while the session lock proves the same room generation is still open. A close
 /// cannot interleave with the work because the close needs this same lock; callers use this only
 /// for the final irreversible step, never for network or long copy work.
@@ -258,6 +284,7 @@ pub(crate) fn with_same_room_open<T>(
         };
     same.then(work)
 }
+
 
 /// What an open computes outside the lock and commits by compare-and-swap (§3 step 3).
 pub enum Target {
@@ -433,6 +460,9 @@ fn close_locked(
 ) -> CloseOutcome {
     session.epoch += 1;
     mirror(session.epoch);
+    // Every host-minted write binding belongs to the closing room (one room is open at a
+    // time): the editing sessions die with it, so their tokens die here.
+    crate::write_tokens::drop_all();
     crate::account_gate::set_unlocked(false);
     bir_core::transport::set_practice_account(false);
     let previous = session.phase.owner().cloned();
@@ -1132,10 +1162,6 @@ pub fn close_signed_in_elsewhere(disk_owner: &bir_core::account_session::OwnerKe
 struct ServerEndingSave {
     notice: u64,
     acks: std::collections::HashMap<u64, std::collections::HashSet<String>>,
-    /// The session epoch of the room that was open when each generation posted — the room that
-    /// generation's pre-close save belongs to. A save carrying the generation writes only while the
-    /// open room is still that one; anywhere else it is refused and the edit is dropped, never misfiled.
-    post_epochs: std::collections::HashMap<u64, u64>,
     watchers: std::collections::HashMap<String, ServerEndingWatcher>,
 }
 
@@ -1221,46 +1247,20 @@ pub fn server_ending_save_done(watcher: &str, generation: u64) {
     server_ending_save().1.notify_all();
 }
 
-/// Whether a write carrying this server-ending generation still faces the room its edit was read
-/// in: the generation is a posted one and the session epoch is still the one the post captured.
-/// Anything else — an unknown generation, a closed or replaced room — is false, and the write is
-/// refused: the edit is dropped, never written into another sign-in's room.
-pub(crate) fn server_ending_room_current(generation: u64) -> bool {
-    let state = server_ending_lock();
-    state
-        .post_epochs
-        .get(&generation)
-        .is_some_and(|epoch| *epoch == bir_core::session_epoch::current())
-}
-
 /// Post the pre-close generation and, only where a live shell watcher is reading, give it a bounded
 /// chance to save what is focused. Runs before SESSION is taken, so the save's host writes cannot
 /// deadlock here.
 #[cfg(test)]
 fn wait_for_server_ending_save() -> u64 {
-    wait_for_server_ending_save_inner_with_epoch(
+    wait_for_server_ending_save_inner(
         std::time::Duration::from_secs(2),
         std::time::Duration::from_secs(3),
-        bir_core::session_epoch::current(),
     )
 }
 
-#[cfg(test)]
 fn wait_for_server_ending_save_inner(
     watcher_fresh_for: std::time::Duration,
     save_grace: std::time::Duration,
-) -> u64 {
-    wait_for_server_ending_save_inner_with_epoch(
-        watcher_fresh_for,
-        save_grace,
-        bir_core::session_epoch::current(),
-    )
-}
-
-fn wait_for_server_ending_save_inner_with_epoch(
-    watcher_fresh_for: std::time::Duration,
-    save_grace: std::time::Duration,
-    ending_epoch: u64,
 ) -> u64 {
     let (generation, armed) = {
         let mut state = server_ending_lock();
@@ -1269,8 +1269,6 @@ fn wait_for_server_ending_save_inner_with_epoch(
         // end: only the live generation and the one before it are kept, so the map never grows past two.
         let live = state.notice;
         state.acks.retain(|generation, _| *generation + 1 >= live);
-        state.post_epochs.retain(|generation, _| *generation + 1 >= live);
-        state.post_epochs.insert(live, ending_epoch);
         let now = std::time::Instant::now();
         let armed = state
             .watchers
@@ -1334,11 +1332,6 @@ pub fn server_ended(
     _epoch: u64,
     failed_refresh_token: String,
 ) -> bool {
-    // The room the pre-close save belongs to is the one open when this end is first acted on.
-    // Captured here, at entry: the credential clearing and the bounded wait can outlive a pause,
-    // and a generation posted only later would otherwise carry whatever room is current then —
-    // the next account's — and let the late save land there.
-    let ending_epoch = bir_core::session_epoch::current();
     if locked().phase.kind() == PhaseKind::Quitting {
         // B3: Quitting is terminal — nothing closes after it.
         tracing::info!("server_ended after quit ignored: the session is terminal");
@@ -1396,10 +1389,9 @@ pub fn server_ended(
     hooks::at("server_ended.after_clear");
     // The shell's non-blurring save belongs exactly here: the end is known and the stored credential
     // is already revoked locally, but the room is still open and neither SESSION nor the account lock is held.
-    wait_for_server_ending_save_inner_with_epoch(
+    wait_for_server_ending_save_inner(
         std::time::Duration::from_secs(2),
         std::time::Duration::from_secs(3),
-        ending_epoch,
     );
     // Step 2: the one SESSION section — cache and close together. F5: WHATEVER the epoch — the
     // disk held the exact failed credential, so this ending IS about the current sign-in, from
