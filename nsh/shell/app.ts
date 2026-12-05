@@ -171,6 +171,8 @@ const ownerGate = signal<OwnerGate>("checking");
 const ownerLockApplies = signal(false);
 /** True only while the sign-in page entered through the owner lock's Client sign-in link is up. */
 const clientSignInEntry = signal(false);
+/** True while a client's sign-out page sits in front of an owner lock it has already written to the host. */
+const clientSignOutBehindOwnerLock = signal(false);
 /** The client link put an owner session away and no client credential has passed; an owner proof restores it. */
 let restoreOwnerSessionAfterClientEntry = false;
 /** The owner is proven only when the room gate is really open; the client page gate is never owner proof. */
@@ -572,6 +574,7 @@ function ownerPinLockAvailable(): boolean {
 
 /** Lock the account room now. False only where this database is not an account room or it has no credential to lock behind. */
 function lockOwnerNow(): boolean {
+  clientSignOutBehindOwnerLock.set(false);
   // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
   // no-op there too; never reset the email page the person was typing into.
   if (cloudLocked()) return false;
@@ -1748,6 +1751,7 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
     restoreOwnerSessionAfterClientEntry = false;
     session.set(next);
     appLocked.set(false);
+    clientSignOutBehindOwnerLock.set(false);
   });
   lockedFrom = null;
   sessionChanged();
@@ -1789,6 +1793,22 @@ function logOut(): void {
   readOwnerGate();
   if (ownerLockApplies() && session().kind !== "taxpayer") {
     lockOwnerNow();
+    return;
+  }
+  if (ownerLockApplies() && session().kind === "taxpayer") {
+    // Lock the room before the client session is cleared; the signed-out page is only a way back, never an open room.
+    formUi.leaveFocused();
+    let hostLocked = false;
+    try {
+      hostLocked = bir.lock_now();
+    } catch {
+      hostLocked = true;
+    }
+    if (hostLocked) clientSignOutBehindOwnerLock.set(true);
+    endSession("Signed out.", false);
+    if (hostLocked) setOwnerGate(readOwnerGate());
+    // A sign-in after Log out starts from Home, whoever signs in.
+    lockedFrom = null;
     return;
   }
   endSession("Signed out.", false);
@@ -2165,6 +2185,7 @@ export const app = {
   accessError: readOnly(accessError),
   clientSessionRefusal: readOnly(clientSessionRefusal),
   clientSignInEntry: readOnly(clientSignInEntry),
+  clientSignOutBehindOwnerLock: readOnly(clientSignOutBehindOwnerLock),
   ownerPinLockAvailable,
   backToOwnerPin,
   retryAccess,

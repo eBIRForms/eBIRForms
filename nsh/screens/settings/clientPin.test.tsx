@@ -1,6 +1,6 @@
 // The selected tax profile's Client PIN row: visibility, cancel, a wrong owner PIN, set/change/remove, phone and desktop.
 import { type App, expect, open, test } from "nsh/test";
-import { calls, openSettings, WIDE } from "./testing";
+import { calls, openSettings, state, WIDE } from "./testing";
 
 const ENTRY = "../../SettingsDemo.tsx";
 const CLIENT = "Sample Trading Corp";
@@ -129,6 +129,9 @@ test("desktop: in a client session Log out signs out and keeps the way back to t
   await app.waitFor("id:menu-logout");
   await app.press("id:menu-logout");
   await app.waitFor("text:Signed out.");
+  expect(calls(app)).toContain("lock_now");
+  expect(state(app)).toContain("ownerGate=locked");
+  expect(app.shows("id:home")).toBe(false);
   await app.waitFor("id:auth-owner-pin-return");
   await app.press("id:auth-owner-pin-return");
   await app.waitFor("id:owner-lock-page");

@@ -354,6 +354,7 @@ function fakeClientPin(enabledAtStart: boolean): void {
   }));
   swap("lock_now", () => () => {
     ownerUnlocked = false;
+    note("lock_now");
     return true;
   });
   swap("taxpayer_auth", () => (root) => creds.get(String(root)) ?? { has_pin: false, has_totp: false });
@@ -441,6 +442,7 @@ function Demo() {
               `session=${app.session().kind}`,
               `locked=${app.appLocked()}`,
               `cloudLocked=${app.cloudLocked()}`,
+              `ownerGate=${app.ownerGate()}`,
               `admin=${app.authState().admin_root}`,
               `mode=${app.authState().mode}`,
             ].join(" ")}
