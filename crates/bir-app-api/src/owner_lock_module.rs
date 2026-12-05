@@ -3836,6 +3836,122 @@ mod tests {
         }
     }
 
+    fn first_pin_setup_room(room_name: &str, owner_pin: bool) -> Room {
+        let room = Room::open(room_name);
+        write_first_pin_entry_room(&room, true);
+        if owner_pin {
+            rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
+                .unwrap()
+                .execute(
+                    "UPDATE owner_lock SET pin_phc = ?1 WHERE room_id = ?2",
+                    params![bir_core::crypto::hash_pin("0817"), room.id.as_str()],
+                )
+                .unwrap();
+        }
+        assert!(
+            crate::account_gate::unlock_room(
+                crate::account_gate::room_lock_generation(),
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .unwrap()
+        );
+        room
+    }
+
+    fn setup_change_call(verb: &str, arguments: Vec<HostValue>) -> Result<HostValue, HostError> {
+        crate::bir_module::module().call(verb, &HostArguments::new(arguments))
+    }
+
+    #[test]
+    fn first_pin_change_owner_is_refused_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = first_pin_setup_room("user-first-pin-change-owner", false);
+        let result = setup_change_call(
+            "change_owner",
+            vec![
+                HostValue::Str("000123453".into()),
+                HostValue::Str("0817".into()),
+                HostValue::Null,
+            ],
+        );
+        assert_eq!(
+            result.unwrap_err().message(),
+            "Set the owner PIN for this device first."
+        );
+        let admin_root = crate::bir_module::with_lock_database(|db| {
+            db.get_setting("admin_tin_root")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(admin_root.as_deref(), Some("000111225"));
+    }
+
+    #[test]
+    fn first_pin_change_to_helpdesk_is_refused_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = first_pin_setup_room("user-first-pin-change-helpdesk", false);
+        let result = setup_change_call(
+            "change_to_helpdesk",
+            vec![
+                HostValue::Str("0817".into()),
+                HostValue::Null,
+                HostValue::Str("9999".into()),
+            ],
+        );
+        assert_eq!(
+            result.unwrap_err().message(),
+            "Set the owner PIN for this device first."
+        );
+        let mode = crate::bir_module::with_lock_database(|db| {
+            db.get_setting("access_mode")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(mode.as_deref(), Some("solo"));
+    }
+
+    #[test]
+    fn first_pin_change_owner_returns_after_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = first_pin_setup_room("user-first-pin-change-owner-open", true);
+        assert!(
+            setup_change_call(
+                "change_owner",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("0817".into()),
+                    HostValue::Null,
+                ],
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn first_pin_change_to_helpdesk_returns_after_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = first_pin_setup_room("user-first-pin-change-helpdesk-open", true);
+        assert!(
+            setup_change_call(
+                "change_to_helpdesk",
+                vec![
+                    HostValue::Str("0817".into()),
+                    HostValue::Null,
+                    HostValue::Str("9999".into()),
+                ],
+            )
+            .is_ok()
+        );
+    }
+
     #[test]
     fn first_pin_admin_pin_is_not_written_in_a_proof_required_room() {
         if crate::test_isolation::isolate() {
