@@ -97,6 +97,8 @@ interface Params extends EmailParams {
   ownerResetProof?: boolean;
   /** The email reset can send the invented fixture code 246810. */
   ownerResetCode?: boolean;
+  /** A verified reset proof is still waiting for its replacement PIN. */
+  ownerPinResetWaiting?: boolean;
   /** The proof is present when Set PIN opens but has expired by the time Done is pressed. */
   ownerProofExpiresBeforeSet?: boolean;
   /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
@@ -429,6 +431,7 @@ function fakeAccount(p: Params): void {
   if (p.clientHandoff === true) h.client_handoff_state = () => ({ enabled: true });
   if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
     ownerResetProof = p.ownerResetProof === true;
+    ownerPinResetWaiting = p.ownerPinResetWaiting === true;
     let expected = p.ownerPin ?? "1234";
     const owner = {
       room_open: p.ownerRoom === true,
