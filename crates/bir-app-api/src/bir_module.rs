@@ -1038,6 +1038,10 @@ fn ensure_owner_proof_allowed() -> Result<(), HostError> {
     }
 }
 
+fn first_pin_proof_pending() -> bool {
+    crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some()
+}
+
 /// The 9-digit taxpayer root of `tin`, by characters rather than bytes. Anything but ASCII digits is no root.
 fn tin_root_chars(tin: &str) -> Option<String> {
     let root: String = tin.chars().filter(|ch| *ch != '-').take(9).collect();
@@ -2028,6 +2032,9 @@ fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let pin = arguments.string(1)?;
+    if first_pin_proof_pending() {
+        return Ok(HostValue::Bool(false));
+    }
     let mut rehash = None;
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
@@ -2057,6 +2064,9 @@ fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let token = arguments.string(1)?;
+    if first_pin_proof_pending() {
+        return Ok(HostValue::Bool(false));
+    }
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
@@ -2078,6 +2088,9 @@ fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let pin = arguments.string(1)?;
+    if first_pin_proof_pending() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let mut rehash = None;
@@ -2112,6 +2125,9 @@ fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let token = arguments.string(1)?;
+    if first_pin_proof_pending() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let ok = auth_limiter::guarded_client(&tin_root, || {
@@ -2139,6 +2155,9 @@ fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostRe
     ensure_owner_proof_allowed()?;
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let pin = arguments.string(1)?;
+    if first_pin_proof_pending() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let mut rehash = None;
@@ -2177,6 +2196,9 @@ fn open_taxpayer_with_admin_totp(arguments: &gpui_shell::HostArguments) -> HostR
     ensure_owner_proof_allowed()?;
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let token = arguments.string(1)?;
+    if first_pin_proof_pending() {
+        return Ok(HostValue::Bool(false));
+    }
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let ok = auth_limiter::guarded_admin(|| {
@@ -2236,7 +2258,7 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
-    if crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some() {
+    if first_pin_proof_pending() {
         return Ok(HostValue::Bool(false));
     }
     let locks_then = crate::account_gate::room_lock_generation();
@@ -2274,7 +2296,7 @@ thread_local! {
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     ensure_owner_proof_allowed()?;
-    if crate::owner_lock_module::first_pin_proof_pending_for_open_room().is_some() {
+    if first_pin_proof_pending() {
         return Ok(HostValue::Bool(false));
     }
     let locks_then = crate::account_gate::room_lock_generation();
