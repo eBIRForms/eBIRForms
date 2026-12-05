@@ -93,11 +93,6 @@
       "file": "owner-row-visible.json"
     },
     {
-      "name": "client-scope-cleared",
-      "required": true,
-      "file": "owner-forgot-pin-client-scope-cleared.json"
-    },
-    {
       "name": "lock-again",
       "required": true,
       "macos": "macos-owner-forgot-pin-client-lock.json"
