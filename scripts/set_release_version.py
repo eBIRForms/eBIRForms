@@ -60,12 +60,14 @@ def set_version(root: Path, version: str) -> None:
     for path, patterns in grouped.items():
         text = path.read_bytes().decode("utf-8")
         for pattern in patterns:
-            if len(pattern.findall(text)) != 1:
+            matches = pattern.findall(text)
+            expected = 1 if pattern is CARGO_VERSION_RE or pattern is NSH_JSON_VERSION_RE else None
+            if (expected is not None and len(matches) != expected) or (expected is None and not matches):
                 raise ValueError(f"{path}: expected exactly one release version")
             text = pattern.sub(
                 lambda match: f"{match.group(1)}{version}{match.group(2)}",
                 text,
-                count=1,
+                count=expected or 0,
             )
         updates.append((path, text.encode("utf-8")))
 
@@ -175,9 +177,19 @@ def restore_files(root: Path, snapshot: dict[Path, bytes | None]) -> None:
 
 
 def update_version(root: Path, version: str) -> None:
+    previous = current_version(root)
+    test_files = []
+    if previous and previous != version:
+        test_files = sorted({root / place.rsplit(":", 1)[0] for place in tests_naming(root, previous)})
     snapshot = snapshot_files(root)
+    for path in test_files:
+        relative = path.relative_to(root)
+        snapshot.setdefault(relative, path.read_bytes() if path.exists() else None)
     try:
         set_version(root, version)
+        for path in test_files:
+            text = path.read_text(encoding="utf-8")
+            path.write_text(text.replace(previous, version), encoding="utf-8")
         refresh_lockfiles(root)
         refresh_generated_rules(root)
     except BaseException as error:
@@ -199,12 +211,6 @@ def main(argv: list[str]) -> int:
     except (OSError, RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    if previous and previous != argv[1]:
-        stale = tests_naming(root, previous)
-        if stale:
-            print(f"These tests still name {previous}; change them to {argv[1]} before you commit:", file=sys.stderr)
-            for place in stale:
-                print(f"  {place}", file=sys.stderr)
     return 0
 
 

@@ -68,6 +68,9 @@ export const cloud_account_gate = (...args: Parameters<typeof Host.cloud_account
 export const cloud_account_refresh = (...args: Parameters<typeof Host.cloud_account_refresh>): ReturnType<typeof Host.cloud_account_refresh> =>
   Door.callAsync("cloud_account_refresh", args) as unknown as ReturnType<typeof Host.cloud_account_refresh>;
 
+export const cloud_account_server_ended_notice = (...args: Parameters<typeof Host.cloud_account_server_ended_notice>): ReturnType<typeof Host.cloud_account_server_ended_notice> =>
+  Door.call("cloud_account_server_ended_notice", args) as ReturnType<typeof Host.cloud_account_server_ended_notice>;
+
 export const cloud_account_session_closed = (...args: Parameters<typeof Host.cloud_account_session_closed>): ReturnType<typeof Host.cloud_account_session_closed> =>
   Door.call("cloud_account_session_closed", args) as ReturnType<typeof Host.cloud_account_session_closed>;
 
@@ -79,6 +82,15 @@ export const cloud_account_sign_out = (...args: Parameters<typeof Host.cloud_acc
 
 export const cloud_account_status = (...args: Parameters<typeof Host.cloud_account_status>): ReturnType<typeof Host.cloud_account_status> =>
   Door.call("cloud_account_status", args) as ReturnType<typeof Host.cloud_account_status>;
+
+export const cloud_pin_reset_cancel = (...args: Parameters<typeof Host.cloud_pin_reset_cancel>): ReturnType<typeof Host.cloud_pin_reset_cancel> =>
+  Door.call("cloud_pin_reset_cancel", args) as ReturnType<typeof Host.cloud_pin_reset_cancel>;
+
+export const cloud_pin_reset_start = (...args: Parameters<typeof Host.cloud_pin_reset_start>): ReturnType<typeof Host.cloud_pin_reset_start> =>
+  Door.callAsync("cloud_pin_reset_start", args) as unknown as ReturnType<typeof Host.cloud_pin_reset_start>;
+
+export const cloud_pin_reset_verify = (...args: Parameters<typeof Host.cloud_pin_reset_verify>): ReturnType<typeof Host.cloud_pin_reset_verify> =>
+  Door.callAsync("cloud_pin_reset_verify", args) as unknown as ReturnType<typeof Host.cloud_pin_reset_verify>;
 
 export const connect_inbox_oauth = (...args: Parameters<typeof Host.connect_inbox_oauth>): ReturnType<typeof Host.connect_inbox_oauth> =>
   Door.callAsync("connect_inbox_oauth", args) as unknown as ReturnType<typeof Host.connect_inbox_oauth>;
@@ -362,6 +374,9 @@ export const set_auto_update_download = (...args: Parameters<typeof Host.set_aut
 export const set_client_handoff = (...args: Parameters<typeof Host.set_client_handoff>): ReturnType<typeof Host.set_client_handoff> =>
   Door.call("set_client_handoff", args) as ReturnType<typeof Host.set_client_handoff>;
 
+export const set_client_pin = (...args: Parameters<typeof Host.set_client_pin>): ReturnType<typeof Host.set_client_pin> =>
+  Door.callAsync("set_client_pin", args) as unknown as ReturnType<typeof Host.set_client_pin>;
+
 export const set_global_hotkey = (...args: Parameters<typeof Host.set_global_hotkey>): ReturnType<typeof Host.set_global_hotkey> =>
   Door.call("set_global_hotkey", args) as ReturnType<typeof Host.set_global_hotkey>;
 
@@ -500,6 +515,8 @@ export type {
   CloudAccountGate,
   CloudEmailStep,
   CloudEmailCheck,
+  CloudPinResetStep,
+  CloudPinResetCheck,
   ClientHandoffState,
   BranchFieldName,
   BranchFacts,
@@ -590,10 +607,14 @@ export const bir = {
   cloud_account_email_verify,
   cloud_account_gate,
   cloud_account_refresh,
+  cloud_account_server_ended_notice,
   cloud_account_session_closed,
   cloud_account_session_opened,
   cloud_account_sign_out,
   cloud_account_status,
+  cloud_pin_reset_cancel,
+  cloud_pin_reset_start,
+  cloud_pin_reset_verify,
   connect_inbox_oauth,
   copy_setup_from,
   create_branch,
@@ -688,6 +709,7 @@ export const bir = {
   set_admin_totp,
   set_auto_update_download,
   set_client_handoff,
+  set_client_pin,
   set_global_hotkey,
   set_inbox_app_password,
   set_inbox_tracking,
@@ -752,10 +774,14 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "cloud_account_email_verify", kind: "async" },
   { name: "cloud_account_gate", kind: "sync" },
   { name: "cloud_account_refresh", kind: "async" },
+  { name: "cloud_account_server_ended_notice", kind: "sync" },
   { name: "cloud_account_session_closed", kind: "sync" },
   { name: "cloud_account_session_opened", kind: "sync" },
   { name: "cloud_account_sign_out", kind: "async" },
   { name: "cloud_account_status", kind: "sync" },
+  { name: "cloud_pin_reset_cancel", kind: "sync" },
+  { name: "cloud_pin_reset_start", kind: "async" },
+  { name: "cloud_pin_reset_verify", kind: "async" },
   { name: "connect_inbox_oauth", kind: "async" },
   { name: "copy_setup_from", kind: "sync" },
   { name: "create_branch", kind: "sync" },
@@ -850,6 +876,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "set_admin_totp", kind: "sync" },
   { name: "set_auto_update_download", kind: "sync" },
   { name: "set_client_handoff", kind: "sync" },
+  { name: "set_client_pin", kind: "async" },
   { name: "set_global_hotkey", kind: "sync" },
   { name: "set_inbox_app_password", kind: "sync" },
   { name: "set_inbox_tracking", kind: "sync" },

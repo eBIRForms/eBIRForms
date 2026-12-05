@@ -53,6 +53,14 @@ pub fn pop_command() -> Option<Value> {
         .and_then(session::UiQueue::pop)
 }
 
+/// Drop every queued UI command. The session close calls this before another room can open:
+/// a command queued for one owner must never survive into the next owner's room.
+pub fn clear_commands() {
+    if let Some(queue) = UI_COMMANDS.lock().expect("agent ui queue").as_ref() {
+        queue.clear();
+    }
+}
+
 /// A running listener: what the host's drain needs, and what keeps the
 /// discovery record alive.
 pub struct Started {
@@ -138,8 +146,11 @@ pub fn try_start_with_token(
     token: Option<String>,
     choose: impl FnOnce(std::net::SocketAddr) -> Result<std::net::SocketAddr, String>,
 ) -> Result<Option<Started>, String> {
-    let from_environment =
-        with_fallback_token(from_env(), std::env::var("GPUI_AGENT_ADDR").ok(), token);
+    let from_environment = with_fallback_token(
+        from_env(),
+        bir_core::test_env::var("GPUI_AGENT_ADDR").ok(),
+        token,
+    );
     let config = match from_environment {
         Ok(Some(config)) => config,
         Ok(None) => {
@@ -236,13 +247,15 @@ pub fn admit(batch: Vec<MailboxRequest>) -> Option<Vec<MailboxRequest>> {
     Some(batch)
 }
 
-/// The one request that is safe while every account and host lock is up: the launch guard's redacted
-/// names/presence probe. It opens no database, reads no profile and queues no UI action. The handshake is
-/// NOT let in: while the app is locked or a taxpayer is signed in, the listener answers nothing but the
-/// refusal sentence (the NSH listener's guarantee, nsh/tests/agent.rs).
+/// The requests that are safe while every account and host lock is up: the launch guard's redacted
+/// names/presence probe, and shutdown. Neither opens a database, reads a profile nor queues a UI action;
+/// shutdown only ends the run, as the frame's own quit command did before polling stopped while closed.
+/// The handshake is NOT let in: while the app is locked or a taxpayer is signed in, the listener answers
+/// nothing else but the refusal sentence (the NSH listener's guarantee, nsh/tests/agent.rs).
 fn dataless_while_locked(op: &gpui_agent::protocol::Op) -> bool {
     match op {
         gpui_agent::protocol::Op::Invoke { name, .. } => name == "app.env_guard",
+        gpui_agent::protocol::Op::Shutdown => true,
         _ => false,
     }
 }
@@ -252,10 +265,18 @@ pub fn install_queue(queue: session::UiQueue) {
     *UI_COMMANDS.lock().expect("agent ui queue") = Some(queue);
 }
 
+/// Drop every queued UI command when the account session that owned them closes.
+pub fn clear_installed_command_queue() {
+    if let Some(queue) = UI_COMMANDS.lock().expect("agent ui queue").as_ref() {
+        queue.clear();
+    }
+}
+
 /// Keep an explicit `GPUI_AGENT_ADDR`. Otherwise use an ephemeral port when
 /// the default is already taken.
 pub fn resolve_addr(requested: std::net::SocketAddr) -> std::net::SocketAddr {
-    let explicit = std::env::var_os("GPUI_AGENT_ADDR").is_some_and(|value| !value.is_empty());
+    let explicit =
+        bir_core::test_env::var_os("GPUI_AGENT_ADDR").is_some_and(|value| !value.is_empty());
     if explicit || std::net::TcpListener::bind(requested).is_ok() {
         return requested;
     }
@@ -291,18 +312,24 @@ pub fn drain_gated(
     tree: impl FnOnce() -> UiTree,
     gate: impl FnOnce() -> Result<(), HostLock>,
 ) -> bool {
-    let batch = mailbox.take();
+    let mut batch = mailbox.take();
     if batch.is_empty() {
         return false;
     }
     // A host with its own taxpayer-session sentence is asked before the shared
-    // client refusal, or the shared one would mask it. The account gate still
-    // runs first for the lock cases inside `admit` below.
+    // client refusal, or the shared one would mask it. Shutdown alone passes:
+    // ending the run reads no taxpayer data, and suites need it while the frame is closed.
     let gate_answer = gate();
     if let Err(HostLock::TaxpayerSession(_)) = &gate_answer {
         let message = gate_answer.as_ref().unwrap_err().message().to_owned();
-        refuse(batch, &message);
-        return false;
+        let (shutdowns, refused): (Vec<_>, Vec<_>) = batch
+            .into_iter()
+            .partition(|posted| matches!(posted.request.op, gpui_agent::protocol::Op::Shutdown));
+        refuse(refused, &message);
+        if shutdowns.is_empty() {
+            return false;
+        }
+        batch = shutdowns;
     }
     // Every gpui-agent / bir-mcp tool hits this drain. The account gate is
     // checked on each batch, including after a cached database, so signing
@@ -325,8 +352,7 @@ pub fn drain_gated(
                 batch = allowed;
             }
             HostLock::TaxpayerSession(_) => {
-                refuse(batch, &message);
-                return false;
+                // The batch was reduced to shutdown above; every data request was already refused.
             }
         }
     }
@@ -562,6 +588,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_sharing_reader_is_outlasted_by_the_publish_retry() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_SHARE_DELETE: u32 = 0x00000004;
         let dir = tempfile::tempdir().expect("tempdir");
@@ -596,6 +625,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_held_reader_fails_the_publish_after_the_retries() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_SHARE_DELETE: u32 = 0x00000004;
         let dir = tempfile::tempdir().expect("tempdir");
@@ -629,6 +661,9 @@ mod tests {
 
     #[test]
     fn debug_tree_ids_become_nodes_with_zero_bounds() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let tree = tree_from_debug(Some(
             "Button \"nav-home\"\n  Input \"frm1701q:txtSheets\"\nButton \"nav-home\"\nText \"Home\"\n",
         ));
@@ -648,6 +683,9 @@ mod tests {
 
     #[test]
     fn a_locked_account_admits_only_the_redacted_env_guard() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use std::time::Duration;
 
         use gpui_agent::protocol::{Op, Request};
@@ -668,12 +706,14 @@ mod tests {
                 args: serde_json::json!({}),
             },
         ));
+        let shutdown = mailbox.push(Request::new("shutdown", Op::Shutdown));
         let admitted = crate::account_gate::force_locked(|| admit(mailbox.take())).unwrap();
-        assert_eq!(admitted.len(), 1);
+        assert_eq!(admitted.len(), 2);
         assert!(matches!(
             &admitted[0].request.op,
             Op::Invoke { name, .. } if name == "app.env_guard"
         ));
+        assert!(matches!(&admitted[1].request.op, Op::Shutdown));
         for (request, pending) in [(invoke, "profile.list"), (hello, "the handshake")] {
             let response = request.recv_timeout(Duration::from_millis(200)).unwrap();
             assert!(!response.ok, "{pending} was let in while locked");
@@ -683,11 +723,41 @@ mod tests {
             );
         }
         assert!(guard.recv_timeout(Duration::from_millis(20)).is_err());
+        assert!(shutdown.recv_timeout(Duration::from_millis(20)).is_err());
+    }
+
+    #[test]
+    fn a_locked_host_gate_still_answers_shutdown() {
+        crate::test_isolation::run_in_child(
+            "agent::tests::a_locked_host_gate_still_answers_shutdown",
+            || {
+                use std::cell::RefCell;
+                use std::time::Duration;
+
+                use gpui_agent::protocol::{Op, Request};
+
+                let mailbox = AgentMailbox::new();
+                let shutdown = mailbox.push(Request::new("shutdown", Op::Shutdown));
+                let session = RefCell::new(Session::new(session::UiQueue::new()));
+                let quit = drain_gated(
+                    &mailbox,
+                    &session,
+                    || panic!("shutdown needs no tree"),
+                    || Err(HostLock::Locked("The app is locked.".to_owned())),
+                );
+                assert!(quit, "the drain reports the agent's shutdown while locked");
+                let response = shutdown
+                    .recv_timeout(Duration::from_millis(200))
+                    .expect("shutdown is answered, not refused");
+                assert!(response.ok, "shutdown reply: {:?}", response.error);
+                assert!(session.borrow().needs_db(), "shutdown opened no database");
+            },
+        );
     }
 
     fn isolated_lock_test(name: &str, body: impl FnOnce()) {
         const CHILD: &str = "BIR_AGENT_LOCK_TEST_CHILD";
-        if std::env::var_os(CHILD).is_some_and(|running| running == name) {
+        if bir_core::test_env::var_os(CHILD).is_some_and(|running| running == name) {
             body();
             return;
         }
@@ -706,6 +776,9 @@ mod tests {
 
     #[test]
     fn a_locked_room_refuses_the_agent_until_a_host_check_unlocks_it() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         isolated_lock_test(
             "a_locked_room_refuses_the_agent_until_a_host_check_unlocks_it",
             || {
@@ -761,6 +834,9 @@ mod tests {
 
     #[test]
     fn a_host_gate_admits_only_dataless_tools_and_does_no_host_work() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use std::cell::RefCell;
         use std::time::Duration;
 
@@ -836,6 +912,9 @@ mod tests {
 
     #[test]
     fn a_host_token_stands_in_only_when_the_environment_opted_in_without_one() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let missing = || Err(SecurityError::LoopbackRequiresToken);
         let given = with_fallback_token(
             missing(),
@@ -890,6 +969,9 @@ mod tests {
 
     #[test]
     fn database_kind_is_test_only_for_test_env_or_a_path_outside_the_data_dir() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let data = Path::new("/tmp/ebir-data");
         assert_eq!(database_kind_for(true, None, data), "test");
         assert_eq!(
@@ -907,6 +989,9 @@ mod tests {
     /// is not a test run (any value used to count).
     #[test]
     fn database_kind_reads_the_test_env_as_bir_core_does() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         for (value, kind) in [
             (Some("0"), "real"),
             (Some("false"), "real"),
@@ -915,7 +1000,7 @@ mod tests {
             (Some("1"), "test"),
             (Some("true"), "test"),
         ] {
-            temp_env::with_vars(
+            bir_core::test_env::with_vars(
                 [("EBIR_TEST_ENV", value), ("BIR_DATABASE_PATH", None)],
                 || assert_eq!(database_kind(), kind, "{value:?}"),
             );
@@ -950,11 +1035,17 @@ mod drain_interval_tests {
 
     #[test]
     fn idle_until_first_request() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         assert_eq!(drain_interval(None, IDLE), IDLE);
     }
 
     #[test]
     fn fast_while_busy_then_back_to_idle() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         assert_eq!(
             drain_interval(Some(Duration::ZERO), IDLE),
             Duration::from_millis(1)

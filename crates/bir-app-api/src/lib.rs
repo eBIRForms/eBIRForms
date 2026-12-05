@@ -16,6 +16,7 @@ pub mod client_scope;
 pub mod client_session;
 pub mod cloud_account;
 pub mod cloud_email;
+pub mod cloud_pin_reset;
 pub mod dashboard_module;
 pub mod hooks;
 pub mod host_lock;
@@ -33,6 +34,8 @@ pub mod send_state;
 pub mod session;
 pub mod static_html;
 pub mod tax_profile_module;
+#[cfg(test)]
+pub(crate) mod test_isolation;
 
 pub use bir_module::module;
 pub use gpui_shell as host;

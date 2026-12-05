@@ -1,0 +1,71 @@
+{
+ "v": 1,
+ "name": "lock-quit-reopen",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "frame-before-quit",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "quit",
+   "op": "keybinding",
+   "binding": "$quit_key",
+   "scope": "global",
+   "confirm": true
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "pin-first",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "pin-page-proof",
+   "op": "assert",
+   "target": "owner-lock-pin",
+   "screenshot": true
+  },
+  {
+   "id": "frame-absent",
+   "op": "assert",
+   "target": "frame",
+   "exists": false
+  },
+  {
+   "id": "type-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "same-room-frame",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "not-first-run",
+   "op": "assert",
+   "target": "setup-solo",
+   "exists": false
+  },
+  {
+   "id": "not-sign-in",
+   "op": "assert",
+   "target": "gate-email",
+   "exists": false
+  }
+ ],
+ "params": [
+  "owner_pin",
+  "quit_key"
+ ]
+}

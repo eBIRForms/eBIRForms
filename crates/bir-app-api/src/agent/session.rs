@@ -13,6 +13,7 @@ use bir_core::forms::{
 };
 use bir_core::profile::TaxpayerProfile;
 use bir_core::profile::TaxpayerType;
+use bir_core::tax_profile::YearFactsPatch;
 use bir_core::tax_profile::{
     BranchFacts, BranchField, BranchUpdate, FieldSetting, FormTemplate, NewTaxpayer, TaxpayerUpdate,
 };
@@ -48,7 +49,17 @@ impl UiQueue {
 
     pub fn push(&self, value: Value) {
         if !self.discard {
-            self.inner.lock().expect("agent ui queue").push_back(value);
+            // #527: the command is stamped with the session epoch of the account that
+            // asked for it. A sign-in advances the epoch, and `pop` drops every entry
+            // stamped before it, so one account's queued actions never apply under another.
+            let stamped = json!({
+                "epoch": bir_core::session_epoch::current(),
+                "command": value,
+            });
+            self.inner
+                .lock()
+                .expect("agent ui queue")
+                .push_back(stamped);
         }
     }
 
@@ -59,10 +70,26 @@ impl UiQueue {
 
     pub fn pop(&self) -> Option<Value> {
         if self.discard {
-            None
-        } else {
-            self.inner.lock().expect("agent ui queue").pop_front()
+            return None;
         }
+        let mut queue = self.inner.lock().expect("agent ui queue");
+        loop {
+            let front = queue.pop_front()?;
+            // Entries stamped before the current session never apply: a sign-in or
+            // sign-out advances the epoch, and the account they belonged to is gone.
+            let stamped_epoch = front.get("epoch").and_then(Value::as_u64);
+            if stamped_epoch == Some(bir_core::session_epoch::current())
+                && let Some(command) = front.get("command").cloned()
+            {
+                return Some(command);
+            }
+        }
+    }
+
+    /// Drop everything still waiting. A close or room switch makes a queued command stale: it was
+    /// issued against the room that is gone and must never run in the next one.
+    pub fn clear(&self) {
+        self.inner.lock().expect("agent ui queue").clear();
     }
 }
 
@@ -154,6 +181,7 @@ impl Session {
         self.db_generation = None;
         self.selected_tin = None;
         self.open = None;
+        self.commands.clear();
     }
 
     pub fn needs_db(&self) -> bool {
@@ -333,6 +361,23 @@ impl Session {
                 .ok_or("profile.save requires args.tin")?,
         )?;
         let name = optional_str(args, "name");
+        // The client-PIN fixture is compiled only into debug/test builds. The shipped
+        // release CLI must not contain a code path that writes a taxpayer PIN hash.
+        #[cfg(debug_assertions)]
+        let pin = optional_str(args, "pin");
+        #[cfg(debug_assertions)]
+        if let Some(pin) = pin.as_deref() {
+            if pin.len() != 4 || !pin.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err("profile.save args.pin must be exactly 4 digits".to_string());
+            }
+            if !bir_core::db::test_environment() {
+                return Err("profile.save args.pin is a test-environment fixture only".to_string());
+            }
+        }
+        #[cfg(not(debug_assertions))]
+        if args.get("pin").is_some() {
+            return Err("profile.save args.pin exists only in debug/test builds".to_string());
+        }
         let birth = optional_str(args, "birth_date")
             .map(|raw| {
                 chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d")
@@ -420,6 +465,12 @@ impl Session {
                 .map_err(|error| error.to_string())?;
             created.taxpayer.name
         };
+        #[cfg(debug_assertions)]
+        if let Some(pin) = pin {
+            let pin_hash = bir_core::pin::hash(&pin).map_err(|error| error.to_string())?;
+            db.set_taxpayer_pin_hash(&root, Some(&pin_hash))
+                .map_err(|error| error.to_string())?;
+        }
         if db
             .get_setting("access_mode")
             .map_err(|error| error.to_string())?
@@ -428,6 +479,28 @@ impl Session {
             db.set_setting("admin_tin_root", &root)
                 .map_err(|error| error.to_string())?;
             db.set_setting("access_mode", "solo")
+                .map_err(|error| error.to_string())?;
+        }
+        let year_facts = [
+            "tax_classification",
+            "income_tax_election",
+            "eopt_tier",
+            "business_start_date",
+            "line_of_business",
+            "is_government_withholding_entity",
+            "atc_codes",
+        ]
+        .iter()
+        .filter_map(|key| {
+            args.get(*key)
+                .map(|value| ((*key).to_string(), value.clone()))
+        })
+        .collect::<Map<_, _>>();
+        if !year_facts.is_empty() {
+            let year = require_year(args, "profile.save")?;
+            let patch = YearFactsPatch::from_json(&Value::Object(year_facts))
+                .map_err(|error| error.to_string())?;
+            db.set_year_facts(&full, year, &patch)
                 .map_err(|error| error.to_string())?;
         }
         drop(db);
@@ -957,6 +1030,71 @@ impl Session {
             object.insert("refused".into(), Value::Object(refused));
         }
         Ok(DispatchResult::json(result))
+    }
+
+    /// Test-driver fixture for the receipt-authenticity screens: store one unverified
+    /// receipt beside an already Submitted return. This is deliberately unavailable
+    /// outside the e2e/test environment; it writes no mail and never confirms anything.
+    fn test_store_unverified_receipt(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if std::env::var("EBIR_TEST_ENV").ok().as_deref() != Some("1") {
+            return Err(
+                "test.store_unverified_receipt is available only in the test environment".into(),
+            );
+        }
+        let code = args
+            .get("code")
+            .and_then(Value::as_str)
+            .ok_or("test.store_unverified_receipt requires args.code")?;
+        let year = require_year(args, "test.store_unverified_receipt")?;
+        let period = optional_u8(args, "period").unwrap_or(0);
+        let tin = self.taxpayer(args, "test.store_unverified_receipt")?;
+        let db = self.lock_db()?;
+        let draft: Value = db
+            .get_form_draft(&tin, code, year, Some(period))
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| {
+                format!(
+                    "test.store_unverified_receipt found no stored {code} return for the period"
+                )
+            })?;
+        let status = draft
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if status != "Submitted" {
+            return Err(format!(
+                "test.store_unverified_receipt needs a Submitted return, not {status}"
+            ));
+        }
+        let filename = draft
+            .get("submission_filename")
+            .and_then(Value::as_str)
+            .ok_or("the Submitted return has no submission filename")?;
+        let now = chrono::Utc::now();
+        let confirmation = bir_core::receipt::BirReceiptConfirmation {
+            filename: filename.to_string(),
+            date_received: now.date_naive(),
+            time_received: now.time(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: format!("Test fixture receipt for {filename}"),
+            raw_html: None,
+        };
+        let (receipt, _) = db
+            .save_submission_receipt_with_email_date_and_authentication(
+                &confirmation,
+                Some(&now.to_rfc3339()),
+                Some(&bir_core::receipt_auth::ReceiptAuthenticationVerdict::default()),
+            )
+            .map_err(|error| error.to_string())?;
+        let (_, root) = tin_parts(&tin)?;
+        drop(db);
+        self.commands
+            .push(json!({"op": "refresh", "tin_root": root}));
+        Ok(DispatchResult::json(json!({
+            "stored": true,
+            "receipt_id": receipt.id,
+            "authenticity": "NoEvidence",
+        })))
     }
 
     fn form_needs_you(&mut self) -> Result<DispatchResult, String> {
@@ -1509,6 +1647,152 @@ impl Session {
         Ok(DispatchResult::json(outcome))
     }
 
+    /// Test-only evidence fixture: make the open 2551Q a queued row, optionally with the
+    /// restore-held relay evidence a whole-database restore preserves. The invoke is refused
+    /// outside the test environment and never wakes the submission worker.
+    fn test_restore_hold(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err("test.restore_hold exists only in the test environment".into());
+        }
+        // The evidence compares two stable queue states; the worker itself is proved in bir-core.
+        bir_core::background_cron::set_submission_paused(true);
+        let hold = args.get("hold").and_then(Value::as_bool) != Some(false);
+        let claimed = args.get("claimed").and_then(Value::as_bool) == Some(true);
+        // `started: false` leaves the fixture's own claim unstarted: the restore-held row a
+        // crash leaves when the worker had the claim but the upload never began. Nothing
+        // reached the relay, so there is nothing to resolve and the person cancels the queue.
+        let started = args.get("started").and_then(Value::as_bool) != Some(false);
+        let (kind, draft_value) = {
+            let open = self.open.as_ref().ok_or("open a 2551Q first (form.open)")?;
+            (open.kind, open.draft.clone())
+        };
+        if kind != AgentFormKind::Form2551Q {
+            return Err("test.restore_hold supports only an open 2551Q".into());
+        }
+        let mut typed: Form2551QDraft =
+            serde_json::from_value(draft_value).map_err(|error| error.to_string())?;
+        let was_queued = matches!(typed.status, FilingStatus::Queued);
+        if matches!(typed.status, FilingStatus::Draft) {
+            // The fixture needs one valid invented 2551Q, never a validation bypass: the
+            // recipe/profile supplies contact facts; only the unanswered election is filled here.
+            if matches!(
+                typed.item_13_election,
+                bir_core::forms::form_2551q::Item13Election::Unanswered
+            ) {
+                typed.item_13_election = bir_core::forms::form_2551q::Item13Election::EightPercent;
+            }
+            typed.transition_to_queued().map_err(|errors| {
+                errors
+                    .iter()
+                    .map(|(field, message)| format!("{field}: {message}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })?;
+        }
+        if !matches!(typed.status, FilingStatus::Queued) {
+            return Err(format!(
+                "this return is {:?}, not a Draft or Queued",
+                typed.status
+            ));
+        }
+        let mark = |typed: &mut Form2551QDraft| {
+            typed.set_queue_auth_source(QueueAuthSource::AgentConfirm);
+            typed.restored_send_hold = hold;
+            if claimed {
+                typed.submission_claim_token = None;
+                typed.submission_claimed_at = None;
+                typed.submission_claim_lease_until = None;
+                typed.submission_put_started_at = None;
+                typed.relay_pending = None;
+            } else {
+                typed.submission_claim_token = None;
+                typed.submission_claimed_at = None;
+                typed.submission_claim_lease_until = None;
+                typed.submission_put_started_at = None;
+                typed.relay_pending = hold.then(|| {
+                    json!({
+                        "server": "http://localhost:3008",
+                        "submission_id": "restore-hold-proof",
+                        "jti": "restore-hold-proof-ticket",
+                        "xml_sha256": "0".repeat(64),
+                        "opening": false,
+                        "noted_at": "2026-12-03T00:00:00Z",
+                    })
+                    .to_string()
+                });
+            }
+        };
+        mark(&mut typed);
+        let db = self.lock_db()?;
+        if was_queued {
+            let stored = db
+                .get_2551q_draft(&typed.tin, typed.taxable_year, typed.quarter)
+                .map_err(|error| error.to_string())?
+                .filter(|stored| matches!(stored.status, FilingStatus::Queued))
+                .unwrap_or_else(|| typed.clone());
+            let mut without_id = stored.clone();
+            without_id.id = None;
+            typed = db
+                .cancel_queued_2551q_submission(&without_id)
+                .or_else(|_| db.cancel_queued_2551q_submission(&stored))
+                .map_err(|error| error.to_string())?;
+            typed.transition_to_queued().map_err(|errors| {
+                errors
+                    .iter()
+                    .map(|(field, message)| format!("{field}: {message}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })?;
+            mark(&mut typed);
+        }
+        let id = db
+            .save_queued_2551q_draft_and_election(&typed)
+            .map_err(|error| error.to_string())?;
+        typed.id = Some(id);
+        if claimed {
+            let claim = db
+                .claim_queued_2551q_submission(
+                    &typed.tin,
+                    typed.taxable_year,
+                    typed.quarter,
+                    &typed.queued_submission_fingerprint,
+                    &typed.next_retry_at,
+                    typed.submission_attempts,
+                )
+                .map_err(|error| error.to_string())?;
+            let bir_core::db::Claim2551QSubmissionResult::Claimed { draft, token } = claim else {
+                return Err("the fixture's queued row could not be claimed".into());
+            };
+            if started
+                && !db
+                    .mark_claimed_2551q_put_started(
+                        &typed.tin,
+                        typed.taxable_year,
+                        typed.quarter,
+                        &token,
+                    )
+                    .map_err(|error| error.to_string())?
+            {
+                return Err("the fixture's claim could not be marked mid-upload".into());
+            }
+            typed = db
+                .get_2551q_draft(&typed.tin, typed.taxable_year, typed.quarter)
+                .map_err(|error| error.to_string())?
+                .unwrap_or(draft);
+        }
+        drop(db);
+        if let Some(open) = self.open.as_mut() {
+            open.draft = serde_json::to_value(&typed).map_err(|error| error.to_string())?;
+        }
+        Ok(DispatchResult::json(json!({
+            "ok": true,
+            "id": id,
+            "queued": true,
+            "restore_held": hold,
+            "claimed": claimed,
+        })))
+    }
+
     /// With `discard: true`, closes without writing the agent's copy. The NSH
     /// window saves the filer's typing on leave; classic GPUI `enterView`
     /// switches views without saving unsaved typing.
@@ -1646,6 +1930,19 @@ const INVOKES: &[Invoke] = &[
         session.form_review_in_app()
     }),
     invoke("form.send", |session, _| session.form_send()),
+    invoke("test.pause_submission", |_, _| {
+        if !bir_core::db::test_environment() {
+            return Err("test.pause_submission exists only in the test environment".into());
+        }
+        bir_core::background_cron::set_submission_paused(true);
+        Ok(DispatchResult::json(json!({"paused": true})))
+    }),
+    invoke("test.restore_hold", |session, args| {
+        session.test_restore_hold(args)
+    }),
+    invoke("test.store_unverified_receipt", |session, args| {
+        session.test_store_unverified_receipt(args)
+    }),
     invoke("form.save_draft", |session, _| session.form_save_draft()),
     invoke("form.dismiss", |session, args| session.form_dismiss(args)),
     // Named so the refusal says why; none of them does anything.
@@ -2321,6 +2618,99 @@ fn stored_send_facts(db: &Database, id: Option<i64>) -> Result<SendFacts, String
 
 #[cfg(test)]
 mod tests {
+    /// #527: a command one account queued never applies after another signs in — proven
+    /// through the machine's real verbs: the epoch the queue compares against is advanced
+    /// by `sign_out` and `signed_in` themselves, never set by hand.
+    #[test]
+    fn a_queued_command_dies_with_its_accounts_session() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::join_claim_threads();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+
+        let stored_a = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_a, 1).expect("A signs in");
+        let queue = UiQueue::new();
+        crate::agent::install_queue(queue.clone());
+        queue.push(json!({"op": "go", "view": "returns"}));
+        assert!(
+            queue.pop().is_some(),
+            "the same session takes its own command"
+        );
+        queue.push(json!({"op": "go", "view": "returns"}));
+
+        // The real transition: A signs out, B signs in. Both verbs advance the machine's
+        // epoch exactly as production's do.
+        crate::session::sign_out();
+        assert!(
+            queue.inner.lock().unwrap().is_empty(),
+            "closing the account session clears its queued commands immediately"
+        );
+        let stored_b = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-b".into(),
+            refresh_token: "refresh-b".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-b".into(),
+            email: Some("user-b@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_b, 1).expect("B signs in");
+        assert!(
+            queue.pop().is_none(),
+            "after the sign-out and the other account's sign-in the queued command is gone"
+        );
+
+        // Put the machine back for the next test in the process.
+        crate::session::sign_out();
+        crate::session::join_claim_threads();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+        crate::agent::install_queue(UiQueue::new());
+    }
+
+    #[test]
+    fn rebuild_clears_commands_queued_for_the_old_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let queue = UiQueue::new();
+        let mut session = Session::new(queue.clone());
+        queue.push(json!({"op": "go", "view": "returns"}));
+        session.rebuild();
+        assert!(
+            queue.inner.lock().unwrap().is_empty(),
+            "the rebuild drops the old room's queue immediately"
+        );
+    }
+
     use super::*;
     use gpui_agent::protocol::{Op, Request, ScreenshotMode};
     use gpui_agent::{handle_request, screenshot_unavailable};
@@ -2338,6 +2728,21 @@ mod tests {
         let mut session = Session::new(UiQueue::new());
         session.set_db(db, None);
         session
+    }
+
+    #[test]
+    fn rebuild_clears_commands_queued_against_the_old_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let commands = UiQueue::new();
+        commands.push(json!({"op": "go", "view": "filings"}));
+        let mut session = Session::new(commands.clone());
+        session.rebuild();
+        assert!(
+            commands.pop().is_none(),
+            "a room rebuild drops stale UI commands"
+        );
     }
 
     /// Every top-level argument each invoke's handler reads. `call` refuses
@@ -2386,6 +2791,12 @@ mod tests {
         ),
         ("form.review_in_app", &[]),
         ("form.send", &[]),
+        ("test.pause_submission", &[]),
+        ("test.restore_hold", &["hold", "claimed", "started"]),
+        (
+            "test.store_unverified_receipt",
+            &["code", "year", "period", "tin"],
+        ),
         ("form.save_draft", &[]),
         ("form.dismiss", &["discard"]),
         ("form.file", &[]),
@@ -2406,6 +2817,15 @@ mod tests {
         "zip_code",
         "phone",
         "email",
+        "pin",
+        "year",
+        "tax_classification",
+        "income_tax_election",
+        "eopt_tier",
+        "business_start_date",
+        "line_of_business",
+        "is_government_withholding_entity",
+        "atc_codes",
     ];
     const FORMS_SET_ARGS: &[&str] = &["confirm", "year", "tin", "q", "codes", "reason"];
     const FORM_OPEN_ARGS: &[&str] = &["code", "year", "period", "tin", "q"];
@@ -2490,6 +2910,9 @@ mod tests {
     /// the session answers, or the difference must be named above.
     #[test]
     fn the_recipe_schema_file_matches_the_invoke_table() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../agent-recipes/bir.schema.json"
@@ -2589,11 +3012,55 @@ mod tests {
         .unwrap()
     }
 
+    #[test]
+    fn profile_save_seeds_the_year_facts_a_2551q_smoke_profile_needs() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_scratch(&mut session);
+        let db = session.db.as_ref().unwrap().clone();
+        db.lock().unwrap().add_tax_year(TIN, 2026, false).unwrap();
+        let answer = call(
+            &mut session,
+            "profile.save",
+            json!({
+                "tin": TIN,
+                "year": 2026,
+                "tax_classification": "SelfEmployed",
+                "income_tax_election": "EightPercent",
+                "eopt_tier": "Micro",
+                "business_start_date": "2020-01-01",
+                "line_of_business": "E2E services"
+            }),
+        )
+        .unwrap();
+        assert_eq!(answer["status"], "ok", "{answer}");
+        let facts = db.lock().unwrap().year_facts(TIN, 2026).unwrap().unwrap();
+        assert_eq!(facts.business_start_date.unwrap().to_string(), "2020-01-01");
+        assert_eq!(facts.line_of_business.as_deref(), Some("E2E services"));
+        assert!(matches!(
+            facts.tax_classification,
+            Some(bir_core::profile::TaxClassification::SelfEmployed)
+        ));
+        assert!(matches!(
+            facts.income_tax_election,
+            Some(bir_core::profile::IncomeTaxElection::EightPercent)
+        ));
+        assert!(matches!(
+            facts.eopt_tier,
+            Some(bir_core::profile::EoptTier::Micro)
+        ));
+    }
+
     /// The assistant's 2551Q send (`send_draft`) for a year whose facts
     /// were just set and a profile with no confirmed version: it queues,
     /// and Item 13 becomes the year's election on the head office.
     #[test]
     fn the_2551q_send_needs_no_confirmed_profile_version() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let db = Database::open_ephemeral().expect("ephemeral database");
         db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
             tin_root: "000123453".into(),
@@ -2639,6 +3106,9 @@ mod tests {
 
     #[test]
     fn hello_names_bir_shell_and_screenshot_stays_unavailable() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = Session::new(UiQueue::new());
         let hello = handle_request(&mut session, Request::new("1", Op::Hello), None, None);
         assert!(hello.ok, "{hello:?}");
@@ -2670,8 +3140,11 @@ mod tests {
 
     #[test]
     fn env_guard_answers_without_a_database_or_values() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = Session::new(UiQueue::new());
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
@@ -2697,8 +3170,11 @@ mod tests {
 
     #[test]
     fn app_info_reports_dotenv_guard_names_and_presence_never_values() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
@@ -2724,6 +3200,9 @@ mod tests {
 
     #[test]
     fn profile_save_refuses_to_create_in_a_client_session() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         {
             let db = session.lock_db().unwrap();
@@ -2751,8 +3230,69 @@ mod tests {
         );
     }
 
+    #[cfg(debug_assertions)]
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn profile_save_pin_is_not_compiled_into_release_builds() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        let error = call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "pin": "4321"}),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "profile.save args.pin exists only in debug/test builds"
+        );
+        assert!(
+            session
+                .lock_db()
+                .unwrap()
+                .get_taxpayer(ROOT)
+                .unwrap()
+                .is_none(),
+            "the refused fixture argument did not create or alter a taxpayer"
+        );
+    }
+
+    #[test]
+    fn profile_save_can_seed_a_fixture_client_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "pin": "4321"}),
+        )
+        .unwrap();
+        let stored = session
+            .lock_db()
+            .unwrap()
+            .taxpayer_credentials(ROOT)
+            .unwrap()
+            .pin_hash
+            .expect("client PIN hash");
+        assert!(matches!(
+            bir_core::pin::check(&stored, "4321"),
+            Ok(bir_core::pin::Check::Match { .. })
+        ));
+        assert!(matches!(
+            bir_core::pin::check(&stored, "1234"),
+            Ok(bir_core::pin::Check::Miss)
+        ));
+    }
+
     #[test]
     fn profile_save_lists_and_sets_solo_on_a_scratch_database() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         let saved = save_scratch(&mut session);
         assert_eq!(saved["tin"], TIN);
@@ -2796,6 +3336,9 @@ mod tests {
     /// and leaves the name alone when none is given.
     #[test]
     fn profile_save_stores_birth_date_on_an_existing_taxpayer() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         let saved = call(
@@ -2821,6 +3364,9 @@ mod tests {
 
     #[test]
     fn form_open_fill_and_validate_use_the_scratch_draft() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         while session.commands.pop().is_some() {}
@@ -2886,6 +3432,9 @@ mod tests {
 
     #[test]
     fn form_fields_can_read_locked_profile_email_without_making_it_fillable() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         store_1701q(&mut session, 1, &graduated_1701q());
@@ -2934,6 +3483,9 @@ mod tests {
 
     #[test]
     fn recipe_is_generated_from_the_template_and_the_previous_return() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         let blank = call(&mut session, "recipe.generate", json!({"code": "1701Q"})).unwrap();
@@ -3073,6 +3625,9 @@ mod tests {
     /// as `form.open` does.
     #[test]
     fn check_of_a_later_2551q_quarter_holds_the_filed_q1_item_13() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         let later = json!({"code": "2551Q", "year": 2026, "period": 2, "tin": TIN});
@@ -3108,6 +3663,9 @@ mod tests {
     /// box until Edit opens it in the app, so a strict check could not pass.
     #[test]
     fn a_penalty_stop_is_not_a_recipe_input() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         let key = "frm2551Qv2018:txt20";
@@ -3139,6 +3697,9 @@ mod tests {
     /// Every value `form.schema` offers for a fillable box is one `fill` takes.
     #[test]
     fn schema_choices_are_the_ones_fill_accepts() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         let mut wrong = Vec::new();
@@ -3182,6 +3743,9 @@ mod tests {
     /// The review's three cases on the generated recipe's strict check.
     #[test]
     fn strict_check_is_on_the_stored_draft_and_refuses_discarded_inputs() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         let valid = json!({
@@ -3275,6 +3839,9 @@ mod tests {
     /// 1701Q Item 16A is asked only under graduated rates.
     #[test]
     fn eight_percent_recipe_does_not_require_the_deduction_method() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         let made = call(&mut session, "recipe.generate", json!({"code": "1701Q"})).unwrap();
@@ -3471,6 +4038,9 @@ mod tests {
     /// out: the runner drops the argument from both the check and the fill.
     #[test]
     fn generated_recipe_runs_an_eight_percent_return_without_the_deduction_method() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         let made = call(
@@ -3498,6 +4068,9 @@ mod tests {
 
     #[test]
     fn generated_recipe_waits_for_approval_before_saving_a_rate_change() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         store_1701q(&mut session, 1, &graduated_1701q());
@@ -3520,6 +4093,9 @@ mod tests {
     /// 25A is then not asked for, and the recipe runs without it.
     #[test]
     fn spouse_eight_percent_recipe_does_not_require_the_spouse_deduction_method() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         let mut history = graduated_1701q();
@@ -3601,6 +4177,9 @@ mod tests {
     /// stops the recipe before the form opens.
     #[test]
     fn strict_check_refuses_a_tax_rate_the_atc_replaces() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         let check = |session: &mut Session, fields: &Value, strict: bool| {
@@ -3663,6 +4242,9 @@ mod tests {
     /// it opens the form, and runs with a zero in the inactive box.
     #[test]
     fn generated_recipe_stops_on_a_discarded_amount() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         // An itemized return with cost of sales, so the recipe asks for it.
@@ -3706,6 +4288,9 @@ mod tests {
     /// needs approval before the recipe can continue.
     #[test]
     fn explicit_stop_on_the_deduction_method_is_asked_again() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         store_1701q(&mut session, 1, &graduated_1701q());
@@ -3760,6 +4345,9 @@ mod tests {
     /// answer is kept, not discarded.
     #[test]
     fn strict_check_accepts_a_spouse_rate_that_replaces_a_stored_one() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         // No window: the switch drops the spouse's graduated entries, which a
         // window would ask the filer about first.
         let mut session = session();
@@ -3822,6 +4410,9 @@ mod tests {
 
     #[test]
     fn a_fill_that_removes_what_the_filer_typed_waits_for_the_window() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         store_1701q(&mut session, 1, &graduated_1701q());
@@ -3894,6 +4485,9 @@ mod tests {
     /// dropped: it saves its own copy of the return whole.
     #[test]
     fn a_fill_that_only_drops_an_answer_tells_the_window() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         store_1701q(&mut session, 1, &graduated_1701q());
@@ -3939,6 +4533,9 @@ mod tests {
     /// gone) is still dismissed: no other call can close it.
     #[test]
     fn a_held_return_that_cannot_be_reloaded_is_still_dismissed() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         store_1701q(&mut session, 1, &graduated_1701q());
@@ -3967,6 +4564,9 @@ mod tests {
     /// taken as "the newest return".
     #[test]
     fn recipe_generate_refuses_a_year_or_period_it_cannot_read() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         store_1701q(&mut session, 2, &graduated_1701q());
@@ -4000,6 +4600,9 @@ mod tests {
     /// refused, never read as "the newest return".
     #[test]
     fn recipe_generate_reads_the_history_before_the_period_named() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         store_1701q(&mut session, 1, &graduated_1701q());
@@ -4029,6 +4632,9 @@ mod tests {
     /// other boxes are taken and the window is not told to drop it.
     #[test]
     fn a_fill_refuses_to_drop_a_required_choice_and_keeps_its_fields() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         store_1701q(&mut session, 1, &graduated_1701q());
@@ -4069,6 +4675,9 @@ mod tests {
     /// reset Part V Item 6 are applied before an Item 6 amount either way.
     #[test]
     fn form_fill_and_check_put_1701ms_reset_choices_before_amounts() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let amount = "frm1701MS:txtTaxPaidPreviouslyFiledNo6a";
         let choice = "frm1701MS:txtTaxpayerNo11group";
         let amended = "frm1701MS:txtAmendedYesNo2";
@@ -4128,6 +4737,9 @@ mod tests {
 
     #[test]
     fn form_check_validates_without_writing() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         while session.commands.pop().is_some() {}
@@ -4172,6 +4784,9 @@ mod tests {
 
     #[test]
     fn form_check_with_an_empty_2551q_item15_files_zero() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         call(
             &mut session,
@@ -4215,6 +4830,9 @@ mod tests {
 
     #[test]
     fn refusals_and_forms_set_stay_gated() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         let file = call(&mut session, "form.file", json!({})).unwrap_err();
@@ -4262,6 +4880,9 @@ mod tests {
 
     #[test]
     fn dues_profile_scope_needs_a_selected_taxpayer() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         let error = call(&mut session, "dues.list", json!({"scope": "profile"})).unwrap_err();
         assert!(error.contains("requires a selected profile"), "{error}");
@@ -4271,6 +4892,9 @@ mod tests {
 
     #[test]
     fn send_without_a_grant_asks_and_an_invalid_draft_is_not_queued() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -4428,6 +5052,9 @@ mod tests {
 
     #[test]
     fn an_assistant_yes_to_no_shown_in_the_window_says_the_clearing_once() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         let (kind, before, id) = open_1701a_with_foreign_tax(&mut session);
         ask_foreign_tax_removal(&mut session);
@@ -4455,6 +5082,9 @@ mod tests {
 
     #[test]
     fn an_assistant_yes_to_no_cancel_does_not_suppress_the_later_notice() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         let (kind, before, id) = open_1701a_with_foreign_tax(&mut session);
         ask_foreign_tax_removal(&mut session);
@@ -4486,6 +5116,9 @@ mod tests {
 
     #[test]
     fn an_assistant_yes_to_no_continue_readback_keeps_the_clearing_report() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         let (kind, before, id) = open_1701a_with_foreign_tax(&mut session);
         ask_foreign_tax_removal(&mut session);
@@ -4517,6 +5150,9 @@ mod tests {
 
     #[test]
     fn an_assistant_yes_to_no_cancel_then_dismiss_forgets_the_report() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         let (_kind, before, id) = open_1701a_with_foreign_tax(&mut session);
         ask_foreign_tax_removal(&mut session);
@@ -4558,6 +5194,9 @@ mod tests {
 
     #[test]
     fn an_assistant_yes_to_no_shown_in_the_window_reports_its_clearing() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         call(
@@ -4599,6 +5238,9 @@ mod tests {
 
     #[test]
     fn form_open_records_a_dormant_2551q_item16_clearing_as_pending() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         call(
             &mut session,
@@ -4639,6 +5281,9 @@ mod tests {
 
     #[test]
     fn form_fill_lets_the_assistant_write_1601fq_schedule1_only_at_item_13_yes() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use bir_core::forms::agent::draft_locks::schedule1_1601fq as gate;
         use bir_core::forms::form_1601fq::{Form1601FqDraft, Form1601FqTaxRelief};
 
@@ -4700,6 +5345,9 @@ mod tests {
 
     #[test]
     fn form_fill_1601fq_item4_no_asks_the_official_sentence_only_with_rows() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use bir_core::forms::form_1601fq::{Form1601FqAtcRow, Form1601FqCategory, Form1601FqDraft};
 
         fn fq_session(withheld: Option<bool>, with_part_ii_row: bool) -> Session {
@@ -4790,6 +5438,9 @@ mod tests {
 
     #[test]
     fn form_open_records_a_dormant_1601fq_schedule1_clearing_by_stable_row() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use bir_core::forms::form_1601fq::{Form1601FqDraft, Form1601FqTaxRelief};
 
         let mut session = session();
@@ -4869,6 +5520,9 @@ mod tests {
 
     #[test]
     fn form_fill_records_an_assistant_recompute_clearing_from_the_stored_row() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         call(
             &mut session,
@@ -4945,6 +5599,9 @@ mod tests {
 
     #[test]
     fn form_fill_holds_the_previous_payment_gate_and_accepts_zero_spellings() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         open_1600pt(&mut session);
         let kind = AgentFormKind::Queueable(bir_core::forms::queueable::QueueableKind::Form1600PT);
@@ -4979,6 +5636,9 @@ mod tests {
 
     #[test]
     fn form_fill_holds_the_three_new_previous_payment_gates() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         for (code, key, path, lock) in [
             (
                 "0619E",
@@ -5024,6 +5684,9 @@ mod tests {
 
     #[test]
     fn form_fill_previous_payment_clears_for_every_yes_to_no_key_shape() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         for (code, group, group_no, yes_key, key, path) in [
             (
                 "0619E",
@@ -5095,6 +5758,9 @@ mod tests {
 
     #[test]
     fn form_fill_already_no_previous_payment_no_click_zeroes_the_dormant_amount() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         for spec in bir_core::forms::agent::draft_locks::previous_payment::SPECS {
             let code = spec.form_code;
             let mut session = session();
@@ -5130,6 +5796,9 @@ mod tests {
 
     #[test]
     fn form_check_previous_payment_clearing_agrees_with_fill() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         session.commands = UiQueue::discarding();
         save_scratch(&mut session);
@@ -5160,6 +5829,9 @@ mod tests {
 
     #[test]
     fn form_fill_previous_payment_yes_to_no_says_the_clearing_once() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         open_1600pt(&mut session);
         let kind = AgentFormKind::Queueable(bir_core::forms::queueable::QueueableKind::Form1600PT);
@@ -5206,6 +5878,9 @@ mod tests {
 
     #[test]
     fn form_fields_and_send_hold_2551q_item16_to_its_gate() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session_with_a_valid_2551q();
         let item16 = bir_core::forms::agent::draft_locks::item16_2551q::KEY;
         let fields = call(&mut session, "form.fields", json!({})).unwrap();
@@ -5262,6 +5937,9 @@ mod tests {
 
     #[test]
     fn form_send_payload_zeroes_2551q_item16_while_shut() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session_with_a_valid_2551q();
         let item16 = bir_core::forms::agent::draft_locks::item16_2551q::KEY;
         let sent = call(&mut session, "form.send", json!({})).unwrap();
@@ -5276,6 +5954,9 @@ mod tests {
 
     #[test]
     fn form_send_queues_a_valid_form_with_gated_rows() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use bir_core::forms::form_2000::{
             Form2000AffixtureMode, Form2000Draft, Form2000OtherParty, Form2000PaymentRow,
             Form2000RemittanceRow, form_2000_atc_option,
@@ -5334,6 +6015,9 @@ mod tests {
 
     #[test]
     fn context_and_review_are_known_invokes() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         let unknown = call(&mut session, "form.context", json!({})).unwrap_err();
@@ -5351,6 +6035,9 @@ mod tests {
 
     #[test]
     fn one_form_lock_refuses_second_open() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5370,6 +6057,9 @@ mod tests {
 
     #[test]
     fn dismiss_clean_form_closes_it() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5387,6 +6077,9 @@ mod tests {
 
     #[test]
     fn agent_dismiss_with_unsaved_edits_is_refused() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5407,6 +6100,9 @@ mod tests {
 
     #[test]
     fn form_dismiss_discard_keeps_another_sessions_saved_value() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_complete(&mut session);
         store_1701q(&mut session, 1, &graduated_1701q());
@@ -5448,6 +6144,9 @@ mod tests {
 
     #[test]
     fn agent_save_draft_clears_unsaved_edits_so_dismiss_succeeds() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5474,6 +6173,9 @@ mod tests {
 
     #[test]
     fn fill_records_source_and_never_overwrites_user_box() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5513,6 +6215,9 @@ mod tests {
 
     #[test]
     fn needs_you_lists_required_empty_boxes() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5552,6 +6257,9 @@ mod tests {
 
     #[test]
     fn validate_returns_field_errors() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5566,7 +6274,42 @@ mod tests {
     }
 
     #[test]
+    fn the_restore_hold_fixture_queues_the_open_row_with_relay_evidence() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_scratch(&mut session);
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040", "registered_address": "1 TEST ST", "zip_code": "1000", "phone": "09170000000", "email": "e2e@example.com"}),
+        )
+        .unwrap();
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "2551Q", "year": 2026, "period": 1, "tin": TIN}),
+        )
+        .unwrap();
+        let answer = call(&mut session, "test.restore_hold", json!({"hold": true})).unwrap();
+        assert_eq!(answer["restore_held"], true);
+        let db = session.db.as_ref().unwrap().lock().unwrap();
+        let stored = db
+            .get_2551q_draft(TIN, 2026, 1)
+            .unwrap()
+            .expect("the fixture stored the row");
+        assert_eq!(stored.status, FilingStatus::Queued);
+        assert!(stored.restored_send_hold);
+        assert!(stored.relay_pending.is_some());
+        assert!(stored.submission_claim_token.is_none());
+    }
+
+    #[test]
     fn form_context_exposes_profile_and_past_returns() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5586,6 +6329,9 @@ mod tests {
     /// have no finished send to tell of: `dry_run` is null, as `form.send` says it.
     #[test]
     fn the_agent_reads_whether_a_send_was_a_test_send() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use crate::send_state::TEST_SENT_LINE;
         let mut session = session();
         save_scratch(&mut session);
@@ -5668,6 +6414,9 @@ mod tests {
     /// decides (a test TIN), so `dry_run` is null until it is sent, and the return does not go "from this computer".
     #[test]
     fn a_queued_answer_says_only_what_its_route_knows() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let relay = queued_answer("2551Q", 7, true, false);
         assert!(relay["dry_run"].is_null(), "{relay}");
         let message = relay["message"].as_str().unwrap();
@@ -5698,6 +6447,9 @@ mod tests {
     /// the opening answer is filled.
     #[test]
     fn form_fill_2552_refuses_page_gated_boxes_until_opened() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5795,6 +6547,9 @@ mod tests {
 
     #[test]
     fn form_fill_1701_fresh_return_refuses_page_gated_boxes() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5866,6 +6621,9 @@ mod tests {
     /// Basis or saying only "computed by BIR's own formulas".
     #[test]
     fn form_fill_1702ex_refuses_popup_owned_schedule_1_and_2_boxes_by_name() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5925,6 +6683,9 @@ mod tests {
 
     #[test]
     fn form_fill_1702mx_nolco_populates_official_xml() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(
@@ -5995,6 +6756,9 @@ mod tests {
 
     #[test]
     fn form_fill_1702mx_nolco_matches_official_sample_xml_byte_for_byte() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let mut session = session();
         save_scratch(&mut session);
         call(

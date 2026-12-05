@@ -8,8 +8,9 @@ import { signal, View } from "nsh";
 import { OsLogin } from "ebirforms/native";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { app, toast } from "../../shell";
+import { app, store, toast } from "../../shell";
 import { PinCells, Spinner, Text, TextField } from "../../ui";
+import { withSystemProof } from "./biometricFlow";
 import { OpenPage, PageButton, PageHeading, SoftLine, TextLink } from "./parts";
 
 /** The migration state the host answered after the last session open or answer (migration_state()). `kind` "none" is no page. */
@@ -256,6 +257,12 @@ export function LegacyUnlockPage() {
       wait.set(0);
       noteMoveCounts(result);
       rereadMigration();
+      // The successful legacy credential is the owner proof the host has already bound. It is
+      // the old file's administrator proof too, so enter that owner session once the account
+      // reload has finished: the reload itself applies the ordinary sign-in lock first.
+      void app.ownerPinAccepted().then(() => {
+        if (app.ownerGate() === "open") app.startSession({ kind: "admin" });
+      });
     } else if (result.kind === "wrong") {
       wait.set(result.wait_secs);
       error.set(result.wait_secs > 0 ? `Too many wrong tries. Try again in ${Math.ceil(result.wait_secs / 60)} minutes.` : "That did not open the older data.");
@@ -265,6 +272,7 @@ export function LegacyUnlockPage() {
     } else error.set("The older data could not be checked. Try again.");
   };
   const tryCredential = async (kind: "pin" | "authenticator" | "recovery_key" | "computer_login", secret = "") => {
+    if (busy()) return;
     busy.set(true);
     error.set(null);
     try {
@@ -284,8 +292,8 @@ export function LegacyUnlockPage() {
         error.set("This computer cannot confirm its login here. Use the old PIN, authenticator code or recovery key, or contact support.");
         return;
       }
-      const proof = await OsLogin.proveOwner("Confirm it is you to open the older data.");
-      if (proof === "verified") await tryCredential("computer_login");
+      const proof = await withSystemProof(() => OsLogin.proveOwner("Confirm it is you to open the older data."));
+      if (proof === "verified") finish(await bir.legacy_unlock_try("computer_login", ""));
       else if (proof === "locked_out") error.set("The computer login is locked. Use the old PIN, authenticator code or recovery key.");
       else if (proof === "unavailable") error.set("The computer login is not available. Use the old PIN, authenticator code or recovery key.");
     } catch {
@@ -338,7 +346,7 @@ export function LegacyUnlockPage() {
           <PageButton testID="legacy-unlock-computer" label="Use this computer's login" busy={busy()} onPress={() => void computerLogin()} />
         </If>
         <If when={!state().computer_login}>
-          <Text variant="meta" tone="fg2" class="text-center">If the old lock is not yours or cannot be opened, contact support through the Help page.</Text>
+          <Text variant="meta" tone="fg2" class="text-center">If the old lock is not yours or cannot be opened, write to support@buwiz.com.</Text>
         </If>
         <View class="items-center">
           <TextLink testID="legacy-unlock-not-mine" label="Not mine" onPress={() => void notMine()} />
@@ -358,7 +366,12 @@ export function OfferPage() {
     error.set(null);
     try {
       const counts = await bir.migration_offer_answer(answer);
-      if (answer === "add") noteMoveCounts(counts);
+      if (answer === "add") {
+        noteMoveCounts(counts);
+        // The import writes inside the already open room behind the shell's back. Drop every cached read
+        // before the page can clear, or Home keeps the pre-offer taxpayer list while reading deadlines fresh.
+        store.bump();
+      }
       rereadMigration();
     } catch (e) {
       error.set(errorText(e));

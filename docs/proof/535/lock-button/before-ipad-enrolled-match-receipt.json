@@ -1,0 +1,60 @@
+{
+  "device": "ipad",
+  "scenario": "enrolled-match",
+  "events": [
+    {
+      "name": "window plane ready",
+      "status": "pass",
+      "detail": "",
+      "at": "03:40:56"
+    },
+    {
+      "name": "signed in and owner PIN entered",
+      "status": "pass",
+      "detail": "",
+      "at": "03:41:09"
+    },
+    {
+      "name": "offer shown when enrolled",
+      "status": "pass",
+      "detail": "",
+      "at": "03:41:09"
+    },
+    {
+      "name": "offer enrolled+match enables and proceeds",
+      "status": "pass",
+      "detail": "next=setup-card",
+      "at": "03:41:13"
+    },
+    {
+      "name": "helpdesk setup complete",
+      "status": "pass",
+      "detail": "",
+      "at": "03:41:18"
+    },
+    {
+      "name": "app locked",
+      "status": "pass",
+      "detail": "",
+      "at": "03:41:20"
+    },
+    {
+      "name": "unlock-enrolled first lock-page biometric visibility",
+      "status": "fail",
+      "detail": "button absent on first lock",
+      "at": "03:41:22"
+    },
+    {
+      "name": "app relaunched",
+      "status": "pass",
+      "detail": "",
+      "at": "03:41:32"
+    },
+    {
+      "name": "unlock-enrolled biometric visibility after locked relaunch",
+      "status": "fail",
+      "detail": "",
+      "at": "03:41:35"
+    }
+  ]
+}

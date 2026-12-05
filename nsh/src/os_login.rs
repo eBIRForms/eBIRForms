@@ -148,7 +148,7 @@ fn test_os_prompts_enabled(value: Option<&str>) -> bool {
 
 fn os_prompts_allowed() -> bool {
     !crate::door::test_environment()
-        || test_os_prompts_enabled(std::env::var("EBIR_TEST_OS_LOGIN").ok().as_deref())
+        || test_os_prompts_enabled(bir_core::test_env::var("EBIR_TEST_OS_LOGIN").ok().as_deref())
 }
 
 /// The test-environment rule, apart from the OS: a test environment never reaches `ask`.
@@ -211,6 +211,11 @@ fn platform_prove_biometric(_reason: &str, _window_title: &str) -> OwnerCheckRes
 #[cfg(windows)]
 fn platform_owner_check() -> OwnerCheck {
     self::windows::owner_check()
+}
+
+#[cfg(windows)]
+pub(crate) fn screen_lock_count() -> u64 {
+    self::windows::screen_lock_count()
 }
 
 #[cfg(windows)]

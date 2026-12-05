@@ -2,8 +2,8 @@
 //!
 //! Mirrors gpui-agent `apps/todo-headless`: clap `serve` (default) / `status` /
 //! `shutdown` / `logs`, `from_env` + `spawn_mailbox_named`, no GPU window. Opens
-//! the room of the account in the saved sign-in, or the legacy file while no room
-//! exists ([`serve_database_path`]; or `BIR_DATABASE_PATH` in a debug or test
+//! the room of the account in the saved sign-in, or the legacy file only while
+//! the saved account's own claim names it ([`serve_database_path`]; or `BIR_DATABASE_PATH` in a debug or test
 //! run), not `Database::open_ephemeral()`. Starts the same in-process SFTP submission cron as shell GUI.
 //! There is no protocol `Op::Yield`. Exclusivity is TCP bind + live-DB owner
 //! lock. `serve --wait` (also `bir --wait`) polls until both are free.
@@ -32,6 +32,30 @@ macro_rules! redacted_eprintln {
     ($($arg:tt)*) => {
         bir_core::logging::redacted_stderr(&format!($($arg)*))
     };
+}
+
+/// One start-up failure line into the daemon log beside the stderr report. A serve running
+/// in-process or in a foreground terminal keeps no capture of that stderr, so a dead start-up
+/// otherwise reads as a bare refusal with an empty log — the matrix failure that could not
+/// explain itself. A detached child already writes its stderr into the log; teeing there
+/// would double every line. The line passes the same secret mask as every log write, and the
+/// person's home folder never reaches it.
+fn tee_startup_failure(line: &str) {
+    if std::env::var_os(headless_daemon::DETACHED_ENV).is_some() {
+        return;
+    }
+    use std::io::Write;
+    let mut text = bir_core::logging::redact_secrets(line);
+    for variable in ["HOME", "USERPROFILE"] {
+        if let Some(home) = std::env::var_os(variable)
+            && !home.is_empty()
+        {
+            text = text.replace(&home.to_string_lossy().into_owned(), "~");
+        }
+    }
+    if let Ok(mut file) = headless_daemon::ensure_log_file(&headless_daemon::log_path()) {
+        let _ = writeln!(file, "{text}");
+    }
 }
 
 /// The executable the discovery record names. The binary is `bir`, as is the NSH app's record, so the daemon keeps
@@ -83,8 +107,8 @@ enum Command {
 /// release binary carries no reference to the hook and it can never be armed there.
 fn test_panic_on_start_armed() -> Option<String> {
     #[cfg(debug_assertions)]
-    if std::env::var_os("EBIR_TEST_ENV").is_some()
-        && let Ok(message) = std::env::var("BIR_TEST_PANIC_ON_START")
+    if bir_core::test_env::var_os("EBIR_TEST_ENV").is_some()
+        && let Ok(message) = bir_core::test_env::var("BIR_TEST_PANIC_ON_START")
     {
         return Some(message);
     }
@@ -157,7 +181,7 @@ pub const NOT_SIGNED_IN: &str = "Sign in in the eBIRForms app first.";
 ///   `BIR_DATABASE_PATH` names, as before; a debug build's separate dev database;
 /// - the room of the account in the saved sign-in, found through `device.db`'s `rooms`;
 /// - while no room exists yet (no `rooms/` folder: every install until A3a), the legacy `data_dir()/bir_data.db`
-///   when that file is there, so A1 changes nothing for a headless run.
+///   only when the durable claim record names the saved account as its claimant.
 ///
 /// Otherwise it refuses with [`NOT_SIGNED_IN`]. It never creates `data_dir()/bir_data.db` or a room, and it never
 /// makes `device.db`.
@@ -224,17 +248,43 @@ pub(crate) fn serve_database_for(
         return room;
     }
     let legacy = layout.legacy_database();
-    // #648: the legacy file is the account-less single database from before rooms. Opening it
-    // with NO account signed in would serve whoever's data it holds with no account check
-    // ever passing — fail closed. Signed in, it is the migration path the rooms layout
-    // documents.
-    if legacy.is_file() && stored.is_some() {
-        Ok(legacy)
-    } else if legacy.is_file() {
-        Err("refusing to start: the legacy single database exists but nobody is signed in; serve does not open account-less data".to_owned())
-    } else {
-        Err(NOT_SIGNED_IN.to_owned())
+    // #648 + #527 box 13: the legacy file is the account-less single database from before
+    // rooms. A sign-in alone is not ownership of it. Serve may open it only while the durable
+    // claim record names this account as the claimant; before that claim exists it is nobody's
+    // to serve, and after another account's claim it is never this account's.
+    if !legacy.is_file() {
+        return Err(NOT_SIGNED_IN.to_owned());
     }
+    let Some(stored) = stored else {
+        return Err("refusing to start: the legacy single database exists but nobody is signed in; serve does not open account-less data".to_owned());
+    };
+    if legacy_claimed_by(layout, stored) {
+        Ok(legacy)
+    } else {
+        Err("refusing to start: the legacy single database exists but this account has not claimed it; serve does not open another account's data".to_owned())
+    }
+}
+
+/// Whether the durable legacy-claim record names `stored` as the account that claimed the older
+/// install's data. Any missing or unreadable proof is false: the server fails closed.
+fn legacy_claimed_by(
+    layout: &bir_core::rooms::Layout,
+    stored: &bir_core::cloud_account::StoredAccount,
+) -> bool {
+    if !layout.device_db().is_file() {
+        return false;
+    }
+    let Ok(origin) = bir_core::rooms::room_origin(&stored.server_url) else {
+        return false;
+    };
+    let Ok(claim) = bir_core::legacy_claim::LegacyClaim::at(layout.clone()) else {
+        return false;
+    };
+    let Ok(Some(record)) = claim.record() else {
+        return false;
+    };
+    record.origin.as_deref() == Some(origin.as_str())
+        && record.user_id.as_deref() == Some(stored.user_id.as_str())
 }
 
 /// The room file of `stored`'s account under `layout`, if `rooms` has it and the file is there.
@@ -432,24 +482,26 @@ fn load_serve_config() -> Result<gpui_agent::security::AgentConfig, ExitCode> {
     // First: a named database this build would not obey opens nothing (accounts-and-lock I3).
     if let Some(why) = ignored_override_refusal(db::ignored_database_path().as_deref()) {
         redacted_eprintln!("{why}");
+        tee_startup_failure(&why);
         return Err(ExitCode::from(2));
     }
     let config = match from_env() {
         Ok(Some(config)) => config,
         Ok(None) => {
-            redacted_eprintln!(
-                "bir serve is an automation host. Start it with GPUI_AGENT=1.\n\
+            let message = "bir serve is an automation host. Start it with GPUI_AGENT=1.\n\
                  Example:\n\
                  export GPUI_AGENT=1\n\
                  export GPUI_AGENT_TOKEN=dev-secret\n\
                  export GPUI_AGENT_ADDR=127.0.0.1:17421\n\
                  cargo run --locked -p bir-cli -- serve\n\
-                 (GPUI_AGENT_INSECURE_NO_TOKEN=1 is demo-only; never against the live DB)"
-            );
+                 (GPUI_AGENT_INSECURE_NO_TOKEN=1 is demo-only; never against the live DB)";
+            redacted_eprintln!("{message}");
+            tee_startup_failure(message);
             return Err(ExitCode::from(2));
         }
         Err(error) => {
             redacted_eprintln!("refusing to start automation: {error}");
+            tee_startup_failure(&format!("refusing to start automation: {error}"));
             return Err(ExitCode::from(2));
         }
     };
@@ -459,11 +511,11 @@ fn load_serve_config() -> Result<gpui_agent::security::AgentConfig, ExitCode> {
     // ignored, so the signed-in account's room is the live database and the token is required.
     let using_path_override = db::single_room_database().is_some();
     if live_database_token_required(token_set, using_path_override) {
-        redacted_eprintln!(
-            "refusing to open the live app database (the signed-in account's room) without GPUI_AGENT_TOKEN.\n\
+        let message = "refusing to open the live app database (the signed-in account's room) without GPUI_AGENT_TOKEN.\n\
              export GPUI_AGENT_TOKEN=... (never log the value). \
-             CI may set BIR_DATABASE_PATH to a temp file."
-        );
+             CI may set BIR_DATABASE_PATH to a temp file.";
+        redacted_eprintln!("{message}");
+        tee_startup_failure(message);
         return Err(ExitCode::from(2));
     }
     Ok(config)
@@ -916,6 +968,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             }
             Err(error) => {
                 redacted_eprintln!("{error}");
+                tee_startup_failure(&error);
                 return Err(ExitCode::from(1));
             }
         };
@@ -948,7 +1001,9 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 continue;
             }
             Err(error) => {
-                redacted_eprintln!("{}", bind_failure_message(config.addr, &error));
+                let message = bind_failure_message(config.addr, &error);
+                redacted_eprintln!("{message}");
+                tee_startup_failure(&message);
                 return Err(ExitCode::from(2));
             }
         };
@@ -962,9 +1017,11 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 thread::sleep(Duration::from_millis(200));
                 continue;
             }
-            redacted_eprintln!(
+            let message = format!(
                 "gpui-agent bind {addr} accepted no connections. Quit shell GUI                  or the previous headless process and retry.                  `bir serve --wait` polls until a handshake succeeds."
             );
+            redacted_eprintln!("{message}");
+            tee_startup_failure(&message);
             return Err(ExitCode::from(2));
         }
 
@@ -1141,7 +1198,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
 }
 
 fn connect_running() -> Result<AgentClient, ExitCode> {
-    let addr = std::env::var("GPUI_AGENT_ADDR")
+    let addr = bir_core::test_env::var("GPUI_AGENT_ADDR")
         .unwrap_or_else(|_| {
             let root = gpui_agent::discovery::runtime_root();
             gpui_agent::discovery::resolve_id(&root, RECORD_EXECUTABLE)
@@ -1154,7 +1211,7 @@ fn connect_running() -> Result<AgentClient, ExitCode> {
             redacted_eprintln!("invalid GPUI_AGENT_ADDR: {error}");
             ExitCode::from(2)
         })?;
-    let token = std::env::var("GPUI_AGENT_TOKEN")
+    let token = bir_core::test_env::var("GPUI_AGENT_TOKEN")
         .ok()
         .filter(|value| !value.is_empty());
     let allow_remote = gpui_agent::security::truthy_env("GPUI_AGENT_ALLOW_REMOTE");
@@ -1197,7 +1254,7 @@ mod tests {
     /// release build: run in either configuration, the answer matches the build mode.
     #[test]
     fn the_start_up_panic_hook_arms_only_in_debug_builds() {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", Some("1")),
                 ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
@@ -1219,7 +1276,7 @@ mod tests {
     /// Without the test environment the hook never arms, whatever the build mode.
     #[test]
     fn the_start_up_panic_hook_needs_the_test_environment() {
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", None::<&str>),
                 ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
@@ -1253,7 +1310,7 @@ mod tests {
         let _turn = crate::session::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("account.json");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (
@@ -1368,11 +1425,13 @@ mod tests {
             err.contains("refusing to start") && err.contains("nobody is signed in"),
             "the refusal is a plain line, got: {err}"
         );
-        // Positive control: signed in, the legacy file is the migration path and opens.
+        // #527 box 13: a sign-in alone is not ownership of the account-less file. Until this
+        // account's claim names it, serve never opens the older install's data for it.
         let jane = signed_in("https://api.buwiz.com/", "user-1");
-        assert_eq!(
-            serve_database_for(&layout, Some(&jane)).unwrap(),
-            layout.legacy_database()
+        let err = serve_database_for(&layout, Some(&jane)).unwrap_err();
+        assert!(
+            err.contains("has not claimed"),
+            "the unclaimed legacy file refuses, got: {err}"
         );
     }
 
@@ -1383,7 +1442,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let not_a_file = folder.path().join("account.json");
         std::fs::create_dir(&not_a_file).unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars(
             [(
                 bir_core::cloud_account::ENV_ACCOUNT_FILE,
                 Some(not_a_file.to_str().unwrap()),
@@ -1501,12 +1560,12 @@ mod tests {
         if cfg!(debug_assertions) {
             let folder = tempfile::tempdir().unwrap();
             let path = folder.path().join("bir_data.db");
-            temp_env::with_var("BIR_DATABASE_PATH", Some(&path), || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", Some(&path), || {
                 assert_eq!(bir_core::db::ignored_database_path(), None);
                 assert_eq!(super::serve_database_path().unwrap(), path);
             });
         } else {
-            temp_env::with_vars(
+            bir_core::test_env::with_vars(
                 [
                     ("EBIR_TEST_ENV", None),
                     ("BIR_DATABASE_PATH", Some("/tmp/named/bir_data.db")),
@@ -1601,7 +1660,7 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::cloud_account::ENV_ACCOUNT_FILE,
@@ -1695,32 +1754,81 @@ mod tests {
         );
     }
 
-    /// Accounts-and-lock A1: until a room exists (no `rooms/` folder, every install before A3a), `serve` opens the
-    /// legacy `bir_data.db` when it is there, signed in or not, as before A1. It makes nothing. Once any room exists,
-    /// the legacy file is never the answer: it may be waiting for another account.
+    /// #527 box 13: until the account's own claim record names it, the legacy `bir_data.db` is
+    /// not the background server's to open. A record for the signed-in account is the positive
+    /// control: that account has claimed the file, so the in-progress move may still be served.
     #[test]
-    fn headless_uses_the_legacy_file_before_rooms_exist() {
+    fn headless_opens_legacy_only_for_the_account_that_claimed_it() {
         use super::{NOT_SIGNED_IN, serve_database_for};
-        use bir_core::rooms::{Layout, room_id_for};
+        use bir_core::rooms::{DeviceStore, Layout, room_id_for};
         let folder = tempfile::tempdir().unwrap();
         let layout = Layout::at(folder.path());
         std::fs::write(layout.legacy_database(), b"").unwrap();
         let jane = signed_in("https://api.buwiz.com", "user-1");
+        let other = signed_in("https://api.buwiz.com", "user-2");
 
-        // #648: with nobody signed in the legacy file no longer opens — account-less data is
-        // nobody's to serve. Signed in, it is the migration path before rooms exist.
         assert!(
             serve_database_for(&layout, None)
                 .unwrap_err()
                 .contains("nobody is signed in"),
             "the legacy file refuses with no account"
         );
-        assert_eq!(
-            serve_database_for(&layout, Some(&jane)).unwrap(),
-            layout.legacy_database()
+        let err = serve_database_for(&layout, Some(&jane)).unwrap_err();
+        assert!(
+            err.contains("has not claimed"),
+            "a sign-in alone opens the legacy file: {err}"
         );
         assert!(!layout.device_db().exists(), "no device.db made");
         assert!(!layout.rooms_dir().exists(), "no room made");
+
+        let store = DeviceStore::open(&layout).unwrap();
+        let room = room_id_for("https://api.buwiz.com", "user-1");
+        let record = bir_core::legacy_claim::Record {
+            stamp: "stamp".into(),
+            room: Some(room.as_str().to_owned()),
+            origin: Some("https://api.buwiz.com".into()),
+            user_id: Some("user-1".into()),
+            email: None,
+            unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
+            os_login_used: false,
+            raw_user_version: None,
+            raw_sha256: None,
+            zip: None,
+            zip_sha256: None,
+            copy_proof: None,
+            legacy_aside_file: None,
+            hash_checked: false,
+            open_checked: false,
+            step: bir_core::legacy_claim::Step::Copied,
+            failure: None,
+            done_at: None,
+            launch_days: Vec::new(),
+            room_opened_since: false,
+            zip_deleted_at: None,
+            legacy_file: None,
+            owner_pin_phc: None,
+        };
+        drop(store);
+        let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+        conn.execute(
+            "INSERT INTO migration (key, value) VALUES (?1, ?2)",
+            rusqlite::params![
+                bir_core::legacy_claim::RECORD_KEY,
+                serde_json::to_string(&record).unwrap()
+            ],
+        )
+        .unwrap();
+        drop(conn);
+        assert_eq!(
+            serve_database_for(&layout, Some(&jane)).unwrap(),
+            layout.legacy_database(),
+            "the claiming account's in-progress move is the positive control"
+        );
+        let err = serve_database_for(&layout, Some(&other)).unwrap_err();
+        assert!(
+            err.contains("has not claimed"),
+            "another account opens the claimant's legacy file: {err}"
+        );
 
         // Another account's room exists: the legacy file is no longer opened.
         layout
@@ -1748,316 +1856,473 @@ mod tests {
     ///   file and exits at once with the sign-in refusal.
     #[test]
     fn the_multi_account_matrix_two_and_three_accounts() {
-        let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
-        use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
-        use gpui_agent::Op;
-        let dir = tempfile::tempdir().unwrap();
-        let layout = Layout::at(dir.path().join("device"));
-        let account_path = layout.device_dir().join("buwiz-cloud-account.json");
-        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        crate::test_isolation::run_in_child(
+            "agent::headless::tests::the_multi_account_matrix_two_and_three_accounts",
+            || {
+                let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
+                use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
+                use gpui_agent::Op;
+                let dir = tempfile::tempdir().unwrap();
+                let layout = Layout::at(dir.path().join("device"));
+                let account_path = layout.device_dir().join("buwiz-cloud-account.json");
+                std::fs::create_dir_all(layout.device_dir()).unwrap();
 
-        let seed_room = |server: &str, user: &str| -> bir_core::rooms::RoomId {
-            let room = room_id_for(server, user);
-            // The store first: once `rooms/` exists without device.db the store reads as lost.
-            let store = DeviceStore::open(&layout).unwrap();
-            layout.create_room_dir(&room).unwrap();
-            drop(bir_core::db::open_serve_database_at(&layout.room_database(&room)).unwrap());
-            store
-                .add_room(&RoomRecord {
-                    room_id: room.clone(),
-                    origin: server.to_owned(),
-                    user_id: user.to_owned(),
-                    email: Some(format!("{user}@example.test")),
-                    created_at: "2026-12-02T00:00:00+00:00".to_owned(),
-                    from_legacy: false,
-                })
-                .unwrap();
-            room
-        };
-        let server = "http://localhost:3008";
-        let account_a = stored_for(server, "user-a");
-        let account_b = stored_for(server, "user-b");
-        let account_c = stored_for(server, "user-c");
-        let room_a = seed_room(server, "user-a");
-        let room_b = seed_room(server, "user-b");
+                let seed_room = |server: &str, user: &str| -> bir_core::rooms::RoomId {
+                    let room = room_id_for(server, user);
+                    // The store first: once `rooms/` exists without device.db the store reads as lost.
+                    let store = DeviceStore::open(&layout).unwrap();
+                    layout.create_room_dir(&room).unwrap();
+                    drop(
+                        bir_core::db::open_serve_database_at(&layout.room_database(&room)).unwrap(),
+                    );
+                    store
+                        .add_room(&RoomRecord {
+                            room_id: room.clone(),
+                            origin: server.to_owned(),
+                            user_id: user.to_owned(),
+                            email: Some(format!("{user}@example.test")),
+                            created_at: "2026-12-02T00:00:00+00:00".to_owned(),
+                            from_legacy: false,
+                        })
+                        .unwrap();
+                    room
+                };
+                let server = "http://localhost:3008";
+                let account_a = stored_for(server, "user-a");
+                let account_b = stored_for(server, "user-b");
+                let account_c = stored_for(server, "user-c");
+                let room_a = seed_room(server, "user-a");
+                let room_b = seed_room(server, "user-b");
 
-        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let serve_addr = holder.local_addr().unwrap().to_string();
-        let pid_path = dir.path().join("serve.pid");
-        let runtime_dir = dir.path().join("rt");
-        // No ENV_ACCOUNT_FILE here, deliberately: the device-folder override already scopes the
-        // account file to this install, and a process-wide variable would invite every parallel
-        // test's clear_stored or save_stored to delete or overwrite it (the first parallel-run
-        // failure mode). What little env remains is inert for the other tests in this binary.
-        let env: Vec<(&str, Option<String>)> = vec![
-            ("EBIR_TEST_ENV", Some("1".into())),
-            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
-            ("GPUI_AGENT", Some("1".into())),
-            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
-            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
-            (
-                "BIR_HEADLESS_LOG",
-                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
-            ),
-            (
-                "BIR_HEADLESS_PID",
-                Some(pid_path.to_str().unwrap().to_owned()),
-            ),
-            (
-                "GPUI_AGENT_RUNTIME_DIR",
-                Some(runtime_dir.to_str().unwrap().to_owned()),
-            ),
-        ];
-        temp_env::with_vars(env, || {
-            let _guards = ProofGuards::arm();
-            // Panic-safe: a failing assert must not leak this install's device folder into the
-            // tests sharing this thread.
-            struct DeviceDirReset;
-            impl Drop for DeviceDirReset {
-                fn drop(&mut self) {
-                    bir_core::platform::set_device_dir_override(None);
-                }
-            }
-            let _device_reset = DeviceDirReset;
-            bir_core::platform::set_device_dir_override(Some(layout.device_dir().to_path_buf()));
-            let log = || std::fs::read_to_string(dir.path().join("serve.log")).unwrap_or_default();
-            let spawn_serve = |wait: bool| {
-                let device = bir_core::platform::capture_device_dir_override();
-                let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
-                let outcome_in_thread = outcome.clone();
-                let (tx, rx) = std::sync::mpsc::channel();
-                std::thread::spawn(move || {
-                    tx.send(()).unwrap();
-                    *outcome_in_thread.lock().unwrap() = Some(device.run(|| super::serve(wait)));
-                });
-                rx.recv().unwrap();
-                outcome
-            };
-            let wait_for_hello = |outcome: &std::sync::Arc<
-                std::sync::Mutex<Option<Result<(), std::process::ExitCode>>>,
-            >| {
-                let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
-                    .with_timeout(std::time::Duration::from_secs(3))
-                    .with_token("proof-token".to_owned());
-                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-                loop {
-                    if client.expect_ok(Op::Hello).is_ok() {
-                        return;
+                let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                let serve_addr = holder.local_addr().unwrap().to_string();
+                let pid_path = dir.path().join("serve.pid");
+                let runtime_dir = dir.path().join("rt");
+                // No ENV_ACCOUNT_FILE here, deliberately: the device-folder override already scopes the
+                // account file to this install, and a process-wide variable would invite every parallel
+                // test's clear_stored or save_stored to delete or overwrite it (the first parallel-run
+                // failure mode). What little env remains is inert for the other tests in this binary.
+                let env: Vec<(&str, Option<String>)> = vec![
+                    ("EBIR_TEST_ENV", Some("1".into())),
+                    ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+                    ("GPUI_AGENT", Some("1".into())),
+                    ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+                    ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+                    (
+                        "BIR_HEADLESS_LOG",
+                        Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+                    ),
+                    (
+                        "BIR_HEADLESS_PID",
+                        Some(pid_path.to_str().unwrap().to_owned()),
+                    ),
+                    (
+                        "GPUI_AGENT_RUNTIME_DIR",
+                        Some(runtime_dir.to_str().unwrap().to_owned()),
+                    ),
+                ];
+                bir_core::test_env::with_vars_scoped(env, || {
+                    let _guards = ProofGuards::arm();
+                    // Panic-safe: a failing assert must not leak this install's device folder into the
+                    // tests sharing this thread.
+                    struct DeviceDirReset;
+                    impl Drop for DeviceDirReset {
+                        fn drop(&mut self) {
+                            bir_core::platform::set_device_dir_override(None);
+                        }
                     }
+                    let _device_reset = DeviceDirReset;
+                    bir_core::platform::set_device_dir_override(Some(
+                        layout.device_dir().to_path_buf(),
+                    ));
+                    let log = || {
+                        std::fs::read_to_string(dir.path().join("serve.log")).unwrap_or_default()
+                    };
+                    let spawn_serve = |wait: bool| {
+                        let device = bir_core::platform::capture_device_dir_override();
+                        let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+                        let outcome_in_thread = outcome.clone();
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        std::thread::spawn(move || {
+                            tx.send(()).unwrap();
+                            *outcome_in_thread.lock().unwrap() =
+                                Some(device.run(|| super::serve(wait)));
+                        });
+                        rx.recv().unwrap();
+                        outcome
+                    };
+                    let wait_for_hello = |outcome: &std::sync::Arc<
+                        std::sync::Mutex<Option<Result<(), std::process::ExitCode>>>,
+                    >| {
+                        let mut client =
+                            gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                                .with_timeout(std::time::Duration::from_secs(3))
+                                .with_token("proof-token".to_owned());
+                        let deadline =
+                            std::time::Instant::now() + std::time::Duration::from_secs(30);
+                        loop {
+                            if client.expect_ok(Op::Hello).is_ok() {
+                                return;
+                            }
+                            assert!(
+                                outcome.lock().unwrap().is_none(),
+                                "serve died; log: {}",
+                                log()
+                            );
+                            assert!(
+                                std::time::Instant::now() < deadline,
+                                "the daemon never answered; log: {}",
+                                log()
+                            );
+                            std::thread::sleep(std::time::Duration::from_millis(150));
+                        }
+                    };
+                    // The loop notices an account change through a batch (or the cron's tick): hammer
+                    // Hello until the refusal — the same pattern the account-change proof uses.
+                    let hammer = || {
+                        let mut client =
+                            gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                                .with_timeout(std::time::Duration::from_secs(3))
+                                .with_token("proof-token".to_owned());
+                        for _ in 0..40 {
+                            if client.expect_ok(Op::Hello).is_err() {
+                                return;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                        }
+                    };
+                    let rows = || -> Vec<String> {
+                        let mut rows: Vec<String> = DeviceStore::open(&layout)
+                            .unwrap()
+                            .rooms()
+                            .unwrap()
+                            .iter()
+                            .map(|record| record.user_id.clone())
+                            .collect();
+                        rows.sort();
+                        rows
+                    };
+                    let room_files = || -> usize {
+                        std::fs::read_dir(layout.rooms_dir())
+                            .map(|entries| {
+                                entries
+                                    .filter_map(|entry| entry.ok())
+                                    .filter(|entry| entry.path().join("bir_data.db").is_file())
+                                    .count()
+                            })
+                            .unwrap_or(0)
+                    };
+                    let record_files = || -> Vec<std::path::PathBuf> {
+                        let hosts = runtime_dir.join("hosts");
+                        if !hosts.is_dir() {
+                            return Vec::new();
+                        }
+                        std::fs::read_dir(hosts)
+                            .unwrap()
+                            .filter_map(|entry| entry.ok())
+                            .map(|entry| entry.path())
+                            .filter(|path| {
+                                path.extension()
+                                    .is_some_and(|extension| extension == "json")
+                            })
+                            .collect()
+                    };
+
+                    // ---- TWO ACCOUNTS: A signed in, the port held — the start-up wait ----
+                    bir_core::account_session::save_stored(&account_a).unwrap();
+                    let outcome = spawn_serve(true);
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    assert!(
+                        !pid_path.exists(),
+                        "the start-up wait never publishes a pid while the port is held"
+                    );
+                    // (the "waiting for bind" line goes to stderr, never the daemon log — the pid
+                    // file's absence above and the start-up below are the wait's observable proof)
+                    drop(holder);
+                    wait_for_hello(&outcome);
+
+                    // the process file and the discovery record, while A is served
+                    assert!(pid_path.exists(), "the pid file is written once up");
+                    let pid: u32 = std::fs::read_to_string(&pid_path)
+                        .unwrap()
+                        .trim()
+                        .parse()
+                        .expect("the pid file holds a pid");
+                    assert_eq!(pid, std::process::id(), "the pid is this process's");
+                    let records = record_files();
+                    assert_eq!(records.len(), 1, "one discovery record: {records:?}");
+                    let record: serde_json::Value =
+                        serde_json::from_str(&std::fs::read_to_string(&records[0]).unwrap())
+                            .unwrap();
+                    assert_eq!(record["app"], super::APP);
+                    assert_eq!(record["executable"], super::RECORD_EXECUTABLE);
+                    assert_eq!(record["pid"], std::process::id());
+                    assert_eq!(record["addr"], serve_addr);
+
+                    // A's room is what is served: it is owner-locked by the daemon (the test itself
+                    // cannot open it), while B's room — not served — opens and closes fine.
+                    assert!(
+                        bir_core::db::open_serve_database_at(&layout.room_database(&room_a))
+                            .is_err(),
+                        "A's room is owner-locked while served"
+                    );
+                    drop(
+                        bir_core::db::open_serve_database_at(&layout.room_database(&room_b))
+                            .unwrap(),
+                    );
+                    assert_eq!(rows(), vec!["user-a".to_owned(), "user-b".to_owned()]);
+                    assert_eq!(room_files(), 2, "both rooms on disk");
+                    assert!(layout.room_database(&room_a).is_file());
+                    assert!(layout.room_database(&room_b).is_file());
+
+                    // the account change A→B: serve exits 3, the pid file and the record are gone
+                    bir_core::account_session::save_stored(&account_b).unwrap();
+                    hammer();
+                    wait_for_serve_exit(&outcome);
+                    assert!(
+                        matches!(outcome.lock().unwrap().as_ref(), Some(Err(code)) if code == &std::process::ExitCode::from(3)),
+                        "the account-change exit is 3: {:?}",
+                        outcome.lock().unwrap()
+                    );
+                    assert!(!pid_path.exists(), "the pid file is gone once stopped");
+                    assert!(
+                        record_files().is_empty(),
+                        "the discovery record is gone once stopped: {:?}",
+                        record_files()
+                    );
+
+                    // ---- THREE ACCOUNTS: C's room joins; B serves, then C, layout intact throughout ----
+                    let room_c = seed_room(server, "user-c");
+                    assert_eq!(
+                        rows(),
+                        vec![
+                            "user-a".to_owned(),
+                            "user-b".to_owned(),
+                            "user-c".to_owned()
+                        ]
+                    );
+                    let outcome_b = spawn_serve(true);
+                    wait_for_hello(&outcome_b);
+                    assert!(
+                        bir_core::db::open_serve_database_at(&layout.room_database(&room_b))
+                            .is_err(),
+                        "B's room is owner-locked while served"
+                    );
+                    drop(
+                        bir_core::db::open_serve_database_at(&layout.room_database(&room_a))
+                            .unwrap(),
+                    );
+                    assert_eq!(room_files(), 3, "all three rooms on disk");
+                    bir_core::account_session::save_stored(&account_c).unwrap();
+                    hammer();
+                    wait_for_serve_exit(&outcome_b);
+                    assert!(!pid_path.exists(), "the pid file is gone after B's exit");
+
+                    let outcome_c = spawn_serve(true);
+                    wait_for_hello(&outcome_c);
+                    assert!(
+                        bir_core::db::open_serve_database_at(&layout.room_database(&room_c))
+                            .is_err(),
+                        "C's room is owner-locked while served"
+                    );
+                    drop(
+                        bir_core::db::open_serve_database_at(&layout.room_database(&room_a))
+                            .unwrap(),
+                    );
+                    assert_eq!(room_files(), 3, "no account's room is disturbed");
+                    assert_eq!(
+                        rows(),
+                        vec![
+                            "user-a".to_owned(),
+                            "user-b".to_owned(),
+                            "user-c".to_owned()
+                        ]
+                    );
+                    // serve_database_for — the resolution the loop used — agrees for every account.
+                    use super::serve_database_for;
+                    assert_eq!(
+                        serve_database_for(&layout, Some(&account_a)).unwrap(),
+                        layout.room_database(&room_a)
+                    );
+                    assert_eq!(
+                        serve_database_for(&layout, Some(&account_b)).unwrap(),
+                        layout.room_database(&room_b)
+                    );
+                    assert_eq!(
+                        serve_database_for(&layout, Some(&account_c)).unwrap(),
+                        layout.room_database(&room_c)
+                    );
+
+                    // sign out under C: the running serve exits; then the signed-out START-UP case —
+                    // serve refuses at once and never writes the process file.
+                    let _ = std::fs::remove_file(&account_path);
+                    bir_core::account_session::cache_owner(None);
+                    hammer();
+                    wait_for_serve_exit(&outcome_c);
+                    assert!(!pid_path.exists(), "the pid file is gone after C's exit");
+
+                    let outcome_out = spawn_serve(false);
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+                    loop {
+                        if outcome_out.lock().unwrap().is_some() {
+                            break;
+                        }
+                        assert!(
+                            std::time::Instant::now() < deadline,
+                            "the signed-out serve did not refuse at once"
+                        );
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                    assert!(
+                        outcome_out
+                            .lock()
+                            .unwrap()
+                            .as_ref()
+                            .is_some_and(Result::is_err),
+                        "the signed-out serve refuses: {:?}",
+                        outcome_out.lock().unwrap()
+                    );
+                    assert!(
+                        !pid_path.exists(),
+                        "the signed-out case never writes the process file"
+                    );
+                    assert_eq!(
+                        serve_database_for(&layout, None).unwrap_err(),
+                        super::NOT_SIGNED_IN,
+                        "the signed-out refusal is the sign-in line"
+                    );
+                });
+            },
+        );
+    }
+
+    /// A start-up failure explains itself in the daemon log even when serve runs in-process,
+    /// the matrix's shape: before the tee the file stayed empty because start-up errors only
+    /// went to stderr, and a dead serve read as `serve died; log:` with nothing after it.
+    /// The port-held contrast the matrix relies on since rounds two and three spawn with the
+    /// wait: with the port held, `serve(false)` dies at once while `serve(true)` waits and
+    /// then serves — so a rebind that loses a scheduling race is a wait, never a death.
+    #[test]
+    fn serve_startup_errors_reach_the_log_and_the_wait_survives_a_held_port() {
+        crate::test_isolation::run_in_child(
+            "agent::headless::tests::serve_startup_errors_reach_the_log_and_the_wait_survives_a_held_port",
+            || {
+                let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
+                use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
+                use gpui_agent::Op;
+                let dir = tempfile::tempdir().unwrap();
+                let layout = Layout::at(dir.path().join("device"));
+                std::fs::create_dir_all(layout.device_dir()).unwrap();
+                let server = "http://localhost:3008";
+                let room = room_id_for(server, "user-a");
+                let store = DeviceStore::open(&layout).unwrap();
+                layout.create_room_dir(&room).unwrap();
+                drop(bir_core::db::open_serve_database_at(&layout.room_database(&room)).unwrap());
+                store
+                    .add_room(&RoomRecord {
+                        room_id: room.clone(),
+                        origin: server.to_owned(),
+                        user_id: "user-a".to_owned(),
+                        email: Some("user-a@example.test".to_owned()),
+                        created_at: "2026-12-02T00:00:00+00:00".to_owned(),
+                        from_legacy: false,
+                    })
+                    .unwrap();
+
+                let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                let serve_addr = holder.local_addr().unwrap().to_string();
+                let log_file = dir.path().join("serve.log");
+                let env: Vec<(&str, Option<String>)> = vec![
+                    ("EBIR_TEST_ENV", Some("1".into())),
+                    ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+                    ("GPUI_AGENT", Some("1".into())),
+                    ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+                    ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+                    (
+                        "BIR_HEADLESS_LOG",
+                        Some(log_file.to_str().unwrap().to_owned()),
+                    ),
+                    (
+                        "BIR_HEADLESS_PID",
+                        Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+                    ),
+                    (
+                        "GPUI_AGENT_RUNTIME_DIR",
+                        Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+                    ),
+                ];
+                bir_core::test_env::with_vars_scoped(env, || {
+                    let _guards = ProofGuards::arm();
+                    struct DeviceDirReset;
+                    impl Drop for DeviceDirReset {
+                        fn drop(&mut self) {
+                            bir_core::platform::set_device_dir_override(None);
+                        }
+                    }
+                    let _device_reset = DeviceDirReset;
+                    bir_core::platform::set_device_dir_override(Some(
+                        layout.device_dir().to_path_buf(),
+                    ));
+                    bir_core::account_session::save_stored(&stored_for(server, "user-a")).unwrap();
+
+                    // The port is held: serve without the wait dies at once — the death the
+                    // matrix's rounds two and three risked on a lost rebind race — and the
+                    // refusal explains itself in the daemon log, never in prose on stderr alone.
+                    let died = super::serve(false);
+                    assert!(died.is_err(), "a held port kills the no-wait serve");
+                    let written = std::fs::read_to_string(&log_file).unwrap_or_default();
+                    assert!(
+                        written.contains("in use") || written.contains("failed to bind"),
+                        "the start-up failure explains itself in the daemon log, got: {written:?}"
+                    );
+
+                    // The wait instead outlives the held port and serves once it frees.
+                    let device = bir_core::platform::capture_device_dir_override();
+                    let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+                    let outcome_in_thread = outcome.clone();
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        tx.send(()).unwrap();
+                        *outcome_in_thread.lock().unwrap() =
+                            Some(device.run(|| super::serve(true)));
+                    });
+                    rx.recv().unwrap();
+                    std::thread::sleep(std::time::Duration::from_millis(1200));
                     assert!(
                         outcome.lock().unwrap().is_none(),
-                        "serve died; log: {}",
-                        log()
+                        "the waiting serve outlives the held port"
                     );
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "the daemon never answered; log: {}",
-                        log()
-                    );
-                    std::thread::sleep(std::time::Duration::from_millis(150));
-                }
-            };
-            // The loop notices an account change through a batch (or the cron's tick): hammer
-            // Hello until the refusal — the same pattern the account-change proof uses.
-            let hammer = || {
-                let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
-                    .with_timeout(std::time::Duration::from_secs(3))
-                    .with_token("proof-token".to_owned());
-                for _ in 0..40 {
-                    if client.expect_ok(Op::Hello).is_err() {
-                        return;
+                    drop(holder);
+                    let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                        .with_timeout(std::time::Duration::from_secs(3))
+                        .with_token("proof-token".to_owned());
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                    loop {
+                        if client.expect_ok(Op::Hello).is_ok() {
+                            break;
+                        }
+                        assert!(
+                            outcome.lock().unwrap().is_none(),
+                            "the waiting serve died; log: {}",
+                            std::fs::read_to_string(&log_file).unwrap_or_default()
+                        );
+                        assert!(std::time::Instant::now() < deadline, "never answered");
+                        std::thread::sleep(std::time::Duration::from_millis(150));
                     }
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-            };
-            let rows = || -> Vec<String> {
-                let mut rows: Vec<String> = DeviceStore::open(&layout)
-                    .unwrap()
-                    .rooms()
-                    .unwrap()
-                    .iter()
-                    .map(|record| record.user_id.clone())
-                    .collect();
-                rows.sort();
-                rows
-            };
-            let room_files = || -> usize {
-                std::fs::read_dir(layout.rooms_dir())
-                    .map(|entries| {
-                        entries
-                            .filter_map(|entry| entry.ok())
-                            .filter(|entry| entry.path().join("bir_data.db").is_file())
-                            .count()
-                    })
-                    .unwrap_or(0)
-            };
-            let record_files = || -> Vec<std::path::PathBuf> {
-                let hosts = runtime_dir.join("hosts");
-                if !hosts.is_dir() {
-                    return Vec::new();
-                }
-                std::fs::read_dir(hosts)
-                    .unwrap()
-                    .filter_map(|entry| entry.ok())
-                    .map(|entry| entry.path())
-                    .filter(|path| {
-                        path.extension()
-                            .is_some_and(|extension| extension == "json")
-                    })
-                    .collect()
-            };
-
-            // ---- TWO ACCOUNTS: A signed in, the port held — the start-up wait ----
-            bir_core::account_session::save_stored(&account_a).unwrap();
-            let outcome = spawn_serve(true);
-            std::thread::sleep(std::time::Duration::from_millis(1500));
-            assert!(
-                !pid_path.exists(),
-                "the start-up wait never publishes a pid while the port is held"
-            );
-            // (the "waiting for bind" line goes to stderr, never the daemon log — the pid
-            // file's absence above and the start-up below are the wait's observable proof)
-            drop(holder);
-            wait_for_hello(&outcome);
-
-            // the process file and the discovery record, while A is served
-            assert!(pid_path.exists(), "the pid file is written once up");
-            let pid: u32 = std::fs::read_to_string(&pid_path)
-                .unwrap()
-                .trim()
-                .parse()
-                .expect("the pid file holds a pid");
-            assert_eq!(pid, std::process::id(), "the pid is this process's");
-            let records = record_files();
-            assert_eq!(records.len(), 1, "one discovery record: {records:?}");
-            let record: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(&records[0]).unwrap()).unwrap();
-            assert_eq!(record["app"], super::APP);
-            assert_eq!(record["executable"], super::RECORD_EXECUTABLE);
-            assert_eq!(record["pid"], std::process::id());
-            assert_eq!(record["addr"], serve_addr);
-
-            // A's room is what is served: it is owner-locked by the daemon (the test itself
-            // cannot open it), while B's room — not served — opens and closes fine.
-            assert!(
-                bir_core::db::open_serve_database_at(&layout.room_database(&room_a)).is_err(),
-                "A's room is owner-locked while served"
-            );
-            drop(bir_core::db::open_serve_database_at(&layout.room_database(&room_b)).unwrap());
-            assert_eq!(rows(), vec!["user-a".to_owned(), "user-b".to_owned()]);
-            assert_eq!(room_files(), 2, "both rooms on disk");
-            assert!(layout.room_database(&room_a).is_file());
-            assert!(layout.room_database(&room_b).is_file());
-
-            // the account change A→B: serve exits 3, the pid file and the record are gone
-            bir_core::account_session::save_stored(&account_b).unwrap();
-            hammer();
-            wait_for_serve_exit(&outcome);
-            assert!(
-                matches!(outcome.lock().unwrap().as_ref(), Some(Err(code)) if code == &std::process::ExitCode::from(3)),
-                "the account-change exit is 3: {:?}",
-                outcome.lock().unwrap()
-            );
-            assert!(!pid_path.exists(), "the pid file is gone once stopped");
-            assert!(
-                record_files().is_empty(),
-                "the discovery record is gone once stopped: {:?}",
-                record_files()
-            );
-
-            // ---- THREE ACCOUNTS: C's room joins; B serves, then C, layout intact throughout ----
-            let room_c = seed_room(server, "user-c");
-            assert_eq!(
-                rows(),
-                vec![
-                    "user-a".to_owned(),
-                    "user-b".to_owned(),
-                    "user-c".to_owned()
-                ]
-            );
-            let outcome_b = spawn_serve(false);
-            wait_for_hello(&outcome_b);
-            assert!(
-                bir_core::db::open_serve_database_at(&layout.room_database(&room_b)).is_err(),
-                "B's room is owner-locked while served"
-            );
-            drop(bir_core::db::open_serve_database_at(&layout.room_database(&room_a)).unwrap());
-            assert_eq!(room_files(), 3, "all three rooms on disk");
-            bir_core::account_session::save_stored(&account_c).unwrap();
-            hammer();
-            wait_for_serve_exit(&outcome_b);
-            assert!(!pid_path.exists(), "the pid file is gone after B's exit");
-
-            let outcome_c = spawn_serve(false);
-            wait_for_hello(&outcome_c);
-            assert!(
-                bir_core::db::open_serve_database_at(&layout.room_database(&room_c)).is_err(),
-                "C's room is owner-locked while served"
-            );
-            drop(bir_core::db::open_serve_database_at(&layout.room_database(&room_a)).unwrap());
-            assert_eq!(room_files(), 3, "no account's room is disturbed");
-            assert_eq!(
-                rows(),
-                vec![
-                    "user-a".to_owned(),
-                    "user-b".to_owned(),
-                    "user-c".to_owned()
-                ]
-            );
-            // serve_database_for — the resolution the loop used — agrees for every account.
-            use super::serve_database_for;
-            assert_eq!(
-                serve_database_for(&layout, Some(&account_a)).unwrap(),
-                layout.room_database(&room_a)
-            );
-            assert_eq!(
-                serve_database_for(&layout, Some(&account_b)).unwrap(),
-                layout.room_database(&room_b)
-            );
-            assert_eq!(
-                serve_database_for(&layout, Some(&account_c)).unwrap(),
-                layout.room_database(&room_c)
-            );
-
-            // sign out under C: the running serve exits; then the signed-out START-UP case —
-            // serve refuses at once and never writes the process file.
-            let _ = std::fs::remove_file(&account_path);
-            bir_core::account_session::cache_owner(None);
-            hammer();
-            wait_for_serve_exit(&outcome_c);
-            assert!(!pid_path.exists(), "the pid file is gone after C's exit");
-
-            let outcome_out = spawn_serve(false);
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-            loop {
-                if outcome_out.lock().unwrap().is_some() {
-                    break;
-                }
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "the signed-out serve did not refuse at once"
-                );
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-            assert!(
-                outcome_out
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .is_some_and(Result::is_err),
-                "the signed-out serve refuses: {:?}",
-                outcome_out.lock().unwrap()
-            );
-            assert!(
-                !pid_path.exists(),
-                "the signed-out case never writes the process file"
-            );
-            assert_eq!(
-                serve_database_for(&layout, None).unwrap_err(),
-                super::NOT_SIGNED_IN,
-                "the signed-out refusal is the sign-in line"
-            );
-        });
+                    // sign out so the serve exits and the thread joins the test's end cleanly
+                    let account_path = layout.device_dir().join("buwiz-cloud-account.json");
+                    let _ = std::fs::remove_file(&account_path);
+                    bir_core::account_session::cache_owner(None);
+                    for _ in 0..40 {
+                        if client.expect_ok(Op::Hello).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                    wait_for_serve_exit(&outcome);
+                });
+            },
+        );
     }
 
     /// #5, THE PROOF: through serve()'s own start-up and one batch, on the token-fetching
@@ -2122,7 +2387,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::background_cron::use_token_fetching_transport(true);
@@ -2320,7 +2585,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::background_cron::use_token_fetching_transport(true);
@@ -2482,7 +2747,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2553,7 +2818,7 @@ mod tests {
     fn the_account_check_compares_the_owner_not_the_raw_url() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        temp_env::with_var(
+        bir_core::test_env::with_var(
             bir_core::cloud_account::ENV_ACCOUNT_FILE,
             Some(path.to_str().unwrap()),
             || {
@@ -2622,7 +2887,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2712,7 +2977,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2798,7 +3063,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2879,7 +3144,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();
@@ -2994,7 +3259,7 @@ mod tests {
                 Some(dir.path().join("rt").to_str().unwrap().to_owned()),
             ),
         ];
-        temp_env::with_vars(env, || {
+        bir_core::test_env::with_vars_scoped(env, || {
             drop(holder);
             let _guards = ProofGuards::arm();
             bir_core::account_session::save_stored(&account_a).unwrap();

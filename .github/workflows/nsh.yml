@@ -262,7 +262,10 @@ jobs:
         run: |
           cargo test --manifest-path nsh/Cargo.toml --features agent --no-run
           cargo test --manifest-path nsh/Cargo.toml --features agent --test agent --test agent_send
-          cargo tree --manifest-path nsh/.nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-macos-host \
+          NSH_AGENT_PATCH_ONLY=1 nsh/agent/cargo-with-agent.sh build \
+            --manifest-path nsh/.nsh/rust/Cargo.toml
+          host="$(sed -n 's/^name = "\(.*-macos-host\)"$/\1/p' nsh/.nsh/rust/macos-host/Cargo.toml | head -n 1)"
+          cargo tree --manifest-path nsh/.nsh/rust/Cargo.toml -p "$host" \
             --features app_nsh_app_ebirforms/agent -i nsh-testing --depth 1
           # The iOS arm of the agent code is compiled nowhere else (it once named a crate the app does not have).
           rustup target add aarch64-apple-ios-sim
@@ -479,7 +482,10 @@ jobs:
         run: |
           cargo test --manifest-path nsh/Cargo.toml --features agent --no-run
           cargo test --manifest-path nsh/Cargo.toml --features agent --test agent --test agent_send
-          cargo tree --manifest-path nsh/.nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-linux-host \
+          NSH_AGENT_PATCH_ONLY=1 nsh/agent/cargo-with-agent.sh build \
+            --manifest-path nsh/.nsh/rust/Cargo.toml
+          host="$(sed -n 's/^name = "\(.*-linux-host\)"$/\1/p' nsh/.nsh/rust/linux-host/Cargo.toml | head -n 1)"
+          cargo tree --manifest-path nsh/.nsh/rust/Cargo.toml -p "$host" \
             --features app_nsh_app_ebirforms/agent -i nsh-testing --depth 1
 
       # The host `nsh run --target linux` builds, from the workspace nsh check generated in .nsh/rust: it links NSH's GTK
@@ -487,7 +493,9 @@ jobs:
       - name: Build the Linux development host
         if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms/nsh
-        run: cargo build --manifest-path .nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-linux-host
+        run: |
+          host="$(sed -n 's/^name = "\(.*-linux-host\)"$/\1/p' .nsh/rust/linux-host/Cargo.toml | head -n 1)"
+          cargo build --manifest-path .nsh/rust/Cargo.toml -p "$host"
 
       # The base screen in GTK windows (wide and narrow, light and dark), as NSH's own Linux CI runs real windows: a
       # session bus of its own and a virtual display. The four safety variables are the workflow's; nothing sets
@@ -503,6 +511,37 @@ jobs:
         with:
           name: nsh-linux-shots
           path: buwiz-forms/nsh/base-*.png
+          if-no-files-found: ignore
+
+      # The first sign-in through the test driver, end to end: the smoke suite's first recipe
+      # (sign-in-mock-fresh) in a real window under Xvfb against the loopback mock account server. The
+      # accounts join broke exactly this sign-in on main without any check here going red (#871); a pull
+      # request that breaks the first sign-in now fails this job before it can merge. It lives in this job
+      # because the job already builds the app: the agent-feature host the runner's launch builds reuses the
+      # same cargo cache, where the quick lane would pay a full second app build (over five minutes) for a
+      # recipe whose own steps take seconds. GSK_RENDERER=cairo: without it the GTK window never draws under
+      # Xvfb. Measured on the Linux build machine at app commit ea7aba5f: the whole runner invocation —
+      # mock account compile, agent-feature host build, launch, recipe — is about 8.5 minutes from a cold
+      # target and 30 seconds with this job's build warm; the recipe's own steps are seconds.
+      - name: First sign-in through the test driver
+        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        working-directory: buwiz-forms
+        run: |
+          version="$(sed -n 's/^GPUI_AGENT_CLI_VERSION=//p' scripts/impeccable.pin)"
+          cargo install --locked gpui-agent-cli --version "$version"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # env -u BIR_AUTH_BYPASS: the job env sets the bypass for the test suites, but the mock-account
+          # runner rightly refuses it ("the app would open without the account gate"); the runner pins the
+          # other three safety variables itself (REMOVABLE/PINNED_LAUNCH_VARS in scripts/e2e/runner.py).
+          dbus-run-session -- xvfb-run -a env -u BIR_AUTH_BYPASS GDK_BACKEND=x11 GSK_RENDERER=cairo \
+            python3 scripts/e2e linux smoke --accounts mock --only sign-in-mock-fresh
+
+      - name: Keep the first sign-in evidence
+        if: failure() && env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsh-linux-e2e-sign-in
+          path: ~/BuwizNsh/evidence/e2e
           if-no-files-found: ignore
 
       - name: Headless TSX tests, file by file
@@ -780,7 +819,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --manifest-path Cargo.toml --features agent --test agent --test agent_send
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo tree --manifest-path .nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-windows-host `
+          $env:NSH_AGENT_PATCH_ONLY = '1'
+          & agent\cargo-with-agent.cmd build --manifest-path .nsh/rust/Cargo.toml | Out-Null
+          $patch_rc = $LASTEXITCODE
+          Remove-Item Env:NSH_AGENT_PATCH_ONLY
+          if ($patch_rc -ne 0) { exit $patch_rc }
+          $hostPackage = (Select-String -Path .nsh/rust/windows-host/Cargo.toml -Pattern '^name = "(.*-windows-host)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          cargo tree --manifest-path .nsh/rust/Cargo.toml -p $hostPackage `
             --features app_nsh_app_ebirforms/agent -i nsh-testing --depth 1
           exit $LASTEXITCODE
 
@@ -790,7 +835,9 @@ jobs:
         if: env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms/nsh
         shell: pwsh
-        run: cargo build --manifest-path .nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-windows-host
+        run: |
+          $hostPackage = (Select-String -Path .nsh/rust/windows-host/Cargo.toml -Pattern '^name = "(.*-windows-host)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          cargo build --manifest-path .nsh/rust/Cargo.toml -p $hostPackage
 
 
   # bir-core and bir-app-api with --no-default-features: the plain-SQLite build the NSH app ships (no sqlcipher).

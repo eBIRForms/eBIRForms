@@ -8,6 +8,8 @@ platform, so that no machine writes a driver of its own. A run starts the app, r
 just e2e check smoke                                                   # no app: is every recipe of the suite sound?
 just e2e macos smoke --allow-send                                      # the whole smoke suite in a real window
 just e2e android smoke --only sign-up --only navigate                  # a part of it (no Queue: no --allow-send)
+just store-shots windows                                               # the Microsoft Store captures through the mock sign-in
+just store-shots-apple ios                                            # the App Store captures through the mock sign-in
 ```
 
 `target` is `macos`, `linux`, `windows`, `ios` (the Simulator) or `android` (the emulator). The command is
@@ -57,6 +59,12 @@ past the gate and refuses at once. When the suite has no `sign_in` recipe, the r
 invented `$account_a` through the gate: the first mock code goes to `gpui-agent type --stdin` only, never to a recipe
 parameter, command line, screenshot or log, and every mock `$code_N` value is redacted from the evidence files. Suites
 with a `sign_in` recipe keep that recipe-owned boundary instead.
+
+`--mock-state DIR` gives the loopback server a persistent state directory (absolute, scratch only). The server writes
+its accounts, sessions, grants, registered devices and TIN claims there after every request and restores them on
+startup, so a harness can restart the server or app and remain the same invented account. It does not make the app's
+device directory persistent: the runner-owned relaunch op above keeps the same app scratch device and data inside one
+run, and cleanup still removes that device directory at the end.
 
 `--accounts mock` on the `android` target uses a device-side per-run folder under the host app's private
 `test-data` folder, never a runner-machine path. The emulator reaches the loopback mock through `adb reverse`.
@@ -306,6 +314,10 @@ several variants of a flow whose steps are numbered differently: the `.wants` si
 `s4`, the JSON ones at `s6`, after two more steps that choose the start option, so one fixed `after` id is too
 early in some of them. A spec that names both is refused.
 
+A spec may instead name `"keybinding_chords": ["cmd-q", "ctrl-q"]`. The runner then reads the live window plane's
+`keybindings` catalog and supplies the binding id whose chord matches, so a recipe fires the real menu or frame
+binding without hard-coding gpui-agent's numeric keymap/menu id. A chord no live binding has is a setup failure.
+
 The delete-row case: 2551Q's Schedule 1 is the collapsed part 4 (`fp-part-4-toggle`), and its Add row can be culled
 until that part is expanded or scrolled to. `delete-row*.json` first opens its own fresh Q1 return, scrolls to and opens
 that part without using `$table`, and only then clicks `$table-add`; the entry's spec is:
@@ -313,6 +325,18 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 ```json
 {"id_regex": "^(fp-table-.+)-add$", "group": 1, "after": "s3"}
 ```
+
+**Runner-owned relaunch.** A JSON recipe may contain `{"op": "relaunch"}`. This is not sent to gpui-agent: the
+runner cuts the recipe there, finishes the part before it, stops the desktop app it launched, waits for both control
+ports to close, starts the same scratch device and data directory again, waits for the window plane, and runs the next
+part. Because the lock gate also closes `app.info`, mock mode proves the relaunched scratch device only after a later
+step has unlocked or signed in. A terminal quit keybinding before the op is expected to close its control socket
+without a reply; only that
+terminal `connection closed` / `no_reply` is treated as the quit's delivery, and the successful relaunch is the proof.
+The op needs a desktop app launched by this runner, may not be first, last or consecutive, and is validated offline by
+checking the parts with gpui-agent after the runner-owned op is removed. `lock-quit-reopen-mock` is the canonical use;
+run it with `--accounts mock --mock-state <absolute-scratch-dir>` so the loopback account server also has persistent
+state.
 
 **Requirements and fallbacks.**
 - `needs_cli` / `needs_feature`: the installed gpui-agent-cli version, or one `hello.features` entry (a list means
@@ -361,6 +385,13 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
   checks the live window's `hello.features`, so a host can use features it actually lists and is refused before any
   recipe starts when it does not;
 - then `gpui-agent recipe validate` on each file the installed client can read.
+
+## The store screenshot suites
+
+The Microsoft Store walk is `agent-recipes/e2e/store-shots.json`; `just store-shots` runs it on Windows with the mock
+account server. The App Store walk is `agent-recipes/e2e/store-shots-apple.json`; `just store-shots-apple` runs it on iOS
+with the mock account server. The two suites share invented seeded data but are separate files so one store's capture
+steps cannot displace the other's.
 
 ## The smoke suite (`agent-recipes/e2e/smoke.json`)
 

@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "issue": 531,
+  "platform": "android",
+  "emulator_image": "android-36 google_apis x86_64",
+  "app_base_commit": "03ff069bd21140007bbec28ca0b4212aa2f4b302",
+  "accounts": "mock",
+  "production_services": false,
+  "control_run": {
+    "run": "android-20261203-050350",
+    "capture_env": "BIR_ANDROID_CAPTURES=1",
+    "suite": "android-recents-privacy",
+    "result": "pass",
+    "proof": "recents-capture-enabled.png shows the unlocked form data, so capture-enabled test runs still capture the app"
+  },
+  "protected_run": {
+    "run": "android-20261203-051109",
+    "capture_env": "BIR_ANDROID_CAPTURES absent",
+    "suite": "android-recents-privacy",
+    "result": "pass",
+    "proof": "task-snapshot-protected.png is Android's own persisted task snapshot and contains no filing data",
+    "capture_cost": "protected-app.png and recents-protected.png are black because FLAG_SECURE blocks adb screencap as well as user screenshots and screen recording"
+  },
+  "ios_today": "The shell already covers the app switcher with the logo when lifecycle is not active; iphone-switcher-logo-cover.png is the existing iPhone proof. This pull request does not change iOS.",
+  "artifacts": [
+    "capture-enabled-app.png",
+    "recents-capture-enabled.png",
+    "protected-app.png",
+    "recents-protected.png",
+    "task-snapshot-protected.png",
+    "task-snapshot-protected-reduced.png"
+  ]
+}

@@ -3,11 +3,12 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Added, ClaimRoom, Failure, OfferConsumptionMatch, OfferConsumptionState, Step, UnlockedBy,
+    Added, ClaimRoom, CopyProof, Failure, OfferConsumptionMatch, OfferConsumptionState, Step,
+    UnlockedBy,
 };
 use super::{
     Cut, Permanent, PermanentReason, SCRATCH_DIR, Transient, TransientCause, ZIP_PREFIX, cut,
@@ -15,16 +16,6 @@ use super::{
 use crate::rooms::{Layout, ROOM_DB_FILE, RoomId};
 use crate::safe_fs::FileId;
 use crate::safe_fs::Placed;
-
-/// The tables whose rows make a room "not empty" (PLAN §A.3.5: no taxpayer, no draft, no filed return).
-const DATA_TABLES: [&str; 6] = [
-    "profiles",
-    "taxpayers",
-    "form_drafts",
-    "submissions",
-    "submission_receipts",
-    "legacy_filed_returns",
-];
 
 pub(super) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut raw = path.as_os_str().to_os_string();
@@ -94,14 +85,32 @@ impl<R: Read> Read for HashReader<R> {
     }
 }
 
-/// Remove `path` and make the removal durable in `dir`.
-pub(super) fn remove_and_sync(path: &Path, dir: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
+#[cfg(test)]
+thread_local! {
+    /// A test's short Busy/Locked patience for the online backup. Production keeps the
+    /// patient five-second budget below; the busy-exhaustion test must not wait it out.
+    pub(crate) static BACKUP_BUSY_LIMIT_MS: std::cell::Cell<Option<u64>> =
+        const { std::cell::Cell::new(None) };
+    /// A test's short whole-copy deadline. Production's ten-minute ceiling is a liveness
+    /// bound, not the expected copy time; the deadline test must not wait it out.
+    pub(crate) static BACKUP_TIME_LIMIT_MS: std::cell::Cell<Option<u64>> =
+        const { std::cell::Cell::new(None) };
+}
+
+fn backup_busy_limit() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(ms) = BACKUP_BUSY_LIMIT_MS.with(std::cell::Cell::get) {
+        return std::time::Duration::from_millis(ms);
     }
-    crate::safe_fs::sync_dir(dir)
+    std::time::Duration::from_secs(5)
+}
+
+fn backup_time_limit() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(ms) = BACKUP_TIME_LIMIT_MS.with(std::cell::Cell::get) {
+        return std::time::Duration::from_millis(ms);
+    }
+    std::time::Duration::from_secs(600)
 }
 
 fn transient(cause: TransientCause, copy_saved: bool, detail: impl Into<String>) -> Transient {
@@ -192,57 +201,12 @@ pub(super) struct SafetyCopy {
     pub(super) raw_sha256: String,
     pub(super) zip_name: String,
     pub(super) zip_sha256: String,
+    pub(super) proof: Option<CopyProof>,
 }
 
 pub(super) enum CopyError {
     Permanent(Permanent),
     Transient(Transient),
-}
-
-/// The same-folder temporary name a room copy is written under before it is published.
-pub(super) fn copying_temp_path(to: &Path) -> PathBuf {
-    with_suffix(to, ".copying")
-}
-
-/// Copy `from` to `to` without replacing, atomically: write a same-folder temporary file,
-/// fsync it, verify its size and hash against the source, then rename it without replacing.
-/// A crash in the window leaves only the temporary name; the next attempt reuses a complete
-/// verified temporary file or removes a partial/mismatching one and starts the copy again.
-pub(super) fn copy_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
-    let expected_size = std::fs::metadata(from)?.len();
-    let expected_hash = sha256_file(from)?;
-    let temp = copying_temp_path(to);
-    let temp_ready = match (
-        std::fs::metadata(&temp).map(|metadata| metadata.len()),
-        sha256_file(&temp),
-    ) {
-        (Ok(size), Ok(hash)) if size == expected_size && hash == expected_hash => true,
-        (Ok(_), _) => {
-            std::fs::remove_file(&temp)?;
-            false
-        }
-        (Err(error), _) if error.kind() == std::io::ErrorKind::NotFound => false,
-        (Err(error), _) => return Err(error),
-    };
-    if !temp_ready {
-        let mut input = std::fs::File::open(from)?;
-        let mut output = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
-        std::io::copy(&mut input, &mut output)?;
-        output.sync_all()?;
-        drop(output);
-        let copied_size = std::fs::metadata(&temp)?.len();
-        let copied_hash = sha256_file(&temp)?;
-        if copied_size != expected_size || copied_hash != expected_hash {
-            let _ = std::fs::remove_file(&temp);
-            return Err(std::io::Error::other(
-                "the copied room database did not verify",
-            ));
-        }
-    }
-    crate::safe_fs::rename_no_replace(&temp, to)
 }
 
 /// Whether `file` is provably a truncated copy of `source`: shorter, and every byte it has is
@@ -319,6 +283,7 @@ pub(super) fn raw_safety_copy(
             detail: format!("schema {user_version}, this build opens up to {supported}"),
         }));
     }
+    let proof = copy_proof_of(legacy, false).map_err(CopyError::Transient)?;
     let io = |what: &str| {
         let what = what.to_owned();
         move |error: std::io::Error| CopyError::Transient(io_transient(&what, &error, false))
@@ -355,6 +320,7 @@ pub(super) fn raw_safety_copy(
                 raw_sha256,
                 zip_name: file_name.to_owned(),
                 zip_sha256,
+                proof: Some(proof.clone()),
             });
         }
     }
@@ -405,6 +371,7 @@ pub(super) fn raw_safety_copy(
         raw_sha256,
         zip_name,
         zip_sha256,
+        proof: Some(proof),
     })
 }
 
@@ -421,8 +388,10 @@ fn write_zip(
         .create_new(true)
         .open(out)?;
     let mut zip = zip::ZipWriter::new(file);
+    // Stored keeps the safety copy fast even for a large legacy file in an unoptimized build:
+    // deflating one can take minutes, while the copy is the step that must finish before a kill.
     let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_method(zip::CompressionMethod::Stored)
         .large_file(size >= u64::from(u32::MAX) / 2);
     zip.start_file(ROOM_DB_FILE, options)
         .map_err(std::io::Error::other)?;
@@ -527,8 +496,11 @@ pub(super) fn sweep_scratch(layout: &Layout) {
     remove_partials(&layout.backups_dir());
 }
 
-/// Whether the room file at `path` has no taxpayer, no draft and no filed return (PLAN §A.3.5). Opened with no create;
-/// a file that cannot be read is never "empty", so it is never set aside.
+/// Whether the room file at `path` is pristine: schema only, with no row a person,
+/// a sign-in, an inbox, a calendar, a job or a cache could lose. `schema_feature_gates`
+/// is the migration's own schema mark, not room content; SQLite's internal tables are
+/// likewise not content. Opened with no create; a file that cannot be read is never
+/// empty, so it is never overwritten by the claim.
 pub(super) fn room_is_empty(path: &Path) -> bool {
     let Ok(conn) = Connection::open_with_flags(
         path,
@@ -537,26 +509,442 @@ pub(super) fn room_is_empty(path: &Path) -> bool {
         return false;
     };
     let _ = conn.busy_timeout(std::time::Duration::from_secs(2));
-    for table in DATA_TABLES {
-        let present: Result<i64, _> = conn.query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
-            [table],
-            |row| row.get(0),
-        );
-        match present {
-            Ok(0) => continue,
-            Ok(_) => {}
-            Err(_) => return false,
-        }
-        let rows: Result<i64, _> =
-            conn.query_row(&format!("SELECT count(*) FROM \"{table}\""), [], |row| {
-                row.get(0)
-            });
+    let tables = (|| -> rusqlite::Result<Vec<String>> {
+        let mut statement = conn.prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table'
+               AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
+               AND name != 'schema_feature_gates'
+             ORDER BY name",
+        )?;
+        statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect()
+    })();
+    let Ok(tables) = tables else {
+        return false;
+    };
+    for table in tables {
+        // These two rows are this build's client-handoff schema bookkeeping. A locked
+        // legacy target can write them before the person answers; they are not room
+        // content and must not turn that pristine room into a merge offer. Every other
+        // settings row remains content and protects the room exactly as B1 requires.
+        let count_sql = if table == "settings" {
+            format!(
+                "SELECT count(*) FROM {} WHERE key NOT IN ('client_handoff', 'client_handoff_migrated')",
+                quoted_table(&table)
+            )
+        } else {
+            format!("SELECT count(*) FROM {}", quoted_table(&table))
+        };
+        let rows: Result<i64, _> = conn.query_row(&count_sql, [], |row| row.get(0));
         if !matches!(rows, Ok(0)) {
             return false;
         }
     }
     true
+}
+
+fn quoted_table(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+/// Read the logical identity of a database: schema, table row counts and `user_version`.
+/// Byte hashes cannot verify an online-backup copy because SQLite is free to lay the same
+/// logical database out differently in the destination file.
+fn copy_proof_from(conn: &Connection) -> rusqlite::Result<CopyProof> {
+    let user_version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let objects = {
+        let mut statement = conn.prepare(
+            "SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name, tbl_name",
+        )?;
+        statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    let mut schema = Sha256::new();
+    let mut content = Sha256::new();
+    let mut row_counts = std::collections::BTreeMap::new();
+    for (kind, name, table, sql) in objects {
+        for part in [
+            Some(kind.as_str()),
+            Some(name.as_str()),
+            Some(table.as_str()),
+            sql.as_deref(),
+        ] {
+            match part {
+                Some(part) => {
+                    schema.update((part.len() as u64).to_be_bytes());
+                    schema.update(part.as_bytes());
+                }
+                None => schema.update([0xff]),
+            }
+        }
+        if kind == "table" {
+            let count: i64 = conn.query_row(
+                &format!("SELECT count(*) FROM {}", quoted_table(&name)),
+                [],
+                |row| row.get(0),
+            )?;
+            row_counts.insert(name.clone(), count.max(0) as u64);
+            hash_proof_part(&mut content, Some(name.as_bytes()));
+            let mut statement = conn.prepare(&format!("SELECT * FROM {}", quoted_table(&name)))?;
+            let columns = statement.column_count();
+            let mut rows = statement.query([])?;
+            let mut row_hashes = Vec::new();
+            while let Some(row) = rows.next()? {
+                let mut row_hash = Sha256::new();
+                row_hash.update((columns as u64).to_be_bytes());
+                for column in 0..columns {
+                    hash_proof_value(&mut row_hash, row.get_ref(column)?);
+                }
+                row_hashes.push(row_hash.finalize().to_vec());
+            }
+            // Row order is storage order, not logical content. Sorting the row hashes keeps
+            // the proof stable when VACUUM or a different insertion history lays the same rows out differently.
+            row_hashes.sort();
+            for row_hash in row_hashes {
+                content.update(row_hash);
+            }
+        }
+    }
+    Ok(CopyProof {
+        user_version,
+        schema_sha256: hex::encode(schema.finalize()),
+        row_counts,
+        content_sha256: hex::encode(content.finalize()),
+    })
+}
+
+fn hash_proof_part(hash: &mut Sha256, part: Option<&[u8]>) {
+    match part {
+        Some(part) => {
+            hash.update((part.len() as u64).to_be_bytes());
+            hash.update(part);
+        }
+        None => hash.update([0xff]),
+    }
+}
+
+fn hash_proof_value(hash: &mut Sha256, value: ValueRef<'_>) {
+    match value {
+        ValueRef::Null => hash.update([0]),
+        ValueRef::Integer(value) => {
+            hash.update([1]);
+            hash.update(value.to_be_bytes());
+        }
+        ValueRef::Real(value) => {
+            hash.update([2]);
+            hash.update(value.to_bits().to_be_bytes());
+        }
+        ValueRef::Text(value) => {
+            hash.update([3]);
+            hash_proof_part(hash, Some(value));
+        }
+        ValueRef::Blob(value) => {
+            hash.update([4]);
+            hash_proof_part(hash, Some(value));
+        }
+    }
+}
+
+/// The logical proof of `database`, read through a fresh connection.
+pub(super) fn copy_proof_of(database: &Path, copy_saved: bool) -> Result<CopyProof, Transient> {
+    let conn = Connection::open_with_flags(
+        database,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| sqlite_transient("copy proof open", &error, copy_saved))?;
+    copy_proof_from(&conn).map_err(|error| sqlite_transient("copy proof read", &error, copy_saved))
+}
+
+#[cfg(test)]
+thread_local! {
+    static INTEGRITY_CHECKS_FOR_TEST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn reset_integrity_checks_for_test() {
+    INTEGRITY_CHECKS_FOR_TEST.with(|count| count.set(0));
+}
+
+#[cfg(test)]
+pub(crate) fn integrity_checks_for_test() -> usize {
+    INTEGRITY_CHECKS_FOR_TEST.with(|count| count.get())
+}
+
+/// SQLite's full integrity check. The test counter makes its cost explicit: a move may need
+/// it once, while the credential probe must not pay it on every start.
+pub(super) fn integrity_check(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    #[cfg(test)]
+    INTEGRITY_CHECKS_FOR_TEST.with(|count| count.set(count.get() + 1));
+    let mut statement = conn.prepare("PRAGMA integrity_check")?;
+    statement
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect()
+}
+
+/// Whether `database` is intact and exactly the logical copy `expected` describes.
+/// A missing, damaged or differently shaped database is simply not the copy.
+pub(super) fn logical_copy_matches(database: &Path, expected: &CopyProof) -> bool {
+    (|| -> rusqlite::Result<bool> {
+        let conn = Connection::open_with_flags(
+            database,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        let integrity = integrity_check(&conn)?;
+        if integrity != ["ok"] {
+            return Ok(false);
+        }
+        Ok(expected.matches(&copy_proof_from(&conn)?))
+    })()
+    .unwrap_or(false)
+}
+
+/// The final copy gate after the backup. Damage isolated to SQLite's derived indexes is
+/// repaired in the copy: `quick_check` passing means integrity's failure is in index/table
+/// consistency rather than the table pages, and a successful `REINDEX` rebuilds those indexes
+/// from the rows. The full check itself is not repeated; the schema and row-count proof is.
+pub(super) fn logical_copy_matches_after_backup(database: &Path, expected: &CopyProof) -> bool {
+    (|| -> rusqlite::Result<bool> {
+        let conn = Connection::open_with_flags(
+            database,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        let integrity = integrity_check(&conn)?;
+        if integrity != ["ok"] {
+            let quick: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+            if quick != "ok" || conn.execute_batch("REINDEX").is_err() {
+                return Ok(false);
+            }
+        }
+        Ok(expected.matches(&copy_proof_from(&conn)?))
+    })()
+    .unwrap_or(false)
+}
+
+/// A page-size-normalised scratch copy of the legacy source. Kept until the backup is
+/// done; a crash leaves it under `scratch/`, where the launch sweep removes it.
+struct NormalizedSource {
+    dir: PathBuf,
+    file: PathBuf,
+}
+
+impl Drop for NormalizedSource {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.dir)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(path = %self.dir.display(), "page-size scratch copy not removed: {error}");
+        }
+    }
+}
+
+fn page_size_of(database: &Path, copy_saved: bool) -> Result<i64, Transient> {
+    let conn = Connection::open_with_flags(
+        database,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| sqlite_transient("page size open", &error, copy_saved))?;
+    conn.query_row("PRAGMA page_size", [], |row| row.get(0))
+        .map_err(|error| sqlite_transient("page size read", &error, copy_saved))
+}
+
+/// SQLite cannot change the page size of a WAL destination during a backup: an
+/// existing 4096-byte room in WAL mode answers SQLITE_READONLY forever for a
+/// non-4096 legacy file. `VACUUM INTO` rewrites only a scratch copy at the room's
+/// page size; the legacy file itself is never modified, and the copy is proved to
+/// be the same logical database before it becomes the backup source.
+fn normalized_backup_source(
+    layout: &Layout,
+    legacy: &Path,
+    room_file: &Path,
+    room_exists: bool,
+    proof: &CopyProof,
+) -> Result<Option<NormalizedSource>, Transient> {
+    if !room_exists {
+        return Ok(None);
+    }
+    let source_page_size = page_size_of(legacy, true)?;
+    let room_page_size = page_size_of(room_file, true)?;
+    if source_page_size == room_page_size {
+        return Ok(None);
+    }
+    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
+    let dir = layout
+        .device_dir()
+        .join(SCRATCH_DIR)
+        .join(format!("page-size-{stamp}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| io_transient("page-size scratch", &error, true))?;
+    let file = dir.join(ROOM_DB_FILE);
+    let source = Connection::open_with_flags(
+        legacy,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| sqlite_transient("page-size source open", &error, true))?;
+    source
+        .busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|error| sqlite_transient("page-size source busy timeout", &error, true))?;
+    source
+        .pragma_update(None, "page_size", room_page_size)
+        .map_err(|error| sqlite_transient("page-size source pragma", &error, true))?;
+    let file_text = file.to_string_lossy().into_owned();
+    source
+        .execute("VACUUM INTO ?1", [file_text])
+        .map_err(|error| sqlite_transient("page-size copy", &error, true))?;
+    drop(source);
+    let normalized_proof = copy_proof_of(&file, true)?;
+    if normalized_proof != *proof {
+        return Err(transient(
+            TransientCause::FileChanged,
+            true,
+            "the page-size copy is not the legacy database",
+        ));
+    }
+    Ok(Some(NormalizedSource { dir, file }))
+}
+
+/// Copy `from` logically into `to` through SQLite's online backup, with fresh connections for
+/// both sides. The destination is overwritten inside SQLite's own transaction, so a crash can
+/// leave only the destination's previous database or the complete copy — never a torn mixture.
+fn online_backup(from: &Path, to: &Path) -> Result<(), Transient> {
+    let source = Connection::open_with_flags(
+        from,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| sqlite_transient("backup source open", &error, true))?;
+    source
+        .busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|error| sqlite_transient("backup source busy timeout", &error, true))?;
+    let mut destination = Connection::open_with_flags(
+        to,
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| sqlite_transient("backup destination open", &error, true))?;
+    destination
+        .busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|error| sqlite_transient("backup destination busy timeout", &error, true))?;
+    let backup = rusqlite::backup::Backup::new(&source, &mut destination)
+        .map_err(|error| sqlite_transient("backup start", &error, true))?;
+    let started = std::time::Instant::now();
+    loop {
+        match backup
+            .step(128)
+            .map_err(|error| sqlite_transient("backup copy", &error, true))?
+        {
+            rusqlite::backup::StepResult::Done => break,
+            rusqlite::backup::StepResult::More => {
+                if started.elapsed() >= backup_time_limit() {
+                    return Err(transient(
+                        TransientCause::WalReturned,
+                        true,
+                        "the room database copy did not finish within its deadline",
+                    ));
+                }
+            }
+            rusqlite::backup::StepResult::Busy | rusqlite::backup::StepResult::Locked => {
+                if started.elapsed() > backup_busy_limit() {
+                    return Err(transient(
+                        TransientCause::WalReturned,
+                        true,
+                        "the room database is being written by another connection",
+                    ));
+                }
+            }
+            other => {
+                tracing::warn!(?other, "unknown SQLite backup step");
+                return Err(transient(
+                    TransientCause::Io,
+                    true,
+                    "the room database cannot be used",
+                ));
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    Ok(())
+}
+
+/// Park a partial copy this claim itself left at the room path. The caller must already have
+/// proved its shape (a byte prefix of the legacy file); it is copy output, never room data, and
+/// it is preserved under a partial name rather than deleted.
+pub(super) fn park_partial_room_copy(
+    room_file: &Path,
+    room_dir: &Path,
+) -> std::io::Result<PathBuf> {
+    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
+    let parked = room_dir.join(format!("bir_data.partial-{stamp}.db"));
+    crate::safe_fs::rename_no_replace(room_file, &parked)?;
+    crate::safe_fs::sync_dir(room_dir)?;
+    Ok(parked)
+}
+
+/// Rename the proven legacy file into the claiming account's room. Nothing is deleted:
+/// after this point `bir_data.db` is absent, while the original bytes remain under the aside name.
+/// The room is the only plaintext place they may stay: no device-wide copy of one account's data.
+pub(super) fn rename_legacy_aside(
+    legacy: &Path,
+    device_dir: &Path,
+    aside_dir: &Path,
+) -> Result<String, Transient> {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some((dir, parked, release)) = super::LINK_FINISH_PAUSE_FOR_TEST
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+        && dir == device_dir
+    {
+        parked.wait();
+        release.wait();
+    }
+    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
+    let name = format!("bir_data.migrated-{stamp}.db");
+    match crate::safe_fs::rename_no_replace(legacy, &aside_dir.join(&name)) {
+        Ok(()) => {}
+        Err(error) if cfg!(windows) && matches!(error.raw_os_error(), Some(32) | Some(5)) => {
+            // Windows: SQLite opens its files without FILE_SHARE_DELETE, so a live holder — another
+            // program, or a connection the test keeps — makes renaming the original aside impossible
+            // for anyone. The move's proof is already durable in the room and the zip, so nothing is
+            // lost by leaving the original where it is: the move record governs its reappearance, and
+            // `finish_deferred_aside` sets it inside the claiming room once the holder lets go.
+            tracing::warn!(file = %legacy.display(), "legacy file held open; the aside finishes when it is released: {error}");
+            return Ok(String::new());
+        }
+        Err(error) => return Err(io_transient("legacy aside", &error, true)),
+    }
+    crate::safe_fs::sync_dir(aside_dir).map_err(|error| io_transient("fsync", &error, true))?;
+    crate::safe_fs::sync_dir(device_dir).map_err(|error| io_transient("fsync", &error, true))?;
+    Ok(name)
+}
+
+/// Set a move-finished legacy file aside inside the claiming room when its original rename fell to
+/// the Windows fallback above: the bytes are still exactly the move record's, so the data is provably
+/// preserved in the room and the zip and renaming it now loses nothing. Best-effort — a holder still
+/// open means the next start tries again; any other outcome leaves the file for the record to govern.
+pub(super) fn finish_deferred_aside(
+    legacy: &Path,
+    device_dir: &Path,
+    aside_dir: &Path,
+) -> Option<String> {
+    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
+    let name = format!("bir_data.migrated-{stamp}.db");
+    if crate::safe_fs::rename_no_replace(legacy, &aside_dir.join(&name)).is_ok() {
+        let _ = crate::safe_fs::sync_dir(aside_dir);
+        let _ = crate::safe_fs::sync_dir(device_dir);
+        Some(name)
+    } else {
+        None
+    }
 }
 
 /// Rows the direct move carries into the room, counted in the units the migration result line
@@ -584,16 +972,20 @@ pub(super) fn moved_item_count(path: &Path) -> u32 {
     total
 }
 
-/// Step 4 (PLAN §A.3.2): the zip re-checked, the room folder made, an empty room set aside, the legacy file linked
-/// into the room (a no-replace rename where links are not supported) and unlinked, the safety files moved along, each
-/// act followed by its folder's fsync. Answers the name an empty room's file was set aside under.
+/// Step 4 (PLAN §A.3.2): the zip re-checked, the room folder made, and the legacy database
+/// copied logically into the room through SQLite's online backup. The copy is proved logically
+/// (backup completion, destination integrity check, schema, row counts and row content) before the legacy file
+/// is renamed aside. The room file itself is never renamed or replaced: a session holding it open
+/// underneath the legacy-unlock page keeps the same file and sees the copied schema through SQLite.
+/// Answers the name the proven legacy file was set aside under.
 pub(super) fn move_into_room(
     layout: &Layout,
     legacy: &Path,
     room: &RoomId,
     copy: &SafetyCopy,
-    empty_room_aside: bool,
-) -> Result<Option<String>, Transient> {
+    partial_copy_may_exist: bool,
+    mark_verified: &mut dyn FnMut() -> Result<(), Transient>,
+) -> Result<(String, crate::db::OwnerLock), Transient> {
     let io = |what: &'static str| move |error: std::io::Error| io_transient(what, &error, true);
     let rooms = layout.rooms_dir();
     let made_rooms = !exists(&rooms).map_err(io("rooms"))?;
@@ -603,6 +995,17 @@ pub(super) fn move_into_room(
         crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
     }
     crate::safe_fs::sync_dir(&rooms).map_err(io("fsync"))?;
+    let room_file = layout.room_database(room);
+    let room_owner_lock = match crate::db::hold_owner_lock(&room_file) {
+        Ok(lock) => lock,
+        Err(_error) => {
+            return Err(transient(
+                TransientCause::OwnerLockHeld,
+                true,
+                "the room database is open elsewhere",
+            ));
+        }
+    };
     cut(Cut::AfterRoomDir);
 
     // M1: the zip is there and is the one checked.
@@ -617,99 +1020,79 @@ pub(super) fn move_into_room(
             ));
         }
     }
-    if sidecars_present(legacy).map_err(io("sidecars"))? {
+
+    // The online backup is safe on a live source, but the file still has to be the one step 3
+    // copied: its logical proof must be unchanged before any byte is written into the room.
+    let proof = copy_proof_of(legacy, true)?;
+    if copy
+        .proof
+        .as_ref()
+        .is_some_and(|before| !before.matches(&proof))
+    {
         return Err(transient(
-            TransientCause::WalReturned,
+            TransientCause::FileChanged,
             true,
-            "a -wal or -shm came back beside the legacy file after its checkpoint",
+            "the legacy file changed after its safety copy",
         ));
     }
 
-    let room_file = layout.room_database(room);
-    let mut aside = None;
-    let mut linked_already = false;
-    if exists(&room_file).map_err(io("room file"))? {
-        if crate::safe_fs::file_id(&room_file)
-            .ok()
-            .is_some_and(|id| crate::safe_fs::file_id(legacy).ok() == Some(id))
-            || (sha256_file(&room_file).ok().is_some()
-                && sha256_file(&room_file).ok() == sha256_file(legacy).ok())
-        {
-            // A resume after a cut in the copy window finds the same bytes already
-            // at the room name. It continues that copy; it never mistakes another
-            // room file for it because the bytes must match exactly.
-            linked_already = true;
-        } else if empty_room_aside {
-            aside = Some(set_empty_room_aside(&room_file, &room_dir)?);
-            cut(Cut::AfterEmptyAside);
-        } else if is_truncated_copy_of(&room_file, legacy) {
-            // The pre-atomic copy window could leave exactly this shape. It is
-            // never data of its own: remove only a proven prefix of the legacy
-            // file, then start the verified temporary copy again.
-            std::fs::remove_file(&room_file).map_err(io("partial room copy"))?;
-        } else {
+    let mut room_exists = exists(&room_file).map_err(io("room file"))?;
+    let copied_already = room_exists && logical_copy_matches(&room_file, &proof);
+    if room_exists && !copied_already && !room_is_empty(&room_file) {
+        if !partial_copy_may_exist && !is_truncated_copy_of(&room_file, legacy) {
             return Err(transient(
                 TransientCause::RoomFileTaken,
                 true,
                 "a room file with data is already where the legacy file would go",
             ));
         }
+        // A real kill in the online-backup window leaves SQLite output that is not a byte prefix
+        // of the source (much of it can still be in the room WAL). The durable Copied step is what
+        // marks it as this claim's copy output, never pre-claim room data. Park it, never delete it.
+        park_partial_room_copy(&room_file, &room_dir)
+            .map_err(|error| io_transient("partial room aside", &error, true))?;
+        room_exists = false;
     }
 
-    if !linked_already {
-        if let Some(error) = super::injected(super::Inject::Link) {
-            return Err(io_transient("copy", &error, true));
-        }
-        match copy_no_replace(legacy, &room_file) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                return Err(transient(
-                    TransientCause::RoomFileTaken,
-                    true,
-                    "a file appeared where the legacy file would go",
-                ));
-            }
-            Err(error) => return Err(io_transient("copy", &error, true)),
-        }
+    if let Some(error) = super::injected(super::Inject::Link) {
+        return Err(io_transient("copy", &error, true));
+    }
+    let normalized = if copied_already {
+        None
+    } else {
+        normalized_backup_source(layout, legacy, &room_file, room_exists, &proof)?
+    };
+    if !copied_already {
+        let source = normalized
+            .as_ref()
+            .map(|copy| copy.file.as_path())
+            .unwrap_or(legacy);
+        online_backup(source, &room_file)?;
     }
     crate::safe_fs::sync_dir(&room_dir).map_err(io("fsync"))?;
     cut(Cut::AfterLink);
-    // Verification has not run yet: the raw legacy file stays exactly where it
-    // is. finish_after_move unlinks it only after the room copy opens cleanly.
-    crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
+
+    // Logical verification is the copy gate: SQLite reported the backup complete, the copied
+    // database passes integrity_check, and its schema plus every table's row count is the source's.
+    // Only after all three does the original file leave the old path, and it is renamed aside —
+    // never deleted.
+    if !logical_copy_matches_after_backup(&room_file, &proof) {
+        return Err(transient(
+            TransientCause::FileChanged,
+            true,
+            "the online backup did not verify as the legacy database",
+        ));
+    }
+    // The proof is settled in the durable record before the original leaves its
+    // path. A crash in the rename window therefore resumes as already-verified;
+    // nothing later proves the live room again.
+    mark_verified()?;
+    let aside = rename_legacy_aside(legacy, layout.device_dir(), &room_dir)?;
     cut(Cut::AfterUnlink);
 
     move_safety_files(layout, &room_dir);
     cut(Cut::AfterSafetyFiles);
-    Ok(aside)
-}
-
-/// The empty room's file goes to `bir_data.empty-<stamp>.db` beside it, never replacing; it is checkpointed with a
-/// bare connection first, under the room's own owner lock, so no `-wal` is left for the next file to read.
-fn set_empty_room_aside(room_file: &Path, room_dir: &Path) -> Result<String, Transient> {
-    let lock = crate::db::hold_owner_lock(room_file).map_err(|error| {
-        tracing::warn!("empty room owner lock not taken: {error}");
-        transient(
-            TransientCause::OwnerLockHeld,
-            true,
-            "the empty room is open elsewhere",
-        )
-    })?;
-    if !room_is_empty(room_file) {
-        return Err(transient(
-            TransientCause::RoomFileTaken,
-            true,
-            "the room is no longer empty",
-        ));
-    }
-    checkpoint_and_close(room_file, true)?;
-    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
-    let name = format!("bir_data.empty-{stamp}.db");
-    crate::safe_fs::rename_no_replace(room_file, &room_dir.join(&name))
-        .map_err(|error| io_transient("empty room aside", &error, true))?;
-    crate::safe_fs::sync_dir(room_dir).map_err(|error| io_transient("fsync", &error, true))?;
-    drop(lock);
-    Ok(name)
+    Ok((aside, room_owner_lock))
 }
 
 /// Move the `bir_data.safety-*.db` import safety copies beside the legacy file into the room folder, the same way:
@@ -785,6 +1168,38 @@ pub fn cut_next_offer_after_importing_mark_for_test() {
 
 /// §A.3.6 Add: the whole-profile export imported into `room`, then the legacy file renamed aside.
 /// The consumption record is content-keyed, so the same file is never imported twice.
+fn database_main_file(room: &crate::db::Database) -> Result<Option<PathBuf>, rusqlite::Error> {
+    let mut statement = room.conn.prepare("PRAGMA database_list")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == "main" {
+            let file: String = row.get(2)?;
+            return Ok((!file.is_empty()).then_some(PathBuf::from(file)));
+        }
+    }
+    Ok(None)
+}
+
+fn room_is_the_claim_room(
+    layout: &Layout,
+    room: &crate::db::Database,
+    claim_room: &ClaimRoom,
+) -> Result<bool, Transient> {
+    let opened = database_main_file(room)
+        .map_err(|error| sqlite_transient("database list", &error, false))?;
+    let expected = layout.room_database(&claim_room.room_id);
+    Ok(opened.is_some_and(|opened| {
+        match (
+            crate::safe_fs::file_id(&expected),
+            crate::safe_fs::file_id(&opened),
+        ) {
+            (Ok(expected), Ok(opened)) => expected == opened,
+            _ => false,
+        }
+    }))
+}
+
 pub(super) fn add_offered(
     claim: &super::LegacyClaim,
     room: &crate::db::Database,
@@ -794,6 +1209,13 @@ pub(super) fn add_offered(
     let layout = &claim.layout;
     let legacy = layout.legacy_database();
     let fail = |transient: Transient| Failure::Transient(transient);
+    if !room_is_the_claim_room(layout, room, claim_room).map_err(fail)? {
+        return Err(fail(transient(
+            TransientCause::FileChanged,
+            false,
+            "the verified older data belongs to another account",
+        )));
+    }
     if crate::safe_fs::file_id(&legacy).ok() != probed || probed.is_none() {
         return Err(fail(transient(
             TransientCause::FileChanged,

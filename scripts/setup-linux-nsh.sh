@@ -175,6 +175,15 @@ NSH_EOF
         "$REPO/nsh" "$ANDROID_HOME" "$NDK_VERSION" "$TOOLS" >> "$out"
     cat >> "$out" <<'NSH_EOF'
 cd "$app_dir"
+# The agent recipe names the checkout it is driving. A wrapper is written once and hard-codes its own checkout;
+# using it from another worktree would build and run that other tree while the runner reports this one's commit.
+if [ -n "${NSH_APP_DIR:-}" ]; then
+  wanted="$(cd "$NSH_APP_DIR" 2>/dev/null && pwd -P)" || wanted=""
+  if [ -z "$wanted" ] || [ "$wanted" != "$(pwd -P)" ]; then
+    echo "nsh2404: this wrapper is for $(pwd -P), not ${NSH_APP_DIR}; run scripts/setup-linux-nsh.sh from that checkout" >&2
+    exit 1
+  fi
+fi
 display="${DISPLAY:-:0}"
 DISPLAY="$display" xhost +SI:localuser:"$(id -un)" >/dev/null 2>&1 || true
 tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-t)
@@ -207,7 +216,7 @@ dev_env_refusal() (
       BIR_SFTP_DRY_RUN) [ "$value" = 1 ] || { echo "BIR_SFTP_DRY_RUN must be 1"; return 0; }; dry_run=1;;
       BUWIZ_SERVER_URL|BUWIZ_ACCOUNT_URL|BIR_RELAY_URL)
         [[ "$value" =~ $local_url ]] || { echo "$key is not a local address"; return 0; };;
-      BIR_AUTH_BYPASS|BUWIZ_NO_KEYCHAIN|GPUI_AGENT|GPUI_AGENT_ADDR|BUWIZ_TRUST_KEYS|BIR_DATABASE_PATH|BIR_DEVICE_DIR) ;;
+      BIR_AUTH_BYPASS|BUWIZ_NO_KEYCHAIN|GPUI_AGENT|GPUI_AGENT_ADDR|BIR_ANDROID_CAPTURES|BUWIZ_TRUST_KEYS|BIR_DATABASE_PATH|BIR_DEVICE_DIR) ;;
       *) echo "$key is not a key a development build takes"; return 0;;
     esac
   done
@@ -225,7 +234,7 @@ android=(); case " $* " in *android*) android=(-e CARGO_PROFILE_DEV_DEBUG=0
 # The account and relay addresses reach the container only when they are this machine's own (a local mock). A debug
 # build pointed at a real server would sign in there, and on Android the address is compiled into the APK.
 urls=()
-for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL; do
+for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL BIR_RELAY_URL; do
   [ -n "${!name:-}" ] || continue
   if [[ "${!name}" =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$) ]]; then
     urls+=(-e "$name")
@@ -271,13 +280,16 @@ exec docker run --rm -i "${tty[@]}" "${android[@]}" "${git_env[@]}" --network ho
   -e ANDROID_HOME="$android_home" -e ANDROID_NDK_HOME="$ndk" \
   -e RANLIB_x86_64_linux_android="$RANLIB" -e RANLIB_aarch64_linux_android="$RANLIB" -e RANLIB_armv7_linux_androideabi="$RANLIB" \
   -e DISPLAY="$display" -e XDG_RUNTIME_DIR="/run/user/$uid" \
+  -e XDG_SESSION_ID -e DBUS_SYSTEM_BUS_ADDRESS \
   -e DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
   -e BUWIZ_NO_KEYCHAIN=1 -e EBIR_TEST_ENV=1 -e BIR_SFTP_DRY_RUN=1 \
   "${accounts_env[@]}" -e BIR_DOTENV_SKIP \
   -e GPUI_AGENT -e GPUI_AGENT_ADDR -e GPUI_AGENT_TOKEN -e BIR_DATABASE_PATH -e BUWIZ_ANDROID_DEV \
   -e E2E_ANDROID_DEVICE_DIR -e E2E_ANDROID_DEV_ENV \
+  -e EBIR_TEST_FILE_SAVE_PATH -e EBIR_TEST_FILE_OPEN_PATH \
   -e CARGO -e NSH_REAL_CARGO \
-  "${urls[@]}" -e BUWIZ_TRUST_KEYS \
+  "${urls[@]}" -e BUWIZ_TRUST_KEYS -e BUWIZ_RELAY_SEND \
+  -e BUWIZ_CLOUD_ACCOUNT_FILE -e BUWIZ_PENDING_SIGN_IN_FILE \
   "${mounts[@]}" \
   -v /tmp/.X11-unix:/tmp/.X11-unix \
   -v "/run/user/$uid:/run/user/$uid" \

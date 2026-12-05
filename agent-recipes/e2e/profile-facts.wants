@@ -1,0 +1,4 @@
+# The smoke taxpayer's 2551Q year facts, written through the app's data plane after tax-year creates $year.
+# queue and queue-send open fresh past-deadline returns: without these facts the profile-prerequisite cards
+# appear, and clicking them was the one-shot workaround #451 removes.
+invoke profile.save tin=$tin year=$year tax_classification=SelfEmployed income_tax_election=EightPercent eopt_tier=Micro business_start_date=2020-01-01 line_of_business=E2E

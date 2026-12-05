@@ -69,6 +69,29 @@ test("the offer: all three answers, desktop", async () => {
   await app.waitFor("id:migration-offer-not-now");
 });
 
+test("the legacy unlock names support directly: no dangling Help page, phone", async () => {
+  const app = await open(DEMO, { host: { params: { page: "unlock" } } });
+  await app.waitFor("id:legacy-unlock");
+  expect(app.texts()).toContain("If the old lock is not yours or cannot be opened, write to support@buwiz.com.");
+  expect(app.texts().join(" ")).not.toContain("Help page");
+});
+
+test("the legacy unlock names support directly: no dangling Help page, desktop", async () => {
+  const app = await open(DEMO, { width: 1440, height: 900, platform: "macos", host: { params: { page: "unlock" } } });
+  await app.waitFor("id:legacy-unlock");
+  expect(app.texts()).toContain("If the old lock is not yours or cannot be opened, write to support@buwiz.com.");
+  expect(app.texts().join(" ")).not.toContain("Help page");
+});
+
+test("computer login calls the legacy unlock verb once and finishes the page", async () => {
+  const app = await open(DEMO, { width: 1440, height: 900, platform: "macos", host: { params: { page: "unlock", computer: true } } });
+  await app.waitFor("id:legacy-unlock-computer");
+  expect(app.texts()).toContain("legacy calls: none; migration page: legacy_unlock");
+  await app.press("id:legacy-unlock-computer");
+  await app.waitFor("text:legacy calls: computer_login:; migration page: none", { timeout: 5000 });
+  expect(app.shows("id:legacy-unlock")).toBe(false);
+}, 30_000);
+
 test("the older-data move result line reports restored, kept and skipped counts", () => {
   expect(moveCountsSentence({ restored: 2, kept: 1, skipped: 3 })).toBe(
     "Restored 2 items. Kept 1 item already in this account. Skipped 3 items.",
