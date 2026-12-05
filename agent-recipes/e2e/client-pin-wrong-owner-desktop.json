@@ -1,59 +1,118 @@
 {
  "params": [
-  "client_pin"
+  "client_name",
+  "client_pin",
+  "wrong_owner_pin"
  ],
  "steps": [
   {
-   "op": "wait_until",
-   "target": "settings-client-pin-cells",
-   "timeout_ms": 10000,
+   "op": "click",
+   "target": "sb-search",
    "id": "s1"
   },
   {
-   "op": "type",
-   "target": "settings-client-pin-cells",
-   "text": "$client_pin",
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000,
    "id": "s2"
   },
   {
-   "op": "click",
-   "target": "settings-client-pin-save",
+   "op": "type",
+   "target": "palette-input",
+   "text": "$client_name",
    "id": "s3"
   },
   {
    "op": "wait_until",
+   "target": "palette-item-0",
+   "timeout_ms": 10000,
+   "id": "s4a"
+  },
+  {
+   "op": "click",
+   "target": "palette-item-0",
+   "id": "s4b"
+  },
+  {
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000,
+   "exists": false,
+   "id": "s5"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "id": "s6"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-header",
+   "name": "$client_name",
+   "timeout_ms": 10000,
+   "id": "s6n"
+  },
+  {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "s6b"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-archive",
+   "timeout_ms": 10000,
+   "visible": true,
+   "id": "s6c"
+  },
+  {
+   "op": "wait_until",
+   "target": "settings-client-pin-cells",
+   "timeout_ms": 10000,
+   "id": "w1"
+  },
+  {
+   "op": "type",
+   "target": "settings-client-pin-cells",
+   "text": "$client_pin",
+   "id": "w2"
+  },
+  {
+   "op": "click",
+   "target": "settings-client-pin-save",
+   "id": "w3"
+  },
+  {
+   "op": "wait_until",
    "target": "settings-client-pin-owner-cells",
    "timeout_ms": 10000,
-   "id": "s4"
+   "id": "w4"
   },
   {
    "op": "type",
    "target": "settings-client-pin-owner-cells",
-   "text": "$client_pin",
-   "id": "s5"
-  },
-  {
-   "op": "wait",
-   "timeout_ms": 1200,
-   "id": "s6"
-  },
-  {
-   "op": "assert",
-   "target": "settings-client-pin-remove",
-   "exists": false,
-   "id": "s7"
-  },
-  {
-   "op": "click",
-   "target": "settings-client-pin-cancel",
-   "id": "s8"
+   "text": "$wrong_owner_pin",
+   "id": "w5"
   },
   {
    "op": "wait_until",
    "target": "settings-client-pin-owner",
    "timeout_ms": 10000,
    "exists": false,
-   "id": "s9"
+   "id": "w6"
+  },
+  {
+   "op": "assert",
+   "target": "settings-client-pin-remove",
+   "exists": false,
+   "id": "w7"
+  },
+  {
+   "op": "assert",
+   "target": "settings-client-pin-save",
+   "visible": true,
+   "id": "w8"
   }
  ],
  "v": 1,

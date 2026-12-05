@@ -26,10 +26,16 @@
   },
   {
    "op": "wait_until",
-   "target": "sign-in",
-   "visible": true,
-   "timeout_ms": 5000,
+   "target": "sign-in-error",
+   "name": "Wrong TIN or PIN. Try again.",
+   "timeout_ms": 10000,
    "id": "s4"
+  },
+  {
+   "op": "assert",
+   "target": "frame",
+   "exists": false,
+   "id": "s5"
   }
  ]
 }

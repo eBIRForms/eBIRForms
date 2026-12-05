@@ -23,9 +23,15 @@
    "id": "s3"
   },
   {
+   "op": "wait_until",
+   "target": "palette-item-0",
+   "timeout_ms": 10000,
+   "id": "s4a"
+  },
+  {
    "op": "click",
    "target": "palette-item-0",
-   "id": "s4"
+   "id": "s4b"
   },
   {
    "op": "wait_until",
@@ -39,6 +45,26 @@
    "target": "tp-page-profile",
    "timeout_ms": 10000,
    "id": "s6"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-header",
+   "name": "$client_name",
+   "timeout_ms": 10000,
+   "id": "s6n"
+  },
+  {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "s6b"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-archive",
+   "timeout_ms": 10000,
+   "id": "s6c",
+   "visible": true
   },
   {
    "op": "wait_until",

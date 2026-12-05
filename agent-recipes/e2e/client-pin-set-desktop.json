@@ -42,6 +42,26 @@
   },
   {
    "op": "wait_until",
+   "target": "tp-header",
+   "name": "$client_name",
+   "timeout_ms": 10000,
+   "id": "s6n"
+  },
+  {
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 3000,
+   "id": "s6b"
+  },
+  {
+   "op": "wait_until",
+   "target": "tp-archive",
+   "timeout_ms": 10000,
+   "id": "s6c",
+   "visible": true
+  },
+  {
+   "op": "wait_until",
    "target": "settings-client-pin-cells",
    "timeout_ms": 10000,
    "id": "s7"

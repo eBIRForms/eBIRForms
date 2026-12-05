@@ -15,7 +15,8 @@
   "client_name": "E2E CLIENT TAXPAYER",
   "pin": "1357",
   "client_pin": "4321",
-  "owner_pin": "1357"
+  "owner_pin": "1357",
+  "wrong_owner_pin": "9753"
  },
  "recipes": [
   {
@@ -73,6 +74,11 @@
    "file": "client-pin-row-present-ios.json"
   },
   {
+   "name": "owner-row-absent",
+   "required": true,
+   "file": "client-pin-owner-row-absent-ios.json"
+  },
+  {
    "name": "wrong-owner-writes-nothing",
    "required": true,
    "file": "client-pin-wrong-owner-ios.json",
@@ -124,19 +130,33 @@
    "file": "client-scope-proof.json"
   },
   {
+   "name": "owner-return-client-logout",
+   "required": true,
+   "file": "client-pin-client-logout-ios.json"
+  },
+  {
    "name": "owner-return-after-client",
    "required": true,
-   "file": "client-pin-owner-return-after-client-ios.json"
+   "file": "client-pin-owner-return-signin.json",
+   "accounts": "mock",
+   "sign_in": true
+  },
+  {
+   "name": "owner-home-after-client",
+   "required": true,
+   "file": "client-pin-owner-home-ios.json"
   },
   {
    "name": "owner-logout-locks",
-   "file": "client-pin-logout-lock-ios.json"
+   "file": "client-pin-logout-lock-ios.json",
+   "required": true
   },
   {
    "name": "owner-unlock-after-logout",
    "sign_in": true,
    "accounts": "mock",
-   "file": "client-pin-owner-unlock.json"
+   "file": "client-pin-owner-unlock.json",
+   "required": true
   },
   {
    "name": "remove-client-pin-through-screens",
