@@ -3270,6 +3270,224 @@ mod tests {
     }
 
     #[test]
+    fn pin_reset_verbs_open_only_while_a_client_session_is_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-locked-client-pin-reset");
+        sign_plain_client_in(&room);
+        assert_open_client_scope();
+        for verb in [
+            "cloud_pin_reset_start",
+            "cloud_pin_reset_verify",
+            "cloud_pin_reset_cancel",
+        ] {
+            assert!(
+                crate::client_scope::before(verb, &HostArguments::new(vec![])).is_err(),
+                "an unlocked client session must not reach {verb}"
+            );
+        }
+        crate::account_gate::lock_room_unlocked();
+        assert!(!crate::account_gate::room_unlocked());
+        for verb in [
+            "cloud_pin_reset_start",
+            "cloud_pin_reset_verify",
+            "cloud_pin_reset_cancel",
+        ] {
+            assert!(
+                crate::client_scope::before(verb, &HostArguments::new(vec![])).is_ok(),
+                "the locked owner page may reach {verb}"
+            );
+        }
+        assert!(
+            crate::client_scope::before("cloud_account_sign_out", &HostArguments::new(vec![]))
+                .is_err(),
+            "sign-out stays refused"
+        );
+    }
+
+    struct PinResetFake {
+        verify_status: u16,
+        verify_code: &'static str,
+        unlock_during_verify: bool,
+    }
+
+    impl bir_core::cloud_account::Http for PinResetFake {
+        fn exchange(
+            &mut self,
+            request: &bir_core::cloud_account::HttpRequest,
+        ) -> Result<bir_core::cloud_account::HttpResponse, bir_core::cloud_account::CloudError>
+        {
+            if request.url.ends_with("/api/pin-reset/start") {
+                return Ok(bir_core::cloud_account::HttpResponse {
+                    status: 200,
+                    body: r#"{"request_id":"reset-request","expires_in":600}"#.into(),
+                });
+            }
+            if request.url.ends_with("/api/pin-reset/verify") {
+                if self.unlock_during_verify {
+                    assert!(
+                        crate::account_gate::unlock_room(
+                            crate::account_gate::room_lock_generation(),
+                            crate::account_gate::UnlockSubject::Client("000123453".into()),
+                        )
+                        .unwrap()
+                    );
+                }
+                if self.verify_status == 200 {
+                    return Ok(bir_core::cloud_account::HttpResponse {
+                        status: 200,
+                        body: r#"{"verified":true,"device":"this device","at":1000}"#.into(),
+                    });
+                }
+                return Ok(bir_core::cloud_account::HttpResponse {
+                    status: self.verify_status,
+                    body: format!(
+                        r#"{{"error":{{"code":"{}","message":"The code is refused."}}}}"#,
+                        self.verify_code
+                    ),
+                });
+            }
+            Err(bir_core::cloud_account::CloudError::Network(
+                "unexpected reset path".into(),
+            ))
+        }
+    }
+
+    fn write_pin_reset_account(user: &str) {
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://api.buwiz.com".into(),
+            access_token: "access".into(),
+            refresh_token: "refresh".into(),
+            access_expires_at_unix: 2_000,
+            user_id: user.into(),
+            email: Some("owner@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+    }
+
+    fn locked_client_pin_reset_room(user: &str) -> Room {
+        let room = Room::open(user);
+        write_plain_client_room(&room);
+        call("set_owner_pin", pin("0817")).unwrap();
+        sign_fixture_client_in();
+        assert_open_client_scope();
+        crate::account_gate::lock_room_unlocked();
+        assert!(!crate::account_gate::room_unlocked());
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+        write_pin_reset_account(user);
+        room
+    }
+
+    fn pin_reset_start(fake: &mut PinResetFake) {
+        let started = crate::cloud_pin_reset::start_now(fake, None, 1_000).unwrap();
+        assert_eq!(crate::bir_module::to_json(&started)["step"], "code");
+    }
+
+    #[test]
+    fn pin_reset_with_a_locked_client_record_clears_it_and_permits_one_reset() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-client";
+        let _room = locked_client_pin_reset_room(user);
+        let generation_then = crate::account_gate::room_lock_generation();
+        let mut fake = PinResetFake {
+            verify_status: 200,
+            verify_code: "",
+            unlock_during_verify: false,
+        };
+        pin_reset_start(&mut fake);
+        let checked = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&checked)["outcome"], "verified");
+        assert!(crate::account_gate::room_lock_generation() > generation_then);
+        assert_client_proof_locked();
+        assert_eq!(state()["reset_proven"], true);
+        call("set_owner_pin", pin("2468")).unwrap();
+        assert_eq!(state()["reset_proven"], false);
+    }
+
+    #[test]
+    fn pin_reset_without_a_client_record_still_permits_one_reset() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-no-client";
+        let room = Room::open(user);
+        write_plain_client_room(&room);
+        call("set_owner_pin", pin("0817")).unwrap();
+        crate::account_gate::lock_room_unlocked();
+        write_pin_reset_account(user);
+        let mut fake = PinResetFake {
+            verify_status: 200,
+            verify_code: "",
+            unlock_during_verify: false,
+        };
+        pin_reset_start(&mut fake);
+        let checked = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&checked)["outcome"], "verified");
+        assert!(!crate::account_gate::room_unlocked());
+        assert_eq!(state()["reset_proven"], true);
+        call("set_owner_pin", pin("2468")).unwrap();
+    }
+
+    #[test]
+    fn pin_reset_wrong_and_expired_codes_change_nothing_with_a_client_record() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-client-wrong";
+        let _room = locked_client_pin_reset_room(user);
+        let generation_then = crate::account_gate::room_lock_generation();
+        let mut fake = PinResetFake {
+            verify_status: 400,
+            verify_code: "invalid_code",
+            unlock_during_verify: false,
+        };
+        pin_reset_start(&mut fake);
+        let wrong = crate::cloud_pin_reset::verify_now(&mut fake, "000000", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&wrong)["outcome"], "wrong");
+        fake.verify_code = "code_expired";
+        let expired = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_020).unwrap();
+        assert_eq!(crate::bir_module::to_json(&expired)["outcome"], "expired");
+        assert_eq!(crate::account_gate::room_lock_generation(), generation_then);
+        assert!(!crate::account_gate::room_unlocked());
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some("000123453")
+        );
+        assert_eq!(state()["reset_proven"], false);
+    }
+
+    #[test]
+    fn pin_reset_verify_outruns_a_client_unlock_in_flight() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let user = "user-pin-reset-client-race";
+        let _room = locked_client_pin_reset_room(user);
+        let generation_then = crate::account_gate::room_lock_generation();
+        let mut fake = PinResetFake {
+            verify_status: 200,
+            verify_code: "",
+            unlock_during_verify: true,
+        };
+        pin_reset_start(&mut fake);
+        let checked = crate::cloud_pin_reset::verify_now(&mut fake, "246810", 1_010).unwrap();
+        assert_eq!(crate::bir_module::to_json(&checked)["outcome"], "verified");
+        assert!(crate::account_gate::room_lock_generation() > generation_then);
+        assert_client_proof_locked();
+        assert_eq!(state()["reset_proven"], true);
+        call("set_owner_pin", pin("2468")).unwrap();
+    }
+
+    #[test]
     fn first_pin_unoffered_mac_login_still_ends_a_client_session_locked() {
         if crate::test_isolation::isolate() {
             return;

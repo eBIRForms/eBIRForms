@@ -531,6 +531,7 @@ const ownerLockFace: LockInterface = {
     try {
       const answer = await bir.cloud_pin_reset_verify(code);
       if (answer.outcome === "verified") {
+        dropTaxpayerSessionForLockedOwner();
         if (readOwnerLockState()?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
         else setOwnerGate("set");
         return { kind: "verified" as const };

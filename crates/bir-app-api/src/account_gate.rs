@@ -103,12 +103,24 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
     // migration path must finish while the room worker holds that lock).
     let client_session = matches!(crate::account_gate::client_scope(), Ok(Some(_)));
     if client_session || matches!(subject, UnlockSubject::Client(_)) {
-        crate::bir_module::with_account_database(|db| match &subject {
-            UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db),
-            UnlockSubject::Client(tin_root) => {
-                crate::client_session::record_taxpayer_sign_in(db, tin_root)
+        // Check the generation again inside the room database write. A reset or owner proof can
+        // invalidate this proof while its credential check is in flight; without the in-write
+        // check this record could land after that proof has already cleared the client truth.
+        let wrote = crate::bir_module::with_account_database(|db| {
+            if room_unlock_state().locks != locks_then {
+                return Ok(false);
             }
+            match &subject {
+                UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db)?,
+                UnlockSubject::Client(tin_root) => {
+                    crate::client_session::record_taxpayer_sign_in(db, tin_root)?
+                }
+            }
+            Ok(true)
         })?;
+        if !wrote {
+            return Ok(false);
+        }
     }
     {
         let mut state = room_unlock_state();

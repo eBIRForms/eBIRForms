@@ -327,6 +327,15 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
     let Some(client) = scope_for_guard()? else {
         return Ok(());
     };
+    // A locked owner page may use only the emailed PIN reset; the same verbs stay refused inside
+    // the client's unlocked frame. Sign-out is never part of this exception.
+    if matches!(
+        name,
+        "cloud_pin_reset_start" | "cloud_pin_reset_verify" | "cloud_pin_reset_cancel"
+    ) && crate::bir_module::owner_room_lock_up()
+    {
+        return Ok(());
+    }
     match rule {
         Rule::Always => Ok(()),
         Rule::Owner | Rule::ScopedRead | Rule::Import => Err(HostError::new(CLIENT_WRITE_REFUSED)),

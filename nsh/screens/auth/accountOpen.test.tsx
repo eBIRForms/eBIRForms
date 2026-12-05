@@ -948,6 +948,36 @@ for (const os of ["macos", "windows", "ios"] as const) {
   }, 30_000);
 }
 
+for (const os of ["linux", "android"] as const) {
+  test(`desktop: Forgot PIN with a locked client session reaches the email code on ${os}`, async () => {
+    const app = await open(ENTRY, { ...WIDE, platform: os, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1357", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", clientHandoff: true, ownerResetCode: true } } });
+    await app.waitFor("id:auth-card", { timeout: 5000 });
+    await app.type("id:auth-tin", "000000000");
+    await app.type("id:auth-tp-pin", "1357");
+    await app.waitFor("id:frame", { timeout: 5000 });
+    await app.keyboard.press("mod+l");
+    await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+    await app.press("id:lock-client-sign-in");
+    await app.waitFor("id:sign-in", { timeout: 5000 });
+    await app.type("id:auth-tin", "000111225");
+    await app.type("id:auth-tp-pin", "4321");
+    await app.waitFor("text:session: taxpayer 000111225", { timeout: 5000 });
+    await app.keyboard.press("mod+l");
+    await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+    await app.press("id:lock-forgot");
+    await app.waitFor("id:lock-reset-code", { timeout: 5000 });
+    await app.type("id:lock-reset-code", "246810");
+    await app.waitFor("id:set-pin-page", { timeout: 5000 });
+    await app.type("id:set-pin-first", "2468");
+    await app.type("id:set-pin-again", "2468");
+    await app.press("id:set-pin-done");
+    await app.waitFor("id:frame", { timeout: 5000 });
+    expect(app.texts()).toContain("session: open");
+    expect(app.texts()).not.toContain("session: taxpayer 000111225");
+    expect(app.texts()).toContain("returns: 000111225,000123453 | deadlines: 000111225,000123453 | taxpayers: 000111225,000123453");
+  }, 30_000);
+}
+
 test("desktop: a refused admin sign-in during client entry does not make the owner proof restore the client", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, mode: "helpdesk", adminPin: "1357", unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", clientHandoff: true } } });
   await app.waitFor("id:auth-card", { timeout: 5000 });
