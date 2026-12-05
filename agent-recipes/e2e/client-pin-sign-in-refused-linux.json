@@ -16,13 +16,15 @@
    "op": "type",
    "target": "auth-tin",
    "text": "$client_tin_root",
-   "id": "s2"
+   "id": "s2",
+   "key_delay_ms": 120
   },
   {
    "op": "type",
    "target": "auth-tp-pin",
    "text": "$client_pin",
-   "id": "s3"
+   "id": "s3",
+   "key_delay_ms": 120
   },
   {
    "op": "wait_until",

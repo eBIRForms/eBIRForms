@@ -82,7 +82,11 @@
    "name": "wrong-owner-writes-nothing",
    "required": true,
    "file": "client-pin-wrong-owner-linux.json",
-   "accounts": "mock"
+   "accounts": "mock",
+   "needs_cli": "0.4.1",
+   "fallback": {
+    "file": "client-pin-wrong-owner-linux-unpaced.json"
+   }
   },
   {
    "name": "wrong-write-open-signin",
@@ -94,7 +98,11 @@
    "required": true,
    "file": "client-pin-sign-in-refused-linux.json",
    "accounts": "mock",
-   "sign_in": true
+   "sign_in": true,
+   "needs_cli": "0.4.1",
+   "fallback": {
+    "file": "client-pin-sign-in-refused-linux-unpaced.json"
+   }
   },
   {
    "name": "owner-return-before-set",
@@ -107,7 +115,11 @@
    "name": "set-client-pin-through-screens",
    "required": true,
    "file": "client-pin-set-linux.json",
-   "accounts": "mock"
+   "accounts": "mock",
+   "needs_cli": "0.4.1",
+   "fallback": {
+    "file": "client-pin-set-linux-unpaced.json"
+   }
   },
   {
    "name": "client-sign-in-open",
@@ -162,7 +174,11 @@
    "name": "remove-client-pin-through-screens",
    "required": true,
    "file": "client-pin-remove-linux.json",
-   "accounts": "mock"
+   "accounts": "mock",
+   "needs_cli": "0.4.1",
+   "fallback": {
+    "file": "client-pin-remove-linux-unpaced.json"
+   }
   },
   {
    "name": "removed-open-signin",
@@ -174,7 +190,11 @@
    "required": true,
    "file": "client-pin-sign-in-refused-linux.json",
    "accounts": "mock",
-   "sign_in": true
+   "sign_in": true,
+   "needs_cli": "0.4.1",
+   "fallback": {
+    "file": "client-pin-sign-in-refused-linux-unpaced.json"
+   }
   }
  ]
 }
