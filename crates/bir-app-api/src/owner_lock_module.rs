@@ -3676,6 +3676,166 @@ mod tests {
         assert!(crate::account_gate::ensure_unlocked().is_err());
     }
 
+    fn first_pin_client_write_is_refused(room_name: &str, verb: &str, arguments: Vec<HostValue>) {
+        let room = Room::open(room_name);
+        write_first_pin_entry_room(&room, false);
+        assert_eq!(state()["first_pin_proof_required"], true);
+        assert!(
+            crate::account_gate::unlock_room(
+                crate::account_gate::room_lock_generation(),
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .unwrap()
+        );
+        let before = crate::bir_module::with_lock_database(|db| {
+            db.taxpayer_credentials("000123453")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        let result = crate::bir_module::module().call(verb, &HostArguments::new(arguments));
+        assert_eq!(
+            result.unwrap_err().message(),
+            "Set the owner PIN for this device first."
+        );
+        let after = crate::bir_module::with_lock_database(|db| {
+            db.taxpayer_credentials("000123453")
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(after.pin_hash, before.pin_hash);
+        assert_eq!(after.totp_secret, before.totp_secret);
+    }
+
+    #[test]
+    fn first_pin_taxpayer_pin_is_not_written_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_client_write_is_refused(
+            "user-first-pin-set-taxpayer-pin",
+            "set_taxpayer_pin",
+            vec![
+                HostValue::Str("000123453".into()),
+                HostValue::Str("9999".into()),
+            ],
+        );
+    }
+
+    #[test]
+    fn first_pin_profile_pin_is_not_written_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        first_pin_client_write_is_refused(
+            "user-first-pin-set-profile-pin",
+            "set_profile_pin",
+            vec![
+                HostValue::Str("00012345300000".into()),
+                HostValue::Str("9999".into()),
+            ],
+        );
+    }
+
+    #[test]
+    fn first_pin_taxpayer_totp_is_not_written_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ";
+        first_pin_client_write_is_refused(
+            "user-first-pin-set-taxpayer-totp",
+            "set_taxpayer_totp",
+            vec![
+                HostValue::Str("000123453".into()),
+                HostValue::Str(secret.into()),
+                HostValue::Str(first_pin_current_code(secret).into()),
+            ],
+        );
+    }
+
+    #[test]
+    fn first_pin_profile_totp_is_not_written_in_a_claiming_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ";
+        first_pin_client_write_is_refused(
+            "user-first-pin-set-profile-totp",
+            "set_profile_totp",
+            vec![
+                HostValue::Str("00012345300000".into()),
+                HostValue::Str(secret.into()),
+                HostValue::Str(first_pin_current_code(secret).into()),
+            ],
+        );
+    }
+
+    #[test]
+    fn first_pin_client_writes_return_after_the_owner_pin_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open("user-first-pin-client-writes-after-owner-pin");
+        write_first_pin_entry_room(&room, false);
+        rusqlite::Connection::open(Layout::at(room._folder.path()).device_db())
+            .unwrap()
+            .execute(
+                "UPDATE owner_lock SET pin_phc = ?1 WHERE room_id = ?2",
+                params![bir_core::crypto::hash_pin("0817"), room.id.as_str()],
+            )
+            .unwrap();
+        assert_eq!(state()["first_pin_proof_required"], false);
+        assert!(
+            crate::account_gate::unlock_room(
+                crate::account_gate::room_lock_generation(),
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .unwrap()
+        );
+        let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ";
+        let code = first_pin_current_code(secret);
+        for (verb, arguments) in [
+            (
+                "set_taxpayer_pin",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str("9999".into()),
+                ],
+            ),
+            (
+                "set_profile_pin",
+                vec![
+                    HostValue::Str("00012345300000".into()),
+                    HostValue::Str("9999".into()),
+                ],
+            ),
+            (
+                "set_taxpayer_totp",
+                vec![
+                    HostValue::Str("000123453".into()),
+                    HostValue::Str(secret.into()),
+                    HostValue::Str(code.clone().into()),
+                ],
+            ),
+            (
+                "set_profile_totp",
+                vec![
+                    HostValue::Str("00012345300000".into()),
+                    HostValue::Str(secret.into()),
+                    HostValue::Str(code.clone().into()),
+                ],
+            ),
+        ] {
+            assert_eq!(
+                crate::bir_module::module()
+                    .call(verb, &HostArguments::new(arguments))
+                    .unwrap(),
+                HostValue::Null,
+                "{verb} stayed closed after the owner PIN existed"
+            );
+        }
+    }
+
     #[test]
     fn first_pin_admin_pin_is_not_written_in_a_proof_required_room() {
         if crate::test_isolation::isolate() {

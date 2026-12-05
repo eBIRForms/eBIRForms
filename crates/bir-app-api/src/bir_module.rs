@@ -1993,6 +1993,10 @@ fn set_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     ensure_client_scope_allows_tin(&tin_root)?;
     let pin = pin_argument(arguments.value(1)?)?;
+    if pin.is_some() && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| write_taxpayer_pin(db, &tin_root, pin.as_deref()))
 }
 
@@ -2019,6 +2023,11 @@ fn set_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     ensure_client_scope_allows_tin(&tin_root)?;
     let secret = totp_argument(arguments, 1)?;
+    if secret.is_some()
+        && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         db.set_taxpayer_totp_secret(&tin_root, secret.as_deref())
             .map(|_| HostValue::Null)
@@ -2234,6 +2243,10 @@ fn set_profile_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
     ensure_client_scope_allows_tin(&tin)?;
     let pin = pin_argument(arguments.value(1)?)?;
+    if pin.is_some() && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         let root = tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
             .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
@@ -2247,6 +2260,11 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
     ensure_client_scope_allows_tin(&tin)?;
     let secret = totp_argument(arguments, 1)?;
+    if secret.is_some()
+        && crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+    {
+        return Err(HostError::new("Set the owner PIN for this device first."));
+    }
     with_database(|db| {
         let root = tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
             .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
