@@ -19,7 +19,7 @@ Rust half: `src/desktop.rs` (the hooks' mailbox, the one-copy guard, the hotkey 
 
 ## The app menu design (feat/app-menu)
 - File > New tax profile… (no shortcut; Ctrl/Cmd+N stays New Return…), a last Profiles menu (switcher, current checked, New tax profile…; "No taxpayers yet" when empty), and an eBIRForms menu first on Windows and Linux too (its items carry no shortcuts: File/Edit keep them). New tax profile… follows the profile panel: always there for the owner and the help desk admin, only the first one for a client; other taxpayers are disabled for a non-admin.
-- Where the menu shows is `shell/chrome_layout.ts` (pure, tested): macOS the system bar, KDE the panel while NSH reports the menu in Plasma's Global Menu (nsh/desktop `Menu.inGlobalMenu()`, from NSH's `global_menu.rs`; two rows again when the widget goes), Windows and other Linux desktops a 32-point menu row above the toolbar (`shell/MenuRow.tsx`), ☰ in the narrow header under 600.
+- Where the menu shows is `shell/chrome_layout.ts` (pure, tested): macOS the system bar, KDE the panel while NSH reports the menu in Plasma's Global Menu (the `nsh-global-menu` module's `GlobalMenu`; two rows again when the widget goes), Windows and other Linux desktops a 32-point menu row above the toolbar (`shell/MenuRow.tsx`), ☰ in the narrow header under 600.
 
 ## Behaviour (and where it differs from the old app)
 - ~~`CLOSE_POLICY` (macOS X and Cmd+Q hide, quit in the tray; Windows X and Alt+F4 hide, no Ctrl+Q; Linux X and Ctrl+Q quit)~~: **replaced** by the owner's approved close/quit/hide rules (2026-11-18), `closePolicy(os, prefs)` in `menu_model.ts`:

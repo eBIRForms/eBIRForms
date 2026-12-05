@@ -80,13 +80,25 @@ test("phone: a row amount typed while focused enables Delete row, and the press 
   await app.press(`id:${ATC_TABLE}-add`);
   await app.waitFor("id:fp-txtATCAmt2", { timeout: 5000 });
   expect(app.enabled(`id:${ATC_TABLE}-delete`)).toBe(false);
-  await app.press("id:fp-txtATCAmt2");
   await app.type("id:fp-txtATCAmt2", "1000");
   // No leaving step: the phone sheet's Delete row is pressable while the amount still has the keys.
   expect(app.enabled(`id:${ATC_TABLE}-delete`)).toBe(true);
   await app.press(`id:${ATC_TABLE}-delete`);
   await app.waitUntil(() => !app.shows("id:fp-txtATCAmt2"), { timeout: 5000 });
   await app.waitUntil(() => !app.shows("id:fp-row-drpATC1-1"), { timeout: 5000 });
+}, 40_000);
+
+test("phone: Done with a row amount still focused commits the edit before the sheet unmounts", async () => {
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "ios", host: { params: { formCode: "2551Q", year: 2023, period: 2, openParts: [4], setup: [{ edits: { drpATC1: "1", txtATCAmt1: "1000" } }] } } });
+  await app.waitFor("text:BIR Form 2551Q");
+  await app.waitFor("id:fp-row-drpATC1-0", { timeout: 10_000 });
+  await app.press("id:fp-row-drpATC1-0");
+  await app.waitFor("id:fp-txtATCAmt1", { timeout: 5000 });
+  await app.clear("id:fp-txtATCAmt1");
+  await app.type("id:fp-txtATCAmt1", "100000");
+  await app.press(`id:${ATC_TABLE}-done`);
+  await app.waitUntil(() => !app.shows("id:fp-txtATCAmt1"), { timeout: 5000 });
+  await app.waitFor("text:✓ Saved", { timeout: 15_000 });
 }, 40_000);
 
 for (const [period, r] of [[1, 1], [2, 2]] as const) {

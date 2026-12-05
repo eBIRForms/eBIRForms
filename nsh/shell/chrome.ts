@@ -1,6 +1,7 @@
 // The chrome layout for this window now (chrome_layout.ts over the platform and the window's width). Read inside JSX or a closure.
-import { computed, platform, safeArea, windowSize } from "nsh";
-import { isAvailable, Menu } from "nsh/desktop";
+import { computed, platform, safeArea, signal, windowSize } from "nsh";
+import { isAvailable } from "nsh/desktop";
+import { GlobalMenu } from "nsh-global-menu";
 import { chromeLayout, MENU_ROW, TOOLBAR, type ChromeLayout } from "./chrome_layout";
 import type { Os } from "./desktop/menu_model";
 
@@ -20,10 +21,12 @@ function sameLayout(a: ChromeLayout, b: ChromeLayout): boolean {
   return (Object.keys(a) as (keyof ChromeLayout)[]).every((k) => a[k] === b[k]);
 }
 
-// NSH says whether the menu really is in KDE Plasma's Global Menu: exported, and the window tied to it (Linux; false elsewhere).
-// It turns false when the widget goes, so the layout falls back to the two rows while the app runs.
+// nsh-global-menu says whether the menu really is in KDE Plasma's Global Menu: exported, and the window tied to it
+// (Linux; false elsewhere). It turns false when the widget goes, so the layout falls back to the two rows while the app runs.
+const globalMenuActive = signal(GlobalMenu.active());
+GlobalMenu.onChange((active) => globalMenuActive.set(active));
 const layout = computed(
-  () => chromeLayout({ os: platform.os, desktop: isDesktop(), globalMenu: platform.os === "linux" && Menu.inGlobalMenu(), width: windowSize().width }),
+  () => chromeLayout({ os: platform.os, desktop: isDesktop(), globalMenu: platform.os === "linux" && globalMenuActive(), width: windowSize().width }),
   { equals: sameLayout },
 );
 

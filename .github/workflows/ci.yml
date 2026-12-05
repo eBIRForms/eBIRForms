@@ -434,19 +434,17 @@ jobs:
       with:
         path: buwiz-forms
 
-    # The pin lives in nsh.yml only ("change it here and nowhere else").
-    - name: Read the NSH pin from nsh.yml
+    - name: Read the kit pins
       id: pin
-      run: |
-        ref=$(sed -n 's/^  NSH_PINNED_REF: *\([0-9a-f]\{40\}\) *$/\1/p' buwiz-forms/.github/workflows/nsh.yml)
-        [ -n "$ref" ] || { echo "::error::no NSH_PINNED_REF in nsh.yml"; exit 1; }
-        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      uses: ./buwiz-forms/.github/actions/kit-pins
+      with:
+        file: buwiz-forms/nsh/kit-pins.toml
 
     - name: Check out NSH (the pinned commit, beside buwiz-forms)
       uses: actions/checkout@v4
       with:
-        repository: hexuria/nsh
-        ref: ${{ steps.pin.outputs.ref }}
+        repository: ${{ steps.pin.outputs.kit_repository }}
+        ref: ${{ steps.pin.outputs.kit_ref }}
         token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
         path: nsh
         persist-credentials: false
@@ -509,7 +507,7 @@ jobs:
       uses: actions/cache/restore@v4
       with:
         path: ~/BuwizNsh/tools
-        key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.ref }}
+        key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.kit_ref }}
 
     - name: Build the nsh command line
       if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -567,18 +565,17 @@ jobs:
       with:
         path: buwiz-forms
 
-    - name: Read the NSH pin from nsh.yml
+    - name: Read the kit pins
       id: pin
-      run: |
-        ref=$(sed -n 's/^  NSH_PINNED_REF: *\([0-9a-f]\{40\}\) *$/\1/p' buwiz-forms/.github/workflows/nsh.yml)
-        [ -n "$ref" ] || { echo "::error::no NSH_PINNED_REF in nsh.yml"; exit 1; }
-        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      uses: ./buwiz-forms/.github/actions/kit-pins
+      with:
+        file: buwiz-forms/nsh/kit-pins.toml
 
     - name: Check out NSH (the pinned commit, beside buwiz-forms)
       uses: actions/checkout@v4
       with:
-        repository: hexuria/nsh
-        ref: ${{ steps.pin.outputs.ref }}
+        repository: ${{ steps.pin.outputs.kit_repository }}
+        ref: ${{ steps.pin.outputs.kit_ref }}
         token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
         path: nsh
         persist-credentials: false
