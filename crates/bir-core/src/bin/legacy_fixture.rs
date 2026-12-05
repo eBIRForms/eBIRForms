@@ -15,7 +15,9 @@ fn main() -> std::process::ExitCode {
     }
     let mut args = std::env::args().skip(1);
     let Some(target) = args.next() else {
-        eprintln!("usage: legacy-fixture <run-folder>/bir_data.db [--solo|--locked|--locked-solo|--locked-recovery]");
+        eprintln!(
+            "usage: legacy-fixture <run-folder>/bir_data.db [--solo|--locked|--locked-solo|--locked-recovery]"
+        );
         return std::process::ExitCode::from(2);
     };
     enum Shape {
@@ -32,7 +34,9 @@ fn main() -> std::process::ExitCode {
         Some("--locked-solo") | Some("locked-solo") => Shape::LockedSolo,
         Some("--locked-recovery") | Some("locked-recovery") => Shape::LockedRecovery,
         Some(_) => {
-            eprintln!("usage: legacy-fixture <run-folder>/bir_data.db [--solo|--locked|--locked-solo|--locked-recovery]");
+            eprintln!(
+                "usage: legacy-fixture <run-folder>/bir_data.db [--solo|--locked|--locked-solo|--locked-recovery]"
+            );
             return std::process::ExitCode::from(2);
         }
     };
