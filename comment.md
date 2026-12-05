@@ -17,4 +17,14 @@ Recordings:
 
 The owner's own profile has no row on purpose: the owner is already let in by the owner PIN, so there is nothing a client PIN would add there.
 
+### The way back to the owner
+
+Before, when a client pressed "Log out" the sign-in page offered no way back: the owner typed a TIN and a PIN on the same page as anyone else. After, the page offers "Back to owner PIN" at its top left, and the link leads straight to the owner's lock page.
+
+| | The sign-in page after a client's Log out | Where "Back to owner PIN" leads |
+|---|---|---|
+| **Before** | <img src="https://github.com/eBIRForms/eBIRForms/blob/694aa377a091fb412a54a2a04a15fb59347e21ea/before/linux/sign-in-after-client-logout.png?raw=true" alt="Before: the sign-in page after a client logs out, with no way back" width="300"> | — |
+| **After (Linux)** | <img src="https://github.com/eBIRForms/eBIRForms/blob/53ad453d61dadc49bdf874642f093f2743a4dc33/signin-back-to-owner-pin.png?raw=true" alt="After: the same page offers Back to owner PIN" width="480"> | <img src="https://github.com/eBIRForms/eBIRForms/blob/53ad453d61dadc49bdf874642f093f2743a4dc33/lockpage-after-back-link.png?raw=true" alt="After: the owner's lock page the link leads to" width="480"> |
+| **After (macOS)** | <img src="https://github.com/eBIRForms/eBIRForms/blob/87ae01fb37ebffba80375372d57396944ca77eeb/after/macos/wayback-signin-page.png?raw=true" alt="After on macOS: the sign-in page offers Back to owner PIN" width="480"> | <img src="https://github.com/eBIRForms/eBIRForms/blob/87ae01fb37ebffba80375372d57396944ca77eeb/after/macos/wayback-owner-lock.png?raw=true" alt="After on macOS: the owner's lock page" width="480"> |
+
 Driven runs of the four suites on the final head: [the author adds]
