@@ -163,7 +163,7 @@ pub(crate) fn verify_now(http: &mut dyn cloud_account::Http, code: &str, now: i6
             crate::bir_module::with_account_database(|db| {
                 crate::client_session::clear_taxpayer_sign_in(db)
             })?;
-            crate::owner_lock_module::record_email_sign_in_for_reset();
+            crate::owner_lock_module::record_pin_reset_proof();
             check_value("verified", None)
         }
         Err(error @ PinResetError::Refused { .. }) => {

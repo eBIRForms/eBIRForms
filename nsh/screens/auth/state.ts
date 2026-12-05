@@ -74,7 +74,7 @@ function clientHandoffNow(): boolean {
 /** Client entry waits while a reset proof is still owed its new PIN. */
 function ownerResetPendingNow(): boolean {
   try {
-    return store.call("owner_lock_state").reset_proven === true;
+    return store.call("owner_lock_state").reset_waiting === true;
   } catch {
     return false;
   }
