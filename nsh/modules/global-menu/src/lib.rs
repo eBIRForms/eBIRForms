@@ -135,6 +135,8 @@ mod non_linux_tests {
     //! The crate still has a native-module root where it is inert: NSH's
     //! all-target describe build can call it, while every answer is false.
 
+    use nsh_core::prelude::ModuleCx;
+
     #[test]
     fn the_native_module_root_describes_the_inert_set() {
         let registry = crate::__nsh_native_module();
