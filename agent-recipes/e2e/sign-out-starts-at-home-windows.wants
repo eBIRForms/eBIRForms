@@ -1,0 +1,12 @@
+# Sign-out starts the next sign-in at Home, on Windows: the account just signed in is inside on Home
+# with its own taxpayer in the pill, no form route or error of the last session is here, and Back
+# cannot act: tb-back exists but is disabled on the empty history. Windows refuses the key press of
+# the desktop variant (a toolbar node cannot receive native focus there), so this variant reads the
+# button's state instead of pressing the shortcut: a disabled Back is the same proof.
+wait_until frame --timeout-ms 20000
+wait_until home-dashboard --timeout-ms 10000 --screenshot
+assert context-pill name="Tax profile: $name_b"
+wait_until form-page --absent --timeout-ms 3000
+wait_until fp-error --absent --timeout-ms 3000
+assert tb-back state=disabled
+wait_until home-dashboard --timeout-ms 5000 --screenshot
