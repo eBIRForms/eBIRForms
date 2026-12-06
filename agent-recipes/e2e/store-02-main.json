@@ -9,6 +9,11 @@
    "target": "nav-home"
   },
   {
+   "id": "s1-toast-window",
+   "op": "wait",
+   "timeout_ms": 2500
+  },
+  {
    "id": "s2-no-toast",
    "op": "wait_until",
    "target": "toast",
