@@ -171,10 +171,11 @@ def stop_recording(proc: subprocess.Popen[bytes]) -> None:
             proc.wait()
 
 
-def run_recorded_walk(raw: Path, log_path: Path, ffmpeg: str) -> float:
+def run_recorded_walk(raw: Path, log_path: Path, ffmpeg: str) -> tuple[float, float]:
     recorder = start_recording(ffmpeg, raw)
     started = time.monotonic()
     trim = None
+    print_pass = None
     try:
         with log_path.open("w", encoding="utf-8", newline="\n") as log:
             proc = subprocess.Popen(
@@ -187,6 +188,8 @@ def run_recorded_walk(raw: Path, log_path: Path, ffmpeg: str) -> float:
                 now = time.monotonic()
                 if trim is None:
                     trim = recipe_pass_offset(line, started, now)
+                if print_pass is None and re.search(r"\brecipe\s+store-07-print\s+pass\b", line):
+                    print_pass = max(0.0, now - started)
             rc = proc.wait()
     finally:
         stop_recording(recorder)
@@ -194,7 +197,9 @@ def run_recorded_walk(raw: Path, log_path: Path, ffmpeg: str) -> float:
         raise TrailerError(f"recorded store-trailer run failed; see {log_path}")
     if trim is None:
         raise TrailerError(f"never saw {WINDOW_RECIPE} pass; cannot trim to the maximized first page")
-    return trim
+    if print_pass is None:
+        raise TrailerError("never saw store-07-print pass; cannot choose the print-preview thumbnail")
+    return trim, print_pass
 
 
 def run_command(command: list[str]) -> None:
@@ -307,11 +312,11 @@ def capture(out: Path, warmup: bool = True, thumbnail_at: float | None = None) -
     run_log = out / "trailer-run.log"
     if warmup:
         run_warmup(warmup_log)
-    trim = run_recorded_walk(raw, run_log, ffmpeg)
+    trim, print_pass = run_recorded_walk(raw, run_log, ffmpeg)
     run_command(encode_command(ffmpeg, raw, trailer, trim))
     info = probe_video(ffprobe, trailer)
     validate_video(info)
-    chosen = thumbnail_at if thumbnail_at is not None else max(0.0, float(info["duration"]) - 1.0)
+    chosen = thumbnail_at if thumbnail_at is not None else max(0.0, print_pass - trim - 0.5)
     make_thumbnail(ffmpeg, trailer, thumbnail, chosen)
     thumb_info = probe_video(ffprobe, thumbnail)
     if (thumb_info["width"], thumb_info["height"]) != (WIDTH, HEIGHT):
@@ -319,7 +324,7 @@ def capture(out: Path, warmup: bool = True, thumbnail_at: float | None = None) -
     extract_review_frames(ffmpeg, trailer, out / "review-frames")
     line = checker_line(info)
     (out / "ffprobe.txt").write_text(line + "\n", encoding="utf-8")
-    return {"trailer": trailer, "thumbnail": thumbnail, "trim_seconds": trim, "ffprobe": line, "info": info}
+    return {"trailer": trailer, "thumbnail": thumbnail, "trim_seconds": trim, "thumbnail_seconds": chosen, "ffprobe": line, "info": info}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -337,6 +342,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"trim_seconds={result['trim_seconds']:.3f}")
     print(f"trailer={result['trailer']}")
     print(f"thumbnail={result['thumbnail']}")
+    print(f"thumbnail_seconds={result['thumbnail_seconds']:.3f}")
     return 0
 
 
@@ -359,6 +365,10 @@ class StoreTrailerWindowsTests(unittest.TestCase):
         line = "2026-12-07T00:00:03.000Z\trecipe\tstore-00-window-trailer\tpass\t2500ms\n"
         self.assertEqual(recipe_pass_offset(line, 10.0, 13.5), 3.5)
         self.assertIsNone(recipe_pass_offset("recipe other pass", 10.0, 13.5))
+
+    def test_print_pass_log_line_matches(self):
+        line = "2026-12-07T00:00:03Z	recipe	store-07-print	pass	10ms"
+        self.assertRegex(line, r"\brecipe\s+store-07-print\s+pass\b")
 
     def test_probe_video_and_checker_line(self):
         info = {
