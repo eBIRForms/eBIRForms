@@ -1134,14 +1134,40 @@ fn a_practice_account_never_claims() {
     close(unlocked(&install));
     let before = install.legacy_bytes();
     let claim = install.claim();
+    let practice = practice_account();
+    let practice_room = crate::rooms::room_id_for(
+        &crate::rooms::room_origin(&practice.server_url).unwrap(),
+        &practice.user_id,
+    );
+    claim
+        .store()
+        .add_room(&crate::rooms::RoomRecord {
+            room_id: practice_room.clone(),
+            origin: crate::rooms::room_origin(&practice.server_url).unwrap(),
+            user_id: practice.user_id.clone(),
+            email: practice.email.clone(),
+            created_at: "2026-12-06T00:00:00+00:00".into(),
+            from_legacy: false,
+            practice: true,
+        })
+        .unwrap();
     assert!(matches!(
-        claim.start(&practice_account()),
+        claim.start(&practice),
         Start::NotHere(NotHere::Practice)
     ));
     assert_eq!(install.legacy_bytes(), before);
     assert!(claim.record().unwrap().is_none());
-    // A real account then claims it.
-    done_room(&claim_unlocked(&install, &account("real")));
+    assert!(
+        !install.room_file(&practice_room).exists(),
+        "the practice row adopted the older data"
+    );
+    // A real account then claims it into the real account's own room.
+    let real = account("real");
+    let real_room = crate::rooms::room_id_for(
+        &crate::rooms::room_origin(&real.server_url).unwrap(),
+        &real.user_id,
+    );
+    assert_eq!(done_room(&claim_unlocked(&install, &real)), real_room);
 }
 
 /// N3: A reaches the unlock and leaves; a later sign-in of another account is never handed A's
