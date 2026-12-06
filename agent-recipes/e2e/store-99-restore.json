@@ -8,6 +8,33 @@
    "op": "viewport",
    "width": 1200,
    "height": 800
+  },
+  {
+   "id": "nudge",
+   "op": "viewport",
+   "width": 1201,
+   "height": 800,
+   "needs": [
+    "restore"
+   ]
+  },
+  {
+   "id": "back",
+   "op": "viewport",
+   "width": 1200,
+   "height": 800,
+   "needs": [
+    "nudge"
+   ]
+  },
+  {
+   "id": "read",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 5000,
+   "needs": [
+    "back"
+   ]
   }
  ]
 }
