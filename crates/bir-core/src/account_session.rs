@@ -31,15 +31,23 @@ pub struct SendContext {
     pub owner: OwnerKey,
     /// The session epoch at the spawn.
     pub epoch: u64,
+    /// The room row of this send is marked practice, whatever the process-wide account flag says.
+    pub practice: bool,
     credential: Mutex<Option<String>>,
 }
 
 impl SendContext {
     /// The spawn's record: owner and epoch fixed, the credential empty until the token fetch.
     pub fn new(owner: OwnerKey, epoch: u64) -> Arc<Self> {
+        Self::new_with_practice(owner, epoch, false)
+    }
+
+    /// The spawn's record, with the room row's own practice fact carried beside the account identity.
+    pub fn new_with_practice(owner: OwnerKey, epoch: u64, practice: bool) -> Arc<Self> {
         Arc::new(Self {
             owner,
             epoch,
+            practice,
             credential: Mutex::new(None),
         })
     }

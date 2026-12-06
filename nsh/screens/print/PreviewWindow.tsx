@@ -1,6 +1,6 @@
 // The print preview window's content (track D3): a toolbar over the filled sheet. Opened by host.tsx in a second window
 // (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (the page is the Rust side's static
-// HTML, a file the web view loads with read access to its own folder). Nothing here prints: Print and Save as PDF
+// HTML, shown inline: a `file:` page is never granted to a web view where capabilities are enforced). Nothing here prints: Print and Save as PDF
 // ask the Rust side (native.ts), which makes one PDF from the same document for both.
 import { colorScheme, effect, Image, Scroll, signal, token, View, WebView, type WebViewRef } from "nsh";
 import { errorText } from "../../lib/errors";
@@ -46,7 +46,10 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         if (mine !== asked) return;
         const first = sheets().length === 0;
         sheets.set(drawn);
-        if (first) previews.noteLoad(props.previewKey);
+        if (first) {
+          previews.noteLoad(props.previewKey);
+          loaded.set(true);
+        }
       })
       .catch((error) => {
         if (mine === asked) note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
@@ -152,6 +155,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         <AppButton testID="print-print" label="Print" icon="printer" variant="primary" disabled={busy() !== ""} onPress={() => void run("print")} />
       </View>
       <View class="flex-1" onLayout={(e) => width.set(Math.round(e.bounds.size.width))}>
+        <If when={loaded()}>
+          <View testID="print-sheet-loaded" style={{ width: 0, height: 0 }} />
+        </If>
         <If when={draw !== undefined}>
           <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
             <Each of={sheets().map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
@@ -169,7 +175,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         <WebView
           ref={web}
           testID="print-sheet"
-          src={info()?.url ?? ""}
+          html={info()?.html ?? ""}
           scrollable
           style={{ flex: 1 }}
           onLoadStart={() => loaded.set(false)}

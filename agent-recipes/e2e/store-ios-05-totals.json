@@ -57,7 +57,7 @@
   {
    "id": "shot05",
    "op": "wait_until",
-   "target": "fp-print",
+   "target": "form-scroll",
    "timeout_ms": 8000,
    "screenshot": true,
    "needs": [

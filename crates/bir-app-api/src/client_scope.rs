@@ -852,6 +852,7 @@ mod tests {
                 email: None,
                 created_at: "2026-12-02T00:00:00+00:00".into(),
                 from_legacy: false,
+                practice: false,
             })
             .unwrap();
         drop(store);
@@ -922,6 +923,7 @@ mod tests {
                         email: None,
                         created_at: "2026-12-03T00:00:00+00:00".into(),
                         from_legacy: false,
+                        practice: false,
                     })
                     .unwrap();
                 drop(store);

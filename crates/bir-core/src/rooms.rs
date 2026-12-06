@@ -36,7 +36,7 @@ pub const PREVIEWS_DIR: &str = "previews";
 /// A room's database file, in its room folder; also the legacy file's name in the device folder.
 pub const ROOM_DB_FILE: &str = "bir_data.db";
 /// `device.db`'s own `user_version`.
-pub const DEVICE_SCHEMA_VERSION: i32 = 1;
+pub const DEVICE_SCHEMA_VERSION: i32 = 2;
 /// The `migration` key that records a device store found missing while rooms were on disk (L2).
 pub const DEVICE_STORE_LOST_KEY: &str = "device_store_lost";
 /// Hex characters in a room id.
@@ -77,6 +77,7 @@ CREATE TABLE device_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE rooms (
     room_id TEXT PRIMARY KEY, origin TEXT NOT NULL, user_id TEXT NOT NULL,
     email TEXT, created_at TEXT NOT NULL, from_legacy INTEGER NOT NULL DEFAULT 0,
+    practice INTEGER NOT NULL DEFAULT 0,
     UNIQUE (origin, user_id));
 CREATE TABLE owner_lock (
     room_id TEXT PRIMARY KEY REFERENCES rooms(room_id),
@@ -293,13 +294,14 @@ impl Layout {
         let Some(store) = DeviceStore::open_existing(self)? else {
             return Ok(false);
         };
-        if !store.rooms()?.is_empty() {
+        if store.rooms()?.iter().any(|room| !room.practice) {
             return Ok(true);
         }
         // When no room row is there — before the row write, or because that write or a later
         // close failed — the claim record is the evidence that a real account's room exists. The
         // side effect is deliberate: even a Closed or pre-move record with `room` counts here.
-        // A lookup-created empty practice room writes neither it nor a row.
+        // A lookup-created empty practice room writes neither it nor a row; a first-pinned
+        // practice room's row is marked practice and does not count here.
         let raw = store
             .conn()
             .query_row(
@@ -486,6 +488,8 @@ pub struct RoomRecord {
     pub created_at: String,
     /// The room is the claimed legacy file (A2).
     pub from_legacy: bool,
+    /// A store-review/practice account's room: never evidence that a real account has a room.
+    pub practice: bool,
 }
 impl_pii_format!(RoomRecord, user_id, email);
 
@@ -659,7 +663,7 @@ impl DeviceStore {
         Ok(self
             .conn
             .query_row(
-                "SELECT room_id, origin, user_id, email, created_at, from_legacy
+                "SELECT room_id, origin, user_id, email, created_at, from_legacy, practice
                  FROM rooms WHERE origin = ?1 AND user_id = ?2",
                 params![origin, user_id],
                 room_row,
@@ -673,7 +677,7 @@ impl DeviceStore {
         Ok(self
             .conn
             .query_row(
-                "SELECT room_id, origin, user_id, email, created_at, from_legacy
+                "SELECT room_id, origin, user_id, email, created_at, from_legacy, practice
                  FROM rooms WHERE room_id = ?1",
                 params![room_id.as_str()],
                 room_row,
@@ -685,7 +689,7 @@ impl DeviceStore {
     /// Every room, oldest first.
     pub fn rooms(&self) -> Result<Vec<RoomRecord>, DeviceStoreError> {
         let mut statement = self.conn.prepare(
-            "SELECT room_id, origin, user_id, email, created_at, from_legacy
+            "SELECT room_id, origin, user_id, email, created_at, from_legacy, practice
              FROM rooms ORDER BY created_at, room_id",
         )?;
         let rows = statement.query_map([], room_row)?;
@@ -701,8 +705,8 @@ impl DeviceStore {
     /// Add a room's row. A second row for the same room id or the same `(origin, user_id)` is refused.
     pub fn add_room(&self, record: &RoomRecord) -> Result<(), DeviceStoreError> {
         self.conn.execute(
-            "INSERT INTO rooms (room_id, origin, user_id, email, created_at, from_legacy)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO rooms (room_id, origin, user_id, email, created_at, from_legacy, practice)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 record.room_id.as_str(),
                 record.origin,
@@ -710,6 +714,7 @@ impl DeviceStore {
                 record.email,
                 record.created_at,
                 i64::from(record.from_legacy),
+                i64::from(record.practice),
             ],
         )?;
         Ok(())
@@ -741,6 +746,7 @@ fn room_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<RoomRecord>> {
         email: row.get(3)?,
         created_at: row.get(4)?,
         from_legacy: row.get::<_, i64>(5)? != 0,
+        practice: row.get::<_, i64>(6)? != 0,
     }))
 }
 
@@ -816,6 +822,10 @@ fn check_or_initialise(conn: &mut Connection, path: &Path) -> Result<(), DeviceS
                 })
             }
         }
+        1 => {
+            migrate_v1_to_v2(conn)?;
+            check_or_initialise(conn, path)
+        }
         DEVICE_SCHEMA_VERSION => {
             for table in DEVICE_TABLES {
                 let present: i64 = conn.query_row(
@@ -841,6 +851,22 @@ fn check_or_initialise(conn: &mut Connection, path: &Path) -> Result<(), DeviceS
             reason: format!("unknown device store version {other}"),
         }),
     }
+}
+
+/// v1 rooms predate the practice marker. Add it in one immediate transaction, rechecking the version inside
+/// so a same-time opener that already migrated is a no-op rather than a duplicate-column error.
+fn migrate_v1_to_v2(conn: &mut Connection) -> Result<(), DeviceStoreError> {
+    let transaction = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let version: i32 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 1 {
+        transaction.execute(
+            "ALTER TABLE rooms ADD COLUMN practice INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+        transaction.pragma_update(None, "user_version", 2)?;
+    }
+    transaction.commit()?;
+    Ok(())
 }
 
 /// Write the schema and `user_version` in one transaction. Another process making the same file at the same
@@ -1325,6 +1351,7 @@ mod tests {
             email: Some(email.to_owned()),
             created_at: "2026-11-26T00:00:00+00:00".to_owned(),
             from_legacy: false,
+            practice: false,
         }
     }
 
@@ -1385,6 +1412,36 @@ mod tests {
             );
         }
         drop(store);
+    }
+
+    #[test]
+    fn a_practice_room_row_is_not_a_non_practice_room() {
+        let folder = tempfile::tempdir().unwrap();
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let store = DeviceStore::open(&layout).unwrap();
+        let mut practice = record(
+            "https://api.buwiz.com",
+            "practice-user",
+            "practice@example.test",
+        );
+        practice.practice = true;
+        store.add_room(&practice).unwrap();
+        assert!(
+            !layout.non_practice_rooms_exist().unwrap(),
+            "a practice-only device has no non-practice room"
+        );
+        store
+            .add_room(&record(
+                "https://api.buwiz.com",
+                "user-1",
+                "jane@example.test",
+            ))
+            .unwrap();
+        assert!(
+            layout.non_practice_rooms_exist().unwrap(),
+            "positive control: the real account's row counts"
+        );
     }
 
     #[test]
@@ -1465,6 +1522,56 @@ mod tests {
     }
 
     #[test]
+    fn a_version_one_device_store_gains_the_practice_marker() {
+        let folder = tempfile::tempdir().unwrap();
+        let layout = Layout::at(folder.path());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE device_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE rooms (
+                 room_id TEXT PRIMARY KEY, origin TEXT NOT NULL, user_id TEXT NOT NULL,
+                 email TEXT, created_at TEXT NOT NULL, from_legacy INTEGER NOT NULL DEFAULT 0,
+                 UNIQUE (origin, user_id));
+             CREATE TABLE owner_lock (
+                 room_id TEXT PRIMARY KEY REFERENCES rooms(room_id),
+                 pin_phc TEXT,
+                 set_at TEXT,
+                 biometrics_on INTEGER NOT NULL DEFAULT 0,
+                 apple_domain_state BLOB);
+             CREATE TABLE pin_attempts (
+                 room_id TEXT NOT NULL,
+                 subject TEXT NOT NULL,
+                 failures INTEGER NOT NULL DEFAULT 0,
+                 wait_secs INTEGER NOT NULL DEFAULT 0,
+                 started_unix INTEGER NOT NULL DEFAULT 0,
+                 started_boot_secs INTEGER NOT NULL DEFAULT 0,
+                 started_boot_id TEXT NOT NULL DEFAULT '',
+                 PRIMARY KEY (room_id, subject));
+             CREATE TABLE migration (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        let room = room_id_for("https://api.buwiz.com", "user-1");
+        conn.execute(
+            "INSERT INTO rooms (room_id, origin, user_id, email, created_at, from_legacy)
+             VALUES (?1, ?2, ?3, NULL, 'then', 0)",
+            params![room.as_str(), "https://api.buwiz.com", "user-1"],
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = DeviceStore::open(&layout).unwrap();
+
+        assert_eq!(store.schema_version().unwrap(), DEVICE_SCHEMA_VERSION);
+        let migrated = store.room(&room).unwrap().expect("the v1 row survived");
+        assert!(
+            !migrated.practice,
+            "a v1 row predates practice rows and is real-account evidence"
+        );
+    }
+
+    #[test]
     fn a_room_id_is_only_hex_of_its_length() {
         assert!(RoomId::parse("0123456789abcdef0123456789abcdef").is_some());
         for refused in [
@@ -1523,7 +1630,8 @@ mod tests {
                 "user_id",
                 "email",
                 "created_at",
-                "from_legacy"
+                "from_legacy",
+                "practice"
             ]
         );
         assert_eq!(
