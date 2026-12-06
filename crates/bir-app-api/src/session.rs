@@ -265,6 +265,17 @@ pub(crate) fn with_incarnation_open_room<R>(
     work(&guard)
 }
 
+/// Bump the open room's generation after its database was swapped in place: `reopen_in_place`
+/// puts a new connection into the surviving handle, so the room's incarnation has ended even
+/// though the handle and path are unchanged. Without the bump a write binding minted against the
+/// pre-swap database would still validate and land in the swapped-in one.
+pub(crate) fn bump_open_room_generation() {
+    let mut session = locked();
+    if let Phase::Open { room, .. } | Phase::Legacy { room, .. } = &mut session.phase {
+        room.generation = next_generation();
+    }
+}
+
 /// Run `work` while the session lock proves the same room generation is still open. A close
 /// cannot interleave with the work because the close needs this same lock; callers use this only
 /// for the final irreversible step, never for network or long copy work.

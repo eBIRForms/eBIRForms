@@ -3476,18 +3476,38 @@ fn put_sample_mark(draft: &mut Value, mark: Option<&SampleMark>) {
 /// page is handed, so validation's typed-model rewrite cannot lose it, and it is never written
 /// into the stored bytes.
 const WRITE_TOKEN_KEY: &str = "screen_form_write_token";
+// The binding's second half: at the mint the session key carries the same value as the token.
+// Copying the token number alone into another editing session's draft then never validates,
+// because that draft's session key still names its own session — the write's two keys must
+// agree or the write belongs to another editing session and is dropped.
+const WRITE_SESSION_KEY: &str = "screen_form_write_session";
 
 fn take_write_token(draft: &mut Value) -> Option<u64> {
     let Value::Object(object) = draft else {
         return None;
     };
+    object.remove(WRITE_SESSION_KEY);
     object.remove(WRITE_TOKEN_KEY).and_then(|v| v.as_u64())
 }
 
 fn put_write_token(draft: &mut Value, token: Option<u64>) {
     if let (Some(token), Value::Object(object)) = (token, draft) {
         object.insert(WRITE_TOKEN_KEY.to_string(), json!(token));
+        object.insert(WRITE_SESSION_KEY.to_string(), json!(token));
     }
+}
+
+/// Whether the draft's write binding is internally consistent: both halves absent (a legacy or
+/// test draft, bound by nothing) or both present and equal. A draft whose token names one
+/// editing session and whose session key names another — or carries only one half — is foreign:
+/// someone copied a token number into it, and its write is dropped.
+fn write_binding_is_consistent(draft: &Value) -> bool {
+    let Value::Object(object) = draft else {
+        return true;
+    };
+    let token = object.get(WRITE_TOKEN_KEY).and_then(|v| v.as_u64());
+    let session = object.get(WRITE_SESSION_KEY).and_then(|v| v.as_u64());
+    token == session
 }
 
 // The gate keys whose clearing notes a page fill applied inline, kept on
@@ -7253,9 +7273,14 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
     // open and its database handle captured in one critical section, so a save reaching the
     // host after its room closed — a hung or capped pre-close save, an autosave in flight over
     // a sign-out — is dropped, never written into another sign-in's room.
+    if !write_binding_is_consistent(&draft) {
+        return Err(host_error(
+            "the write belongs to another editing session: it is dropped",
+        ));
+    }
     let write_token = take_write_token(&mut draft);
     if let Some(mark) = take_sample_mark(&mut draft) {
-        return save_sample(kind, draft, &mark);
+        return save_sample(kind, draft, &mark, write_token);
     }
     let expected = match arguments.get(2).map(to_json) {
         None | Some(Value::Null) => None,
@@ -7329,6 +7354,10 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
             }
         }
     })?;
+    // The answer's draft is the page's editing session carried on: the binding goes back in,
+    // exactly as fill and validate hand it back, or the page's next ordinary save has no token
+    // and is refused.
+    put_write_token(&mut draft, write_token);
     let status = agent::identity(kind, &draft).map_err(host_error)?.status;
     Ok(json(json!({
         "id": id,
@@ -7346,14 +7375,14 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
 /// guard stays). An entry-numbered form, which never matches, takes the
 /// year's next free entry. Saved: `{saved: true, id, status,
 /// stored_period, draft}`, the draft no longer a sample.
-fn save_sample(kind: AgentFormKind, mut draft: Value, mark: &SampleMark) -> HostResult {
+fn save_sample(kind: AgentFormKind, mut draft: Value, mark: &SampleMark, write_token: Option<u64>) -> HostResult {
     let code = kind.form_code();
     if !mark.set {
         return Err(host_error(format!(
             "set this {code} sample's period first: Save makes it the return for that period"
         )));
     }
-    with_database(|db| {
+    with_database_bound(write_token, |db| {
         let numbered = NUMBERED_FORMS.contains(&code);
         let stored = if numbered {
             stored_for_date(db, kind, &draft).map_err(host_error)?
@@ -7374,6 +7403,9 @@ fn save_sample(kind: AgentFormKind, mut draft: Value, mark: &SampleMark) -> Host
         settle_trigger_flag(db, kind, &mut draft).map_err(host_error)?;
         reapply_penalty_context(db, kind, &mut draft).map_err(host_error)?;
         let id = agent::save_draft(kind, db, &mut draft).map_err(host_error)?;
+        // The sample is now the period's return but the editing session goes on: hand the
+        // binding back or the page's next save is refused.
+        put_write_token(&mut draft, write_token);
         let status = agent::identity(kind, &draft).map_err(host_error)?.status;
         Ok(json(json!({
             "saved": true,
@@ -8572,12 +8604,18 @@ fn screen_form_queue(arguments: &HostArguments) -> HostResult {
     let mut draft = draft_argument(arguments, 1)?;
     refuse_sample(&mut draft, "queued")?;
     take_amendment_mark(&mut draft);
+    if !write_binding_is_consistent(&draft) {
+        return Err(host_error(
+            "the write belongs to another editing session: it is dropped",
+        ));
+    }
+    let write_token = take_write_token(&mut draft);
     let AgentFormKind::Queueable(queueable) = kind else {
         return Err(host_error(format!(
             "{code} is queued with queue_form_draft (month or quarter)"
         )));
     };
-    let queued = with_database(|db| {
+    let queued = with_database_bound(write_token, |db| {
         settle_trigger_flag(db, kind, &mut draft).map_err(host_error)?;
         reapply_penalty_context(db, kind, &mut draft).map_err(host_error)?;
         if !draft["id"].is_null() {
@@ -8616,12 +8654,18 @@ fn screen_form_cancel_queue(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(&code)?;
     let mut draft = draft_argument(arguments, 1)?;
     refuse_sample(&mut draft, "taken out of the queue")?;
+    if !write_binding_is_consistent(&draft) {
+        return Err(host_error(
+            "the write belongs to another editing session: it is dropped",
+        ));
+    }
+    let write_token = take_write_token(&mut draft);
     let AgentFormKind::Queueable(queueable) = kind else {
         return Err(host_error(format!(
             "{code} is cancelled with cancel_queued"
         )));
     };
-    let cancelled = with_database(|db| {
+    let cancelled = with_database_bound(write_token, |db| {
         settle_trigger_flag(db, kind, &mut draft).map_err(host_error)?;
         reapply_penalty_context(db, kind, &mut draft).map_err(host_error)?;
         bir_core::with_queueable_kind!(queueable, F => out_of_line(|| {
@@ -16730,6 +16774,75 @@ mod tests {
             "SELECT COUNT(*) FROM form_drafts WHERE form_code = '1601C' AND data_json LIKE '%1313.13%'",
         );
         assert_eq!(leaked, 0, "the client scope's edit landed after the client left");
+    }
+
+    #[test]
+    fn a_second_ordinary_save_still_carries_the_binding() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".to_string(),
+            access_token: "access-user-a".to_string(),
+            refresh_token: "refresh-user-a".to_string(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".to_string(),
+            email: Some("user-a@example.test".to_string()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        let path = folder.path().join("account-a.db");
+        let handle = std::sync::Arc::new(std::sync::Mutex::new(Database::open(&path).unwrap()));
+        let target = crate::session::Target::Room {
+            room_id: bir_core::rooms::room_id_for(&owner.origin, &owner.user_id),
+            note: crate::session::Note::None,
+            count_opened: false,
+        };
+        crate::session::commit(epoch, target, Some((handle, path)));
+        install_profile();
+
+        // Normal use: the page saves, edits what the answer handed back, and saves again. The
+        // second save is exactly as rightful as the first and must land.
+        let opened = open("1601C", 3);
+        let key = "frm1601c:txtTax14";
+        let filled = fill("1601C", &opened["draft"], json!({ key: "4242.42" }));
+        let first = save("1601C", &filled["draft"]);
+        let first_id = first["id"].as_i64().unwrap();
+        let refilled = fill("1601C", &first["draft"], json!({ key: "5252.52" }));
+        let second_answer = call(
+            "screen_form_save",
+            vec!["1601C".into(), json(refilled["draft"].clone())],
+        );
+        assert!(
+            second_answer.is_ok(),
+            "the page's second ordinary save was refused: {}",
+            second_answer.err().map(|e| e.to_string()).unwrap_or_default()
+        );
+        assert_eq!(
+            second_answer.unwrap()["id"].as_i64().unwrap(),
+            first_id,
+            "the second save did not continue the same return"
+        );
+        let landed = raw_count(
+            "SELECT COUNT(*) FROM form_drafts WHERE form_code = '1601C' AND data_json LIKE '%5252.52%'",
+        );
+        assert_eq!(landed, 1, "the second save's edit never landed");
     }
 
     /// A stored row's status column and data, read raw.

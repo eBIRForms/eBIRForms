@@ -8,6 +8,19 @@
 //! write can never be resolved against another sign-in's room. A token dies with its room's
 //! incarnation: a save after a real sign-out is dropped, and nothing rightful is in flight
 //! there because the ending paths flush first.
+//!
+//! The claim a token makes is exactly room + incarnation + scope, and that is the whole claim by
+//! design. The token is not bound to one draft: it is a capability of the sign-in, visible to the
+//! screen that holds it, and every write it can authorize lands in the same room database under
+//! the same scope no matter which draft the write names. A token copied from one draft's editing
+//! session into another draft of the same room and scope — the only copying there is, since the
+//! number is visible in the draft json that carries it — authorizes nothing the holder could not
+//! already write through its own session: same principal, same room, same scope, same database.
+//! The boundary the binding exists for is the one that matters: another account's room, another
+//! incarnation of this room after a close or an in-place swap, and the owner/client scope flip.
+//! Binding the token tighter, to one draft, would add no boundary — a screen that can read the
+//! token can already write any draft of its room — while breaking the session's own continuations
+//! (a sample becoming the period's return, an amendment opening from its original).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

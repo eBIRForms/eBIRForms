@@ -202,6 +202,10 @@ pub(crate) fn reopen_in_place(
     if let Some(owner_lock) = owner_lock {
         lock(&REGISTRY).insert(path.to_path_buf(), (Arc::downgrade(handle), owner_lock));
     }
+    // The handle and path survive but the connection inside them is new: the room's incarnation
+    // ended here, so every write binding minted against the swapped-away database must stop
+    // validating. A no-op while no room is open.
+    crate::session::bump_open_room_generation();
     Ok(())
 }
 
