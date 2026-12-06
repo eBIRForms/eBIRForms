@@ -4,11 +4,20 @@
  "app": "bir-shell",
  "steps": [
   {
+   "id": "form-clear-pager",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 5000
+  },
+  {
    "id": "shot-form-filled",
    "op": "wait_until",
    "target": "form-page",
    "timeout_ms": 10000,
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "form-clear-pager"
+   ]
   },
   {
    "id": "s4",
@@ -30,11 +39,64 @@
    ]
   },
   {
+   "id": "print-open",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "shot-totals"
+   ]
+  },
+  {
+   "id": "print-window-shown",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "print-open"
+   ]
+  },
+  {
+   "id": "print-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 10000,
+   "needs": [
+    "print-window-shown"
+   ]
+  },
+  {
+   "id": "print-sheet-shown",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "print-no-toast"
+   ]
+  },
+  {
+   "id": "shot-print",
+   "op": "screenshot",
+   "path": "print-preview.png",
+   "target": "print-window",
+   "needs": [
+    "print-sheet-shown"
+   ]
+  },
+  {
+   "id": "print-close",
+   "op": "click",
+   "target": "nav-home",
+   "needs": [
+    "shot-print"
+   ]
+  },
+  {
    "id": "home1",
    "op": "click",
    "target": "nav-home",
    "needs": [
-    "shot-totals"
+    "print-close"
    ]
   },
   {

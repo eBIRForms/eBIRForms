@@ -93,7 +93,7 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # A recipe marked sign_in is only the account-gate boundary: observation and ordinary presses/typing there, never the
 # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
 # or the observation-only frame proof.
-SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll", "system"}
+SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll", "viewport", "system"}
 # An entry marked "observe" may only frame and read the window. It never writes app data, so in rooms mode it may
 # run before sign-in has opened the account room (the post-sign-in database proof still precedes every writing recipe).
 OBSERVE_RECIPE_OPS = {"assert", "wait_until", "viewport"}
@@ -218,6 +218,9 @@ LAUNCH_REMOVE = "BIR_LAUNCH_REMOVE"
 REMOVABLE_LAUNCH_VARS = ("BIR_AUTH_BYPASS",) + LIVE_SEND_VARS + ACCOUNT_VARS
 PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", "BIR_AUTH_BYPASS", "GPUI_AGENT",
                       "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
+# Test-only launch settings a suite may pin. This is an allow-list, not a pass-through: a recipe suite
+# can name only these keys, each with a tightly shaped value.
+SUITE_LAUNCH_ENV = {"BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")}
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -1117,6 +1120,15 @@ def remove_launch_key(env, name):
     env[LAUNCH_REMOVE] = ",".join(removed)
 
 
+def apply_suite_launch_env(env, suite):
+    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files."""
+    chosen = suite.get("launch_env") or {}
+    for name, value in chosen.items():
+        env[name] = value
+    guard_dotenv_keys(env, chosen.keys())
+    return env
+
+
 def write_test_runner_marker(out):
     """The per-run proof that the production test-account launch came from this runner: a random token in a file
     inside this run's evidence folder. The recipe must read back the same token before it opens the account gate."""
@@ -1373,6 +1385,17 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
                 any(not isinstance(value, int) or value < 0 for value in counts.values()):
             problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
+    launch = suite.get("launch_env")
+    if launch is not None:
+        if not isinstance(launch, dict):
+            problems.append('suite "launch_env" is a map of test-only variable names to values')
+        else:
+            for name, value in launch.items():
+                shape = SUITE_LAUNCH_ENV.get(name)
+                if shape is None:
+                    problems.append(f'suite "launch_env" may not name {name}')
+                elif not isinstance(value, str) or not shape.fullmatch(value):
+                    problems.append(f'suite "launch_env" value for {name} must match {shape.pattern}')
     if "runner_mock_relay_failure" in suite and suite.get("runner_mock_relay_failure") not in ("none", "reject", "unavailable"):
         problems.append('suite "runner_mock_relay_failure" is none, reject or unavailable')
     runner_params = dict(extra_params or {})
@@ -1980,6 +2003,41 @@ def run_ios_system_recipe(result, entry, path, params, folder, log, context, age
                          started, context, agent, log, folder, step_hint=step_hint)
 
 
+def materialize_explicit_screenshots(receipt, receipt_path, folder):
+    """Copy a host-written explicit screenshot op's PNG into the recipe evidence folder.
+
+    Automatic flagged captures already receive unique names under --screenshot-dir. An explicit
+    `{"op": "screenshot", "path": "name.png"}` names only the host-confined scratch file, so two runs
+    would otherwise overwrite one another. The receipt is rewritten to the evidence copy.
+    """
+    if not isinstance(receipt, dict):
+        return receipt
+    changed = False
+    folder = Path(folder)
+    for step in receipt.get("steps") or []:
+        result = step.get("result")
+        if not isinstance(result, dict) or step.get("screenshot"):
+            continue
+        raw = result.get("path")
+        if not isinstance(raw, str) or not raw:
+            continue
+        source = Path(raw)
+        try:
+            if not source.is_file() or source.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+                continue
+            target = folder / f"{step.get('id') or 'shot'}-explicit.png"
+            if source.resolve() == target.resolve():
+                continue
+            shutil.copy2(source, target)
+        except OSError:
+            continue
+        result["path"] = str(target)
+        changed = True
+    if changed:
+        Path(receipt_path).write_text(json.dumps(receipt, indent=1), encoding="utf-8")
+    return receipt
+
+
 def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="receipt.json", screenshot_dir=None):
     """Run one recipe file through gpui-agent and return its process result, parsed receipt and receipt path."""
     used = placeholders(path)
@@ -1991,8 +2049,9 @@ def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="recei
     if entry.get("yes"):
         args.append("--yes")
     code, stdout, stderr = agent.run(*args, timeout=entry.get("timeout_s", 900))
+    receipt = materialize_explicit_screenshots(first_json(stdout), receipt_path, folder)
     redact_file(receipt_path, log)
-    return code, stdout, stderr, first_json(stdout), receipt_path
+    return code, stdout, stderr, receipt, receipt_path
 
 
 def write_merged_receipt(path, parts, runs, folder):
@@ -3386,6 +3445,7 @@ def run(args):
             raise SuiteError('suite "mock_relay" makes the loopback mock answer a real relay send; pass --allow-send')
         env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
                          database_path=mock_db, test_marker=test_marker, test_run_dir=out, mock_relay=mock_relay)
+        apply_suite_launch_env(env, suite)
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
