@@ -23,7 +23,8 @@
    "observe": true,
    "required": true,
    "desktop": "store-00-window.json",
-   "linux": "store-00-window-linux.json"
+   "linux": "store-00-window-linux.json",
+   "macos": "store-00-window-mac.json"
   },
   {
    "name": "store-01-signin",
@@ -35,7 +36,8 @@
   {
    "name": "store-01-setup",
    "required": true,
-   "desktop": "store-01-setup.json"
+   "desktop": "store-01-setup.json",
+   "macos": "store-01-setup-mac.json"
   },
   {
    "name": "sign-up",
@@ -128,7 +130,8 @@
   {
    "name": "store-07-print",
    "required": true,
-   "desktop": "store-07-print.json"
+   "desktop": "store-07-print.json",
+   "macos": "store-07-print-mac.json"
   },
   {
    "name": "store-08-calendar",
@@ -143,7 +146,8 @@
   {
    "name": "store-10-main-dark",
    "required": true,
-   "windows": "store-10-main-dark.json"
+   "windows": "store-10-main-dark.json",
+   "macos": "store-10-main-dark.json"
   }
  ]
 }
