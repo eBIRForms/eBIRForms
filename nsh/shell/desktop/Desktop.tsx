@@ -11,7 +11,7 @@
 //   * the updater driver (updates.ts).
 // The window's size and position are kept by NSH itself (nsh.json window.restoreBounds). Off the desktops it does nothing.
 import type { JSX } from "nsh";
-import { cleanup, computed, effect, keymap, signal, untracked, View } from "nsh";
+import { batch, cleanup, computed, effect, keymap, signal, untracked, View } from "nsh";
 import { currentWindow, GlobalShortcut, Menu, type MenuItem, Tray } from "nsh/desktop";
 import { GlobalMenu } from "nsh-global-menu";
 import { menuOs } from "../chrome";
@@ -272,7 +272,8 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
             if (seen.activate) showMain();
             if (seen.menuRevision !== seenRevision) {
               seenRevision = seen.menuRevision;
-              refreshes.update((n) => n + 1);
+              // A timer is no component: the write enters the runtime the way the shell's writes outside components do.
+              batch(() => refreshes.update((n) => n + 1));
             }
             // Not awaited: a check or a download takes a while and the tick must go on (the driver runs one at a time).
             for (const command of seen.updateCommands) {

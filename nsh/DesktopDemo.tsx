@@ -65,6 +65,9 @@ interface Params {
 /** How many times the run would have ended (param quit: "fake"). */
 const quits = signal(0);
 
+/** How many times the application menu was installed afresh (readout "installs=N"): a menu revision the poll picks up re-installs it. */
+const menuInstalls = signal(0);
+
 /** What the fake updater was asked, in order. */
 const asked = signal<string[]>([]);
 /** The chords the fake GlobalShortcut holds, with what pressing them runs. */
@@ -193,6 +196,11 @@ function Demo() {
     const state = { dock: dockIconShown(), tray: printMenu(installedTray()), quits: quits() };
     untracked(() => void Storage.setItem("fixture.desktop", JSON.stringify(state)).catch(() => {}));
   });
+  // Counts every install of the application menu: the menu is rebuilt into a fresh array each time, so one run of the menu effect is one count.
+  effect(() => {
+    void installedMenu();
+    untracked(() => menuInstalls.update((n) => n + 1));
+  });
   // A hidden window shows nothing a test can press: the test sends "run" to choose an item while the window is hidden, as the tray
   // (the system's) is chosen from outside the window. (await app.host.send("run", { id: "tray:Show eBIRForms" }))
   host.on("run", (payload) => {
@@ -201,6 +209,8 @@ function Demo() {
     else if (id.startsWith("hotkey:")) store.write("set_global_hotkey", id.slice(7));
     // NSH's own reopen (the Finder, Spotlight, Launchpad): the window shows natively, none of the app's actions runs.
     else if (id === "reopen") win.show();
+    // A menu revision with no state change of the shell's own (what a sign-in or a session notice does host-side): the poll must pick it up.
+    else if (id === "chrome") bir.shell_set_chrome(true);
     else
       runnable()
         .find((item) => item.id === id)
@@ -226,6 +236,7 @@ function Demo() {
         <Text testID="r-update">{"update=" + (app.updateStatus()?.phase ?? "none")}</Text>
         <Text testID="r-asked">{"asked=" + asked().join(",")}</Text>
         <Text testID="r-menu">{"menu=" + flatten(installedMenu()).length}</Text>
+        <Text testID="r-installs">{"installs=" + menuInstalls()}</Text>
         <Text testID="r-settings-search">{"settings search=" + nav.query()}</Text>
         <Text testID="r-gate">{"gate=" + (app.cloudLocked() ? "closed" : "open")}</Text>
         <Text testID="r-quits">{"quits=" + quits()}</Text>
