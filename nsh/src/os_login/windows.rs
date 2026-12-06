@@ -150,6 +150,13 @@ pub(super) fn screen_lock_count() -> u64 {
     os::screen_lock_count(super::APP_WINDOW_TITLE)
 }
 
+/// The one start of the session-lock watch, on the main thread, asked of the desktop shell when it mounts
+/// (`Desktop.start_session_watch`): never from the 250 ms poll, which has no reactive runtime for the queue.
+#[cfg(windows)]
+pub(crate) fn install_session_watch_on_main_thread() {
+    os::install_session_watch_on_main_thread(super::APP_WINDOW_TITLE)
+}
+
 /// One counted transition. The first read is the baseline, as `screenLockLocks` answers on the TypeScript side.
 fn screen_lock_count_step(count: u64, before: Option<bool>, locked: bool) -> (u64, bool) {
     (count + u64::from(before.is_some_and(|was| was != locked)), locked)
@@ -203,10 +210,10 @@ mod os {
     use ::windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use ::windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow,
-        GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible, WM_NCDESTROY,
-        WM_WTSSESSION_CHANGE,
+        GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible, KillTimer, SetTimer,
+        WM_NCDESTROY, WM_WTSSESSION_CHANGE,
     };
-    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
     use ::windows::core::{BOOL, HSTRING, PWSTR, factory};
     use windows_future::IAsyncOperation;
 
@@ -252,8 +259,7 @@ mod os {
 
     /// The shared count of session lock/unlock transitions. The window's own session-change notification is the event
     /// source; this poll-side read is also a transition fallback before the window is found or if a message is missed.
-    pub(super) fn screen_lock_count(expected_title: &str) -> u64 {
-        install_session_watch(expected_title);
+    pub(super) fn screen_lock_count(_expected_title: &str) -> u64 {
         if let Some(locked) = query_screen_locked() {
             super::note_screen_lock_query(locked)
         } else {
@@ -261,34 +267,72 @@ mod os {
         }
     }
 
-    /// Installs the session-message subclass once the app's main window exists. A window can be subclassed only on
-    /// its own UI thread, so the engine-thread poll hands this to the kit's main-thread queue. Minimised and covered
-    /// windows are still visible top-level windows, so the first foreground poll normally installs it before either
-    /// proof state.
-    fn install_session_watch(expected_title: &str) {
-        if SESSION_WATCH_HWND.load(Ordering::SeqCst) != 0
-            || SESSION_WATCH_QUEUED.swap(true, Ordering::SeqCst)
+    /// Installs the session-message subclass on the main thread: the desktop shell asks for it when it mounts
+    /// (`Desktop.start_session_watch`), never from the 250 ms poll — the kit's main-thread queue needs a reactive
+    /// runtime the poll does not have. A window can be subclassed only on its own UI thread, which the main thread
+    /// is. The shell's mount runs before the window is visible, so a plain Windows timer on this same thread —
+    /// no reactive runtime — retries until the window is there, then kills itself. Minimised and covered windows
+    /// are still visible top-level windows.
+    pub(super) fn install_session_watch_on_main_thread(expected_title: &str) {
+        if SESSION_WATCH_HWND.load(Ordering::SeqCst) != 0 || try_install(expected_title) {
+            return;
+        }
+        if SESSION_WATCH_QUEUED.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        // SAFETY: the caller is the main thread, so the timer and its proc run on this thread's message loop;
+        // the proc only retries the install and kills the timer, and the timer id is stored before the loop
+        // can fire it. KillTimer at process end is not needed: the timer dies with the thread.
+        let timer = unsafe { SetTimer(None, 0, 250, Some(session_watch_timer_proc)) };
+        if timer == 0 {
+            SESSION_WATCH_QUEUED.store(false, Ordering::SeqCst);
+        } else {
+            SESSION_WATCH_TIMER.store(timer, Ordering::SeqCst);
+        }
+    }
+
+    static SESSION_WATCH_TIMER: AtomicUsize = AtomicUsize::new(0);
+
+    /// The retry timer's proc, on the main thread: one install attempt per tick until the window is subclassed,
+    /// then the timer kills itself. `DefWindowProc` territory is untouched: this never touches the window's messages.
+    unsafe extern "system" fn session_watch_timer_proc(
+        _hwnd: HWND,
+        _msg: u32,
+        _id: usize,
+        _time: u32,
+    ) {
+        if SESSION_WATCH_HWND.load(Ordering::SeqCst) == 0
+            && !try_install(crate::os_login::APP_WINDOW_TITLE)
         {
             return;
         }
-        let expected_title = expected_title.to_owned();
-        drop(nsh_core::prelude::run_on_main_thread(move || {
-            SESSION_WATCH_QUEUED.store(false, Ordering::SeqCst);
-            if SESSION_WATCH_HWND.load(Ordering::SeqCst) != 0 {
-                return;
-            }
-            let Some(hwnd) = lock_window(&expected_title) else {
-                return;
+        let timer = SESSION_WATCH_TIMER.swap(0, Ordering::SeqCst);
+        if timer != 0 {
+            // SAFETY: the id of a timer this thread set; killing it twice is a harmless false.
+            unsafe {
+                let _ = KillTimer(None, timer);
             };
-            let hwnd = HWND(hwnd as *mut _);
-            // SAFETY: this is the window's own UI thread; the subclass removes itself at WM_NCDESTROY and otherwise
-            // only records the lock bit before deferring to the window's previous handling.
-            let installed =
-                unsafe { SetWindowSubclass(hwnd, Some(session_lock_proc), SESSION_SUBCLASS, 0) }.as_bool();
-            if installed {
-                SESSION_WATCH_HWND.store(hwnd.0 as isize, Ordering::SeqCst);
-            }
-        }));
+        }
+        SESSION_WATCH_QUEUED.store(false, Ordering::SeqCst);
+    }
+
+    /// One install attempt. True when the subclass is on the window; false when there is no window yet or the
+    /// subclass was refused.
+    fn try_install(expected_title: &str) -> bool {
+        let Some(hwnd) = lock_window(expected_title) else {
+            return false;
+        };
+        let hwnd = HWND(hwnd as *mut _);
+        // SAFETY: this is the window's own UI thread; the subclass removes itself at WM_NCDESTROY and otherwise
+        // only records the lock bit before deferring to the window's previous handling.
+        let installed =
+            unsafe { SetWindowSubclass(hwnd, Some(session_lock_proc), SESSION_SUBCLASS, 0) }
+                .as_bool();
+        if installed {
+            SESSION_WATCH_HWND.store(hwnd.0 as isize, Ordering::SeqCst);
+            tracing::info!("os_login: the session watch is on the window");
+        }
+        installed
     }
 
     /// The main window's subclass: the kit's registration means the real session lock/unlock notification reaches this
@@ -341,7 +385,9 @@ mod os {
             if bytes as usize >= std::mem::size_of::<WTSINFOEXW>() {
                 let info = &*(buffer.0 as *const WTSINFOEXW);
                 if info.Level == 1 {
-                    locked = Some(super::session_info_locks(info.Data.WTSInfoExLevel1.SessionFlags));
+                    locked = Some(super::session_info_locks(
+                        info.Data.WTSInfoExLevel1.SessionFlags,
+                    ));
                 }
             }
             WTSFreeMemory(buffer.0 as *mut _);

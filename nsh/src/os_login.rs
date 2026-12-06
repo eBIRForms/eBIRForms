@@ -219,6 +219,14 @@ pub(crate) fn screen_lock_count() -> u64 {
 }
 
 #[cfg(windows)]
+pub(crate) fn start_session_watch_on_main_thread() {
+    self::windows::install_session_watch_on_main_thread();
+}
+
+#[cfg(not(windows))]
+pub(crate) fn start_session_watch_on_main_thread() {}
+
+#[cfg(windows)]
 fn platform_prove_owner(reason: &str, window_title: &str) -> OwnerCheckResult {
     self::windows::prove_owner(reason, window_title)
 }
