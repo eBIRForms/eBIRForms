@@ -1,0 +1,401 @@
+"""Record and finish the Microsoft Store trailer on Windows without changing the e2e runner.
+
+The script deliberately treats ``scripts/e2e`` as an unmodified child process. ffmpeg records the
+1920x1080 desktop while gpui-agent alone drives the continuous store-trailer suite.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from fractions import Fraction
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WIDTH = 1920
+HEIGHT = 1080
+FPS = 30
+WINDOW_RECIPE = "store-00-window-trailer"
+
+
+class TrailerError(RuntimeError):
+    pass
+
+
+def require_tool(name: str) -> str:
+    path = shutil.which(name)
+    if not path:
+        raise TrailerError(f"{name} is not on PATH")
+    return path
+
+
+def runner_command() -> list[str]:
+    return [sys.executable, str(ROOT / "scripts" / "e2e"), "windows", "store-trailer", "--accounts", "mock"]
+
+
+def runner_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["EBIR_TEST_ENV"] = "1"
+    env["BIR_SFTP_DRY_RUN"] = "1"
+    env["BUWIZ_NO_KEYCHAIN"] = "1"
+    env.pop("BIR_AUTH_BYPASS", None)
+    return env
+
+
+def bed_metrics() -> tuple[int, int, int]:
+    if sys.platform != "win32":
+        return (0, 0, 0)
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    width = user32.GetSystemMetrics(0)
+    height = user32.GetSystemMetrics(1)
+    try:
+        dpi = user32.GetDpiForSystem()
+    except Exception:
+        dpi = 0
+    return (width, height, dpi)
+
+
+def require_bed() -> tuple[int, int, int]:
+    metrics = bed_metrics()
+    if metrics != (WIDTH, HEIGHT, 96):
+        raise TrailerError(f"bed must be {WIDTH}x{HEIGHT} at 100% scale (DPI 96); found {metrics[0]}x{metrics[1]}, DPI {metrics[2]}")
+    return metrics
+
+
+def record_command(ffmpeg: str, raw: Path) -> list[str]:
+    return [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "gdigrab",
+        "-framerate",
+        str(FPS),
+        "-video_size",
+        f"{WIDTH}x{HEIGHT}",
+        "-offset_x",
+        "0",
+        "-offset_y",
+        "0",
+        "-draw_mouse",
+        "0",
+        "-i",
+        "desktop",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        str(raw),
+    ]
+
+
+def encode_command(ffmpeg: str, raw: Path, output: Path, trim_seconds: float) -> list[str]:
+    return [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-ss",
+        f"{trim_seconds:.3f}",
+        "-i",
+        str(raw),
+        "-vf",
+        f"scale={WIDTH}:{HEIGHT}:flags=lanczos,fps={FPS}",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "20",
+        "-pix_fmt",
+        "yuv420p",
+        "-an",
+        "-movflags",
+        "+faststart",
+        str(output),
+    ]
+
+
+def recipe_pass_offset(line: str, started: float, now: float) -> float | None:
+    if re.search(rf"\brecipe\s+{re.escape(WINDOW_RECIPE)}\s+pass\b", line):
+        return max(0.0, now - started)
+    return None
+
+
+def run_warmup(log_path: Path) -> None:
+    with log_path.open("w", encoding="utf-8", newline="\n") as log:
+        proc = subprocess.run(runner_command(), cwd=ROOT, env=runner_env(), stdout=log, stderr=subprocess.STDOUT)
+    if proc.returncode:
+        raise TrailerError(f"warmup store-trailer run failed; see {log_path}")
+
+
+def start_recording(ffmpeg: str, raw: Path) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(record_command(ffmpeg, raw), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def stop_recording(proc: subprocess.Popen[bytes]) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        if proc.stdin:
+            proc.stdin.write(b"q\n")
+            proc.stdin.flush()
+        proc.wait(timeout=10)
+    except Exception:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def run_recorded_walk(raw: Path, log_path: Path, ffmpeg: str) -> float:
+    recorder = start_recording(ffmpeg, raw)
+    started = time.monotonic()
+    trim = None
+    try:
+        with log_path.open("w", encoding="utf-8", newline="\n") as log:
+            proc = subprocess.Popen(
+                runner_command(), cwd=ROOT, env=runner_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+            )
+            assert proc.stdout is not None
+            for data in iter(proc.stdout.readline, b""):
+                line = data.decode("utf-8", "replace")
+                log.write(line)
+                now = time.monotonic()
+                if trim is None:
+                    trim = recipe_pass_offset(line, started, now)
+            rc = proc.wait()
+    finally:
+        stop_recording(recorder)
+    if rc:
+        raise TrailerError(f"recorded store-trailer run failed; see {log_path}")
+    if trim is None:
+        raise TrailerError(f"never saw {WINDOW_RECIPE} pass; cannot trim to the maximized first page")
+    return trim
+
+
+def run_command(command: list[str]) -> None:
+    proc = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if proc.returncode:
+        raise TrailerError(f"command failed ({proc.returncode}): {' '.join(command)}\n{proc.stderr[-2000:]}")
+
+
+def ffprobe_json(ffprobe: str, path: Path) -> dict:
+    proc = subprocess.run(
+        [
+            ffprobe,
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            str(path),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    if proc.returncode:
+        raise TrailerError(f"ffprobe failed for {path}: {proc.stderr.strip()}")
+    return json.loads(proc.stdout)
+
+
+def probe_video(ffprobe: str, path: Path) -> dict[str, object]:
+    data = ffprobe_json(ffprobe, path)
+    stream = next((s for s in data.get("streams", []) if s.get("codec_type") == "video"), None)
+    if not stream:
+        raise TrailerError(f"no video stream in {path}")
+    rate = Fraction(stream.get("avg_frame_rate") or stream.get("r_frame_rate") or "0/1")
+    return {
+        "codec": stream.get("codec_name"),
+        "width": int(stream.get("width") or 0),
+        "height": int(stream.get("height") or 0),
+        "fps_num": rate.numerator,
+        "fps_den": rate.denominator,
+        "fps": float(rate),
+        "duration": float(data.get("format", {}).get("duration") or 0.0),
+    }
+
+
+def checker_line(info: dict[str, object]) -> str:
+    return (
+        f"ffprobe: codec={info['codec']} width={info['width']} height={info['height']} "
+        f"fps={info['fps_num']}/{info['fps_den']} duration={float(info['duration']):.3f}s"
+    )
+
+
+def validate_video(info: dict[str, object]) -> None:
+    problems = []
+    if info["codec"] != "h264":
+        problems.append(f"codec {info['codec']}")
+    if (info["width"], info["height"]) != (WIDTH, HEIGHT):
+        problems.append(f"size {info['width']}x{info['height']}")
+    if round(float(info["fps"]), 3) != float(FPS):
+        problems.append(f"fps {info['fps']}")
+    if float(info["duration"]) <= 0:
+        problems.append("empty duration")
+    if problems:
+        raise TrailerError("trailer failed verification: " + ", ".join(problems))
+
+
+def make_thumbnail(ffmpeg: str, trailer: Path, thumbnail: Path, at_seconds: float) -> None:
+    run_command([
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-ss",
+        f"{at_seconds:.3f}",
+        "-i",
+        str(trailer),
+        "-frames:v",
+        "1",
+        str(thumbnail),
+    ])
+
+
+def extract_review_frames(ffmpeg: str, trailer: Path, frames: Path) -> None:
+    frames.mkdir(parents=True, exist_ok=True)
+    run_command([
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        str(trailer),
+        "-vf",
+        "fps=1",
+        str(frames / "frame-%04d.png"),
+    ])
+
+
+def capture(out: Path, warmup: bool = True, thumbnail_at: float | None = None) -> dict[str, object]:
+    require_bed()
+    ffmpeg = require_tool("ffmpeg")
+    ffprobe = require_tool("ffprobe")
+    out.mkdir(parents=True, exist_ok=True)
+    raw = out / "store-trailer-raw.mp4"
+    trailer = out / "store-trailer.mp4"
+    thumbnail = out / "store-thumbnail.png"
+    warmup_log = out / "warmup.log"
+    run_log = out / "trailer-run.log"
+    if warmup:
+        run_warmup(warmup_log)
+    trim = run_recorded_walk(raw, run_log, ffmpeg)
+    run_command(encode_command(ffmpeg, raw, trailer, trim))
+    info = probe_video(ffprobe, trailer)
+    validate_video(info)
+    chosen = thumbnail_at if thumbnail_at is not None else max(0.0, float(info["duration"]) - 1.0)
+    make_thumbnail(ffmpeg, trailer, thumbnail, chosen)
+    thumb_info = probe_video(ffprobe, thumbnail)
+    if (thumb_info["width"], thumb_info["height"]) != (WIDTH, HEIGHT):
+        raise TrailerError(f"thumbnail is {thumb_info['width']}x{thumb_info['height']}, not {WIDTH}x{HEIGHT}")
+    extract_review_frames(ffmpeg, trailer, out / "review-frames")
+    line = checker_line(info)
+    (out / "ffprobe.txt").write_text(line + "\n", encoding="utf-8")
+    return {"trailer": trailer, "thumbnail": thumbnail, "trim_seconds": trim, "ffprobe": line, "info": info}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path, help="output folder for the trailer, thumbnail, logs and review frames")
+    parser.add_argument("--no-warmup", action="store_true", help="skip the unrecorded compile/cache warmup run")
+    parser.add_argument("--thumbnail-at", type=float, default=None, help="thumbnail time in seconds; default is one second before the end")
+    args = parser.parse_args(argv)
+    try:
+        result = capture(args.out, warmup=not args.no_warmup, thumbnail_at=args.thumbnail_at)
+    except TrailerError as exc:
+        print(f"store-trailer: {exc}", file=sys.stderr)
+        return 1
+    print(result["ffprobe"])
+    print(f"trim_seconds={result['trim_seconds']:.3f}")
+    print(f"trailer={result['trailer']}")
+    print(f"thumbnail={result['thumbnail']}")
+    return 0
+
+
+class StoreTrailerWindowsTests(unittest.TestCase):
+    def test_record_command_is_gdigrab_full_bed_at_thirty_fps(self):
+        command = record_command("ffmpeg", Path("raw.mp4"))
+        self.assertIn("gdigrab", command)
+        self.assertIn("1920x1080", command)
+        self.assertEqual(command[command.index("-framerate") + 1], "30")
+        self.assertEqual(command[command.index("-draw_mouse") + 1], "0")
+
+    def test_encode_command_trims_and_writes_h264_1920x1080_30fps(self):
+        command = encode_command("ffmpeg", Path("raw.mp4"), Path("out.mp4"), 12.345)
+        self.assertEqual(command[command.index("-ss") + 1], "12.345")
+        self.assertIn("scale=1920:1080:flags=lanczos,fps=30", command)
+        self.assertEqual(command[command.index("-c:v") + 1], "libx264")
+        self.assertIn("-an", command)
+
+    def test_recipe_pass_offset_matches_runner_log_line(self):
+        line = "2026-12-07T00:00:03.000Z\trecipe\tstore-00-window-trailer\tpass\t2500ms\n"
+        self.assertEqual(recipe_pass_offset(line, 10.0, 13.5), 3.5)
+        self.assertIsNone(recipe_pass_offset("recipe other pass", 10.0, 13.5))
+
+    def test_probe_video_and_checker_line(self):
+        info = {
+            "codec": "h264",
+            "width": 1920,
+            "height": 1080,
+            "fps_num": 30,
+            "fps_den": 1,
+            "fps": 30.0,
+            "duration": 61.25,
+        }
+        validate_video(info)
+        self.assertEqual(checker_line(info), "ffprobe: codec=h264 width=1920 height=1080 fps=30/1 duration=61.250s")
+
+    def test_validate_video_rejects_wrong_geometry(self):
+        info = {"codec": "h264", "width": 1600, "height": 900, "fps": 30.0, "duration": 3.0}
+        with self.assertRaisesRegex(TrailerError, "1600x900"):
+            validate_video(info)
+
+    def test_suite_is_continuous_through_print_preview(self):
+        suite = json.loads((ROOT / "agent-recipes" / "e2e" / "store-trailer.json").read_text(encoding="utf-8"))
+        names = [entry["name"] for entry in suite["recipes"]]
+        self.assertEqual(names[0], "store-00-window-trailer")
+        self.assertEqual(names[-1], "store-07-print")
+        self.assertNotIn("store-lock-page", names)
+        self.assertNotIn("store-08-calendar", names)
+        window = json.loads((ROOT / "agent-recipes" / "e2e" / "store-00-window-trailer.json").read_text(encoding="utf-8"))
+        viewport = next(step for step in window["steps"] if step.get("op") == "viewport")
+        self.assertEqual((viewport["width"], viewport["height"]), (1920, 1080))
+
+    def test_every_trailer_viewport_is_full_bed_size(self):
+        root = ROOT / "agent-recipes" / "e2e"
+        for name in ("store-00-window-trailer.json", "store-01-setup-trailer.json", "store-07-print-trailer.json"):
+            recipe = json.loads((root / name).read_text(encoding="utf-8"))
+            for step in recipe["steps"]:
+                if step.get("op") == "viewport":
+                    self.assertEqual((step["width"], step["height"]), (1920, 1080), name)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "test":
+        sys.argv = [sys.argv[0]] + sys.argv[2:]
+        unittest.main()
+    raise SystemExit(main())
