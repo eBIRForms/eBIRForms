@@ -74,36 +74,54 @@
    "id": "x2",
    "op": "wait_until",
    "target": "tp-forms-search",
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "x1"
+   ]
   },
   {
    "id": "x3",
    "op": "set_value",
    "target": "tp-forms-search",
-   "value": "0605"
+   "value": "0605",
+   "needs": [
+    "x2"
+   ]
   },
   {
    "id": "x4",
    "op": "wait_until",
    "target": "tp-form-0605",
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "x3"
+   ]
   },
   {
    "id": "x5",
    "op": "click",
-   "target": "tp-form-0605"
+   "target": "tp-form-0605",
+   "needs": [
+    "x4"
+   ]
   },
   {
    "id": "x6",
    "op": "click",
-   "target": "tp-forms-save"
+   "target": "tp-forms-save",
+   "needs": [
+    "x5"
+   ]
   },
   {
    "id": "x7",
    "op": "wait_until",
    "target": "tp-forms-save",
    "exists": false,
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "x6"
+   ]
   },
   {
    "id": "x8-toast",
