@@ -28,7 +28,7 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 use crate::boot_clock::ClockReading;
 use crate::pin;
-use crate::rooms::{DeviceStore, DeviceStoreError, DeviceStoreRef, RoomId};
+use crate::rooms::{DeviceStore, DeviceStoreError, DeviceStoreRef, RoomId, RoomRecord};
 
 /// Wrong PINs in a row per wait.
 pub const ATTEMPTS_PER_WAIT: i64 = 6;
@@ -304,9 +304,36 @@ impl DeviceStore {
     }
 
     /// Store `phc` as `room`'s owner PIN, set now, and reset the owner's count, in one commit.
+    #[cfg(test)]
     fn store_owner_pin_phc(&self, room: &RoomId, phc: &str) -> Result<(), DeviceStoreError> {
+        self.store_owner_pin_phc_and_room(room, phc, None)
+    }
+
+    /// Store the owner PIN exactly as [`DeviceStore::store_owner_pin_phc`], optionally registering the room in
+    /// the same transaction first. The row and PIN are indivisible: a crash or refusal writes neither.
+    fn store_owner_pin_phc_and_room(
+        &self,
+        room: &RoomId,
+        phc: &str,
+        registration: Option<&RoomRecord>,
+    ) -> Result<(), DeviceStoreError> {
         let transaction =
             rusqlite::Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        if let Some(record) = registration {
+            transaction.execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at, from_legacy, practice)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    record.room_id.as_str(),
+                    record.origin,
+                    record.user_id,
+                    record.email,
+                    record.created_at,
+                    i64::from(record.from_legacy),
+                    i64::from(record.practice),
+                ],
+            )?;
+        }
         transaction.execute(
             "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(room_id) DO UPDATE SET pin_phc = excluded.pin_phc, set_at = excluded.set_at",
@@ -690,6 +717,19 @@ pub fn set_owner_pin_with(
     typed: &str,
     commit: impl FnOnce(&dyn Fn() -> Result<(), OwnerPinError>) -> Result<(), OwnerPinError>,
 ) -> Result<(), OwnerPinError> {
+    set_owner_pin_with_room_registration(store, room, typed, None, commit)
+}
+
+/// [`set_owner_pin_with`], with a missing room row registered in the same device-store transaction as the PIN.
+/// The caller proves the registration is the session's own room; this layer validates only that the row names
+/// the room being pinned. Without a registration, a missing row stays [`OwnerPinError::NoRoom`].
+pub fn set_owner_pin_with_room_registration(
+    store: &DeviceStoreRef,
+    room: &RoomId,
+    typed: &str,
+    registration: Option<&RoomRecord>,
+    commit: impl FnOnce(&dyn Fn() -> Result<(), OwnerPinError>) -> Result<(), OwnerPinError>,
+) -> Result<(), OwnerPinError> {
     if !is_pin(typed) {
         return Err(OwnerPinError::NotAPin);
     }
@@ -702,12 +742,27 @@ pub fn set_owner_pin_with(
     if store_lost(store, room)? {
         return Err(OwnerPinError::StoreLost);
     }
-    if found(store.with(true, |store| store.room(room))?)?.is_none() {
-        return Err(OwnerPinError::NoRoom);
-    }
+    let row = found(store.with(true, |store| store.room(room))?)?;
+    let registration = if row.is_some() {
+        None
+    } else {
+        let Some(record) = registration else {
+            return Err(OwnerPinError::NoRoom);
+        };
+        if record.room_id != *room
+            || crate::rooms::room_id_for(&record.origin, &record.user_id) != *room
+        {
+            return Err(OwnerPinError::Store(DeviceStoreError::Io(
+                std::io::Error::other("the room registration does not name the room being pinned"),
+            )));
+        }
+        Some(record)
+    };
     let phc = pin::hash(typed)?;
     commit(&|| {
-        found(store.with(true, |store| store.store_owner_pin_phc(room, &phc))?)?;
+        found(store.with(true, |store| {
+            store.store_owner_pin_phc_and_room(room, &phc, registration)
+        })?)?;
         Ok(())
     })
 }
@@ -814,6 +869,7 @@ mod tests {
                     email: None,
                     created_at: "2026-11-27T00:00:00+00:00".into(),
                     from_legacy: false,
+                    practice: false,
                 })
             })
             .unwrap();
@@ -1233,6 +1289,58 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_registered_room_and_first_pin_are_one_commit() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = file_store(folder.path());
+        let room = room_id_for("https://api.buwiz.com", "practice-user");
+        let record = RoomRecord {
+            room_id: room.clone(),
+            origin: "https://api.buwiz.com".into(),
+            user_id: "practice-user".into(),
+            email: Some("practice@example.test".into()),
+            created_at: "2026-12-06T00:00:00+00:00".into(),
+            from_legacy: false,
+            practice: true,
+        };
+
+        let refused =
+            set_owner_pin_with_room_registration(&store, &room, "0817", Some(&record), |_write| {
+                Err(OwnerPinError::ProofRequired)
+            });
+        assert!(matches!(refused, Err(OwnerPinError::ProofRequired)));
+        assert!(
+            store
+                .with(false, |store| store.room(&room))
+                .unwrap()
+                .flatten()
+                .is_none(),
+            "a refused commit wrote the room row"
+        );
+        assert!(owner_lock(&store, &room).unwrap().is_none());
+
+        set_owner_pin_with_room_registration(&store, &room, "0817", Some(&record), |write| write())
+            .unwrap();
+        let stored = store
+            .with(false, |store| store.room(&room))
+            .unwrap()
+            .flatten()
+            .expect("the row committed with the PIN");
+        assert!(stored.practice);
+        assert!(
+            owner_lock(&store, &room)
+                .unwrap()
+                .unwrap()
+                .pin_phc
+                .is_some()
+        );
+        let now = crate::boot_clock::read();
+        assert_eq!(
+            verify_owner_pin(&store, &room, "0817", &now).unwrap(),
+            Attempt::Matched
+        );
+    }
+
     /// I1: twenty tries sent at once, from 5 wrong in a row. Exactly one more yes/no answer comes back (the 6th
     /// miss, which starts the wait); the other nineteen answer the wait, and count nothing.
     #[test]
@@ -1424,6 +1532,7 @@ mod tests {
                     email: None,
                     created_at: "2026-11-27T00:00:00+00:00".into(),
                     from_legacy: false,
+                    practice: false,
                 })?;
                 s.store_owner_pin_phc(&room, &reset)
             })

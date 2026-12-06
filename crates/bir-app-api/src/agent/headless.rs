@@ -1511,6 +1511,7 @@ mod tests {
                 email: Some("jane@buwiz.com".to_owned()),
                 created_at: "2026-11-26T00:00:00+00:00".to_owned(),
                 from_legacy: false,
+                practice: false,
             })
             .unwrap();
         // The row without its file is still no room to open.
@@ -2226,6 +2227,7 @@ mod tests {
                         email: Some("user-a@example.test".to_owned()),
                         created_at: "2026-12-02T00:00:00+00:00".to_owned(),
                         from_legacy: false,
+                        practice: false,
                     })
                     .unwrap();
 
