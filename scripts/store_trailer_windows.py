@@ -57,10 +57,15 @@ def maximized_window_value() -> str:
     return json.dumps({"mode":"maximized","bounds":{"origin":{"x":0.0,"y":0.0},"size":{"width":1600.0,"height":900.0}}}, separators=(",", ":"))
 
 
+def roaming_window_storage_path(env: dict[str, str]) -> Path | None:
+    base = env.get("APPDATA")
+    return Path(base) / "dev.goldcoders.bir" / "storage.json" if base else None
+
+
 def window_storage_path() -> Path | None:
     if sys.platform != "win32":
         return None
-    return store_window_restore.storage_path("windows")
+    return roaming_window_storage_path(os.environ)
 
 
 def pin_maximized_window(path: Path | None = None) -> None:
@@ -461,6 +466,13 @@ class StoreTrailerWindowsTests(unittest.TestCase):
             clear_review_frames(frames)
             self.assertFalse((frames / "frame-0002.png").exists())
             self.assertTrue((frames / "notes.txt").exists())
+
+    def test_window_storage_is_the_roaming_nsh_storage_on_windows(self):
+        self.assertEqual(
+            roaming_window_storage_path({"APPDATA": r"C:\Users\A\AppData\Roaming"}),
+            Path(r"C:\Users\A\AppData\Roaming") / "dev.goldcoders.bir" / "storage.json",
+        )
+        self.assertIsNone(roaming_window_storage_path({}))
 
     def test_window_placement_state_is_restored(self):
         with tempfile.TemporaryDirectory() as folder:
