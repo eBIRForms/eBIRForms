@@ -333,8 +333,7 @@ def capture(out: Path, warmup: bool = True, thumbnail_at: float | None = None) -
         run_warmup(warmup_log)
     pin_maximized_window()
     trim, print_pass = run_recorded_walk(raw, run_log, ffmpeg)
-    hold_seconds = 2.0
-    duration = max(1.0, print_pass - trim + hold_seconds)
+    duration = max(1.0, print_pass - trim)
     run_command(encode_command(ffmpeg, raw, trailer, trim, duration))
     info = probe_video(ffprobe, trailer)
     validate_video(info)
