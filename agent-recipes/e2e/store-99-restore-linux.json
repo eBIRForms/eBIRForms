@@ -10,21 +10,11 @@
    "height": 1000
   },
   {
-   "id": "nudge",
-   "op": "viewport",
-   "width": 421,
-   "height": 1000,
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 600,
    "needs": [
     "restore"
-   ]
-  },
-  {
-   "id": "back",
-   "op": "viewport",
-   "width": 420,
-   "height": 1000,
-   "needs": [
-    "nudge"
    ]
   },
   {
@@ -33,7 +23,7 @@
    "target": "frame",
    "timeout_ms": 5000,
    "needs": [
-    "back"
+    "settle"
    ]
   }
  ]
