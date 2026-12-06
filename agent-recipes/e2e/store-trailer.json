@@ -38,7 +38,7 @@
   },
   {
    "name": "sign-up",
-   "desktop": "sign-up.wants",
+   "desktop": "sign-up-trailer.wants",
    "linux": "store-sign-up-linux.wants",
    "android": "sign-up-android.json",
    "required": true,

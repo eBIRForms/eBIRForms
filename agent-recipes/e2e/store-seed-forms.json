@@ -91,6 +91,16 @@
    "needs": [
     "x7"
    ]
+  },
+  {
+   "id": "x9-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 10000,
+   "needs": [
+    "x8-toast"
+   ]
   }
  ]
 }
