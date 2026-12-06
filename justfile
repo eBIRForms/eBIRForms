@@ -2045,6 +2045,9 @@ store-shots target="windows" *args="":
     {{PYTHON}} scripts/store_window_restore.py wrap {{quote(target)}} -- {{PYTHON}} scripts/e2e {{quote(target)}} store-shots --accounts mock {{args}}
 
 # App Store screenshots on a seeded scratch device; default iOS, pass macos/linux/windows/android for another target.
+# For android (the Google Play phone set): set the display to a Play-safe size first — `adb shell wm size 1080x1920`
+# before the run, `adb shell wm size reset` after; no recipe changes wm size silently. Then
+# `python3 scripts/store_shots_play_check.py <evidence>` validates the eight shots against Play's phone rule.
 store-shots-apple target="ios" *args="":
     {{PYTHON}} scripts/e2e {{quote(target)}} store-shots-apple --accounts mock {{args}}
 
