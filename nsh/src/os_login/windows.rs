@@ -194,6 +194,14 @@ fn current_screen_lock_count() -> u64 {
 }
 
 #[cfg(windows)]
+/// Twenty timer ticks of 250 ms are about five seconds of failed retries: the one silence warning is due
+/// from there on. The warned-once flag in the caller makes it exactly one line; retries then continue quietly.
+/// A plain rule, tested on every OS like the other window/session mappings here.
+#[cfg(windows)]
+fn silence_warn_due(failures: u32) -> bool {
+    failures >= 20
+}
+
 mod os {
     use ::windows::Security::Credentials::UI::{
         UserConsentVerificationResult, UserConsentVerifier,
@@ -213,7 +221,7 @@ mod os {
         GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible, KillTimer, SetTimer,
         WM_NCDESTROY, WM_WTSSESSION_CHANGE,
     };
-    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicUsize, Ordering};
     use ::windows::core::{BOOL, HSTRING, PWSTR, factory};
     use windows_future::IAsyncOperation;
 
@@ -274,7 +282,9 @@ mod os {
     /// no reactive runtime — retries until the window is there, then kills itself. Minimised and covered windows
     /// are still visible top-level windows.
     pub(super) fn install_session_watch_on_main_thread(expected_title: &str) {
-        if SESSION_WATCH_HWND.load(Ordering::SeqCst) != 0 || try_install(expected_title) {
+        if SESSION_WATCH_HWND.load(Ordering::SeqCst) != 0
+            || try_install(expected_title) == WatchInstall::OnTheWindow
+        {
             return;
         }
         if SESSION_WATCH_QUEUED.swap(true, Ordering::SeqCst) {
@@ -285,6 +295,7 @@ mod os {
         // can fire it. KillTimer at process end is not needed: the timer dies with the thread.
         let timer = unsafe { SetTimer(None, 0, 250, Some(session_watch_timer_proc)) };
         if timer == 0 {
+            tracing::warn!("os_login: the session watch could not arm its retry timer");
             SESSION_WATCH_QUEUED.store(false, Ordering::SeqCst);
         } else {
             SESSION_WATCH_TIMER.store(timer, Ordering::SeqCst);
@@ -292,6 +303,8 @@ mod os {
     }
 
     static SESSION_WATCH_TIMER: AtomicUsize = AtomicUsize::new(0);
+    static SESSION_WATCH_FAILURES: AtomicU32 = AtomicU32::new(0);
+    static SESSION_WATCH_WARNED: AtomicBool = AtomicBool::new(false);
 
     /// The retry timer's proc, on the main thread: one install attempt per tick until the window is subclassed,
     /// then the timer kills itself. `DefWindowProc` territory is untouched: this never touches the window's messages.
@@ -301,10 +314,23 @@ mod os {
         _id: usize,
         _time: u32,
     ) {
-        if SESSION_WATCH_HWND.load(Ordering::SeqCst) == 0
-            && !try_install(crate::os_login::APP_WINDOW_TITLE)
-        {
-            return;
+        if SESSION_WATCH_HWND.load(Ordering::SeqCst) == 0 {
+            let outcome = try_install(crate::os_login::APP_WINDOW_TITLE);
+            if outcome != WatchInstall::OnTheWindow {
+                let failures = SESSION_WATCH_FAILURES.fetch_add(1, Ordering::SeqCst) + 1;
+                if super::silence_warn_due(failures) && !SESSION_WATCH_WARNED.swap(true, Ordering::SeqCst)
+                {
+                    let reason = match outcome {
+                        WatchInstall::NoWindow => "there is no eBIRForms window yet",
+                        WatchInstall::Refused => "Windows refused the subclass",
+                        WatchInstall::OnTheWindow => unreachable!(),
+                    };
+                    tracing::warn!(
+                        "os_login: the session watch is still not on the window after five seconds: {reason}"
+                    );
+                }
+                return;
+            }
         }
         let timer = SESSION_WATCH_TIMER.swap(0, Ordering::SeqCst);
         if timer != 0 {
@@ -316,11 +342,18 @@ mod os {
         SESSION_WATCH_QUEUED.store(false, Ordering::SeqCst);
     }
 
-    /// One install attempt. True when the subclass is on the window; false when there is no window yet or the
-    /// subclass was refused.
-    fn try_install(expected_title: &str) -> bool {
+    /// What one install attempt found. The two failures speak differently in the one silence warning.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum WatchInstall {
+        OnTheWindow,
+        NoWindow,
+        Refused,
+    }
+
+    /// One install attempt.
+    fn try_install(expected_title: &str) -> WatchInstall {
         let Some(hwnd) = lock_window(expected_title) else {
-            return false;
+            return WatchInstall::NoWindow;
         };
         let hwnd = HWND(hwnd as *mut _);
         // SAFETY: this is the window's own UI thread; the subclass removes itself at WM_NCDESTROY and otherwise
@@ -331,8 +364,10 @@ mod os {
         if installed {
             SESSION_WATCH_HWND.store(hwnd.0 as isize, Ordering::SeqCst);
             tracing::info!("os_login: the session watch is on the window");
+            WatchInstall::OnTheWindow
+        } else {
+            WatchInstall::Refused
         }
-        installed
     }
 
     /// The main window's subclass: the kit's registration means the real session lock/unlock notification reaches this
@@ -610,6 +645,18 @@ mod tests {
         assert_eq!(session_message_locks(8), Some(false));
         assert_eq!(session_message_locks(0), None);
         assert_eq!(session_message_locks(99), None);
+    }
+
+    /// The silence warning is due once twenty retries fail (about five seconds) and stays due after: the
+    /// warned-once flag, not the counter, keeps it to one line. No window is needed to reach it.
+    #[cfg(windows)]
+    #[test]
+    fn the_silence_warning_is_due_from_five_seconds_of_failures_on() {
+        assert!(!silence_warn_due(0));
+        assert!(!silence_warn_due(19));
+        assert!(silence_warn_due(20));
+        assert!(silence_warn_due(21));
+        assert!(silence_warn_due(400));
     }
 
     #[test]
