@@ -16649,6 +16649,157 @@ mod tests {
         );
     }
 
+    fn open_token_attack_room(
+        folder: &std::path::Path,
+        name: &str,
+        user_id: &str,
+    ) -> (
+        crate::session::Owner,
+        std::sync::Arc<std::sync::Mutex<Database>>,
+        std::path::PathBuf,
+    ) {
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".to_string(),
+            access_token: format!("access-{user_id}"),
+            refresh_token: format!("refresh-{user_id}"),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: user_id.to_string(),
+            email: Some(format!("{user_id}@example.test")),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        let path = folder.join(name);
+        let handle = std::sync::Arc::new(std::sync::Mutex::new(Database::open(&path).unwrap()));
+        let target = crate::session::Target::Room {
+            room_id: bir_core::rooms::room_id_for(&owner.origin, &owner.user_id),
+            note: crate::session::Note::None,
+            count_opened: false,
+        };
+        crate::session::commit(epoch, target, Some((handle.clone(), path.clone())));
+        assert_eq!(
+            crate::session::snapshot().phase_kind,
+            crate::session::PhaseKind::Open
+        );
+        (owner, handle, path)
+    }
+
+    fn reset_token_attack_room(folder: &std::path::Path) {
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(Some(folder.to_path_buf()));
+    }
+
+    #[test]
+    fn a_second_normal_save_in_the_same_editing_session_is_not_refused() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".to_string(),
+            access_token: "access-user-a".to_string(),
+            refresh_token: "refresh-user-a".to_string(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".to_string(),
+            email: Some("user-a@example.test".to_string()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        let path = folder.path().join("account-a.db");
+        let handle = std::sync::Arc::new(std::sync::Mutex::new(Database::open(&path).unwrap()));
+        let target = crate::session::Target::Room {
+            room_id: bir_core::rooms::room_id_for(&owner.origin, &owner.user_id),
+            note: crate::session::Note::None,
+            count_opened: false,
+        };
+        crate::session::commit(epoch, target, Some((handle, path)));
+        install_profile();
+        let opened = open("1601C", 3);
+        let first = call(
+            "screen_form_save",
+            vec!["1601C".into(), json(opened["draft"].clone())],
+        )
+        .unwrap_or_else(|error| panic!("the first ordinary save is refused: {}", error.message()));
+        assert!(
+            first["draft"].get(WRITE_TOKEN_KEY).is_some(),
+            "the first save answer dropped the editing session's write binding"
+        );
+        call(
+            "screen_form_save",
+            vec!["1601C".into(), json(first["draft"].clone())],
+        )
+        .unwrap_or_else(|error| panic!("the second ordinary save is refused: {}", error.message()));
+    }
+
+    #[test]
+    fn a_write_binding_is_scoped_to_the_editing_session_that_received_it() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        reset_token_attack_room(folder.path());
+        open_token_attack_room(folder.path(), "account-a.db", "user-a");
+        install_profile();
+        let first = open("1601C", 3);
+        let second = open("1601C", 4);
+        let token = first["draft"][WRITE_TOKEN_KEY].clone();
+        assert!(token.is_u64(), "the first editing session has no write binding");
+        let mut foreign = second["draft"].clone();
+        foreign[WRITE_TOKEN_KEY] = token;
+        let answer = call("screen_form_save", vec!["1601C".into(), json(foreign)]);
+        assert!(
+            answer.is_err(),
+            "one editing session's write binding wrote another editing session's draft"
+        );
+    }
+
+    #[test]
+    fn reopening_a_room_in_place_ends_prior_write_bindings() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        reset_token_attack_room(folder.path());
+        let (_, handle, path) = open_token_attack_room(folder.path(), "account-a.db", "user-a");
+        install_profile();
+        let opened = open("1601C", 3);
+        crate::open_room::reopen_in_place(&path, &handle).unwrap();
+        let answer = call(
+            "screen_form_save",
+            vec!["1601C".into(), json(opened["draft"].clone())],
+        );
+        assert!(
+            answer.is_err(),
+            "a write binding survived the room database's in-place reopen"
+        );
+    }
+
     #[test]
     fn a_save_from_the_other_scope_never_lands_in_the_same_room() {
         if crate::test_isolation::isolate() {
