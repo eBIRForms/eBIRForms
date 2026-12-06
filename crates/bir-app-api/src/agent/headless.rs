@@ -1884,6 +1884,7 @@ mod tests {
                             email: Some(format!("{user}@example.test")),
                             created_at: "2026-12-02T00:00:00+00:00".to_owned(),
                             from_legacy: false,
+                            practice: false,
                         })
                         .unwrap();
                     room
