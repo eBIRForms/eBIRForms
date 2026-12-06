@@ -22,7 +22,10 @@
     "picker": true,
     "process": {
       "env": [
-        "BIR_PRINT_PREVIEW_SIZE"
+        "BIR_PRINT_PREVIEW_SIZE",
+        "BIR_SHELL_POLL",
+        "BIR_SHELL_START",
+        "NODE_ENV"
       ]
     },
     "webview": {}
