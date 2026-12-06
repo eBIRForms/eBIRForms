@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from fractions import Fraction
 from pathlib import Path
 
@@ -169,12 +170,13 @@ def run_warmup(log_path: Path) -> None:
         raise TrailerError(f"warmup store-trailer run failed; see {log_path}")
 
 
-def start_recording(ffmpeg: str, raw: Path) -> subprocess.Popen[bytes]:
+def start_recording(ffmpeg: str, raw: Path) -> tuple[subprocess.Popen[bytes], float]:
+    started = time.monotonic()
     proc = subprocess.Popen(record_command(ffmpeg, raw), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.5)
     if proc.poll() is not None:
         raise TrailerError(f"ffmpeg gdigrab recorder exited immediately with status {proc.returncode}")
-    return proc
+    return proc, started
 
 
 def stop_recording(proc: subprocess.Popen[bytes]) -> None:
@@ -195,8 +197,7 @@ def stop_recording(proc: subprocess.Popen[bytes]) -> None:
 
 
 def run_recorded_walk(raw: Path, log_path: Path, ffmpeg: str) -> tuple[float, float]:
-    recorder = start_recording(ffmpeg, raw)
-    started = time.monotonic()
+    recorder, started = start_recording(ffmpeg, raw)
     trim = None
     print_pass = None
     try:
@@ -421,6 +422,16 @@ class StoreTrailerWindowsTests(unittest.TestCase):
         info = {"codec": "h264", "width": 1600, "height": 900, "fps": 30.0, "duration": 3.0}
         with self.assertRaisesRegex(TrailerError, "1600x900"):
             validate_video(info)
+
+    def test_start_recording_clock_includes_the_recording_preroll(self):
+        proc = unittest.mock.Mock()
+        proc.poll.return_value = None
+        with (
+            unittest.mock.patch("store_trailer_windows.time.monotonic", return_value=10.0),
+            unittest.mock.patch("store_trailer_windows.time.sleep"),
+            unittest.mock.patch("store_trailer_windows.subprocess.Popen", return_value=proc),
+        ):
+            self.assertEqual(start_recording("ffmpeg", Path("raw.mp4")), (proc, 10.0))
 
     def test_suite_is_continuous_through_print_preview(self):
         suite = json.loads((ROOT / "agent-recipes" / "e2e" / "store-trailer.json").read_text(encoding="utf-8"))
