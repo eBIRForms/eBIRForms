@@ -2108,6 +2108,18 @@ function lockCloud(): void {
   databaseRecoveryCopy.set(null);
   clientSignInEntry.set(false);
   restoreOwnerSessionAfterClientEntry = false;
+  // The gate is a stranger boundary: whoever signs in next — another account, another person — starts
+  // from Home, never in the last account's frame. The owner-lock resume (lockedFrom) is a room feature
+  // and must not survive the room closing.
+  lockedFrom = null;
+  batch(() => {
+    history.set([]);
+    forward.set([]);
+    route.set({ view: "home", params: {}, seq: ++seq });
+    panel.set(null);
+    overlay.set(null);
+    selYear.set(null);
+  });
   sessionChanged();
 }
 
