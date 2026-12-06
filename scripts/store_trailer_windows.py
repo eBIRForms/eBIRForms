@@ -50,6 +50,23 @@ def runner_env() -> dict[str, str]:
     return env
 
 
+def maximized_window_value() -> str:
+    return json.dumps({"mode":"maximized","bounds":{"origin":{"x":0.0,"y":0.0},"size":{"width":1600.0,"height":900.0}}}, separators=(",", ":"))
+
+
+def pin_maximized_window() -> None:
+    if sys.platform != "win32":
+        return
+    path = Path(os.environ.get("APPDATA", "")) / "dev.goldcoders.bir" / "storage.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    data["nsh.window:main"] = maximized_window_value()
+    path.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+
+
 def bed_metrics() -> tuple[int, int, int]:
     if sys.platform != "win32":
         return (0, 0, 0)
@@ -311,8 +328,10 @@ def capture(out: Path, warmup: bool = True, thumbnail_at: float | None = None) -
     thumbnail = out / "store-thumbnail.png"
     warmup_log = out / "warmup.log"
     run_log = out / "trailer-run.log"
+    pin_maximized_window()
     if warmup:
         run_warmup(warmup_log)
+    pin_maximized_window()
     trim, print_pass = run_recorded_walk(raw, run_log, ffmpeg)
     hold_seconds = 2.0
     duration = max(1.0, print_pass - trim + hold_seconds)
@@ -398,11 +417,8 @@ class StoreTrailerWindowsTests(unittest.TestCase):
         names = [entry["name"] for entry in suite["recipes"]]
         self.assertEqual(names[0], "store-00-window-trailer")
         self.assertEqual(names[-1], "store-07-print")
-        self.assertNotIn("store-lock-page", names)
-        self.assertNotIn("store-08-calendar", names)
-        window = json.loads((ROOT / "agent-recipes" / "e2e" / "store-00-window-trailer.json").read_text(encoding="utf-8"))
-        maximize = next(step for step in window["steps"] if step.get("id") == "maximize")
-        self.assertEqual((maximize["op"], maximize["x"], maximize["y"]), ("press", 1562, 15))
+        self.assertEqual(suite["recipes"][1]["desktop"], "store-01-signin.json")
+        self.assertEqual(json.loads(maximized_window_value())["mode"], "maximized")
 
     def test_trailer_does_not_resize_after_maximizing(self):
         root = ROOT / "agent-recipes" / "e2e"

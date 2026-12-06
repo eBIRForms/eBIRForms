@@ -21,7 +21,8 @@
   {
    "name": "store-00-window-trailer",
    "required": true,
-   "desktop": "store-00-window-trailer.json"
+   "desktop": "store-00-window-trailer.json",
+   "observe": true
   },
   {
    "name": "store-01-signin",
