@@ -318,9 +318,9 @@ fn the_export_on_a_private_bus() {
     assert_eq!(file_children, vec![1], "the root's child is File, entry 1");
 
     // 4. A click from this thread reaches the callback on the main
-    // thread: entry 2 is "Open", action 7.
-    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u32>::new()));
-    let seen_into = seen.clone();
+    // thread, but is not activated there: it is queued as data. This
+    // driving thread, standing in for the engine thread, drains the queue
+    // and the activation happens here: entry 2 is "Open", action 7.
     call_menu(
         &bus(),
         &client,
@@ -328,15 +328,11 @@ fn the_export_on_a_private_bus() {
         &(2i32, "clicked".to_owned(), "".to_variant(), 0u32).to_variant(),
     )
     .expect("the Event call");
-    wait_for("the activation to cross back", || {
-        let into = seen_into.clone();
-        post!(move || {
-            export::ACTIVATIONS.with(|a| *into.lock().unwrap() = a.borrow().clone());
-        });
-        std::thread::sleep(Duration::from_millis(30));
-        !seen_into.lock().unwrap().is_empty()
-    });
-    assert_eq!(seen.lock().unwrap().as_slice(), &[7u32]);
+    export::run_clicks_for_test();
+    assert_eq!(
+        export::ACTIVATIONS.with(|a| a.borrow().as_slice().to_vec()),
+        vec![7u32]
+    );
 
     // 5. The registrar goes: availability flips off again.
     drop(registrar);
