@@ -1,6 +1,6 @@
 # Windows Store trailer proof (issue #573)
 
-Generated from `wip/store-trailer-pre` head `06198ae7b03f24eba0a445bb8648634a05b41b61` (tree `8b051df61d1925387cd1050640b2484bef2cc872`).
+Generated from `wip/store-trailer-pre` head `9467cf559ca579fb7064717ab198ff008dc5192d` (tree `3422c12ab78f5e05189f4ed3a48616fb44ca95cc`).
 
 ## Result
 
@@ -12,7 +12,7 @@ Generated from `wip/store-trailer-pre` head `06198ae7b03f24eba0a445bb8648634a05b
 
 ## Capture method
 
-The bed display is 1920x1080 at DPI 96 (100%). ffmpeg recorded the full bed with gdigrab at 30 fps with the OS cursor not drawn. Because a maximized Windows app occupies the 1920x1040 work area above the taskbar, encoding crops that app area (`crop=1920:1040:0:0`) and scales it to the required 1920x1080 output. No taskbar pixels remain in the deliverable.
+The bed display is 1920x1080 at DPI 96 (100%). ffmpeg recorded the full bed with gdigrab at 30 fps with the OS cursor not drawn. The bed could not raise its display to 1920x1120 (the video device rejected that mode), and uniform scaling to 1080 high would have cropped real side UI. Encoding therefore keeps the exact 1920x1040 app pixels unscaled and pads 20 pixels top and bottom in the app background colour (#F4F3F6). Proportions are exact and no taskbar pixels remain. The checker refuses non-uniform scaling.
 
 Safety configuration: mock accounts, invented taxpayer data, `EBIR_TEST_ENV=1`, `BIR_SFTP_DRY_RUN=1`, `BUWIZ_NO_KEYCHAIN=1`, and `BIR_AUTH_BYPASS` absent. Nothing was queued, sent, filed, or uploaded; there was no production relay, production account, real BIR connection, or Partner Center action.
 
@@ -22,7 +22,7 @@ All 78 one-frame-per-second review frames were inspected. No Windows taskbar, fo
 
 ## Files
 
-- `store-trailer.mp4` SHA-256 `1cf9b2654c9e8a9e3a899864c39e8596e3455679d155fa5734ef671ed6144962`
-- `store-thumbnail.png` SHA-256 `4326c3ad68e85af3628fa91eaec9fff53557b9bf4f1ce8b6a2cead9fb32cd4ec`
+- `store-trailer.mp4` SHA-256 `362a19c355824624c1b5aa565a6449ded05f1e442f64a511ffc093c39dd843e3`
+- `store-thumbnail.png` SHA-256 `dca27a08468893d8a01c71fa29e3e2af1f4a7f9981a7dac1859109fd2126bd46`
 - `ffprobe.txt` exact checker output
 - `sheet-1.png` through `sheet-4.png` contact sheets of all one-second review frames
