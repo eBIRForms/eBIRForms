@@ -117,12 +117,20 @@
    ]
   },
   {
+   "id": "p2b",
+   "op": "click",
+   "target": "palette-input",
+   "needs": [
+    "p2"
+   ]
+  },
+  {
    "id": "p3",
    "op": "set_value",
    "target": "palette-input",
    "value": "STORE",
    "needs": [
-    "p2"
+    "p2b"
    ]
   },
   {
