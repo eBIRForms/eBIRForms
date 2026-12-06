@@ -135,7 +135,7 @@ def encode_command(ffmpeg: str, raw: Path, output: Path, trim_seconds: float, du
         str(raw),
         *(["-t", f"{duration_seconds:.3f}"] if duration_seconds is not None else []),
         "-vf",
-        f"scale={WIDTH}:{HEIGHT}:flags=lanczos,fps={FPS}",
+        f"crop={WIDTH}:1040:0:0,scale={WIDTH}:{HEIGHT}:flags=lanczos,fps={FPS}",
         "-c:v",
         "libx264",
         "-preset",
@@ -378,7 +378,7 @@ class StoreTrailerWindowsTests(unittest.TestCase):
     def test_encode_command_trims_and_writes_h264_1920x1080_30fps(self):
         command = encode_command("ffmpeg", Path("raw.mp4"), Path("out.mp4"), 12.345)
         self.assertEqual(command[command.index("-ss") + 1], "12.345")
-        self.assertIn("scale=1920:1080:flags=lanczos,fps=30", command)
+        self.assertIn("crop=1920:1040:0:0,scale=1920:1080:flags=lanczos,fps=30", command)
         self.assertEqual(command[command.index("-c:v") + 1], "libx264")
         self.assertIn("-an", command)
         timed = encode_command("ffmpeg", Path("raw.mp4"), Path("out.mp4"), 1.0, 42.5)
