@@ -10386,6 +10386,7 @@ mod tests {
         set_eopt_tier_for_a_late_queue(&saved["draft"]);
         let mut carrying = saved["draft"].clone();
         carrying[key] = json!(42);
+        carrying[session_key] = json!(42);
         call(
             "screen_form_queue",
             vec!["0619E".into(), crate::bir_module::json(carrying)],
@@ -10411,7 +10412,7 @@ mod tests {
                     for index in 0..columns {
                         if let Ok(text) = row.get::<_, String>(index) {
                             assert!(
-                                !text.contains(key),
+                                !text.contains(key) && !text.contains(session_key),
                                 "table {table} carries the write binding"
                             );
                         }
