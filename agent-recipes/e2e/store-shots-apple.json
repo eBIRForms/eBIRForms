@@ -74,6 +74,14 @@
    "required": true
   },
   {
+   "name": "open-2551q",
+   "required": true,
+   "linux": "open-2551q-phone.wants",
+   "phone": "open-2551q-phone.wants",
+   "desktop": "open-2551q.wants",
+   "windows": "open-2551q-windows.wants"
+  },
+  {
    "name": "store-capture",
    "phone": "store-capture-phone.json",
    "required": true,
