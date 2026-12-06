@@ -16826,6 +16826,102 @@ mod tests {
     }
 
     #[test]
+    fn write_binding_values_are_not_transferable_between_editing_sessions() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        reset_token_attack_room(folder.path());
+        open_token_attack_room(folder.path(), "account-a.db", "user-a");
+        install_profile();
+        let first = open("1601C", 3);
+        let second = open("1601C", 4);
+        let mut foreign = second["draft"].clone();
+        foreign[WRITE_TOKEN_KEY] = first["draft"][WRITE_TOKEN_KEY].clone();
+        foreign[WRITE_SESSION_KEY] = first["draft"][WRITE_SESSION_KEY].clone();
+        let answer = call("screen_form_save", vec!["1601C".into(), json(foreign)]);
+        assert!(
+            answer.is_err(),
+            "both halves of one editing session's write binding wrote another editing session's draft"
+        );
+    }
+
+    #[test]
+    fn save_to_profile_after_a_room_close_is_room_scoped() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        reset_token_attack_room(folder.path());
+        let (owner_a, _, _) = open_token_attack_room(folder.path(), "account-a.db", "user-a");
+        install_profile();
+        let key = "frm2551Qv2018:zipCode";
+        let opened = open("2551Q", 3);
+        let filled = fill_unlocked("2551Q", &opened["draft"], json!({ key: "1200" }), &[key]);
+        let saved = save("2551Q", &filled["draft"]);
+        let late_draft = saved["draft"].clone();
+        let end_key = bir_core::account_session::OwnerKey {
+            origin: owner_a.origin.clone(),
+            user_id: owner_a.user_id.clone(),
+        };
+        assert!(crate::session::server_ended(
+            end_key,
+            crate::session::snapshot().epoch,
+            "refresh-user-a".to_string()
+        ));
+        open_token_attack_room(folder.path(), "account-b.db", "user-b");
+        install_profile();
+        let _answer = call(
+            "screen_form_save_to_profile",
+            vec![
+                "2551Q".into(),
+                YEAR.into(),
+                3.into(),
+                json(late_draft),
+                json(json!([key])),
+            ],
+        );
+        let zip = with_database(|db| {
+            db.get_profile_for_year(TIN, YEAR as u16)
+                .map_err(|error| HostError::new(error.to_string()))?
+                .map(|profile| profile.zip_code.clone())
+                .ok_or_else(|| HostError::new("the next room has no test profile"))
+        })
+        .unwrap();
+        assert_ne!(
+            zip, "1200",
+            "the previous account's save-to-profile wrote the next account's tax profile"
+        );
+    }
+
+    #[test]
+    fn an_in_place_reopen_only_ends_its_own_rooms_write_bindings() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = crate::session::test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        reset_token_attack_room(folder.path());
+        let (_, stale_handle, stale_path) =
+            open_token_attack_room(folder.path(), "account-a.db", "user-a");
+        open_token_attack_room(folder.path(), "account-b.db", "user-b");
+        install_profile();
+        let opened = open("1601C", 3);
+        crate::open_room::reopen_in_place(&stale_path, &stale_handle).unwrap();
+        let answer = call(
+            "screen_form_save",
+            vec!["1601C".into(), json(opened["draft"].clone())],
+        );
+        assert!(
+            answer.is_ok(),
+            "a stale in-place reopen ended the next room's write binding: {}",
+            answer.err().map(|e| e.to_string()).unwrap_or_default()
+        );
+    }
+
+    #[test]
     fn reopening_a_room_in_place_ends_prior_write_bindings() {
         if crate::test_isolation::isolate() {
             return;
