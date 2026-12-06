@@ -342,25 +342,31 @@ def capture(out: Path, warmup: bool = True, thumbnail_at: float | None = None) -
     thumbnail = out / "store-thumbnail.png"
     warmup_log = out / "warmup.log"
     run_log = out / "trailer-run.log"
-    pin_maximized_window()
-    if warmup:
-        run_warmup(warmup_log)
-    pin_maximized_window()
-    trim, print_pass = run_recorded_walk(raw, run_log, ffmpeg)
-    duration = max(1.0, print_pass - trim)
-    run_command(encode_command(ffmpeg, raw, trailer, trim, duration))
-    info = probe_video(ffprobe, trailer)
-    validate_video(info)
-    validate_uniform_resize(WIDTH, 1040, WIDTH, HEIGHT - 40)
-    chosen = thumbnail_at if thumbnail_at is not None else max(0.0, print_pass - trim - 0.5)
-    make_thumbnail(ffmpeg, trailer, thumbnail, chosen)
-    thumb_info = probe_video(ffprobe, thumbnail)
-    if (thumb_info["width"], thumb_info["height"]) != (WIDTH, HEIGHT):
-        raise TrailerError(f"thumbnail is {thumb_info['width']}x{thumb_info['height']}, not {WIDTH}x{HEIGHT}")
-    extract_review_frames(ffmpeg, trailer, out / "review-frames")
-    line = checker_line(info)
-    (out / "ffprobe.txt").write_text(line + "\n", encoding="utf-8")
-    return {"trailer": trailer, "thumbnail": thumbnail, "trim_seconds": trim, "thumbnail_seconds": chosen, "ffprobe": line, "info": info}
+    storage = window_storage_path()
+    window_state = store_window_restore.save(storage) if storage is not None else None
+    try:
+        pin_maximized_window(storage)
+        if warmup:
+            run_warmup(warmup_log)
+        pin_maximized_window(storage)
+        trim, print_pass = run_recorded_walk(raw, run_log, ffmpeg)
+        duration = max(1.0, print_pass - trim)
+        run_command(encode_command(ffmpeg, raw, trailer, trim, duration))
+        info = probe_video(ffprobe, trailer)
+        validate_video(info)
+        validate_uniform_resize(WIDTH, 1040, WIDTH, HEIGHT - 40)
+        chosen = thumbnail_at if thumbnail_at is not None else max(0.0, print_pass - trim - 0.5)
+        make_thumbnail(ffmpeg, trailer, thumbnail, chosen)
+        thumb_info = probe_video(ffprobe, thumbnail)
+        if (thumb_info["width"], thumb_info["height"]) != (WIDTH, HEIGHT):
+            raise TrailerError(f"thumbnail is {thumb_info['width']}x{thumb_info['height']}, not {WIDTH}x{HEIGHT}")
+        extract_review_frames(ffmpeg, trailer, out / "review-frames")
+        line = checker_line(info)
+        (out / "ffprobe.txt").write_text(line + "\n", encoding="utf-8")
+        return {"trailer": trailer, "thumbnail": thumbnail, "trim_seconds": trim, "thumbnail_seconds": chosen, "ffprobe": line, "info": info}
+    finally:
+        if storage is not None and window_state is not None:
+            store_window_restore.put_back(storage, window_state)
 
 
 def main(argv: list[str] | None = None) -> int:
