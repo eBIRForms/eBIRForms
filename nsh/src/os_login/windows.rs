@@ -197,11 +197,12 @@ fn current_screen_lock_count() -> u64 {
 /// Twenty timer ticks of 250 ms are about five seconds of failed retries: the one silence warning is due
 /// from there on. The warned-once flag in the caller makes it exactly one line; retries then continue quietly.
 /// A plain rule, tested on every OS like the other window/session mappings here.
-#[cfg(windows)]
+#[allow(dead_code)] // the cross-platform tests share it; only Windows calls it in production
 fn silence_warn_due(failures: u32) -> bool {
     failures >= 20
 }
 
+#[cfg(windows)]
 mod os {
     use ::windows::Security::Credentials::UI::{
         UserConsentVerificationResult, UserConsentVerifier,
@@ -649,7 +650,6 @@ mod tests {
 
     /// The silence warning is due once twenty retries fail (about five seconds) and stays due after: the
     /// warned-once flag, not the counter, keeps it to one line. No window is needed to reach it.
-    #[cfg(windows)]
     #[test]
     fn the_silence_warning_is_due_from_five_seconds_of_failures_on() {
         assert!(!silence_warn_due(0));
