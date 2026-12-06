@@ -14,10 +14,36 @@
    "id": "s4",
    "op": "scroll",
    "target": "form-scroll",
-   "dy": 600,
    "needs": [
     "shot-form-filled"
+   ],
+   "dy": 600
+  },
+  {
+   "id": "expand2",
+   "op": "click",
+   "target": "fp-part-2-toggle",
+   "needs": [
+    "s4"
    ]
+  },
+  {
+   "id": "s4b",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt16",
+   "needs": [
+    "expand2"
+   ],
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s4c",
+   "op": "scroll",
+   "target": "form-scroll",
+   "needs": [
+    "s4b"
+   ],
+   "dy": 600
   },
   {
    "id": "shot-totals",
@@ -26,7 +52,7 @@
    "timeout_ms": 5000,
    "screenshot": true,
    "needs": [
-    "s4"
+    "s4c"
    ]
   },
   {
