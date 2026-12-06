@@ -193,7 +193,6 @@ fn current_screen_lock_count() -> u64 {
         .1
 }
 
-#[cfg(windows)]
 /// Twenty timer ticks of 250 ms are about five seconds of failed retries: the one silence warning is due
 /// from there on. The warned-once flag in the caller makes it exactly one line; retries then continue quietly.
 /// A plain rule, tested on every OS like the other window/session mappings here.
