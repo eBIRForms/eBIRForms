@@ -56,37 +56,11 @@
    ]
   },
   {
-   "id": "print-open",
-   "op": "click",
-   "target": "fp-print",
-   "needs": [
-    "shot-totals"
-   ]
-  },
-  {
-   "id": "shot-print",
-   "op": "wait_until",
-   "target": "print-native-preview",
-   "timeout_ms": 10000,
-   "screenshot": true,
-   "needs": [
-    "print-open"
-   ]
-  },
-  {
-   "id": "print-close",
-   "op": "system",
-   "action": "back",
-   "needs": [
-    "shot-print"
-   ]
-  },
-  {
    "id": "kbd-hide",
    "op": "system",
    "action": "keyboard_hide",
    "needs": [
-    "print-close"
+    "shot-totals"
    ]
   },
   {

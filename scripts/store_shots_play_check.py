@@ -24,7 +24,8 @@ SHOTS = {
     "sign-in": ("store-sign-in", "shot-signin"),
     "form-filled": ("store-capture", "shot-form-filled"),
     "totals": ("store-capture", "shot-totals"),
-    "print-preview": ("store-capture", "shot-print"),
+    # no print-preview: on Android the print preview is the system print
+    # page, which the runner's app-surface screenshot cannot capture
     "home": ("store-capture", "shot-home"),
     "library": ("store-capture", "shot-library"),
     "profile": ("store-capture", "shot-profile"),
@@ -122,7 +123,7 @@ class StoreShotsPlayCheckTests(unittest.TestCase):
     def test_accepts_a_full_1080x1920_set(self):
         with tempfile.TemporaryDirectory() as tmp:
             sizes = validate(self.make_evidence(Path(tmp)))
-            self.assertEqual(len(sizes), 8)
+            self.assertEqual(len(sizes), 7)
             self.assertEqual(sizes["sign-in"], (1080, 1920))
 
     def test_accepts_landscape_16_9(self):
