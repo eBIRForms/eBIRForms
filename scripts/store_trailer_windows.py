@@ -147,7 +147,11 @@ def run_warmup(log_path: Path) -> None:
 
 
 def start_recording(ffmpeg: str, raw: Path) -> subprocess.Popen[bytes]:
-    return subprocess.Popen(record_command(ffmpeg, raw), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(record_command(ffmpeg, raw), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.5)
+    if proc.poll() is not None:
+        raise TrailerError(f"ffmpeg gdigrab recorder exited immediately with status {proc.returncode}")
+    return proc
 
 
 def stop_recording(proc: subprocess.Popen[bytes]) -> None:
