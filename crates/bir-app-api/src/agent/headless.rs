@@ -730,18 +730,11 @@ fn headless_room_source(
                 return None;
             }
         };
+        // The account server status is current here on every tick and wins over the room row's
+        // record of how the room was first used. A read error never reaches this decision.
         let practice = owner
             .as_ref()
-            .map(|(owner, stored_practice)| {
-                let room = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
-                let row_practice =
-                    bir_core::rooms::DeviceStore::open_existing(&bir_core::rooms::Layout::here())
-                        .ok()
-                        .flatten()
-                        .and_then(|store| store.room(&room).ok().flatten())
-                        .is_some_and(|record| record.practice);
-                *stored_practice || row_practice
-            })
+            .map(|(_owner, stored_practice)| *stored_practice)
             .unwrap_or(false);
         // The CLI is a whole process for this one stored sign-in, like the app's open room:
         // carry its practice fact into the process-wide transport gate as well as the tick.
@@ -1675,11 +1668,11 @@ mod tests {
         format!("http://{addr}")
     }
 
-    /// A registered practice room never files through the daemon's production room source. The
-    /// token-fetching transport stands in for a successful release-shaped send: if the practice
-    /// refusal is missed, the old behaviour reaches it and this test turns red as `Submitted`.
+    /// A practice account never files through the daemon's production room source, even when its
+    /// room row carries no practice mark. The token-fetching transport stands in for a successful
+    /// release-shaped send: if the refusal is missed, this test turns red as `Submitted`.
     #[test]
-    fn headless_room_source_refuses_a_registered_practice_room_before_transport() {
+    fn headless_room_source_refuses_a_practice_account_before_transport_without_the_row() {
         if crate::test_isolation::isolate() {
             return;
         }
@@ -1711,6 +1704,187 @@ mod tests {
             let server = "http://localhost:3008";
             let mut stored = stored_for(server, "practice-user");
             stored.practice = true;
+            bir_core::account_session::save_stored(&stored).unwrap();
+            let owner = bir_core::account_session::OwnerKey::of(&stored).unwrap();
+            let expected = Some((owner.clone(), stored.server_url.clone()));
+            let room = room_id_for(&owner.origin, &owner.user_id);
+            let store = DeviceStore::open(&layout).unwrap();
+            layout.create_room_dir(&room).unwrap();
+            store
+                .add_room(&RoomRecord {
+                    room_id: room.clone(),
+                    origin: owner.origin.clone(),
+                    user_id: owner.user_id.clone(),
+                    email: Some("practice-user@example.test".to_owned()),
+                    created_at: "2026-12-06T00:00:00+00:00".to_owned(),
+                    from_legacy: false,
+                    practice: false,
+                })
+                .unwrap();
+            let (opened, _) =
+                bir_core::db::open_serve_database_at(&layout.room_database(&room)).unwrap();
+            let db = std::sync::Arc::new(std::sync::Mutex::new(opened));
+            let profile = reviewed_profile();
+            let queued_tin;
+            {
+                let guard = db.lock().unwrap();
+                guard
+                    .set_setting(
+                        bir_core::background_cron::RELAY_SINCE_SETTING,
+                        "2026-12-06T00:00:00+00:00",
+                    )
+                    .unwrap();
+                guard.save_profile(profile.clone()).unwrap();
+                let mut draft = Form2551QDraft::new_from_effective_profile(&profile, 2024, 1);
+                queued_tin = draft.tin.clone();
+                draft.item_13_election = Item13Election::Graduated;
+                draft.transition_to_queued().unwrap();
+                guard.save_queued_2551q_draft_and_election(&draft).unwrap();
+            }
+            let slot: super::HeadlessRoomSlot =
+                std::sync::Arc::new(std::sync::Mutex::new(Some(db.clone())));
+            let source = super::headless_room_source(
+                slot,
+                expected,
+                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            );
+            assert!(
+                source().is_some(),
+                "the practice account's room has no worker tick"
+            );
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            let stop = bir_core::background_cron::CronStop::new();
+            let worker = tokio::spawn(bir_core::background_cron::run_cron_jobs(
+                source,
+                stop.clone(),
+            ));
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let final_draft = loop {
+                let draft = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued_tin, 2024, 1)
+                    .unwrap()
+                    .unwrap();
+                assert_ne!(
+                    draft.status,
+                    FilingStatus::Submitted,
+                    "a practice account reached the submission path"
+                );
+                if draft.status == FilingStatus::Draft {
+                    break draft;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the practice refusal did not return the return to Draft: {:?}",
+                    draft.status
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            };
+            assert_eq!(
+                final_draft.last_error.as_deref(),
+                Some(
+                    "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+                )
+            );
+            assert!(
+                final_draft.submitted_payload.is_none(),
+                "the refused practice return still carried submitted payload evidence"
+            );
+            assert_eq!(
+                bir_core::background_cron::token_transport_counts(),
+                (0, 0),
+                "the practice refusal still reached the test transport"
+            );
+            stop.stop();
+            worker.await.unwrap();
+        });
+    }
+
+    /// A headless read error is stronger than the row fallback: the source gives no tick at all
+    /// rather than treating the account as not-practice.
+    #[test]
+    fn headless_room_source_gives_no_tick_when_account_status_is_unreadable() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::rooms::Layout;
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::at(dir.path().join("device"));
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                bir_core::platform::set_device_dir_override(None);
+                bir_core::account_session::cache_owner(None);
+            }
+        }
+        let _reset = Reset;
+        bir_core::platform::set_device_dir_override(Some(layout.device_dir().to_path_buf()));
+        let server = "http://localhost:3008";
+        let stored = stored_for(server, "practice-user");
+        bir_core::account_session::save_stored(&stored).unwrap();
+        let owner = bir_core::account_session::OwnerKey::of(&stored).unwrap();
+        let expected = Some((owner, stored.server_url.clone()));
+        std::fs::write(
+            layout.device_dir().join("buwiz-cloud-account.json"),
+            b"not json",
+        )
+        .unwrap();
+        let (opened, _) = bir_core::db::open_serve_database_at(
+            &layout.room_database(&bir_core::rooms::room_id_for(server, "practice-user")),
+        )
+        .unwrap();
+        let slot: super::HeadlessRoomSlot = std::sync::Arc::new(std::sync::Mutex::new(Some(
+            std::sync::Arc::new(std::sync::Mutex::new(opened)),
+        )));
+        let source = super::headless_room_source(
+            slot,
+            expected,
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        );
+        assert!(
+            source().is_none(),
+            "an unreadable account still gave a tick"
+        );
+    }
+
+    /// A refreshed not-practice account files even when its first-PIN row still carries the
+    /// practice mark. The token-fetching transport proves the send really opened and stored.
+    #[test]
+    fn headless_room_source_lets_a_refreshed_not_practice_account_send_despite_the_row() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::forms::{FilingStatus, Form2551QDraft, form_2551q::Item13Election};
+        use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
+        let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::at(dir.path().join("device"));
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                bir_core::platform::set_device_dir_override(None);
+                bir_core::transport::set_practice_account(false);
+                bir_core::background_cron::use_token_fetching_transport(false);
+                bir_core::account_session::cache_owner(None);
+            }
+        }
+        let _reset = Reset;
+        runtime.block_on(async {
+            bir_core::transport::set_practice_account(false);
+            bir_core::platform::set_device_dir_override(Some(
+                layout.device_dir().to_path_buf(),
+            ));
+            let server = "http://localhost:3008";
+            let mut stored = stored_for(server, "practice-user");
+            stored.practice = false;
             bir_core::account_session::save_stored(&stored).unwrap();
             let owner = bir_core::account_session::OwnerKey::of(&stored).unwrap();
             let expected = Some((owner.clone(), stored.server_url.clone()));
@@ -1774,35 +1948,27 @@ mod tests {
                     .get_2551q_draft(&queued_tin, 2024, 1)
                     .unwrap()
                     .unwrap();
-                assert_ne!(
-                    draft.status,
-                    FilingStatus::Submitted,
-                    "a registered practice room reached the submission path"
-                );
-                if draft.status == FilingStatus::Draft {
+                if draft.status == FilingStatus::Submitted {
                     break draft;
                 }
                 assert!(
                     std::time::Instant::now() < deadline,
-                    "the practice refusal did not return the return to Draft: {:?}",
+                    "the refreshed not-practice account was not sent: {:?}",
                     draft.status
                 );
                 tokio::time::sleep(std::time::Duration::from_millis(25)).await;
             };
-            assert_eq!(
+            assert_ne!(
                 final_draft.last_error.as_deref(),
                 Some(
                     "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
-                )
-            );
-            assert!(
-                final_draft.submitted_payload.is_none(),
-                "the refused practice return still carried submitted payload evidence"
+                ),
+                "the refreshed account still got the practice refusal"
             );
             assert_eq!(
                 bir_core::background_cron::token_transport_counts(),
-                (0, 0),
-                "the practice refusal still reached the test transport"
+                (1, 1),
+                "the refreshed account did not reach the test transport exactly once"
             );
             stop.stop();
             worker.await.unwrap();
