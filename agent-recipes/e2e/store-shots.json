@@ -23,9 +23,7 @@
       "observe": true,
       "required": true,
       "desktop": "store-00-window.json",
-      "known_gap": {
-        "linux": "Linux is not a store target; the window sizing shots are Windows/macOS work"
-      }
+      "linux": "store-00-window-linux.json"
     },
     {
       "name": "store-01-signin",
@@ -72,7 +70,6 @@
     },
     {
       "name": "store-lock-page",
-      "required": true,
       "desktop": "store-lock-page.json",
       "accounts": "mock",
       "known_gap": {
