@@ -1,14 +1,16 @@
 {
  "v": 1,
- "description": "Issue #927's second-account control with mock accounts on one scratch device: A signs in, sets the owner PIN and creates AlphaTaxpayer; A signs out; B signs in, sets the PIN, reaches first-run setup and creates BetaTaxpayer; B signs out; A returns through the owner lock, sees AlphaTaxpayer and not BetaTaxpayer. On unfixed main this is red at B's first sign-in: the app returns to gate-start after Set PIN.",
+ "description": "Issue #927's second-account control with mock accounts on one scratch device: A signs in, sets the owner PIN and creates AlphaTaxpayer; A signs out; B signs in, sets the PIN, reaches first-run setup and creates BetaTaxpayer; B signs out; A returns through the owner lock, sees AlphaTaxpayer and not BetaTaxpayer. Then A opens a form and signs out, and B back on the device starts at Home with empty history: no form route or error of the last session carries over. On unfixed main this is red at B's first sign-in: the app returns to gate-start after Set PIN.",
  "params": {
   "start_option": "new-tp-start-opt-none",
   "address": "1 TEST ST",
   "zip": "1000",
   "rdo": "040",
   "name_a": "AlphaTaxpayer",
+  "name": "AlphaTaxpayer",
   "name_b": "BetaTaxpayer",
-  "tin_root_b": "000111225"
+  "tin_root_b": "000111225",
+  "year": "2026"
  },
  "recipes": [
   {
@@ -47,6 +49,14 @@
      "before_first_use": true
     }
    }
+  },
+  {
+   "name": "a-tax-year",
+   "file": "tax-year.wants",
+   "phone": "tax-year-narrow.wants",
+   "linux": "tax-year-narrow.wants",
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "sign-out-a",
@@ -114,6 +124,38 @@
    "linux": "second-account-a-only-linux.wants",
    "required": true,
    "accounts": "mock"
+  },
+  {
+   "name": "a-opens-form",
+   "desktop": "open-2551q.wants",
+   "linux": "open-2551q-phone.wants",
+   "phone": "open-2551q-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "sign-out-a-again",
+   "desktop": "sign-out-mock-desktop.wants",
+   "linux": "sign-out-mock-phone.wants",
+   "phone": "sign-out-mock-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "sign-in-b-return",
+   "file": "second-account-sign-in-b-return.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "b-starts-at-home",
+   "desktop": "sign-out-starts-at-home.wants",
+   "linux": "sign-out-starts-at-home-narrow.wants",
+   "phone": "sign-out-starts-at-home-narrow.wants",
+   "required": true,
+   "accounts": "mock",
+   "windows": "sign-out-starts-at-home-windows.wants"
   }
  ]
 }

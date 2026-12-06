@@ -1,9 +1,12 @@
 {
  "v": 1,
  "description": "App Store screenshot capture on a seeded scratch device: mock sign-in, invented taxpayer, a filled 2551Q, home, form library, totals, print preview, profile and settings. iPhone and iPad use the phone layout.",
+ "launch_env": {
+  "BIR_PRINT_PREVIEW_SIZE": "1440x900"
+ },
  "params": {
   "tin": "11111111400000",
-  "name": "STORE DEMO TAXPAYER",
+  "name": "STORE DEMO",
   "address": "1 INVENTED ST",
   "zip": "1000",
   "rdo": "040",
@@ -20,10 +23,11 @@
  "recipes": [
   {
    "name": "store-sign-in",
-   "file": "store-sign-in-mock.json",
    "sign_in": true,
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "desktop": "store-sign-in-mock-desktop.json",
+   "phone": "store-sign-in-mock.json"
   },
   {
    "name": "setup-start",
@@ -70,7 +74,12 @@
    "name": "money-boxes",
    "desktop": "store-money-phone.json",
    "phone": "store-money-phone.json",
-   "needs_cli": "0.4.1"
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "desktop": [
+     "s14"
+    ]
+   }
   },
   {
    "name": "store-capture",

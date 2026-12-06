@@ -13,6 +13,23 @@
     "ios": "../assets/ios/icon-1024.png"
   },
   "singleInstance": true,
+  "capabilities": {
+    "windows": true,
+    "application": true,
+    "clipboard": true,
+    "notifications": true,
+    "openUrl": true,
+    "picker": true,
+    "process": {
+      "env": [
+        "BIR_PRINT_PREVIEW_SIZE",
+        "BIR_SHELL_POLL",
+        "BIR_SHELL_START",
+        "NODE_ENV"
+      ]
+    },
+    "webview": {}
+  },
   "macos": {
     "infoPlist": {
       "NSLocalNetworkUsageDescription": "eBIRForms connects to a device on your local network only if you enter one as the mail server for receipt tracking.",

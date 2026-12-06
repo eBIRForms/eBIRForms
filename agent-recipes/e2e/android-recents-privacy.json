@@ -77,6 +77,9 @@
    "phone": "money-boxes-paced-phone.json",
    "needs_cli": "0.4.1",
    "may_scroll": {
+    "desktop": [
+     "s5"
+    ],
     "phone": [
      "s1",
      "s14",
