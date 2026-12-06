@@ -1,29 +1,28 @@
-# Windows Store trailer media for issue #573
+# Windows Store trailer proof (issue #573)
 
-Source branch: `wip/store-trailer-pre` head `596e6ef19c358709ef64a653bd532da5c3db30ce`, tree `51ddec876d467567d923268037f7fd3c8d1bf168`.
-Suite: Windows `store-trailer`, 14/14 recipes passed in one continuous mock-account session from the first page through print preview.
+Generated from `wip/store-trailer-pre` head `06198ae7b03f24eba0a445bb8648634a05b41b61` (tree `8b051df61d1925387cd1050640b2484bef2cc872`).
 
-## Capture environment and formats
+## Result
 
-- Host display: 1920x1080 at 100% scale (DPI 96).
-- The app was restored and run maximized; only gpui-agent/the project's e2e runner drove it. No synthetic OS input drove the walk.
-- `ffprobe: codec=h264 width=1920 height=1080 fps=30/1 duration=60.267s`.
-- `store-thumbnail.png` is an exact 1920x1080 PNG taken at 59.185 seconds, on the print preview.
-- The trailer was trimmed to open on the maximized first page and end held on print preview.
-- Mock/invented taxpayer data only; no production relay, account server, BIR endpoint, store page, or Partner Center submission was used. Nothing was queued or sent.
+`store-trailer.mp4` is one continuous mock-account walk from the first page to the print preview. The unmodified e2e runner drove the app through gpui-agent; no synthetic OS input drove the walk. The suite passed 14/14 recipes. The trailer starts on the maximized first page and ends on the print preview.
 
-## Files
+`ffprobe: codec=h264 width=1920 height=1080 fps=30/1 duration=77.967s`
 
-| file | bytes | sha256 |
-|---|---:|---|
-| `store-trailer.mp4` | 1934342 | `268ecf6e31dcfd3a80f23490dadfde6f298c2f78b98319a32857cb7f74b2f36d` |
-| `store-thumbnail.png` | 543674 | `db7fcb4fd6ea1fe11fb45fbdeaf3d779290482573890c653abd35ba2fc43f442` |
-| `ffprobe.txt` | 70 | `f787123ab3d4cbc3f8113cf35aa04a93ff987e50c5640bf27a41a6a9ba6c97a6` |
-| `sheet-1.png` | 131895 | `49aab8505b13a27d186b14a8f4cca92a43adfba47a3d3952d306725df8d90619` |
-| `sheet-2.png` | 213275 | `a7cc1012b9066095dbbb7d7da7d0be1d76a99440163a45fb33e32dc13f32b943` |
-| `sheet-3.png` | 158109 | `3af16ef61e47f9628b3b05057b259a74b15a1f881b25fb18202cef6bbb5e1731` |
-| `sheet-4.png` | 202657 | `f531087bf8d0211be8f6edd82af10b3fb7d1084d5b4fc4ecedbe86a3b80e405b` |
+`store-thumbnail.png` is an exact 1920x1080 PNG taken at 77.467 seconds on the print preview.
+
+## Capture method
+
+The bed display is 1920x1080 at DPI 96 (100%). ffmpeg recorded the full bed with gdigrab at 30 fps with the OS cursor not drawn. Because a maximized Windows app occupies the 1920x1040 work area above the taskbar, encoding crops that app area (`crop=1920:1040:0:0`) and scales it to the required 1920x1080 output. No taskbar pixels remain in the deliverable.
+
+Safety configuration: mock accounts, invented taxpayer data, `EBIR_TEST_ENV=1`, `BIR_SFTP_DRY_RUN=1`, `BUWIZ_NO_KEYCHAIN=1`, and `BIR_AUTH_BYPASS` absent. Nothing was queued, sent, filed, or uploaded; there was no production relay, production account, real BIR connection, or Partner Center action.
 
 ## Frame review
 
-All 60 one-frame-per-second review frames were inspected through the four `sheet-*.png` contact sheets. No blank frame, debug mark, cursor jump, foreign window, or desktop-behind-the-app frame appears. The maximized app is recorded with the ordinary Windows taskbar visible. Visible product toasts are: the taxpayer-added guidance toast, the forms-updated toast, and the validation/attention toast. The invented mock email address and the invented mock six-digit sign-in code are visible during sign-in; the device PIN is masked. No real code, password, PIN value, secret, production taxpayer, or local path is visible. The OS cursor is not drawn in the capture.
+All 78 one-frame-per-second review frames were inspected. No Windows taskbar, foreign window, debug mark, cursor jump, blank frame, desktop behind the app, real secret, production taxpayer, or local path is visible. The PIN is masked. The invented mock email address and mock sign-in code are visible during sign-in, as approved. Product toasts appear only transiently where the actions naturally raise them; each is waited out and is gone before the walk moves on. The final frames hold the print preview.
+
+## Files
+
+- `store-trailer.mp4` SHA-256 `1cf9b2654c9e8a9e3a899864c39e8596e3455679d155fa5734ef671ed6144962`
+- `store-thumbnail.png` SHA-256 `4326c3ad68e85af3628fa91eaec9fff53557b9bf4f1ce8b6a2cead9fb32cd4ec`
+- `ffprobe.txt` exact checker output
+- `sheet-1.png` through `sheet-4.png` contact sheets of all one-second review frames
