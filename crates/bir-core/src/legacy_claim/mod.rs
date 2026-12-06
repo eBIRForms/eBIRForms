@@ -1678,6 +1678,7 @@ impl LegacyClaim {
                 email: room.email.clone(),
                 created_at: now_text(),
                 from_legacy: true,
+                practice: false,
             }),
         }
     }
