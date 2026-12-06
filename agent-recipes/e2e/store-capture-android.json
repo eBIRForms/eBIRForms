@@ -2,6 +2,9 @@
  "v": 1,
  "name": "store-capture-android",
  "app": "bir-shell",
+ "params": [
+  "name"
+ ],
  "steps": [
   {
    "id": "shot-form-filled",
