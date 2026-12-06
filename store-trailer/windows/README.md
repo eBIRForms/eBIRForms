@@ -1,14 +1,14 @@
 # Windows Store trailer proof (issue #573)
 
-Generated from `wip/store-trailer-pre` head `9467cf559ca579fb7064717ab198ff008dc5192d` (tree `3422c12ab78f5e05189f4ed3a48616fb44ca95cc`).
+Generated from `wip/store-trailer-pre` head `69c8323e0266a3dbf1a27879bd9c0fa5841b811a` (tree `b830591895055180846232529344bab4441a37de`).
 
 ## Result
 
 `store-trailer.mp4` is one continuous mock-account walk from the first page to the print preview. The unmodified e2e runner drove the app through gpui-agent; no synthetic OS input drove the walk. The suite passed 14/14 recipes. The trailer starts on the maximized first page and ends on the print preview.
 
-`ffprobe: codec=h264 width=1920 height=1080 fps=30/1 duration=77.967s`
+`ffprobe: codec=h264 width=1920 height=1080 fps=30/1 duration=78.200s`
 
-`store-thumbnail.png` is an exact 1920x1080 PNG taken at 77.467 seconds on the print preview.
+`store-thumbnail.png` is an exact 1920x1080 PNG taken at 77.685 seconds on the print preview.
 
 ## Capture method
 
@@ -22,7 +22,7 @@ All 78 one-frame-per-second review frames were inspected. No Windows taskbar, fo
 
 ## Files
 
-- `store-trailer.mp4` SHA-256 `362a19c355824624c1b5aa565a6449ded05f1e442f64a511ffc093c39dd843e3`
-- `store-thumbnail.png` SHA-256 `dca27a08468893d8a01c71fa29e3e2af1f4a7f9981a7dac1859109fd2126bd46`
+- `store-trailer.mp4` SHA-256 `8f52022791f8c0692a261ad13b71d8f256ac96ce26a2e0b6e8532b1c2925bf7f`
+- `store-thumbnail.png` SHA-256 `443c72615988803f58ba50d2d7efbd01896897c1797736e71bba54c52a213e9b`
 - `ffprobe.txt` exact checker output
 - `sheet-1.png` through `sheet-4.png` contact sheets of all one-second review frames
