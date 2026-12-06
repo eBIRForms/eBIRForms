@@ -1341,6 +1341,85 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_version_one_store_migrates_before_the_first_practice_registration() {
+        for existing_real_row in [false, true] {
+            let folder = tempfile::tempdir().unwrap();
+            let layout = Layout::at(folder.path());
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE device_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE rooms (
+                     room_id TEXT PRIMARY KEY, origin TEXT NOT NULL, user_id TEXT NOT NULL,
+                     email TEXT, created_at TEXT NOT NULL, from_legacy INTEGER NOT NULL DEFAULT 0,
+                     UNIQUE (origin, user_id));
+                 CREATE TABLE owner_lock (
+                     room_id TEXT PRIMARY KEY REFERENCES rooms(room_id),
+                     pin_phc TEXT,
+                     set_at TEXT,
+                     biometrics_on INTEGER NOT NULL DEFAULT 0,
+                     apple_domain_state BLOB);
+                 CREATE TABLE pin_attempts (
+                     room_id TEXT NOT NULL,
+                     subject TEXT NOT NULL,
+                     failures INTEGER NOT NULL DEFAULT 0,
+                     wait_secs INTEGER NOT NULL DEFAULT 0,
+                     started_unix INTEGER NOT NULL DEFAULT 0,
+                     started_boot_secs INTEGER NOT NULL DEFAULT 0,
+                     started_boot_id TEXT NOT NULL DEFAULT '',
+                     PRIMARY KEY (room_id, subject));
+                 CREATE TABLE migration (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+            )
+            .unwrap();
+            conn.pragma_update(None, "user_version", 1).unwrap();
+            let real_room = room_id_for("https://api.buwiz.com", "real-user");
+            if existing_real_row {
+                conn.execute(
+                    "INSERT INTO rooms (room_id, origin, user_id, email, created_at, from_legacy)
+                     VALUES (?1, ?2, ?3, NULL, 'then', 0)",
+                    params![real_room.as_str(), "https://api.buwiz.com", "real-user"],
+                )
+                .unwrap();
+            }
+            drop(conn);
+
+            let store = file_store(folder.path());
+            let room = room_id_for("https://api.buwiz.com", "practice-user");
+            let record = RoomRecord {
+                room_id: room.clone(),
+                origin: "https://api.buwiz.com".into(),
+                user_id: "practice-user".into(),
+                email: Some("practice@example.test".into()),
+                created_at: "2026-12-06T00:00:00+00:00".into(),
+                from_legacy: false,
+                practice: true,
+            };
+            set_owner_pin_with_room_registration(&store, &room, "0817", Some(&record), |write| {
+                write()
+            })
+            .unwrap();
+
+            store
+                .with(false, |store| {
+                    assert_eq!(store.schema_version()?, crate::rooms::DEVICE_SCHEMA_VERSION);
+                    let practice = store.room(&room)?.expect("the practice row committed");
+                    assert!(practice.practice);
+                    if existing_real_row {
+                        let real = store.room(&real_room)?.expect("the v1 row survived");
+                        assert!(!real.practice);
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(
+                layout.non_practice_rooms_exist().unwrap(),
+                existing_real_row,
+                "existing_real_row={existing_real_row}"
+            );
+        }
+    }
+
     /// I1: twenty tries sent at once, from 5 wrong in a row. Exactly one more yes/no answer comes back (the 6th
     /// miss, which starts the wait); the other nineteen answer the wait, and count nothing.
     #[test]
