@@ -4,9 +4,19 @@
  "app": "bir-shell",
  "steps": [
   {
+   "id": "s0-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
+  },
+  {
    "id": "s0-no-pop",
    "op": "click",
-   "target": "nav-calendar"
+   "target": "nav-calendar",
+   "needs": [
+    "s0-no-toast"
+   ]
   },
   {
    "id": "s0-settle",
