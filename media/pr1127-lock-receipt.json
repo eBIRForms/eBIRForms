@@ -1,0 +1,65 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:a06f7306451fb900",
+ "session_reused": true,
+ "elapsed_ms": 1184,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261206-000232/02-practice-first-pin-lock/slice-2-shots/002-s2.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261206-000232/02-practice-first-pin-lock/slice-2-shots/005-s5.png",
+   "ok": true
+  }
+ ],
+ "recipe": "practice-first-pin-lock.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 346
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 85,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261206-000232/02-practice-first-pin-lock/slice-2-shots/002-s2.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 670
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "elapsed_ms": 74,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261206-000232/02-practice-first-pin-lock/slice-2-shots/005-s5.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:767c9370c6add05f",
+  "fnv1a64:a06f7306451fb900"
+ ],
+ "split": true,
+ "ok": true
+}
