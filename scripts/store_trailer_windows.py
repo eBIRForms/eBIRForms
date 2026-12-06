@@ -316,8 +316,14 @@ def make_thumbnail(ffmpeg: str, trailer: Path, thumbnail: Path, at_seconds: floa
     ])
 
 
-def extract_review_frames(ffmpeg: str, trailer: Path, frames: Path) -> None:
+def clear_review_frames(frames: Path) -> None:
     frames.mkdir(parents=True, exist_ok=True)
+    for stale in frames.glob("frame-*.png"):
+        stale.unlink()
+
+
+def extract_review_frames(ffmpeg: str, trailer: Path, frames: Path) -> None:
+    clear_review_frames(frames)
     run_command([
         ffmpeg,
         "-hide_banner",
@@ -446,6 +452,15 @@ class StoreTrailerWindowsTests(unittest.TestCase):
             unittest.mock.patch("store_trailer_windows.subprocess.Popen", return_value=proc),
         ):
             self.assertEqual(start_recording("ffmpeg", Path("raw.mp4")), (proc, 10.0))
+
+    def test_clear_review_frames_removes_only_stale_frame_pngs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            frames = Path(folder)
+            (frames / "frame-0002.png").write_bytes(b"stale")
+            (frames / "notes.txt").write_text("keep", encoding="utf-8")
+            clear_review_frames(frames)
+            self.assertFalse((frames / "frame-0002.png").exists())
+            self.assertTrue((frames / "notes.txt").exists())
 
     def test_window_placement_state_is_restored(self):
         with tempfile.TemporaryDirectory() as folder:
