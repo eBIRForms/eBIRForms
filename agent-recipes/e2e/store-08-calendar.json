@@ -13,7 +13,10 @@
   {
    "id": "s0-no-pop",
    "op": "click",
-   "target": "nav-calendar"
+   "target": "nav-calendar",
+   "needs": [
+    "s0-no-toast"
+   ]
   },
   {
    "id": "s0-settle",

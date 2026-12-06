@@ -20,7 +20,7 @@
 // its rows' last measured height as an empty box, and its list is made again as it comes near.
 // The pill names the part at the top of the viewport: the scroll offset against the part cards' laid-out tops.
 import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
-import { cleanup, computed, effect, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
+import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
 import type { SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
@@ -91,6 +91,11 @@ export interface FormPageProps {
 const PILL_W = 488;
 const NARROW_PILL_HEIGHT = 60;
 // The pill's height, its 16 pt bottom gap and 12 pt of air: what a focused row keeps below it.
+/** The pill-clearance scroll runs only while the software keyboard is down: with it up the kit's reveal owns the scroll. */
+export function pillClearScrolls(keyboardHeight: number): boolean {
+  return keyboardHeight <= 0;
+}
+
 const PILL_CLEAR = NARROW_PILL_HEIGHT + 16 + 12;
 /** The old shell's cap on a form page's column, padding included (app/main.js layout(): 1120 for "form"). */
 const FORM_COLUMN_MAX = 1120;
@@ -271,10 +276,12 @@ export function FormPage(props: FormPageProps) {
   }
 
   // A box that takes the keyboard under the floating pill (Tab into it) is scrolled clear of it: the pill sits 16 pt above
-  // the pane's bottom and covers what lies behind it.
+  // the pane's bottom and covers what lies behind it. Never while the software keyboard is up: the 0.8 kit keeps the
+  // window its full size and owns the scroll itself (its focus-driven padding and reveal), and a programmatic scroll
+  // here — measured against the pane's full-height bottom — raced it and left the tapped field in the keyboard zone.
   effect(() => {
     const f = s.focusedRow();
-    if (f) untracked(() => void clearOfPill(f.row, f.seq));
+    if (f && pillClearScrolls(keyboardFrame().height)) untracked(() => void clearOfPill(f.row, f.seq));
   });
   async function clearOfPill(row: string, seq: number) {
     const ref = rowRefs.get(row);
@@ -340,9 +347,7 @@ export function FormPage(props: FormPageProps) {
                 <Text tone="danger">{s.header().error}</Text>
               </View>
             </If>
-            <If when={narrow()}>
-              <View testID="fp-pager-clearance" class="shrink-0" style={{ height: NARROW_PILL_HEIGHT + 16 + 16 }} />
-            </If>
+            <View testID="fp-pager-clearance" class="shrink-0" style={{ height: NARROW_PILL_HEIGHT + 16 + 16 }} />
           </View>
         </Scroll>
         <If when={schema && !s.header().error && !s.header().loading}>

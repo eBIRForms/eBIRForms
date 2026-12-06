@@ -1,0 +1,543 @@
+{
+  "v": 2,
+  "id": "1",
+  "ok": true,
+  "tree": {
+    "app": "Native Shell",
+    "platform": "desktop",
+    "ready": true,
+    "nodes": [
+      {
+        "id": "n1",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "visible": false,
+        "bounds": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 0.0,
+          "h": 0.0
+        },
+        "children": [
+          {
+            "id": "n3",
+            "role": "generic",
+            "name": "",
+            "enabled": true,
+            "focused": false,
+            "visible": false,
+            "bounds": {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.0,
+              "h": 0.0
+            }
+          },
+          {
+            "id": "n2",
+            "role": "generic",
+            "name": "",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 420.0,
+              "h": 533.0
+            },
+            "children": [
+              {
+                "id": "n4",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "w": 420.0,
+                  "h": 533.0
+                },
+                "children": [
+                  {
+                    "id": "shell",
+                    "role": "generic",
+                    "name": "shell",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                      "x": 0.0,
+                      "y": 0.0,
+                      "w": 420.0,
+                      "h": 533.0
+                    },
+                    "children": [
+                      {
+                        "id": "locked-frame",
+                        "role": "generic",
+                        "name": "locked-frame",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 0.0,
+                          "w": 420.0,
+                          "h": 533.0
+                        },
+                        "children": [
+                          {
+                            "id": "title-bar",
+                            "role": "generic",
+                            "name": "title-bar",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 0.0,
+                              "y": 0.0,
+                              "w": 420.0,
+                              "h": 40.0
+                            },
+                            "children": [
+                              {
+                                "id": "n16",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 8.0,
+                                  "y": 6.0,
+                                  "w": 28.0,
+                                  "h": 28.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "locked-menu",
+                                    "role": "button",
+                                    "name": "Menu",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 8.0,
+                                      "y": 6.0,
+                                      "w": 28.0,
+                                      "h": 28.0
+                                    },
+                                    "children": [
+                                      {
+                                        "id": "n26",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                          "x": 14.0,
+                                          "y": 12.0,
+                                          "w": 16.0,
+                                          "h": 16.0
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "id": "locked-screen",
+                            "role": "generic",
+                            "name": "locked-screen",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 0.0,
+                              "y": 40.0,
+                              "w": 420.0,
+                              "h": 493.0
+                            },
+                            "children": [
+                              {
+                                "id": "setup-root",
+                                "role": "generic",
+                                "name": "setup-root",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 0.0,
+                                  "y": 40.0,
+                                  "w": 420.0,
+                                  "h": 493.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "open-page",
+                                    "role": "generic",
+                                    "name": "open-page",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 0.0,
+                                      "y": 40.0,
+                                      "w": 420.0,
+                                      "h": 493.0
+                                    },
+                                    "children": [
+                                      {
+                                        "id": "open-back-row",
+                                        "role": "generic",
+                                        "name": "open-back-row",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                          "x": 0.0,
+                                          "y": 40.0,
+                                          "w": 420.0,
+                                          "h": 40.0
+                                        }
+                                      },
+                                      {
+                                        "id": "n36",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                          "x": 0.0,
+                                          "y": 80.0,
+                                          "w": 420.0,
+                                          "h": 453.0
+                                        },
+                                        "children": [
+                                          {
+                                            "id": "auth-scroll",
+                                            "role": "scroll",
+                                            "name": "auth-scroll",
+                                            "enabled": true,
+                                            "focused": false,
+                                            "bounds": {
+                                              "x": 0.0,
+                                              "y": 80.0,
+                                              "w": 420.0,
+                                              "h": 453.0
+                                            },
+                                            "children": [
+                                              {
+                                                "id": "n40",
+                                                "role": "generic",
+                                                "name": "",
+                                                "enabled": true,
+                                                "focused": false,
+                                                "bounds": {
+                                                  "x": 0.0,
+                                                  "y": 80.0,
+                                                  "w": 420.0,
+                                                  "h": 453.0
+                                                },
+                                                "children": [
+                                                  {
+                                                    "id": "setup-card",
+                                                    "role": "generic",
+                                                    "name": "setup-card",
+                                                    "enabled": true,
+                                                    "focused": false,
+                                                    "bounds": {
+                                                      "x": 16.0,
+                                                      "y": 86.0,
+                                                      "w": 388.0,
+                                                      "h": 442.0
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "id": "n86",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 40.0,
+                                                          "y": 94.0,
+                                                          "w": 340.0,
+                                                          "h": 64.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "brand-logo",
+                                                            "role": "generic",
+                                                            "name": "Buwiz Forms",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 180.0,
+                                                              "y": 94.0,
+                                                              "w": 60.0,
+                                                              "h": 64.0
+                                                            }
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "n44",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 40.0,
+                                                          "y": 158.0,
+                                                          "w": 340.0,
+                                                          "h": 362.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "n46",
+                                                            "role": "generic",
+                                                            "name": "",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 40.0,
+                                                              "y": 170.0,
+                                                              "w": 340.0,
+                                                              "h": 350.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n48",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 40.0,
+                                                                  "y": 170.0,
+                                                                  "w": 340.0,
+                                                                  "h": 108.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n50",
+                                                                    "role": "note",
+                                                                    "name": "Who will use eBIRForms on this computer?",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 59.0,
+                                                                      "y": 170.0,
+                                                                      "w": 302.0,
+                                                                      "h": 65.0
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "id": "n54",
+                                                                    "role": "note",
+                                                                    "name": "This decides who the admin is. Nobody can lock the others out.",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 42.0,
+                                                                      "y": 239.0,
+                                                                      "w": 336.0,
+                                                                      "h": 39.0
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "id": "setup-solo",
+                                                                "role": "button",
+                                                                "name": "Just me or my business",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 40.0,
+                                                                  "y": 290.0,
+                                                                  "w": 340.0,
+                                                                  "h": 99.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n60",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 57.0,
+                                                                      "y": 307.0,
+                                                                      "w": 20.0,
+                                                                      "h": 20.0
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "id": "n62",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 89.0,
+                                                                      "y": 307.0,
+                                                                      "w": 274.0,
+                                                                      "h": 65.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n64",
+                                                                        "role": "note",
+                                                                        "name": "Just me or my business",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 89.0,
+                                                                          "y": 307.0,
+                                                                          "w": 274.0,
+                                                                          "h": 22.0
+                                                                        }
+                                                                      },
+                                                                      {
+                                                                        "id": "n68",
+                                                                        "role": "note",
+                                                                        "name": "You are the admin. Your own tax profile is the admin account, with all its branches.",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 89.0,
+                                                                          "y": 333.0,
+                                                                          "w": 274.0,
+                                                                          "h": 39.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "id": "setup-helpdesk",
+                                                                "role": "button",
+                                                                "name": "I help other taxpayers",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 40.0,
+                                                                  "y": 401.0,
+                                                                  "w": 340.0,
+                                                                  "h": 119.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n74",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 57.0,
+                                                                      "y": 418.0,
+                                                                      "w": 20.0,
+                                                                      "h": 20.0
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "id": "n76",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 89.0,
+                                                                      "y": 418.0,
+                                                                      "w": 274.0,
+                                                                      "h": 85.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n78",
+                                                                        "role": "note",
+                                                                        "name": "I help other taxpayers",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 89.0,
+                                                                          "y": 418.0,
+                                                                          "w": 274.0,
+                                                                          "h": 22.0
+                                                                        }
+                                                                      },
+                                                                      {
+                                                                        "id": "n82",
+                                                                        "role": "note",
+                                                                        "name": "An RDO help desk, an accountant or a bookkeeper. You get a separate admin account, and each taxpayer signs in as themselves.",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 89.0,
+                                                                          "y": 444.0,
+                                                                          "w": 274.0,
+                                                                          "h": 59.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "toaster",
+                "role": "generic",
+                "name": "toaster",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                  "x": 0.0,
+                  "y": 457.0,
+                  "w": 420.0,
+                  "h": 76.0
+                },
+                "children": [
+                  {
+                    "id": "n10",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                      "x": 16.0,
+                      "y": 457.0,
+                      "w": 388.0,
+                      "h": 0.0
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
