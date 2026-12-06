@@ -18,7 +18,10 @@
   "start_option": "new-tp-start-opt-none",
   "birth": "01/15/1990",
   "amount_shown": "1,234.56",
-  "bstart": "10/01/2026"
+  "bstart": "10/01/2026",
+  "quarter": "4",
+  "period_shown": "December 2026",
+  "total_tax_shown": "Total Tax Due: 4,500.00"
  },
  "recipes": [
   {
@@ -76,10 +79,9 @@
   {
    "name": "open-2551q",
    "required": true,
-   "linux": "open-2551q-phone.wants",
-   "phone": "open-2551q-phone.wants",
-   "desktop": "open-2551q.wants",
-   "windows": "open-2551q-windows.wants"
+   "linux": "store-open-2551q-phone.wants",
+   "phone": "store-open-2551q-phone.wants",
+   "desktop": "store-open-2551q.wants"
   },
   {
    "name": "store-capture",
