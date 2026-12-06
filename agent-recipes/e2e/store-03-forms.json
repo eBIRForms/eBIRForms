@@ -15,6 +15,22 @@
    "timeout_ms": 8000
   },
   {
+   "id": "s0a",
+   "op": "wait_until",
+   "target": "library-scope-all",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s0b",
+   "op": "click",
+   "target": "library-scope-all"
+  },
+  {
+   "id": "s0c",
+   "op": "wait",
+   "timeout_ms": 600
+  },
+  {
    "id": "s1",
    "op": "wait_until",
    "target": "library-search",

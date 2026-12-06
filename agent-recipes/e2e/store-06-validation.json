@@ -16,6 +16,22 @@
    "timeout_ms": 8000
   },
   {
+   "id": "s1c",
+   "op": "wait_until",
+   "target": "fp-nav-attention",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s1d",
+   "op": "click",
+   "target": "fp-nav-attention"
+  },
+  {
+   "id": "s1e",
+   "op": "wait",
+   "timeout_ms": 800
+  },
+  {
    "id": "s2",
    "op": "wait_until",
    "target": "fp-nav-attention",
