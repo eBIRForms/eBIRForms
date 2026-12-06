@@ -12,8 +12,28 @@
   {
    "id": "vp",
    "op": "viewport",
-   "width": 1920,
-   "height": 1080
+   "width": 1600,
+   "height": 900,
+   "needs": [
+    "first-layout"
+   ]
+  },
+  {
+   "id": "maximize",
+   "op": "press",
+   "x": 1562,
+   "y": 15,
+   "needs": [
+    "vp"
+   ]
+  },
+  {
+   "id": "maximized-settle",
+   "op": "wait",
+   "timeout_ms": 1000,
+   "needs": [
+    "maximize"
+   ]
   }
  ]
 }

@@ -20,7 +20,6 @@
  "recipes": [
   {
    "name": "store-00-window-trailer",
-   "observe": true,
    "required": true,
    "desktop": "store-00-window-trailer.json"
   },

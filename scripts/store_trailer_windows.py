@@ -401,16 +401,14 @@ class StoreTrailerWindowsTests(unittest.TestCase):
         self.assertNotIn("store-lock-page", names)
         self.assertNotIn("store-08-calendar", names)
         window = json.loads((ROOT / "agent-recipes" / "e2e" / "store-00-window-trailer.json").read_text(encoding="utf-8"))
-        viewport = next(step for step in window["steps"] if step.get("op") == "viewport")
-        self.assertEqual((viewport["width"], viewport["height"]), (1920, 1080))
+        maximize = next(step for step in window["steps"] if step.get("id") == "maximize")
+        self.assertEqual((maximize["op"], maximize["x"], maximize["y"]), ("press", 1562, 15))
 
-    def test_every_trailer_viewport_is_full_bed_size(self):
+    def test_trailer_does_not_resize_after_maximizing(self):
         root = ROOT / "agent-recipes" / "e2e"
-        for name in ("store-00-window-trailer.json", "store-01-setup-trailer.json", "store-07-print-trailer.json"):
+        for name in ("store-01-setup-trailer.json", "store-07-print-trailer.json"):
             recipe = json.loads((root / name).read_text(encoding="utf-8"))
-            for step in recipe["steps"]:
-                if step.get("op") == "viewport":
-                    self.assertEqual((step["width"], step["height"]), (1920, 1080), name)
+            self.assertFalse([step for step in recipe["steps"] if step.get("op") == "viewport"], name)
 
 
 if __name__ == "__main__":

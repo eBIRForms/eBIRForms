@@ -4,12 +4,6 @@
  "app": "bir-shell",
  "steps": [
   {
-   "id": "vp",
-   "op": "viewport",
-   "width": 1920,
-   "height": 1080
-  },
-  {
    "id": "s1",
    "op": "wait_until",
    "target": "setup-solo",

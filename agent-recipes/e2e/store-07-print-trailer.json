@@ -19,12 +19,6 @@
    "target": "print-zoom-100"
   },
   {
-   "id": "vp-print",
-   "op": "viewport",
-   "width": 1920,
-   "height": 1080
-  },
-  {
    "id": "w0",
    "op": "wait_until",
    "target": "print-sheet",
