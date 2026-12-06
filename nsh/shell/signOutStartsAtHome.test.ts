@@ -65,3 +65,17 @@ test("after the server ends the session the next sign-in starts at Home with emp
     app.setCloudLocked(false);
   }
 });
+
+test("a replace issued after sign-out leaves the route at Home", () => {
+  try {
+    app.go("filings");
+    expect(app.route().view).toBe("filings");
+    app.lockCloud();
+    expect(app.route().view).toBe("home");
+    app.replace("forms");
+    expect(app.route().view).toBe("home");
+    expect(app.canBack()).toBe(false);
+  } finally {
+    app.setCloudLocked(false);
+  }
+});

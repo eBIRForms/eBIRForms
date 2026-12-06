@@ -1023,6 +1023,8 @@ function navigate(name: ViewName | "cron_tasks", params: ViewParams, from: Selec
 
 /** Shows another view in place of the current one: no history entry (a switch between two views of one page, a redirect). */
 export function replace(name: ViewName, params: ViewParams = {}): void {
+  // Behind the account gate there is no frame to retarget: a resolution that arrives here anyway goes nowhere.
+  if (cloudLocked()) return;
   leave(() => {
     const meta = ROUTES[name];
     if ((meta.needsTaxpayer && isFresh()) || (meta.dev && !devRouteAllowed(name))) return;
@@ -1117,6 +1119,7 @@ function settleAmendment(saved: SavedReturn): void {
  */
 function retarget(target: FormTarget): void {
   const cur = route();
+  // No gate refusal needed here: the reset to Home has removed the form route, so a late retarget writes nothing.
   if (cur.view === "form") route.set({ ...cur, params: { target } });
   if (target.mode === "return") {
     settleAmendment({ tin: target.tin, formCode: target.formCode, year: target.year, period: target.period, key: targetKey(target.key) });
