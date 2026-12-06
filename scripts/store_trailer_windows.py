@@ -323,8 +323,9 @@ def make_thumbnail(ffmpeg: str, trailer: Path, thumbnail: Path, at_seconds: floa
 
 def clear_review_frames(frames: Path) -> None:
     frames.mkdir(parents=True, exist_ok=True)
-    for stale in frames.glob("frame-*.png"):
-        stale.unlink()
+    for stale in frames.iterdir():
+        if re.fullmatch(r"frame-\d{4}\.png", stale.name):
+            stale.unlink()
 
 
 def extract_review_frames(ffmpeg: str, trailer: Path, frames: Path) -> None:
@@ -462,9 +463,11 @@ class StoreTrailerWindowsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             frames = Path(folder)
             (frames / "frame-0002.png").write_bytes(b"stale")
+            (frames / "frame-print-preview.png").write_bytes(b"named")
             (frames / "notes.txt").write_text("keep", encoding="utf-8")
             clear_review_frames(frames)
             self.assertFalse((frames / "frame-0002.png").exists())
+            self.assertTrue((frames / "frame-print-preview.png").exists())
             self.assertTrue((frames / "notes.txt").exists())
 
     def test_window_storage_is_the_roaming_nsh_storage_on_windows(self):
