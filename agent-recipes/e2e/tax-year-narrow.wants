@@ -8,7 +8,7 @@
 # only the year's forms, so the last wait proves 2551Q really was filed for the year.
 click nb-search
 wait_until palette-input --timeout-ms 5000
-set_value palette-input E2E
+set_value palette-input $name
 key palette-input Enter
 wait_until tp-tabs-forms --timeout-ms 8000
 click tp-tabs-forms

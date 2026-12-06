@@ -7,6 +7,7 @@
   "zip": "1000",
   "rdo": "040",
   "name_a": "AlphaTaxpayer",
+  "name": "AlphaTaxpayer",
   "name_b": "BetaTaxpayer",
   "tin_root_b": "000111225",
   "year": "2026"
