@@ -915,12 +915,19 @@ async function flushLeaveHooks(): Promise<string[]> {
   return runLeaveHooks();
 }
 
+/** Bumped each time the account gate closes: a move queued before the gate belongs to the session that is gone. */
+let sessionGeneration = 0;
+
 /** Does `move` now when no screen has a hook to wait for, else once the hooks are done (after any move that waits already). */
 function leave(move: () => void): void {
-  if (!leaveHooks.size && leaving === null) return move();
+  const generation = sessionGeneration;
+  const moveIfCurrent = () => {
+    if (sessionGeneration === generation) move();
+  };
+  if (!leaveHooks.size && leaving === null) return moveIfCurrent();
   const step: Promise<void> = (leaving ?? Promise.resolve())
     .then(runLeaveHooks)
-    .then(() => move())
+    .then(() => moveIfCurrent())
     .catch((error) => store.logScreen("error", `moving: ${errorText(error)}`))
     .then(() => {
       if (leaving === step) leaving = null;
@@ -986,6 +993,8 @@ export function go(name: ViewName | "cron_tasks", params: ViewParams = {}): void
 
 /** go() for a caller that changed the selection as part of the move: `from` is what the screen being left was on. */
 function navigate(name: ViewName | "cron_tasks", params: ViewParams, from: Selection): void {
+  // Behind the account gate there is no frame to move: a click that reaches here anyway goes nowhere.
+  if (cloudLocked()) return;
   leave(() => {
     let target: ViewName;
     if (name === "cron_tasks") {
@@ -2110,7 +2119,9 @@ function lockCloud(): void {
   restoreOwnerSessionAfterClientEntry = false;
   // The gate is a stranger boundary: whoever signs in next — another account, another person — starts
   // from Home, never in the last account's frame. The owner-lock resume (lockedFrom) is a room feature
-  // and must not survive the room closing.
+  // and must not survive the room closing. The generation bump drops every move still queued behind the
+  // before-leave hooks: those moves were asked for inside the session that just ended.
+  sessionGeneration += 1;
   lockedFrom = null;
   batch(() => {
     history.set([]);
