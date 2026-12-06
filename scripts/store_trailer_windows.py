@@ -105,7 +105,7 @@ def record_command(ffmpeg: str, raw: Path) -> list[str]:
     ]
 
 
-def encode_command(ffmpeg: str, raw: Path, output: Path, trim_seconds: float) -> list[str]:
+def encode_command(ffmpeg: str, raw: Path, output: Path, trim_seconds: float, duration_seconds: float | None = None) -> list[str]:
     return [
         ffmpeg,
         "-hide_banner",
@@ -116,6 +116,7 @@ def encode_command(ffmpeg: str, raw: Path, output: Path, trim_seconds: float) ->
         f"{trim_seconds:.3f}",
         "-i",
         str(raw),
+        *(["-t", f"{duration_seconds:.3f}"] if duration_seconds is not None else []),
         "-vf",
         f"scale={WIDTH}:{HEIGHT}:flags=lanczos,fps={FPS}",
         "-c:v",
@@ -313,7 +314,9 @@ def capture(out: Path, warmup: bool = True, thumbnail_at: float | None = None) -
     if warmup:
         run_warmup(warmup_log)
     trim, print_pass = run_recorded_walk(raw, run_log, ffmpeg)
-    run_command(encode_command(ffmpeg, raw, trailer, trim))
+    hold_seconds = 2.0
+    duration = max(1.0, print_pass - trim + hold_seconds)
+    run_command(encode_command(ffmpeg, raw, trailer, trim, duration))
     info = probe_video(ffprobe, trailer)
     validate_video(info)
     chosen = thumbnail_at if thumbnail_at is not None else max(0.0, print_pass - trim - 0.5)
@@ -360,6 +363,8 @@ class StoreTrailerWindowsTests(unittest.TestCase):
         self.assertIn("scale=1920:1080:flags=lanczos,fps=30", command)
         self.assertEqual(command[command.index("-c:v") + 1], "libx264")
         self.assertIn("-an", command)
+        timed = encode_command("ffmpeg", Path("raw.mp4"), Path("out.mp4"), 1.0, 42.5)
+        self.assertEqual(timed[timed.index("-t") + 1], "42.500")
 
     def test_recipe_pass_offset_matches_runner_log_line(self):
         line = "2026-12-07T00:00:03.000Z\trecipe\tstore-00-window-trailer\tpass\t2500ms\n"
