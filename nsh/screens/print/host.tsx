@@ -12,6 +12,7 @@
 // tells the Rust side, which forgets the preview.
 import { effect, signal, untracked } from "nsh";
 import { displays, isAvailable, Window } from "nsh/desktop";
+import { doorStatus } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { frequencyOf, type Frequency, periodLabel } from "../../lib/periods";
 import { app, store, toast } from "../../shell";
@@ -19,6 +20,7 @@ import type { FormTarget } from "../form/FormPage";
 import { createPreviewHost } from "./controller";
 import { hasNativePreview, Print } from "./native";
 import { PreviewWindow } from "./PreviewWindow";
+import { testPreviewSize } from "./size";
 import { previews } from "./store";
 import { formIdentity } from "./titles";
 
@@ -36,8 +38,10 @@ function periodNow(): string | null {
   return periodLabel(frequencyOf(index, target.formCode), target.year, target.period, true);
 }
 
-/** A window that fits the display: the sheet is 794 wide, a page of it about 1100 tall. */
+/** A window that fits the display: the sheet is 794 wide, a page of it about 1100 tall. A test environment may instead name one exact capture size. */
 function startSize(): { width: number; height: number } {
+  const test = testPreviewSize(process.env.BIR_PRINT_PREVIEW_SIZE, doorStatus().testEnvironment);
+  if (test) return test;
   const area = untracked(() => displays())[0]?.visibleBounds;
   return { width: 940, height: Math.max(520, Math.min(1100, area ? area.size.height - 60 : 900)) };
 }

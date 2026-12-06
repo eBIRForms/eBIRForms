@@ -1,0 +1,88 @@
+{
+ "v": 1,
+ "name": "store-sign-in-mock-desktop",
+ "app": "bir-shell",
+ "params": [
+  "account_a",
+  "code_1",
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "vp-mac-store",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "id": "shot-signin",
+   "op": "wait_until",
+   "target": "gate-start",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "gate-start-continue"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "gate-email",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s3",
+   "op": "type",
+   "target": "gate-email",
+   "text": "$account_a"
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "gate-continue"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "gate-code-boxes",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "s6",
+   "op": "type",
+   "target": "gate-code-boxes",
+   "text": "$code_1"
+  },
+  {
+   "id": "s7",
+   "op": "wait_until",
+   "target": "set-pin-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "s8",
+   "op": "type",
+   "target": "set-pin-first",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "s9",
+   "op": "type",
+   "target": "set-pin-again",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "s10",
+   "op": "click",
+   "target": "set-pin-done"
+  },
+  {
+   "id": "s11",
+   "op": "wait_until",
+   "target": "setup-solo",
+   "timeout_ms": 20000
+  }
+ ]
+}

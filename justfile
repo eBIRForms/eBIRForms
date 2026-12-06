@@ -2042,7 +2042,7 @@ e2e target="check" suite="smoke" *args="":
 
 # Microsoft Store screenshots on a seeded scratch device; default Windows, pass another target only for a port of the suite.
 store-shots target="windows" *args="":
-    {{PYTHON}} scripts/e2e {{quote(target)}} store-shots --accounts mock {{args}}
+    {{PYTHON}} scripts/store_window_restore.py wrap {{quote(target)}} -- {{PYTHON}} scripts/e2e {{quote(target)}} store-shots --accounts mock {{args}}
 
 # App Store screenshots on a seeded scratch device; default iOS, pass macos/linux/windows/android for another target.
 store-shots-apple target="ios" *args="":
