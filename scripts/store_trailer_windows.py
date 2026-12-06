@@ -122,6 +122,11 @@ def record_command(ffmpeg: str, raw: Path) -> list[str]:
     ]
 
 
+def validate_uniform_resize(source_width: int, source_height: int, target_width: int, target_height: int) -> None:
+    if source_width * target_height != source_height * target_width:
+        raise TrailerError(f"non-uniform scale refused: {source_width}x{source_height} to {target_width}x{target_height}")
+
+
 def encode_command(ffmpeg: str, raw: Path, output: Path, trim_seconds: float, duration_seconds: float | None = None) -> list[str]:
     return [
         ffmpeg,
@@ -135,7 +140,7 @@ def encode_command(ffmpeg: str, raw: Path, output: Path, trim_seconds: float, du
         str(raw),
         *(["-t", f"{duration_seconds:.3f}"] if duration_seconds is not None else []),
         "-vf",
-        f"crop={WIDTH}:1040:0:0,scale={WIDTH}:{HEIGHT}:flags=lanczos,fps={FPS}",
+        f"crop={WIDTH}:1040:0:0,pad={WIDTH}:{HEIGHT}:0:20:color=0xF4F3F6,fps={FPS}",
         "-c:v",
         "libx264",
         "-preset",
@@ -337,6 +342,7 @@ def capture(out: Path, warmup: bool = True, thumbnail_at: float | None = None) -
     run_command(encode_command(ffmpeg, raw, trailer, trim, duration))
     info = probe_video(ffprobe, trailer)
     validate_video(info)
+    validate_uniform_resize(WIDTH, 1040, WIDTH, HEIGHT - 40)
     chosen = thumbnail_at if thumbnail_at is not None else max(0.0, print_pass - trim - 0.5)
     make_thumbnail(ffmpeg, trailer, thumbnail, chosen)
     thumb_info = probe_video(ffprobe, thumbnail)
@@ -378,7 +384,7 @@ class StoreTrailerWindowsTests(unittest.TestCase):
     def test_encode_command_trims_and_writes_h264_1920x1080_30fps(self):
         command = encode_command("ffmpeg", Path("raw.mp4"), Path("out.mp4"), 12.345)
         self.assertEqual(command[command.index("-ss") + 1], "12.345")
-        self.assertIn("crop=1920:1040:0:0,scale=1920:1080:flags=lanczos,fps=30", command)
+        self.assertIn("crop=1920:1040:0:0,pad=1920:1080:0:20:color=0xF4F3F6,fps=30", command)
         self.assertEqual(command[command.index("-c:v") + 1], "libx264")
         self.assertIn("-an", command)
         timed = encode_command("ffmpeg", Path("raw.mp4"), Path("out.mp4"), 1.0, 42.5)
@@ -392,6 +398,11 @@ class StoreTrailerWindowsTests(unittest.TestCase):
     def test_print_pass_log_line_matches(self):
         line = "2026-12-07T00:00:03Z	recipe	store-07-print	pass	10ms"
         self.assertRegex(line, r"\brecipe\s+store-07-print\s+pass\b")
+
+    def test_checker_refuses_non_uniform_scale(self):
+        validate_uniform_resize(1920, 1040, 1920, 1040)
+        with self.assertRaisesRegex(TrailerError, "non-uniform scale refused"):
+            validate_uniform_resize(1920, 1040, 1920, 1080)
 
     def test_probe_video_and_checker_line(self):
         info = {
