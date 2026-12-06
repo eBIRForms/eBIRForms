@@ -76,6 +76,27 @@
    "target": "print-sheet",
    "timeout_ms": 5000,
    "screenshot": true
+  },
+  {
+   "id": "s10-close",
+   "op": "invoke",
+   "name": "nav.go",
+   "args": {
+    "page": "home"
+   },
+   "needs": [
+    "s9"
+   ]
+  },
+  {
+   "id": "s11-print-gone",
+   "op": "wait_until",
+   "target": "print-window",
+   "exists": false,
+   "timeout_ms": 5000,
+   "needs": [
+    "s10-close"
+   ]
   }
  ]
 }

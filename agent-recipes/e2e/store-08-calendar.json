@@ -4,26 +4,18 @@
  "app": "bir-shell",
  "steps": [
   {
-   "id": "s0-no-pop",
-   "op": "click",
-   "target": "nav-calendar"
-  },
-  {
-   "id": "s0-pop-gone",
+   "id": "s0-print-gone",
    "op": "wait_until",
-   "target": "frm2551Qv2018:rtnMonth#period-calendar-pop",
+   "target": "print-window",
    "exists": false,
-   "timeout_ms": 5000,
-   "needs": [
-    "s0-no-pop"
-   ]
+   "timeout_ms": 5000
   },
   {
    "id": "s1",
    "op": "click",
    "target": "nav-calendar",
    "needs": [
-    "s0-pop-gone"
+    "s0-print-gone"
    ]
   },
   {
