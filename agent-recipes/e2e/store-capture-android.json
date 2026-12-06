@@ -128,7 +128,7 @@
    "id": "p3",
    "op": "set_value",
    "target": "palette-input",
-   "value": "STORE",
+   "value": "$name",
    "needs": [
     "p2b"
    ]
