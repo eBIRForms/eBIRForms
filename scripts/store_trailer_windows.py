@@ -20,6 +20,8 @@ import unittest.mock
 from fractions import Fraction
 from pathlib import Path
 
+import store_window_restore
+
 ROOT = Path(__file__).resolve().parents[1]
 WIDTH = 1920
 HEIGHT = 1080
@@ -55,10 +57,16 @@ def maximized_window_value() -> str:
     return json.dumps({"mode":"maximized","bounds":{"origin":{"x":0.0,"y":0.0},"size":{"width":1600.0,"height":900.0}}}, separators=(",", ":"))
 
 
-def pin_maximized_window() -> None:
+def window_storage_path() -> Path | None:
     if sys.platform != "win32":
+        return None
+    return store_window_restore.storage_path("windows")
+
+
+def pin_maximized_window(path: Path | None = None) -> None:
+    path = path or window_storage_path()
+    if path is None:
         return
-    path = Path(os.environ.get("APPDATA", "")) / "dev.goldcoders.bir" / "storage.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -432,6 +440,17 @@ class StoreTrailerWindowsTests(unittest.TestCase):
             unittest.mock.patch("store_trailer_windows.subprocess.Popen", return_value=proc),
         ):
             self.assertEqual(start_recording("ffmpeg", Path("raw.mp4")), (proc, 10.0))
+
+    def test_window_placement_state_is_restored(self):
+        with tempfile.TemporaryDirectory() as folder:
+            storage = Path(folder) / "storage.json"
+            storage.write_text(json.dumps({"nsh.window:main": "before", "other": 1}), encoding="utf-8")
+            state = store_window_restore.save(storage)
+            pin_maximized_window(storage)
+            store_window_restore.put_back(storage, state)
+            restored = json.loads(storage.read_text(encoding="utf-8"))
+            self.assertEqual(restored["nsh.window:main"], "before")
+            self.assertEqual(restored["other"], 1)
 
     def test_suite_is_continuous_through_print_preview(self):
         suite = json.loads((ROOT / "agent-recipes" / "e2e" / "store-trailer.json").read_text(encoding="utf-8"))
