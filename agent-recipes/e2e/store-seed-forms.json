@@ -44,9 +44,31 @@
    "timeout_ms": 5000
   },
   {
+   "id": "q8-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "needs": [
+    "q7"
+   ]
+  },
+  {
+   "id": "q9-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 10000,
+   "needs": [
+    "q8-toast"
+   ]
+  },
+  {
    "id": "x1",
    "op": "click",
-   "target": "tp-forms-edit"
+   "target": "tp-forms-edit",
+   "needs": [
+    "q9-no-toast"
+   ]
   },
   {
    "id": "x2",

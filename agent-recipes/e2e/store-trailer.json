@@ -59,7 +59,7 @@
   },
   {
    "name": "tax-year",
-   "file": "tax-year.wants",
+   "file": "tax-year-trailer.wants",
    "required": true
   },
   {
