@@ -472,8 +472,8 @@ class StoreTrailerWindowsTests(unittest.TestCase):
 
     def test_window_storage_is_the_roaming_nsh_storage_on_windows(self):
         self.assertEqual(
-            roaming_window_storage_path({"APPDATA": r"C:\Users\A\AppData\Roaming"}),
-            Path(r"C:\Users\A\AppData\Roaming") / "dev.goldcoders.bir" / "storage.json",
+            roaming_window_storage_path({"APPDATA": r"%USERPROFILE%\AppData\Roaming"}),
+            Path(r"%USERPROFILE%\AppData\Roaming") / "dev.goldcoders.bir" / "storage.json",
         )
         self.assertIsNone(roaming_window_storage_path({}))
 
