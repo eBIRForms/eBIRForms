@@ -2,10 +2,10 @@
  "v": 1,
  "description": "App Store iPhone 6.3-inch and iPad 13-inch screenshot set for issue #570, driven on one booted iOS Simulator with mock accounts and an invented taxpayer. Run `just e2e ios store-shots-ios --accounts mock`; no Queue, send, submit, or store upload step. The landscape home recipe expects the simulator already turned landscape.",
  "params": {
-  "tin": "00012345300000",
-  "tin_root": "000123453",
-  "name": "Juana Santos",
-  "address": "1 EXAMPLE ST",
+  "tin": "11111111400000",
+  "tin_root": "111111114",
+  "name": "Sampaguita Trading (Sample)",
+  "address": "1 Sample Street",
   "zip": "1000",
   "rdo": "040",
   "start_option": "new-tp-start-opt-none",
@@ -55,6 +55,17 @@
    "name": "store-04-tax-year",
    "required": true,
    "ios": "store-ios-tax-year.wants"
+  },
+  {
+   "name": "store-seed-forms",
+   "file": "store-seed-forms.json",
+   "required": true
+  },
+  {
+   "name": "store-seed-facts",
+   "file": "store-seed-facts.json",
+   "required": true,
+   "plane": "data"
   },
   {
    "name": "store-06-library-form",

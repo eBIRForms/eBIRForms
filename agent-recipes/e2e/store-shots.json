@@ -3,8 +3,8 @@
  "description": "Microsoft Store asset walk (issue #573): the 1.0.0 first-launch screens, main, forms, a filled form, totals, validation, print preview, calendar and profile at 1600x900. Invented data only; run `just e2e windows store-shots --accounts mock`, then `python scripts/store_shots_collect.py <evidence> <output>` for the ten Store filenames and the sign-in/lock proof extras.",
  "params": {
   "tin": "11111111400000",
-  "name": "STORE DEMO TAXPAYER",
-  "address": "1 INVENTED ST",
+  "name": "Sampaguita Trading (Sample)",
+  "address": "1 Sample Street",
   "zip": "1000",
   "rdo": "040",
   "start_option": "new-tp-start-opt-none",
@@ -66,6 +66,17 @@
    "required": true
   },
   {
+   "name": "store-seed-forms",
+   "file": "store-seed-forms.json",
+   "required": true
+  },
+  {
+   "name": "store-seed-facts",
+   "file": "store-seed-facts.json",
+   "required": true,
+   "plane": "data"
+  },
+  {
    "name": "store-02-main",
    "required": true,
    "desktop": "store-02-main.json"
@@ -110,6 +121,12 @@
     ],
     "linux": [
      "s10"
+    ],
+    "macos": [
+     "s5"
+    ],
+    "desktop": [
+     "s5"
     ]
    },
    "fallback": {
