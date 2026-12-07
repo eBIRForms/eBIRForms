@@ -100,7 +100,8 @@ class StageTests(unittest.TestCase):
             copy = Path(copy)
             self.assertTrue(copy.is_file())
             self.assertNotEqual(copy.parent, Path(tmp))
-            self.assertEqual(oct(copy.parent.stat().st_mode & 0o777), "0o700")
+            if sys.platform != "win32":  # Windows has no such mode bits; mkdtemp is still private there by ACL
+                self.assertEqual(oct(copy.parent.stat().st_mode & 0o777), "0o700")
             import hashlib
             self.assertEqual(hashlib.sha256(copy.read_bytes()).hexdigest(), sha)
 

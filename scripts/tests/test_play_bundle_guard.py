@@ -200,6 +200,7 @@ class TargetDirTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(guard.main(["target-dir", str(inside), "--home", str(home)]), 0)
 
+    @UNIX_ONLY
     def test_a_target_dir_under_an_sdk_the_wrapper_mounts_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
