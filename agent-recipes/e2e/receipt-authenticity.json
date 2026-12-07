@@ -58,6 +58,12 @@
    "phone": "tax-year-narrow.wants"
   },
   {
+   "name": "profile-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "queue-send",
    "desktop": "queue-send-desktop.json",
    "windows": "queue-send-windows.wants",
