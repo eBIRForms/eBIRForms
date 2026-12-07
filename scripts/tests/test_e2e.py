@@ -3412,6 +3412,7 @@ class SuiteTests(unittest.TestCase):
         self.assertIn('{{quote(target)}} store-shots --accounts mock', body)
         self.assertIn('store-shots-apple target="ios"', body)
         self.assertIn('{{quote(target)}} store-shots-apple --accounts mock', body)
+        self.assertIn('store_window_restore.py wrap {{quote(target)}} -- {{PYTHON}} scripts/e2e {{quote(target)}} store-shots-apple', body)
 
     def test_phone_queue_send_scrolls_the_tax_rate_choice_into_view_then_proves_it_checked(self):
         steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "queue-send-phone.json")

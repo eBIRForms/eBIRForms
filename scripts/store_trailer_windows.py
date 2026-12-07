@@ -57,9 +57,8 @@ def maximized_window_value() -> str:
     return json.dumps({"mode":"maximized","bounds":{"origin":{"x":0.0,"y":0.0},"size":{"width":1600.0,"height":900.0}}}, separators=(",", ":"))
 
 
-def roaming_window_storage_path(env: dict[str, str]) -> Path | None:
-    base = env.get("APPDATA")
-    return Path(base) / "dev.goldcoders.bir" / "storage.json" if base else None
+# The one shared resolver lives in store_window_restore (imported above); the wrapper and this script agree on it.
+roaming_window_storage_path = store_window_restore.roaming_window_storage_path
 
 
 def window_storage_path() -> Path | None:
