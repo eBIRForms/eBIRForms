@@ -69,17 +69,41 @@ def play_size_error(name, size):
     return f"{name} is {width}x{height}: not 9:16 or 16:9"
 
 
-def validate(evidence):
+# Play accepts any screenshot ratio between 1:2 and 2:1 with sides of
+# 320..3840 px; the tablet sets are the profile's own portrait size, so the
+# check pins it exactly.
+TABLET_SIZES = {
+    "tablet7": (1200, 1920),
+    "tablet10": (1600, 2560),
+}
+SETS = ("phone", "tablet7", "tablet10")
+
+
+def tablet_size_error(name, size, expected):
+    width, height = size
+    if not (MIN_SIDE <= width <= MAX_SIDE and MIN_SIDE <= height <= MAX_SIDE):
+        return (f"{name} is {width}x{height}: a side outside {MIN_SIDE}..{MAX_SIDE} px")
+    if size != expected:
+        return f"{name} is {width}x{height}: not the tablet profile's {expected[0]}x{expected[1]}"
+    return None
+
+
+def validate(evidence, shot_set="phone"):
     evidence = Path(evidence)
+    if shot_set not in SETS:
+        raise ValueError(f"unknown set {shot_set}: one of {', '.join(SETS)}")
     if not MIN_SHOTS <= len(SHOTS) <= MAX_SHOTS:
-        raise ValueError(f"the phone set holds {len(SHOTS)} shots, outside Play's {MIN_SHOTS}..{MAX_SHOTS}")
+        raise ValueError(f"the {shot_set} set holds {len(SHOTS)} shots, outside Play's {MIN_SHOTS}..{MAX_SHOTS}")
     paths = {
         name: screenshot_path(evidence, recipe, step_id)
         for name, (recipe, step_id) in SHOTS.items()
     }
     sizes = {name: png_size(path) for name, path in paths.items()}
     for name, size in sizes.items():
-        error = play_size_error(name, size)
+        if shot_set == "phone":
+            error = play_size_error(name, size)
+        else:
+            error = tablet_size_error(name, size, TABLET_SIZES[shot_set])
         if error:
             raise ValueError(f"{paths[name]}: {error}")
     return sizes
@@ -88,13 +112,14 @@ def validate(evidence):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("evidence", help="the e2e --out folder")
+    parser.add_argument("--set", default="phone", choices=SETS, help="phone (default) or a tablet profile set")
     args = parser.parse_args(argv)
     try:
-        sizes = validate(args.evidence)
+        sizes = validate(args.evidence, getattr(args, "set"))
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"store-shots-play check: {error}", file=sys.stderr)
         return 1
-    print(f"{len(sizes)} phone shots inside Play's rule")
+    print(f"{len(sizes)} {getattr(args, 'set')} shots inside Play's rule")
     for name, size in sizes.items():
         print(f"{name}: {size[0]}x{size[1]}")
     return 0
@@ -149,6 +174,30 @@ class StoreShotsPlayCheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "no step"):
                 validate(self.make_evidence(Path(tmp), skip="totals"))
+
+    def test_tablet7_accepts_1200x1920(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sizes = validate(self.make_evidence(Path(tmp), size=(1200, 1920)), "tablet7")
+            self.assertEqual(sizes["sign-in"], (1200, 1920))
+
+    def test_tablet10_accepts_1600x2560(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            validate(self.make_evidence(Path(tmp), size=(1600, 2560)), "tablet10")
+
+    def test_tablet7_refuses_the_phone_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "1200x1920"):
+                validate(self.make_evidence(Path(tmp), size=(1080, 1920)), "tablet7")
+
+    def test_phone_still_refuses_the_tablet_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "not 9:16 or 16:9"):
+                validate(self.make_evidence(Path(tmp), size=(1200, 1920)))
+
+    def test_refuses_an_unknown_set(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "unknown set"):
+                validate(self.make_evidence(Path(tmp)), "tablet8")
 
     def test_refuses_a_missing_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:

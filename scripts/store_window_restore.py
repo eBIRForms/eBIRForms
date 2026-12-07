@@ -29,8 +29,17 @@ RUNNER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RUNNER)
 
 
+def roaming_window_storage_path(env):
+    """The Windows window-state file: the app keeps it under %APPDATA% (Roaming), not %LOCALAPPDATA% — the
+    runner's platform_default_data_dir answers the install data dir, which is a different folder on Windows."""
+    base = env.get("APPDATA")
+    return Path(base) / "dev.goldcoders.bir" / "storage.json" if base else None
+
+
 def storage_path(target):
-    """The machine-wide storage.json of dev.goldcoders.bir on `target`, as the platform computes it."""
+    """The machine-wide storage.json of dev.goldcoders.bir on `target`, as the app computes it."""
+    if target == "windows":
+        return roaming_window_storage_path(os.environ)
     folder = RUNNER.platform_default_data_dir(target)
     return Path(folder) / "storage.json" if folder else None
 
