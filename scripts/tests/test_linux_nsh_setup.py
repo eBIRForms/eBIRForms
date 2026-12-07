@@ -130,6 +130,15 @@ install_android_runtime
                 self.assertTrue((root / "fresh-tools/runtime/android" / variant / "nsh-ref").is_file(), variant)
             self.assertFalse((root / "work/tools").exists())
 
+    def test_setup_creates_the_tools_folder_before_the_first_docker_run(self):
+        # A tools folder outside $HOME that does not exist yet is created by Docker itself as a root-owned bind
+        # source, and the CLI install as the caller then fails: setup creates it first.
+        source = SCRIPT.read_text()
+        main = source[source.index("main() {"):]
+        self.assertIn('mkdir -p "$TOOLS"', main)
+        self.assertLess(main.index('mkdir -p "$TOOLS"'), main.index("checkout_nsh"))
+        self.assertLess(main.index('mkdir -p "$TOOLS"'), main.index("build_image"))
+
     def test_the_wrapper_is_written_beside_the_tools_folder_it_serves(self):
         # One shared ~/BuwizNsh/nsh2404.sh would be rewritten for every checkout and tools folder.
         with tempfile.TemporaryDirectory() as tmp:

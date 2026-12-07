@@ -900,6 +900,8 @@ play-bundle *args:
         BUILD="$(uv run scripts/bump_build.py --print-next)"
     fi
     case "$BUILD" in ''|*[!0-9]*) echo "Invalid build number: $BUILD" >&2; exit 1 ;; esac
+    # STORE_GMAIL=1 without both Google values is refused before the build, not by the bundle check after it.
+    {{PYTHON}} scripts/play_bundle_guard.py gmail-env
     TARGET_SDK="$({{PYTHON}} -c 'import json; print(json.load(open("nsh/nsh.json"))["android"]["targetSdk"])')"
     # The build folder is this checkout's own (target/play-bundle) unless CARGO_TARGET_DIR is set: Cargo cannot tell two
     # checkouts of the same crate version apart in a shared folder, so a bundle could link another worktree's bir-core,
@@ -925,12 +927,22 @@ play-bundle *args:
         WRAPPER="${NSH_WRAPPER:-$DEFAULT_WRAPPER}"
         [ -x "$WRAPPER" ] || { echo "❌ No $WRAPPER: run scripts/setup-linux-nsh.sh (NSH_TOOLS=<folder> for a fresh one)." >&2; exit 1; }
         {{PYTHON}} scripts/play_bundle_guard.py wrapper "$WRAPPER" "$root/nsh" "$TOOLS" "$HOME"
+        # A caller's CARGO_TARGET_DIR outside the container's mounts disappears with it: refuse before the build.
+        if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+            {{PYTHON}} scripts/play_bundle_guard.py target-dir "$CARGO_TARGET_DIR" --home "$HOME" --root "$root" --root "$(cd "$root/.." && pwd)/nsh" --root "$TOOLS"
+        fi
         export NSH_TOOLS="$TOOLS"
         NSH_RUN=("$WRAPPER")
     fi
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    scripts/build-line.sh --strict
+    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
+    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
+    if [ ${#NSH_RUN[@]} -gt 0 ]; then
+        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
+    else
+        scripts/build-line.sh --strict
+    fi
     PIN="$({{PYTHON}} scripts/kit_pins.py get kit_ref)"
     HAVE="$(${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh --version 2>/dev/null || true)"
     case "$HAVE" in
@@ -984,7 +996,12 @@ play-bundle *args:
     {{PYTHON}} scripts/android_bundle.py prepare "$OUT/{{APP_NAME}}.aab" "$AAB"
     # The proof: the bundle's own library is a release build with the production addresses, under its size ceiling, and
     # carries the Google client exactly when STORE_GMAIL=1.
-    {{PYTHON}} scripts/android_bundle.py check "$AAB" --package com.buwiz.ebirforms --version-code "$BUILD" --target-sdk "$TARGET_SDK" ${GMAIL[@]+"${GMAIL[@]}"}
+    if ! {{PYTHON}} scripts/android_bundle.py check "$AAB" --package com.buwiz.ebirforms --version-code "$BUILD" --target-sdk "$TARGET_SDK" ${GMAIL[@]+"${GMAIL[@]}"}; then
+        # A refused bundle never keeps the signable name: play-sign signs the newest unsigned bundle, and this one is not it.
+        mv -f "$AAB" "${AAB%.aab}-refused.aab"
+        echo "❌ the bundle failed its check and was moved aside: ${AAB%.aab}-refused.aab" >&2
+        exit 1
+    fi
     echo "✅ $AAB ({{VERSION}}, versionCode $BUILD, unsigned): the owner signs it with just play-sign"
 
 [windows]
@@ -1016,12 +1033,14 @@ play-sign bundle="":
     [ -f "$KEYSTORE" ] || { echo "❌ No upload key at $KEYSTORE (just play-upload-key, once)." >&2; exit 1; }
     AAB="{{bundle}}"
     if [ -z "$AAB" ]; then
-        AAB="$(ls -t {{RELEASE_DIR}}/{{APP_NAME}}-Android-*.aab 2>/dev/null | grep -v -- '-signed\.aab$' | head -1 || true)"
+        AAB="$(ls -t {{RELEASE_DIR}}/{{APP_NAME}}-Android-*.aab 2>/dev/null | grep -v -- '-signed\.aab$' | grep -v -- '-refused\.aab$' | head -1 || true)"
     fi
     [ -f "$AAB" ] || { echo "❌ No bundle to sign: run just play-bundle first." >&2; exit 1; }
     if unzip -l "$AAB" | grep -q ' META-INF/'; then
         echo "❌ $AAB is already signed: sign the unsigned bundle play-bundle wrote." >&2; exit 1
     fi
+    # Only a bundle whose check passes is signed: the same check play-bundle ran, proved again here.
+    {{PYTHON}} scripts/play_sign_guard.py "$AAB" || exit 1
     JDK="$(just _play-jdk)"
     SIGNED="${AAB%.aab}-signed.aab"
     cp "$AAB" "$SIGNED"
@@ -1215,7 +1234,13 @@ nsh-test *args="":
     export PATH="${NSH_TOOLS:-$BIR_TEST_REAL_HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$BIR_TEST_REAL_HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    scripts/build-line.sh --strict
+    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
+    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
+    if [ ${#NSH_RUN[@]} -gt 0 ]; then
+        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
+    else
+        scripts/build-line.sh --strict
+    fi
     cd nsh
     args=({{args}})
     has_path=0 skip=0 filter=()
@@ -1495,7 +1520,13 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    scripts/build-line.sh --strict
+    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
+    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
+    if [ ${#NSH_RUN[@]} -gt 0 ]; then
+        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
+    else
+        scripts/build-line.sh --strict
+    fi
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1
     if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
         for seam in BIR_DEVICE_DIR BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE; do
@@ -2083,7 +2114,13 @@ nsh-agent-check:
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    scripts/build-line.sh --strict
+    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
+    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
+    if [ ${#NSH_RUN[@]} -gt 0 ]; then
+        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
+    else
+        scripts/build-line.sh --strict
+    fi
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     export BIR_GUARD_KEEP=""
     source scripts/dotenv-skip-guard.sh
@@ -2121,7 +2158,13 @@ nsh-shots name="base" *args="":
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    scripts/build-line.sh --strict
+    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
+    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
+    if [ ${#NSH_RUN[@]} -gt 0 ]; then
+        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
+    else
+        scripts/build-line.sh --strict
+    fi
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     _caller_db="${BIR_DATABASE_PATH:-}"
     export BIR_GUARD_KEEP=""
