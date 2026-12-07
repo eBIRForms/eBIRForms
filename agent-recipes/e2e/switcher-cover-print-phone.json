@@ -16,11 +16,10 @@
    "screenshot": true
   },
   {
-   "id": "capture-complete",
-   "op": "wait_until",
+   "id": "open-overlay-proven",
+   "op": "assert",
    "target": "print-native-preview",
-   "exists": false,
-   "timeout_ms": 45000
+   "screenshot": true
   }
  ]
 }

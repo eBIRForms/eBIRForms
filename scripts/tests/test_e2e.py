@@ -3440,6 +3440,29 @@ class SuiteTests(unittest.TestCase):
                     self.assertEqual((sync_step["op"], sync_step["target"], sync_step["until"]),
                                      ("scroll_until", "form-scroll", "fp-frm2551Qv2018:taxRateNA"), file)
 
+    def test_537_ios_walkthrough_uses_scroll_until_instead_of_negative_scrolls(self):
+        steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "537-ios-walkthrough-form.json")
+        negative = [step["id"] for step in steps if step.get("op") == "scroll" and step.get("dy", 0) < 0]
+        self.assertEqual(negative, [])
+        ids = [step.get("id") for step in steps]
+        self.assertEqual((steps[ids.index("eoptn-visible")]["op"], steps[ids.index("eoptn-visible")]["until"]),
+                         ("scroll_until", "fp-frm2551Qv2018:taxRateNA"))
+        self.assertEqual((steps[ids.index("print-top")]["op"], steps[ids.index("print-top")]["until"]),
+                         ("scroll_until", "fp-print"))
+
+    def test_switcher_cover_phone_recipes_end_by_asserting_the_open_overlay(self):
+        cases = {
+            "switcher-cover-confirm-phone.json": "queue-confirm",
+            "switcher-cover-print-phone.json": "print-native-preview",
+        }
+        for file, target in cases.items():
+            with self.subTest(file=file):
+                steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
+                self.assertNotIn("capture-complete", [step.get("id") for step in steps])
+                last = steps[-1]
+                self.assertEqual((last["op"], last["target"]), ("assert", target))
+                self.assertNotEqual(last.get("exists"), False)
+
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):
             suite = E2E.load_suite(suite_name)
