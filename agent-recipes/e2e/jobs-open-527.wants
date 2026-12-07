@@ -1,8 +1,0 @@
-# Open Settings > Jobs with the queued filing visible. The empty row being absent proves the feed is not empty.
-click account-row
-wait_until menu-account --timeout-ms 5000
-click menu-account
-wait_until settings-nav-jobs --timeout-ms 8000
-click settings-nav-jobs
-wait_until jobs-section --timeout-ms 8000
-wait_until jobs-empty --absent --timeout-ms 5000 --screenshot

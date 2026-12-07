@@ -1,5 +1,0 @@
-# reset-opens-room evidence: right after Set PIN the room is open — no second PIN entry on the lock page.
-type set-pin-first $owner_pin
-type set-pin-again $owner_pin
-click set-pin-done
-wait_until frame --timeout-ms 20000

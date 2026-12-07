@@ -1,3 +1,0 @@
-# #927 reproduction: after the owner PIN opens A's room again, A's taxpayer is still there.
-wait_until frame --timeout-ms 10000
-assert context-pill name="Tax profile: $name" --screenshot

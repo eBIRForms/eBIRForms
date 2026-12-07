@@ -1,3 +1,0 @@
-# probe evidence must be the literal output of the committed scripts,
-# byte for byte - never line-ending-normalised.
-evidence/*.txt -text

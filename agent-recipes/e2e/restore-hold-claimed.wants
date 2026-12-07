@@ -1,4 +1,0 @@
-# after: a claimed restore-held row keeps the person's two answers
-wait_until fp-send-line --name 'A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, then tell the app whether the email came.' --timeout-ms 10000 --screenshot
-wait_until fp-email-came --timeout-ms 10000
-wait_until fp-email-missing --timeout-ms 10000

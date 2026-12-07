@@ -1,2 +1,0 @@
-# The queued filing's own Cancel queue button, whose dynamic submission id the runner resolved before this recipe.
-wait_until $queued_cancel --timeout-ms 5000 --screenshot

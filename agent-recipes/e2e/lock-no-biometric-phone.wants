@@ -1,8 +1,0 @@
-# #535 no-biometrics fallback, narrow/phone: the avatar menu owns Lock app in the narrow layout.
-click nb-avatar
-wait_until nb-menu-lock --timeout-ms 5000
-click nb-menu-lock
-wait_until owner-lock-page --timeout-ms 10000
-assert owner-lock-pin --visible --screenshot
-assert lock-biometric --absent
-assert biometric-offer-page --absent

@@ -1,2 +1,0 @@
-python3 scripts/e2e 'check' 'smoke' 
-smoke.json: 11 recipes, 30 files validated by gpui-agent-cli 0.5.0, 0 problem(s)

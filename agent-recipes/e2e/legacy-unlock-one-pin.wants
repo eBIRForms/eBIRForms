@@ -1,8 +1,0 @@
-# #1038 same-launch proof. The fixed invented old administrator PIN is typed exactly once; after
-# the move the room is already owner-unlocked, so there is no second owner-PIN prompt before the frame.
-wait_until legacy-unlock --timeout-ms 20000
-assert legacy-unlock-pin --visible --screenshot
-type legacy-unlock-pin $owner_pin
-assert set-pin-page --absent
-assert owner-lock-page --absent
-wait_until frame --timeout-ms 20000 --screenshot

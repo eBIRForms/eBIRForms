@@ -1,3 +1,0 @@
-FLAG_SECURE present in dumpsys window windows: False
-app-switcher-cover present while backgrounded: False
-owner lock page present while backgrounded: False

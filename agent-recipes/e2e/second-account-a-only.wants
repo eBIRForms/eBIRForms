@@ -1,7 +1,0 @@
-# #927 control: A's room shows A's taxpayer as current, and the switch panel does not offer B's taxpayer.
-wait_until frame --timeout-ms 20000
-assert context-pill name="Tax profile: $name_a" --screenshot
-click context-pill
-wait_until panel-profile --timeout-ms 5000
-wait_until panel-new-tp --timeout-ms 5000
-wait_until panel-tp-$tin_root_b --absent --timeout-ms 5000 --screenshot

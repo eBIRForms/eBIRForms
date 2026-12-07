@@ -1,7 +1,0 @@
-command: just nsh-build
-commit: 608d51bfe19336607e4469a70df2a3c7b1f07436
-CARGO_TARGET_DIR: ~/BuwizNsh/target-proof-main-608d51bf
-safety: BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
-
-✓ built the Rust crate nsh-app-ebirforms (1.0s, 1 warning: -v shows it)
-✓ built App.tsx into .nsh/out (1.2 MB js, 3.6 MB bytecode, 66 assets, 961ms)

@@ -1,3 +1,0 @@
-# the unclaimed held row says the person may cancel the queue, and the button is there
-wait_until fp-send-line --name 'A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself.' --timeout-ms 10000 --screenshot
-wait_until fp-cancel-queue --timeout-ms 10000

@@ -1,3 +1,0 @@
-# Queue the prepared 2551Q. The preparation recipe ended with Queue visible and no warning dialog; a clean queue asks nothing.
-click fp-queue
-wait_until fp-cancel-queue --timeout-ms 10000 --screenshot

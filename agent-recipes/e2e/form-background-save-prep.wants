@@ -1,6 +1,0 @@
-# #1083 regression, phones: open the 2551Q amount box the tight background recipe types into — amended Yes opens
-# item 16, part II unfolded, the box mounted (the scroll to it is the suite's may_scroll step).
-wait_until form-page --timeout-ms 20000
-click fp-frm2551Qv2018:amendedRtn_1
-click fp-part-2-toggle
-wait_until fp-frm2551Qv2018:txt16 --timeout-ms 5000

@@ -1,7 +1,0 @@
-# #537 box 2, account A back on the same device: return from the Account page to the phone Home, where A's taxpayer row and the same 2551Q recent-return row must still be present.
-wait_until frame --timeout-ms 20000
-click tab-home
-wait_until home-tp-$tin_root --timeout-ms 8000 --screenshot
-assert home-tp-$tin_root --screenshot
-wait_until home-recent-$tin-2551Q-$year-2 --timeout-ms 8000 --screenshot
-assert home-recent-$tin-2551Q-$year-2 --screenshot
