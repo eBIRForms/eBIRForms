@@ -6,7 +6,7 @@ Apple's age-rating form changed in 2026: it asks content questions per topic wit
 
 | Topic | Answer for eBIRForms | Basis |
 |---|---|---|
-| Violence of any kind (cartoon, realistic, sexualized) | None | The app contains tax forms, validation text, filing status, the library, print and account/settings screens only: `nsh/screens/` holds exactly auth, base, calendar, filings, form, home, library, placeholder, print, settings and taxpayer — every one of them a tax-filing workflow, navigation or account screen. |
+| Violence of any kind (cartoon, realistic, sexualized) | None | `nsh/screens/` holds these folders: auth, base, calendar, filings, form, home, library, placeholder, print, settings, taxpayer. `base` is a developer gallery of interface parts and is not a screen of the app; the others are tax-filing, navigation, settings or account screens. None of them contains violent, sexual, gambling or other restricted content. |
 | Sexual content or nudity | None | No such content exists in the app or in the listing text (`docs/stores/apple/listing.md`). |
 | Profanity or crude humor | None | No such content exists in the app or listing text. |
 | Alcohol, tobacco, drug references | None | No such content exists in the app or listing text. |
@@ -14,7 +14,7 @@ Apple's age-rating form changed in 2026: it asks content questions per topic wit
 | Horror or fear themes | None | No such content exists in the app. |
 | Medical or health information | None | The app handles tax returns, not health data; the collected data types are the nine in `docs/stores/apple/privacy-answers.md`. |
 | Dating or relationship features | None | No such feature exists. |
-| User-generated content other users can see | No | Users do not publish or exchange content in the app; taxpayer data is private input stored on the device (`crates/bir-core/src/profile.rs:475`, the `TaxpayerProfile` record). |
+| User-generated content other users can see | No | Users do not publish or exchange content in the app; taxpayer data is private input stored on the device (the `TaxpayerProfile` record in `crates/bir-core/src/profile.rs`). |
 | User-to-user messaging or chat | No | No messaging feature exists; the only mail reading is the user's own BIR-confirmation mailbox over IMAP (`crates/bir-core/src/email/fetcher.rs:103-117`). |
 | Unfiltered web content / an embedded browser open to the internet | No | The only web view shows the return's own print sheet, produced by the app (`nsh/screens/print/PreviewWindow.tsx`); there is no browser the user can point at arbitrary pages. `openUrl` in `nsh/nsh.json:21` opens the privacy policy and similar fixed links in the system browser, which Apple's rating does not count as embedded web content — UNPROVEN phrasing: confirm against the live question's exact wording in App Store Connect. |
 | Location collection or sharing | No | No location API is used anywhere in the repository (no `NSLocation` usage description exists in `nsh/nsh.json`). |

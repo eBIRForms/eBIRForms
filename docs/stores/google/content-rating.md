@@ -13,7 +13,7 @@ Google Play uses the same IARC questionnaire as the Microsoft Store; the questio
 | Alcohol, tobacco or drugs | None | No such content exists in the app or listing text. |
 | Gambling | None | The app has no gambling or simulated gambling. |
 | Hate, discrimination or harassment content | None | No such content exists in the app or listing text. |
-| User-generated content visible to other users | No | Users do not publish or exchange content inside the app; taxpayer data is private input on the device (`crates/bir-core/src/profile.rs:475`, the `TaxpayerProfile` record). |
+| User-generated content visible to other users | No | Users do not publish or exchange content inside the app; taxpayer data is private input on the device (the `TaxpayerProfile` record in `crates/bir-core/src/profile.rs`). |
 | Chat or social interaction | No | No user-to-user messaging or social feature exists. |
 | Location collection or sharing | No precise-location feature | No location API is used; the bundle declares only `INTERNET` and `POST_NOTIFICATIONS` (`scripts/android_bundle.py:31`). |
 | Internet connectivity | Yes | The app contacts Buwiz for sign-in (`crates/bir-core/src/email_sign_in.rs`) and filing (`crates/bir-core/src/transport.rs`), and can read a user-chosen mailbox for BIR confirmations (`crates/bir-core/src/email/fetcher.rs:103-117`). |
