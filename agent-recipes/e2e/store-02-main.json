@@ -9,18 +9,32 @@
    "target": "nav-home"
   },
   {
+   "id": "s1-toast-window",
+   "op": "wait",
+   "timeout_ms": 2500,
+   "needs": [
+    "s1"
+   ]
+  },
+  {
    "id": "s2-no-toast",
    "op": "wait_until",
    "target": "toast",
    "exists": false,
-   "timeout_ms": 8000
+   "timeout_ms": 8000,
+   "needs": [
+    "s1-toast-window"
+   ]
   },
   {
    "id": "s2",
    "op": "wait_until",
    "target": "home-tile-drafts",
    "timeout_ms": 10000,
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "s2-no-toast"
+   ]
   }
  ]
 }
