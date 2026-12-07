@@ -15,8 +15,13 @@ set_value palette-input $name
 key palette-input Enter
 wait_until tp-tabs-forms --timeout-ms 8000
 click tp-tabs-forms
+wait_until tp-add-year-select-trigger --timeout-ms 5000
+click tp-add-year-select-trigger
+wait_until tp-add-year-select-opt-$year --timeout-ms 5000
+click tp-add-year-select-opt-$year
 wait_until tp-add-year-add --timeout-ms 5000
 click tp-add-year-add
+wait_until tp-years-$year --timeout-ms 5000
 wait_until tp-forms-edit --timeout-ms 5000
 click tp-forms-edit
 wait_until tp-forms-freq-Quarterly --timeout-ms 5000

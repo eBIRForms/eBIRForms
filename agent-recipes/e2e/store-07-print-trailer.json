@@ -1,0 +1,75 @@
+{
+ "v": 1,
+ "name": "store-07-print-trailer",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "fp-print"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "print-sheet",
+   "timeout_ms": 15000
+  },
+  {
+   "id": "z0",
+   "op": "click",
+   "target": "print-zoom-100"
+  },
+  {
+   "id": "w0",
+   "op": "wait_until",
+   "target": "print-sheet",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "z1",
+   "op": "click",
+   "target": "print-zoom-100"
+  },
+  {
+   "id": "w1",
+   "op": "wait_until",
+   "target": "print-sheet",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "z2",
+   "op": "click",
+   "target": "print-zoom-100"
+  },
+  {
+   "id": "w2",
+   "op": "wait_until",
+   "target": "print-sheet",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "z3",
+   "op": "click",
+   "target": "print-zoom-100"
+  },
+  {
+   "id": "w3",
+   "op": "wait_until",
+   "target": "print-sheet",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s9-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
+  },
+  {
+   "id": "s9",
+   "op": "wait_until",
+   "target": "print-sheet",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

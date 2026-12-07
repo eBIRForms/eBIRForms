@@ -44,44 +44,103 @@
    "timeout_ms": 5000
   },
   {
+   "id": "q8-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "needs": [
+    "q7"
+   ]
+  },
+  {
+   "id": "q9-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 10000,
+   "needs": [
+    "q8-toast"
+   ]
+  },
+  {
    "id": "x1",
    "op": "click",
-   "target": "tp-forms-edit"
+   "target": "tp-forms-edit",
+   "needs": [
+    "q9-no-toast"
+   ]
   },
   {
    "id": "x2",
    "op": "wait_until",
    "target": "tp-forms-search",
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "x1"
+   ]
   },
   {
    "id": "x3",
    "op": "set_value",
    "target": "tp-forms-search",
-   "value": "0605"
+   "value": "0605",
+   "needs": [
+    "x2"
+   ]
   },
   {
    "id": "x4",
    "op": "wait_until",
    "target": "tp-form-0605",
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "x3"
+   ]
   },
   {
    "id": "x5",
    "op": "click",
-   "target": "tp-form-0605"
+   "target": "tp-form-0605",
+   "needs": [
+    "x4"
+   ]
   },
   {
    "id": "x6",
    "op": "click",
-   "target": "tp-forms-save"
+   "target": "tp-forms-save",
+   "needs": [
+    "x5"
+   ]
   },
   {
    "id": "x7",
    "op": "wait_until",
    "target": "tp-forms-save",
    "exists": false,
-   "timeout_ms": 5000
+   "timeout_ms": 5000,
+   "needs": [
+    "x6"
+   ]
+  },
+  {
+   "id": "x8-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "needs": [
+    "x7"
+   ]
+  },
+  {
+   "id": "x9-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 10000,
+   "needs": [
+    "x8-toast"
+   ]
   }
  ]
 }
