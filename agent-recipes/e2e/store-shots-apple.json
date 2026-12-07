@@ -6,8 +6,8 @@
  },
  "params": {
   "tin": "11111111400000",
-  "name": "STORE DEMO",
-  "address": "1 INVENTED ST",
+  "name": "Sampaguita Trading (Sample)",
+  "address": "1 Sample Street",
   "zip": "1000",
   "rdo": "040",
   "year": "2026",
@@ -18,7 +18,10 @@
   "start_option": "new-tp-start-opt-none",
   "birth": "01/15/1990",
   "amount_shown": "1,234.56",
-  "bstart": "01/01/2020"
+  "bstart": "10/01/2026",
+  "quarter": "4",
+  "period_shown": "December 2026",
+  "total_tax_shown": "Total Tax Due: 4,500.00"
  },
  "recipes": [
   {
@@ -59,34 +62,33 @@
    "name": "tax-year",
    "file": "tax-year.wants",
    "linux": "tax-year-narrow.wants",
-   "android": "tax-year-android.json",
    "required": true,
    "phone": "tax-year-narrow.wants"
   },
   {
-   "name": "open-2551q",
-   "desktop": "open-2551q.wants",
-   "windows": "open-2551q-windows.wants",
-   "linux": "open-2551q-phone.wants",
-   "phone": "open-2551q-phone.wants",
+   "name": "store-seed-forms",
+   "file": "store-seed-forms.json",
    "required": true
   },
   {
-   "name": "money-boxes",
-   "desktop": "store-money-phone.json",
-   "phone": "store-money-phone.json",
-   "needs_cli": "0.4.1",
-   "may_scroll": {
-    "desktop": [
-     "s14"
-    ]
-   }
+   "name": "store-seed-facts",
+   "file": "store-seed-facts.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "open-2551q",
+   "required": true,
+   "linux": "store-open-2551q-phone.wants",
+   "phone": "store-open-2551q-phone.wants",
+   "desktop": "store-open-2551q.wants"
   },
   {
    "name": "store-capture",
    "phone": "store-capture-phone.json",
    "required": true,
-   "macos": "store-capture-desktop.json"
+   "macos": "store-capture-desktop.json",
+   "android": "store-capture-android.json"
   }
  ]
 }
