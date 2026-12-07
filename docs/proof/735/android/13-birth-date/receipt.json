@@ -1,0 +1,122 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-birth-date-phone",
+  "fingerprint": "fnv1a64:4e782350b8988d3a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 910
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 407
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 472
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1021
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 568
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 389
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 84
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1057
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 121
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1460
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 448,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/13-birth-date/011-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4322
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1627
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "elapsed_ms": 383
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 865
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 222,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/13-birth-date/017-s17.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/13-birth-date/011-s11.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/13-birth-date/017-s17.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 14367
+}

@@ -1,0 +1,184 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-money-boxes-paced-phone",
+  "fingerprint": "fnv1a64:c8ee0e98e91d7939",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1112,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/002-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s1a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 966
+    },
+    {
+      "id": "s1b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 504
+    },
+    {
+      "id": "s1c",
+      "ok": true,
+      "elapsed_ms": 25
+    },
+    {
+      "id": "s1d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 846
+    },
+    {
+      "id": "s1e",
+      "ok": true,
+      "elapsed_ms": 19
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1029
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3204
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 159,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/010-s5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 438
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3691
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 173,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/013-s9.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 459
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 157,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/015-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 613
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 165,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/017-s13.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s13h",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 155
+    },
+    {
+      "id": "s13r",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2662
+    },
+    {
+      "id": "s13p",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1057
+    },
+    {
+      "id": "s13w",
+      "ok": true,
+      "elapsed_ms": 31
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1535,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/022-s14.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/002-s1.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/010-s5.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/013-s9.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/015-s11.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/017-s13.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/08-money-boxes/022-s14.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 19023
+}
