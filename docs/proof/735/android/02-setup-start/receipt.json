@@ -8,9 +8,9 @@
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 330,
+      "elapsed_ms": 678,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261202-171438/02-setup-start/001-s1.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/02-setup-start/001-s1.png",
         "ok": true
       }
     },
@@ -18,19 +18,19 @@
       "id": "s2",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 417
+      "elapsed_ms": 943
     },
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 682
+      "elapsed_ms": 358
     }
   ],
   "screenshots": [
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261202-171438/02-setup-start/001-s1.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/02-setup-start/001-s1.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 1430
+  "elapsed_ms": 1981
 }

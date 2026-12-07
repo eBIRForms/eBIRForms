@@ -1,0 +1,28 @@
+# Google Play content-rating (IARC) answers for 1.0.0
+
+Google Play uses the same IARC questionnaire as the Microsoft Store; the questionnaire is dynamic and the live form in Play Console is the authority. The owner answers and attests to the exact questions shown. This file is the factual answer sheet, with the repository line behind each answer; where the repository cannot prove an answer the row says UNPROVEN and what would prove it. Nothing here guesses a legal answer.
+
+## Factual content answers
+
+| Topic | Answer for eBIRForms | Basis |
+|---|---|---|
+| App category for the first question | The closest business/finance/productivity category shown for a tax-preparation app | The app prepares, validates, prints and files BIR tax returns: `nsh/screens/form/` and the production typed forms under `crates/bir-core/src/forms/` (`mod.rs`: the form data models, ATC tables, form registry and typed form traits). |
+| Violence, weapons, horror or frightening content | None | The app contains forms, validation text, calendars and account/settings screens only. |
+| Sexual content or nudity | None | No such content exists in the app or listing text. |
+| Profanity or crude humor | None | No such content exists in the app or listing text. |
+| Alcohol, tobacco or drugs | None | No such content exists in the app or listing text. |
+| Gambling | None | The app has no gambling or simulated gambling. |
+| Hate, discrimination or harassment content | None | No such content exists in the app or listing text. |
+| User-generated content visible to other users | No | Users do not publish or exchange content inside the app; taxpayer data is private input on the device (the `TaxpayerProfile` record in `crates/bir-core/src/profile.rs`). |
+| Chat or social interaction | No | No user-to-user messaging or social feature exists. |
+| Location collection or sharing | No precise-location feature | No location API is used; the bundle declares only `INTERNET` and `POST_NOTIFICATIONS` (`scripts/android_bundle.py:31`). |
+| Internet connectivity | Yes | The app contacts Buwiz for sign-in (`crates/bir-core/src/email_sign_in.rs`) and filing (`crates/bir-core/src/transport.rs`), and can read a user-chosen mailbox for BIR confirmations (`crates/bir-core/src/email/fetcher.rs:103-117`). |
+| Personal or financial information | Yes, private user input connected with tax filing | Taxpayer identity and return amounts are entered by the user; nothing is filed until Queue (`crates/bir-submit/src/client.rs:1014` seals only after the queue transition). If IARC asks about content sharing rather than privacy practices, answer the content question as no public user content and use `docs/stores/google/data-safety.md` for the data practices. |
+| In-app purchases | None present in the repository | No purchase UI exists in the repository. Any external Buwiz account/billing fact is confirmed by the owner in Play Console: OWNER. |
+| Advertising | None | The app carries no advertising; no analytics or remote logging sender exists in the repository (`crates/bir-core/src/log_files.rs:23` is local-only). |
+
+## Expected outcome
+
+With no content in any restricted category, the factual answers support the lowest/general-audience rating IARC offers for a business application. The assigned rating is IARC's calculation from the live answers: UNPROVEN — what proves it is the rating certificate Play Console shows after submission.
+
+Do not paste this file wholesale into Play Console. Answer the exact live questions, then save and read the answers back as issue #560 requires.
