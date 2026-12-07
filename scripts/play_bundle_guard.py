@@ -260,11 +260,15 @@ def gmail_env_refusal(env: dict[str, str]) -> str | None:
     return None
 
 
-def target_dir_refusal(target: Path, home: Path, roots: list[Path]) -> str | None:
+def target_dir_refusal(target: Path, home: Path, roots: list[Path], wrapper: Path | None = None) -> str | None:
     """A CARGO_TARGET_DIR the container cannot see: the build writes into the container's own layer and the
     folder disappears with it. What the container sees is $HOME and the wrapper's extra mounts."""
     target = target.resolve()
     containers = [home.resolve(), *[root.resolve() for root in roots]]
+    if wrapper is not None and wrapper.is_file():
+        # The wrapper's own bind mounts are the truth (an Android SDK outside $HOME is mounted too).
+        text = wrapper.read_text(encoding="utf-8", errors="replace")
+        containers += [m.resolve() for m in _wrapper_mounts(text)]
     if any(target == base or base in target.parents for base in containers):
         return None
     return (f"CARGO_TARGET_DIR is {target}: the container does not see it (only $HOME and the wrapper's mounts "
@@ -293,6 +297,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("target", type=Path)
     t.add_argument("--home", type=Path, required=True)
     t.add_argument("--root", type=Path, action="append", default=[])
+    t.add_argument("--wrapper", type=Path)
     c = sub.add_parser("cargo-config")
     c.add_argument("dirs", type=Path, nargs="+")
     c.add_argument("--cargo-home", type=Path)
@@ -319,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "gmail-env":
         problems = [p for p in [gmail_env_refusal(os.environ)] if p]
     elif args.command == "target-dir":
-        problems = [p for p in [target_dir_refusal(args.target, args.home, args.root)] if p]
+        problems = [p for p in [target_dir_refusal(args.target, args.home, args.root, args.wrapper)] if p]
     else:
         home = args.cargo_home or Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
         for path in cargo_config_files(args.dirs, home):

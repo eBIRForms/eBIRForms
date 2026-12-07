@@ -200,6 +200,19 @@ class TargetDirTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(guard.main(["target-dir", str(inside), "--home", str(home)]), 0)
 
+    def test_a_target_dir_under_an_sdk_the_wrapper_mounts_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            sdk = Path(tmp) / "mnt-build-android"
+            target = sdk / "cargo-cache"
+            wrapper = Path(tmp) / "nsh2404.sh"
+            wrapper.write_text(f"mounts=(-v {home}:{home} -v {sdk}:{sdk} )\n")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(guard.main(["target-dir", str(target), "--home", str(home), "--wrapper", str(wrapper)]), 0)
+            # and without the wrapper the same folder is still refused
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(guard.main(["target-dir", str(target), "--home", str(home)]), 1)
+
     def test_a_target_dir_under_an_extra_mount_root_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
@@ -254,6 +267,31 @@ class RecipeWiringTests(unittest.TestCase):
         guard = sign.index("play_sign_guard.py")
         jarsigner = sign.index("jarsigner")
         self.assertLess(guard, jarsigner)
+
+
+class NshRunDeclarationTests(unittest.TestCase):
+    def test_every_recipe_that_expands_nsh_run_declares_it_first(self):
+        # set -u makes an expansion of an undeclared array abort the recipe at startup; the strict-check branch
+        # once landed in recipes that never select a wrapper (nsh-test, nsh-agent-check, nsh-shots) and killed them.
+        text = (Path(__file__).resolve().parents[2] / "justfile").read_text(encoding="utf-8")
+        recipes = re.split(r"(?m)^(?=\S)", text)
+        offenders = []
+        for chunk in recipes:
+            header = chunk.split("\n", 1)[0]
+            if not re.match(r"^[a-z][a-z0-9_-]*(:| )", header):
+                continue
+            body = chunk[chunk.index("\n"):] if "\n" in chunk else ""
+            for m in re.finditer(r"\$\{?#?NSH_RUN", body):
+                line_start = body.rindex("\n", 0, m.start()) + 1
+                line_end = body.index("\n", m.start()) if "\n" in body[m.start():] else len(body)
+                line = body[line_start:line_end]
+                # expansions guarded by the +form are safe with set -u; declarations are assignments
+                if "+\"" in line or "NSH_RUN=()" in line or "NSH_RUN=(" in line or "declare" in line:
+                    continue
+                before = body[:m.start()]
+                if "NSH_RUN=()" not in before and not re.search(r"NSH_RUN=\(", before):
+                    offenders.append(f"{header.split()[0].rstrip(':')}: {line.strip()[:80]}")
+        self.assertEqual(offenders, [])
 
 
 class DotenvReportTests(unittest.TestCase):

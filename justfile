@@ -929,7 +929,7 @@ play-bundle *args:
         {{PYTHON}} scripts/play_bundle_guard.py wrapper "$WRAPPER" "$root/nsh" "$TOOLS" "$HOME"
         # A caller's CARGO_TARGET_DIR outside the container's mounts disappears with it: refuse before the build.
         if [ -n "${CARGO_TARGET_DIR:-}" ]; then
-            {{PYTHON}} scripts/play_bundle_guard.py target-dir "$CARGO_TARGET_DIR" --home "$HOME" --root "$root" --root "$(cd "$root/.." && pwd)/nsh" --root "$TOOLS"
+            {{PYTHON}} scripts/play_bundle_guard.py target-dir "$CARGO_TARGET_DIR" --home "$HOME" --root "$root" --root "$(cd "$root/.." && pwd)/nsh" --root "$TOOLS" --wrapper "$WRAPPER"
         fi
         export NSH_TOOLS="$TOOLS"
         NSH_RUN=("$WRAPPER")
@@ -1239,13 +1239,7 @@ nsh-test *args="":
     export PATH="${NSH_TOOLS:-$BIR_TEST_REAL_HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$BIR_TEST_REAL_HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
-    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
-    if [ ${#NSH_RUN[@]} -gt 0 ]; then
-        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
-    else
-        scripts/build-line.sh --strict
-    fi
+    scripts/build-line.sh --strict
     cd nsh
     args=({{args}})
     has_path=0 skip=0 filter=()
@@ -1525,13 +1519,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
-    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
-    if [ ${#NSH_RUN[@]} -gt 0 ]; then
-        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
-    else
-        scripts/build-line.sh --strict
-    fi
+    scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1
     if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
         for seam in BIR_DEVICE_DIR BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE; do
@@ -2119,13 +2107,7 @@ nsh-agent-check:
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
-    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
-    if [ ${#NSH_RUN[@]} -gt 0 ]; then
-        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
-    else
-        scripts/build-line.sh --strict
-    fi
+    scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     export BIR_GUARD_KEEP=""
     source scripts/dotenv-skip-guard.sh
@@ -2163,13 +2145,7 @@ nsh-shots name="base" *args="":
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
-    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
-    if [ ${#NSH_RUN[@]} -gt 0 ]; then
-        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
-    else
-        scripts/build-line.sh --strict
-    fi
+    scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     _caller_db="${BIR_DATABASE_PATH:-}"
     export BIR_GUARD_KEEP=""

@@ -67,16 +67,32 @@ def target_sdk() -> int:
         raise Refusal(f"cannot read android.targetSdk from nsh/nsh.json ({error})")
 
 
+def carries_gmail(bundle: Path) -> bool:
+    """Whether the bundle's libraries carry the Google client — read from the bundle itself, so signing does not
+    depend on the caller's STORE_GMAIL: the same marker android_bundle.py's check looks for, in any phone ABI."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(bundle) as zf:
+            for abi in sorted(android_bundle.PHONE_ABIS):
+                name = f"base/lib/{abi}/{android_bundle.LIBRARY}"
+                if name in zf.namelist():
+                    return android_bundle.GOOGLE_CLIENT_MARKER in zf.read(name)
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return False
+
+
 def guard(bundle: Path, env: dict[str, str] | None = None) -> list[str]:
-    """The problems that refuse BUNDLE for signing; empty when it may be signed."""
-    env = os.environ if env is None else env
+    """The problems that refuse BUNDLE for signing; empty when it may be signed. The Gmail half of the check is
+    the bundle's own truth: a bundle carrying the client is checked as a Gmail bundle, one without it is not —
+    either way the check still proves the client is in every library or in none."""
     try:
         version_code = build_number(bundle)
         sdk = target_sdk()
     except Refusal as refusal:
         return [str(refusal)]
     try:
-        return android_bundle.check(bundle, PACKAGE, version_code, sdk, gmail=env.get("STORE_GMAIL") == "1")
+        return android_bundle.check(bundle, PACKAGE, version_code, sdk, gmail=carries_gmail(bundle))
     except android_bundle.BundleError as error:
         return [str(error)]
     except OSError as error:
