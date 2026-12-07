@@ -460,6 +460,10 @@ main() {
     fi
     command -v cargo >/dev/null 2>&1 || die "run scripts/setup-linux.sh first (needs rustup)"
 
+    # The tools folder must exist before the first docker run that bind-mounts it: Docker would create a missing
+    # bind source itself, owned by root, and the CLI install as the caller would fail (the SDK mount already
+    # expects this of its own folder).
+    mkdir -p "$TOOLS"
     checkout_nsh
     build_image
     install_nsh_cli
