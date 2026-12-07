@@ -2,6 +2,15 @@
 """What `just play-sign` may sign: only a bundle whose check passes.
 
     play_sign_guard.py BUNDLE
+        Check BUNDLE for signing (the play-bundle check, proved again).
+
+    play_sign_guard.py stage BUNDLE
+        Copy BUNDLE into a new private directory (mode 700), run the same check on the COPY and print
+        `<copy> <sha256>`. What is signed is this copy: the original path is never read again, so a concurrent
+        play-bundle recreating it cannot change what is signed.
+
+    play_sign_guard.py verify COPY SHA256
+        Refuse unless COPY still hashes to SHA256: run immediately before the signer reads COPY.
 
 Refuses before any signing when:
 - the name is not the unsigned final form (`<app>-Android-<version>-<build>.aab` — a `-refused.aab` one failed its
@@ -16,10 +25,13 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -71,11 +83,53 @@ def guard(bundle: Path, env: dict[str, str] | None = None) -> list[str]:
         return [f"cannot read {bundle}: {error}"]
 
 
+def stage(bundle: Path, env: dict[str, str] | None = None) -> tuple[Path, str]:
+    """A private copy of BUNDLE whose check passes, and its sha256. Raises Refusal."""
+    problems = guard(bundle, env)
+    if problems:
+        raise Refusal("; ".join(problems))
+    folder = Path(tempfile.mkdtemp(prefix="play-sign-"))
+    os.chmod(folder, 0o700)
+    copy = folder / bundle.name
+    shutil.copyfile(bundle, copy)
+    # The copy, not the original, is what the check and the signature read: re-prove the copy itself.
+    problems = guard(copy, env)
+    if problems:
+        raise Refusal("; ".join(problems))
+    return copy, hashlib.sha256(copy.read_bytes()).hexdigest()
+
+
+def verify(copy: Path, sha256: str) -> str | None:
+    """None while COPY is the staged bytes; a refusal the moment anything altered them."""
+    try:
+        actual = hashlib.sha256(copy.read_bytes()).hexdigest()
+    except OSError as error:
+        return f"cannot read {copy}: {error}"
+    if actual != sha256:
+        return f"{copy} changed since its check (sha256 {actual}, was {sha256}): refuse to sign it"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", nargs="?", default="check")
     parser.add_argument("bundle", type=Path)
+    parser.add_argument("sha256", nargs="?")
     args = parser.parse_args(argv)
-    problems = guard(args.bundle)
+    problems: list[str] = []
+    if args.command == "stage":
+        try:
+            copy, sha = stage(args.bundle)
+        except Refusal as refusal:
+            problems = [str(refusal)]
+        else:
+            print(f"{copy} {sha}")
+    elif args.command == "verify":
+        if not args.sha256:
+            parser.error("verify needs the staged sha256")
+        problems = [p for p in [verify(args.bundle, args.sha256)] if p]
+    else:
+        problems = guard(args.bundle)
     for problem in problems:
         print(f"❌ play-sign: {problem}", file=sys.stderr)
     return 1 if problems else 0

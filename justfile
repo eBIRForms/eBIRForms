@@ -1039,13 +1039,18 @@ play-sign bundle="":
     if unzip -l "$AAB" | grep -q ' META-INF/'; then
         echo "❌ $AAB is already signed: sign the unsigned bundle play-bundle wrote." >&2; exit 1
     fi
-    # Only a bundle whose check passes is signed: the same check play-bundle ran, proved again here.
-    {{PYTHON}} scripts/play_sign_guard.py "$AAB" || exit 1
+    # Only a bundle whose check passes is signed, and what is signed is a private copy: the original path is
+    # never read again, so a concurrent play-bundle recreating it cannot change what the signature covers.
+    STAGE="$({{PYTHON}} scripts/play_sign_guard.py stage "$AAB")" || exit 1
+    COPY="${STAGE% *}"; SHA="${STAGE##* }"
     JDK="$(just _play-jdk)"
     SIGNED="${AAB%.aab}-signed.aab"
-    cp "$AAB" "$SIGNED"
-    "$JDK/jarsigner" -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KEYSTORE" "$SIGNED" upload
-    "$JDK/jarsigner" -verify "$SIGNED" | grep -q "jar verified" || { echo "❌ $SIGNED does not verify." >&2; exit 1; }
+    # The sha256 is proved again immediately before jarsigner reads the copy; any change since the check refuses.
+    {{PYTHON}} scripts/play_sign_guard.py verify "$COPY" "$SHA" || { rm -rf "$(dirname "$COPY")"; exit 1; }
+    "$JDK/jarsigner" -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KEYSTORE" "$COPY" upload
+    "$JDK/jarsigner" -verify "$COPY" | grep -q "jar verified" || { rm -rf "$(dirname "$COPY")"; echo "❌ the signed copy does not verify." >&2; exit 1; }
+    cp "$COPY" "$SIGNED"
+    rm -rf "$(dirname "$COPY")"
     echo "✅ $SIGNED: drag it into the Play Console (Test and release > the track > Create new release)."
     open -R "$SIGNED"
 
