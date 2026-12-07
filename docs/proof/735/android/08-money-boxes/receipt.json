@@ -1,0 +1,184 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-money-boxes-paced-phone",
+  "fingerprint": "fnv1a64:c8ee0e98e91d7939",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0",
+      "ok": true,
+      "elapsed_ms": 58
+    },
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1673,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/002-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s1a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1119
+    },
+    {
+      "id": "s1b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1111
+    },
+    {
+      "id": "s1c",
+      "ok": true,
+      "elapsed_ms": 97
+    },
+    {
+      "id": "s1d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1000
+    },
+    {
+      "id": "s1e",
+      "ok": true,
+      "elapsed_ms": 715
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 572
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3988
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 293,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/010-s5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1570
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2997
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 233,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/013-s9.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 481
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 307,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/015-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 557
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 404,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/017-s13.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s13h",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 226
+    },
+    {
+      "id": "s13r",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3688
+    },
+    {
+      "id": "s13p",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1463
+    },
+    {
+      "id": "s13w",
+      "ok": true,
+      "elapsed_ms": 82
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2528,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/022-s14.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/002-s1.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/010-s5.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/013-s9.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/015-s11.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/017-s13.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/022-s14.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 25173
+}
