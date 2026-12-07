@@ -1,0 +1,149 @@
+{
+ "suite": "smoke",
+ "target": "android",
+ "started": "20261206-175612",
+ "out": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612",
+ "cli_version": "0.5.0",
+ "app_commit": "772ee91a",
+ "platform": "mobile",
+ "os": "android",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.rotate",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "system.background",
+  "system.foreground",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261206-175612-7537776b",
+ "database_path": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261206-175612-7537776b/rooms/364c7837b9536bc091481274021204d6/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 11533,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 2016,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/02-setup-start/final.png"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 13833,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-android.json",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/03-sign-up/final.png"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 11855,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-android.json",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/04-tax-year/final.png"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 53,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 2947,
+   "note": null,
+   "file": "agent-recipes/e2e/navigate-phone.wants",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/06-navigate/final.png"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 3892,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/07-open-2551q/final.png"
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 25185,
+   "note": null,
+   "file": "agent-recipes/e2e/money-boxes-paced-phone.json",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/08-money-boxes/final.png"
+  },
+  {
+   "name": "sheet-press",
+   "status": "pass",
+   "ms": 12650,
+   "note": null,
+   "file": "agent-recipes/e2e/sheet-press-android.json",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/09-sheet-press/final.png"
+  },
+  {
+   "name": "delete-row",
+   "status": "pass",
+   "ms": 20286,
+   "note": null,
+   "file": "agent-recipes/e2e/delete-row.json",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/10-delete-row/final.png"
+  },
+  {
+   "name": "queue-send",
+   "status": "skipped (needs --allow-send)",
+   "ms": 0,
+   "note": "needs --allow-send",
+   "file": null
+  },
+  {
+   "name": "queue",
+   "status": "pass",
+   "ms": 43723,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-android.json",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/12-queue/final.png"
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 14380,
+   "note": null,
+   "file": "agent-recipes/e2e/birth-date-phone.json",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/13-birth-date/final.png"
+  },
+  {
+   "name": "sign-out",
+   "status": "pass",
+   "ms": 4120,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/14-sign-out/final.png"
+  }
+ ]
+}

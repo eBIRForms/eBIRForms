@@ -1,23 +1,20 @@
-# e2e smoke on Android (--accounts mock)
+# e2e smoke on android
 
-App 370de14433444c7b8ed6e09e06e750bb91826170, gpui-agent-cli 0.5.0, emulator image Android API 36 google_apis/x86_64 (pixel_7 AVD), host mobile (phone).
+App 772ee91a, gpui-agent-cli 0.5.0, host mobile (phone), features: press, scroll, drag, swipe, long_press, system.back, software_keyboard, paste, system.rotate, system.keyboard_show, system.keyboard_hide, system.background, system.foreground, press_within, assert_states, snapshot_since, snapshot_compact, expect_fingerprint, secret_redaction, screenshot_inline.
 
-| # | recipe | result | ms | PNG | note |
-|---|---|---|---:|---|---|
-| 1 | sign-in-mock-fresh | pass | 4863 |  | no PNG: sign-in boundary forbids screenshots |
-| 2 | setup-start | pass | 1492 | final.png |  |
-| 3 | sign-up | pass | 12419 | final.png |  |
-| 4 | tax-year | pass | 10170 | final.png |  |
-| 5 | navigate | pass | 3370 | final.png |  |
-| 6 | open-2551q | pass | 3270 | final.png |  |
-| 7 | money-boxes | pass | 21274 | final.png |  |
-| 8 | sheet-press | pass | 11831 | final.png |  |
-| 9 | delete-row | pass | 16847 | final.png |  |
-| 10 | queue-send | known gap | 0 |  | not run: needs --allow-send; send intentionally out of scope |
-| 11 | queue | pass | 48397 | final.png |  |
-| 12 | birth-date | pass | 13596 | final.png |  |
-| 13 | sign-out | pass | 3952 | final.png |  |
-
-Receipts are the runner-owned merged `receipt.json` files with host-local paths reduced to `$HOME`. Evidence used only the loopback mock account server, invented fixture data, dry-run mode and a scratch rooms database; no production relay, production account server, real BIR, video, or real taxpayer data.
-
-The direct row press inside an Android picker sheet is the already documented gpui-agent sheet gap (hexuria/nsh-gpui-agent#13): painted sheet rows have no native view to the driver. The queue recipe uses the picker search and Enter, which chooses the sole enabled match, so the validation outcome is still proven.
+| # | recipe | result | ms | failing step | error / note |
+|---|---|---|---|---|---|
+| 1 | sign-in-mock-fresh | pass | 11533 |  |  |
+| 2 | setup-start | pass | 2016 |  |  |
+| 3 | sign-up | pass | 13833 |  |  |
+| 4 | tax-year | pass | 11855 |  |  |
+| 5 | profile-facts | pass | 53 |  |  |
+| 6 | navigate | pass | 2947 |  |  |
+| 7 | open-2551q | pass | 3892 |  |  |
+| 8 | money-boxes | pass | 25185 |  |  |
+| 9 | sheet-press | pass | 12650 |  |  |
+| 10 | delete-row | pass | 20286 |  |  |
+| 11 | queue-send | skipped (needs --allow-send) | 0 |  | needs --allow-send |
+| 12 | queue | pass | 43723 |  |  |
+| 13 | birth-date | pass | 14380 |  |  |
+| 14 | sign-out | pass | 4120 |  |  |
