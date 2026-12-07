@@ -6,7 +6,7 @@ Apple, Google and Microsoft each ask what encryption the app uses. This file is 
 
 | Use | Mechanism | Evidence |
 |---|---|---|
-| Sign-in and account traffic with Buwiz | TLS (HTTPS) with rustls | `crates/bir-submit/Cargo.toml:21` (reqwest `rustls-tls`); the dispatcher is tried over HTTPS first at `crates/bir-core/src/transport.rs:549` and `:983-992` |
+| Sign-in and account traffic with Buwiz | TLS (HTTPS) with rustls | `crates/bir-submit/Cargo.toml:21` (reqwest `rustls-tls`); the dispatcher is fetched preferring HTTPS at `crates/bir-core/src/transport.rs:983-992` (`fetch_dispatcher_prefer_https`) |
 | The filing relay and receipts | TLS (HTTPS), same client | Same rows; the envelope itself is sealed as below |
 | Sealing a return on the device before it leaves for filing | HPKE (RFC 9180) base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305, `info` bound to the ticket; the relay stores the envelope and cannot open it | `crates/bir-submit/src/seal.rs:1-11`; applied at `crates/bir-submit/src/client.rs:1014` |
 | Reading the user's BIR-confirmation mailbox | TLS (native-tls) IMAP | `crates/bir-core/src/email/fetcher.rs:103-117` |

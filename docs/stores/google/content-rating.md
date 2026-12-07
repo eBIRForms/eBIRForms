@@ -6,14 +6,14 @@ Google Play uses the same IARC questionnaire as the Microsoft Store; the questio
 
 | Topic | Answer for eBIRForms | Basis |
 |---|---|---|
-| App category for the first question | The closest business/finance/productivity category shown for a tax-preparation app | The app prepares, validates, prints and files BIR tax returns: `nsh/screens/form/` and `crates/bir-core/src/form.rs`. |
+| App category for the first question | The closest business/finance/productivity category shown for a tax-preparation app | The app prepares, validates, prints and files BIR tax returns: `nsh/screens/form/` and the production typed forms under `crates/bir-core/src/forms/` (`mod.rs`: the form data models, ATC tables, form registry and typed form traits). |
 | Violence, weapons, horror or frightening content | None | The app contains forms, validation text, calendars and account/settings screens only. |
 | Sexual content or nudity | None | No such content exists in the app or listing text. |
 | Profanity or crude humor | None | No such content exists in the app or listing text. |
 | Alcohol, tobacco or drugs | None | No such content exists in the app or listing text. |
 | Gambling | None | The app has no gambling or simulated gambling. |
 | Hate, discrimination or harassment content | None | No such content exists in the app or listing text. |
-| User-generated content visible to other users | No | Users do not publish or exchange content inside the app; taxpayer data is private input on the device (`crates/bir-core/src/profile.rs:474`). |
+| User-generated content visible to other users | No | Users do not publish or exchange content inside the app; taxpayer data is private input on the device (`crates/bir-core/src/profile.rs:475`, the `TaxpayerProfile` record). |
 | Chat or social interaction | No | No user-to-user messaging or social feature exists. |
 | Location collection or sharing | No precise-location feature | No location API is used; the bundle declares only `INTERNET` and `POST_NOTIFICATIONS` (`scripts/android_bundle.py:31`). |
 | Internet connectivity | Yes | The app contacts Buwiz for sign-in (`crates/bir-core/src/email_sign_in.rs`) and filing (`crates/bir-core/src/transport.rs`), and can read a user-chosen mailbox for BIR confirmations (`crates/bir-core/src/email/fetcher.rs:103-117`). |
