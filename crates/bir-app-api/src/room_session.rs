@@ -814,6 +814,7 @@ mod tests {
             email: Some(format!("{user_id}@example.test")),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
@@ -854,6 +855,7 @@ mod tests {
             email: Some("user-a@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
@@ -1033,6 +1035,7 @@ mod tests {
             email: Some("user-a@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         })
         .unwrap();
@@ -1210,6 +1213,7 @@ mod tests {
             email: Some("user-a@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         })
         .unwrap();
@@ -1451,6 +1455,7 @@ mod tests {
             email: Some("user-a@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         })
         .unwrap();
@@ -1550,6 +1555,7 @@ mod tests {
             email: Some("user-a@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         })
         .unwrap();
@@ -1726,6 +1732,7 @@ mod tests {
             email: Some("user-a@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         })
         .unwrap();
@@ -2319,6 +2326,7 @@ mod tests {
             email: Some("user-blocked@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored).unwrap();

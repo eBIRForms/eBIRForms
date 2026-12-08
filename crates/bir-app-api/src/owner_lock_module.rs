@@ -3590,6 +3590,7 @@ mod tests {
             email: Some("owner@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         })
         .unwrap();

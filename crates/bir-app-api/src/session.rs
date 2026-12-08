@@ -2856,6 +2856,7 @@ mod tests {
             email: Some(format!("{user_id}@example.test")),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
@@ -3984,6 +3985,7 @@ mod tests {
             email: Some("user-b@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         permit_claim_threads();
@@ -6287,6 +6289,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored_b).unwrap();
@@ -6337,6 +6340,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored_b, 1).expect("B's sign-in persists");
@@ -6387,6 +6391,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored_b, 1).expect("B's sign-in persists");
@@ -6436,6 +6441,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored_b, 1).expect("B's sign-in persists");
@@ -6563,6 +6569,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored_b).unwrap();
@@ -6945,6 +6952,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 100,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         let saved = {
@@ -7313,6 +7321,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored, 1).unwrap();
@@ -8412,6 +8421,7 @@ mod tests {
             email: Some(format!("{user_id}@example.test")),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
