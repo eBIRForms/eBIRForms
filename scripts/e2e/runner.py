@@ -3373,9 +3373,20 @@ def sign_out_test_account(agent, log):
     """Best-effort test-account cleanup: sign out through the account row before the app stops. Cleanup failure is
     logged but never hides the run's own failure."""
     try:
-        sign_in_step(agent, "account row", "click", "account-row")
-        sign_in_step(agent, "sign out", "click", "menu-logout")
-        sign_in_step(agent, "signed out", "wait-until", "--id", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
+        for label, args in [
+            ("account row", ("click", "account-row")),
+            ("account menu", ("wait-until", "--id", "menu-account", "--timeout-ms", "5000")),
+            ("account settings", ("click", "menu-account")),
+            ("account page", ("wait-until", "--id", "settings-nav-account", "--timeout-ms", "5000")),
+            ("open account page", ("click", "settings-nav-account")),
+            ("sign out row", ("wait-until", "--id", "settings-account-sign-out", "--timeout-ms", "5000")),
+            ("sign out", ("click", "settings-account-sign-out")),
+            ("confirm sign out", ("wait-until", "--id", "settings-sign-out-yes", "--timeout-ms", "5000")),
+            ("confirm yes", ("click", "settings-sign-out-yes")),
+            ("signed out", ("wait-until", "--id", "gate-start", "--timeout-ms", "20000")),
+            ("locked", ("wait-until", "--id", "locked-screen", "--timeout-ms", "5000")),
+        ]:
+            sign_in_step(agent, label, *args)
         log.line("sign-in-test", "sign-out", "signed out", 0)
         return True
     except SuiteError as error:

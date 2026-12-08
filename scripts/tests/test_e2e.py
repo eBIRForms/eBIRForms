@@ -4659,8 +4659,20 @@ class TestAccountsTestMode(unittest.TestCase):
                 return 0, "{}", ""
 
         self.assertTrue(E2E.sign_out_test_account(FakeAgent(), E2E.RunLog(echo=False)))
-        self.assertEqual(calls[2][0],
-                         ("wait-until", "--id", E2E.SIGN_IN_GATE_NODE, "--timeout-ms", "10000"))
+        self.assertEqual([call[0] for call in calls], [
+            ("click", "account-row"),
+            ("wait-until", "--id", "menu-account", "--timeout-ms", "5000"),
+            ("click", "menu-account"),
+            ("wait-until", "--id", "settings-nav-account", "--timeout-ms", "5000"),
+            ("click", "settings-nav-account"),
+            ("wait-until", "--id", "settings-account-sign-out", "--timeout-ms", "5000"),
+            ("click", "settings-account-sign-out"),
+            ("wait-until", "--id", "settings-sign-out-yes", "--timeout-ms", "5000"),
+            ("click", "settings-sign-out-yes"),
+            ("wait-until", "--id", "gate-start", "--timeout-ms", "20000"),
+            ("wait-until", "--id", "locked-screen", "--timeout-ms", "5000"),
+        ])
+        self.assertNotIn("menu-logout", "\n".join(" ".join(map(str, call[0])) for call in calls))
         self.assertNotIn("wait_until", "\n".join(" ".join(map(str, call[0])) for call in calls))
 
     def test_evidence_scanner_covers_report_log_receipt_and_screenshot_bytes(self):
