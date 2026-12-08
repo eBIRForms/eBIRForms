@@ -466,6 +466,17 @@ static ROOM_SOURCE_AFTER_SNAPSHOT: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
 
+/// The current stored account's practice fact when it is the room owner's. Anything else —
+/// nobody stored, another owner, or an unreadable store — is unknown, never a not-practice answer.
+fn stored_account_practice(owner: &Option<bir_core::account_session::OwnerKey>) -> Option<bool> {
+    let owner = owner.as_ref()?;
+    bir_core::cloud_account::load_stored_account_shared()
+        .ok()
+        .flatten()
+        .filter(|stored| bir_core::account_session::OwnerKey::of(stored).as_ref() == Some(owner))
+        .map(|stored| stored.practice)
+}
+
 /// The submission worker's rooms-mode source. Every tick's room Arc, owner and epoch are read
 /// from ONE machine snapshot; nothing is re-read from the newer session afterwards.
 fn session_room_source() -> bir_core::background_cron::RoomSource {
@@ -489,7 +500,7 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
         });
         let epoch = snap.epoch;
         snap.room.map(|(handle, _generation, room_id, _path)| {
-            let practice = room_id.as_ref().is_some_and(|room| {
+            let row_practice = room_id.as_ref().is_some_and(|room| {
                 bir_core::rooms::device_store_here()
                     .with(false, |store| store.room(room))
                     .ok()
@@ -497,6 +508,7 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
                     .flatten()
                     .is_some_and(|record| record.practice)
             });
+            let practice = stored_account_practice(&owner).unwrap_or(row_practice);
             let key = match room_id {
                 Some(room) => format!("room:{}", room.as_str()),
                 None => "legacy".to_owned(),
@@ -6322,6 +6334,407 @@ mod tests {
                 bir_core::background_cron::token_transport_counts(),
                 (0, 0),
                 "the app practice refusal still reached the test transport"
+            );
+            stop.stop();
+            worker.await.unwrap();
+        });
+    }
+
+    /// The app's production room source refuses a practice account before the test transport even
+    /// when its room row carries no practice mark and the process-wide practice flag was never set.
+    #[test]
+    fn app_room_source_refuses_a_practice_account_before_transport_without_the_row() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::forms::{FilingStatus, form_2551q::Item13Election};
+        use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
+        let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
+        let _turn = crate::session::test_turn();
+        crate::session::reset_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                crate::session::reset_for_tests();
+                bir_core::platform::set_device_dir_override(None);
+                bir_core::transport::set_practice_account(false);
+                bir_core::background_cron::set_submission_paused(true);
+                bir_core::background_cron::use_token_fetching_transport(false);
+                bir_core::account_session::cache_owner(None);
+            }
+        }
+        let _reset = Reset;
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::here();
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let server = "http://localhost:3008";
+        let user = "practice-user";
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: server.to_owned(),
+            access_token: "access-practice-user".to_owned(),
+            refresh_token: "refresh-practice-user".to_owned(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: user.to_owned(),
+            email: Some("practice-user@example.test".to_owned()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: true,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        bir_core::transport::set_practice_account(false);
+        let room = room_id_for(server, user);
+        bir_core::rooms::forget_ephemeral_device_store();
+        let store = DeviceStore::open(&layout).unwrap();
+        layout.create_room_dir(&room).unwrap();
+        store
+            .add_room(&RoomRecord {
+                room_id: room.clone(),
+                origin: server.to_owned(),
+                user_id: user.to_owned(),
+                email: Some("practice-user@example.test".to_owned()),
+                created_at: "2026-12-06T00:00:00+00:00".to_owned(),
+                from_legacy: false,
+                practice: false,
+            })
+            .unwrap();
+        let claimant = bir_core::legacy_claim::Claimant {
+            server_url: server.to_owned(),
+            user_id: user.to_owned(),
+            email: Some("practice-user@example.test".to_owned()),
+            practice: true,
+        };
+        let _ = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
+            .unwrap()
+            .start(&claimant);
+        let (db, _) = crate::session::open_room_in_place_for_test_with_practice(
+            &layout,
+            room,
+            user.to_owned(),
+            server.to_owned(),
+            true,
+        )
+        .unwrap();
+        crate::account_gate::set_unlocked(true);
+        bir_core::background_cron::set_submission_paused(false);
+        let mut profile = demo_profile();
+        profile
+            .tax_elections
+            .push(bir_core::profile::TaxElectionHistory {
+                taxable_year: 2024,
+                election: bir_core::profile::IncomeTaxElection::GraduatedUnspecified,
+                elected_at: chrono::NaiveDateTime::default(),
+                source_form: "2551Qv2018".to_string(),
+            });
+        profile.ensure_profile_version_ledger();
+        let queued_tin = profile.tin.full();
+        {
+            let guard = db.lock().unwrap();
+            guard.save_profile(profile.clone()).unwrap();
+            let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_effective_profile(
+                &profile, 2024, 1,
+            );
+            draft.item_13_election = Item13Election::Graduated;
+            draft.transition_to_queued().unwrap();
+            guard.save_queued_2551q_draft_and_election(&draft).unwrap();
+        }
+        let source = session_room_source();
+        assert!(
+            source().is_some(),
+            "the practice account's room has no worker tick"
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            let stop = bir_core::background_cron::CronStop::new();
+            let worker = tokio::spawn(bir_core::background_cron::run_cron_jobs(
+                source,
+                stop.clone(),
+            ));
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let final_draft = loop {
+                let draft = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued_tin, 2024, 1)
+                    .unwrap()
+                    .unwrap();
+                assert_ne!(
+                    draft.status,
+                    FilingStatus::Submitted,
+                    "a practice account reached the submission path"
+                );
+                if draft.status == FilingStatus::Draft {
+                    break draft;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the app practice refusal did not return the return to Draft: {:?}",
+                    draft.status
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            };
+            assert_eq!(
+                final_draft.last_error.as_deref(),
+                Some(
+                    "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+                )
+            );
+            assert!(final_draft.submitted_payload.is_none());
+            assert_eq!(
+                bir_core::background_cron::token_transport_counts(),
+                (0, 0),
+                "the app practice refusal still reached the test transport"
+            );
+            stop.stop();
+            worker.await.unwrap();
+        });
+    }
+
+    /// When the account store cannot be read, the account's status is unknown rather than
+    /// not-practice: the room row's mark remains the fail-closed decision.
+    #[test]
+    fn app_room_source_lets_the_row_decide_when_account_status_is_unreadable() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
+        let _turn = crate::session::test_turn();
+        crate::session::reset_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                crate::session::reset_for_tests();
+                bir_core::platform::set_device_dir_override(None);
+                bir_core::account_session::cache_owner(None);
+            }
+        }
+        let _reset = Reset;
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::here();
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let server = "http://localhost:3008";
+        let user = "practice-user";
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: server.to_owned(),
+            access_token: "access-practice-user".to_owned(),
+            refresh_token: "refresh-practice-user".to_owned(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: user.to_owned(),
+            email: Some("practice-user@example.test".to_owned()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let room = room_id_for(server, user);
+        bir_core::rooms::forget_ephemeral_device_store();
+        let store = DeviceStore::open(&layout).unwrap();
+        layout.create_room_dir(&room).unwrap();
+        store
+            .add_room(&RoomRecord {
+                room_id: room.clone(),
+                origin: server.to_owned(),
+                user_id: user.to_owned(),
+                email: Some("practice-user@example.test".to_owned()),
+                created_at: "2026-12-06T00:00:00+00:00".to_owned(),
+                from_legacy: false,
+                practice: true,
+            })
+            .unwrap();
+        let claimant = bir_core::legacy_claim::Claimant {
+            server_url: server.to_owned(),
+            user_id: user.to_owned(),
+            email: Some("practice-user@example.test".to_owned()),
+            practice: true,
+        };
+        let _ = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
+            .unwrap()
+            .start(&claimant);
+        let (_db, _) = crate::session::open_room_in_place_for_test_with_practice(
+            &layout,
+            room,
+            user.to_owned(),
+            server.to_owned(),
+            true,
+        )
+        .unwrap();
+        std::fs::write(
+            layout.device_dir().join("buwiz-cloud-account.json"),
+            b"not json",
+        )
+        .unwrap();
+        let source = session_room_source();
+        let tick = source().expect("the open room has a worker tick");
+        assert!(
+            tick.practice,
+            "an unreadable account status beat the practice row"
+        );
+    }
+
+    /// A refreshed not-practice account files through the app worker even when its first-PIN
+    /// row still carries the practice mark. The token-fetching transport proves the send.
+    #[test]
+    fn app_room_source_lets_a_refreshed_not_practice_account_send_despite_the_row() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::forms::{FilingStatus, form_2551q::Item13Election};
+        use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
+        let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
+        let _turn = crate::session::test_turn();
+        crate::session::reset_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                crate::session::reset_for_tests();
+                bir_core::platform::set_device_dir_override(None);
+                bir_core::transport::set_practice_account(false);
+                bir_core::background_cron::set_submission_paused(true);
+                bir_core::background_cron::use_token_fetching_transport(false);
+                bir_core::account_session::cache_owner(None);
+            }
+        }
+        let _reset = Reset;
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::here();
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let server = "http://localhost:3008";
+        let user = "practice-user";
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: server.to_owned(),
+            access_token: "access-practice-user".to_owned(),
+            refresh_token: "refresh-practice-user".to_owned(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: user.to_owned(),
+            email: Some("practice-user@example.test".to_owned()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: true,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        bir_core::transport::set_practice_account(false);
+        let room = room_id_for(server, user);
+        bir_core::rooms::forget_ephemeral_device_store();
+        let store = DeviceStore::open(&layout).unwrap();
+        layout.create_room_dir(&room).unwrap();
+        store
+            .add_room(&RoomRecord {
+                room_id: room.clone(),
+                origin: server.to_owned(),
+                user_id: user.to_owned(),
+                email: Some("practice-user@example.test".to_owned()),
+                created_at: "2026-12-06T00:00:00+00:00".to_owned(),
+                from_legacy: false,
+                practice: true,
+            })
+            .unwrap();
+        let claimant = bir_core::legacy_claim::Claimant {
+            server_url: server.to_owned(),
+            user_id: user.to_owned(),
+            email: Some("practice-user@example.test".to_owned()),
+            practice: true,
+        };
+        let _ = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
+            .unwrap()
+            .start(&claimant);
+        let (db, _) = crate::session::open_room_in_place_for_test_with_practice(
+            &layout,
+            room,
+            user.to_owned(),
+            server.to_owned(),
+            true,
+        )
+        .unwrap();
+        let mut refreshed = stored.clone();
+        refreshed.practice = false;
+        bir_core::account_session::save_stored(&refreshed).unwrap();
+        crate::account_gate::set_unlocked(true);
+        bir_core::background_cron::set_submission_paused(false);
+        let mut profile = demo_profile();
+        profile
+            .tax_elections
+            .push(bir_core::profile::TaxElectionHistory {
+                taxable_year: 2024,
+                election: bir_core::profile::IncomeTaxElection::GraduatedUnspecified,
+                elected_at: chrono::NaiveDateTime::default(),
+                source_form: "2551Qv2018".to_string(),
+            });
+        profile.ensure_profile_version_ledger();
+        let queued_tin = profile.tin.full();
+        {
+            let guard = db.lock().unwrap();
+            guard.save_profile(profile.clone()).unwrap();
+            let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_effective_profile(
+                &profile, 2024, 1,
+            );
+            draft.item_13_election = Item13Election::Graduated;
+            draft.transition_to_queued().unwrap();
+            guard.save_queued_2551q_draft_and_election(&draft).unwrap();
+        }
+        let source = session_room_source();
+        let via = bir_core::rooms::device_store_here()
+            .with(false, |store| store.room(&room_id_for(server, user)))
+            .unwrap()
+            .flatten();
+        assert!(
+            via.is_some_and(|record| record.practice),
+            "device_store_here lost the practice row"
+        );
+        assert!(
+            source().is_some(),
+            "the app's registered practice room has no worker tick"
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            let stop = bir_core::background_cron::CronStop::new();
+            let worker = tokio::spawn(bir_core::background_cron::run_cron_jobs(
+                source,
+                stop.clone(),
+            ));
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let final_draft = loop {
+                let draft = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued_tin, 2024, 1)
+                    .unwrap()
+                    .unwrap();
+                if draft.status == FilingStatus::Submitted {
+                    break draft;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the refreshed not-practice account was not sent: {:?}",
+                    draft.status
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            };
+            assert_ne!(
+                final_draft.last_error.as_deref(),
+                Some(
+                    "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+                ),
+                "the refreshed account still got the practice refusal"
+            );
+            assert_eq!(
+                bir_core::background_cron::token_transport_counts(),
+                (1, 1),
+                "the refreshed account did not reach the test transport exactly once"
             );
             stop.stop();
             worker.await.unwrap();
