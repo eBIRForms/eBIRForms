@@ -289,9 +289,15 @@ where
     if tokens.refresh_token.is_empty() {
         return Err("The server did not return a refresh token. Sign in again.".to_string());
     }
-    let (user_id, email, practice) =
-        cloud_account::load_profile(&mut http, &api_origin, &tokens.access_token)
-            .map_err(login_error)?;
+    // bir-mcp signs into the app's shared store, so a server that does not answer the practice
+    // bit is not ordinary evidence here: store the fail-closed practice answer.
+    let (user_id, email, practice) = cloud_account::load_profile_with_practice_presence(
+        &mut http,
+        &api_origin,
+        &tokens.access_token,
+    )
+    .map_err(login_error)?;
+    let practice = practice.unwrap_or(true);
     let now = (hooks.now)();
     store.save(&session_from_tokens(
         &api_origin,

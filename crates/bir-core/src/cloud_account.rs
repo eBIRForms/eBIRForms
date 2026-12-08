@@ -723,11 +723,11 @@ pub fn refresh_tokens(
 
 /// `GET /me`: user id, email, and whether this is a practice account. An
 /// older server omits `practice`; anything but `true` means a real account.
-pub fn load_profile(
+fn load_profile_answer(
     http: &mut dyn Http,
     server_url: &str,
     access_token: &str,
-) -> Result<(String, Option<String>, bool), CloudError> {
+) -> Result<(String, Option<String>, Option<bool>), CloudError> {
     let response = http.exchange(&HttpRequest {
         method: "GET",
         url: format!("{server_url}/me"),
@@ -748,12 +748,28 @@ pub fn load_profile(
         .and_then(Value::as_str)
         .filter(|email| !email.is_empty())
         .map(str::to_owned);
-    // The status bit is safety evidence: an absent or malformed answer is never ordinary.
-    let practice = value
-        .get("practice")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
+    let practice = value.get("practice").and_then(Value::as_bool);
     Ok((user_id, email, practice))
+}
+
+/// The profile's practice bit, when this account server answers one. Older servers without the
+/// bit keep their previous ordinary meaning here; callers that cannot accept that ambiguity decide
+/// their own fail-closed answer.
+pub fn load_profile_with_practice_presence(
+    http: &mut dyn Http,
+    server_url: &str,
+    access_token: &str,
+) -> Result<(String, Option<String>, Option<bool>), CloudError> {
+    load_profile_answer(http, server_url, access_token)
+}
+
+pub fn load_profile(
+    http: &mut dyn Http,
+    server_url: &str,
+    access_token: &str,
+) -> Result<(String, Option<String>, bool), CloudError> {
+    let (user_id, email, practice) = load_profile_answer(http, server_url, access_token)?;
+    Ok((user_id, email, practice.unwrap_or(false)))
 }
 
 /// Keep the access token fresh. A network failure keeps the previous tokens
