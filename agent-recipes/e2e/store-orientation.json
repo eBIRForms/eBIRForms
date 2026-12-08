@@ -4,9 +4,11 @@
  "app": "bir-shell",
  "steps": [
   {
-   "id": "settle",
-   "op": "wait",
-   "timeout_ms": 100
+   "id": "quiet",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "exists": false
   }
  ]
 }

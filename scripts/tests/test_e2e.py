@@ -3484,6 +3484,7 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual((landscape.get("ios"), landscape.get("rotate")),
                          ("store-capture-phone-landscape.json", "landscape"))
         self.assertNotIn("file", landscape)
+        self.assertIs(entries["store-orientation-start"].get("observe"), True)
         for orientation in ("store-orientation-start", "store-orientation-finish"):
             self.assertEqual(entries[orientation].get("ios"), "store-orientation.json", orientation)
             self.assertNotIn("file", entries[orientation], orientation)

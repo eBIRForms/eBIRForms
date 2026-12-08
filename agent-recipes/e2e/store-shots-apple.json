@@ -27,6 +27,7 @@
   {
    "name": "store-orientation-start",
    "required": true,
+   "observe": true,
    "ios": "store-orientation.json",
    "rotate": "portrait"
   },
