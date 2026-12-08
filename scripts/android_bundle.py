@@ -28,7 +28,14 @@ PHONE_ABIS = {"arm64-v8a", "armeabi-v7a"}
 # The permissions the store listing and its Data safety answers are written for. A bundle that asks for another (a
 # camera or microphone switched on in nsh.json, USE_BIOMETRIC once fingerprint unlock is in) needs both brought up to
 # date first, and then this list.
-STORE_PERMISSIONS = {"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"}
+STORE_PERMISSIONS = {"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS",
+                     # The kit's runtime reads the default network's state in every view (nsh #2875); a normal
+                     # install-time permission, no prompt, nothing collected. The owner's decision, 2026-12-08.
+                     "android.permission.ACCESS_NETWORK_STATE"}
+# The kit keeps the receivers it registers at run time to the app before Android 13 with a permission the app
+# defines itself (nsh #3522): allowed only by its exact name for the bundle's own application id, and only when the
+# manifest defines it at protection level signature — never another package's, never a weaker level.
+RECEIVER_PERMISSION_SUFFIX = ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 # What the app's library must say about itself, read from its bytes: the only check a build setting cannot fool. A
 # release build resolves the production addresses (bir_core::cloud_account, PRODUCTION_SERVER_URL and
 # PRODUCTION_ACCOUNT_URL). A debug build, or one built with debug assertions, resolves the development server and
@@ -184,9 +191,18 @@ def check(bundle: Path, package: str, version_code: int, target_sdk: int, gmail:
         if app.get("debuggable") not in (None, "false"):
             problems.append("the app is debuggable")
     asked = {element.get("name") for tag in ("uses-permission", "uses-permission-sdk-23") for element in manifest.find(tag)}
-    if not asked <= STORE_PERMISSIONS:
-        problems.append(f"permissions {sorted(p or '?' for p in asked - STORE_PERMISSIONS)} are not among the ones the "
-                        "store listing declares (STORE_PERMISSIONS)")
+    receiver = package + RECEIVER_PERMISSION_SUFFIX
+    if not asked <= STORE_PERMISSIONS | {receiver}:
+        problems.append(f"permissions {sorted(p or '?' for p in asked - STORE_PERMISSIONS - {receiver})} are not among "
+                        "the ones the store listing declares (STORE_PERMISSIONS)")
+    if receiver in asked:
+        definitions = [element for element in manifest.find("permission") if element.get("name") == receiver]
+        if not definitions:
+            problems.append(f"{receiver} is asked for but the manifest does not define it: the receivers it protects "
+                            "would throw on Android 12 and below")
+        elif any(element.get("protectionLevel") != "signature" for element in definitions):
+            problems.append(f"{receiver} is not defined at protection level signature: the app's own receivers would "
+                            "not be the app's alone")
     abis = {name.split("/")[2] for name in names if name.startswith("base/lib/") and name.count("/") >= 3}
     if not abis:
         problems.append("no native code under base/lib/")
