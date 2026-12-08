@@ -176,6 +176,9 @@ MOCK_TRUST_KEY = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
 ACCOUNTS_ENV = "E2E_ACCOUNTS"
 MOCK_ACCOUNT_URL_ENV = "E2E_MOCK_ACCOUNT_URL"
 TEST_ACCOUNT_EMAIL = "jane@buwiz.com"
+# An invented four-digit device PIN for the first-sign-in local device enrolment. It is independent of the
+# six-digit verification code and is typed on stdin so it never becomes a command argument.
+TEST_ACCOUNT_DEVICE_PIN = "4826"
 TEST_SERVER_URL = "https://api.buwiz.com"
 TEST_ACCOUNT_URL = "https://account.buwiz.com"
 VERIFICATION_CODE_ENV = "VERIFICATION_CODE"
@@ -3211,6 +3214,8 @@ def parse_args(argv):
         raise SuiteError(f"--mock-state needs an absolute path, not {args.mock_state}")
     if args.accounts in ("mock", "test") and args.db:
         raise SuiteError(f"--accounts {args.accounts} runs in rooms mode in its own device folder and cannot take --db")
+    if args.accounts == "test" and args.allow_send:
+        raise SuiteError("--accounts test refuses --allow-send: the production-account mode never rehearses a send")
     if args.target == "android" and args.accounts == "test":
         raise SuiteError("--accounts test is not supported on android")
     return args
@@ -3331,7 +3336,11 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
         ("continue", ("click", "gate-continue"), None),
         ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), code),
-        ("signed in", ("wait-until", "--id", "frame", "--timeout-ms", "30000"), None),
+        ("set PIN page", ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"), None),
+        ("set PIN", ("type", "set-pin-first", "--stdin", "--no-read-back"), TEST_ACCOUNT_DEVICE_PIN),
+        ("set PIN again", ("type", "set-pin-again", "--stdin", "--no-read-back"), TEST_ACCOUNT_DEVICE_PIN),
+        ("set PIN done", ("click", "set-pin-done"), None),
+        ("signed in", ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
         if label == "code" and before_code is not None:

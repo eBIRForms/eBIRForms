@@ -4504,6 +4504,10 @@ class TestAccountsTestMode(unittest.TestCase):
             E2E.launch_env({**base, "VERIFICATION_CODE": "123456", "BIR_SFTP_LIVE": "1"}, "token", "addr",
                            accounts="test")
 
+    def test_test_mode_refuses_allow_send_before_launch(self):
+        with self.assertRaisesRegex(E2E.SuiteError, "--accounts test refuses --allow-send"):
+            E2E.parse_args(["macos", "smoke", "--accounts", "test", "--allow-send"])
+
     def test_launch_env_uses_production_account_urls_without_passing_the_code_to_the_app(self):
         with tempfile.TemporaryDirectory() as device:
             marker = Path(device) / "marker"
@@ -4626,14 +4630,23 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertEqual(result["status"], "pass")
         self.assertEqual(calls[5][1], "135790")
         self.assertEqual(sum(call[1] == "135790" for call in calls), 1)
+        self.assertRegex(E2E.TEST_ACCOUNT_DEVICE_PIN, r"^\d{4}$")
+        self.assertNotEqual(E2E.TEST_ACCOUNT_DEVICE_PIN, "135790")
+        self.assertNotIn(E2E.TEST_ACCOUNT_DEVICE_PIN, "135790")
+        self.assertEqual(sum(call[1] == E2E.TEST_ACCOUNT_DEVICE_PIN for call in calls), 2)
         flattened = "\n".join(" ".join(map(str, call[0])) for call in calls)
         self.assertNotIn("135790", flattened)
+        self.assertNotIn(E2E.TEST_ACCOUNT_DEVICE_PIN, flattened)
         self.assertNotIn("--screenshot", flattened)
         self.assertIn("jane@buwiz.com", flattened)
         self.assertIn("--stdin", flattened)
         self.assertEqual(calls[1][0], ("wait-until", "--id", "gate-email", "--timeout-ms", "10000"))
         self.assertEqual(calls[4][0], ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"))
-        self.assertEqual(calls[6][0], ("wait-until", "--id", "frame", "--timeout-ms", "30000"))
+        self.assertEqual(calls[6][0], ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"))
+        self.assertEqual(calls[7][0], ("type", "set-pin-first", "--stdin", "--no-read-back"))
+        self.assertEqual(calls[8][0], ("type", "set-pin-again", "--stdin", "--no-read-back"))
+        self.assertEqual(calls[9][0], ("click", "set-pin-done"))
+        self.assertEqual(calls[10][0], ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"))
         self.assertIn("wait-until", flattened)
         self.assertNotIn("wait_until", flattened)
 
@@ -4660,6 +4673,18 @@ class TestAccountsTestMode(unittest.TestCase):
             self.assertEqual(E2E.evidence_file_with_secret(root, "135790"), root / "shot.png")
             (root / "run.log").write_bytes(b"log-bytes-135790")
             self.assertEqual(E2E.evidence_files_with_secret(root, "135790"), [root / "run.log", root / "shot.png"])
+
+    def test_the_verification_code_is_masked_in_a_receipt_log_line_and_recipe_param_dump(self):
+        log = E2E.RunLog(secrets_=["135790"], echo=False)
+        line = log.line("recipe", "x", "failure quoted 135790", 0)
+        self.assertNotIn("135790", line)
+        dumped = json.dumps(E2E.redact_evidence_value({"params": {"code": "135790"}, "lines": [line]}, log))
+        self.assertNotIn("135790", dumped)
+        with tempfile.TemporaryDirectory() as folder:
+            receipt = Path(folder) / "receipt.json"
+            receipt.write_text('{"steps":[{"params":{"code":"135790"}}],"error":"135790"}', encoding="utf-8")
+            E2E.redact_file(receipt, log)
+            self.assertNotIn("135790", receipt.read_text(encoding="utf-8"))
 
     def test_test_mode_refuses_sign_in_recipes_and_another_email(self):
         context = {"launched": True, "env": {}, "accounts": "test", "target": "macos", "form_factor": "desktop", "features": []}
@@ -4728,7 +4753,7 @@ class TestAccountsTestMode(unittest.TestCase):
 
             def run(self, *args, timeout=600, input_text=None):
                 calls.append(args)
-                if len(calls) == 7:
+                if len(calls) == 11:
                     return 1, "", "gate-code-boxes contain 135790"
                 return 0, "{}", ""
 
@@ -4801,7 +4826,7 @@ class TestAccountsTestMode(unittest.TestCase):
                 pass
 
             def run(self, *args, timeout=600, input_text=None):
-                if getattr(self, "calls", 0) == 6:
+                if getattr(self, "calls", 0) == 10:
                     return 1, "", "signed-in timeout"
                 self.calls = getattr(self, "calls", 0) + 1
                 return 0, "{}", ""
@@ -4867,7 +4892,7 @@ class TestAccountsTestMode(unittest.TestCase):
         class FakeAgent:
             def run(self, *args, timeout=600, input_text=None):
                 calls.append((args, input_text))
-                if len(calls) == 7:
+                if len(calls) == 11:
                     return 1, "", "gate-code-boxes contain 135790"
                 return 0, "{}", ""
 
