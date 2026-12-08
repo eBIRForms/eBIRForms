@@ -195,14 +195,21 @@ def check(bundle: Path, package: str, version_code: int, target_sdk: int, gmail:
     if not asked <= STORE_PERMISSIONS | {receiver}:
         problems.append(f"permissions {sorted(p or '?' for p in asked - STORE_PERMISSIONS - {receiver})} are not among "
                         "the ones the store listing declares (STORE_PERMISSIONS)")
-    if receiver in asked:
-        definitions = [element for element in manifest.find("permission") if element.get("name") == receiver]
-        if not definitions:
-            problems.append(f"{receiver} is asked for but the manifest does not define it: the receivers it protects "
-                            "would throw on Android 12 and below")
-        elif any(element.get("protectionLevel") != "signature" for element in definitions):
-            problems.append(f"{receiver} is not defined at protection level signature: the app's own receivers would "
-                            "not be the app's alone")
+    # Every permission the manifest DEFINES is validated, requested or not: the only definition allowed at all is
+    # the app's own receiver permission, at exactly signature — a weaker or foreign definition protects nothing and
+    # misleads the review.
+    definitions = manifest.find("permission")
+    for element in definitions:
+        if element.get("name") != receiver:
+            problems.append(f"the manifest defines permission {element.get('name')!r}: the only definition a store "
+                            f"bundle may carry is {receiver}")
+    own = [element for element in definitions if element.get("name") == receiver]
+    if any(element.get("protectionLevel") != "signature" for element in own):
+        problems.append(f"{receiver} is not defined at protection level signature: the app's own receivers would "
+                        "not be the app's alone")
+    if receiver in asked and not own:
+        problems.append(f"{receiver} is asked for but the manifest does not define it: the receivers it protects "
+                        "would throw on Android 12 and below")
     abis = {name.split("/")[2] for name in names if name.startswith("base/lib/") and name.count("/") >= 3}
     if not abis:
         problems.append("no native code under base/lib/")

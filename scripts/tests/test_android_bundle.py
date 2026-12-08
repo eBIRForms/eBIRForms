@@ -311,6 +311,32 @@ class PermissionTests(unittest.TestCase):
         problems = self.check(manifest)
         self.assertTrue(any("signature" in p or "define" in p for p in problems), problems)
 
+    def test_defined_weak_and_not_requested_is_refused(self):
+        # the definition is validated whether or not the permission is ever requested
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"],
+                                  permissions=[{"name": self.RECEIVER, "protectionLevel": "normal"}])
+        problems = self.check(manifest)
+        self.assertTrue(any("signature" in p for p in problems), problems)
+
+    def test_defined_signature_and_not_requested_is_allowed(self):
+        # allowed: the kit may define without use — defining is what gives the signature permission its meaning
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"],
+                                  permissions=[{"name": self.RECEIVER, "protectionLevel": "signature"}])
+        self.assertEqual(self.check(manifest), [])
+
+    def test_an_unrelated_defined_permission_is_refused(self):
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"],
+                                  permissions=[{"name": "com.buwiz.ebirforms.SOMETHING_ELSE", "protectionLevel": "signature"}])
+        problems = self.check(manifest)
+        self.assertTrue(any("SOMETHING_ELSE" in p for p in problems), problems)
+
+    def test_a_second_weaker_copy_is_refused(self):
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"],
+                                  permissions=[{"name": self.RECEIVER, "protectionLevel": "signature"},
+                                               {"name": self.RECEIVER, "protectionLevel": "normal"}])
+        problems = self.check(manifest)
+        self.assertTrue(any("signature" in p for p in problems), problems)
+
     def test_a_third_unknown_permission_is_still_refused(self):
         manifest = proto_manifest(uses_permissions=["android.permission.INTERNET", "android.permission.CAMERA"])
         problems = self.check(manifest)
