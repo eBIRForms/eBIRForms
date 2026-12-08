@@ -187,7 +187,10 @@
   },
   {
    "name": "sign-out",
-   "needs_accounts": "mock",
+   "needs_accounts": [
+    "mock",
+    "test"
+   ],
    "desktop": "sign-out-mock-desktop.wants",
    "linux": "sign-out-mock-phone.wants",
    "phone": "sign-out-mock-phone.wants"

@@ -176,6 +176,9 @@ MOCK_TRUST_KEY = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
 ACCOUNTS_ENV = "E2E_ACCOUNTS"
 MOCK_ACCOUNT_URL_ENV = "E2E_MOCK_ACCOUNT_URL"
 TEST_ACCOUNT_EMAIL = "jane@buwiz.com"
+# An invented four-digit device PIN for the first-sign-in local device enrolment. It is independent of the
+# six-digit verification code and is typed on stdin so it never becomes a command argument.
+TEST_ACCOUNT_DEVICE_PIN = "4826"
 TEST_SERVER_URL = "https://api.buwiz.com"
 TEST_ACCOUNT_URL = "https://account.buwiz.com"
 VERIFICATION_CODE_ENV = "VERIFICATION_CODE"
@@ -3211,8 +3214,8 @@ def parse_args(argv):
         raise SuiteError(f"--mock-state needs an absolute path, not {args.mock_state}")
     if args.accounts in ("mock", "test") and args.db:
         raise SuiteError(f"--accounts {args.accounts} runs in rooms mode in its own device folder and cannot take --db")
-    if args.target == "android" and args.accounts == "test":
-        raise SuiteError("--accounts test is not supported on android")
+    if args.accounts == "test" and args.allow_send:
+        raise SuiteError("--accounts test refuses --allow-send: the production-account mode never rehearses a send")
     return args
 
 
@@ -3331,7 +3334,11 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
         ("continue", ("click", "gate-continue"), None),
         ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), code),
-        ("signed in", ("wait-until", "--id", "frame", "--timeout-ms", "30000"), None),
+        ("set PIN page", ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"), None),
+        ("set PIN", ("type", "set-pin-first", "--stdin", "--no-read-back"), TEST_ACCOUNT_DEVICE_PIN),
+        ("set PIN again", ("type", "set-pin-again", "--stdin", "--no-read-back"), TEST_ACCOUNT_DEVICE_PIN),
+        ("set PIN done", ("click", "set-pin-done"), None),
+        ("signed in", ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
         if label == "code" and before_code is not None:
@@ -3360,17 +3367,48 @@ def report_pending_test_sign_in(env, log):
     return "pending, not cancelled: local pending sign-in state removed"
 
 
-def sign_out_test_account(agent, log):
-    """Best-effort test-account cleanup: sign out through the account row before the app stops. Cleanup failure is
-    logged but never hides the run's own failure."""
+def sign_out_test_account(agent, log, form_factor="desktop", target="macos"):
+    """Best-effort test-account cleanup through Settings > Account. An already signed-out gate is success: the
+    suite's own sign-out recipe may have done the cleanup first. Failure stays visible and fails the run."""
+    narrow = form_factor == "phone" or target == "linux"
+    if narrow:
+        first = ("account menu", ("click", "nb-avatar"))
+        rest = [
+            ("settings menu", ("wait-until", "--id", "nb-menu-settings", "--timeout-ms", "5000")),
+            ("open settings", ("click", "nb-menu-settings")),
+        ]
+    else:
+        first = ("account row", ("click", "account-row"))
+        rest = [
+            ("account menu", ("wait-until", "--id", "menu-account", "--timeout-ms", "5000")),
+            ("account settings", ("click", "menu-account")),
+        ]
+    rest += [
+        ("account page", ("wait-until", "--id", "settings-nav-account", "--timeout-ms", "5000")),
+        ("open account page", ("click", "settings-nav-account")),
+        ("sign out row", ("wait-until", "--id", "settings-account-sign-out", "--timeout-ms", "5000")),
+        ("sign out", ("click", "settings-account-sign-out")),
+        ("confirm sign out", ("wait-until", "--id", "settings-sign-out-yes", "--timeout-ms", "5000")),
+        ("confirm yes", ("click", "settings-sign-out-yes")),
+        ("signed out", ("wait-until", "--id", "gate-start", "--timeout-ms", "20000")),
+        ("locked", ("wait-until", "--id", "locked-screen", "--timeout-ms", "5000")),
+    ]
     try:
-        sign_in_step(agent, "account row", "click", "account-row")
-        sign_in_step(agent, "sign out", "click", "menu-logout")
-        sign_in_step(agent, "signed out", "wait-until", "--id", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
+        try:
+            sign_in_step(agent, first[0], *first[1])
+        except SuiteError as first_error:
+            try:
+                sign_in_step(agent, "already signed out", "wait-until", "--id", "gate-start", "--timeout-ms", "1000")
+            except SuiteError:
+                raise first_error from None
+            log.line("sign-in-test", "sign-out", "already signed out", 0)
+            return True
+        for label, args in rest:
+            sign_in_step(agent, label, *args)
         log.line("sign-in-test", "sign-out", "signed out", 0)
         return True
     except SuiteError as error:
-        log.line("sign-in-test", "sign-out", f"not completed: {error}", 0)
+        log.line("sign-in-test", "sign-out", f"not completed: {error}; the account may still be signed in", 0)
         return False
 
 
@@ -3718,7 +3756,10 @@ def run(args):
     finally:
         try:
             if test_signin_done and window is not None:
-                header["test_sign_out"] = sign_out_test_account(window, log)
+                header["test_sign_out"] = sign_out_test_account(window, log, form_factor=form_factor, target=args.target)
+                if not header["test_sign_out"]:
+                    results.append({"name": "test-account-sign-out", "status": "fail", "ms": 0,
+                                    "note": "the account may still be signed in"})
             stop(proc, log)
             if proc is not None:
                 close_device(args.target, addr, env, log)
