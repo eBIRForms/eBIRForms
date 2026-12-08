@@ -255,6 +255,10 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   });
   cleanup(() => hotkey.stop());
 
+  // The Windows session-lock watch starts here, at the shell's mount, where a reactive runtime is entered: the
+  // main-thread queue it needs panics without one, so the 250 ms tick must never queue it. Off Windows it is a no-op.
+  native.startSessionWatch();
+
   // What Rust has for us: a second launch, the menu refresh counter, the updater's commands.
   updates.announce();
   let seenRevision = 0;
