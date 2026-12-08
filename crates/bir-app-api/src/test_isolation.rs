@@ -3,6 +3,53 @@
 //! break the session binding an unrelated test (the form suites) is mid-check on.
 //! The pattern is the lock tests' `isolated`; this is the single shared copy.
 
+// The child does not run through Cargo: it is the already-built test binary, so Cargo
+// needs no variable of its own. Windows needs the standard process/profile locations;
+// the portable rows cover Unix test beds, temporary files and diagnostics. Everything
+// else starts empty, then the pinned safety variables below are added explicitly.
+const CHILD_ENV_ALLOWLIST: &[&str] = &[
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "COMSPEC",
+    "PATH",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "HOME",
+    "TMPDIR",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "RUST_BACKTRACE",
+    "RUST_LOG",
+];
+
+// Give the child only the explicit allow-list. Enumerating app keys and removing only
+// those leaves a spawn-time window: a parallel test can add an app key after the
+// enumeration and have it inherited anyway.
+fn copy_child_environment(command: &mut std::process::Command) {
+    let inherited: Vec<(String, String)> = std::env::vars()
+        .filter(|(key, _)| {
+            CHILD_ENV_ALLOWLIST
+                .iter()
+                .any(|allowed| key.eq_ignore_ascii_case(allowed))
+        })
+        .collect();
+    command.env_clear();
+    for (key, value) in inherited {
+        command.env(key, value);
+    }
+}
+
 /// Run `body` in a child process unless already in it. `test_path` is the test's full
 /// harness path (`session::tests::…`), which the child re-runs `--exact`.
 pub(crate) fn run_in_child(test_path: &str, body: impl FnOnce()) {
@@ -12,16 +59,10 @@ pub(crate) fn run_in_child(test_path: &str, body: impl FnOnce()) {
         return;
     }
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    copy_child_environment(&mut command);
     command
         .args(["--exact", test_path, "--nocapture"])
         .env(CHILD, test_path);
-    // The parent's environment is process-wide: a parallel test mid-mutation of any
-    // app key would be inherited here. The child starts from the pinned safety set only.
-    for (key, _) in std::env::vars() {
-        if key.starts_with("BIR_") || key.starts_with("BUWIZ_") || key.starts_with("EBIR_") {
-            command.env_remove(&key);
-        }
-    }
     command
         .env("EBIR_TEST_ENV", "1")
         .env("BIR_AUTH_BYPASS", "1")
@@ -49,14 +90,10 @@ pub(crate) fn isolate() -> bool {
         .to_string();
     let mut command =
         std::process::Command::new(std::env::current_exe().expect("test binary path"));
+    copy_child_environment(&mut command);
     command
         .args(["--exact", name.as_str(), "--test-threads=1"])
         .env("BIR_TEST_ISOLATED_CHILD", name.as_str());
-    for (key, _) in std::env::vars() {
-        if key.starts_with("BIR_") || key.starts_with("BUWIZ_") || key.starts_with("EBIR_") {
-            command.env_remove(&key);
-        }
-    }
     command
         .env("EBIR_TEST_ENV", "1")
         .env("BIR_AUTH_BYPASS", "1")
