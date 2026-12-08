@@ -236,6 +236,7 @@ fn merge_profile_or_reload(
     email: Option<String>,
     practice: bool,
     offline: bool,
+    practice_confirmed_at_unix: Option<i64>,
 ) -> Result<Option<bool>, HostError> {
     let saved = {
         // F2: ONE lock section — the load, the judgement and the merge inside it, so the disk
@@ -248,6 +249,7 @@ fn merge_profile_or_reload(
             email,
             practice,
             offline,
+            practice_confirmed_at_unix,
         )
         .map_err(host_error)?
     };
@@ -273,6 +275,7 @@ fn verb_refresh(
                         email,
                         practice,
                         false,
+                        Some(cloud_account::unix_now()),
                     )? {
                         Some(practice) => VerbRefresh::Online { practice },
                         None => VerbRefresh::Gone,
@@ -289,6 +292,7 @@ fn verb_refresh(
                         stored.email.clone(),
                         stored.practice,
                         true,
+                        None,
                     )
                 };
                 return Ok(VerbRefresh::Offline);
@@ -336,6 +340,7 @@ fn verb_refresh(
                         email,
                         practice,
                         false,
+                        Some(cloud_account::unix_now()),
                     )? {
                         Some(practice) => VerbRefresh::Online { practice },
                         None => VerbRefresh::Gone,
@@ -646,6 +651,8 @@ pub(crate) fn restore_saved_session_with(http: &mut dyn cloud_account::Http) -> 
 fn stored_from(secrets: AccountSecrets, last_refresh_unix: i64) -> StoredAccount {
     let mut stored = StoredAccount::from_secrets(&secrets);
     stored.last_refresh_unix = last_refresh_unix;
+    // First sign-in has just read `/me`; token rotations never write this field.
+    stored.practice_confirmed_at_unix = last_refresh_unix;
     stored
 }
 
@@ -1282,6 +1289,7 @@ mod tests {
                     Some("new@example.test".into()),
                     true,
                     false,
+                    Some(cloud_account::unix_now()),
                 )
                 .expect("the merge errored");
                 assert_eq!(
@@ -2457,6 +2465,7 @@ mod tests {
                 email: Some("filer@example.test".into()),
                 offline: false,
                 last_refresh_unix: 1_000,
+                practice_confirmed_at_unix: 0,
                 practice: false,
             }
         }

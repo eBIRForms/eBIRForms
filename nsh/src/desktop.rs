@@ -1069,6 +1069,14 @@ impl Desktop {
         poll_with_screen_locks(screen_lock_count())
     }
 
+    /// Starts the Windows session-lock watch, once, on the main thread: the desktop shell asks when it mounts, so
+    /// the 250 ms poll never queues window work itself (the kit's main-thread queue needs a reactive runtime the
+    /// poll does not have). Does nothing off Windows.
+    pub fn start_session_watch(cx: &mut nsh_core::prelude::ModuleCx) {
+        tracing::info!("os_login: the desktop shell asked for the session watch");
+        drop(cx.run_on_main_thread(crate::os_login::start_session_watch_on_main_thread));
+    }
+
     /// Says what the updater is doing: `bir.update_status()` answers it. Throws for a phase the page does not know.
     pub fn publish_update(report: UpdateReport) -> Result<(), String> {
         mailbox(|mailbox| mailbox.publish(report))
@@ -1110,6 +1118,13 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
+    /// The desktop poll reads the screen-lock count outside any reactive runtime (a JS timer):
+    /// counting must never ask for one. Red before the Windows session watch left the poll path.
+    #[test]
+    fn the_screen_lock_count_needs_no_reactive_runtime() {
+        let _ = super::screen_lock_count();
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn the_screen_lock_observers_use_both_apple_names() {
