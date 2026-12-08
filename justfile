@@ -1651,10 +1651,14 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         device_settings=""
         if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
             account_settings="BUWIZ_SERVER_URL=$E2E_MOCK_ACCOUNT_URL;BUWIZ_ACCOUNT_URL=$E2E_MOCK_ACCOUNT_URL;"
-            device_settings="BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR};BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: mock mode needs BIR_DATABASE_PATH};"
+        elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+            account_settings="BUWIZ_SERVER_URL=$BUWIZ_SERVER_URL;BUWIZ_ACCOUNT_URL=$BUWIZ_ACCOUNT_URL;"
+        fi
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+            device_settings="BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DEVICE_DIR};BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DATABASE_PATH};"
         fi
         export BUWIZ_ANDROID_DEV_ENV="${android_dev_env};${account_settings}${device_settings}GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
-        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
             # Those paths are device-side on Android. Leave them exported and the host-side describe/build tools read
             # them as their own desktop paths; the Android app receives the same values only through the baked list.
             unset BIR_DEVICE_DIR BIR_DATABASE_PATH BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE
@@ -1690,10 +1694,14 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         else
             unset SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS
         fi
-        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
             export SIMCTL_CHILD_BIR_AUTH_BYPASS=0
-            export SIMCTL_CHILD_BIR_DEVICE_DIR="${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR}"
-            export SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
+            export SIMCTL_CHILD_BIR_DEVICE_DIR="${BIR_DEVICE_DIR:?nsh-run-agent: controlled account mode needs BIR_DEVICE_DIR}"
+            if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+                export SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
+            else
+                export SIMCTL_CHILD_BUWIZ_SERVER_URL="$BUWIZ_SERVER_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$BUWIZ_ACCOUNT_URL"
+            fi
             case "$mock_relay_child" in
                 "") unset SIMCTL_CHILD_BIR_RELAY_URL ;;
                 *) export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child" ;;

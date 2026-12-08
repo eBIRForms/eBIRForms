@@ -1054,13 +1054,17 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn("unset BIR_DEVICE_DIR BIR_DATABASE_PATH BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE", android)
         self.assertLess(android.index("export BUWIZ_ANDROID_DEV_ENV="),
                         android.index("unset BIR_DEVICE_DIR BIR_DATABASE_PATH"))
-        ios_mock, ios_bypass = bash_branch(ios)
-        self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=0", ios_mock)
-        self.assertIn("export SIMCTL_CHILD_BIR_DEVICE_DIR=", ios_mock)
-        self.assertNotIn("unset SIMCTL_CHILD_BIR_AUTH_BYPASS", ios_mock)
+        ios_mock_at = ios.index('if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then')
+        ios_mock_end = ios.index("            else", ios_mock_at)
+        ios_mock = ios[ios_mock_at:ios_mock_end]
+        ios_bypass_at = ios.index('\n        else\n            case "${BIR_AUTH_BYPASS:-}"')
+        ios_controlled, ios_bypass = ios[:ios_bypass_at], ios[ios_bypass_at:]
+        self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=0", ios_controlled)
+        self.assertIn("export SIMCTL_CHILD_BIR_DEVICE_DIR=", ios_controlled)
+        self.assertNotIn("unset SIMCTL_CHILD_BIR_AUTH_BYPASS", ios_controlled)
         self.assertIn('SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
         self.assertIn('SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
-        self.assertIn('export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child"', ios_mock)
+        self.assertIn('export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child"', ios_controlled)
         for name in ("BIR_RELAY_URL", "BUWIZ_RELAY_SEND", "BUWIZ_TRUST_KEYS"):
             self.assertIn(f"SIMCTL_CHILD_{name}", ios)
         self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=1", ios_bypass)
@@ -1087,6 +1091,53 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn("$($accountSettings)", windows)
         self.assertIn("$($deviceSettings)", windows)
         self.assertIn("BIR_DATABASE_PATH=$($env:BIR_DATABASE_PATH);", windows)
+
+    def test_phone_test_mode_carries_the_device_seam_without_a_relay(self):
+        text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
+        unix_at = text.index("[unix]\nnsh-run-agent")
+        windows_at = text.index("[windows]\nnsh-run-agent")
+        unix = text[unix_at:windows_at]
+        android_at = unix.index('if [ "{{target}}" = android ]')
+        ios_at = unix.index('if [ "{{target}}" = ios ]')
+        android = unix[android_at:ios_at]
+        ios = unix[ios_at:]
+
+        controlled = 'if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then'
+        self.assertIn(controlled, android)
+        self.assertIn('elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then', android)
+        self.assertIn('account_settings="BUWIZ_SERVER_URL=$BUWIZ_SERVER_URL;BUWIZ_ACCOUNT_URL=$BUWIZ_ACCOUNT_URL;"', android)
+        self.assertIn('BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DEVICE_DIR};', android)
+        self.assertIn('BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DATABASE_PATH};', android)
+        env_line = next(line for line in android.splitlines() if line.strip().startswith("export BUWIZ_ANDROID_DEV_ENV="))
+        for relay_name in ("BIR_RELAY_URL", "BUWIZ_RELAY_SEND", "BUWIZ_TRUST_KEYS"):
+            self.assertNotIn(relay_name, env_line)
+        self.assertIn("unset BIR_DEVICE_DIR BIR_DATABASE_PATH BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE", android)
+
+        self.assertIn(controlled, ios)
+        self.assertIn("controlled account mode needs BIR_DEVICE_DIR", ios)
+        self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=0", ios)
+        self.assertIn('export SIMCTL_CHILD_BIR_DEVICE_DIR=', ios)
+        self.assertIn('SIMCTL_CHILD_BUWIZ_SERVER_URL="$BUWIZ_SERVER_URL"', ios)
+        self.assertIn('SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$BUWIZ_ACCOUNT_URL"', ios)
+        self.assertIn("unset SIMCTL_CHILD_BIR_RELAY_URL", ios)
+        self.assertIn("unset SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS", ios)
+
+    def test_phone_mock_mode_account_settings_are_unchanged(self):
+        text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
+        unix_at = text.index("[unix]\nnsh-run-agent")
+        windows_at = text.index("[windows]\nnsh-run-agent")
+        unix = text[unix_at:windows_at]
+        android_at = unix.index('if [ "{{target}}" = android ]')
+        ios_at = unix.index('if [ "{{target}}" = ios ]')
+        android = unix[android_at:ios_at]
+        ios = unix[ios_at:]
+
+        self.assertIn('account_settings="BUWIZ_SERVER_URL=$E2E_MOCK_ACCOUNT_URL;BUWIZ_ACCOUNT_URL=$E2E_MOCK_ACCOUNT_URL;"',
+                      android)
+        self.assertIn('SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL"', ios)
+        self.assertIn('SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"', ios)
+        self.assertIn('export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child"', ios)
+        self.assertIn("unset SIMCTL_CHILD_BIR_DEVICE_DIR", ios)
 
     def test_android_first_run_leaves_the_sign_in_files_alone_in_bypass_mode(self):
         calls = []
