@@ -2322,7 +2322,10 @@ mod tests {
                 if stop_server {
                     drop(mock);
                 }
-                confirm_not_practice_for_send(&owner)
+                let practice_before = crate::transport::practice_account();
+                let confirmed = confirm_not_practice_for_send(&owner);
+                crate::transport::set_practice_account(practice_before);
+                confirmed
             },
         )
     }
