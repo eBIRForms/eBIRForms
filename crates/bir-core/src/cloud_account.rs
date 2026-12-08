@@ -315,6 +315,10 @@ pub struct StoredAccount {
     /// field existed loads as `false` until the next online refresh.
     #[serde(default)]
     pub practice: bool,
+    /// Unix time when a successful `/me` answer last confirmed `practice`.
+    /// Token rotation and offline paths never renew it: they are not account-status proof.
+    #[serde(default)]
+    pub practice_confirmed_at_unix: i64,
 }
 
 impl std::fmt::Debug for StoredAccount {
@@ -347,6 +351,7 @@ impl StoredAccount {
             email: secrets.email.clone(),
             offline: secrets.offline,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: secrets.practice,
         }
     }
@@ -2846,6 +2851,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         }
     }
@@ -2973,6 +2979,7 @@ mod tests {
                     practice: false,
                     offline: false,
                     last_refresh_unix: 0,
+                    practice_confirmed_at_unix: 0,
                 });
                 assert!(result.is_err(), "the save fails closed: {result:?}");
                 assert!(
@@ -3006,6 +3013,7 @@ mod tests {
                     practice: false,
                     offline: false,
                     last_refresh_unix: 0,
+                    practice_confirmed_at_unix: 0,
                 })
                 .unwrap();
                 let lock_path = dir.path().join("account.json.lock");

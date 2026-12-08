@@ -730,12 +730,32 @@ fn headless_room_source(
                 return None;
             }
         };
-        // The account server status is current here on every tick and wins over the room row's
-        // record of how the room was first used. A read error never reaches this decision.
-        let practice = owner
+        // Practice evidence fails closed: the row or the stored bit makes practice until a
+        // fresh server-confirmed not-practice clears it. With no evidence at all an ordinary
+        // account follows main's path even while the account server is unreachable.
+        let owner_key = owner.as_ref().map(|(owner, _)| owner.clone());
+        let stored = bir_core::cloud_account::load_stored_account_shared()
+            .ok()
+            .flatten();
+        let row_practice = owner_key
             .as_ref()
-            .map(|(_owner, stored_practice)| *stored_practice)
+            .map(|owner| {
+                bir_core::rooms::device_store_here()
+                    .with(false, |store| {
+                        store.room(&bir_core::rooms::room_id_for(&owner.origin, &owner.user_id))
+                    })
+                    .ok()
+                    .flatten()
+                    .flatten()
+                    .is_some_and(|record| record.practice)
+            })
             .unwrap_or(false);
+        let (practice, practice_evidence) = bir_core::account_session::practice_decision(
+            row_practice,
+            stored.as_ref(),
+            owner_key.as_ref(),
+            bir_core::cloud_account::unix_now(),
+        );
         // The CLI is a whole process for this one stored sign-in, like the app's open room:
         // carry its practice fact into the process-wide transport gate as well as the tick.
         bir_core::transport::set_practice_account(practice);
@@ -750,6 +770,7 @@ fn headless_room_source(
                 owner,
                 epoch: bir_core::session_epoch::current(),
                 practice,
+                practice_evidence,
             })
     })
 }
@@ -927,13 +948,26 @@ const REVOCATION_WATCH_STEP: Duration = Duration::from_millis(100);
 /// The answer itself is deliberately unused: offline and already-rotated records are retries, while
 /// a rejected credential runs the registered session-ended hook inside AccountTokens.
 async fn validate_sign_in_once(owner: bir_core::account_session::OwnerKey, epoch: u64) {
-    let context = bir_core::account_session::SendContext::new(owner, epoch);
+    let context = bir_core::account_session::SendContext::new(owner.clone(), epoch);
     let tokens = bir_core::account_session::AccountTokens;
-    let _ = bir_core::account_session::SEND_CONTEXT
+    let accepted = bir_core::account_session::SEND_CONTEXT
         .scope(context, async move {
             bir_core::bir_submit::TokenSource::access_token(&tokens, true).await
         })
+        .await
+        .is_ok();
+    if accepted {
+        // The daemon otherwise only reads the stored bit. A successful `/me` here renews the
+        // status timestamp; token rotation above deliberately does not.
+        let database = bir_core::db::capture_database_path_override();
+        let device = bir_core::platform::capture_device_dir_override();
+        let _ = tokio::task::spawn_blocking(move || {
+            device.run(|| {
+                database.run(|| bir_core::account_session::confirm_not_practice_for_send(&owner))
+            })
+        })
         .await;
+    }
 }
 
 fn spawn_revocation_watch(
@@ -1378,10 +1412,12 @@ mod tests {
                     email,
                     offline: false,
                     last_refresh_unix: 0,
+                    practice_confirmed_at_unix: 0,
                     practice,
                 };
                 bir_core::account_session::save_stored(&stored).unwrap();
                 let owner = bir_core::account_session::OwnerKey::of(&stored).unwrap();
+
                 assert_eq!(
                     send_logout(&mut http, &stored.server_url, &stored.access_token).unwrap(),
                     200
@@ -1396,6 +1432,79 @@ mod tests {
                     REVOCATION_WATCH_ENDS.load(std::sync::atomic::Ordering::SeqCst),
                     before + 1,
                     "the revoked sign-in did not run the session-ended hook"
+                );
+            },
+        );
+    }
+
+    /// The daemon's validation refreshes the account-status proof, separate from revocation:
+    /// a successful `/me` merge writes the freshness timestamp the worker may trust.
+    #[test]
+    fn the_daemon_validation_renews_practice_freshness() {
+        use bir_core::cloud_account::{BlockingHttp, poll_until, start_device};
+        use bir_core::mock_account::MockAccount;
+        let _turn = crate::session::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        bir_core::test_env::with_vars_scoped(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (
+                    bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(account_path.to_str().unwrap()),
+                ),
+            ],
+            || {
+                let runtime = tokio::runtime::Runtime::new().unwrap();
+                let mock = runtime
+                    .block_on(MockAccount::start("127.0.0.1:0".parse().unwrap(), true))
+                    .unwrap();
+                let mut http = BlockingHttp::new();
+                let challenge = start_device(
+                    &mut http,
+                    &mock.url(),
+                    bir_core::cloud_account::unix_now(),
+                    "daemon-freshness-test",
+                )
+                .unwrap();
+                let tokens = poll_until(
+                    &mut http,
+                    &challenge,
+                    &mut bir_core::cloud_account::unix_now,
+                    &mut |_| {},
+                )
+                .unwrap();
+                let (user_id, email, practice) = bir_core::cloud_account::load_profile(
+                    &mut http,
+                    &mock.url(),
+                    &tokens.access_token,
+                )
+                .unwrap();
+                let stored = bir_core::cloud_account::StoredAccount {
+                    server_url: mock.url(),
+                    access_token: tokens.access_token,
+                    refresh_token: tokens.refresh_token,
+                    access_expires_at_unix: bir_core::cloud_account::unix_now() + 900,
+                    user_id,
+                    email,
+                    offline: false,
+                    last_refresh_unix: 0,
+                    practice_confirmed_at_unix: 0,
+                    practice,
+                };
+                bir_core::account_session::save_stored(&stored).unwrap();
+                let owner = bir_core::account_session::OwnerKey::of(&stored).unwrap();
+                runtime.block_on(super::validate_sign_in_once(
+                    owner,
+                    bir_core::session_epoch::current(),
+                ));
+                assert!(
+                    bir_core::cloud_account::load_stored_account()
+                        .unwrap()
+                        .unwrap()
+                        .practice_confirmed_at_unix
+                        > 0,
+                    "the daemon validation did not renew `/me` freshness"
                 );
             },
         );
@@ -1426,6 +1535,7 @@ mod tests {
             email: Some("jane@buwiz.com".to_owned()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         }
     }
@@ -1609,6 +1719,7 @@ mod tests {
             email: Some(format!("{user_id}@example.test")),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         }
     }
@@ -1801,7 +1912,6 @@ mod tests {
             worker.await.unwrap();
         });
     }
-
 
     /// A practice account never files through the daemon's production room source, even when its
     /// room row carries no practice mark. The token-fetching transport stands in for a successful
@@ -2020,6 +2130,7 @@ mod tests {
             let server = "http://localhost:3008";
             let mut stored = stored_for(server, "practice-user");
             stored.practice = false;
+            stored.practice_confirmed_at_unix = bir_core::cloud_account::unix_now();
             bir_core::account_session::save_stored(&stored).unwrap();
             let owner = bir_core::account_session::OwnerKey::of(&stored).unwrap();
             let expected = Some((owner.clone(), stored.server_url.clone()));
@@ -2088,8 +2199,9 @@ mod tests {
                 }
                 assert!(
                     std::time::Instant::now() < deadline,
-                    "the refreshed not-practice account was not sent: {:?}",
-                    draft.status
+                    "the refreshed not-practice account was not sent: {:?} / {:?}",
+                    draft.status,
+                    draft.last_error
                 );
                 tokio::time::sleep(std::time::Duration::from_millis(25)).await;
             };

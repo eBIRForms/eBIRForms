@@ -1559,6 +1559,7 @@ mod tests {
             email: Some("filer@example.test".into()),
             offline: true,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: true,
         }
     }

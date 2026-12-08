@@ -2647,6 +2647,7 @@ mod tests {
             email: Some("user-a@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         crate::session::signed_in(&stored_a, 1).expect("A signs in");
@@ -2675,6 +2676,7 @@ mod tests {
             email: Some("user-b@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         crate::session::signed_in(&stored_b, 1).expect("B signs in");

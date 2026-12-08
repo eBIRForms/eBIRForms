@@ -242,8 +242,11 @@ pub struct RoomTick {
     pub key: String,
     pub owner: Option<crate::account_session::OwnerKey>,
     pub epoch: u64,
-    /// The device-store row for this room says practice: decisive even if the process flag was never set.
+    /// Whether the room/account evidence currently makes this send practice.
     pub practice: bool,
+    /// Whether the room row or stored account carries practice evidence. Evidence is what
+    /// requires a fresh server-confirmed not-practice before a send may proceed.
+    pub practice_evidence: bool,
 }
 
 pub type RoomSource = Arc<dyn Fn() -> Option<RoomTick> + Send + Sync>;
@@ -258,6 +261,7 @@ pub fn fixed_room_source(db: Arc<Mutex<Database>>) -> RoomSource {
             owner: crate::account_session::stored_owner(),
             epoch: crate::session_epoch::current(),
             practice: false,
+            practice_evidence: false,
         })
     })
 }
@@ -328,6 +332,7 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
                 tick.owner,
                 tick.epoch,
                 tick.practice,
+                tick.practice_evidence,
             )
             .await;
         }
@@ -357,6 +362,7 @@ pub async fn run_queue_tick(db: Arc<Mutex<Database>>) {
         crate::account_session::stored_owner(),
         crate::session_epoch::current(),
         false,
+        false,
     )
     .await;
 }
@@ -369,6 +375,7 @@ async fn run_queue_tick_until(
     tick_owner: Option<crate::account_session::OwnerKey>,
     tick_epoch: u64,
     practice: bool,
+    practice_evidence: bool,
 ) {
     // Heartbeat log removed to prevent log spam. Job specific logs are emitted when jobs run.
 
@@ -425,6 +432,7 @@ async fn run_queue_tick_until(
                 tick_owner.clone(),
                 tick_epoch,
                 practice,
+                practice_evidence,
             )
             .await;
         }
@@ -2728,6 +2736,7 @@ async fn process_submission_queue(
     tick_owner: Option<crate::account_session::OwnerKey>,
     tick_epoch: u64,
     practice: bool,
+    practice_evidence: bool,
 ) {
     // A build with nowhere to send leaves every queued return as it is: no
     // attempt is counted and none goes back to Draft.
@@ -2841,8 +2850,35 @@ async fn process_submission_queue(
         // a token fetch or a 401 the send meets acts for exactly that session, never whoever
         // signed in since. The token fetch records the credential its access token came from into
         // the same context.
+        // Practice evidence is the only case that needs fresh server proof. With no practice
+        // evidence an ordinary account follows main's path exactly, even while the account server
+        // is unreachable; a lock-out there would be a filing blocker of its own.
+        let mut send_practice = practice;
+        if practice_evidence && !practice {
+            let confirmed = match owner_at_spawn.clone() {
+                Some(owner) => {
+                    let database = crate::db::capture_database_path_override();
+                    let device = crate::platform::capture_device_dir_override();
+                    tokio::task::spawn_blocking(move || {
+                        device.run(|| {
+                            database.run(|| {
+                                crate::account_session::confirm_not_practice_for_send(&owner)
+                            })
+                        })
+                    })
+                    .await
+                    .unwrap_or(false)
+                }
+                None => false,
+            };
+            send_practice = !confirmed;
+        }
         let send_context = owner_at_spawn.clone().map(|owner| {
-            crate::account_session::SendContext::new_with_practice(owner, epoch_at_spawn, practice)
+            crate::account_session::SendContext::new_with_practice(
+                owner,
+                epoch_at_spawn,
+                send_practice,
+            )
         });
         spawn_job(cleanup, async move {
             let job = async move {
@@ -4452,6 +4488,7 @@ mod tests {
             Some(owner.clone()),
             epoch,
             false,
+            false,
         )
         .await;
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -4505,7 +4542,16 @@ mod tests {
         }
         let epoch = crate::session_epoch::current() + 1;
         crate::session_epoch::set(epoch);
-        run_queue_tick_until(db.clone(), &CronStop::new(), "room-a", None, epoch, false).await;
+        run_queue_tick_until(
+            db.clone(),
+            &CronStop::new(),
+            "room-a",
+            None,
+            epoch,
+            false,
+            false,
+        )
+        .await;
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         assert!(
             EMAIL_JOB_CONTEXTS
@@ -4740,6 +4786,7 @@ mod tests {
                     Some(owner_a.clone()),
                     epoch_a,
                     false,
+                    false,
                 )
                 .await;
                 // The machine's sign-in transition happens before the spawned task's first poll.
@@ -4810,6 +4857,7 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(owner_a.clone()),
                     epoch_a,
+                    false,
                     false,
                 )
                 .await;
@@ -4894,6 +4942,7 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(owner_a.clone()),
                     epoch_a,
+                    false,
                     false,
                 )
                 .await;
@@ -5030,6 +5079,7 @@ mod tests {
                     Some(owner_a),
                     epoch_a,
                     false,
+                    false,
                 )
                 .await;
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -5104,6 +5154,7 @@ mod tests {
                     Some(key_a.clone()),
                     epoch_a,
                     false,
+                    false,
                 )
                 .await;
                 tokio::time::sleep(std::time::Duration::from_millis(150)).await;
@@ -5171,6 +5222,7 @@ mod tests {
                     Some(key_a),
                     epoch_a,
                     false,
+                    false,
                 )
                 .await;
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -5231,6 +5283,7 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(key_a),
                     epoch_a,
+                    false,
                     false,
                 )
                 .await;
@@ -5295,6 +5348,7 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(key_a),
                     epoch_a,
+                    false,
                     false,
                 )
                 .await;
@@ -5367,6 +5421,7 @@ mod tests {
                 None,
                 epoch,
                 false,
+                false,
             ));
         });
         insertion_seen
@@ -5434,6 +5489,7 @@ mod tests {
                 None,
                 epoch,
                 false,
+                false,
             ));
         });
         insertion_seen
@@ -5478,6 +5534,7 @@ mod tests {
             "room:this-room",
             crate::account_session::stored_owner(),
             crate::session_epoch::current(),
+            false,
             false,
         )
         .await;
@@ -6086,6 +6143,7 @@ mod tests {
                     owner: crate::account_session::stored_owner(),
                     epoch: crate::session_epoch::current(),
                     practice: false,
+                    practice_evidence: false,
                 })
             });
             let stop = CronStop::new();
@@ -7807,6 +7865,7 @@ mod tests {
                     FIXED_ROOM_KEY,
                     crate::account_session::stored_owner(),
                     crate::session_epoch::current(),
+                    false,
                     false,
                 )
                 .await;

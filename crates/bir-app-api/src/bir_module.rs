@@ -466,15 +466,16 @@ static ROOM_SOURCE_AFTER_SNAPSHOT: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
 
-/// The current stored account's practice fact when it is the room owner's. Anything else —
-/// nobody stored, another owner, or an unreadable store — is unknown, never a not-practice answer.
-fn stored_account_practice(owner: &Option<bir_core::account_session::OwnerKey>) -> Option<bool> {
+/// The current stored account when it is the room owner's. Anything else — nobody stored,
+/// another owner, or an unreadable store — is unknown, never a not-practice answer.
+fn stored_account_for_owner(
+    owner: &Option<bir_core::account_session::OwnerKey>,
+) -> Option<bir_core::cloud_account::StoredAccount> {
     let owner = owner.as_ref()?;
     bir_core::cloud_account::load_stored_account_shared()
         .ok()
         .flatten()
         .filter(|stored| bir_core::account_session::OwnerKey::of(stored).as_ref() == Some(owner))
-        .map(|stored| stored.practice)
 }
 
 /// The submission worker's rooms-mode source. Every tick's room Arc, owner and epoch are read
@@ -508,7 +509,14 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
                     .flatten()
                     .is_some_and(|record| record.practice)
             });
-            let practice = stored_account_practice(&owner).unwrap_or(row_practice);
+            let stored = stored_account_for_owner(&owner);
+            let now = bir_core::cloud_account::unix_now();
+            let (practice, practice_evidence) = bir_core::account_session::practice_decision(
+                row_practice,
+                stored.as_ref(),
+                owner.as_ref(),
+                now,
+            );
             let key = match room_id {
                 Some(room) => format!("room:{}", room.as_str()),
                 None => "legacy".to_owned(),
@@ -519,6 +527,7 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
                 owner,
                 epoch,
                 practice,
+                practice_evidence,
             }
         })
     })
@@ -6215,6 +6224,7 @@ mod tests {
             email: Some("practice-user@example.test".to_owned()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: true,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
@@ -6379,6 +6389,7 @@ mod tests {
             email: Some("practice-user@example.test".to_owned()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: true,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
@@ -6530,6 +6541,7 @@ mod tests {
             email: Some("practice-user@example.test".to_owned()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
@@ -6618,6 +6630,7 @@ mod tests {
             email: Some("practice-user@example.test".to_owned()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: true,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
@@ -6657,6 +6670,7 @@ mod tests {
         .unwrap();
         let mut refreshed = stored.clone();
         refreshed.practice = false;
+        refreshed.practice_confirmed_at_unix = bir_core::cloud_account::unix_now();
         bir_core::account_session::save_stored(&refreshed).unwrap();
         crate::account_gate::set_unlocked(true);
         bir_core::background_cron::set_submission_paused(false);
@@ -6719,8 +6733,9 @@ mod tests {
                 }
                 assert!(
                     std::time::Instant::now() < deadline,
-                    "the refreshed not-practice account was not sent: {:?}",
-                    draft.status
+                    "the refreshed not-practice account was not sent: {:?} / {:?}",
+                    draft.status,
+                    draft.last_error
                 );
                 tokio::time::sleep(std::time::Duration::from_millis(25)).await;
             };
@@ -6735,6 +6750,62 @@ mod tests {
                 bir_core::background_cron::token_transport_counts(),
                 (1, 1),
                 "the refreshed account did not reach the test transport exactly once"
+            );
+
+            // The fail-closed counterpart in the same room: once that fresh confirmation is
+            // stale, the same not-practice bit no longer clears the practice row. The second
+            // return is refused before the token-fetching transport with the readable practice
+            // sentence, never sent from the tick's captured bit.
+            let mut stale = refreshed.clone();
+            stale.practice_confirmed_at_unix = 0;
+            bir_core::account_session::save_stored(&stale).unwrap();
+            {
+                let guard = db.lock().unwrap();
+                let mut second =
+                    bir_core::forms::form_2551q::Form2551QDraft::new_from_effective_profile(
+                        &profile, 2025, 1,
+                    );
+                second.item_13_election = Item13Election::Graduated;
+                second.transition_to_queued().unwrap();
+                guard
+                    .save_queued_2551q_draft_and_election(&second)
+                    .unwrap();
+            }
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::wake();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let refused = loop {
+                let draft = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued_tin, 2025, 1)
+                    .unwrap()
+                    .unwrap();
+                assert_ne!(
+                    draft.status,
+                    FilingStatus::Submitted,
+                    "a stale not-practice bit sent through a practice row"
+                );
+                if draft.status == FilingStatus::Draft {
+                    break draft;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the stale not-practice bit was not refused: {:?}",
+                    draft.status
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            };
+            assert_eq!(
+                refused.last_error.as_deref(),
+                Some(
+                    "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+                )
+            );
+            assert_eq!(
+                bir_core::background_cron::token_transport_counts(),
+                (0, 0),
+                "the stale not-practice bit reached the test transport"
             );
             stop.stop();
             worker.await.unwrap();
@@ -7176,6 +7247,7 @@ mod tests {
                 email: None,
                 offline: false,
                 last_refresh_unix: 0,
+                practice_confirmed_at_unix: 0,
                 practice: false,
             })
             .unwrap();
@@ -9351,6 +9423,7 @@ mod tests {
                     email: Some(email.into()),
                     offline: false,
                     last_refresh_unix: 1_000,
+                    practice_confirmed_at_unix: 0,
                     practice: false,
                 })
                 .unwrap();

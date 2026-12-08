@@ -102,6 +102,7 @@ impl Session {
             email: self.email.clone(),
             offline: false,
             last_refresh_unix: unix_now(),
+            practice_confirmed_at_unix: 0,
             practice: false,
         }
     }
