@@ -238,6 +238,11 @@ for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL BIR_RELAY_URL; do
   [ -n "${!name:-}" ] || continue
   if [[ "${!name}" =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$) ]]; then
     urls+=(-e "$name")
+  elif [ "${E2E_ACCOUNTS:-bypass}" = test ] && [ "$name" != BIR_RELAY_URL ] \
+       && [[ "${!name}" =~ ^https://(api\.buwiz\.com|account\.buwiz\.com)(/|$) ]]; then
+    # --accounts test signs in against the real account server by design: exactly
+    # the production account hosts pass, never the relay.
+    urls+=(-e "$name")
   else
     echo "nsh2404: $name is not a local address; not passed to the build" >&2
   fi
