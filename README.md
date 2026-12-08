@@ -130,7 +130,7 @@ the header shows the amendment state instead.
 Paid. In this version Queue refuses, so returns stay Draft; a return an
 older version queued keeps its Queued status. When BIR receipt emails
 arrive in the
-inbox you configured, the status moves to Confirmed and then to Paid. A
+inbox you configured, the status moves to Confirmed. A
 submitted return is read-only.
 
 **Sending goes through Buwiz.** When you queue a return, the app sends it to

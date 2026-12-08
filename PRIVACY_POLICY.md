@@ -147,7 +147,7 @@ reach our server, which refuses it before the return itself is sent.
 ## 4. Receipt tracking (optional)
 
 If you turn on receipt tracking for a taxpayer, the app reads that mailbox for the BIR's confirmation emails, so a
-return can move to Confirmed and Paid on its own. You connect the mailbox with an **app password** you enter. The app
+return can move to Confirmed on its own. You connect the mailbox with an **app password** you enter. The app
 has settings for Gmail and Workspace, Yahoo Mail, iCloud Mail, Fastmail and Zoho Mail; **Other** is another IMAP
 server you name. For Gmail, an app password comes from your Google account and needs 2-Step Verification. An app
 password lets the app sign in to your whole mailbox, as a mail program does. The app opens only the inbox and reads
