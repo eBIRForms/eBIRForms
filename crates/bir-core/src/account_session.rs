@@ -2257,7 +2257,7 @@ mod tests {
     ) -> bool {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
-        crate::test_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (

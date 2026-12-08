@@ -76,6 +76,7 @@ MACHINERY_TESTS = {
     ("crates/bir-core/src/account_session.rs", "account_tokens_carries_the_context_epoch_onto_the_blocking_thread"),
     ("crates/bir-core/src/account_session.rs", "assert_sign_out_in_the_check_save_gap_never_resurrects"),
     ("crates/bir-core/src/account_session.rs", "offline_merge_never_renews_practice_freshness"),
+    ("crates/bir-core/src/account_session.rs", "pre_send_case"),
     ("crates/bir-core/src/background_cron.rs", "a_locked_reappeared_file_never_sends_a_second_copy_of_as_return"),
     ("crates/bir-core/src/background_cron.rs", "practice_evidence_with_an_old_confirmation_is_refreshed_before_the_send"),
     ("crates/bir-core/src/background_cron.rs", "an_ordinary_account_without_practice_evidence_sends_when_the_account_server_is_unreachable"),
