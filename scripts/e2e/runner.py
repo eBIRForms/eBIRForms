@@ -2506,6 +2506,10 @@ def run_entry(index, entry, suite, context, agent, log, out):
         result["status"] = status
         log.line("recipe", entry["name"], f"{status}: {note}", 0)
         return result
+    if entry.get("rotate"):
+        if context["target"] != "ios":
+            raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
+        rotate_ios_simulator(entry["rotate"], log)
     path = (suite["_dir"] / file).resolve()
     result["file"] = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
     folder = out / f"{index:02d}-{entry['name']}"
@@ -3737,10 +3741,6 @@ def run(args):
                     raise SuiteError("the suite cannot run on this host after the rooms-mode database proof:\n  " +
                                      "\n  ".join(problems))
                 prevalidated.update(index for index, _entry in unvalidated)
-            if entry.get("rotate"):
-                if args.target != "ios":
-                    raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
-                rotate_ios_simulator(entry["rotate"], log)
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)

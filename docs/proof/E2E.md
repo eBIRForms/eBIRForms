@@ -390,8 +390,9 @@ state.
 
 The Microsoft Store walk is `agent-recipes/e2e/store-shots.json`; `just store-shots` runs it on Windows with the mock
 account server. The App Store walk is `agent-recipes/e2e/store-shots-apple.json`; `just store-shots-apple` runs it on iOS
-with the mock account server. The two suites share invented seeded data but are separate files so one store's capture
-steps cannot displace the other's.
+with the mock account server, then writes opaque 8-bit RGB listing PNGs to `<evidence>/apple-store` and validates them
+(on macOS the same wrapper validates the Mac sizes). iOS captures the portrait screens plus one landscape home shot.
+The two suites share invented seeded data but are separate files so one store's capture steps cannot displace the other's.
 
 ## The smoke suite (`agent-recipes/e2e/smoke.json`)
 
