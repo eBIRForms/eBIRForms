@@ -3216,8 +3216,6 @@ def parse_args(argv):
         raise SuiteError(f"--accounts {args.accounts} runs in rooms mode in its own device folder and cannot take --db")
     if args.accounts == "test" and args.allow_send:
         raise SuiteError("--accounts test refuses --allow-send: the production-account mode never rehearses a send")
-    if args.target == "android" and args.accounts == "test":
-        raise SuiteError("--accounts test is not supported on android")
     return args
 
 

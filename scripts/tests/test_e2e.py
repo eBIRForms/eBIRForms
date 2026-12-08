@@ -4562,6 +4562,36 @@ class TestAccountsTestMode(unittest.TestCase):
         with self.assertRaisesRegex(E2E.SuiteError, "--accounts test refuses --allow-send"):
             E2E.parse_args(["macos", "smoke", "--accounts", "test", "--allow-send"])
 
+    def test_android_test_mode_is_accepted_but_never_allows_send(self):
+        args = E2E.parse_args(["android", "smoke", "--accounts", "test"])
+        self.assertEqual((args.target, args.accounts), ("android", "test"))
+        with self.assertRaisesRegex(E2E.SuiteError, "--accounts test refuses --allow-send"):
+            E2E.parse_args(["android", "smoke", "--accounts", "test", "--allow-send"])
+
+    def test_test_account_sign_in_builds_no_adb_or_command_line_secret_argv(self):
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append((list(map(str, command)), kwargs.get("input")))
+            return SimpleNamespace(returncode=0, stdout="{}", stderr="")
+
+        log = E2E.RunLog(secrets_=["135790", E2E.TEST_ACCOUNT_DEVICE_PIN], echo=False)
+        agent = E2E.Agent("gpui-agent", "127.0.0.1:17421", {}, log)
+        with mock.patch.object(E2E, "run_child", side_effect=run):
+            result = E2E.sign_in_test_account(agent, "135790", log)
+        self.assertEqual(result["status"], "pass")
+        self.assertGreater(len(calls), 0)
+        flattened = []
+        for command, _input_text in calls:
+            flattened.extend(command)
+            self.assertEqual(Path(command[0]).name, "gpui-agent")
+            self.assertNotIn(Path(command[0]).name, ("adb", "adb.exe"))
+        argv_text = "\n".join(flattened)
+        self.assertNotIn("135790", argv_text)
+        self.assertNotIn(E2E.TEST_ACCOUNT_DEVICE_PIN, argv_text)
+        self.assertEqual(sum(input_text == "135790" for _command, input_text in calls), 1)
+        self.assertEqual(sum(input_text == E2E.TEST_ACCOUNT_DEVICE_PIN for _command, input_text in calls), 2)
+
     def test_launch_env_uses_production_account_urls_without_passing_the_code_to_the_app(self):
         with tempfile.TemporaryDirectory() as device:
             marker = Path(device) / "marker"
