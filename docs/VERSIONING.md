@@ -81,6 +81,12 @@ Windows upload would then have to skip a number, and the downloads' updater woul
    unsigned and cannot be sideloaded. It stays in the run's `windows-store` artifact. For 1.0.0 the release waits for
    the Store job, so a Store failure holds the direct downloads too. After 1.0.0 that may be loosened so a Store-only
    failure no longer holds them.
+
+   After the GitHub release is published, put its installers on the downloads site in two steps: run the
+   **Publish downloads** workflow for the tag with `make_latest` off, which copies the installers and the immutable
+   versioned manifest into `ebirforms/releases/vX.Y.Z/`; check that run and the copied manifest, then run the same
+   workflow for the same tag again with `make_latest` on, which copies that same manifest to `ebirforms/latest.json`
+   and makes the version live on <https://downloads.buwiz.com>.
 4. `just app` builds the Mac App Store package and `just ios-appstore` the iPhone and iPad one, each with the next
    build number; `just testflight-upload` and `just ios-appstore-upload` send them.
 5. Upload the `.msix` from the tag run's `windows-store` artifact in Partner Center. Check it against
