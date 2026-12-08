@@ -15,9 +15,12 @@ APPLE_TARGETS = {"ios", "macos"}
 def explicit_out(args):
     for index, arg in enumerate(args):
         if arg == "--out" and index + 1 < len(args):
-            return Path(args[index + 1]).expanduser()
-        if arg.startswith("--out="):
-            return Path(arg.split("=", 1)[1]).expanduser()
+            path = Path(args[index + 1]).expanduser()
+        elif arg.startswith("--out="):
+            path = Path(arg.split("=", 1)[1]).expanduser()
+        else:
+            continue
+        return path if path.is_absolute() else ROOT / path
     return None
 
 
@@ -65,6 +68,7 @@ class StoreShotsAppleRunTests(unittest.TestCase):
     def test_explicit_out_forms(self):
         self.assertEqual(explicit_out(["--out", "/tmp/one"]), Path("/tmp/one"))
         self.assertEqual(explicit_out(["--out=/tmp/two"]), Path("/tmp/two"))
+        self.assertEqual(explicit_out(["--out", "relative-out"]), ROOT / "relative-out")
         self.assertIsNone(explicit_out(["--only", "sign-up"]))
 
     def test_command_adds_out_only_when_absent(self):
