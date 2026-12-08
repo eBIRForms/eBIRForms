@@ -6591,7 +6591,6 @@ mod tests {
         );
     }
 
-    /// A refreshed not-practice account files through the app worker even when its first-PIN
     #[test]
     fn locked_state_refuses_data_verbs() {
         if crate::test_isolation::isolate() {

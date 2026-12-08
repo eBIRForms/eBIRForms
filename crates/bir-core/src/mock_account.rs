@@ -83,6 +83,8 @@ pub struct MockOptions {
     pub banned: Vec<String>,
     /// Addresses whose accounts are practice accounts (`practice` in `/me`, `account_practice` at a send).
     pub practice: Vec<String>,
+    /// Leave `practice` out of `/me`, as an older account server does.
+    pub omit_practice: bool,
     /// Answer every ticket with a grant, even a practice account's. The fail-closed proof uses this wrong answer.
     pub grant_tickets: bool,
     /// `/auth/email/*` answer a challenge page (HTML, 200), as a rule in front of a server can.
@@ -121,6 +123,7 @@ impl Default for MockOptions {
             no_email: false,
             banned: Vec::new(),
             practice: Vec::new(),
+            omit_practice: false,
             grant_tickets: false,
             html: false,
             html_429: false,
@@ -1005,10 +1008,12 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
             if path == "/me" {
                 let u = &state.grants[i].user;
                 let practice = is_practice(state, &u.email);
-                json_response(
-                    200,
-                    json!({"user_id":u.id,"email":u.email,"practice":practice}),
-                )
+                let body = if state.options.omit_practice {
+                    json!({"user_id":u.id,"email":u.email})
+                } else {
+                    json!({"user_id":u.id,"email":u.email,"practice":practice})
+                };
+                json_response(200, body)
             } else {
                 state.grants.remove(i);
                 json_response(200, json!({}))

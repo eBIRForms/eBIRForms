@@ -341,10 +341,10 @@ pub fn practice_decision(
     (!fresh_clear, true)
 }
 
-/// Confirm the current account status with `/me` for a send that has practice evidence. If the
-/// stored confirmation is already fresh it stands; otherwise the production token path gets an
-/// access token and `/me` is merged through the owner-checked compare-and-save. Token rotation
-/// alone never renews freshness; only this successful profile merge does.
+/// Confirm the current account status with `/me` for a send that has practice evidence. The
+/// production token path gets an access token and `/me` is merged through the owner-checked
+/// compare-and-save. Token rotation alone never renews freshness; only this successful profile
+/// merge does, and a missing practice answer is never not-practice proof here.
 pub fn confirm_not_practice_for_send(owner: &OwnerKey) -> bool {
     let now = cloud_account::unix_now();
     let Some(stored) = cloud_account::load_stored_account().ok().flatten() else {
@@ -362,10 +362,11 @@ pub fn confirm_not_practice_for_send(owner: &OwnerKey) -> bool {
         return false;
     };
     let Ok((user_id, email, practice)) =
-        cloud_account::load_profile(&mut http, &stored.server_url, &access)
+        cloud_account::load_profile_with_practice_presence(&mut http, &stored.server_url, &access)
     else {
         return false;
     };
+    let practice = practice.unwrap_or(true);
     let confirmed = cloud_account::unix_now();
     let saved = {
         let _one = lock();
@@ -2249,6 +2250,7 @@ mod tests {
     /// no-evidence ordinary accounts stay on main's path even when that proof is absent.
     fn pre_send_case(
         server_practice: bool,
+        omit_practice: bool,
         wrong_user: bool,
         stop_server: bool,
         confirmed_at_unix: i64,
@@ -2272,6 +2274,7 @@ mod tests {
                     } else {
                         Vec::new()
                     },
+                    omit_practice,
                     ..crate::mock_account::MockOptions::default()
                 };
                 let mock = runtime
@@ -2336,11 +2339,15 @@ mod tests {
     #[test]
     fn pre_send_confirmation_rows() {
         let now = crate::cloud_account::unix_now();
-        assert!(pre_send_case(false, false, false, now - 3600));
-        assert!(!pre_send_case(false, false, true, now - 3600));
-        assert!(!pre_send_case(true, false, false, now - 3600));
-        assert!(!pre_send_case(false, true, false, now - 3600));
-        assert!(!pre_send_case(true, false, false, now));
+        assert!(pre_send_case(false, false, false, false, now - 3600));
+        assert!(!pre_send_case(false, false, false, true, now - 3600));
+        assert!(!pre_send_case(true, false, false, false, now - 3600));
+        assert!(!pre_send_case(false, false, true, false, now - 3600));
+        assert!(!pre_send_case(true, false, false, false, now));
+        assert!(
+            !pre_send_case(false, true, false, false, now - 3600),
+            "a missing practice answer proved not-practice"
+        );
     }
 
     #[test]

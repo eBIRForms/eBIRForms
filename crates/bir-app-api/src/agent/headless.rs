@@ -2095,7 +2095,6 @@ mod tests {
         );
     }
 
-    /// A refreshed not-practice account files even when its first-PIN row still carries the
     /// F4 through the daemon's production room source and cron loop: A's queued return is sent
     /// while A remains signed in (the positive control); when the disk says B, the same source
     /// refuses, empties the room slot, and the owner lock can be taken again.
