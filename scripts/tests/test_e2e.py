@@ -1104,8 +1104,13 @@ class AccountsMockTests(unittest.TestCase):
 
         controlled = 'if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then'
         self.assertIn(controlled, android)
-        self.assertIn('elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then', android)
-        self.assertIn('account_settings="BUWIZ_SERVER_URL=$BUWIZ_SERVER_URL;BUWIZ_ACCOUNT_URL=$BUWIZ_ACCOUNT_URL;"', android)
+        # The Android test-mode bake carries the device seam and no account host: the production pair is the
+        # crate build's own, and baking it would make the Linux wrapper refuse the whole development list.
+        self.assertNotIn('elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then', android)
+        self.assertNotIn('BUWIZ_SERVER_URL=$BUWIZ_SERVER_URL', android)
+        self.assertNotIn('BUWIZ_ACCOUNT_URL=$BUWIZ_ACCOUNT_URL', android)
+        self.assertEqual(android.count('BUWIZ_SERVER_URL='), android.count('BUWIZ_SERVER_URL=$E2E_MOCK_ACCOUNT_URL'))
+        self.assertEqual(android.count('BUWIZ_ACCOUNT_URL='), android.count('BUWIZ_ACCOUNT_URL=$E2E_MOCK_ACCOUNT_URL'))
         self.assertIn('BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DEVICE_DIR};', android)
         self.assertIn('BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DATABASE_PATH};', android)
         env_line = next(line for line in android.splitlines() if line.strip().startswith("export BUWIZ_ANDROID_DEV_ENV="))

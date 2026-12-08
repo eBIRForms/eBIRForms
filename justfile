@@ -1651,9 +1651,10 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         device_settings=""
         if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
             account_settings="BUWIZ_SERVER_URL=$E2E_MOCK_ACCOUNT_URL;BUWIZ_ACCOUNT_URL=$E2E_MOCK_ACCOUNT_URL;"
-        elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
-            account_settings="BUWIZ_SERVER_URL=$BUWIZ_SERVER_URL;BUWIZ_ACCOUNT_URL=$BUWIZ_ACCOUNT_URL;"
         fi
+        # Test mode names no account host here: the production pair is the crate build's own, passed into the
+        # Linux image by the wrapper's test-mode exception (scripts/setup-linux-nsh.sh). Baking them would make
+        # the wrapper refuse the whole development list, seam included, as not this machine's own.
         if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
             device_settings="BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DEVICE_DIR};BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DATABASE_PATH};"
         fi
