@@ -100,6 +100,6 @@ TypeScript code:
   the queue. No separate daemon is needed. In shipped builds it cannot
   send to the BIR itself.
 - **Receipt tracking.** Reading your inbox for BIR receipts moves returns
-  from Submitted to Confirmed and Paid.
+  from Submitted to Confirmed.
 - **Filters.** The library and calendar filter by period (Q1 to Q4,
   monthly, yearly) and by status.
