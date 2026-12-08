@@ -2216,7 +2216,7 @@ class AccountsMockTests(unittest.TestCase):
     def test_smoke_sign_out_is_the_mock_buwiz_sign_out_with_asserted_presses(self):
         suite = E2E.load_suite("smoke")
         entry = next(item for item in suite["recipes"] if item["name"] == "sign-out")
-        self.assertEqual(entry.get("needs_accounts"), "mock")
+        self.assertEqual(entry.get("needs_accounts"), ["mock", "test"])
         self.assertNotIn("known_gap", entry)
         self.assertNotIn("may_scroll", entry)
         self.assertEqual((entry.get("desktop"), entry.get("phone"), entry.get("linux")),
@@ -2233,6 +2233,9 @@ class AccountsMockTests(unittest.TestCase):
                                     (file, step))
             self.assertEqual((steps[-2].get("op"), steps[-2].get("target")), ("wait_until", "gate-start"), file)
             self.assertEqual((steps[-1].get("op"), steps[-1].get("target")), ("wait_until", "locked-screen"), file)
+        base = {"target": "macos", "form_factor": "desktop", "cli_version": "0.5.0", "features": []}
+        for accounts, expected in (("mock", entry["desktop"]), ("test", entry["desktop"])):
+            self.assertEqual(E2E.plan_entry(entry, {}, {**base, "accounts": accounts}), (expected, None, None))
 
     def test_the_mock_sign_out_recipe_signs_out_of_buwiz_not_the_local_admin_session(self):
         suite = E2E.load_suite("sign-out-mock")
@@ -4675,6 +4678,45 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertNotIn("menu-logout", "\n".join(" ".join(map(str, call[0])) for call in calls))
         self.assertNotIn("wait_until", "\n".join(" ".join(map(str, call[0])) for call in calls))
 
+    def test_test_account_sign_out_uses_the_narrow_path_on_linux(self):
+        calls = []
+
+        class FakeAgent:
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append((args, input_text))
+                return 0, "{}", ""
+
+        self.assertTrue(E2E.sign_out_test_account(FakeAgent(), E2E.RunLog(echo=False), target="linux"))
+        self.assertEqual([call[0] for call in calls], [
+            ("click", "nb-avatar"),
+            ("wait-until", "--id", "nb-menu-settings", "--timeout-ms", "5000"),
+            ("click", "nb-menu-settings"),
+            ("wait-until", "--id", "settings-nav-account", "--timeout-ms", "5000"),
+            ("click", "settings-nav-account"),
+            ("wait-until", "--id", "settings-account-sign-out", "--timeout-ms", "5000"),
+            ("click", "settings-account-sign-out"),
+            ("wait-until", "--id", "settings-sign-out-yes", "--timeout-ms", "5000"),
+            ("click", "settings-sign-out-yes"),
+            ("wait-until", "--id", "gate-start", "--timeout-ms", "20000"),
+            ("wait-until", "--id", "locked-screen", "--timeout-ms", "5000"),
+        ])
+
+    def test_test_account_sign_out_tolerates_an_already_signed_out_suite_recipe(self):
+        calls = []
+
+        class FakeAgent:
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append(args)
+                if args[0] == "click":
+                    return 1, "", "node not found"
+                return 0, "{}", ""
+
+        self.assertTrue(E2E.sign_out_test_account(FakeAgent(), E2E.RunLog(echo=False)))
+        self.assertEqual(calls, [
+            ("click", "account-row"),
+            ("wait-until", "--id", "gate-start", "--timeout-ms", "1000"),
+        ])
+
     def test_evidence_scanner_covers_report_log_receipt_and_screenshot_bytes(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -4755,6 +4797,26 @@ class TestAccountsTestMode(unittest.TestCase):
             with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                 status = E2E.main(["macos", str(suite), "--accounts", "test", "--out", str(out)])
         return status, out, stdout.getvalue(), stderr.getvalue()
+
+    def test_a_test_account_cleanup_sign_out_failure_fails_the_run_loudly(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                self.calls = 0
+
+            def run(self, *args, timeout=600, input_text=None):
+                self.calls += 1
+                if self.calls <= 11:
+                    return 0, "{}", ""
+                return 1, "", "missing"
+
+        with tempfile.TemporaryDirectory() as folder:
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 1)
+            self.assertIn("account may still be signed in", stdout + stderr)
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            row = next(item for item in report["recipes"] if item["name"] == "test-account-sign-out")
+            self.assertEqual(row["status"], "fail")
+            self.assertIn("account may still be signed in", row["note"])
 
     def test_a_signed_in_timeout_leaves_no_code_in_report_files_or_output(self):
         calls = []

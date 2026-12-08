@@ -3369,28 +3369,48 @@ def report_pending_test_sign_in(env, log):
     return "pending, not cancelled: local pending sign-in state removed"
 
 
-def sign_out_test_account(agent, log):
-    """Best-effort test-account cleanup: sign out through the account row before the app stops. Cleanup failure is
-    logged but never hides the run's own failure."""
-    try:
-        for label, args in [
-            ("account row", ("click", "account-row")),
+def sign_out_test_account(agent, log, form_factor="desktop", target="macos"):
+    """Best-effort test-account cleanup through Settings > Account. An already signed-out gate is success: the
+    suite's own sign-out recipe may have done the cleanup first. Failure stays visible and fails the run."""
+    narrow = form_factor == "phone" or target == "linux"
+    if narrow:
+        first = ("account menu", ("click", "nb-avatar"))
+        rest = [
+            ("settings menu", ("wait-until", "--id", "nb-menu-settings", "--timeout-ms", "5000")),
+            ("open settings", ("click", "nb-menu-settings")),
+        ]
+    else:
+        first = ("account row", ("click", "account-row"))
+        rest = [
             ("account menu", ("wait-until", "--id", "menu-account", "--timeout-ms", "5000")),
             ("account settings", ("click", "menu-account")),
-            ("account page", ("wait-until", "--id", "settings-nav-account", "--timeout-ms", "5000")),
-            ("open account page", ("click", "settings-nav-account")),
-            ("sign out row", ("wait-until", "--id", "settings-account-sign-out", "--timeout-ms", "5000")),
-            ("sign out", ("click", "settings-account-sign-out")),
-            ("confirm sign out", ("wait-until", "--id", "settings-sign-out-yes", "--timeout-ms", "5000")),
-            ("confirm yes", ("click", "settings-sign-out-yes")),
-            ("signed out", ("wait-until", "--id", "gate-start", "--timeout-ms", "20000")),
-            ("locked", ("wait-until", "--id", "locked-screen", "--timeout-ms", "5000")),
-        ]:
+        ]
+    rest += [
+        ("account page", ("wait-until", "--id", "settings-nav-account", "--timeout-ms", "5000")),
+        ("open account page", ("click", "settings-nav-account")),
+        ("sign out row", ("wait-until", "--id", "settings-account-sign-out", "--timeout-ms", "5000")),
+        ("sign out", ("click", "settings-account-sign-out")),
+        ("confirm sign out", ("wait-until", "--id", "settings-sign-out-yes", "--timeout-ms", "5000")),
+        ("confirm yes", ("click", "settings-sign-out-yes")),
+        ("signed out", ("wait-until", "--id", "gate-start", "--timeout-ms", "20000")),
+        ("locked", ("wait-until", "--id", "locked-screen", "--timeout-ms", "5000")),
+    ]
+    try:
+        try:
+            sign_in_step(agent, first[0], *first[1])
+        except SuiteError as first_error:
+            try:
+                sign_in_step(agent, "already signed out", "wait-until", "--id", "gate-start", "--timeout-ms", "1000")
+            except SuiteError:
+                raise first_error from None
+            log.line("sign-in-test", "sign-out", "already signed out", 0)
+            return True
+        for label, args in rest:
             sign_in_step(agent, label, *args)
         log.line("sign-in-test", "sign-out", "signed out", 0)
         return True
     except SuiteError as error:
-        log.line("sign-in-test", "sign-out", f"not completed: {error}", 0)
+        log.line("sign-in-test", "sign-out", f"not completed: {error}; the account may still be signed in", 0)
         return False
 
 
@@ -3738,7 +3758,10 @@ def run(args):
     finally:
         try:
             if test_signin_done and window is not None:
-                header["test_sign_out"] = sign_out_test_account(window, log)
+                header["test_sign_out"] = sign_out_test_account(window, log, form_factor=form_factor, target=args.target)
+                if not header["test_sign_out"]:
+                    results.append({"name": "test-account-sign-out", "status": "fail", "ms": 0,
+                                    "note": "the account may still be signed in"})
             stop(proc, log)
             if proc is not None:
                 close_device(args.target, addr, env, log)
