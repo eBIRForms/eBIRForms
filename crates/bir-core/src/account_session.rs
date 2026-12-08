@@ -353,10 +353,10 @@ pub fn confirm_not_practice_for_send(owner: &OwnerKey) -> bool {
     if OwnerKey::of(&stored).as_ref() != Some(owner) {
         return false;
     }
-    if fresh_not_practice(&stored, owner, now) {
-        crate::transport::set_practice_account(false);
-        return true;
-    }
+    // A send never trusts an already-fresh timestamp without asking the server again: this
+    // function's own `/me` answer is the proof. The 30-second window is only for display and
+    // room decisions outside the send path; here the checked timestamp was written a moment
+    // ago by this same call, so the device clock's absolute correctness is irrelevant.
     let mut http = cloud_account::BlockingHttp::new();
     let Ok(access) = access_token(&mut http, now, false, owner) else {
         return false;
@@ -2247,6 +2247,99 @@ mod tests {
 
     /// Freshness is exact owner-scoped `/me` proof: missing, future or old timestamps fail closed;
     /// no-evidence ordinary accounts stay on main's path even when that proof is absent.
+    fn pre_send_case(
+        server_practice: bool,
+        wrong_user: bool,
+        stop_server: bool,
+        confirmed_at_unix: i64,
+    ) -> bool {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (
+                    crate::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(path.to_str().unwrap()),
+                ),
+            ],
+            || {
+                let runtime = tokio::runtime::Runtime::new().unwrap();
+                let options = crate::mock_account::MockOptions {
+                    auto_approve: true,
+                    practice: if server_practice {
+                        vec!["dev@buwiz.local".to_string()]
+                    } else {
+                        Vec::new()
+                    },
+                    ..crate::mock_account::MockOptions::default()
+                };
+                let mock = runtime
+                    .block_on(crate::mock_account::MockAccount::start_with(
+                        "127.0.0.1:0".parse().unwrap(),
+                        options,
+                    ))
+                    .unwrap();
+                let mut http = crate::cloud_account::BlockingHttp::new();
+                let challenge = crate::cloud_account::start_device(
+                    &mut http,
+                    &mock.url(),
+                    crate::cloud_account::unix_now(),
+                    "pre-send-confirmation-test",
+                )
+                .unwrap();
+                let tokens = crate::cloud_account::poll_until(
+                    &mut http,
+                    &challenge,
+                    &mut crate::cloud_account::unix_now,
+                    &mut |_| {},
+                )
+                .unwrap();
+                let (user_id, email, _) = crate::cloud_account::load_profile(
+                    &mut http,
+                    &mock.url(),
+                    &tokens.access_token,
+                )
+                .unwrap();
+                let stored = crate::cloud_account::StoredAccount {
+                    server_url: mock.url(),
+                    access_token: tokens.access_token,
+                    refresh_token: tokens.refresh_token,
+                    access_expires_at_unix: crate::cloud_account::unix_now() + 900,
+                    user_id: if wrong_user {
+                        "someone-else".to_string()
+                    } else {
+                        user_id
+                    },
+                    email,
+                    offline: false,
+                    last_refresh_unix: 0,
+                    practice_confirmed_at_unix: confirmed_at_unix,
+                    practice: false,
+                };
+                save_stored(&stored).unwrap();
+                let owner = OwnerKey::of(&stored).unwrap();
+                if stop_server {
+                    drop(mock);
+                }
+                confirm_not_practice_for_send(&owner)
+            },
+        )
+    }
+
+    /// The send path's pre-transport account proof: ordinary refreshes; failure, practice,
+    /// and another user refuse. The final row is the clock attack: a timestamp that looks
+    /// fresh never skips `/me`, and the server's current practice answer wins.
+    #[test]
+    fn pre_send_confirmation_rows() {
+        let now = crate::cloud_account::unix_now();
+        assert!(pre_send_case(false, false, false, now - 3600));
+        assert!(!pre_send_case(false, false, true, now - 3600));
+        assert!(!pre_send_case(true, false, false, now - 3600));
+        assert!(!pre_send_case(false, true, false, now - 3600));
+        assert!(!pre_send_case(true, false, false, now));
+    }
+
     #[test]
     fn practice_freshness_and_decision_rows() {
         let now = 1_000;

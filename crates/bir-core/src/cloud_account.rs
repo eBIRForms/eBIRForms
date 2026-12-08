@@ -748,10 +748,11 @@ pub fn load_profile(
         .and_then(Value::as_str)
         .filter(|email| !email.is_empty())
         .map(str::to_owned);
+    // The status bit is safety evidence: an absent or malformed answer is never ordinary.
     let practice = value
         .get("practice")
         .and_then(Value::as_bool)
-        .unwrap_or(false);
+        .unwrap_or(true);
     Ok((user_id, email, practice))
 }
 
