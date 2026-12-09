@@ -57,7 +57,14 @@
   },
   "android": {
     "targetSdk": 36,
-    "allowBackup": false
+    "allowBackup": false,
+    "launchScreen": {
+      "background": {
+        "light": "#f4f4f6",
+        "dark": "#0e0e10"
+      },
+      "image": "../assets/android/adaptive-foreground.png"
+    }
   },
   "updater": {
     "github": "eBIRForms/eBIRForms",
