@@ -17,6 +17,12 @@ case "$TARGET" in
     *) echo "Unsupported target: $TARGET" >&2; exit 2 ;;
 esac
 [ "$(uname -m)" = "$RPM_ARCH" ] || { echo 'Build on the target architecture' >&2; exit 1; }
+if [ "$ARCH" = arm64 ]; then
+    # GitHub's 4-core ARM runner has been reclaimed during the one-codegen-unit
+    # fat-LTO runner build; thin parallel LTO keeps the package build in its stable window.
+    export CARGO_PROFILE_RUNNER_LTO="${CARGO_PROFILE_RUNNER_LTO:-thin}"
+    export CARGO_PROFILE_RUNNER_CODEGEN_UNITS="${CARGO_PROFILE_RUNNER_CODEGEN_UNITS:-4}"
+fi
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 stage="$(mktemp -d)"
