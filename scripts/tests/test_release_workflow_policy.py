@@ -335,6 +335,16 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
             macos.index("- name: Check the macOS archives against STORE_GMAIL"),
         )
 
+    def test_linux_arm64_runner_build_uses_parallel_thin_lto(self) -> None:
+        script = self.linux_build_script
+        self.assertIn('if [ "$ARCH" = arm64 ]; then', script)
+        self.assertIn('CARGO_PROFILE_RUNNER_LTO:-thin', script)
+        self.assertIn('CARGO_PROFILE_RUNNER_CODEGEN_UNITS:-4', script)
+        self.assertLess(
+            script.index('CARGO_PROFILE_RUNNER_LTO'),
+            script.index('nsh package --target linux'),
+        )
+
     def test_the_store_msix_gets_the_google_client_only_with_store_gmail(self) -> None:
         store = self.job("build-windows-store")
         self.assertIn("uses: ./.github/workflows/release-windows.yml", store)
