@@ -1439,6 +1439,13 @@ mod tests {
              sha2 = \"0.10\"\n",
         )
         .expect("write candidate probe workspace");
+        // Offline resolution without a lock can fail when the newest cached
+        // serde is yanked; pin the lock the parent build already used.
+        fs::copy(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.lock"),
+            root.join("Cargo.lock"),
+        )
+        .expect("copy workspace lock into candidate probe");
 
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let isolated_target = root.join("target");
