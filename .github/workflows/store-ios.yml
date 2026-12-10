@@ -46,7 +46,8 @@ concurrency:
 
 jobs:
   ios-appstore:
-    runs-on: macos-15
+    # App Store Connect takes iOS uploads built with the iOS 26 SDK or later (Xcode 26+), error 90725.
+    runs-on: macos-26
     timeout-minutes: 240
     defaults:
       run:
@@ -66,6 +67,31 @@ jobs:
       CARGO_TERM_COLOR: always
     steps:
       # Fail before any build when signing material is missing (names only, never values).
+      # Before anything long: an image without Xcode 26 costs a minute, not an hour.
+      - name: Select Xcode 26 or later
+        working-directory: .
+        run: |
+          set -euo pipefail
+          echo "Xcode installs on this image:"
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          major() { xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p'; }
+          echo "Default: $(xcodebuild -version | head -1) at $(xcode-select -p)"
+          if [ "$(major)" -lt 26 ]; then
+            newest="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)"
+            [ -n "$newest" ] || { echo "::error title=No Xcode 26::This runner image has no Xcode 26 or later; App Store Connect refuses iOS uploads built with an older SDK (90725)."; exit 1; }
+            sudo xcode-select -s "$newest/Contents/Developer"
+          fi
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK $sdk"
+          if [ "$(major)" -lt 26 ] || [ "${sdk%%.*}" -lt 26 ]; then
+            echo "::error title=Xcode too old::Xcode $(xcodebuild -version | head -1), iOS SDK $sdk: App Store Connect needs the iOS 26 SDK or later (90725)."
+            exit 1
+          fi
+          {
+            echo "- $(xcodebuild -version | tr '\n' ' '), iOS SDK $sdk"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       # Fail before any build when App Store Connect material is missing (names only, never values). Without the signing
       # identity or the profile a push run still builds the app unsigned (every guard runs on the .app) and fails at the
       # end naming the empty secret; an upload run stops here.
@@ -403,6 +429,11 @@ jobs:
           python3 scripts/audit_no_legacy.py --package-root "$APP"
           python3 scripts/store_gmail.py check "$APP"
           python3 scripts/agent_upload_guard.py check ios "$APP"
+          # The executable's own record of the SDK it was linked with (what App Store Connect reads for 90725).
+          exe="$APP/$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")"
+          built_sdk="$(otool -l "$exe" | awk '/LC_BUILD_VERSION/{f=1} f && $1=="sdk"{print $2; exit}')"
+          echo "Executable linked with iOS SDK ${built_sdk:-unknown}; DTSDKName $(plutil -extract DTSDKName raw "$APP/Info.plist" 2>/dev/null || echo none)"
+          case "$built_sdk" in ''|[0-9].*|1[0-9].*|2[0-5].*) echo "::error title=Old SDK in the executable::$exe was linked with iOS SDK ${built_sdk:-unknown}; App Store Connect needs 26 or later." ; exit 1 ;; esac
           xattr -cr "$APP"
           chmod -R u+rwX,go+rX "$APP"
           codesign --force --sign "$CERT" --preserve-metadata=entitlements,requirements,flags "$APP"
