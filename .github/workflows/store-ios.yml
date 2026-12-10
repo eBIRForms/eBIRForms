@@ -135,68 +135,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Read the kit pins
-        id: kit-pins
-        uses: ./buwiz-forms/.github/actions/kit-pins
-        with:
-          file: buwiz-forms/nsh/kit-pins.toml
-
-      # nsh/Cargo.toml names the NSH crates as ../../nsh/crates/..., so the two checkouts sit side by side.
-      - name: Check out NSH (the pinned commit, beside buwiz-forms)
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ steps.kit-pins.outputs.kit_repository }}
-          ref: ${{ steps.kit-pins.outputs.kit_ref }}
-          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
-          path: nsh
-          persist-credentials: false
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.99.0
-          targets: aarch64-apple-ios
-
-      # The same cache key nsh.yml saves on main, so a pin it already built is reused.
-      - name: Restore the nsh command line
-        id: nsh-cli
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
-
-      - name: Build the nsh command line (at the pin)
-        if: steps.nsh-cli.outputs.cache-hit != 'true'
-        working-directory: nsh
-        run: cargo install --locked --path crates/nsh-cli --root "$HOME/BuwizNsh/tools"
-
-      # Saved under the same key nsh.yml uses, right after the build, so a later run of this branch reuses it.
-      - name: Save the nsh command line
-        if: steps.nsh-cli.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/BuwizNsh/tools
-          key: ${{ steps.nsh-cli.outputs.cache-primary-key }}
-
-      - name: Install Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-
-      - name: Python packages for scripts/bump_build.py
-        run: python3 -m pip install --quiet 'pyjwt[crypto]' requests
-
-      - name: Xcode and simulator runtimes
-        run: |
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
-          # nsh package needs an iOS Simulator runtime matching the SDK, even for a device package (actool).
-          xcrun simctl list runtimes | grep -i ios || { echo "No iOS Simulator runtime on this runner" >&2; exit 1; }
-
-      # just ios-appstore depends on build-frozen-html-identity.
-      - name: Write the frozen HTML identity
-        run: python3 scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision "$(git rev-parse HEAD)" --out assets/form-renderer-build-identity.json
-
+      # Signing material first, so a bad p12 or profile stops the run before the long builds.
       - name: Import the Apple Distribution identity into a temporary keychain
         if: steps.secrets.outputs.signing == 'ready'
         env:
@@ -286,6 +225,68 @@ jobs:
             echo "::error title=Not an App Store profile::IOS_APPSTORE_PROFILE lists devices or allows debugging: it is not an App Store distribution profile."; exit 1
           fi
           rm -f "$RUNNER_TEMP/profile.plist"
+
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
+      # nsh/Cargo.toml names the NSH crates as ../../nsh/crates/..., so the two checkouts sit side by side.
+      - name: Check out NSH (the pinned commit, beside buwiz-forms)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
+          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
+          path: nsh
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: aarch64-apple-ios
+
+      # The same cache key nsh.yml saves on main, so a pin it already built is reused.
+      - name: Restore the nsh command line
+        id: nsh-cli
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/BuwizNsh/tools
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
+
+      - name: Build the nsh command line (at the pin)
+        if: steps.nsh-cli.outputs.cache-hit != 'true'
+        working-directory: nsh
+        run: cargo install --locked --path crates/nsh-cli --root "$HOME/BuwizNsh/tools"
+
+      # Saved under the same key nsh.yml uses, right after the build, so a later run of this branch reuses it.
+      - name: Save the nsh command line
+        if: steps.nsh-cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/BuwizNsh/tools
+          key: ${{ steps.nsh-cli.outputs.cache-primary-key }}
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Python packages for scripts/bump_build.py
+        run: python3 -m pip install --quiet 'pyjwt[crypto]' requests
+
+      - name: Xcode and simulator runtimes
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          # nsh package needs an iOS Simulator runtime matching the SDK, even for a device package (actool).
+          xcrun simctl list runtimes | grep -i ios || { echo "No iOS Simulator runtime on this runner" >&2; exit 1; }
+
+      # just ios-appstore depends on build-frozen-html-identity.
+      - name: Write the frozen HTML identity
+        run: python3 scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision "$(git rev-parse HEAD)" --out assets/form-renderer-build-identity.json
 
       - name: Write the App Store Connect API key
         env:
