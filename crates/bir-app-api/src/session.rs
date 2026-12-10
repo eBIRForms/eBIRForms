@@ -1674,9 +1674,26 @@ fn migration_record_read_failure(
     )
 }
 
+/// The first app's database (0.1.x, SQLCipher, in its own data folder) is decrypted into the legacy path before the
+/// claim looks there, so it is claimed, or offered to a room that has data, like any earlier file. Nothing is staged
+/// while a legacy file is there or once this database was staged. A failure is only logged: the open goes on, and the
+/// next open tries again.
+fn stage_first_app_database() {
+    match bir_core::sqlcipher_import::stage_here() {
+        Ok(bir_core::sqlcipher_import::Staged::Staged { .. }) => {
+            tracing::info!("the first app's database was decrypted into the legacy path");
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!("the first app's database was not staged: {error}"),
+    }
+}
+
 /// The claim decision (§12.2 item 3, with §7's store-error classification). Everything here runs
 /// on the claim thread, outside SESSION.
 fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
+    if !owner.practice {
+        stage_first_app_database();
+    }
     let layout = Layout::here();
     let Some(stored) = crate::cloud_account::load_stored().ok().flatten() else {
         tracing::warn!("the stored sign-in went away before the claim ran");
