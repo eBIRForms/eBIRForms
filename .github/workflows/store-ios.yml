@@ -31,10 +31,13 @@ on:
         description: CFBundleVersion (empty = scripts/bump_build.py --print-next)
         required: false
         default: ''
+      # External groups only: App Store Connect refuses to add a build to an internal group through the API (HTTP 422
+      # "Cannot add internal group to a build"); internal testers get it from the app's TestFlight page or automatic
+      # distribution.
       beta_group:
-        description: TestFlight group to give the build to (empty = none)
+        description: External TestFlight group to give the build to (empty = none; internal groups are refused by Apple)
         required: false
-        default: beta tester
+        default: ''
 
 permissions:
   contents: read
