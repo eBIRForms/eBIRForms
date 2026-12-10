@@ -1,0 +1,411 @@
+name: Store (iOS App Store / TestFlight)
+
+# Builds the eBIRForms iOS App Store package (.ipa) from a release tag (v1.0.0 by default) the way 'just ios-appstore'
+# does, on a GitHub macOS runner, and uploads it to App Store Connect / TestFlight the way 'just ios-appstore-upload'
+# does, only when a manual run asks for it (upload: true). The workflow comes from this branch; the app is checked out
+# at the tag. A push to this branch builds only: it never uploads.
+#
+# Secrets (names only): APPLE_DISTRIBUTION_P12 (base64 of the "Apple Distribution: Goldcoders Corp (5KZ8MD34QW)"
+# identity), APPLE_DISTRIBUTION_PASSWORD, IOS_APPSTORE_PROFILE (base64 of the "eBIRForms iOS App Store" profile for
+# dev.goldcoders.bir), and the App Store Connect key APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID.
+#
+# A store build never carries the agent/test driver (no 'agent' feature, CARGO wrapper dropped, checked by
+# scripts/agent_upload_guard.py), dev settings (no BUWIZ_* / test variables at compile time, release build), or a
+# Google client (STORE_GMAIL off, checked by scripts/store_gmail.py).
+
+on:
+  push:
+    branches:
+      - store-build/ios
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: App ref to build (a release tag)
+        required: true
+        default: v1.0.0
+      upload:
+        description: Upload the .ipa to App Store Connect / TestFlight
+        type: boolean
+        default: false
+      build_number:
+        description: CFBundleVersion (empty = scripts/bump_build.py --print-next)
+        required: false
+        default: ''
+      beta_group:
+        description: TestFlight group to give the build to (empty = none)
+        required: false
+        default: beta tester
+
+permissions:
+  contents: read
+
+# An upload is never cancelled by a later run.
+concurrency:
+  group: store-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios-appstore:
+    runs-on: macos-15
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+        working-directory: buwiz-forms
+    env:
+      APP_NAME: eBIRForms
+      APP_REF: ${{ inputs.ref || 'v1.0.0' }}
+      ASC_APP_ID: '6767850225'
+      BUNDLE_ID: dev.goldcoders.bir
+      TEAM_ID: 5KZ8MD34QW
+      EXPECTED_IDENTITY: 'Apple Distribution: Goldcoders Corp (5KZ8MD34QW)'
+      RELEASE_DIR: target/release-artifacts
+      # One compiler for everything, as nsh.yml: this repository's rust-toolchain.toml says 1.99.0.
+      RUSTUP_TOOLCHAIN: '1.99.0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: always
+    steps:
+      # Fail before any build when signing material is missing (names only, never values).
+      - name: Require signing and App Store Connect secrets
+        working-directory: .
+        env:
+          APPLE_DISTRIBUTION_P12: ${{ secrets.APPLE_DISTRIBUTION_P12 }}
+          APPLE_DISTRIBUTION_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_PASSWORD }}
+          IOS_APPSTORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          missing=""
+          for name in APPLE_DISTRIBUTION_P12 IOS_APPSTORE_PROFILE APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            for name in $missing; do
+              echo "::error title=Missing secret $name::The repository secret $name is not set: the iOS store build cannot be signed or numbered without it."
+            done
+            exit 1
+          fi
+          if [ -z "$APPLE_DISTRIBUTION_PASSWORD" ]; then
+            echo "::warning title=APPLE_DISTRIBUTION_PASSWORD is empty::The p12 is imported with an empty password; if the import fails, set APPLE_DISTRIBUTION_PASSWORD."
+          fi
+          echo "All required secrets are present."
+
+      - name: Check out the app at ${{ inputs.ref || 'v1.0.0' }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'v1.0.0' }}
+          path: buwiz-forms
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag, the version and a clean tree
+        id: app
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          sha="$(git rev-parse HEAD)"
+          VERSION="$(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)"/\1/')"
+          NSH_VERSION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' nsh/nsh.json)"
+          [ -n "$VERSION" ] || { echo "No version in Cargo.toml" >&2; exit 1; }
+          [ "$VERSION" = "$NSH_VERSION" ] || { echo "Cargo.toml says $VERSION but nsh/nsh.json says $NSH_VERSION" >&2; exit 1; }
+          tag=""
+          if git rev-parse -q --verify "refs/tags/$APP_REF" >/dev/null; then
+            tag="$APP_REF"
+            [ "$(git rev-parse "refs/tags/$APP_REF^{commit}")" = "$sha" ]
+            [ "$APP_REF" = "v$VERSION" ] || { echo "Tag $APP_REF does not match version $VERSION" >&2; exit 1; }
+          fi
+          echo "App $APP_REF at $sha, version $VERSION${tag:+ (tag $tag)}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
+      # nsh/Cargo.toml names the NSH crates as ../../nsh/crates/..., so the two checkouts sit side by side.
+      - name: Check out NSH (the pinned commit, beside buwiz-forms)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
+          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
+          path: nsh
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: aarch64-apple-ios
+
+      # The same cache key nsh.yml saves on main, so a pin it already built is reused.
+      - name: Restore the nsh command line
+        id: nsh-cli
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/BuwizNsh/tools
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
+
+      - name: Build the nsh command line (at the pin)
+        if: steps.nsh-cli.outputs.cache-hit != 'true'
+        working-directory: nsh
+        run: cargo install --locked --path crates/nsh-cli --root "$HOME/BuwizNsh/tools"
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Python packages for scripts/bump_build.py
+        run: python3 -m pip install --quiet 'pyjwt[crypto]' requests
+
+      - name: Xcode and simulator runtimes
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          # nsh package needs an iOS Simulator runtime matching the SDK, even for a device package (actool).
+          xcrun simctl list runtimes | grep -i ios || { echo "No iOS Simulator runtime on this runner" >&2; exit 1; }
+
+      # just ios-appstore depends on build-frozen-html-identity.
+      - name: Write the frozen HTML identity
+        run: python3 scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision "$(git rev-parse HEAD)" --out assets/form-renderer-build-identity.json
+
+      - name: Import the Apple Distribution identity into a temporary keychain
+        env:
+          APPLE_DISTRIBUTION_P12: ${{ secrets.APPLE_DISTRIBUTION_P12 }}
+          APPLE_DISTRIBUTION_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APPLE_DISTRIBUTION_P12" ]; then
+            echo "::error title=Missing secret APPLE_DISTRIBUTION_P12::Set APPLE_DISTRIBUTION_P12 (base64 of the Apple Distribution .p12)."
+            exit 1
+          fi
+          KEYCHAIN_PATH="$RUNNER_TEMP/store-ios.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          P12="$RUNNER_TEMP/distribution.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          if ! printf '%s' "$APPLE_DISTRIBUTION_P12" | base64 --decode > "$P12" 2>/dev/null || [ ! -s "$P12" ]; then
+            echo "::error title=APPLE_DISTRIBUTION_P12 is not base64::APPLE_DISTRIBUTION_P12 does not decode as base64 (expected: base64 of the .p12 file)."
+            exit 1
+          fi
+          # Apple's WWDR intermediate, so the identity validates (public certificate).
+          curl -fsSL -o "$RUNNER_TEMP/AppleWWDRCAG3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer \
+            && security import "$RUNNER_TEMP/AppleWWDRCAG3.cer" -k "$KEYCHAIN_PATH" -t cert -f x509 -A >/dev/null 2>&1 || true
+          import() { security import "$1" -P "$APPLE_DISTRIBUTION_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH" -T /usr/bin/codesign -T /usr/bin/security; }
+          if ! import "$P12" 2> "$RUNNER_TEMP/import.err"; then
+            echo "security import refused the p12: $(cat "$RUNNER_TEMP/import.err")" >&2
+            # Tell a wrong password from a .p12 format macOS cannot read (OpenSSL 3's AES/PBKDF2 default).
+            OPENSSL="$(brew --prefix openssl@3 2>/dev/null || true)/bin/openssl"
+            [ -x "$OPENSSL" ] || OPENSSL=openssl
+            legacy=""
+            if "$OPENSSL" pkcs12 -in "$P12" -passin env:APPLE_DISTRIBUTION_PASSWORD -noout >/dev/null 2>&1; then
+              legacy=""
+            elif "$OPENSSL" pkcs12 -legacy -in "$P12" -passin env:APPLE_DISTRIBUTION_PASSWORD -noout >/dev/null 2>&1; then
+              legacy="-legacy"
+            else
+              empty=""
+              [ -n "$APPLE_DISTRIBUTION_PASSWORD" ] || empty=" (APPLE_DISTRIBUTION_PASSWORD is empty)"
+              echo "::error title=Wrong p12 password::APPLE_DISTRIBUTION_PASSWORD does not open APPLE_DISTRIBUTION_P12$empty: OpenSSL fails the MAC check too. Set APPLE_DISTRIBUTION_PASSWORD to the password the .p12 was exported with."
+              exit 1
+            fi
+            echo "The password opens the p12 with OpenSSL; repacking it in the format macOS imports."
+            PEM="$RUNNER_TEMP/distribution.pem"
+            ( umask 077; "$OPENSSL" pkcs12 $legacy -in "$P12" -passin env:APPLE_DISTRIBUTION_PASSWORD -nodes -out "$PEM" )
+            "$OPENSSL" pkcs12 -export -legacy -in "$PEM" -out "$RUNNER_TEMP/repacked.p12" -passout env:APPLE_DISTRIBUTION_PASSWORD
+            rm -f "$PEM"
+            import "$RUNNER_TEMP/repacked.p12"
+            rm -f "$RUNNER_TEMP/repacked.p12"
+          fi
+          rm -f "$P12" "$RUNNER_TEMP/import.err"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+          IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
+          printf '%s\n' "$IDENTITIES" | sed -E 's/^ *[0-9]+\) [0-9A-F]{40} /  identity: /'
+          COUNT="$(printf '%s\n' "$IDENTITIES" | grep -cF "\"$EXPECTED_IDENTITY\"" || true)"
+          if [ "$COUNT" -ne 1 ]; then
+            echo "::error title=No Apple Distribution identity::APPLE_DISTRIBUTION_P12 holds no valid \"$EXPECTED_IDENTITY\" identity (found $COUNT)."
+            exit 1
+          fi
+          echo "CODESIGN_IDENTITY=$EXPECTED_IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Install the iOS App Store provisioning profile
+        env:
+          IOS_APPSTORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$IOS_APPSTORE_PROFILE" ]; then
+            echo "::error title=Missing secret IOS_APPSTORE_PROFILE::Set IOS_APPSTORE_PROFILE (base64 of the eBIRForms iOS App Store .mobileprovision)."
+            exit 1
+          fi
+          PROFILE=assets/ios/embedded.mobileprovision
+          printf '%s' "$IOS_APPSTORE_PROFILE" | base64 --decode > "$PROFILE"
+          security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+          read_key() { plutil -extract "$1" raw -o - "$RUNNER_TEMP/profile.plist"; }
+          NAME="$(read_key Name)"
+          EXPIRES="$(read_key ExpirationDate)"
+          APPID="$(read_key Entitlements.application-identifier)"
+          GET_TASK_ALLOW="$(read_key Entitlements.get-task-allow 2>/dev/null || echo false)"
+          echo "Profile: $NAME, $APPID, expires $EXPIRES"
+          if [[ "$EXPIRES" < "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]]; then
+            echo "::error title=Profile expired::IOS_APPSTORE_PROFILE expired $EXPIRES." ; exit 1
+          fi
+          [ "$APPID" = "$TEAM_ID.$BUNDLE_ID" ] || { echo "::error title=Wrong profile::IOS_APPSTORE_PROFILE is for $APPID, not $TEAM_ID.$BUNDLE_ID."; exit 1; }
+          if plutil -extract ProvisionedDevices raw -o - "$RUNNER_TEMP/profile.plist" >/dev/null 2>&1 || [ "$GET_TASK_ALLOW" = true ]; then
+            echo "::error title=Not an App Store profile::IOS_APPSTORE_PROFILE lists devices or allows debugging: it is not an App Store distribution profile."; exit 1
+          fi
+          rm -f "$RUNNER_TEMP/profile.plist"
+
+      - name: Write the App Store Connect API key
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          echo "APP_STORE_P8_PATH=$RUNNER_TEMP/asc/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Choose the build number
+        id: build
+        env:
+          INPUT_BUILD: ${{ inputs.build_number }}
+          APP_STORE_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_BUILD" ]; then
+            BUILD="$INPUT_BUILD"
+            echo "Build number from the run's input: $BUILD"
+          else
+            BUILD="$(python3 scripts/bump_build.py --print-next)"
+            echo "Build number from App Store Connect (latest + 1): $BUILD"
+          fi
+          case "$BUILD" in ''|*[!0-9]*) echo "Invalid App Store build number: $BUILD" >&2; exit 1 ;; esac
+          echo "number=$BUILD" >> "$GITHUB_OUTPUT"
+
+      # just ios-appstore, step for step, with the tools this job built at the pin.
+      - name: Package the App Store .ipa (just ios-appstore)
+        id: package
+        env:
+          BUILD: ${{ steps.build.outputs.number }}
+          VERSION: ${{ steps.app.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The store build uses the toolchain's own cargo: an inherited CARGO (a wrapper that adds the agent feature) is dropped.
+          unset CARGO
+          # No Google client, no dev endpoints, no test or agent switches reach the compile (option_env! / runtime).
+          unset STORE_GMAIL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL BUWIZ_ANDROID_DEV BUWIZ_ANDROID_DEV_ENV \
+            EBIR_TEST_ENV BIR_AUTH_BYPASS BIR_SFTP_DRY_RUN BIR_SFTP_LIVE BUWIZ_NO_KEYCHAIN BUWIZ_TRUST_KEYS GPUI_AGENT ALLOW_AGENT_UPLOAD
+          umask 022
+          root="$(pwd)"
+          CERT="${CODESIGN_IDENTITY:?the Apple Distribution identity was not imported}"
+          PROFILE="assets/ios/embedded.mobileprovision"
+          [ -f "$PROFILE" ] || { echo "No $PROFILE" >&2; exit 1; }
+          drop="$(python3 scripts/store_gmail.py env)"
+          eval "$drop"
+          export PATH="$HOME/BuwizNsh/tools/bin:$PATH" CARGO_TARGET_DIR="$root/target/nsh-store"
+          pin="$(python3 "$root/scripts/kit_pins.py" get kit_ref)"
+          tool="$(nsh --version 2>/dev/null || echo missing)"
+          tool_ref="$(printf '%s' "$tool" | sed -n 's/.*(\([0-9a-f]\{7,\}\).*/\1/p')"
+          kit="$(git -C "$root/../nsh" rev-parse HEAD 2>/dev/null || true)"
+          if [ -z "$pin" ] || [ -z "$tool_ref" ] || [ "${pin#"$tool_ref"}" = "$pin" ]; then
+            echo "The nsh tool ($tool) is not built at the NSH pin ${pin:0:8}." >&2; exit 1
+          fi
+          if [ "$kit" != "$pin" ]; then
+            echo "../nsh is at ${kit:-nothing}, not the NSH pin $pin." >&2; exit 1
+          fi
+          dirty=""
+          git -C "$root" diff --quiet HEAD -- || dirty=" (with uncommitted changes)"
+          toolchain_cargo="$(rustup which cargo 2>/dev/null || true)"
+          [ -n "$toolchain_cargo" ] || { echo "rustup finds no cargo for the toolchain" >&2; exit 1; }
+          export PATH="$(dirname "$toolchain_cargo"):$PATH"
+          cargo_v="$(cargo --version 2>/dev/null || echo "cargo missing")"
+          case "$cargo_v" in
+            *huacnlee*) echo "$cargo_v is the cargo fork: a store package needs the toolchain's own cargo." >&2; exit 1 ;;
+          esac
+          PROVENANCE="build: app $(git -C "$root" rev-parse --short=8 HEAD)$dirty, nsh ${kit:0:8} beside it, tool $tool, $cargo_v, folder $CARGO_TARGET_DIR, agent=0"
+          echo "$PROVENANCE"
+          echo "provenance=$PROVENANCE" >> "$GITHUB_OUTPUT"
+          OUT="$root/$RELEASE_DIR/ios"
+          APP="$OUT/$APP_NAME.app"
+          IPA="$root/$RELEASE_DIR/$APP_NAME-iOS-$VERSION.ipa"
+          rm -rf "$OUT" "$IPA"
+          mkdir -p "$OUT"
+          (cd nsh && nsh package --target ios --build "$BUILD" --app-version "$VERSION" \
+              --sign "$CERT" --profile "$root/$PROFILE" -o "$OUT")
+          rm -f "$OUT"/.nsh-updater.json "$OUT"/*.ipa "$APP/nsh/assets/nsh-updater.json"
+          cp -R print-overrides "$APP/"
+          cp assets/ios/PrivacyInfo.xcprivacy "$APP/"
+          if plutil -extract NSScreenCaptureUsageDescription raw "$APP/Info.plist" >/dev/null 2>&1; then
+            echo "$APP/Info.plist has NSScreenCaptureUsageDescription." >&2; exit 1
+          fi
+          python3 scripts/audit_no_legacy.py --package-root "$APP"
+          python3 scripts/store_gmail.py check "$APP"
+          python3 scripts/agent_upload_guard.py check ios "$APP"
+          xattr -cr "$APP"
+          chmod -R u+rwX,go+rX "$APP"
+          codesign --force --sign "$CERT" --preserve-metadata=entitlements,requirements,flags "$APP"
+          codesign --verify --strict --verbose=1 "$APP"
+          STAGE="$(mktemp -d)"
+          mkdir "$STAGE/Payload"
+          ditto "$APP" "$STAGE/Payload/$APP_NAME.app"
+          (cd "$STAGE" && zip -qry "$IPA" Payload)
+          rm -rf "$STAGE"
+          echo "$PROVENANCE, build $BUILD" > "${IPA%.ipa}.provenance.txt"
+          # The finished .ipa itself: no Google client, not an agent build.
+          python3 scripts/store_gmail.py check "$IPA"
+          python3 scripts/agent_upload_guard.py check ios "$IPA" --provenance "${IPA%.ipa}.provenance.txt"
+          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
+          echo "$IPA ($VERSION, build $BUILD)"
+          {
+            echo "### eBIRForms iOS $VERSION (build $BUILD)"
+            echo
+            echo "- $PROVENANCE"
+            echo "- app ref $APP_REF at $(git rev-parse HEAD), kit $kit"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the .ipa (7 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ebirforms-ios-${{ steps.app.outputs.version }}-build-${{ steps.build.outputs.number }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            buwiz-forms/target/release-artifacts/*.ipa
+            buwiz-forms/target/release-artifacts/*.provenance.txt
+
+      # just ios-appstore-upload, TestFlight only: no App Store version, listing or review submission.
+      - name: Upload to App Store Connect / TestFlight (just ios-appstore-upload)
+        if: github.event_name == 'workflow_dispatch' && inputs.upload
+        env:
+          IPA: ${{ steps.package.outputs.ipa }}
+          BUILD: ${{ steps.build.outputs.number }}
+          TAG: ${{ steps.app.outputs.tag }}
+          BETA_GROUP: ${{ inputs.beta_group }}
+          NSH_APP_STORE_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          NSH_APP_STORE_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          unset ALLOW_AGENT_UPLOAD
+          [ -n "$TAG" ] || { echo "An upload is built from a release tag only (ref $APP_REF is not a tag)." >&2; exit 1; }
+          [ -f "$IPA" ] || { echo "No $IPA" >&2; exit 1; }
+          python3 scripts/agent_upload_guard.py check ios "$IPA" --provenance "${IPA%.ipa}.provenance.txt"
+          groups=()
+          [ -z "$BETA_GROUP" ] || groups=(--beta-group "$BETA_GROUP")
+          NSH_APP_STORE_PRIVATE_KEY="$APP_STORE_P8_PATH" "$HOME/BuwizNsh/tools/bin/nsh" publish ios "$IPA" \
+            --entry nsh --app-id "$ASC_APP_ID" --testflight-only "${groups[@]}"
+          echo "- uploaded to TestFlight: build $BUILD${BETA_GROUP:+, group $BETA_GROUP}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up signing material
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN_PATH:-}" ]; then security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true; fi
+          rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP"/*.p12 "$RUNNER_TEMP"/*.pem "$RUNNER_TEMP/profile.plist" "$RUNNER_TEMP/AppleWWDRCAG3.cer"
+          rm -f assets/ios/embedded.mobileprovision
