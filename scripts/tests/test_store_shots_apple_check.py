@@ -1,4 +1,4 @@
-"""The Apple Store screenshot validator refuses captures outside the Mac App Store sizes."""
+"""The Apple Store screenshot validator refuses wrong sizes, alpha and 16-bit PNGs."""
 
 import sys
 from pathlib import Path

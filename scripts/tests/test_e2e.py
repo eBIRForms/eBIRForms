@@ -3470,8 +3470,34 @@ class SuiteTests(unittest.TestCase):
         self.assertIn('store-shots target="windows"', body)
         self.assertIn('{{quote(target)}} store-shots --accounts mock', body)
         self.assertIn('store-shots-apple target="ios"', body)
-        self.assertIn('{{quote(target)}} store-shots-apple --accounts mock', body)
-        self.assertIn('store_window_restore.py wrap {{quote(target)}} -- {{PYTHON}} scripts/e2e {{quote(target)}} store-shots-apple', body)
+        self.assertIn('store_window_restore.py wrap {{quote(target)}} -- {{PYTHON}} scripts/store_shots_apple_run.py {{quote(target)}}', body)
+        run_body = (ROOT / "scripts" / "store_shots_apple_run.py").read_text(encoding="utf-8")
+        self.assertIn('"store-shots-apple", "--accounts", "mock"', run_body)
+
+    def test_apple_ios_print_close_and_landscape_are_recipe_only(self):
+        suite = E2E.load_suite("store-shots-apple")
+        entries = {entry["name"]: entry for entry in suite["recipes"]}
+        close = entries["store-print-close"]
+        self.assertEqual((close.get("plane"), close.get("ios")), ("data", "store-print-close.json"))
+        self.assertNotIn("file", close)
+        landscape = entries["store-capture-landscape"]
+        self.assertEqual((landscape.get("ios"), landscape.get("rotate")),
+                         ("store-capture-phone-landscape.json", "landscape"))
+        self.assertNotIn("file", landscape)
+        self.assertIs(entries["store-orientation-start"].get("observe"), True)
+        for orientation in ("store-orientation-start", "store-orientation-finish"):
+            self.assertEqual(entries[orientation].get("ios"), "store-orientation.json", orientation)
+            self.assertNotIn("file", entries[orientation], orientation)
+        capture = (ROOT / "agent-recipes" / "e2e" / "store-capture-phone.json").read_text(encoding="utf-8")
+        after = (ROOT / "agent-recipes" / "e2e" / "store-capture-phone-after-print.json").read_text(encoding="utf-8")
+        self.assertNotIn('"op": "system"', capture)
+        self.assertNotIn("amendedRtn", capture)
+        self.assertNotIn("amendedRtn", after)
+        for step in ("shot-home", "shot-library", "shot-profile", "shot-settings"):
+            self.assertIn(step, after)
+        close_recipe = (ROOT / "agent-recipes" / "e2e" / "store-print-close.json").read_text(encoding="utf-8")
+        self.assertIn('"op": "invoke"', close_recipe)
+        self.assertIn('"name": "nav.go"', close_recipe)
 
     def test_phone_queue_send_scrolls_the_tax_rate_choice_into_view_then_proves_it_checked(self):
         steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "queue-send-phone.json")

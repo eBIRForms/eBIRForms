@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the Apple Store screenshot set from one store-shots-apple evidence folder."""
+"""Validate one collected App Store screenshot folder: exact sizes, opaque 8-bit RGB PNGs."""
 
 import argparse
 import json
@@ -9,142 +9,110 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ACCEPTED_MAC_STORE_SIZES = {(1280, 800), (1440, 900), (2560, 1600), (2880, 1800)}
-
-SHOTS = {
-    "sign-in": ("store-sign-in", "shot-signin"),
-    "form-filled": ("store-capture", "shot-form-filled"),
-    "totals": ("store-capture", "shot-totals"),
-    "print-preview": ("store-capture", "shot-print"),
-    "home": ("store-capture", "shot-home"),
-    "form-library": ("store-capture", "shot-library"),
-    "profile": ("store-capture", "shot-profile"),
-    "settings": ("store-capture", "shot-settings"),
-}
+from store_shots_apple_collect import (
+    BASE_SHOTS,
+    LANDSCAPE_SHOT,
+    PNG_SIGNATURE,
+    chunk,
+    device_for_sign_in,
+    png_info,
+    png_size,
+)
 
 
-def png_size(path):
-    header = Path(path).read_bytes()[:24]
-    if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError(f"{path}: not a PNG")
-    return struct.unpack(">II", header[16:24])
-
-
-def receipt_path(evidence, recipe):
-    matches = sorted(Path(evidence).glob(f"*-{recipe}/receipt.json"))
-    if len(matches) != 1:
-        raise ValueError(f"{evidence}: expected one receipt for {recipe}, found {len(matches)}")
-    return matches[0]
-
-
-def screenshot_path(evidence, recipe, step_id):
-    receipt_file = receipt_path(evidence, recipe)
-    receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
-    for step in receipt.get("steps", []):
-        if step.get("id") == step_id:
-            shot = step.get("screenshot") or {}
-            path = shot.get("path")
-            if not path:
-                result = step.get("result") or {}
-                path = result.get("path")
-            if not path:
-                raise ValueError(f"{receipt_file}: step {step_id} has no screenshot")
-            return Path(path)
-    raise ValueError(f"{receipt_file}: no step {step_id}")
-
-
-def validate(evidence):
-    evidence = Path(evidence)
+def validate(output):
+    output = Path(output)
+    sign_in = output / "sign-in.png"
+    if not sign_in.is_file():
+        raise ValueError(f"{sign_in}: missing")
+    device, portrait, landscape, needs_landscape = device_for_sign_in(png_size(sign_in))
+    shots = dict(BASE_SHOTS)
+    if needs_landscape:
+        shots.update(LANDSCAPE_SHOT)
     sizes = {}
-    for name, (recipe, step_id) in SHOTS.items():
-        source = screenshot_path(evidence, recipe, step_id)
-        size = png_size(source)
+    for name in shots:
+        path = output / name
+        if not path.is_file():
+            raise ValueError(f"{path}: missing")
+        info = png_info(path)
+        if info["bit_depth"] != 8:
+            raise ValueError(f"{path}: bit depth {info['bit_depth']}, not 8")
+        if info["colour_type"] != 2 or info["transparency"]:
+            raise ValueError(f"{path}: not an opaque RGB PNG")
+        expected = landscape if name == "home-landscape.png" else portrait
+        size = (info["width"], info["height"])
+        if size != expected:
+            raise ValueError(f"{path}: {size[0]}x{size[1]}, not {expected[0]}x{expected[1]}")
         sizes[name] = size
-        if size not in ACCEPTED_MAC_STORE_SIZES:
-            raise ValueError(
-                f"{source}: {size[0]}x{size[1]} is not a Mac App Store size "
-                "(1280x800, 1440x900, 2560x1600 or 2880x1800)"
-            )
-    return sizes
+    return device, sizes
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("evidence", help="the e2e --out folder")
+    parser.add_argument("output", help="the collected App Store PNG folder")
     args = parser.parse_args(argv)
     try:
-        sizes = validate(args.evidence)
+        device, sizes = validate(args.output)
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"store-shots-apple check: {error}", file=sys.stderr)
         return 1
+    print(f"device: {device}")
     for name, size in sizes.items():
         print(f"{name}: {size[0]}x{size[1]}")
     return 0
 
 
 class StoreShotsAppleCheckTests(unittest.TestCase):
-    def make_png(self, path, width=1440, height=900):
+    def make_png(self, path, width, height, bit_depth=8, colour_type=2):
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + struct.pack(">II", width, height) + b"rest")
+        data = PNG_SIGNATURE + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, bit_depth, colour_type, 0, 0, 0))
+        data += chunk(b"IEND", b"")
+        path.write_bytes(data)
 
-    def make_receipt(self, evidence, index, recipe, step_id, shot):
-        folder = evidence / f"{index:02d}-{recipe}"
-        folder.mkdir(parents=True, exist_ok=True)
-        self.make_png(shot)
-        (folder / "receipt.json").write_text(json.dumps({
-            "steps": [{"id": step_id, "screenshot": {"path": str(shot)}}]
-        }), encoding="utf-8")
+    def make_set(self, root, portrait=(1440, 900)):
+        output = root / "out"
+        names = dict(BASE_SHOTS)
+        _device, _portrait, landscape, needs_landscape = device_for_sign_in(portrait)
+        if needs_landscape:
+            names.update(LANDSCAPE_SHOT)
+        for name in names:
+            size = landscape if name == "home-landscape.png" else portrait
+            self.make_png(output / name, *size)
+        return output
 
-    def make_evidence(self, root):
-        evidence = root / "evidence"
-        self.make_receipt(evidence, 1, "store-sign-in", "shot-signin", root / "shots" / "sign-in.png")
-        capture_steps = [
-            {"id": step_id, "screenshot": {"path": str(root / "shots" / f"{name}.png")}}
-            for name, (recipe, step_id) in SHOTS.items() if recipe == "store-capture"
-        ]
-        for step in capture_steps:
-            self.make_png(Path(step["screenshot"]["path"]))
-        folder = evidence / "02-store-capture"
-        folder.mkdir(parents=True)
-        (folder / "receipt.json").write_text(json.dumps({"steps": capture_steps}), encoding="utf-8")
-        return evidence
-
-    def test_the_desktop_recipe_sizes_the_window_for_a_mac_store_capture(self):
-        root = Path(__file__).resolve().parents[1]
-        recipe = json.loads((root / "agent-recipes" / "e2e" / "store-sign-in-mock-desktop.json").read_text(encoding="utf-8"))
-        viewport = next(step for step in recipe["steps"] if step.get("op") == "viewport")
-        self.assertEqual((viewport["width"], viewport["height"]), (1440, 900))
-        capture = json.loads((root / "agent-recipes" / "e2e" / "store-capture-desktop.json").read_text(encoding="utf-8"))
-        self.assertIn("shot-print", [step.get("id") for step in capture["steps"]])
-
-    def test_accepts_each_mac_store_size(self):
+    def test_accepts_a_mac_set(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            evidence = self.make_evidence(root)
-            for size in sorted(ACCEPTED_MAC_STORE_SIZES):
-                shot = root / "shots" / "sign-in.png"
-                self.make_png(shot, *size)
-                with self.subTest(size=size):
-                    self.assertEqual(validate(evidence)["sign-in"], size)
+            device, sizes = validate(self.make_set(Path(tmp)))
+            self.assertEqual(device, "mac")
+            self.assertEqual(sizes["sign-in.png"], (1440, 900))
+            self.assertNotIn("home-landscape.png", sizes)
 
-    def test_refuses_a_capture_that_is_not_a_mac_store_size(self):
+    def test_accepts_an_ipad_set_with_landscape(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            evidence = self.make_evidence(root)
-            self.make_png(root / "shots" / "sign-in.png", 1200, 800)
-            with self.assertRaisesRegex(ValueError, "1200x800"):
-                validate(evidence)
+            device, sizes = validate(self.make_set(Path(tmp), (2064, 2752)))
+            self.assertEqual(device, "ipad")
+            self.assertEqual(sizes["home-landscape.png"], (2752, 2064))
 
-    def test_requires_the_print_preview_capture(self):
+    def test_refuses_an_alpha_channel(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            evidence = self.make_evidence(root)
-            receipt = evidence / "02-store-capture" / "receipt.json"
-            data = json.loads(receipt.read_text(encoding="utf-8"))
-            data["steps"] = [step for step in data["steps"] if step["id"] != "shot-print"]
-            receipt.write_text(json.dumps(data), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "shot-print"):
-                validate(evidence)
+            output = self.make_set(Path(tmp))
+            self.make_png(output / "home.png", 1440, 900, colour_type=6)
+            with self.assertRaisesRegex(ValueError, "not an opaque RGB PNG"):
+                validate(output)
+
+    def test_refuses_16_bit_depth(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = self.make_set(Path(tmp))
+            self.make_png(output / "home.png", 1440, 900, bit_depth=16)
+            with self.assertRaisesRegex(ValueError, "bit depth 16"):
+                validate(output)
+
+    def test_refuses_a_wrong_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = self.make_set(Path(tmp))
+            self.make_png(output / "home.png", 1400, 900)
+            with self.assertRaisesRegex(ValueError, "1400x900"):
+                validate(output)
 
 
 if __name__ == "__main__":
