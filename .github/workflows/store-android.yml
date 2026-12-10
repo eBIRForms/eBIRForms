@@ -58,8 +58,9 @@ jobs:
           df -h / | tail -1
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
             /usr/local/lib/android /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft \
-            /opt/google /usr/lib/jvm/temurin-8* /usr/lib/jvm/temurin-11* /usr/lib/jvm/temurin-21* /usr/lib/jvm/temurin-25* || true
+            /opt/google || true
           docker image prune -af >/dev/null
+          echo "JAVA_HOME=$JAVA_HOME ($("$JAVA_HOME/bin/java" -version 2>&1 | head -1))"
           sdk="$HOME/Android/Sdk"
           {
             echo "ANDROID_HOME=$sdk"
@@ -113,6 +114,23 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: just
+
+      # NSH's xtask compiles its Android runtime's Java against platforms;android-35 (COMPILE_SDK in the kit's
+      # crates/xtask/src/android.rs), which setup-linux-nsh.sh does not install (it installs nsh.json's targetSdk, 36).
+      # The same command-line tools setup-linux-nsh.sh fetches, placed where it looks, so it reuses them.
+      - name: Android platform the kit compiles against
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools/latest"
+          url="$(sed -n 's/^CMDLINE_TOOLS_URL="\(.*\)"$/\1/p' scripts/setup-linux-nsh.sh)"
+          tmp="$(mktemp -d)"
+          curl -fsSL -o "$tmp/cmdline-tools.zip" "$url"
+          unzip -q "$tmp/cmdline-tools.zip" -d "$tmp"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          mv "$tmp/cmdline-tools" "$tools"
+          rm -rf "$tmp"
+          yes | "$tools/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$tools/bin/sdkmanager" "platforms;android-35" >/dev/null
+          ls "$ANDROID_HOME/platforms"
 
       # The pinned nsh CLI (built in the Ubuntu 24.04 image), the Android SDK pieces nsh.json asks for (platform
       # android-<targetSdk>, NDK 27.2), the Rust Android targets, NSH's Android runtimes recorded at the pin, and the
