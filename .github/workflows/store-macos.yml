@@ -1,0 +1,642 @@
+name: Store (Mac App Store)
+
+# Builds the eBIRForms Mac App Store package (.pkg) from a release tag (v1.0.0 by default) the way 'just app' (which runs
+# 'just _package-mac-appstore') does, on a GitHub macOS runner, and uploads it to App Store Connect the way
+# 'just testflight-upload' guards it, only when a manual run asks for it (upload: true). The upload goes through
+# 'nsh publish macos --testflight-only', as store-ios.yml uploads the .ipa: it waits until Apple has processed the build
+# and stops there. It never makes an App Store version change, a listing change or a review submission. The workflow
+# comes from this branch; the app is checked out at the tag. A push to this branch builds only: it never uploads.
+#
+# Secrets (names only): APPLE_DISTRIBUTION_P12 (base64 of the "Apple Distribution: Goldcoders Corp (5KZ8MD34QW)"
+# identity, which signs the .app), APPLE_DISTRIBUTION_PASSWORD, MAC_INSTALLER_P12 (base64 of the "3rd Party Mac Developer
+# Installer: Goldcoders Corp (5KZ8MD34QW)" identity, which signs the .pkg), MAC_INSTALLER_PASSWORD, and the App Store
+# Connect key APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID. Optional: MACOS_APPSTORE_PROFILE (base64 of the
+# "eBIRForms Mac App Store" profile); without it the profile is read from App Store Connect (profiles, profileContent),
+# and failing that the one the tag carries (assets/macos/embedded.provisionprofile, what 'just app' embeds) is used.
+#
+# A store build never carries the agent/test driver (NSH_MAS_AGENT=0, no 'agent' feature, the CARGO wrapper adds only
+# mas_build, checked by scripts/agent_upload_guard.py on the .pkg), dev settings (no BUWIZ_* / test variables at compile
+# time, release build), or a Google client (STORE_GMAIL off, checked by scripts/store_gmail.py, and no
+# com.apple.security.network.server entitlement).
+
+on:
+  push:
+    branches:
+      - store-build/macos
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: App ref to build (a release tag)
+        required: true
+        default: v1.0.0
+      upload:
+        description: Upload the signed .pkg to App Store Connect (no review submission)
+        type: boolean
+        default: false
+      build_number:
+        description: CFBundleVersion (empty = scripts/bump_build.py --print-next)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# An upload is never cancelled by a later run, and uploads run one at a time; build-only runs do not wait for each other.
+concurrency:
+  group: store-macos-${{ github.ref }}-${{ inputs.upload && 'upload' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  macos-appstore:
+    # App Store Connect takes uploads built with the 26 SDKs or later (Xcode 26+).
+    runs-on: macos-26
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+        working-directory: buwiz-forms
+    env:
+      APP_NAME: eBIRForms
+      APP_REF: ${{ inputs.ref || 'v1.0.0' }}
+      ASC_APP_ID: '6767850225'
+      BUNDLE_ID: dev.goldcoders.bir
+      TEAM_ID: 5KZ8MD34QW
+      EXPECTED_IDENTITY: 'Apple Distribution: Goldcoders Corp (5KZ8MD34QW)'
+      EXPECTED_INSTALLER_IDENTITY: '3rd Party Mac Developer Installer: Goldcoders Corp (5KZ8MD34QW)'
+      PROFILE_NAME: eBIRForms Mac App Store
+      RELEASE_DIR: target/release-artifacts
+      # One compiler for everything, as nsh.yml: this repository's rust-toolchain.toml says 1.99.0.
+      RUSTUP_TOOLCHAIN: '1.99.0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: always
+    steps:
+      # Before anything long: an image without Xcode 26 costs a minute, not an hour.
+      - name: Select Xcode 26 or later
+        working-directory: .
+        run: |
+          set -euo pipefail
+          echo "Xcode installs on this image:"
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          major() { xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p'; }
+          echo "Default: $(xcodebuild -version | head -1) at $(xcode-select -p)"
+          if [ "$(major)" -lt 26 ]; then
+            newest="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)"
+            [ -n "$newest" ] || { echo "::error title=No Xcode 26::This runner image has no Xcode 26 or later; App Store Connect refuses uploads built with an older SDK."; exit 1; }
+            sudo xcode-select -s "$newest/Contents/Developer"
+          fi
+          xcodebuild -version
+          sdk="$(xcrun --sdk macosx --show-sdk-version)"
+          echo "macOS SDK $sdk"
+          if [ "$(major)" -lt 26 ] || [ "${sdk%%.*}" -lt 26 ]; then
+            echo "::error title=Xcode too old::Xcode $(xcodebuild -version | head -1), macOS SDK $sdk: App Store Connect needs the macOS 26 SDK or later."
+            exit 1
+          fi
+          {
+            echo "- $(xcodebuild -version | tr '\n' ' '), macOS SDK $sdk"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Fail before any build when App Store Connect material is missing (names only, never values). Without a signing
+      # identity a push run still builds the app (ad hoc, as 'just app' does without CODESIGN_IDENTITY; every guard runs)
+      # and fails at the end naming the empty secret; an upload run stops here.
+      - name: Require signing and App Store Connect secrets
+        id: secrets
+        working-directory: .
+        env:
+          UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
+          APPLE_DISTRIBUTION_P12: ${{ secrets.APPLE_DISTRIBUTION_P12 }}
+          APPLE_DISTRIBUTION_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_PASSWORD }}
+          MAC_INSTALLER_P12: ${{ secrets.MAC_INSTALLER_P12 }}
+          MAC_INSTALLER_PASSWORD: ${{ secrets.MAC_INSTALLER_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          missing_asc=""
+          for name in APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            [ -n "${!name}" ] || missing_asc="$missing_asc $name"
+          done
+          missing_sign=""
+          for name in APPLE_DISTRIBUTION_P12 MAC_INSTALLER_P12; do
+            [ -n "${!name}" ] || missing_sign="$missing_sign $name"
+          done
+          for name in $missing_asc $missing_sign; do
+            echo "::error title=$name is empty::$name is empty: the repository secret $name is not set or holds no value."
+          done
+          [ -z "$missing_asc" ] || exit 1
+          if [ -n "$missing_sign" ]; then
+            [ "$UPLOAD" != true ] || { echo "An upload needs a signed .pkg:$missing_sign empty." >&2; exit 1; }
+            echo "signing=missing" >> "$GITHUB_OUTPUT"
+            echo "missing=$missing_sign" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets empty:$missing_sign. This run builds the app ad hoc signed and fails at the end."
+            exit 0
+          fi
+          for name in APPLE_DISTRIBUTION_PASSWORD MAC_INSTALLER_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::warning title=$name is empty::Its p12 is imported with an empty password; if the import fails, set $name."
+            fi
+          done
+          echo "signing=ready" >> "$GITHUB_OUTPUT"
+          echo "All required secrets are present."
+
+      - name: Check out the app at ${{ inputs.ref || 'v1.0.0' }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'v1.0.0' }}
+          path: buwiz-forms
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag, the version and a clean tree
+        id: app
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          sha="$(git rev-parse HEAD)"
+          VERSION="$(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)"/\1/')"
+          NSH_VERSION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' nsh/nsh.json)"
+          [ -n "$VERSION" ] || { echo "No version in Cargo.toml" >&2; exit 1; }
+          [ "$VERSION" = "$NSH_VERSION" ] || { echo "Cargo.toml says $VERSION but nsh/nsh.json says $NSH_VERSION" >&2; exit 1; }
+          tag=""
+          if git rev-parse -q --verify "refs/tags/$APP_REF" >/dev/null; then
+            tag="$APP_REF"
+            [ "$(git rev-parse "refs/tags/$APP_REF^{commit}")" = "$sha" ]
+            [ "$APP_REF" = "v$VERSION" ] || { echo "Tag $APP_REF does not match version $VERSION" >&2; exit 1; }
+          fi
+          echo "App $APP_REF at $sha, version $VERSION${tag:+ (tag $tag)}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # Signing material first, so a bad p12 or profile stops the run before the long builds.
+      - name: Import the Apple Distribution and Mac Installer identities into a temporary keychain
+        if: steps.secrets.outputs.signing == 'ready'
+        env:
+          APPLE_DISTRIBUTION_P12: ${{ secrets.APPLE_DISTRIBUTION_P12 }}
+          APPLE_DISTRIBUTION_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_PASSWORD }}
+          MAC_INSTALLER_P12: ${{ secrets.MAC_INSTALLER_P12 }}
+          MAC_INSTALLER_PASSWORD: ${{ secrets.MAC_INSTALLER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/store-macos.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          # Apple's WWDR intermediates, so the identities validate (public certificates).
+          for ca in AppleWWDRCAG3 AppleWWDRCAG6; do
+            curl -fsSL -o "$RUNNER_TEMP/$ca.cer" "https://www.apple.com/certificateauthority/$ca.cer" \
+              && security import "$RUNNER_TEMP/$ca.cer" -k "$KEYCHAIN_PATH" -t cert -f x509 -A >/dev/null 2>&1 || true
+          done
+          OPENSSL="$(brew --prefix openssl@3 2>/dev/null || true)/bin/openssl"
+          [ -x "$OPENSSL" ] || OPENSSL=openssl
+          do_import() { security import "$1" -P "$P12_PASS" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/productbuild; }
+          # import_p12 <p12 secret name> <password secret name>: never prints either value.
+          import_p12() {
+            local p12_name="$1" pass_name="$2"
+            local P12="$RUNNER_TEMP/$p12_name.p12"
+            if ! printf '%s' "${!p12_name}" | base64 --decode > "$P12" 2>/dev/null || [ ! -s "$P12" ]; then
+              echo "::error title=$p12_name is not base64::$p12_name does not decode as base64 (expected: base64 of the .p12 file)."
+              exit 1
+            fi
+            export P12_PASS="${!pass_name}"
+            # A password set from a pipe can carry a trailing newline or spaces: if the secret as stored fails and its
+            # trimmed form opens the p12, the trimmed form is used (never printed).
+            local trimmed
+            trimmed="$(printf '%s' "$P12_PASS" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            if [ "$trimmed" != "$P12_PASS" ] && ! openssl pkcs12 -in "$P12" -passin env:P12_PASS -noout >/dev/null 2>&1 \
+              && P12_PASS="$trimmed" openssl pkcs12 -in "$P12" -passin env:P12_PASS -noout >/dev/null 2>&1; then
+              echo "::warning title=$pass_name has surrounding whitespace::The stored password has a trailing newline or spaces; the trimmed password opens the p12 and is used."
+              P12_PASS="$trimmed"
+            fi
+            trimmed=""
+            if ! do_import "$P12" 2> "$RUNNER_TEMP/import.err"; then
+              echo "security import refused $p12_name: $(cat "$RUNNER_TEMP/import.err")" >&2
+              # Tell a wrong password from a .p12 format macOS cannot read (OpenSSL 3's AES/PBKDF2 default).
+              local legacy=""
+              if "$OPENSSL" pkcs12 -in "$P12" -passin env:P12_PASS -noout >/dev/null 2>&1; then
+                legacy=""
+              elif "$OPENSSL" pkcs12 -legacy -in "$P12" -passin env:P12_PASS -noout >/dev/null 2>&1; then
+                legacy="-legacy"
+              else
+                local empty=""
+                [ -n "$P12_PASS" ] || empty=" ($pass_name is empty)"
+                echo "::error title=Wrong p12 password::$pass_name does not open $p12_name$empty: OpenSSL fails the MAC check too. Set $pass_name to the password the .p12 was exported with."
+                exit 1
+              fi
+              echo "The password opens $p12_name with OpenSSL; repacking it in the format macOS imports."
+              local PEM="$RUNNER_TEMP/$p12_name.pem"
+              ( umask 077; "$OPENSSL" pkcs12 $legacy -in "$P12" -passin env:P12_PASS -nodes -out "$PEM" )
+              "$OPENSSL" pkcs12 -export -legacy -in "$PEM" -out "$RUNNER_TEMP/repacked.p12" -passout env:P12_PASS
+              rm -f "$PEM"
+              do_import "$RUNNER_TEMP/repacked.p12"
+              rm -f "$RUNNER_TEMP/repacked.p12"
+            fi
+            unset P12_PASS
+            rm -f "$P12" "$RUNNER_TEMP/import.err"
+          }
+          import_p12 APPLE_DISTRIBUTION_P12 APPLE_DISTRIBUTION_PASSWORD
+          import_p12 MAC_INSTALLER_P12 MAC_INSTALLER_PASSWORD
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+          IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
+          printf '%s\n' "$IDENTITIES" | sed -E 's/^ *[0-9]+\) [0-9A-F]{40} /  identity: /'
+          COUNT="$(printf '%s\n' "$IDENTITIES" | grep -cF "\"$EXPECTED_IDENTITY\"" || true)"
+          if [ "$COUNT" -ne 1 ]; then
+            echo "::error title=No Apple Distribution identity::APPLE_DISTRIBUTION_P12 holds no valid \"$EXPECTED_IDENTITY\" identity (found $COUNT)."
+            exit 1
+          fi
+          # An installer identity is not a code signing one: every valid identity is listed.
+          ALL="$(security find-identity -v "$KEYCHAIN_PATH")"
+          printf '%s\n' "$ALL" | grep -F "Installer" | sed -E 's/^ *[0-9]+\) [0-9A-F]{40} /  identity: /' || true
+          COUNT="$(printf '%s\n' "$ALL" | grep -cF "\"$EXPECTED_INSTALLER_IDENTITY\"" || true)"
+          if [ "$COUNT" -ne 1 ]; then
+            echo "::error title=No Mac Installer identity::MAC_INSTALLER_P12 holds no valid \"$EXPECTED_INSTALLER_IDENTITY\" identity (found $COUNT)."
+            security find-identity "$KEYCHAIN_PATH" | sed -E 's/[0-9A-F]{40}/HASH/' >&2 || true
+            exit 1
+          fi
+          echo "CODESIGN_IDENTITY=$EXPECTED_IDENTITY" >> "$GITHUB_ENV"
+          echo "INSTALLER_IDENTITY=$EXPECTED_INSTALLER_IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Python packages for scripts/bump_build.py
+        run: python3 -m pip install --quiet 'pyjwt[crypto]' requests
+
+      - name: Write the App Store Connect API key
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          echo "APP_STORE_P8_PATH=$RUNNER_TEMP/asc/AuthKey.p8" >> "$GITHUB_ENV"
+
+      # The profile 'just app' embeds is assets/macos/embedded.provisionprofile; here it comes from MACOS_APPSTORE_PROFILE,
+      # else from App Store Connect, else the tag's own copy, and is checked the same way whichever it is. It is kept in
+      # RUNNER_TEMP, so the checkout stays clean (the provenance would say "with uncommitted changes" otherwise).
+      - name: Install the Mac App Store provisioning profile
+        env:
+          MACOS_APPSTORE_PROFILE: ${{ secrets.MACOS_APPSTORE_PROFILE }}
+          APP_STORE_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/mas.provisionprofile"
+          if [ -n "$MACOS_APPSTORE_PROFILE" ]; then
+            printf '%s' "$MACOS_APPSTORE_PROFILE" | base64 --decode > "$PROFILE"
+            source="the MACOS_APPSTORE_PROFILE secret"
+          elif python3 - "$PROFILE" <<'PY'
+          import base64, os, sys, time, urllib.parse
+          import jwt, requests
+          key = open(os.environ["APP_STORE_P8_PATH"]).read()
+          now = int(time.time())
+          token = jwt.encode({"iss": os.environ["APP_STORE_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+                             key, algorithm="ES256", headers={"kid": os.environ["APP_STORE_KEY_ID"], "typ": "JWT"})
+          name = os.environ["PROFILE_NAME"]
+          query = urllib.parse.urlencode({"filter[name]": name, "filter[profileType]": "MAC_APP_STORE", "limit": "20"})
+          r = requests.get(f"https://api.appstoreconnect.apple.com/v1/profiles?{query}",
+                           headers={"Authorization": f"Bearer {token}"}, timeout=60)
+          if r.status_code != 200:
+              try:
+                  errors = [e.get("detail") or e.get("title") or "" for e in r.json().get("errors", [])]
+              except ValueError:
+                  errors = []
+              print(f"App Store Connect profiles: HTTP {r.status_code} {'; '.join(errors)}", file=sys.stderr)
+              sys.exit(1)
+          found = [p for p in r.json()["data"] if p["attributes"].get("name") == name]
+          for p in found:
+              a = p["attributes"]
+              print(f"App Store Connect profile {a.get('name')}: {a.get('profileType')} {a.get('profileState')} uuid {a.get('uuid')} expires {a.get('expirationDate')}")
+          active = [p for p in found if p["attributes"].get("profileState") == "ACTIVE" and p["attributes"].get("profileContent")]
+          if not active:
+              print(f"App Store Connect has no active MAC_APP_STORE profile named {name}", file=sys.stderr)
+              sys.exit(1)
+          open(sys.argv[1], "wb").write(base64.b64decode(active[0]["attributes"]["profileContent"]))
+          PY
+          then
+            source="App Store Connect (profiles, profileContent)"
+          else
+            echo "::warning title=Profile not read from App Store Connect::Using the tag's assets/macos/embedded.provisionprofile, the profile 'just app' embeds."
+            cp assets/macos/embedded.provisionprofile "$PROFILE"
+            source="the tag's assets/macos/embedded.provisionprofile"
+          fi
+          security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+          read_key() { plutil -extract "$1" raw -o - "$RUNNER_TEMP/profile.plist"; }
+          NAME="$(read_key Name)"
+          UUID="$(read_key UUID)"
+          EXPIRES="$(read_key ExpirationDate)"
+          PLATFORM="$(read_key Platform.0)"
+          APPID="$(read_key 'Entitlements.com\.apple\.application-identifier' 2>/dev/null || echo none)"
+          GET_TASK_ALLOW="$(read_key 'Entitlements.com\.apple\.security\.get-task-allow' 2>/dev/null || echo false)"
+          echo "Profile from $source: $NAME ($UUID), $PLATFORM, $APPID, expires $EXPIRES"
+          if [[ "$EXPIRES" < "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]]; then
+            echo "::error title=Profile expired::The Mac App Store profile expired $EXPIRES." ; exit 1
+          fi
+          [ "$PLATFORM" = OSX ] || { echo "::error title=Wrong profile::The profile is for $PLATFORM, not macOS."; exit 1; }
+          [ "$APPID" = "$TEAM_ID.$BUNDLE_ID" ] || { echo "::error title=Wrong profile::The profile is for $APPID, not $TEAM_ID.$BUNDLE_ID."; exit 1; }
+          if plutil -extract ProvisionedDevices raw -o - "$RUNNER_TEMP/profile.plist" >/dev/null 2>&1 || [ "$GET_TASK_ALLOW" = true ]; then
+            echo "::error title=Not a Mac App Store profile::The profile lists devices or allows debugging: it is not a Mac App Store distribution profile."; exit 1
+          fi
+          rm -f "$RUNNER_TEMP/profile.plist"
+          echo "MAS_PROFILE=$PROFILE" >> "$GITHUB_ENV"
+          echo "- profile: $NAME ($UUID), expires $EXPIRES, from $source" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
+      # nsh/Cargo.toml names the NSH crates as ../../nsh/crates/..., so the two checkouts sit side by side.
+      - name: Check out NSH (the pinned commit, beside buwiz-forms)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
+          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
+          path: nsh
+          persist-credentials: false
+
+      # just app packages universal (NSH_MAS_ARCH defaults to universal): both Mac targets.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      # The same cache key nsh.yml saves on main, so a pin it already built is reused.
+      - name: Restore the nsh command line
+        id: nsh-cli
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/BuwizNsh/tools
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
+
+      - name: Build the nsh command line (at the pin)
+        if: steps.nsh-cli.outputs.cache-hit != 'true'
+        working-directory: nsh
+        run: cargo install --locked --path crates/nsh-cli --root "$HOME/BuwizNsh/tools"
+
+      # Saved under the same key nsh.yml uses, right after the build, so a later run of this branch reuses it.
+      - name: Save the nsh command line
+        if: steps.nsh-cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/BuwizNsh/tools
+          key: ${{ steps.nsh-cli.outputs.cache-primary-key }}
+
+      # just app's _package-mac-appstore depends on build-frozen-html-identity.
+      - name: Write the frozen HTML identity
+        run: python3 scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision "$(git rev-parse HEAD)" --out assets/form-renderer-build-identity.json
+
+      - name: Choose the build number
+        id: build
+        env:
+          INPUT_BUILD: ${{ inputs.build_number }}
+          APP_STORE_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_BUILD" ]; then
+            BUILD="$INPUT_BUILD"
+            echo "Build number from the run's input: $BUILD"
+          else
+            BUILD="$(python3 scripts/bump_build.py --print-next)"
+            echo "Build number from App Store Connect (latest + 1): $BUILD"
+          fi
+          case "$BUILD" in ''|*[!0-9]*) echo "Invalid App Store build number: $BUILD" >&2; exit 1 ;; esac
+          echo "number=$BUILD" >> "$GITHUB_OUTPUT"
+
+      # just app (_package-mac-appstore), step for step, with the tools this job built at the pin.
+      - name: Package the Mac App Store .pkg (just app)
+        id: package
+        env:
+          BUILD: ${{ steps.build.outputs.number }}
+          VERSION: ${{ steps.app.outputs.version }}
+          SIGNING: ${{ steps.secrets.outputs.signing }}
+        run: |
+          set -euo pipefail
+          # The store build uses the toolchain's own cargo: an inherited CARGO (a wrapper that adds the agent feature) is
+          # dropped; nsh/mas/cargo-with-mas.sh is set for nsh package alone, as the recipe does.
+          unset CARGO
+          # No Google client, no dev endpoints, no test or agent switches reach the compile (option_env! / runtime).
+          unset STORE_GMAIL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL BUWIZ_ANDROID_DEV BUWIZ_ANDROID_DEV_ENV \
+            EBIR_TEST_ENV BIR_AUTH_BYPASS BIR_SFTP_DRY_RUN BIR_SFTP_LIVE BUWIZ_NO_KEYCHAIN BUWIZ_TRUST_KEYS GPUI_AGENT ALLOW_AGENT_UPLOAD \
+            DEV_MODE DEVELOPER_MODE NSH_MAS_ARCH
+          umask 022
+          root="$(pwd)"
+          if [ "$SIGNING" = ready ]; then
+            CERT="${CODESIGN_IDENTITY:?the Apple Distribution identity was not imported}"
+            : "${INSTALLER_IDENTITY:?the Mac Installer identity was not imported}"
+          else
+            CERT="-"
+            unset INSTALLER_IDENTITY
+          fi
+          drop="$(python3 scripts/store_gmail.py env)"
+          eval "$drop"
+          export NSH_MAS_AGENT=0
+          ARCH="universal"
+          OUT="$root/$RELEASE_DIR/mas"
+          APP="$OUT/$APP_NAME.app"
+          PKG_PATH="$root/$RELEASE_DIR/$APP_NAME-macOS-MAS-$VERSION.pkg"
+          PROFILE="${MAS_PROFILE:?the Mac App Store profile was not installed}"
+          if [ "$CERT" != "-" ]; then
+            [ -f "$PROFILE" ] || { echo "No $PROFILE" >&2; exit 1; }
+            EXPIRES="$(security cms -D -i "$PROFILE" | plutil -extract ExpirationDate raw -)"
+            if [[ "$EXPIRES" < "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]]; then
+              echo "$PROFILE expired $EXPIRES." >&2; exit 1
+            fi
+          fi
+          export PATH="$HOME/BuwizNsh/tools/bin:$PATH" CARGO_TARGET_DIR="$root/target/nsh-store"
+          pin="$(python3 "$root/scripts/kit_pins.py" get kit_ref)"
+          tool="$(nsh --version 2>/dev/null || echo missing)"
+          tool_ref="$(printf '%s' "$tool" | sed -n 's/.*(\([0-9a-f]\{7,\}\).*/\1/p')"
+          kit="$(git -C "$root/../nsh" rev-parse HEAD 2>/dev/null || true)"
+          if [ -z "$pin" ] || [ -z "$tool_ref" ] || [ "${pin#"$tool_ref"}" = "$pin" ]; then
+            echo "The nsh tool ($tool) is not built at the NSH pin ${pin:0:8}." >&2; exit 1
+          fi
+          if [ "$kit" != "$pin" ]; then
+            echo "../nsh is at ${kit:-nothing}, not the NSH pin $pin." >&2; exit 1
+          fi
+          dirty=""
+          git -C "$root" diff --quiet HEAD -- || dirty=" (with uncommitted changes)"
+          toolchain_cargo="$(rustup which cargo 2>/dev/null || true)"
+          [ -n "$toolchain_cargo" ] || { echo "rustup finds no cargo for the toolchain" >&2; exit 1; }
+          export PATH="$(dirname "$toolchain_cargo"):$PATH"
+          cargo_v="$(cargo --version 2>/dev/null || echo "cargo missing")"
+          case "$cargo_v" in
+            *huacnlee*) echo "$cargo_v is the cargo fork: a store package needs the toolchain's own cargo." >&2; exit 1 ;;
+          esac
+          PROVENANCE="build: app $(git -C "$root" rev-parse --short=8 HEAD)$dirty, nsh ${kit:0:8} beside it, tool $tool, $cargo_v, folder $CARGO_TARGET_DIR"
+          echo "$PROVENANCE"
+          echo "provenance=$PROVENANCE" >> "$GITHUB_OUTPUT"
+          echo "Building the NSH app for the Mac App Store ($ARCH, build $BUILD, agent=$NSH_MAS_AGENT)..."
+          rm -rf "$OUT" "$PKG_PATH"
+          mkdir -p "$OUT"
+          (cd nsh && CARGO="$root/nsh/mas/cargo-with-mas.sh" nsh package --target macos --arch "$ARCH" \
+              --build "$BUILD" --app-version "$VERSION" -o "$OUT")
+          # The store build does not update itself: drop the update archive, nsh's ad hoc entitlements and the updater
+          # configuration nsh packs into the bundle's assets.
+          rm -f "$OUT"/*.tar.gz "$OUT"/.nsh-updater.json "$OUT"/*.entitlements "$APP/Contents/Resources/nsh/assets/nsh-updater.json"
+          cp -R print-overrides "$APP/Contents/Resources/"
+          cp assets/ios/PrivacyInfo.xcprivacy "$APP/Contents/Resources/"
+          PLIST="$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.finance" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST" || true
+          # The screenshot text describes the agent. A build without it must not claim that permission.
+          /usr/libexec/PlistBuddy -c "Delete :NSScreenCaptureUsageDescription" "$PLIST" 2>/dev/null || true
+          if plutil -extract NSScreenCaptureUsageDescription raw "$PLIST" >/dev/null 2>&1; then
+            echo "$PLIST has NSScreenCaptureUsageDescription." >&2; exit 1
+          fi
+          # The store's entitlements: no network.server (no Gmail Connect, no agent; scripts/store_gmail.py entitlements).
+          ENTITLEMENTS="$OUT/store.entitlements"
+          python3 scripts/store_gmail.py entitlements "$root/entitlements.plist" "$ENTITLEMENTS"
+          if [ "$CERT" = "-" ]; then
+            # An ad hoc signature cannot carry the store's application and team identifiers.
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.application-identifier" "$ENTITLEMENTS"
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.team-identifier" "$ENTITLEMENTS"
+            echo "No signing identity: ad hoc signed with the sandbox entitlements, no provisioning profile (proves the compile and the guards only)."
+          else
+            echo "Embedding the Mac App Store provisioning profile (expires $EXPIRES)..."
+            cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
+          fi
+          python3 scripts/audit_no_legacy.py --package-root "$APP"
+          python3 scripts/store_gmail.py check "$APP"
+          # The executable's own record of the SDK it was linked with, per architecture.
+          exe="$APP/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$PLIST")"
+          echo "Executable: $(lipo -archs "$exe"); LSMinimumSystemVersion $(plutil -extract LSMinimumSystemVersion raw "$PLIST" 2>/dev/null || echo none); DTSDKName $(plutil -extract DTSDKName raw "$PLIST" 2>/dev/null || echo none)"
+          for arch in $(lipo -archs "$exe"); do
+            built_sdk="$(otool -arch "$arch" -l "$exe" | awk '/LC_BUILD_VERSION/{f=1} f && $1=="sdk"{print $2; exit}')"
+            echo "  $arch linked with macOS SDK ${built_sdk:-unknown}"
+            case "$built_sdk" in ''|[0-9].*|1[0-9].*|2[0-5].*) echo "::error title=Old SDK in the executable::$exe ($arch) was linked with macOS SDK ${built_sdk:-unknown}; App Store Connect needs 26 or later." ; exit 1 ;; esac
+          done
+          xattr -cr "$APP"
+          # App Store Connect refuses a package whose files only their owner can read.
+          chmod -R u+rwX,go+rX "$APP"
+          echo "Codesigning application with identity: $CERT..."
+          codesign --force --options runtime --timestamp=none --entitlements "$ENTITLEMENTS" --sign "$CERT" "$APP"
+          codesign --verify --strict --verbose=1 "$APP"
+          if [ -n "${INSTALLER_IDENTITY:-}" ]; then
+            echo "Creating signed .pkg using identity: $INSTALLER_IDENTITY..."
+            productbuild --sign "$INSTALLER_IDENTITY" --component "$APP" /Applications "$PKG_PATH"
+          else
+            echo "Creating unsigned .pkg (no installer identity: never uploaded)..."
+            productbuild --component "$APP" /Applications "$PKG_PATH"
+          fi
+          echo "$PROVENANCE, build $BUILD, agent=$NSH_MAS_AGENT" > "${PKG_PATH%.pkg}.provenance.txt"
+          # The finished .pkg itself: not an agent build (its .app's plist, executable and signed entitlements).
+          python3 scripts/agent_upload_guard.py check mac "$PKG_PATH" --provenance "${PKG_PATH%.pkg}.provenance.txt"
+          if [ "$SIGNING" != ready ]; then
+            echo "Ad hoc $APP and unsigned .pkg built ($VERSION, build $BUILD); no store package without the signing secrets."
+            echo "- ad hoc .app and unsigned .pkg only: signing secrets empty" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          pkgutil --check-signature "$PKG_PATH"
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -p - || true
+          echo "pkg=$PKG_PATH" >> "$GITHUB_OUTPUT"
+          echo "$PKG_PATH ($VERSION, build $BUILD)"
+          {
+            echo "### eBIRForms macOS $VERSION (build $BUILD)"
+            echo
+            echo "- $PROVENANCE"
+            echo "- app ref $APP_REF at $(git rev-parse HEAD), kit $kit"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the .pkg (7 days)
+        if: steps.package.outputs.pkg != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ebirforms-macos-mas-${{ steps.app.outputs.version }}-build-${{ steps.build.outputs.number }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            buwiz-forms/target/release-artifacts/*.pkg
+            buwiz-forms/target/release-artifacts/*.provenance.txt
+
+      # just testflight-upload's guards, then the upload the way store-ios.yml does it (nsh publish with the API key). It
+      # waits for Apple's processing and stops: no App Store version, listing or review submission.
+      - name: Upload to App Store Connect (no review submission)
+        id: upload
+        if: github.event_name == 'workflow_dispatch' && inputs.upload
+        env:
+          PKG: ${{ steps.package.outputs.pkg }}
+          BUILD: ${{ steps.build.outputs.number }}
+          TAG: ${{ steps.app.outputs.tag }}
+          NSH_APP_STORE_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          NSH_APP_STORE_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          unset ALLOW_AGENT_UPLOAD
+          [ -n "$TAG" ] || { echo "An upload is built from a release tag only (ref $APP_REF is not a tag)." >&2; exit 1; }
+          [ -n "$PKG" ] && [ -f "$PKG" ] || { echo "No signed .pkg" >&2; exit 1; }
+          pkgutil --check-signature "$PKG" >/dev/null || { echo "$PKG is unsigned." >&2; exit 1; }
+          python3 scripts/agent_upload_guard.py check mac "$PKG" --provenance "${PKG%.pkg}.provenance.txt"
+          echo "Uploading $(basename "$PKG") (build $BUILD) to App Store Connect..."
+          NSH_APP_STORE_PRIVATE_KEY="$APP_STORE_P8_PATH" "$HOME/BuwizNsh/tools/bin/nsh" publish macos "$PKG" \
+            --entry nsh --app-id "$ASC_APP_ID" --testflight-only
+          echo "- uploaded to App Store Connect: build $BUILD (no review submission)" >> "$GITHUB_STEP_SUMMARY"
+
+      # Apple's own record of the build, read through the App Store Connect API (read-only).
+      - name: Read the build's processing state
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.upload && steps.package.outputs.pkg != ''
+        env:
+          BUILD: ${{ steps.build.outputs.number }}
+          VERSION: ${{ steps.app.outputs.version }}
+          APP_STORE_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, sys, time, urllib.parse
+          import jwt, requests
+          key = open(os.environ["APP_STORE_P8_PATH"]).read()
+          def token():
+              now = int(time.time())
+              return jwt.encode({"iss": os.environ["APP_STORE_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+                                key, algorithm="ES256", headers={"kid": os.environ["APP_STORE_KEY_ID"], "typ": "JWT"})
+          query = urllib.parse.urlencode({
+              "filter[app]": os.environ["ASC_APP_ID"], "filter[version]": os.environ["BUILD"],
+              "filter[preReleaseVersion.version]": os.environ["VERSION"], "filter[preReleaseVersion.platform]": "MAC_OS",
+              "limit": "5"})
+          state = None
+          for attempt in range(60):
+              r = requests.get(f"https://api.appstoreconnect.apple.com/v1/builds?{query}",
+                               headers={"Authorization": f"Bearer {token()}"}, timeout=60)
+              r.raise_for_status()
+              data = r.json()["data"]
+              if data:
+                  a = data[0]["attributes"]
+                  state = a.get("processingState")
+                  print(f"build {data[0]['id']}: version {a.get('version')}, processingState {state}, uploaded {a.get('uploadedDate')}, "
+                        f"expired {a.get('expired')}, usesNonExemptEncryption {a.get('usesNonExemptEncryption')}, minOsVersion {a.get('minOsVersion')}")
+                  if state in ("VALID", "INVALID", "FAILED"):
+                      break
+              else:
+                  print("App Store Connect lists no macOS build", os.environ["BUILD"], "yet")
+              time.sleep(30)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"- App Store Connect processingState (MAC_OS, build {os.environ['BUILD']}): {state}\n")
+          sys.exit(0 if state == "VALID" else 1)
+          PY
+
+      - name: Fail when the signing secrets are empty
+        if: steps.secrets.outputs.signing == 'missing'
+        env:
+          MISSING: ${{ steps.secrets.outputs.missing }}
+        run: |
+          for name in $MISSING; do echo "::error title=$name is empty::$name is empty: set it, then run again for a signed .pkg."; done
+          exit 1
+
+      - name: Clean up signing material
+        if: always()
+        working-directory: .
+        run: |
+          if [ -n "${KEYCHAIN_PATH:-}" ]; then security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true; fi
+          rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP"/*.p12 "$RUNNER_TEMP"/*.pem "$RUNNER_TEMP/profile.plist" "$RUNNER_TEMP"/*.cer \
+            "$RUNNER_TEMP/mas.provisionprofile" "$RUNNER_TEMP/import.err"
+          rm -f buwiz-forms/target/release-artifacts/mas/eBIRForms.app/Contents/embedded.provisionprofile
