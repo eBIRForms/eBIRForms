@@ -66,9 +66,14 @@ jobs:
       CARGO_TERM_COLOR: always
     steps:
       # Fail before any build when signing material is missing (names only, never values).
+      # Fail before any build when App Store Connect material is missing (names only, never values). Without the signing
+      # identity or the profile a push run still builds the app unsigned (every guard runs on the .app) and fails at the
+      # end naming the empty secret; an upload run stops here.
       - name: Require signing and App Store Connect secrets
+        id: secrets
         working-directory: .
         env:
+          UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
           APPLE_DISTRIBUTION_P12: ${{ secrets.APPLE_DISTRIBUTION_P12 }}
           APPLE_DISTRIBUTION_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_PASSWORD }}
           IOS_APPSTORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE }}
@@ -76,19 +81,29 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
-          missing=""
-          for name in APPLE_DISTRIBUTION_P12 IOS_APPSTORE_PROFILE APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
-            [ -n "${!name}" ] || missing="$missing $name"
+          missing_asc=""
+          for name in APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            [ -n "${!name}" ] || missing_asc="$missing_asc $name"
           done
-          if [ -n "$missing" ]; then
-            for name in $missing; do
-              echo "::error title=Missing secret $name::The repository secret $name is not set: the iOS store build cannot be signed or numbered without it."
-            done
-            exit 1
+          missing_sign=""
+          for name in APPLE_DISTRIBUTION_P12 IOS_APPSTORE_PROFILE; do
+            [ -n "${!name}" ] || missing_sign="$missing_sign $name"
+          done
+          for name in $missing_asc $missing_sign; do
+            echo "::error title=$name is empty::$name is empty: the repository secret $name is not set or holds no value."
+          done
+          [ -z "$missing_asc" ] || exit 1
+          if [ -n "$missing_sign" ]; then
+            [ "$UPLOAD" != true ] || { echo "An upload needs a signed .ipa:$missing_sign empty." >&2; exit 1; }
+            echo "signing=missing" >> "$GITHUB_OUTPUT"
+            echo "missing=$missing_sign" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets empty:$missing_sign. This run builds the app unsigned and fails at the end."
+            exit 0
           fi
           if [ -z "$APPLE_DISTRIBUTION_PASSWORD" ]; then
             echo "::warning title=APPLE_DISTRIBUTION_PASSWORD is empty::The p12 is imported with an empty password; if the import fails, set APPLE_DISTRIBUTION_PASSWORD."
           fi
+          echo "signing=ready" >> "$GITHUB_OUTPUT"
           echo "All required secrets are present."
 
       - name: Check out the app at ${{ inputs.ref || 'v1.0.0' }}
@@ -175,6 +190,7 @@ jobs:
         run: python3 scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision "$(git rev-parse HEAD)" --out assets/form-renderer-build-identity.json
 
       - name: Import the Apple Distribution identity into a temporary keychain
+        if: steps.secrets.outputs.signing == 'ready'
         env:
           APPLE_DISTRIBUTION_P12: ${{ secrets.APPLE_DISTRIBUTION_P12 }}
           APPLE_DISTRIBUTION_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_PASSWORD }}
@@ -236,6 +252,7 @@ jobs:
           echo "CODESIGN_IDENTITY=$EXPECTED_IDENTITY" >> "$GITHUB_ENV"
 
       - name: Install the iOS App Store provisioning profile
+        if: steps.secrets.outputs.signing == 'ready'
         env:
           IOS_APPSTORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE }}
         run: |
@@ -296,6 +313,7 @@ jobs:
         env:
           BUILD: ${{ steps.build.outputs.number }}
           VERSION: ${{ steps.app.outputs.version }}
+          SIGNING: ${{ steps.secrets.outputs.signing }}
         run: |
           set -euo pipefail
           # The store build uses the toolchain's own cargo: an inherited CARGO (a wrapper that adds the agent feature) is dropped.
@@ -305,9 +323,11 @@ jobs:
             EBIR_TEST_ENV BIR_AUTH_BYPASS BIR_SFTP_DRY_RUN BIR_SFTP_LIVE BUWIZ_NO_KEYCHAIN BUWIZ_TRUST_KEYS GPUI_AGENT ALLOW_AGENT_UPLOAD
           umask 022
           root="$(pwd)"
-          CERT="${CODESIGN_IDENTITY:?the Apple Distribution identity was not imported}"
           PROFILE="assets/ios/embedded.mobileprovision"
-          [ -f "$PROFILE" ] || { echo "No $PROFILE" >&2; exit 1; }
+          if [ "$SIGNING" = ready ]; then
+            CERT="${CODESIGN_IDENTITY:?the Apple Distribution identity was not imported}"
+            [ -f "$PROFILE" ] || { echo "No $PROFILE" >&2; exit 1; }
+          fi
           drop="$(python3 scripts/store_gmail.py env)"
           eval "$drop"
           export PATH="$HOME/BuwizNsh/tools/bin:$PATH" CARGO_TARGET_DIR="$root/target/nsh-store"
@@ -338,6 +358,22 @@ jobs:
           IPA="$root/$RELEASE_DIR/$APP_NAME-iOS-$VERSION.ipa"
           rm -rf "$OUT" "$IPA"
           mkdir -p "$OUT"
+          if [ "$SIGNING" != ready ]; then
+            # No signing identity or profile: the same build, unsigned, so the compile and every guard are proven.
+            (cd nsh && nsh package --target ios --build "$BUILD" --app-version "$VERSION" -o "$OUT")
+            rm -f "$OUT"/.nsh-updater.json "$APP/nsh/assets/nsh-updater.json"
+            cp -R print-overrides "$APP/"
+            cp assets/ios/PrivacyInfo.xcprivacy "$APP/"
+            if plutil -extract NSScreenCaptureUsageDescription raw "$APP/Info.plist" >/dev/null 2>&1; then
+              echo "$APP/Info.plist has NSScreenCaptureUsageDescription." >&2; exit 1
+            fi
+            python3 scripts/audit_no_legacy.py --package-root "$APP"
+            python3 scripts/store_gmail.py check "$APP"
+            python3 scripts/agent_upload_guard.py check ios "$APP"
+            echo "Unsigned $APP built ($VERSION, build $BUILD); no .ipa without the signing secrets."
+            echo "- unsigned .app only: signing secrets empty" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           (cd nsh && nsh package --target ios --build "$BUILD" --app-version "$VERSION" \
               --sign "$CERT" --profile "$root/$PROFILE" -o "$OUT")
           rm -f "$OUT"/.nsh-updater.json "$OUT"/*.ipa "$APP/nsh/assets/nsh-updater.json"
@@ -372,6 +408,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the .ipa (7 days)
+        if: steps.secrets.outputs.signing == 'ready'
         uses: actions/upload-artifact@v4
         with:
           name: ebirforms-ios-${{ steps.app.outputs.version }}-build-${{ steps.build.outputs.number }}
@@ -402,6 +439,14 @@ jobs:
           NSH_APP_STORE_PRIVATE_KEY="$APP_STORE_P8_PATH" "$HOME/BuwizNsh/tools/bin/nsh" publish ios "$IPA" \
             --entry nsh --app-id "$ASC_APP_ID" --testflight-only "${groups[@]}"
           echo "- uploaded to TestFlight: build $BUILD${BETA_GROUP:+, group $BETA_GROUP}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail when the signing secrets are empty
+        if: steps.secrets.outputs.signing == 'missing'
+        env:
+          MISSING: ${{ steps.secrets.outputs.missing }}
+        run: |
+          for name in $MISSING; do echo "::error title=$name is empty::$name is empty: set it, then run again for a signed .ipa."; done
+          exit 1
 
       - name: Clean up signing material
         if: always()
