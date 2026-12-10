@@ -18,7 +18,7 @@ Work offline first: taxpayer profiles, drafts, filings, settings and the app loc
 
 When a return is ready, Queue files it through Buwiz. Nothing is sent merely by editing, checking or printing: filing starts only when you press Queue. Buwiz checks permission for the account and TIN; the app seals the return on this device for Buwiz's filing service, and Buwiz returns a signed receipt.
 
-Receipt tracking is optional. If you turn it on, eBIRForms reads the mailbox you choose for BIR confirmation mail so a return can move to Confirmed and Paid. The connection uses an app password from your mail provider; the mailbox is read from your device, not through Buwiz.
+Receipt tracking is optional. If you turn it on, eBIRForms reads the mailbox you choose for BIR confirmation mail so a return can move to Confirmed. The connection uses an app password from your mail provider; the mailbox is read from your device, not through Buwiz.
 
 A device PIN protects the app when it is locked. Windows Hello can unlock it where you turn that on, and the PIN remains available as the fallback.
 
