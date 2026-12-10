@@ -34,8 +34,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   const draw = actions.sheets;
   const drawDoc = actions.sheetDoc;
   // The canvas is proven for BIR Form 2551Q only: every other form keeps the web view
-  // until its own port lands (docs/nsh-forms, one form at a time).
-  const native = drawDoc !== undefined && props.previewKey === "2551Q";
+  // until its own port lands (docs/nsh-forms, one form at a time). The document says
+  // the form: main keys previews per return ("draft-1"), not per form.
+  const native = () => drawDoc !== undefined && doc()?.form === "2551Q";
   const sheets = signal<SheetImage[]>([]);
   const doc = signal<SheetDocument | null>(null);
   let asked = 0;
@@ -56,7 +57,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         doc.set(parsed);
         if (first) {
           previews.noteLoad(props.previewKey);
-          loaded.set(true);
+          // The marker is the canvas's only where the canvas draws: on the web-view
+          // path the view's own onLoad raises it when the page really shows.
+          if (parsed.form === "2551Q") loaded.set(true);
         }
       })
       .catch((error) => {
@@ -100,7 +103,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // The newest script is also run when the page finishes loading (a change may have come while it loaded).
   effect(() => {
     const script = info()?.script;
-    if (!native && !draw && loaded() && script) web.injectJavaScript(script);
+    if (!native() && !draw && loaded() && script) web.injectJavaScript(script);
   });
 
   // The desk and the size of the sheets: again when the theme, the choice or the window's width changes.
@@ -109,7 +112,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const desk = token("selected");
     const dark = colorScheme() === "dark";
     width();
-    if (!native && !draw && loaded()) web.injectJavaScript(chromeScript(mode, desk, dark));
+    if (!native() && !draw && loaded()) web.injectJavaScript(chromeScript(mode, desk, dark));
   });
 
   const summary = () => {
@@ -191,7 +194,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         <If when={loaded()}>
           <View testID="print-sheet-loaded" style={{ width: 0, height: 0 }} />
         </If>
-        <If when={native}>
+        <If when={native()}>
           <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
             <Each of={(doc()?.sheets ?? []).map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
               {(sheet) => (
@@ -205,7 +208,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
             </Each>
           </Scroll>
         </If>
-        <If when={!native && draw !== undefined}>
+        <If when={!native() && draw !== undefined}>
           <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
             <Each of={sheets().map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
               {(sheet) => (
@@ -218,7 +221,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
             </Each>
           </Scroll>
         </If>
-        <If when={!native && draw === undefined}>
+        <If when={!native() && draw === undefined}>
         <WebView
           ref={web}
           testID="print-sheet"

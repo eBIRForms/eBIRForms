@@ -14,6 +14,7 @@ const calls = signal<string[]>([]);
 
 /** The smallest document the canvas path draws: one A4 sheet, one page, a rule, a caption and a field value. */
 const SHEET_DOC: SheetDocument = {
+  form: "2551Q",
   sheets: [
     {
       label: "Page 1 of 1",
