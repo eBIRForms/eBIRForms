@@ -39,9 +39,9 @@ on:
 permissions:
   contents: read
 
-# An upload is never cancelled by a later run.
+# An upload is never cancelled by a later run, and uploads run one at a time; build-only runs do not wait for each other.
 concurrency:
-  group: store-ios-${{ github.ref }}
+  group: store-ios-${{ github.ref }}-${{ inputs.upload && 'upload' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -169,6 +169,14 @@ jobs:
         if: steps.nsh-cli.outputs.cache-hit != 'true'
         working-directory: nsh
         run: cargo install --locked --path crates/nsh-cli --root "$HOME/BuwizNsh/tools"
+
+      # Saved under the same key nsh.yml uses, right after the build, so a later run of this branch reuses it.
+      - name: Save the nsh command line
+        if: steps.nsh-cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/BuwizNsh/tools
+          key: ${{ steps.nsh-cli.outputs.cache-primary-key }}
 
       - name: Install Python
         uses: actions/setup-python@v5
@@ -450,7 +458,8 @@ jobs:
 
       - name: Clean up signing material
         if: always()
+        working-directory: .
         run: |
           if [ -n "${KEYCHAIN_PATH:-}" ]; then security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true; fi
           rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP"/*.p12 "$RUNNER_TEMP"/*.pem "$RUNNER_TEMP/profile.plist" "$RUNNER_TEMP/AppleWWDRCAG3.cer"
-          rm -f assets/ios/embedded.mobileprovision
+          rm -f buwiz-forms/assets/ios/embedded.mobileprovision
