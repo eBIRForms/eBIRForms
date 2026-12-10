@@ -54,7 +54,10 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         if (mine !== askedDoc) return;
         const first = doc() === null;
         doc.set(parsed);
-        if (first) previews.noteLoad(props.previewKey);
+        if (first) {
+          previews.noteLoad(props.previewKey);
+          loaded.set(true);
+        }
       })
       .catch((error) => {
         if (mine === askedDoc) note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
