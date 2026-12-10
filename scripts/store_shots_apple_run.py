@@ -65,18 +65,22 @@ def main(argv=None):
 
 
 class StoreShotsAppleRunTests(unittest.TestCase):
+    # An absolute path on every system: "/tmp/one" has no drive on Windows, so it is relative there.
+    ABSOLUTE = Path(ROOT.anchor) / "tmp"
+
     def test_explicit_out_forms(self):
-        self.assertEqual(explicit_out(["--out", "/tmp/one"]), Path("/tmp/one"))
-        self.assertEqual(explicit_out(["--out=/tmp/two"]), Path("/tmp/two"))
+        self.assertEqual(explicit_out(["--out", str(self.ABSOLUTE / "one")]), self.ABSOLUTE / "one")
+        self.assertEqual(explicit_out([f"--out={self.ABSOLUTE / 'two'}"]), self.ABSOLUTE / "two")
         self.assertEqual(explicit_out(["--out", "relative-out"]), ROOT / "relative-out")
         self.assertIsNone(explicit_out(["--only", "sign-up"]))
 
     def test_command_adds_out_only_when_absent(self):
-        command = e2e_command("ios", ["--only", "sign-up"], Path("/tmp/apple"))
-        self.assertEqual(command[-2:], ["--out", "/tmp/apple"])
-        supplied = e2e_command("ios", ["--out", "/tmp/yours"], Path("/tmp/apple"))
+        apple = self.ABSOLUTE / "apple"
+        command = e2e_command("ios", ["--only", "sign-up"], apple)
+        self.assertEqual(command[-2:], ["--out", str(apple)])
+        supplied = e2e_command("ios", ["--out", str(self.ABSOLUTE / "yours")], apple)
         self.assertEqual(supplied.count("--out"), 1)
-        self.assertNotIn("/tmp/apple", supplied)
+        self.assertNotIn(str(apple), supplied)
 
 
 if __name__ == "__main__":
