@@ -220,11 +220,9 @@ pub fn decrypt(db: &[u8], wal: Option<&[u8]>, key: &[u8; 32]) -> Result<Vec<u8>,
     }
     let codec = Codec::new(key, &db[..SALT_SIZE]);
     let mut plain = vec![0u8; db.len()];
-    for (index, (page, out)) in db
-        .chunks_exact(PAGE_SIZE)
-        .zip(plain.chunks_exact_mut(PAGE_SIZE))
-        .enumerate()
-    {
+    let (pages, _) = db.as_chunks::<PAGE_SIZE>();
+    let (outs, _) = plain.as_chunks_mut::<PAGE_SIZE>();
+    for (index, (page, out)) in pages.iter().zip(outs.iter_mut()).enumerate() {
         codec.decrypt_page(page, page_number(index)?, out)?;
     }
     if let Some(wal) = wal
@@ -304,11 +302,10 @@ impl Codec {
         }
         let mut previous = [0u8; IV_SIZE];
         previous.copy_from_slice(&page[data_end..iv_end]);
-        for (chunk, plain) in page[start..data_end]
-            .chunks_exact(16)
-            .zip(out[start..data_end].chunks_exact_mut(16))
-        {
-            let mut block = aes::cipher::generic_array::GenericArray::clone_from_slice(chunk);
+        let (chunks, _) = page[start..data_end].as_chunks::<16>();
+        let (plains, _) = out[start..data_end].as_chunks_mut::<16>();
+        for (chunk, plain) in chunks.iter().zip(plains.iter_mut()) {
+            let mut block = aes::cipher::generic_array::GenericArray::clone_from_slice(&chunk[..]);
             self.cipher.decrypt_block(&mut block);
             for ((plain, decrypted), chained) in
                 plain.iter_mut().zip(block.iter()).zip(previous.iter())
@@ -325,10 +322,13 @@ impl Codec {
     }
 }
 
+/// WAL frames in log order: each one's page number and (still encrypted) page.
+type Frames<'a> = Vec<(u32, &'a [u8])>;
+
 /// The frames up to the WAL's last commit, in order, with the database size in pages that commit recorded; `None`
 /// when nothing is committed. SQLite's recovery rules: a frame counts only while its salts match the header's and the
 /// running checksum holds, and frames after the last commit frame were never committed.
-fn committed_frames(wal: &[u8]) -> Option<(Vec<(u32, &[u8])>, u32)> {
+fn committed_frames(wal: &[u8]) -> Option<(Frames<'_>, u32)> {
     if wal.len() < WAL_HEADER_SIZE {
         return None;
     }
@@ -376,7 +376,7 @@ fn committed_frames(wal: &[u8]) -> Option<(Vec<(u32, &[u8])>, u32)> {
 /// SQLite's WAL checksum over `data` (a multiple of 8 bytes), continuing from `sums`.
 fn wal_checksum(big_endian: bool, data: &[u8], sums: (u32, u32)) -> (u32, u32) {
     let (mut first, mut second) = sums;
-    for pair in data.chunks_exact(8) {
+    for pair in data.as_chunks::<8>().0 {
         let read = |bytes: &[u8]| {
             let mut word = [0u8; 4];
             word.copy_from_slice(bytes);
