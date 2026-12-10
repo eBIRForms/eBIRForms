@@ -266,6 +266,7 @@ pub(crate) fn verify_with(http: &mut dyn Http, code: &str, now: i64) -> HostResu
         Ok(tokens) => {
             email_sign_in::clear_pending();
             crate::cloud_account::save_signed_in(http, &pending.server_url, tokens, now)?;
+            crate::owner_lock_module::record_email_sign_in_for_reset();
             check_value("approved", None)
         }
         Err(error) => {
@@ -354,7 +355,7 @@ mod tests {
     fn scratch<R>(body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
         bir_core::db::set_database_path_override(Some(dir.path().join("bir_data.db")));
-        let result = temp_env::with_vars(
+        let result = bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(SERVER)),
@@ -587,7 +588,7 @@ mod tests {
             );
             let again = json(verify_with(&mut fake, "246810", 1_011));
             assert_eq!(again["outcome"], "restart");
-            cloud_account::clear_stored_account();
+            bir_core::account_session::clear_stored();
         });
     }
 
@@ -669,28 +670,32 @@ mod tests {
     #[test]
     fn the_three_calls_go_to_the_api_host_and_never_the_account_site() {
         scratch(|| {
-            temp_env::with_var("BUWIZ_ACCOUNT_URL", Some("http://127.0.0.1:7"), || {
-                let mut fake = Fake::default()
-                    .answer("/auth/email/start", 200, STARTED)
-                    .answer("/auth/email/resend", 200, STARTED)
-                    .answer(
-                        "/auth/email/verify",
-                        400,
-                        r#"{"error":"invalid_code","attempts_left":4}"#,
+            bir_core::test_env::with_var_scoped(
+                "BUWIZ_ACCOUNT_URL",
+                Some("http://127.0.0.1:7"),
+                || {
+                    let mut fake = Fake::default()
+                        .answer("/auth/email/start", 200, STARTED)
+                        .answer("/auth/email/resend", 200, STARTED)
+                        .answer(
+                            "/auth/email/verify",
+                            400,
+                            r#"{"error":"invalid_code","attempts_left":4}"#,
+                        );
+                    start_on_the_api(&mut fake, "filer@example.test", 1_000).unwrap();
+                    resend_with(&mut fake, 1_400).unwrap();
+                    verify_with(&mut fake, "123456", 1_401).unwrap();
+                    let urls: Vec<&str> = fake.urls.iter().map(String::as_str).collect();
+                    assert_eq!(
+                        urls,
+                        [
+                            "http://127.0.0.1:9/auth/email/start",
+                            "http://127.0.0.1:9/auth/email/resend",
+                            "http://127.0.0.1:9/auth/email/verify",
+                        ]
                     );
-                start_on_the_api(&mut fake, "filer@example.test", 1_000).unwrap();
-                resend_with(&mut fake, 1_400).unwrap();
-                verify_with(&mut fake, "123456", 1_401).unwrap();
-                let urls: Vec<&str> = fake.urls.iter().map(String::as_str).collect();
-                assert_eq!(
-                    urls,
-                    [
-                        "http://127.0.0.1:9/auth/email/start",
-                        "http://127.0.0.1:9/auth/email/resend",
-                        "http://127.0.0.1:9/auth/email/verify",
-                    ]
-                );
-            });
+                },
+            );
         });
     }
 
@@ -776,7 +781,11 @@ mod tests {
             ))
             .unwrap();
         let url = mock.url();
-        scratch(|| temp_env::with_var("BUWIZ_SERVER_URL", Some(&url), || body(&mock, &url)))
+        scratch(|| {
+            bir_core::test_env::with_var_scoped("BUWIZ_SERVER_URL", Some(&url), || {
+                body(&mock, &url)
+            })
+        })
     }
 
     #[test]

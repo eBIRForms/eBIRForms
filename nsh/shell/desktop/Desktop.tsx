@@ -13,7 +13,9 @@
 import type { JSX } from "nsh";
 import { cleanup, computed, effect, keymap, signal, untracked, View } from "nsh";
 import { currentWindow, GlobalShortcut, Menu, type MenuItem, Tray } from "nsh/desktop";
+import { GlobalMenu } from "nsh-global-menu";
 import { menuOs } from "../chrome";
+import { screenLockPoll } from "../lockEvents";
 import { store } from "../store";
 import { app } from "../app";
 import { errorText } from "../../lib/errors";
@@ -126,7 +128,7 @@ function CloseDialog() {
             else={
               <>
                 <AppButton testID="close-ask-cancel" label="Cancel" onPress={() => answer(null)} />
-                <AppButton testID="close-ask-quit" variant="primary" label="Quit" onPress={() => answer("quit")} />
+                <AppButton testID="close-ask-quit" variant="primary" label="Quit" focusRef={(ref) => ref.focus()} onPress={() => answer("quit")} />
               </>
             }
           >
@@ -198,6 +200,10 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   // The platform's own quits (the Dock's Quit, a logout on macOS, Ctrl+Q) run the same check as the menu's Quit (actions.ts).
   cleanup(listenToQuitRequests());
 
+  // KDE's Global Menu follows the application menu on Linux (nsh-global-menu): started from the shell's mount,
+  // where a reactive runtime exists — a call at module evaluation has none, and the follower installs lazily there.
+  GlobalMenu.follow();
+
   // The application menu follows the state it depends on.
   const refreshes = signal(0);
   effect(() => {
@@ -210,8 +216,8 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   });
   cleanup(() => Menu.setApplicationMenu(null));
 
-  // The menu's Sign Out is Settings › Account's: the host's session closes, the gate comes back, every screen's state is reset.
-  setSignOutHandler(signOutOfTheAccount);
+  // The menu's Sign Out is Settings › Account's: its own flush already ran in the menu action, the host's session closes, the gate comes back, every screen's state is reset.
+  setSignOutHandler(() => signOutOfTheAccount(true));
   cleanup(() => setSignOutHandler(null));
 
   // The tray: a click brings the window back, a secondary click opens Show / Hide / Quit (Show or Hide disabled to match the window).
@@ -249,9 +255,14 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   });
   cleanup(() => hotkey.stop());
 
+  // The Windows session-lock watch starts here, at the shell's mount, where a reactive runtime is entered: the
+  // main-thread queue it needs panics without one, so the 250 ms tick must never queue it. Off Windows it is a no-op.
+  native.startSessionWatch();
+
   // What Rust has for us: a second launch, the menu refresh counter, the updater's commands.
   updates.announce();
   let seenRevision = 0;
+  let screenLocksWere: number | null = null;
   cleanup(
     startPolls(
       [
@@ -261,6 +272,7 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
           first: TICK_MS,
           run: () => {
             const seen = native.poll();
+            screenLocksWere = screenLockPoll(screenLocksWere, seen.screenLocks, () => app.lockOwnerNow());
             if (seen.activate) showMain();
             if (seen.menuRevision !== seenRevision) {
               seenRevision = seen.menuRevision;

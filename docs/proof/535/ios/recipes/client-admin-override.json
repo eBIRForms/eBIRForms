@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "name": "apple-proof-client-admin-override",
+  "params": [
+    "tin_root",
+    "admin_pin"
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "press",
+      "target": "lock-client-sign-in"
+    },
+    {
+      "id": "s2",
+      "op": "wait_until",
+      "target": "auth-tin",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s3",
+      "op": "type",
+      "target": "auth-tin",
+      "text": "$tin_root"
+    },
+    {
+      "id": "s4",
+      "op": "press",
+      "target": "auth-forgot"
+    },
+    {
+      "id": "s5",
+      "op": "wait_until",
+      "target": "auth-admin-pin",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s6",
+      "op": "type",
+      "target": "auth-admin-pin",
+      "text": "$admin_pin"
+    },
+    {
+      "id": "s7",
+      "op": "wait_until",
+      "target": "frame",
+      "timeout_ms": 10000,
+      "screenshot": true
+    }
+  ]
+}

@@ -10,8 +10,9 @@
 // the main window. So do a lock, a log out, a sign-out (the session changes), a switch to another taxpayer, and whatever else takes the frame away (the Buwiz gate, the
 // sign-in screen): a preview shows a taxpayer's TIN and amounts, and Print and Save as PDF still work in it. The user closing the window
 // tells the Rust side, which forgets the preview.
-import { effect, untracked } from "nsh";
+import { effect, signal, untracked } from "nsh";
 import { displays, isAvailable, Window } from "nsh/desktop";
+import { doorStatus } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { frequencyOf, type Frequency, periodLabel } from "../../lib/periods";
 import { app, store, toast } from "../../shell";
@@ -19,10 +20,14 @@ import type { FormTarget } from "../form/FormPage";
 import { createPreviewHost } from "./controller";
 import { hasNativePreview, Print } from "./native";
 import { PreviewWindow } from "./PreviewWindow";
+import { testPreviewSize } from "./size";
 import { previews } from "./store";
 import { formIdentity } from "./titles";
 
 export { UNAVAILABLE } from "./titles";
+
+/** True only while a phone's own print preview is up. iOS's sheet is UIKit's, outside the semantic tree; this signal backs the test-only marker in App.tsx. */
+export const nativePrintPreviewShown = signal(false);
 
 /** The period of the return on screen, as the sidebar says it ("Q1 2026"); null for a Form library sample or no form page. */
 function periodNow(): string | null {
@@ -33,8 +38,10 @@ function periodNow(): string | null {
   return periodLabel(frequencyOf(index, target.formCode), target.year, target.period, true);
 }
 
-/** A window that fits the display: the sheet is 794 wide, a page of it about 1100 tall. */
+/** A window that fits the display: the sheet is 794 wide, a page of it about 1100 tall. A test environment may instead name one exact capture size. */
 function startSize(): { width: number; height: number } {
+  const test = testPreviewSize(process.env.BIR_PRINT_PREVIEW_SIZE, doorStatus().testEnvironment);
+  if (test) return test;
   const area = untracked(() => displays())[0]?.visibleBounds;
   return { width: 940, height: Math.max(520, Math.min(1100, area ? area.size.height - 60 : 900)) };
 }
@@ -42,6 +49,7 @@ function startSize(): { width: number; height: number } {
 const host = createPreviewHost({
   available: isAvailable,
   ...(hasNativePreview ? { androidPreview: (key: string, title: string, requestId: string) => Print.openNative(key, title, requestId) } : {}),
+  nativePreviewShown: (shown: boolean) => nativePrintPreviewShown.set(shown),
   windows: {
     get: (id) => Window.get(id),
     open: (id, title, key) =>
@@ -57,7 +65,11 @@ const host = createPreviewHost({
     onFirstOpen: () => void Window.get("main")?.on("close", () => host.closeAll()),
   },
   ...(Print.previewsNatively()
-    ? { nativePreview: (key: string, requestId: string) => Print.printRequest(key, requestId), dismissNative: () => Print.dismissNative() }
+    ? {
+        nativePreview: (key: string, requestId: string) => Print.printRequest(key, requestId),
+        dismissNative: () => Print.dismissNative(),
+        nativeShown: (requestId: string) => Print.nativeShown(requestId),
+      }
     : {}),
   print: {
     closed: (key, requestId) => requestId ? Print.closedRequest(key, requestId) : Print.closed(key),

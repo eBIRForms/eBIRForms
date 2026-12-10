@@ -491,8 +491,35 @@ impl Database {
         Ok(true)
     }
 
-    /// Cancel one exact, still-unclaimed queue generation back to Draft.
+    /// Cancel one exact queue generation back to Draft. Claimed rows are
+    /// refused except a restore-held claim that never reached the upload: the
+    /// worker can never send it, so the same confirmed release is its cancel.
     pub fn cancel_queued_queueable<F: QueueableForm>(&self, queued: &F) -> Result<F, DbError> {
+        let lifecycle = queued.lifecycle();
+        let restore_held_before_upload = matches!(lifecycle.status, FilingStatus::Queued)
+            && lifecycle.restored_send_hold
+            && !lifecycle.is_unclaimed()
+            && lifecycle.submission_put_started_at.is_none()
+            && lifecycle.relay_pending.is_none();
+        if restore_held_before_upload {
+            return match self.release_abandoned_claimed_queueable::<F>(
+                queued.tin(),
+                queued.taxable_year(),
+                crate::forms::queueable::period_column(&queued.filing_period()),
+                crate::db::ABANDONED_CLAIM_RELEASE_REASON,
+            )? {
+                crate::db::AbandonedClaimRelease::Released { draft, .. } => Ok(draft),
+                crate::db::AbandonedClaimRelease::AlreadyClear {
+                    draft: Some(draft), ..
+                } => Ok(draft),
+                crate::db::AbandonedClaimRelease::AlreadyClear { draft: None, .. } => {
+                    Err(DbError::Other(format!(
+                        "{} submission changed before the restore-held cancel",
+                        F::FORM_CODE
+                    )))
+                }
+            };
+        }
         if !matches!(queued.lifecycle().status, FilingStatus::Queued)
             || !queued.lifecycle().is_unclaimed()
         {
@@ -639,7 +666,7 @@ impl Database {
         let dry_run = is_dry_run(&previous_status, current.lifecycle().submitted_dry_run);
         if dry_run && replacement.is_some() {
             return Err(DbError::Other(format!(
-                "This {} return was a dry run: nothing reached the BIR, so there is no filed return to amend",
+                "Test send: not filed. Nothing reached the BIR. This {} return has no filed original to amend",
                 F::FORM_CODE
             )));
         }
@@ -1009,6 +1036,58 @@ impl Database {
         Ok(true)
     }
 
+    /// Record the relay's answer on a restore-held row whose local claim is absent.
+    /// The row must still be the exact unclaimed row the worker read (`pending` is its
+    /// relay evidence); a user release or requeue changes that and makes this write fail.
+    pub(crate) fn settle_restored_unclaimed_queueable<F: QueueableForm>(
+        &self,
+        tin: &str,
+        taxable_year: u16,
+        period: i64,
+        pending: &str,
+        note: String,
+        how: crate::forms::queueable::NoReceipt,
+    ) -> Result<bool, DbError> {
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let Some((id, raw_json, db_status)) =
+            select_row(&tx, F::FORM_CODE, tin, taxable_year, period)?
+        else {
+            return Ok(false);
+        };
+        let mut draft: F = serde_json::from_str(&raw_json)?;
+        let lifecycle = draft.lifecycle();
+        if db_status != "Queued"
+            || !matches!(lifecycle.status, FilingStatus::Queued)
+            || !lifecycle.restored_send_hold
+            || lifecycle.submission_claim_token.is_some()
+            || lifecycle.relay_pending.as_deref() != Some(pending)
+        {
+            return Ok(false);
+        }
+        draft.lifecycle_mut().settle_without_receipt(note, how);
+        if matches!(how, crate::forms::queueable::NoReceipt::Unknown) {
+            // Unknown has no transition of its own; without this the worker would ask the
+            // same settled question every tick. The restore hold still stops any send.
+            draft.lifecycle_mut().relay_pending = None;
+        }
+        let status = if matches!(draft.lifecycle().status, FilingStatus::Draft) {
+            "Draft"
+        } else {
+            "Queued"
+        };
+        let json = serde_json::to_string(&draft)?;
+        let updated = tx.execute(
+            "UPDATE form_drafts SET status = ?1, data_json = ?2, updated_at = datetime('now')
+             WHERE id = ?3 AND status = 'Queued' AND data_json = ?4",
+            params![status, json, id, raw_json],
+        )?;
+        if updated != 1 {
+            return Ok(false);
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
     /// The send of this claimed queued return did not end in a receipt: only the worker holding the claim settles it,
     /// as `how` says ([`crate::forms::queueable::NoReceipt`]: refused back to Draft with the reason, failed or held and
     /// still Queued, or unknown with the claim kept). `false` when the claim is no longer this worker's.
@@ -1074,6 +1153,9 @@ impl Database {
         }
         let mut draft: F = serde_json::from_str(&raw_json)?;
         let lifecycle = draft.lifecycle();
+        if lifecycle.restored_send_hold {
+            return Ok(false);
+        }
         if !crate::filing_queue::claim_is_recoverable(
             lifecycle.submission_claimed_at.as_deref(),
             lifecycle.submission_claim_lease_until.as_deref(),
@@ -1130,10 +1212,20 @@ impl Database {
         };
         let existing: F = serde_json::from_str(&raw_json)?;
         let lifecycle = existing.lifecycle();
+        let claim_matches = if claim_token.is_empty() {
+            // A restored row can carry relay evidence without the claim that wrote it.
+            // Reconciliation may finish it as Submitted, but only while it is still the
+            // exact held, unclaimed row the worker read.
+            lifecycle.restored_send_hold
+                && lifecycle.submission_claim_token.is_none()
+                && lifecycle.relay_pending.is_some()
+        } else {
+            lifecycle.submission_claim_token.as_deref() == Some(claim_token)
+                && lifecycle.submission_claimed_at.is_some()
+        };
         if db_status != "Queued"
             || !matches!(lifecycle.status, FilingStatus::Queued)
-            || lifecycle.submission_claim_token.as_deref() != Some(claim_token)
-            || lifecycle.submission_claimed_at.is_none()
+            || !claim_matches
         {
             return Err(DbError::Other(format!(
                 "{} submission claim no longer belongs to this worker",
@@ -1312,6 +1404,9 @@ impl Database {
                 F::FORM_CODE
             ))
         })?;
+        if !self.receipt_mailbox_may_confirm(receipt, source)? {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
         let submitted_at = draft.lifecycle().submitted_at.clone().ok_or_else(|| {
             DbError::Other(format!(
                 "Submitted {} draft has no submission timestamp",
@@ -1365,6 +1460,95 @@ mod tests {
     use super::*;
     use crate::forms::queueable::test_support::TestForm;
 
+    /// The shape the app writes (the send-time copy's fixture): the queueable lifecycle is
+    /// #[serde(flatten)], so a stored submitted row carries submitted_at at the TOP level of
+    /// its JSON — never nested under "lifecycle" — and the round-trip keeps it.
+    #[test]
+    fn the_stored_lifecycle_is_flat_and_round_trips() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut form = TestForm::new(6, 10.0);
+        form.lifecycle.submitted_at = Some("2026-05-10T01:02:03+00:00".to_string());
+        db.save_queueable_draft(&form).unwrap();
+        let stored_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE form_code = ?1",
+                params![TestForm::CODE],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&stored_json).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some("2026-05-10T01:02:03+00:00"),
+            "flat at the top level"
+        );
+        assert!(value.get("lifecycle").is_none(), "never nested");
+        let read_back = db
+            .get_queueable_draft::<TestForm>(&form.tin, 2025, 6)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            read_back.lifecycle.submitted_at.as_deref(),
+            Some("2026-05-10T01:02:03+00:00")
+        );
+    }
+
+    /// The completed send path, end to end through the database: the worker
+    /// claims the queued row, the send finishes through
+    /// `finish_claimed_queueable_submission`, and the stored row must carry
+    /// the send time at the TOP level of its JSON — the one shape archive
+    /// imports read. A hand-saved draft would pass even if that path stopped
+    /// writing it; this drives the path itself.
+    #[test]
+    fn the_completed_send_writes_the_send_time_at_the_top_level() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let form = queued();
+        store(&db, &form);
+        let claimed = db
+            .claim_queued_queueable::<TestForm>(
+                TIN,
+                2025,
+                6,
+                &form.lifecycle.queued_submission_fingerprint,
+                &form.lifecycle.next_retry_at,
+                form.lifecycle.submission_attempts,
+            )
+            .unwrap();
+        let ClaimQueueableResult::Claimed { mut draft, token } = claimed else {
+            panic!("the queued draft is claimed");
+        };
+        let filename = draft.submission_filename();
+        draft.lifecycle.transition_to_submitted(filename, false);
+        let sent_at = draft
+            .lifecycle
+            .submitted_at
+            .clone()
+            .expect("the transition stamps the send time");
+        db.finish_claimed_queueable_submission(&draft, &token)
+            .expect("the completed send is recorded");
+        let stored_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE id = ?1",
+                params![draft.id.expect("the claimed row carries its id")],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&stored_json).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some(sent_at.as_str()),
+            "the completed send's time is flat at the top level, exactly as the transition stamped it: {stored_json}"
+        );
+        assert!(value.get("lifecycle").is_none(), "never nested");
+        let read_back = db
+            .get_queueable_draft::<TestForm>(TIN, 2025, 6)
+            .unwrap()
+            .unwrap();
+        assert!(read_back.lifecycle.submitted_at.is_some());
+    }
+
     #[test]
     fn a_legacy_row_with_a_null_period_column_is_adopted_not_duplicated() {
         let db = Database::open_in_memory_for_tests().unwrap();
@@ -1400,6 +1584,40 @@ mod tests {
                 .map(|f| f.amount),
             Some(11.0)
         );
+    }
+
+    fn save_profile_with_inbox(db: &Database) {
+        if db.get_profile("12345678800000").unwrap().is_none() {
+            let profile: crate::profile::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+                "id": null,
+                "full_name": "Queueable Mailbox Owner",
+                "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
+                "rdo_code": "018",
+                "line_of_business": "Retail",
+                "registered_address": "Manila",
+                "zip_code": "1000",
+                "phone": "09170000000",
+                "email": "sample@example.com",
+                "default_form_type": "1601Cv2018",
+                "taxpayer_type": "Individual",
+                "business_start_date": "2020-01-01"
+            }))
+            .unwrap();
+            db.save_profile(profile).unwrap();
+        }
+    }
+
+    fn mark_receipt_mailbox(db: &Database, receipt: &SubmissionReceipt, mailbox: &str) {
+        save_profile_with_inbox(db);
+        db.persist_google_oauth_for_inbox(mailbox, "access-fixture", "refresh-fixture", None)
+            .unwrap();
+        db.save_receipt_mail_message(
+            receipt.id.unwrap(),
+            123,
+            receipt.id.unwrap() as u32,
+            mailbox,
+        )
+        .unwrap();
     }
 
     fn rows(db: &Database) -> Vec<(i64, i64, String)> {
@@ -1657,7 +1875,10 @@ mod tests {
             .map(|_| ())
             .unwrap_err()
             .to_string();
-        assert!(error.contains("dry run"), "{error}");
+        assert!(
+            error.contains("Test send: not filed. Nothing reached the BIR."),
+            "{error}"
+        );
         assert_eq!(rows(&db), vec![(id, 6, "Submitted".to_string())]);
         assert!(snapshots(&db).is_empty());
     }
@@ -1705,6 +1926,7 @@ mod tests {
         };
         let (mut receipt, _) = db.save_submission_receipt(&confirmation).unwrap();
         receipt.period = "03152025_T123456".to_string();
+        mark_receipt_mailbox(&db, &receipt, "sample@example.com");
         assert_eq!(
             db.confirm_queueable_from_receipt::<TestForm>(&receipt)
                 .unwrap(),
@@ -1731,6 +1953,39 @@ mod tests {
         };
         assert_eq!(status(dry_id), "Submitted");
         assert_eq!(status(real_id), "Confirmed");
+    }
+
+    /// A receipt carried by another mailbox never confirms this profile's queueable return.
+    #[test]
+    fn a_queueable_receipt_confirms_only_the_mailbox_that_received_it() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let real = submitted();
+        let filename = real.lifecycle.submission_filename.clone().unwrap();
+        let id = store(&db, &real);
+        let local_now =
+            chrono::Utc::now() + chrono::Duration::hours(8) + chrono::Duration::minutes(1);
+        let confirmation = crate::receipt::BirReceiptConfirmation {
+            filename: format!("{}.xml", filename.split('#').next().unwrap()),
+            date_received: local_now.date_naive(),
+            time_received: local_now.time(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: "This confirms receipt".to_string(),
+            raw_html: None,
+        };
+        let (mut receipt, _) = db.save_submission_receipt(&confirmation).unwrap();
+        receipt.period = "03152025_T123456".to_string();
+        mark_receipt_mailbox(&db, &receipt, "other@example.com");
+        assert_eq!(
+            db.confirm_queueable_from_receipt::<TestForm>(&receipt)
+                .unwrap(),
+            ReceiptConfirmationOutcome::Ignored
+        );
+        let stored = db
+            .get_queueable_draft::<TestForm>(TIN, 2025, 6)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.id, Some(id));
+        assert_eq!(stored.lifecycle.status, FilingStatus::Submitted);
     }
 
     /// save-009's original: a dry run is none; a real send, a relay send,

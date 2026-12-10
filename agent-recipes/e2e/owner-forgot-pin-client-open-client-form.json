@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "name": "owner-forgot-pin-client-open-client-form",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "wait_until",
+      "target": "owner-lock-page",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s2",
+      "op": "click",
+      "target": "lock-client-sign-in"
+    },
+    {
+      "id": "s3",
+      "op": "wait_until",
+      "target": "sign-in",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s4",
+      "op": "assert",
+      "target": "auth-tin",
+      "screenshot": true
+    },
+    {
+      "id": "s5",
+      "op": "assert",
+      "target": "auth-owner-pin-return"
+    }
+  ]
+}

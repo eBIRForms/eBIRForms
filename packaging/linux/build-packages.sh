@@ -17,6 +17,12 @@ case "$TARGET" in
     *) echo "Unsupported target: $TARGET" >&2; exit 2 ;;
 esac
 [ "$(uname -m)" = "$RPM_ARCH" ] || { echo 'Build on the target architecture' >&2; exit 1; }
+if [ "$ARCH" = arm64 ]; then
+    # GitHub's 4-core ARM runner has been reclaimed during the one-codegen-unit
+    # fat-LTO runner build; thin parallel LTO keeps the package build in its stable window.
+    export CARGO_PROFILE_RUNNER_LTO="${CARGO_PROFILE_RUNNER_LTO:-thin}"
+    export CARGO_PROFILE_RUNNER_CODEGEN_UNITS="${CARGO_PROFILE_RUNNER_CODEGEN_UNITS:-4}"
+fi
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 stage="$(mktemp -d)"
@@ -31,6 +37,8 @@ test -x "$payload/$name"
 test ! -e "$payload/ebirforms-no-self-update"
 # Print preview reads these beside the executable, not from NSH assets.
 cp -a "$ROOT/print-overrides" "$payload/print-overrides"
+# NSH writes a generic launcher into the portable payload; use the curated Linux metadata there too, as the system packages do.
+install -m644 "$ROOT/assets/linux/dev.goldcoders.bir.desktop" "$payload/dev.goldcoders.bir.desktop"
 python3 "$ROOT/scripts/audit_no_legacy.py" --package-root "$payload"
 base="eBIRForms-Linux-${ARCH}-${VERSION}"
 tar -czf "$OUT/$base.tar.gz" -C "$stage" "$name"
@@ -66,7 +74,7 @@ Version: ${VERSION//-/\~}
 Release: 1
 Summary: Philippine BIR tax return filing application
 License: MIT
-URL: https://github.com/hexuria/buwiz-forms
+URL: https://github.com/eBIRForms/eBIRForms
 BuildArch: $RPM_ARCH
 Source0: payload.tar.gz
 Requires: gtk4 >= 4.14, webkitgtk6.0 >= 2.42, gstreamer1-plugins-base, gstreamer1-plugins-good, dbus-libs, google-noto-sans-fonts
@@ -91,11 +99,11 @@ if [ "$ARCH" = x64 ]; then
     tar -czf "$stage/arch/payload.tar.gz" -C "$system" .
     cat > "$stage/arch/PKGBUILD" <<EOF
 pkgname=ebirforms
-pkgver=$(printf '%s' "$VERSION" | tr '+-~' '...')
+pkgver=$(printf '%s' "$VERSION" | sed 's/[+~-]/./g')
 pkgrel=1
 pkgdesc='Philippine BIR tax return filing application'
 arch=('x86_64')
-url='https://github.com/hexuria/buwiz-forms'
+url='https://github.com/eBIRForms/eBIRForms'
 license=('MIT')
 depends=('gtk4>=4.14' 'webkitgtk-6.0' 'gst-plugins-base' 'gst-plugins-good' 'dbus' 'noto-fonts')
 options=('!strip' '!debug')
@@ -109,9 +117,9 @@ EOF
     cat > "$stage/arch/.PKGINFO" <<EOF
 pkgname = ebirforms
 pkgbase = ebirforms
-pkgver = $(printf '%s' "$VERSION" | tr '+-~' '...')-1
+pkgver = $(printf '%s' "$VERSION" | sed 's/[+~-]/./g')-1
 pkgdesc = Philippine BIR tax return filing application
-url = https://github.com/hexuria/buwiz-forms
+url = https://github.com/eBIRForms/eBIRForms
 builddate = $(date +%s)
 packager = Goldcoders Corp <support@goldcoders.dev>
 size = $(du -sb "$system" | awk '{print $1}')
@@ -126,7 +134,7 @@ depend = noto-fonts
 EOF
     tar --zstd --owner=0 --group=0 -cf "$OUT/$base.pkg.tar.zst" -C "$stage/arch" .PKGINFO usr
     cp "$stage/arch/PKGBUILD" "$OUT/ebirforms-bin.PKGBUILD"
-    sed -i "s|source=(.*|source=('https://github.com/hexuria/buwiz-forms/releases/download/v$VERSION/$base.pkg.tar.zst')|; s|sha256sums=(.*|sha256sums=('$(sha256sum "$OUT/$base.pkg.tar.zst" | awk '{print $1}')')|" "$OUT/ebirforms-bin.PKGBUILD"
+    sed -i "s|source=(.*|source=('https://github.com/eBIRForms/eBIRForms/releases/download/v$VERSION/$base.pkg.tar.zst')|; s|sha256sums=(.*|sha256sums=('$(sha256sum "$OUT/$base.pkg.tar.zst" | awk '{print $1}')')|" "$OUT/ebirforms-bin.PKGBUILD"
     install -m755 "$ROOT/packaging/linux/install-linux.sh" "$OUT/install-linux.sh"
 fi
 cd "$OUT"

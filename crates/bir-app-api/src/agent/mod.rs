@@ -21,6 +21,7 @@ pub mod headless;
 #[cfg(feature = "headless")]
 pub mod headless_daemon;
 
+pub use crate::host_lock::HostLock;
 pub use session::{Session, UiQueue, send_draft};
 
 use std::collections::BTreeSet;
@@ -50,6 +51,14 @@ pub fn pop_command() -> Option<Value> {
         .expect("agent ui queue")
         .as_ref()
         .and_then(session::UiQueue::pop)
+}
+
+/// Drop every queued UI command. The session close calls this before another room can open:
+/// a command queued for one owner must never survive into the next owner's room.
+pub fn clear_commands() {
+    if let Some(queue) = UI_COMMANDS.lock().expect("agent ui queue").as_ref() {
+        queue.clear();
+    }
 }
 
 /// A running listener: what the host's drain needs, and what keeps the
@@ -137,8 +146,11 @@ pub fn try_start_with_token(
     token: Option<String>,
     choose: impl FnOnce(std::net::SocketAddr) -> Result<std::net::SocketAddr, String>,
 ) -> Result<Option<Started>, String> {
-    let from_environment =
-        with_fallback_token(from_env(), std::env::var("GPUI_AGENT_ADDR").ok(), token);
+    let from_environment = with_fallback_token(
+        from_env(),
+        bir_core::test_env::var("GPUI_AGENT_ADDR").ok(),
+        token,
+    );
     let config = match from_environment {
         Ok(Some(config)) => config,
         Ok(None) => {
@@ -205,21 +217,47 @@ pub fn try_start_config(
 /// not panic where `eprintln!` would.
 pub fn say(line: &str) {
     use std::io::Write;
-    let _ = writeln!(std::io::stderr(), "{line}");
+    let _ = writeln!(
+        std::io::stderr(),
+        "{}",
+        bir_core::logging::redact_secrets(line)
+    );
 }
 
-/// Answer the whole batch with the sign-in error when the account gate is
-/// locked, and do no host work. `Some` is the batch to run.
+/// While the account gate is locked, answer everything but the redacted launch-guard probe with
+/// the sign-in error. The probe does no host work. `Some` is the batch to run.
 pub fn admit(batch: Vec<MailboxRequest>) -> Option<Vec<MailboxRequest>> {
+    let (dataless, rest): (Vec<_>, Vec<_>) = batch
+        .into_iter()
+        .partition(|posted| dataless_while_locked(&posted.request.op));
     if let Err(error) = crate::account_gate::ensure_unlocked() {
-        let message = error.to_string();
-        for posted in batch {
-            let id = posted.request.id.clone();
-            posted.reply(gpui_agent::Response::err(id, message.clone()));
-        }
-        return None;
+        refuse(rest, &error.to_string());
+        return (!dataless.is_empty()).then_some(dataless);
     }
+    let client_scoped = match crate::account_gate::client_scope() {
+        Ok(scope) => scope.is_some(),
+        Err(_) => true, // fail closed: an unreadable sign-in scope never widens the agent
+    };
+    if client_scoped {
+        refuse(rest, "The agent is not available in a taxpayer session.");
+        return (!dataless.is_empty()).then_some(dataless);
+    }
+    let mut batch = dataless;
+    batch.extend(rest);
     Some(batch)
+}
+
+/// The requests that are safe while every account and host lock is up: the launch guard's redacted
+/// names/presence probe, and shutdown. Neither opens a database, reads a profile nor queues a UI action;
+/// shutdown only ends the run, as the frame's own quit command did before polling stopped while closed.
+/// The handshake is NOT let in: while the app is locked or a taxpayer is signed in, the listener answers
+/// nothing else but the refusal sentence (the NSH listener's guarantee, nsh/tests/agent.rs).
+fn dataless_while_locked(op: &gpui_agent::protocol::Op) -> bool {
+    match op {
+        gpui_agent::protocol::Op::Invoke { name, .. } => name == "app.env_guard",
+        gpui_agent::protocol::Op::Shutdown => true,
+        _ => false,
+    }
 }
 
 /// Make `queue` the one `bir.agent_take` reads ([`pop_command`]).
@@ -227,10 +265,18 @@ pub fn install_queue(queue: session::UiQueue) {
     *UI_COMMANDS.lock().expect("agent ui queue") = Some(queue);
 }
 
+/// Drop every queued UI command when the account session that owned them closes.
+pub fn clear_installed_command_queue() {
+    if let Some(queue) = UI_COMMANDS.lock().expect("agent ui queue").as_ref() {
+        queue.clear();
+    }
+}
+
 /// Keep an explicit `GPUI_AGENT_ADDR`. Otherwise use an ephemeral port when
 /// the default is already taken.
 pub fn resolve_addr(requested: std::net::SocketAddr) -> std::net::SocketAddr {
-    let explicit = std::env::var_os("GPUI_AGENT_ADDR").is_some_and(|value| !value.is_empty());
+    let explicit =
+        bir_core::test_env::var_os("GPUI_AGENT_ADDR").is_some_and(|value| !value.is_empty());
     if explicit || std::net::TcpListener::bind(requested).is_ok() {
         return requested;
     }
@@ -257,32 +303,98 @@ pub fn drain(
 }
 
 /// [`drain`] for a host that has a say of its own, after the account gate: `gate` is asked once per waiting batch and an
-/// `Err` answers every request of it with that sentence, doing no host work (the NSH app refuses while its sign-in lock is up
-/// or a taxpayer is signed in; the old shell has no such state and calls [`drain`]).
+/// `Err` answers requests with its sentence — under the sign-in lock every request but the redacted launch-guard probe
+/// (which does no host work), under a taxpayer's session every request at all (the NSH app refuses while its sign-in lock is
+/// up or a taxpayer is signed in; the old shell has no such state and calls [`drain`]).
 pub fn drain_gated(
     mailbox: &AgentMailbox,
     session: &std::cell::RefCell<Session>,
     tree: impl FnOnce() -> UiTree,
-    gate: impl FnOnce() -> Result<(), String>,
+    gate: impl FnOnce() -> Result<(), HostLock>,
 ) -> bool {
-    let batch = mailbox.take();
+    let mut batch = mailbox.take();
     if batch.is_empty() {
         return false;
+    }
+    // A host with its own taxpayer-session sentence is asked before the shared
+    // client refusal, or the shared one would mask it. Shutdown alone passes:
+    // ending the run reads no taxpayer data, and suites need it while the frame is closed.
+    let gate_answer = gate();
+    if let Err(HostLock::TaxpayerSession(_)) = &gate_answer {
+        let message = gate_answer.as_ref().unwrap_err().message().to_owned();
+        let (shutdowns, refused): (Vec<_>, Vec<_>) = batch
+            .into_iter()
+            .partition(|posted| matches!(posted.request.op, gpui_agent::protocol::Op::Shutdown));
+        refuse(refused, &message);
+        if shutdowns.is_empty() {
+            return false;
+        }
+        batch = shutdowns;
     }
     // Every gpui-agent / bir-mcp tool hits this drain. The account gate is
     // checked on each batch, including after a cached database, so signing
     // out locks the tools again. The test bypass is the gate's own: both
     // EBIR_TEST_ENV=1 and BIR_AUTH_BYPASS=1, and only in debug builds.
-    let Some(batch) = admit(batch) else {
+    let Some(mut batch) = admit(batch) else {
         return false;
     };
-    if let Err(message) = gate() {
-        refuse(batch, &message);
-        return false;
+    if let Err(lock) = gate_answer {
+        let message = lock.message().to_owned();
+        match lock {
+            HostLock::Locked(_) => {
+                let (allowed, refused): (Vec<_>, Vec<_>) = batch
+                    .into_iter()
+                    .partition(|posted| dataless_while_locked(&posted.request.op));
+                refuse(refused, &message);
+                if allowed.is_empty() {
+                    return false;
+                }
+                batch = allowed;
+            }
+            HostLock::TaxpayerSession(_) => {
+                // The batch was reduced to shutdown above; every data request was already refused.
+            }
+        }
     }
-    if session.borrow().needs_db() {
-        match crate::bir_module::database_handle() {
-            Ok(handle) => session.borrow_mut().set_db(handle),
+    // A3a §A.5: the cached handle is compared with the open room's generation on each batch. On a
+    // change the session is rebuilt — selected_tin = None, open = None, a new db.
+    {
+        // The machine's one read (§1): the slot is gone — the generation asked after is the
+        // open room's in the snapshot, and there is no other open room.
+        let current = crate::session::snapshot()
+            .room
+            .map(|(_, generation, _, _)| generation);
+        let stale = {
+            let session = session.borrow();
+            session.cached_generation() != current
+                && (session.cached_generation().is_some() || current.is_some())
+        };
+        if stale {
+            tracing::info!("agent session rebuilt: the open room changed");
+            session.borrow_mut().rebuild();
+        }
+    }
+    let host_work = batch
+        .iter()
+        .any(|posted| !dataless_while_locked(&posted.request.op));
+    if host_work && session.borrow().needs_db() {
+        // X4: the handle and the generation come from one read of the slot — a switch between
+        // two reads would pair one room's Arc with the other's generation, and every later
+        // batch would read the old room as "not stale". Single-room mode has no slot (no room
+        // switches there): the separate reads are safe.
+        let pair = match crate::session::snapshot().room {
+            Some((handle, generation, _, _)) => Ok((handle, Some(generation))),
+            None => crate::bir_module::database_handle().map(|handle| {
+                (
+                    handle,
+                    crate::session::snapshot()
+                        .room
+                        .map(|(_, generation, _, _)| generation),
+                )
+            }),
+        };
+        match pair {
+            Ok((handle, generation)) => session.borrow_mut().set_db(handle, generation),
             Err(error) => {
                 let message = error.to_string();
                 for posted in batch {
@@ -293,7 +405,9 @@ pub fn drain_gated(
             }
         }
     }
-    session.borrow_mut().set_tree(tree());
+    if host_work {
+        session.borrow_mut().set_tree(tree());
+    }
     let mut quit = false;
     for posted in batch {
         if let Err(response) = authorize_request(&posted.request, None, None) {
@@ -474,6 +588,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_sharing_reader_is_outlasted_by_the_publish_retry() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_SHARE_DELETE: u32 = 0x00000004;
         let dir = tempfile::tempdir().expect("tempdir");
@@ -508,6 +625,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_held_reader_fails_the_publish_after_the_retries() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_SHARE_DELETE: u32 = 0x00000004;
         let dir = tempfile::tempdir().expect("tempdir");
@@ -541,6 +661,9 @@ mod tests {
 
     #[test]
     fn debug_tree_ids_become_nodes_with_zero_bounds() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let tree = tree_from_debug(Some(
             "Button \"nav-home\"\n  Input \"frm1701q:txtSheets\"\nButton \"nav-home\"\nText \"Home\"\n",
         ));
@@ -559,11 +682,172 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_account_refuses_every_posted_tool() {
+    fn a_locked_account_admits_only_the_redacted_env_guard() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use std::time::Duration;
 
         use gpui_agent::protocol::{Op, Request};
 
+        let mailbox = AgentMailbox::new();
+        let hello = mailbox.push(Request::new("hello", Op::Hello));
+        let guard = mailbox.push(Request::new(
+            "guard",
+            Op::Invoke {
+                name: "app.env_guard".into(),
+                args: serde_json::json!({}),
+            },
+        ));
+        let invoke = mailbox.push(Request::new(
+            "list",
+            Op::Invoke {
+                name: "profile.list".into(),
+                args: serde_json::json!({}),
+            },
+        ));
+        let shutdown = mailbox.push(Request::new("shutdown", Op::Shutdown));
+        let admitted = crate::account_gate::force_locked(|| admit(mailbox.take())).unwrap();
+        assert_eq!(admitted.len(), 2);
+        assert!(matches!(
+            &admitted[0].request.op,
+            Op::Invoke { name, .. } if name == "app.env_guard"
+        ));
+        assert!(matches!(&admitted[1].request.op, Op::Shutdown));
+        for (request, pending) in [(invoke, "profile.list"), (hello, "the handshake")] {
+            let response = request.recv_timeout(Duration::from_millis(200)).unwrap();
+            assert!(!response.ok, "{pending} was let in while locked");
+            assert_eq!(
+                response.error.as_deref(),
+                Some(crate::account_gate::LOCKED_MESSAGE)
+            );
+        }
+        assert!(guard.recv_timeout(Duration::from_millis(20)).is_err());
+        assert!(shutdown.recv_timeout(Duration::from_millis(20)).is_err());
+    }
+
+    #[test]
+    fn a_locked_host_gate_still_answers_shutdown() {
+        crate::test_isolation::run_in_child(
+            "agent::tests::a_locked_host_gate_still_answers_shutdown",
+            || {
+                use std::cell::RefCell;
+                use std::time::Duration;
+
+                use gpui_agent::protocol::{Op, Request};
+
+                let mailbox = AgentMailbox::new();
+                let shutdown = mailbox.push(Request::new("shutdown", Op::Shutdown));
+                let session = RefCell::new(Session::new(session::UiQueue::new()));
+                let quit = drain_gated(
+                    &mailbox,
+                    &session,
+                    || panic!("shutdown needs no tree"),
+                    || Err(HostLock::Locked("The app is locked.".to_owned())),
+                );
+                assert!(quit, "the drain reports the agent's shutdown while locked");
+                let response = shutdown
+                    .recv_timeout(Duration::from_millis(200))
+                    .expect("shutdown is answered, not refused");
+                assert!(response.ok, "shutdown reply: {:?}", response.error);
+                assert!(session.borrow().needs_db(), "shutdown opened no database");
+            },
+        );
+    }
+
+    fn isolated_lock_test(name: &str, body: impl FnOnce()) {
+        const CHILD: &str = "BIR_AGENT_LOCK_TEST_CHILD";
+        if bir_core::test_env::var_os(CHILD).is_some_and(|running| running == name) {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("agent::tests::{name}"), "--nocapture"])
+            .env(CHILD, name)
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "{name}: the child failed");
+    }
+
+    #[test]
+    fn a_locked_room_refuses_the_agent_until_a_host_check_unlocks_it() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        isolated_lock_test(
+            "a_locked_room_refuses_the_agent_until_a_host_check_unlocks_it",
+            || {
+                use std::time::Duration;
+
+                use gpui_agent::protocol::{Op, Request};
+
+                let _turn = crate::open_room::room_test_turn();
+                crate::bir_module::use_ephemeral_database();
+                crate::bir_module::with_account_database(|db| {
+                    db.set_setting("access_mode", "helpdesk")
+                        .map_err(|error| gpui_shell::HostError::new(error.to_string()))?;
+                    db.set_setting("app_lock_pin_hash", &bir_core::crypto::hash_pin("0817"))
+                        .map_err(|error| gpui_shell::HostError::new(error.to_string()))?;
+                    Ok(())
+                })
+                .unwrap();
+                crate::account_gate::set_unlocked(true);
+                crate::account_gate::lock_room_unlocked();
+
+                let mailbox = AgentMailbox::new();
+                let hello = mailbox.push(Request::new("hello", Op::Hello));
+                assert!(admit(mailbox.take()).is_none());
+                let response = hello.recv_timeout(Duration::from_millis(200)).unwrap();
+                assert!(!response.ok);
+                assert_eq!(
+                    response.error.as_deref(),
+                    Some(crate::account_gate::LOCKED_MESSAGE)
+                );
+
+                let module = crate::bir_module::module();
+                let answer = module
+                    .call(
+                        "verify_admin_pin",
+                        &gpui_shell::HostArguments::new(vec![gpui_shell::HostValue::Str(
+                            "0817".into(),
+                        )]),
+                    )
+                    .unwrap();
+                assert_eq!(
+                    answer,
+                    gpui_shell::HostValue::Bool(true),
+                    "positive control"
+                );
+
+                let mailbox = AgentMailbox::new();
+                let _hello = mailbox.push(Request::new("hello", Op::Hello));
+                assert!(admit(mailbox.take()).is_some());
+                crate::account_gate::lock_room_unlocked();
+            },
+        );
+    }
+
+    #[test]
+    fn a_host_gate_admits_only_dataless_tools_and_does_no_host_work() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use std::cell::RefCell;
+        use std::time::Duration;
+
+        use gpui_agent::protocol::{Op, Request};
+
+        crate::bir_module::use_ephemeral_database();
+        crate::account_gate::set_unlocked(true);
+        let _ = crate::account_gate::unlock_room(
+            crate::account_gate::room_lock_generation(),
+            crate::account_gate::UnlockSubject::Owner,
+        );
         let mailbox = AgentMailbox::new();
         let hello = mailbox.push(Request::new("hello", Op::Hello));
         let invoke = mailbox.push(Request::new(
@@ -573,33 +857,10 @@ mod tests {
                 args: serde_json::json!({}),
             },
         ));
-        crate::account_gate::force_locked(|| {
-            assert!(admit(mailbox.take()).is_none());
-        });
-        for response in [hello, invoke] {
-            let response = response.recv_timeout(Duration::from_millis(200)).unwrap();
-            assert!(!response.ok);
-            assert_eq!(
-                response.error.as_deref(),
-                Some(crate::account_gate::LOCKED_MESSAGE)
-            );
-        }
-    }
-
-    #[test]
-    fn a_host_gate_refuses_every_posted_tool_and_does_no_host_work() {
-        use std::cell::RefCell;
-        use std::time::Duration;
-
-        use gpui_agent::protocol::{Op, Request};
-
-        crate::account_gate::set_unlocked(true);
-        let mailbox = AgentMailbox::new();
-        let hello = mailbox.push(Request::new("hello", Op::Hello));
-        let invoke = mailbox.push(Request::new(
-            "list",
+        let guard = mailbox.push(Request::new(
+            "guard",
             Op::Invoke {
-                name: "profile.list".into(),
+                name: "app.env_guard".into(),
                 args: serde_json::json!({}),
             },
         ));
@@ -608,14 +869,37 @@ mod tests {
             &mailbox,
             &session,
             || panic!("a refused batch is never given the tree"),
-            || Err("The app is locked.".to_owned()),
+            || Err(HostLock::Locked("The app is locked.".to_owned())),
         );
         assert!(!quit);
-        for response in [hello, invoke] {
-            let response = response.recv_timeout(Duration::from_millis(200)).unwrap();
+        for pending in [invoke, hello] {
+            let response = pending.recv_timeout(Duration::from_millis(200)).unwrap();
             assert!(!response.ok);
             assert_eq!(response.error.as_deref(), Some("The app is locked."));
         }
+        let probe = guard
+            .recv_timeout(Duration::from_millis(200))
+            .expect("the probe alone is let in: the drain answers it rather than refusing");
+        assert!(
+            probe.ok,
+            "the probe reply is not a refusal: {:?}",
+            probe.error
+        );
+        let report = probe
+            .result
+            .as_ref()
+            .and_then(|result| result.get("env_guard"))
+            .expect("the probe carries the redacted env_guard report");
+        assert!(
+            report.get("skip").is_some_and(|skip| skip.is_array()),
+            "{report}"
+        );
+        assert!(
+            report
+                .get("present")
+                .is_some_and(|present| present.is_array()),
+            "{report}"
+        );
         assert!(session.borrow().needs_db(), "no database was opened for it");
         // Nothing waiting: the gate is not even asked.
         assert!(!drain_gated(
@@ -628,6 +912,9 @@ mod tests {
 
     #[test]
     fn a_host_token_stands_in_only_when_the_environment_opted_in_without_one() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let missing = || Err(SecurityError::LoopbackRequiresToken);
         let given = with_fallback_token(
             missing(),
@@ -682,6 +969,9 @@ mod tests {
 
     #[test]
     fn database_kind_is_test_only_for_test_env_or_a_path_outside_the_data_dir() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let data = Path::new("/tmp/ebir-data");
         assert_eq!(database_kind_for(true, None, data), "test");
         assert_eq!(
@@ -699,6 +989,9 @@ mod tests {
     /// is not a test run (any value used to count).
     #[test]
     fn database_kind_reads_the_test_env_as_bir_core_does() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         for (value, kind) in [
             (Some("0"), "real"),
             (Some("false"), "real"),
@@ -707,7 +1000,7 @@ mod tests {
             (Some("1"), "test"),
             (Some("true"), "test"),
         ] {
-            temp_env::with_vars(
+            bir_core::test_env::with_vars(
                 [("EBIR_TEST_ENV", value), ("BIR_DATABASE_PATH", None)],
                 || assert_eq!(database_kind(), kind, "{value:?}"),
             );
@@ -742,11 +1035,17 @@ mod drain_interval_tests {
 
     #[test]
     fn idle_until_first_request() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         assert_eq!(drain_interval(None, IDLE), IDLE);
     }
 
     #[test]
     fn fast_while_busy_then_back_to_idle() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         assert_eq!(
             drain_interval(Some(Duration::ZERO), IDLE),
             Duration::from_millis(1)

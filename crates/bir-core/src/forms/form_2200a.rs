@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use super::official_inputs::has_cent_precision;
+use super::official_inputs::{has_cent_precision, to_fixed_2};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
@@ -616,7 +616,7 @@ impl Form2200AOtherRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2200ADraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -722,6 +722,17 @@ pub struct Form2200ADraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2200ADraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email;
+    id,
+    month
+);
 
 /// `round(this,2)` / `amtFormat`: the value the official field holds.
 fn cents(value: f64) -> f64 {
@@ -809,25 +820,6 @@ fn part4_payment_comb_line(bank: Option<&str>, number: &str, date: &str, amount:
         return String::new();
     }
     line.into_iter().collect()
-}
-
-/// JavaScript `x.toFixed(2)` as `amtFormat` uses it: the exact binary value
-/// rounded half up at the cent (not the decimal-text rounding of
-/// `round()`), e.g. `(0.2 * 1.005).toFixed(2)` is `0.20`.
-fn js_to_fixed2(value: f64) -> f64 {
-    if !value.is_finite() {
-        return 0.0;
-    }
-    // Rust prints the exact decimal expansion of an f64 at this precision.
-    let text = format!("{:.1100}", value.abs());
-    let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
-    let digits = format!("{whole}{}", &fraction[..2]);
-    let mut cents: u128 = digits.parse().unwrap_or(0);
-    if fraction.as_bytes().get(2).is_some_and(|d| *d >= b'5') {
-        cents += 1;
-    }
-    let magnitude = cents as f64 / 100.0;
-    if value < 0.0 { -magnitude } else { magnitude }
 }
 
 /// `isAmountWithinAllowedPrecision`: at most 12 integer digits.
@@ -997,33 +989,33 @@ impl Form2200ADraft {
         for (row, fixed) in self.schedule.iter_mut().zip(FORM_2200A_FIXED_ROWS) {
             row.round();
             // computeField: Due = amtFormat(ATR × Taxable).
-            row.tax_due = js_to_fixed2(fixed.5 * row.taxable);
+            row.tax_due = to_fixed_2(fixed.5 * row.taxable);
             total += row.tax_due;
         }
         for row in &mut self.others {
             row.amounts.round();
             total += row.amounts.tax_due;
         }
-        self.schedule_total = cents(total);
+        self.schedule_total = to_fixed_2(total);
         self.excise_tax_due = self.schedule_total;
 
         self.balance_carried_over = cents(self.balance_carried_over);
         self.creditable_excise_tax = cents(self.creditable_excise_tax);
-        self.total_credits = cents(self.balance_carried_over + self.creditable_excise_tax);
-        self.net_tax_due = cents(self.excise_tax_due - self.total_credits);
+        self.total_credits = to_fixed_2(self.balance_carried_over + self.creditable_excise_tax);
+        self.net_tax_due = to_fixed_2(self.excise_tax_due - self.total_credits);
         self.previous_payment = cents(self.previous_payment);
-        self.tax_still_due = cents(self.net_tax_due - self.previous_payment);
+        self.tax_still_due = to_fixed_2(self.net_tax_due - self.previous_payment);
         // The penalty items file their override, else the computed value.
         Self::penalty_declaration().apply(self);
         self.surcharge = cents(self.surcharge);
         self.interest = cents(self.interest);
         self.compromise = cents(self.compromise);
-        self.total_penalties = cents(self.surcharge + self.interest + self.compromise);
-        self.amount_payable = cents(self.tax_still_due + self.total_penalties);
+        self.total_penalties = to_fixed_2(self.surcharge + self.interest + self.compromise);
+        self.amount_payable = to_fixed_2(self.tax_still_due + self.total_penalties);
         self.tax_deposit = cents(self.tax_deposit);
         self.penalties_paid = self.total_penalties;
-        self.total_payment = cents(self.tax_deposit + self.penalties_paid);
-        self.balance_to_carry_over = cents(self.amount_payable - self.total_payment);
+        self.total_payment = to_fixed_2(self.tax_deposit + self.penalties_paid);
+        self.balance_to_carry_over = to_fixed_2(self.amount_payable - self.total_payment);
     }
 
     /// The print preview's map: the submit map plus `derived:` keys for the
@@ -1218,7 +1210,9 @@ impl Form2200ADraft {
         for index in 0..self.others.len().max(FORM_2200A_PRINTED_OTHER_ROWS) {
             let row = self.other(index);
             let base = format!("txtSched1_xa_others{}", index + 1);
-            put(&format!("{base}_Check"), flag(!row.is_blank()));
+            // `_Check` is the official delete tick, not a row-in-use mark:
+            // both printed and runtime-added Others rows default it false.
+            put(&format!("{base}_Check"), flag(false));
             put(&format!("{base}_Atc"), row.atc_digits.trim().to_string());
             put(&format!("{base}_Desc"), row.description.trim().to_string());
             put(&format!("{base}_Bracket"), row.bracket.trim().to_string());
@@ -1775,13 +1769,13 @@ mod tests {
 
     #[test]
     fn to_fixed_matches_javascript() {
-        // node: (0.2*1.005).toFixed(2), (1.005).toFixed(2), (2.675).toFixed(2), (1.125).toFixed(2)
-        assert_eq!(js_to_fixed2(0.2 * 1.005), 0.2);
-        assert_eq!(js_to_fixed2(1.005), 1.0);
-        assert_eq!(js_to_fixed2(2.675), 2.67);
-        assert_eq!(js_to_fixed2(1.125), 1.13);
-        assert_eq!(js_to_fixed2(66.0 * 1000.01), 66_000.66);
-        assert_eq!(js_to_fixed2(-1.125), -1.13);
+        // legacy-runtime toFixed(2): shortest decimal text rounded half up.
+        assert_eq!(to_fixed_2(0.2 * 1.005), 0.2);
+        assert_eq!(to_fixed_2(1.005), 1.01);
+        assert_eq!(to_fixed_2(2.675), 2.68);
+        assert_eq!(to_fixed_2(1.125), 1.13);
+        assert_eq!(to_fixed_2(66.0 * 1000.01), 66_000.66);
+        assert_eq!(to_fixed_2(-1.125), -1.13);
     }
 
     #[test]
@@ -1819,6 +1813,22 @@ mod tests {
     }
 
     #[test]
+    fn used_others_rows_keep_the_delete_tick_at_the_official_default() {
+        let mut draft = sample();
+        let row = draft.other_mut(0).expect("first Others row");
+        row.atc_digits = "997".to_string();
+        row.description = "Added product".to_string();
+        row.bracket = "Per liter".to_string();
+        row.rate = "10".to_string();
+        row.amounts.taxable = 100.0;
+        row.amounts.tax_due = 10.0;
+        draft.recompute();
+
+        let fields = draft.to_bir_field_map();
+        assert_eq!(fields["frm2200Av2020:txtSched1_xa_others1_Check"], "false");
+    }
+
+    #[test]
     fn fourth_and_fifth_others_rows_are_written_and_totalled() {
         let mut draft = sample();
         for (index, atc, due) in [(3, "997", 44.0), (4, "998", 55.0)] {
@@ -1835,7 +1845,7 @@ mod tests {
         draft.recompute();
 
         let fields = draft.to_bir_field_map();
-        assert_eq!(fields["frm2200Av2020:txtSched1_xa_others4_Check"], "true");
+        assert_eq!(fields["frm2200Av2020:txtSched1_xa_others4_Check"], "false");
         assert_eq!(fields["frm2200Av2020:txtSched1_xa_others4_Atc"], "997");
         assert_eq!(
             fields["frm2200Av2020:txtSched1_xa_others5_Desc"],

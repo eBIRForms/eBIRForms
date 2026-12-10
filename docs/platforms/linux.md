@@ -12,7 +12,7 @@ there, but nobody has run it on that platform.
 | Feature | Status | Notes |
 |---|---|---|
 | Profiles, tax form library, editors, Check, Save draft | ✓ | All 43 forms. |
-| Submission queue (in shipped builds Queue is refused — the return stays a draft; a return queued by an older version stays Queued) | ✓ |  |
+| Submission queue (Queue files through Buwiz; a practice account is refused before the return is sealed or uploaded) | ✓ |  |
 | Database storage (plain SQLite, not encrypted) | ✓ |  |
 | Close button (X) and quit shortcut | ✓ | X, Alt+F4 and Ctrl+W (Close Window) ask "Hide to tray or Quit?" by default; Ctrl+Q quits for real (`closePolicy` in `nsh/shell/desktop/menu_model.ts`). |
 | System tray icon | partial | Needs a StatusNotifier host. Many desktops have none; the app then runs without a tray. |
@@ -24,7 +24,7 @@ there, but nobody has run it on that platform.
 | PIN or authenticator app lock | ✓ |  |
 | In-app notifications drawer and toasts | ✓ | Notifications panel (Ctrl+Shift+N) and in-app toasts. |
 | Background refresh when the database changes | ✓ | The paced watch in `nsh/shell/app.ts` re-reads. |
-| Gmail connect for BIR receipt tracking | ✓ | Settings → Account → Google, or the taxpayer inbox card, in a build given a Google client (none in 1.0.0: an app password instead); the host opens the browser. |
+| Gmail Connect in 1.0.0 | ✗ | Gmail Connect is not included in 1.0.0; receipt tracking uses a mail-provider app password. |
 | Keyboard shortcuts | ✓ | Ctrl based; also F11. |
 | Packaging | ✓ | `.deb`, `.rpm`, x86_64 Arch package, tarball, installer, and x86_64 AUR build file. |
 | Agent control (gpui-agent) | ✓ | Opt-in build feature. |
@@ -40,19 +40,19 @@ installs it with the distro's package manager. Unknown distributions and
 `--tarball` use a per-user install under `~/.local/share/ebirforms`.
 
 ```bash
-curl -fsSL https://github.com/hexuria/buwiz-forms/releases/latest/download/install-linux.sh | sh
+curl -fsSL https://github.com/eBIRForms/eBIRForms/releases/latest/download/install-linux.sh | sh
 ```
 
 To install a specific release:
 
 ```bash
-curl -fsSL https://github.com/hexuria/buwiz-forms/releases/latest/download/install-linux.sh | sh -s -- --version v0.2.0
+curl -fsSL https://github.com/eBIRForms/eBIRForms/releases/latest/download/install-linux.sh | sh -s -- --version v0.2.0
 ```
 
 ### Manual package install
 
 Download the matching package from the
-[Releases](https://github.com/hexuria/buwiz-forms/releases) page, then use your
+[Releases](https://github.com/eBIRForms/eBIRForms/releases) page, then use your
 distro's package manager:
 
 ```bash
@@ -198,8 +198,16 @@ sudo apt-get install -y \
 
 ## Notifications
 
-- Notifications are in-app (the drawer and toasts). The headless `bir`
-  uses `notify-rust`.
+- Notifications are in-app (the drawer and toasts); the rows belong to the open
+  account's room.
+- The headless `bir` uses `notify-rust`. Signing out closes the notification
+  handles that signing-out process still holds, and NSH's `closeAll` closes the
+  system notifications this process showed.
+- `notify-rust` exposes close only through the live handle of the process that
+  showed the banner; it has no close-by-stored-id call. A banner left behind
+  by a process that has already exited therefore cannot be closed through the
+  kit by a later sign-out yet; that is the kit limit for delivered
+  notifications on Linux.
 
 ## Keyboard shortcuts
 
@@ -212,3 +220,7 @@ forward), F11, Alt+F4, Ctrl+W.
 
 - Wayland behavior of the hotkey, window raise and window position memory.
 - The exact `instance.port` path.
+
+## Screen-lock locking
+
+The account room locks on close, hide, quit and wake on Linux. Linux has no one screen-lock signal across X11, Wayland compositors and desktop shells: where the platform reports the lock through the window lifecycle the lock follows it, and where it does not the screen lock itself is not a guaranteed lock event. Closing or hiding the app still locks it.

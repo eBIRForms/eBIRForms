@@ -26,15 +26,15 @@
             <div>frm1600VT:txtPg1Pt1I12TaxReliefSpec=SPECIAL LAW EXEMPTION SAMPLEfrm1600VT:txtPg1Pt1I12TaxReliefSpec=</div>    
             <div>frm1600VT:txtAtcCd1=WV010frm1600VT:txtAtcCd1=</div>    
             <div>frm1600VT:txtPg1P2TaxBase1=123,456.79frm1600VT:txtPg1P2TaxBase1=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate1= 5.0frm1600VT:txtPg1P2TaxRate1=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate1=5.0frm1600VT:txtPg1P2TaxRate1=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld1=6,172.84frm1600VT:txtPg1P2TaxWithheld1=</div>    
             <div>frm1600VT:txtAtcCd2=WV020frm1600VT:txtAtcCd2=</div>    
             <div>frm1600VT:txtPg1P2TaxBase2=50,000.01frm1600VT:txtPg1P2TaxBase2=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate2= 5.0frm1600VT:txtPg1P2TaxRate2=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate2=5.0frm1600VT:txtPg1P2TaxRate2=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld2=2,500.00frm1600VT:txtPg1P2TaxWithheld2=</div>    
             <div>frm1600VT:txtAtcCd3=WV110frm1600VT:txtAtcCd3=</div>    
             <div>frm1600VT:txtPg1P2TaxBase3=8,333.33frm1600VT:txtPg1P2TaxBase3=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate3= 12.0frm1600VT:txtPg1P2TaxRate3=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate3=12.0frm1600VT:txtPg1P2TaxRate3=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld3=1,000.00frm1600VT:txtPg1P2TaxWithheld3=</div>    
             <div>frm1600VT:txtAtcCd4=frm1600VT:txtAtcCd4=</div>    
             <div>frm1600VT:txtPg1P2TaxBase4=frm1600VT:txtPg1P2TaxBase4=</div>    
@@ -95,7 +95,7 @@
             <div>frm1600VT:Pg2Sc1ATC2=WV020frm1600VT:Pg2Sc1ATC2=</div>    
             <div>frm1600VT:Pg2Sc1AmtOfIncPmt2=20,100.10frm1600VT:Pg2Sc1AmtOfIncPmt2=</div>    
             <div>frm1600VT:Pg2Sc1TaxRate2=5.00frm1600VT:Pg2Sc1TaxRate2=</div>    
-            <div>frm1600VT:Pg2Sc1AmtOfTxWthhld2=1,005.00frm1600VT:Pg2Sc1AmtOfTxWthhld2=</div>    
+            <div>frm1600VT:Pg2Sc1AmtOfTxWthhld2=1,005.01frm1600VT:Pg2Sc1AmtOfTxWthhld2=</div>    
             <div>frm1600VT:Pg2Sc1SeqNo3=3frm1600VT:Pg2Sc1SeqNo3=</div>    
             <div>frm1600VT:Pg2Sc1TIN3=frm1600VT:Pg2Sc1TIN3=</div>    
             <div>frm1600VT:Pg2Sc1Name3=frm1600VT:Pg2Sc1Name3=</div>    
@@ -117,7 +117,7 @@
             <div>frm1600VT:Pg2Sc1AmtOfIncPmt5=0.00frm1600VT:Pg2Sc1AmtOfIncPmt5=</div>    
             <div>frm1600VT:Pg2Sc1TaxRate5=0.00frm1600VT:Pg2Sc1TaxRate5=</div>    
             <div>frm1600VT:Pg2Sc1AmtOfTxWthhld5=0.00frm1600VT:Pg2Sc1AmtOfTxWthhld5=</div>    
-            <div>frm1600VT:Pg2Sc1TotTxWthhldAndRmtted=6,005.00frm1600VT:Pg2Sc1TotTxWthhldAndRmtted=</div>    
+            <div>frm1600VT:Pg2Sc1TotTxWthhldAndRmtted=6,005.01frm1600VT:Pg2Sc1TotTxWthhldAndRmtted=</div>    
             <div>frm1600VT:txtLOB=SAMPLE CONSULTING SERVICESfrm1600VT:txtLOB=</div>    
             <div>frm1600VT:txtCurrentPage=1frm1600VT:txtCurrentPage=</div>    
             <div>frm1600VT:txtMaxPage=2frm1600VT:txtMaxPage=</div>    

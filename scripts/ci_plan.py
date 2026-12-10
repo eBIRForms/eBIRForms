@@ -28,6 +28,7 @@ $GITHUB_STEP_SUMMARY.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -36,7 +37,7 @@ import sys
 SYSTEMS = ("macos", "linux", "windows")
 SUITES = ("rust", "screens", "build", "installer", "validation")
 # A test/** push and a manual run on a branch split the screen tests over this many runners.
-SHARDS = 3
+SHARDS = 4
 
 # The pull-request labels that ask for the suites, and the systems each asks for. GitHub's expression equality
 # is ordinal-ignore-case (it upper-cases), so the planner compares upper-case keys too; anything else plans nothing.
@@ -66,6 +67,7 @@ SCRIPT_INPUT_DOCS = (
     "docs/platforms/devin-blueprint.yml",
     "docs/CI.md",
     "docs/platforms/devin-environment.md",
+    "docs/proof/E2E.md",
     "docs/form-findings/",
 )
 
@@ -103,7 +105,7 @@ SCREEN_TEST = re.compile(r"^nsh/.*\.test\.tsx?$")
 # workspace it builds in, and the files that run it.
 NSH_INPUTS = re.compile(
     r"^(nsh/|forms/|crates/bir-(app-api|core|host-shim|print|rules)/|Cargo\.(toml|lock)$|justfile$"
-    r"|rust-toolchain\.toml$|\.github/workflows/nsh\.yml$|scripts/(ci_plan\.py|nsh_screen_tests\.sh)$)"
+    r"|rust-toolchain\.toml$|\.github/workflows/nsh\.yml$|scripts/(ci_plan\.py|nsh_screen_tests\.sh|nsh_screen_shards\.py|nsh_screen_test_times\.json)$)"
 )
 # The quick NSH type check lives in ci.yml.
 NSH_CHECK_INPUTS = re.compile(NSH_INPUTS.pattern + r"|^\.github/workflows/ci\.yml$")
@@ -353,11 +355,42 @@ def decide(
     return plan
 
 
+def screen_timing_data() -> dict:
+    """The measured screen-test table the shard cut uses; invalid data is a plan error before any shard starts."""
+    path = os.path.join(os.path.dirname(__file__), "nsh_screen_test_times.json")
+    try:
+        with open(path, encoding="utf-8") as stream:
+            data = json.load(stream)
+        if not isinstance(data["files"], dict) or not data["files"]:
+            raise ValueError("empty files table")
+        def positive(value: object, name: str) -> None:
+            number = float(value)
+            if not math.isfinite(number) or number <= 0:
+                raise ValueError(f"{name} is not a positive finite number")
+
+        positive(data["fallback_seconds"], "fallback_seconds")
+        for times in data["files"].values():
+            if not isinstance(times, dict):
+                raise ValueError("a file entry is not a platform table")
+            for value in times.values():
+                positive(value, "a file time")
+        for platform in ("linux", "windows"):
+            overhead = data["measured_overhead"][platform]
+            positive(overhead["lead_steps_seconds"], f"{platform} lead_steps_seconds")
+            for value in overhead["first_headless_runner_build_seconds"]:
+                positive(value, f"{platform} first_headless_runner_build_seconds")
+        return data
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+        raise PlanError(f"invalid scripts/nsh_screen_test_times.json: {error}") from error
+
+
 def outputs(plan: dict) -> dict[str, str]:
     """The plan as the string outputs the workflows read."""
     def flag(value: bool) -> str:
         return "true" if value else "false"
 
+    if plan["screens"]:
+        screen_timing_data()
     check = [dict(CHECK_OS[name], tests=plan["check_tests"]) for name in SYSTEMS if name in plan["check_systems"]]
     validation = [CHECK_OS[name]["os"] for name in SYSTEMS if name in plan["validation_systems"]]
     nsh = plan["nsh_systems"]
@@ -445,10 +478,10 @@ def main() -> int:
             screens=env.get("IN_SCREENS", ""),
             shard=env.get("IN_SHARD", "") or "all",
         )
+        values = outputs(plan)
     except PlanError as error:
         print(f"::error::{error}")
         return 1
-    values = outputs(plan)
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         for name, value in values.items():
             out.write(f"{name}={value}\n")

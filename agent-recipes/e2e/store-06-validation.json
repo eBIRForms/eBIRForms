@@ -1,0 +1,66 @@
+{
+ "v": 1,
+ "name": "store-06-validation",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "fp-check"
+  },
+  {
+   "id": "s1-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 8000,
+   "needs": [
+    "s1"
+   ]
+  },
+  {
+   "id": "s2-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000,
+   "needs": [
+    "s1-toast"
+   ]
+  },
+  {
+   "id": "s1c",
+   "op": "wait_until",
+   "target": "fp-nav-attention",
+   "timeout_ms": 5000,
+   "needs": [
+    "s2-no-toast"
+   ]
+  },
+  {
+   "id": "s1d",
+   "op": "click",
+   "target": "fp-nav-attention",
+   "needs": [
+    "s1c"
+   ]
+  },
+  {
+   "id": "s1e",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "s1d"
+   ]
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "fp-nav-attention",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "s1e"
+   ]
+  }
+ ]
+}

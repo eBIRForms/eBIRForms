@@ -421,7 +421,8 @@ impl Form1601CDraft {
                     .ok()
             })
             .max()
-            .unwrap_or(PRINTED_SCHEDULE_1_ROWS - 1);
+            .unwrap_or(PRINTED_SCHEDULE_1_ROWS - 1)
+            .min(super::DYNAMIC_SCHEDULE_ROW_LIMIT - 1);
         for index in 0..=last_schedule_row.max(PRINTED_SCHEDULE_1_ROWS - 1) {
             let previous_month = field(fields, &format!("frm1601c:sched1:txtMonthYear{index}"));
             let date_paid = field(fields, &format!("frm1601c:sched1:txtDatePaid{index}"));
@@ -551,11 +552,13 @@ impl Form1601CDraft {
             status: super::FilingStatus::Draft,
             created_at: now.clone(),
             updated_at: now,
+            filing_generation: 1,
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
             relay_receipt: None,
             relay_pending: None,
+            restored_send_hold: false,
             confirmed_at: None,
             submission_filename: None,
             receipt_id: None,
@@ -848,9 +851,13 @@ mod tests {
             email_tracking_enabled: false,
             email_auth_method: Default::default(),
             imap_email: None,
+            imap_port: None,
             imap_host: None,
             test_notification_enabled: false,
             imap_app_password: None,
+            imap_app_password_credential_id: None,
+            imap_app_password_verified_key: None,
+            imap_app_password_verified_at: None,
             oauth_access_token: None,
             oauth_refresh_token: None,
             profile_versions: vec![],
@@ -999,6 +1006,49 @@ mod tests {
             .expect("the app's own reader keeps the fourth row");
         assert_eq!(parsed.schedule_1, draft.schedule_1);
         assert_eq!(parsed.tax_26_adjustment, draft.tax_26_adjustment);
+    }
+
+    #[test]
+    fn schedule_xml_reader_stops_at_the_schedule_row_cap() {
+        let profile = test_profile();
+        let mut draft = Form1601CDraft::new_from_profile(&profile, 2026, 4);
+        draft.any_taxes_withheld = false;
+        draft.auto_compute_penalties = false;
+        draft.schedule_1 = (0..crate::forms::DYNAMIC_SCHEDULE_ROW_LIMIT)
+            .map(|index| {
+                let mut row = valid_schedule_row(index);
+                row.previous_month = "01/2026".to_string();
+                row.date_paid = "01/10/2026".to_string();
+                row
+            })
+            .collect();
+        draft.compute();
+        let mut fields = draft.to_bir_field_map();
+        let capped_out = crate::forms::DYNAMIC_SCHEDULE_ROW_LIMIT;
+        for (key, value) in [
+            ("txtMonthYear", "01/2026"),
+            ("txtDatePaid", "01/10/2026"),
+            ("txtBankCode", "AAB-CAPPED-OUT"),
+            ("txtNumber", "REF-CAPPED-OUT"),
+        ] {
+            fields.insert(
+                format!("frm1601c:sched1:{key}{capped_out}"),
+                value.to_string(),
+            );
+        }
+
+        let parsed = Form1601CDraft::from_bir_field_map(&fields)
+            .expect("a field map at the row cap should parse");
+        assert_eq!(
+            parsed.schedule_1.len(),
+            crate::forms::DYNAMIC_SCHEDULE_ROW_LIMIT
+        );
+        assert!(
+            parsed
+                .schedule_1
+                .iter()
+                .all(|row| row.payment_number != "REF-CAPPED-OUT")
+        );
     }
 
     #[test]
@@ -1184,7 +1234,7 @@ frm1601c:txtLineBus
     #[test]
     #[ignore = "requires EBIRFORMS_1601C_SOURCE_DIR pointing to the reviewed external source pack"]
     fn locked_external_source_pack_matches_hashes_and_replays_all_100_plain_fields() {
-        let source_dir = std::env::var("EBIRFORMS_1601C_SOURCE_DIR")
+        let source_dir = crate::test_env::var("EBIRFORMS_1601C_SOURCE_DIR")
             .expect("set EBIRFORMS_1601C_SOURCE_DIR to the exact reviewed 1601Cv2018 folder");
         let directory = std::path::Path::new(&source_dir);
 

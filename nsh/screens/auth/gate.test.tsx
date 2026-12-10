@@ -55,6 +55,7 @@ async function toCode(app: App, address = "juana@example.com"): Promise<void> {
  * boxes only if the boxes have the focus.
  */
 async function typeKeys(app: App, digits: string): Promise<void> {
+  await app.waitFor("id:gate-code-boxes-caret", { timeout: 5000 });
   for (const digit of digits) await app.keyboard.press(digit);
 }
 
@@ -525,15 +526,17 @@ for (const { name, size, device } of SIZES) {
     await app.press("id:gate-change-email");
     await app.waitFor("id:gate-email-page");
     expect(app.value("id:gate-email")).toBe("juana@example.com");
-    // A key goes to the focused input, and the field was not pressed: it has the focus. Headless inputs keep no selection
-    // (nsh test docs, app.type), so here the key is added at the end; on a device it replaces the selected address.
+    // A key goes to the focused input, and the field was not pressed: it has the focus. Headless inputs model the
+    // selection as a device does, so the key replaces the selected address.
     await app.keyboard.press("x");
-    expect(app.value("id:gate-email")).toBe("juana@example.comx");
+    expect(app.value("id:gate-email")).toBe("x");
   }, 60_000);
 
   test(`${name}: the code page opens with the keys in the boxes: six digits typed with no tap sign in and go Home`, async () => {
     const app = await at({ demo: true, mode: "solo", firstRun: false });
     await toCode(app);
+    // Focus is intentionally deferred one tick until the boxes exist; wait for the caret the focus draws, then the first key proves no tap was needed.
+    await app.waitFor("id:gate-code-boxes-caret", { timeout: 5000 });
     // The first key lands in the boxes, though nothing pressed them: they have the focus.
     await typeKeys(app, "2");
     expect(app.value("id:gate-code-boxes")).toBe("2");
@@ -550,6 +553,10 @@ for (const { name, size, device } of SIZES) {
     expect(app.value("id:gate-code-boxes") ?? "").toBe("");
     await typeKeys(app, "246810");
     await app.waitFor("id:frame", { timeout: 15000 });
+    expect(calls(app).split(",").filter((c) => c.startsWith("cloud_account_email_verify"))).toEqual([
+      "cloud_account_email_verify 123456",
+      "cloud_account_email_verify 246810",
+    ]);
   }, 60_000);
 
   test(`${name}: after Resend, six digits typed with no tap sign in`, async () => {
@@ -558,10 +565,8 @@ for (const { name, size, device } of SIZES) {
     await app.waitUntil(() => app.enabled("id:gate-resend"), { timeout: 5000 });
     await app.press("id:gate-resend");
     await app.waitFor("text:We sent a new code to juana@example.com.");
-    // The boxes take the focus one tick after the new code is out (focusWhenOpen): a person reads the line before typing, so the
-    // test lets the app run that tick (no tap, no press on the boxes) rather than typing in the same instant.
+    // The caret is the proof that focusWhenOpen has run: the keys still need no tap.
     await app.waitUntil(() => app.enabled("id:gate-code-boxes"));
-    await app.wait(50);
     await typeKeys(app, "246810");
     await app.waitFor("id:frame", { timeout: 15000 });
   }, 60_000);
@@ -573,10 +578,8 @@ for (const { name, size, device } of SIZES) {
     await app.waitFor(`text:${TOO_MANY}`);
     await app.press("id:gate-resend");
     await app.waitFor("text:We sent a new code to juana@example.com.");
-    // The boxes take the focus one tick after the new code is out (focusWhenOpen): a person reads the line before typing, so the
-    // test lets the app run that tick (no tap, no press on the boxes) rather than typing in the same instant.
+    // The caret is the proof that focusWhenOpen has run: the keys still need no tap.
     await app.waitUntil(() => app.enabled("id:gate-code-boxes"));
-    await app.wait(50);
     await typeKeys(app, "246810");
     await app.waitFor("id:frame", { timeout: 15000 });
   }, 60_000);
@@ -594,12 +597,26 @@ for (const { name, size, device } of SIZES) {
     expect(app.enabled("id:gate-code-boxes")).toBe(false);
     await app.press("id:gate-resend");
     await app.waitFor("text:We sent a new code to juana@example.com.");
-    // The boxes take the focus one tick after the new code is out (focusWhenOpen): a person reads the line before typing, so the
-    // test lets the app run that tick (no tap, no press on the boxes) rather than typing in the same instant.
+    // The caret is the proof that focusWhenOpen has run: the keys still need no tap.
     await app.waitUntil(() => app.enabled("id:gate-code-boxes"));
-    await app.wait(50);
     await typeKeys(app, "246810");
     await app.waitFor("id:frame", { timeout: 15000 });
+  }, 60_000);
+
+  test(`${name}: a connection error keeps the code; rejected and repeated keys do not check it again`, async () => {
+    const app = await at({ blocked: "html" });
+    await toCode(app);
+    await app.type("id:gate-code-boxes", "2");
+    await typeKeys(app, "46810");
+    await app.waitFor("text:Sign-in is not available right now. Try again in a few minutes.", { timeout: 10000 });
+    expect(app.value("id:gate-code-boxes")).toBe("246810");
+    expect(calls(app).split(",").filter((c) => c.startsWith("cloud_account_email_verify")).length).toBe(1);
+    // Full boxes draw no empty-cell caret, so these rejected keys need no caret wait.
+    await app.keyboard.press("7");
+    await app.keyboard.press("6");
+    await app.wait(300);
+    expect(app.value("id:gate-code-boxes")).toBe("246810");
+    expect(calls(app).split(",").filter((c) => c.startsWith("cloud_account_email_verify")).length).toBe(1);
   }, 60_000);
 
   test(`${name}: the network's limit on code checks and a busy server are said with no try spent, and the same request signs in after`, async () => {
@@ -643,9 +660,88 @@ test("desktop: signed out as the menu's Sign Out does, the gate opens on its fir
   // The host's sign-out, then app.lockCloud: nothing else resets the sign-in (shell/desktop/actions.ts signOutOfTheAccount).
   await app.press("id:demo-sign-out");
   await app.waitFor("id:gate-start", { timeout: 15000 });
+  await app.waitUntil(() => app.texts().includes("system notification withdrawals: 1"), { timeout: 5000 });
   expect(app.shows("id:gate-email-page")).toBe(false);
   await app.press("id:gate-start-continue");
   await app.waitFor("id:gate-email-page");
   await app.press("id:gate-back");
   await app.waitFor("id:gate-start");
+}, 60_000);
+
+
+test("desktop: two account rooms keep selection, Recent and read notifications apart", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { gate: true, demo: true, years: true, recent: true, rooms: true, mode: "solo", firstRun: false, signOut: true, readout: true } } });
+  const roomA = "/device/rooms/aaaaaaaa/bir_data.db";
+  const roomB = "/device/rooms/bbbbbbbb/bir_data.db";
+  const kept = (key: string, room: string) => app.storage()[`${key}@${room}`];
+
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:frame", { timeout: 15000 });
+  await app.waitUntil(() => kept("redesign.recent", roomA) !== undefined && kept("redesign.read_notifications", roomA) !== undefined);
+  expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");
+  expect(kept("redesign.selection", roomA)).toContain("000123453");
+  expect(kept("redesign.recent", roomA)).toContain("00012345300000");
+
+  await app.press("id:demo-sign-out");
+  await app.waitFor("id:gate-start", { timeout: 15000 });
+  await app.press("id:gate-start-continue");
+  await app.waitFor("id:gate-email-page");
+  expect(app.value("id:gate-email")).toBe("");
+  await app.type("id:gate-email", "maria@example.com");
+  await app.press("id:gate-continue");
+  await app.waitFor("id:gate-code-page", { timeout: 15000 });
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:frame", { timeout: 15000 });
+  await app.waitUntil(() => kept("redesign.recent", roomB) !== undefined && kept("redesign.read_notifications", roomB) !== undefined);
+
+  await app.waitUntil(() => app.texts().includes("returns: 000111225 | deadlines: 000111225 | taxpayers: 000111225"), { timeout: 10000 });
+  expect(app.texts()).not.toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");
+  expect(kept("redesign.selection", roomB)).toContain("000111225");
+  expect(kept("redesign.selection", roomB)).not.toContain("000123453");
+  expect(kept("redesign.recent", roomB)).toContain("00011122500000");
+  expect(kept("redesign.recent", roomB)).not.toContain("00012345300000");
+  expect(kept("redesign.selection", roomA)).toContain("000123453");
+  expect(kept("redesign.recent", roomA)).toContain("00012345300000");
+  expect(kept("redesign.read_notifications", roomA)).not.toBe(undefined);
+  expect(kept("redesign.read_notifications", roomB)).not.toBe(undefined);
+  expect(app.texts()).toContain("rooms backing taxpayers: 000111225,000123453 | returns: 000111225,000123453");
+}, 60_000);
+
+test("desktop: a second sign-in in one run reloads the kept values of the new room", async () => {
+  const roomA = "/device/rooms/user-a/bir_data.db";
+  const roomB = "/device/rooms/user-b/bir_data.db";
+  const year = new Date().getFullYear();
+  const recent = (tin: string) => JSON.stringify([{ tin, code: "1601C", year, period: 1, returnKey: null }]);
+  const notificationA = "return:9101:submitted";
+  const app = await open(ENTRY, {
+    ...WIDE,
+    storage: {
+      [`redesign.selection@${roomA}`]: JSON.stringify({ root: "000111225", code: "00000" }),
+      [`redesign.recent@${roomA}`]: recent("00011122500000"),
+      [`redesign.read_notifications@${roomA}`]: JSON.stringify([notificationA]),
+      [`redesign.selection@${roomB}`]: JSON.stringify({ root: "123456788", code: "00000" }),
+      [`redesign.recent@${roomB}`]: recent("12345678800000"),
+      [`redesign.read_notifications@${roomB}`]: JSON.stringify([]),
+    },
+    host: { params: { gate: true, demo: true, second: true, twoRooms: true, years: true, mode: "solo", firstRun: false, signOut: true, readout: true } },
+  });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:frame", { timeout: 15000 });
+  expect(app.texts()).toContain("kept: selection=000111225 recent=000111225 unread=0");
+  expect(app.texts().some((t) => t.includes("000111233") || t.includes("123456788"))).toBe(false);
+
+  await app.press("id:demo-sign-out");
+  await app.waitFor("id:gate-start", { timeout: 15000 });
+  await toEmail(app);
+  await app.clear("id:gate-email");
+  await app.type("id:gate-email", "maria@example.com");
+  await app.press("id:gate-continue");
+  await app.waitFor("id:gate-code-page", { timeout: 15000 });
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:frame", { timeout: 15000 });
+
+  expect(app.texts()).toContain("kept: selection=123456788 recent=123456788 unread=1");
+  expect(app.texts().some((t) => t.includes("000123453") || t.includes("000111225"))).toBe(false);
 }, 60_000);

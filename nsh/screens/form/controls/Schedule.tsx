@@ -81,8 +81,8 @@ export function ScheduleControl(props: ScheduleInput) {
   const open = () => props.openRow();
   const openRows = () => (open() === null ? [] : [open() as number]);
   // A row whose typed text the host refused (no ATC chosen, a value the box cannot hold) can never be
-  // saved: the drawer must not close over it and list the row as if it existed. Done stays shut with
-  // the reason until the row is fixed or cleared.
+  // saved: the drawer must not close over it and list the row as if it existed. The close stays blocked with
+  // the reason until the row is fixed or deleted.
   const unfinished = () => {
     const r = open();
     if (r === null) return "";
@@ -93,6 +93,13 @@ export function ScheduleControl(props: ScheduleInput) {
     return "";
   };
   const titleOf = (r: number) => (props.rowTitle ? props.rowTitle(r) : rowTitleOf(props.item, r));
+  // An amount reports only when it is left, so a focused edit is not in value() yet; its own edited state
+  // still makes the tentative row something Delete row can discard.
+  const rowHolds = (r: number) =>
+    props.columns.some((c) => {
+      const box = props.cell(r, c.index).box;
+      return Boolean(box.edited?.()) || !emptyCell(box.value() ?? "", c.col.t);
+    });
   const remove = () => {
     const r = open();
     if (r === null) return;
@@ -173,14 +180,13 @@ export function ScheduleControl(props: ScheduleInput) {
               icon="trash"
               variant="danger"
               label="Delete row"
-              disabled={props.locked() || open() === null || !props.columns.some((c) => !emptyCell(props.cell(open() as number, c.index).box.value() ?? "", c.col.t))}
+              disabled={props.locked() || open() === null || !rowHolds(open() as number)}
               onPress={remove}
             />
             <AppButton
               testID={`${props.testID}-done`}
               variant="primary"
               label="Done"
-              disabled={unfinished() !== ""}
               onPress={() => props.onOpenRow(null)}
             />
           </>

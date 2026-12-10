@@ -617,7 +617,7 @@ pub fn form_1601fq_treaty_is_option(code: &str) -> bool {
     code == FORM_1601FQ_NOT_APPLICABLE || FORM_1601FQ_TREATIES.iter().any(|(c, _)| *c == code)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1601FqDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -711,6 +711,19 @@ pub struct Form1601FqDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1601FqDraft,
+    tin,
+    line_of_business,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email;
+    id,
+    taxable_year,
+    quarter
+);
 
 fn is_zero(value: &u64) -> bool {
     *value == 0
@@ -798,17 +811,25 @@ impl Form1601FqDraft {
         let ordinal = |id: &StableInstanceId| id.as_str().strip_prefix("row-")?.parse::<u64>().ok();
         let mut used = BTreeSet::new();
         let mut next = self.schedule1_next_row_ordinal.max(1);
+        // Keep every existing id before allocating any missing one. An
+        // imported row without an id can sit before a row that already has
+        // one; allocating in one pass would hand that later row's id to the
+        // earlier row and then move the later row.
         for row in &mut self.schedule1 {
             if let Some(id) = row.instance_id.as_ref() {
                 if let Some(ordinal) = ordinal(id) {
                     next = next.max(ordinal + 1);
                 }
-                if used.insert(id.clone()) {
-                    continue;
+                if !used.insert(id.clone()) {
+                    // A duplicated imported id cannot name a row: the first row
+                    // keeps it and this row receives a fresh one below.
+                    row.instance_id = None;
                 }
-                // A duplicated imported id cannot name a row: the first row
-                // keeps it and this row receives a fresh one below.
-                row.instance_id = None;
+            }
+        }
+        for row in &mut self.schedule1 {
+            if row.instance_id.is_some() {
+                continue;
             }
             loop {
                 let id =
@@ -825,15 +846,13 @@ impl Form1601FqDraft {
         }
     }
 
-    /// Item 4. "No" clears Part II and Schedule 1 like `cancelAllCompute`.
+    /// Item 4. "No" clears the entries in Part II and Schedule II like
+    /// `cancelAllCompute`; Schedule 1 and the monthly remittances stay.
     pub fn set_any_tax_withheld(&mut self, withheld: bool) {
         self.ensure_schedule1_row_ids();
         self.any_tax_withheld = Some(withheld);
         if !withheld {
             self.schedule.clear();
-            if self.tax_relief.is_some() {
-                self.schedule1 = vec![Form1601FqScheduleRow::default(); FORM_1601FQ_SCHEDULE1_ROWS];
-            }
         }
         self.recompute();
     }
@@ -1135,9 +1154,11 @@ impl Form1601FqDraft {
             let n = index + 1;
             match self.schedule.get(index) {
                 Some(row) => {
+                    // The popup cell's leading space is not part of the
+                    // serialized rate (real-mshta oracle).
                     let rate = options
                         .get(row.popup_index)
-                        .map(|option| format!(" {}", option.rate_text))
+                        .map(|option| option.rate_text.to_string())
                         .unwrap_or_default();
                     put(&p(&format!("txtAtcCode{n}")), row.atc_code.clone());
                     put(&p(&format!("txtTaxBase{n}")), official_amount(row.tax_base));
@@ -1795,8 +1816,8 @@ mod tests {
         let draft = sample();
         let fields = draft.to_bir_field_map();
         assert_eq!(fields["frm1601FQ:txtAtcCode3"], "WC212");
-        assert_eq!(fields["frm1601FQ:txtTaxRate3"], " 30.0");
-        assert_eq!(fields["frm1601FQ:txtTaxRate5"], " 25.0");
+        assert_eq!(fields["frm1601FQ:txtTaxRate3"], "30.0");
+        assert_eq!(fields["frm1601FQ:txtTaxRate5"], "25.0");
         assert_eq!(fields["frm1601FQ:txtTaxbeWithHeld6"], "0.00");
         assert_eq!(fields["frm1601FQ:drpSpecialTax"], "2");
         assert_eq!(fields["drpTreatyCode1"], "JP");
@@ -1973,6 +1994,34 @@ mod tests {
     }
 
     #[test]
+    fn item_4_no_clears_only_part_ii_and_keeps_schedule_1_and_remittances() {
+        let mut draft = sample();
+        draft.schedule1[0].income_payment = 42.0;
+        draft.schedule1[0].tax_rate = 10.0;
+        draft.tax_remitted_previous = 77.0;
+        draft.compromise = 33.0;
+        draft.recompute();
+        assert!(draft.taxes_withheld_treaty != 0.0, "item 21 is nonzero");
+        let schedule1 = draft.schedule1.clone();
+        let (item21, item25, surcharge, interest, compromise) = (
+            draft.taxes_withheld_treaty,
+            draft.tax_remitted_previous,
+            draft.surcharge,
+            draft.interest,
+            draft.compromise,
+        );
+        assert!(!draft.schedule.is_empty());
+        draft.set_any_tax_withheld(false);
+        assert_eq!(draft.schedule, vec![], "Part II ATC rows untick");
+        assert_eq!(draft.schedule1, schedule1, "Schedule 1 stays");
+        assert_eq!(draft.taxes_withheld_treaty, item21, "item 21 stays");
+        assert_eq!(draft.tax_remitted_previous, item25, "item 25 stays");
+        assert_eq!(draft.surcharge, surcharge, "item 28 stays");
+        assert_eq!(draft.interest, interest, "item 29 stays");
+        assert_eq!(draft.compromise, compromise, "item 30 stays");
+    }
+
+    #[test]
     fn first_quarter_opens_in_march() {
         let mut draft = sample();
         draft.taxable_year = 2026;
@@ -2064,6 +2113,18 @@ mod tests {
             .filter_map(|row| row.instance_id.clone())
             .collect();
         assert_eq!(ids.len(), FORM_1601FQ_SCHEDULE1_ROWS);
+    }
+
+    #[test]
+    fn an_imported_idless_row_never_takes_a_later_rows_instance_id() {
+        let mut draft = sample();
+        let existing = StableInstanceId::parse("row-00000000000000000001").unwrap();
+        draft.schedule1[0].instance_id = None;
+        draft.schedule1[1].instance_id = Some(existing.clone());
+        draft.schedule1_next_row_ordinal = 0;
+        draft.ensure_schedule1_row_ids();
+        assert_eq!(draft.schedule1[1].instance_id.as_ref(), Some(&existing));
+        assert_ne!(draft.schedule1[0].instance_id.as_ref(), Some(&existing));
     }
 
     #[test]

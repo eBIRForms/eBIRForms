@@ -396,7 +396,7 @@ pub(crate) fn verdict(
 ) -> SendMode {
     if panel == Some(SubmissionMode::TestServer) {
         return SendMode::Refused(
-            "The Dev Mode panel points submissions at the test server; the NSH app only sends to a dry run or the local mock."
+            "The Dev Mode panel points submissions at the test server; the NSH app only simulates sends or uses the local mock."
                 .into(),
         );
     }
@@ -406,7 +406,7 @@ pub(crate) fn verdict(
     match mock {
         Some((host, port)) => SendMode::Mock { host, port },
         None => SendMode::Refused(
-            "Sending is not a dry run, so the submission worker was not started.".into(),
+            "Sending is not simulated, so the submission worker was not started.".into(),
         ),
     }
 }
@@ -418,7 +418,7 @@ fn mock_target(listening: &impl Fn(&str, u16) -> bool) -> Option<(String, u16)> 
     if host != "127.0.0.1" && host != "::1" {
         return None;
     }
-    let port = match std::env::var("BIR_SFTP_PORT") {
+    let port = match bir_core::test_env::var("BIR_SFTP_PORT") {
         Ok(raw) if !raw.trim().is_empty() => raw.trim().parse::<u16>().ok()?,
         _ => 22,
     };
@@ -451,7 +451,7 @@ pub fn account_home() -> Option<PathBuf> {
     // its home is the sandbox container the system sets as HOME at launch, where every folder it can name lives.
     #[cfg(target_os = "ios")]
     {
-        std::env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_absolute())
+        bir_core::test_env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_absolute())
     }
     #[cfg(target_os = "android")]
     {
@@ -500,9 +500,9 @@ pub fn app_data_folders(home: &Path) -> Vec<PathBuf> {
     let (default, moved) = if cfg!(any(target_os = "macos", target_os = "ios")) {
         (home.join("Library/Application Support"), None)
     } else if cfg!(windows) {
-        (home.join("AppData/Local"), std::env::var_os("LOCALAPPDATA"))
+        (home.join("AppData/Local"), bir_core::test_env::var_os("LOCALAPPDATA"))
     } else {
-        (home.join(".local/share"), std::env::var_os("XDG_DATA_HOME"))
+        (home.join(".local/share"), bir_core::test_env::var_os("XDG_DATA_HOME"))
     };
     let mut folders = vec![default.join(id)];
     if let Some(moved) = moved.map(PathBuf::from).filter(|path| path.is_absolute()) {
@@ -563,7 +563,7 @@ pub(crate) fn with_home_for_test<R>(home: &Path, body: impl FnOnce() -> R) -> R 
 ///   the file system usually is (macOS, Windows).
 /// * **By identity** (Unix: device and inode; Windows: volume serial number and file index; see [`identity`]).
 ///   A protected folder that exists is known by its identity, which no
-///   spelling changes: macOS reaches the same folder as `/Users/u/x` and `/System/Volumes/Data/Users/u/x`
+///   spelling changes: macOS reaches the same folder as `/Users/<name>/x` and `/System/Volumes/Data/Users/<name>/x`
 ///   (a firmlink, not a symlink), a case-insensitive volume answers to any case, a bind mount to its other
 ///   path. So `path` is refused when any ancestor of it that exists IS a protected folder, and, when it is
 ///   an existing file with more than one link, when it is the same file as one directly inside a protected
@@ -638,13 +638,29 @@ pub(crate) fn android_test_database_refusal(path: &Path, data_dir: &Path) -> Opt
     ))
 }
 
+/// [`android_test_database_refusal`] only while single-room mode can obey `BIR_DATABASE_PATH`. Rooms mode ignores
+/// that name by contract; applying the named-file guard to the device database at the device folder's root would
+/// refuse the rooms layout the seam itself chose.
+#[cfg_attr(not(target_os = "android"), allow(dead_code, reason = "called on Android; tested everywhere"))]
+pub(crate) fn android_named_database_refusal(path: &Path, data_dir: &Path, rooms_mode: bool) -> Option<String> {
+    if rooms_mode {
+        None
+    } else {
+        android_test_database_refusal(path, data_dir)
+    }
+}
+
 /// [`database_refusal`] for the owner's real folders. With no home folder to name them, the answer is a
 /// refusal.
 pub fn database_refusal_here(path: &Path) -> Option<String> {
     #[cfg(target_os = "android")]
     if crate::door::test_environment()
         && bir_core::config::var(DATABASE_PATH_ENV).is_ok_and(|value| !value.is_empty())
-        && let Some(why) = android_test_database_refusal(path, &bir_core::platform::data_dir())
+        && let Some(why) = android_named_database_refusal(
+            path,
+            &bir_core::platform::data_dir(),
+            bir_core::platform::device_dir_override().is_some(),
+        )
     {
         return Some(why);
     }
@@ -657,7 +673,7 @@ pub fn database_refusal_here(path: &Path) -> Option<String> {
         && let Some(why) = unverified_refusal(
             cfg!(any(unix, windows)),
             path,
-            std::env::var_os(DATABASE_PATH_ENV),
+            bir_core::test_env::var_os(DATABASE_PATH_ENV),
         )
     {
         return Some(why);
@@ -905,6 +921,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn android_rooms_mode_does_not_apply_the_named_database_guard() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("files/nsh/dev.goldcoders.bir");
+        let device = data.join("test-data/e2e-android");
+        assert_eq!(android_named_database_refusal(&device.join("bir_data.db"), &device, true), None);
+        assert!(android_named_database_refusal(&device.join("bir_data.db"), &device, false).is_some());
+    }
+
+    #[test]
     fn an_android_test_run_opens_a_named_database_only_inside_test_data() {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("files/nsh/dev.goldcoders.bir");
@@ -945,15 +970,15 @@ mod tests {
                 )
             })
             .collect();
-        temp_env::with_vars(vars, body)
+        bir_core::test_env::with_vars_scoped(vars, body)
     }
 
     fn live() -> Option<String> {
-        std::env::var("BIR_SFTP_LIVE").ok()
+        bir_core::test_env::var("BIR_SFTP_LIVE").ok()
     }
 
     fn dry_run() -> Option<String> {
-        std::env::var("BIR_SFTP_DRY_RUN").ok()
+        bir_core::test_env::var("BIR_SFTP_DRY_RUN").ok()
     }
 
     /// Every system alike, phones included: only a release launch outside a test or agent environment may file; any
@@ -1757,8 +1782,8 @@ mod tests {
         let elsewhere = tempfile::tempdir().expect("elsewhere");
         let account = account_home().expect("the account has a profile folder");
         assert!(account.is_absolute(), "{}", account.display());
-        temp_env::with_var("USERPROFILE", Some(elsewhere.path()), || {
-            temp_env::with_var("HOME", Some(elsewhere.path()), || {
+        bir_core::test_env::with_var_scoped("USERPROFILE", Some(elsewhere.path()), || {
+            bir_core::test_env::with_var_scoped("HOME", Some(elsewhere.path()), || {
                 assert_eq!(account_home().as_deref(), Some(account.as_path()));
                 let folders = protected_folders_here().expect("folders");
                 assert!(folders.len() >= 3, "{folders:?}");
@@ -1812,7 +1837,7 @@ mod tests {
     fn here_a_scratch_database_opens_and_the_owners_data_does_not() {
         let profile = account_home().expect("the account has a profile folder");
         let scratch = tempfile::tempdir().expect("scratch");
-        temp_env::with_var(DATABASE_PATH_ENV, None::<&str>, || {
+        bir_core::test_env::with_var_scoped(DATABASE_PATH_ENV, None::<&str>, || {
             assert_eq!(database_refusal_here(&scratch.path().join("door.db")), None);
             for folder in [r"BuwizNsh\data", r"BuwizNsh\migration"] {
                 let owner = profile.join(folder).join("bir_data.db");
@@ -1951,7 +1976,7 @@ mod tests {
         let elsewhere = tempfile::tempdir().expect("elsewhere");
         let account = account_home().expect("the account has a home folder");
         assert!(account.is_absolute(), "{}", account.display());
-        temp_env::with_var("HOME", Some(elsewhere.path()), || {
+        bir_core::test_env::with_var_scoped("HOME", Some(elsewhere.path()), || {
             assert_eq!(account_home().as_deref(), Some(account.as_path()));
             let folders = protected_folders_here().expect("folders");
             // A test environment (`EBIR_TEST_ENV`, as CI sets it) adds the app's data folders.

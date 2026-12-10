@@ -685,7 +685,7 @@ impl Form1601EqAtcRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1601EqDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -765,6 +765,19 @@ pub struct Form1601EqDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1601EqDraft,
+    tin,
+    line_of_business,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email;
+    id,
+    taxable_year,
+    quarter
+);
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.
 fn cents(value: f64) -> f64 {
@@ -876,11 +889,11 @@ impl Form1601EqDraft {
         self.recompute();
     }
 
-    /// Rate text of a row as `getATCCode` copies it from the popup cell
-    /// (`<td id='txtRate<i>'> 5.0</td>`), leading space included.
+    /// Rate text of a row. The popup cell is `<td id='txtRate<i>'> 5.0</td>`,
+    /// but the serialized rate has no leading space (real-mshta oracle).
     fn row_rate_text(&self, row: &Form1601EqAtcRow) -> String {
         row.option()
-            .map(|(_, option)| format!(" {}", option.rate_text_for_year(self.taxable_year)))
+            .map(|(_, option)| option.rate_text_for_year(self.taxable_year).to_string())
             .unwrap_or_default()
     }
 
@@ -1641,7 +1654,7 @@ mod tests {
         assert_eq!(draft.schedule[7].tax_withheld, 77.78);
         assert_eq!(draft.total_other_tax_withheld, 102.78);
         let fields = draft.to_bir_field_map();
-        assert_eq!(fields["frm1601EQ:txtTaxRate2"], " 10.0");
+        assert_eq!(fields["frm1601EQ:txtTaxRate2"], "10.0");
         assert_eq!(fields["frm1601EQ:txtTotalOtherTax"], "102.78");
         assert_eq!(fields["AtcCode8"], "true");
         let payload = draft.official_payload().unwrap();
@@ -1656,7 +1669,7 @@ mod tests {
         let fields = draft.to_bir_field_map();
         assert_eq!(fields["frm1601EQ:txtAtcCd1"], "WI010");
         assert_eq!(fields["frm1601EQ:txtTaxBase1"], "123,456.79");
-        assert_eq!(fields["frm1601EQ:txtTaxRate1"], " 5.0");
+        assert_eq!(fields["frm1601EQ:txtTaxRate1"], "5.0");
         assert_eq!(fields["frm1601EQ:txtTaxbeWithHeld1"], "6,172.84");
         assert_eq!(fields["frm1601EQ:txtAtcCd3"], "");
         assert_eq!(fields["frm1601EQ:txtTaxbeWithHeld3"], "0.00");
@@ -1690,10 +1703,10 @@ mod tests {
         assert_eq!(draft.popup_list_len(), 96);
         draft.add_atc("WC710").unwrap();
         assert_eq!(draft.popup_list_len(), 111);
-        assert_eq!(draft.to_bir_field_map()["frm1601EQ:txtTaxRate1"], " 15.0");
+        assert_eq!(draft.to_bir_field_map()["frm1601EQ:txtTaxRate1"], "15.0");
         // changeATCRate: 2018 returns keep the old rates.
         draft.taxable_year = 2018;
-        assert_eq!(draft.to_bir_field_map()["frm1601EQ:txtTaxRate1"], " 20.0");
+        assert_eq!(draft.to_bir_field_map()["frm1601EQ:txtTaxRate1"], "20.0");
         assert!(draft.add_atc("XX999").is_err());
         assert!(draft.add_atc("WC710").is_err());
     }

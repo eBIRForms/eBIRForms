@@ -1,0 +1,82 @@
+{
+ "v": 1,
+ "name": "legacy-recovery-proof-relaunch",
+ "app": "bir-shell",
+ "params": [
+  "legacy_recovery_key",
+  "pin"
+ ],
+ "steps": [
+  {
+   "id": "set-pin-before-stop",
+   "op": "assert",
+   "target": "set-pin-page"
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "proof-page",
+   "op": "wait_until",
+   "target": "first-pin-proof-page",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "not-set-pin",
+   "op": "assert",
+   "target": "set-pin-page",
+   "exists": false
+  },
+  {
+   "id": "type-recovery-key",
+   "op": "type",
+   "target": "first-pin-proof-key",
+   "text": "$legacy_recovery_key"
+  },
+  {
+   "id": "use-recovery-key",
+   "op": "click",
+   "target": "first-pin-proof-key-go"
+  },
+  {
+   "id": "set-pin-page",
+   "op": "wait_until",
+   "target": "set-pin-page",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "type-pin-first",
+   "op": "type",
+   "target": "set-pin-first",
+   "text": "$pin"
+  },
+  {
+   "id": "type-pin-again",
+   "op": "type",
+   "target": "set-pin-again",
+   "text": "$pin"
+  },
+  {
+   "id": "finish-pin",
+   "op": "click",
+   "target": "set-pin-done"
+  },
+  {
+   "id": "frame",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "home",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 20000,
+   "screenshot": true
+  }
+ ]
+}

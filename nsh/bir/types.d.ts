@@ -72,7 +72,9 @@ export function get_setting(key: string): string | null;
 export function set_setting(key: string, value: string): null;
 
 export interface AuthState {
-    /** null on a fresh install that has not chosen yet. */
+    /** whether first-run setup has chosen Solo or Help desk; safe for a client to know. */
+    setup_complete: boolean;
+    /** null on a fresh install that has not chosen yet; null in a client session. */
     mode: "solo" | "helpdesk" | null;
     /** solo: the owner's TIN root; helpdesk: "000000000"; null if unset. */
     admin_root: string | null;
@@ -108,10 +110,20 @@ export function auth_state(): AuthState;
 export function taxpayer_auth(tin_root: string): ProfileAuth;
 /** pin: exactly 4 digits, or null to clear. */
 export function set_taxpayer_pin(tin_root: string, pin: string | null): null;
+/** Set, change (`pin`) or clear (`null`) one client profile's PIN after the owner PIN in the same call matches. True means the write committed. */
+export function set_client_pin(tin: string, pin: string | null, owner_pin: string): Promise<boolean>;
 /** Set (with a current code from the app) or clear (null) a taxpayer's authenticator. */
 export function set_taxpayer_totp(tin_root: string, secret: string | null, code?: string): null;
 export function verify_taxpayer_pin(tin_root: string, pin: string): boolean;
 export function verify_taxpayer_totp(tin_root: string, code: string): boolean;
+/** Check a taxpayer PIN for sign-in and write the host's taxpayer sign-in record when it matches. */
+export function sign_in_taxpayer_pin(tin_root: string, pin: string): boolean;
+/** Check a taxpayer authenticator code for sign-in and write the host's taxpayer sign-in record when it matches. */
+export function sign_in_taxpayer_totp(tin_root: string, code: string): boolean;
+/** Check the admin PIN and, when it matches, write this taxpayer's host sign-in record for an admin override. */
+export function open_taxpayer_with_admin_pin(tin_root: string, pin: string): boolean;
+/** Check the admin authenticator code and, when it matches, write this taxpayer's host sign-in record for an admin override. */
+export function open_taxpayer_with_admin_totp(tin_root: string, code: string): boolean;
 /** solo: the owner taxpayer's PIN; helpdesk: the admin PIN. false when not set up. */
 export function verify_admin_pin(pin: string): boolean;
 export function verify_admin_totp(code: string): boolean;
@@ -167,8 +179,29 @@ export interface TaxDeadline {
 export function list_deadlines(): TaxDeadline[];
 export interface ImportResult {
     kind: "database" | "profile" | "invalid" | "cancelled";
+    restored?: number;
+    kept_newer?: number;
+    unmatched?: number;
+    skipped_mid_send?: number;
+    kept_tie?: number;
+    kept_further_along?: number;
+    kept_device_mid_send?: number;
+    kept_file_undated?: number;
+    undated?: number;
+    queued_as_draft?: number;
+    duplicates_merged?: number;
+    profiles_refused?: number;
+    profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
+    unreadable_parts?: string[];
 }
+/** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
 export function import_archive(): Promise<ImportResult>;
+/** #523: Undo this import — the newest safety copy of the open room goes back exactly as the data was before the import; what is here now is kept as a copy first, so the undo can itself be undone. Refused while one of the account's returns is being sent. */
+export function undo_last_import(): { kind: "undone" };
+/** #523: how many import safety copies the open room's folder holds — the Undo control's visibility. */
+export function import_safety_copy_status(): { copies: number };
 export interface ExportResult {
     kind: "exported" | "cancelled";
     path?: string;
@@ -241,6 +274,8 @@ export function cloud_account_refresh(): Promise<CloudAccountStatus>;
 export function cloud_account_sign_out(): Promise<CloudAccountStatus>;
 export function cloud_account_session_opened(): null;
 export function cloud_account_session_closed(): null;
+/** Counts server-ended sign-ins whose close ran in this process; the shell compares generations so the gate returns on every platform. */
+export function cloud_account_server_ended_notice(): number;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 
@@ -264,6 +299,30 @@ export function cloud_account_email_verify(code: string): Promise<CloudEmailChec
 export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
+
+export interface CloudPinResetStep {
+    step: "code" | "unavailable";
+    expires_in: number;
+    message: string | null;
+}
+export interface CloudPinResetCheck {
+    outcome: "verified" | "wrong" | "expired" | "unavailable";
+    message: string | null;
+}
+export function cloud_pin_reset_start(device_name: string | null): Promise<CloudPinResetStep>;
+export function cloud_pin_reset_verify(code: string): Promise<CloudPinResetCheck>;
+export function cloud_pin_reset_cancel(): null;
+
+export interface ClientHandoffState {
+    /** Whether the device offers client sign-in. */
+    enabled: boolean;
+    /** A taxpayer client scope is active now; never which TIN it is. */
+    client_active: boolean;
+}
+/** Read the client-handoff switch. */
+export function client_handoff_state(): ClientHandoffState;
+/** Write the client-handoff switch. Turning it off requires that package A's owner PIN check has unlocked this room. */
+export function set_client_handoff(enabled: boolean): null;
 
 export type BranchFieldName = "rdo_code" | "registered_address" | "zip_code" | "phone" | "email";
 export interface BranchFacts {
@@ -467,6 +526,8 @@ export interface InboxState {
     /** The stored IMAP login, "" when the mailbox falls back to the branch email. */
     imap_login: string;
     imap_host: string;
+    /** IMAP SSL/TLS-on-connect port. Older profiles have no stored port and report 993. */
+    imap_port: number;
     /** An app password is stored — the secret itself never crosses the bridge. */
     has_app_password: boolean;
     /** A usable Google refresh token exists on the profile or the inbox row. */
@@ -475,6 +536,14 @@ export interface InboxState {
     google_available: boolean;
     oauth_inbox_email: string | null;
     oauth_updated_at: string | null;
+    /** Tracking is on but this device has no verified credential for the stored app password. */
+    verification_needed: boolean;
+    /** Empty unless verification is needed; person-facing, with no mailbox address. */
+    verification_message: string;
+    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap. */
+    skipped_too_large: number;
+    /** Count of receipt mail skipped because the mail server did not report its size. */
+    skipped_size_unknown: number;
     /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. */
     still_pending: boolean;
     /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. */
@@ -491,6 +560,8 @@ export interface InboxCredentialsInput {
     imap_email: string;
     /** Blank means the default imap.gmail.com. */
     imap_host?: string | null;
+    /** SSL/TLS-on-connect port, 993 by default. The app has no STARTTLS/plain-IMAP mode. */
+    imap_port?: number | null;
     /** Omitted keeps the stored password; a string replaces it (spaces stripped). */
     app_password?: string | null;
 }
@@ -504,7 +575,7 @@ export interface InboxCheckResult {
     state: InboxState;
 }
 export function inbox_state(tin: string): InboxState;
-/** Stores App Password credentials on the profile (encrypted DB); tracking stays off until Verify succeeds. */
+/** Stores App Password credentials on the profile in this device's local database; tracking stays off until Verify succeeds. */
 export function set_inbox_app_password(tin: string, input: InboxCredentialsInput): InboxState;
 export function set_inbox_tracking(tin: string, enabled: boolean): InboxState;
 /** Clears the Google grant for this inbox across every profile sharing it. */
@@ -727,8 +798,8 @@ export interface ScreenFormFilled {
     pools: Record<string, string>;
     /** A sample's boxes still blank (null for a return). */
     blank?: string[] | null;
-    /** Rows the filer typed that this edit removed (an answer that closes a section, a cleared ATC): the page asks `message` first and offers Undo with `done`. */
-    removes?: { message: string; done: string; rows: number } | null;
+    /** Rows the filer typed that this edit removed (an answer that closes a section, a cleared ATC): the page asks `message` first and offers Undo with `done`. `inline_clearances` and `clearance_generation` identify this preview's clearance report, so Cancel can forget exactly it. */
+    removes?: { message: string; done: string; rows: number; inline_clearances?: string[]; clearance_generation?: number } | null;
     /** Delete row removed a backing row object. False means the drawer held only tentative input and there is no draft row to Undo. */
     row_removed?: boolean;
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
@@ -808,6 +879,8 @@ export function screen_form_cancel_queue(form_code: string, draft: object): null
 export function screen_form_notes_seen(keys: string[]): string[];
 /** Mark a notice (`ScreenFormError.dismiss`) of a saved draft checked; the return is not changed. */
 export function screen_form_check_notice(form_code: string, draft: object, token: string): null;
+/** Forget exactly one preview's inline-clearance report after the filer cancels its removal question. */
+export function screen_form_forget_inline_clearances(draft: object, generation: number, gates: string[]): null;
 
 export interface DeadlineRow {
     tin: string;
@@ -883,7 +956,7 @@ export interface ReturnRow {
 }
 /** What a screen says about a return's send (bir-app-api `send_state.rs`). */
 export interface SendState {
-    stage: "queued" | "sending" | "checking" | "waiting" | "held" | "needs_attention" | "refused" | "sent" | "test_sent";
+    stage: "queued" | "sending" | "checking" | "waiting" | "held" | "needs_attention" | "refused" | "sent" | "test_sent" | "receipt_unverified";
     /** The sentence the person reads. */
     line: string;
     /** The code a refusal's reason ended in (`tin_not_active`), else null. */
@@ -971,11 +1044,31 @@ export interface OwnerLockState {
     room_open: boolean;
     /** This device's lock store was lost (device.db missing or made again): never unlocked, and no PIN may be set until the emailed reset. */
     store_lost: boolean;
-    /** The room has an owner PIN. */
+    /** The room has an owner PIN, or the filing-file PIN that becomes it on first match. */
     has_pin: boolean;
+    /** Any credential guards the room (a PIN, an authenticator, or biometrics): Set PIN is never a bypass. */
+    has_credential: boolean;
+    /** No PIN guards the room but the filing file's authenticator does: prove it, then Set PIN adopts ownership. */
+    needs_totp: boolean;
+    /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
+    totp_proven: boolean;
+    /** A fresh email-code sign-in for this same account succeeded in this session; the next Set PIN is the reset. */
+    reset_proven: boolean;
+    /** A PIN-reset verification from this session is still waiting for its replacement PIN. */
+    reset_waiting: boolean;
+    /** This room came from a locked older file and its first owner PIN still needs a fresh proof in this process. */
+    first_pin_proof_required: boolean;
+    /** That fresh proof exists in this process; a relaunch or lock forgets it. */
+    first_pin_proof_proven: boolean;
+    /** The filing file still carries the administrator recovery key, so it can be offered as a proof. */
+    recovery_key: boolean;
+    /** The upgrade page's own device-login fallback is still available for this file on this device. */
+    device_proof: boolean;
+    /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
+    biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
     set_at: string | null;
-    /** This app's own check unlocked the room since its last lock, or the room has no PIN (nothing to unlock). */
+    /** This app's own check unlocked the room since its last lock, or the room has no credential (nothing to unlock). */
     unlocked: boolean;
     /** Wrong owner PINs in a row. */
     failures: number;
@@ -986,7 +1079,68 @@ export interface OwnerLockState {
 export function owner_lock_state(): OwnerLockState;
 /** Set the owner PIN (exactly 4 digits) of the open room: one with no PIN yet, or one unlocked with its current PIN; refused while the store is lost. Hashed off the engine thread. */
 export function set_owner_pin(pin: string): Promise<null>;
-/** Check the owner PIN under the persisted limit, hashed off the engine thread: true on a match, false on a miss; a running wait (or the miss that starts one) is an error that says how long. */
+/** Check the owner PIN under the persisted limit, hashed off the engine thread. A filing-file PIN not yet adopted is checked first and becomes the owner PIN on its match. */
 export function verify_owner_pin(pin: string): Promise<boolean>;
+/** Check the filing file's authenticator in a TOTP-only room. A match permits the immediate Set PIN adoption; it does not unlock by itself. */
+export function verify_owner_totp(token: string): boolean;
 /** Lock the open room now. False, and nothing done, in a room with no owner PIN. */
 export function lock_now(): boolean;
+
+export type BiometricKind = "none" | "face_id" | "touch_id" | "windows_hello";
+export type OwnerProof = "verified" | "cancelled" | "locked_out" | "unavailable" | "not_needed";
+
+export interface OwnerBiometricState {
+    /** The biometric this device can offer, or none. Never an account, taxpayer or TIN. */
+    kind: BiometricKind;
+    /** The room's switch is on and its stored Apple enrolled-biometry state still matches. */
+    enabled: boolean;
+}
+/** The biometric unlock offer of the open room, checked off the engine thread. */
+export function owner_biometric_state(): Promise<OwnerBiometricState>;
+
+export interface OwnerBiometricAnswer extends OwnerBiometricState {
+    /** How enabling ended; not_needed when the switch was turned off. */
+    proof: OwnerProof;
+}
+/** Turn biometric unlock on or off for the open, PIN-unlocked room. Turning it on first proves the device owner. */
+export function set_owner_biometrics(enabled: boolean): Promise<OwnerBiometricAnswer>;
+
+export interface OwnerBiometricUnlock extends OwnerBiometricState {
+    proof: OwnerProof;
+    /** True only after the OS verified the enrolled biometry outside a client session; exactly what a correct owner PIN would release. */
+    unlocked: boolean;
+    /** True when the proof ended a stale client session and left the owner's room locked for the PIN or recovery key. */
+    client_ended: boolean;
+}
+/** Unlock the open room with its enrolled biometry; cancelled or unavailable changes nothing. */
+export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
+
+export interface DeviceOwnerProof {
+    proof: OwnerProof;
+}
+/** Prove the device owner, allowing the device passcode where the OS offers it; it never unlocks the room or resets a PIN by itself. */
+export function prove_device_owner(): Promise<DeviceOwnerProof>;
+
+/** The migration state the sign-in flow shows a page for after session_opened. */
+export function migration_state(): {
+    kind: "none" | "opening" | "moving" | "transient" | "permanent" | "moved_not_opened" | "offered" | "device_store" | "legacy_unlock";
+    copy_saved: boolean;
+    detail: string;
+};
+/** The transient page's Try again: the claim and the room open run again for the saved sign-in. */
+export function migration_try_again(): void;
+/** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
+ *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
+export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
+
+/** The locked older-data page's offered credential kinds; computer_login says the once-per-claim OS fallback is unused. */
+export function legacy_unlock_state(): { offered: boolean; pin: boolean; authenticator: boolean; recovery_key: boolean; computer_login: boolean };
+/** Try one old credential (`pin`, `authenticator`, `recovery_key`, `computer_login`). A match imports the data into this room. */
+export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
+/** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
+export function legacy_unlock_not_mine(): void;
+/** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
+export function returns_waiting_count(): number;
+/** The pre-rooms safety copy of the open room's claim, for Settings › Import / Export: kept-until
+ *  date (unix), or the reason it is kept, or none when there is no copy. */
+export function safety_copy_status(): { kind: "none" } | { kind: "until"; stamp: number } | { kind: "kept"; reason: string };

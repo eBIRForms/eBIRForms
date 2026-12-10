@@ -320,7 +320,7 @@ fn slot_from_i64(slot: Option<i64>) -> Option<u8> {
     slot.and_then(|value| u8::try_from(value).ok())
 }
 
-pub(super) fn period_from_legacy_slot(
+pub(crate) fn period_from_legacy_slot(
     form_code: &str,
     slot: Option<u8>,
     default_open_ended_key: u32,
@@ -415,7 +415,7 @@ fn draft_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<FormDraft
 }
 
 impl Database {
-    fn next_open_ended_period_number(
+    pub(crate) fn next_open_ended_period_number(
         &self,
         tin: &str,
         form_code: &str,
@@ -982,11 +982,34 @@ impl Database {
         Ok(true)
     }
 
-    /// Cancel one exact, still-unclaimed 2551Q queue generation.
+    /// Cancel one exact 2551Q queue generation back to Draft. Claimed rows are
+    /// refused except a restore-held claim that never reached the upload: the
+    /// worker can never send it, so the same confirmed release is its cancel.
     pub fn cancel_queued_2551q_submission(
         &self,
         queued: &Form2551QDraft,
     ) -> Result<Form2551QDraft, DbError> {
+        let restore_held_before_upload = matches!(queued.status, FilingStatus::Queued)
+            && queued.restored_send_hold
+            && (queued.submission_claim_token.is_some() || queued.submission_claimed_at.is_some())
+            && queued.submission_put_started_at.is_none()
+            && queued.relay_pending.is_none();
+        if restore_held_before_upload {
+            return match self.release_abandoned_claimed_2551q_submission(
+                &queued.tin,
+                queued.taxable_year,
+                queued.quarter,
+                ABANDONED_CLAIM_RELEASE_REASON,
+            )? {
+                AbandonedClaimRelease::Released { draft, .. } => Ok(draft),
+                AbandonedClaimRelease::AlreadyClear {
+                    draft: Some(draft), ..
+                } => Ok(draft),
+                AbandonedClaimRelease::AlreadyClear { draft: None, .. } => Err(DbError::Other(
+                    "2551Q submission changed before the restore-held cancel".to_string(),
+                )),
+            };
+        }
         if !matches!(queued.status, FilingStatus::Queued)
             || queued.submission_claim_token.is_some()
             || queued.submission_claimed_at.is_some()
@@ -1397,10 +1420,17 @@ impl Database {
             ));
         };
         let mut existing: Form2551QDraft = serde_json::from_str(&raw_json)?;
+        let claim_matches = if claim_token.is_empty() {
+            existing.restored_send_hold
+                && existing.submission_claim_token.is_none()
+                && existing.relay_pending.is_some()
+        } else {
+            existing.submission_claim_token.as_deref() == Some(claim_token)
+                && existing.submission_claimed_at.is_some()
+        };
         if db_status != "Queued"
             || !matches!(existing.status, FilingStatus::Queued)
-            || existing.submission_claim_token.as_deref() != Some(claim_token)
-            || existing.submission_claimed_at.is_none()
+            || !claim_matches
         {
             return Err(DbError::Other(
                 "2551Q submission claim no longer belongs to this worker".to_string(),
@@ -1548,6 +1578,70 @@ impl Database {
         Ok(true)
     }
 
+    /// Record the relay's answer on a restore-held 2551Q whose local claim is absent.
+    /// The row must still be the exact unclaimed row the worker read (`pending` is its
+    /// relay evidence); a user release or requeue changes that and makes this write fail.
+    pub(crate) fn settle_restored_unclaimed_2551q_submission(
+        &self,
+        tin: &str,
+        taxable_year: u16,
+        quarter: u8,
+        pending: &str,
+        note: String,
+        how: crate::forms::queueable::NoReceipt,
+    ) -> Result<bool, DbError> {
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let Some((id, raw_json, db_status)) = tx
+            .query_row(
+                "SELECT id, data_json, status FROM form_drafts
+                 WHERE tin = ?1 AND form_code = '2551Q'
+                   AND taxable_year = ?2 AND quarter = ?3",
+                params![tin, i64::from(taxable_year), i64::from(quarter)],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?
+        else {
+            return Ok(false);
+        };
+        let mut draft: Form2551QDraft = serde_json::from_str(&raw_json)?;
+        if db_status != "Queued"
+            || !matches!(draft.status, FilingStatus::Queued)
+            || !draft.restored_send_hold
+            || draft.submission_claim_token.is_some()
+            || draft.relay_pending.as_deref() != Some(pending)
+        {
+            return Ok(false);
+        }
+        draft.settle_without_receipt(note, how);
+        if matches!(how, crate::forms::queueable::NoReceipt::Unknown) {
+            // Unknown has no transition of its own; without this the worker would ask the
+            // same settled question every tick. The restore hold still stops any send.
+            draft.relay_pending = None;
+        }
+        let status = if matches!(draft.status, FilingStatus::Draft) {
+            "Draft"
+        } else {
+            "Queued"
+        };
+        let json = serde_json::to_string(&draft)?;
+        let updated = tx.execute(
+            "UPDATE form_drafts SET status = ?1, data_json = ?2, updated_at = datetime('now')
+             WHERE id = ?3 AND status = 'Queued' AND data_json = ?4",
+            params![status, json, id, raw_json],
+        )?;
+        if updated != 1 {
+            return Ok(false);
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
     /// The send of this claimed 2551Q did not end in a receipt: only the worker holding the claim settles it,
     /// as `how` says ([`crate::forms::queueable::NoReceipt`]: refused back to Draft with the reason, failed or held and
     /// still Queued, or unknown with the claim kept). `false` when the claim is no longer this worker's.
@@ -1628,6 +1722,9 @@ impl Database {
             return Ok(false);
         };
         let mut draft: Form2551QDraft = serde_json::from_str(&raw_json)?;
+        if draft.restored_send_hold {
+            return Ok(false);
+        }
         if !crate::filing_queue::claim_is_recoverable(
             draft.submission_claimed_at.as_deref(),
             draft.submission_claim_lease_until.as_deref(),
@@ -2343,11 +2440,34 @@ impl Database {
         Ok(true)
     }
 
-    /// Cancel one exact, still-unclaimed 1601C queue generation.
+    /// Cancel one exact 1601C queue generation back to Draft. Claimed rows are
+    /// refused except a restore-held claim that never reached the upload: the
+    /// worker can never send it, so the same confirmed release is its cancel.
     pub fn cancel_queued_1601c_submission(
         &self,
         queued: &Form1601CDraft,
     ) -> Result<Form1601CDraft, DbError> {
+        let restore_held_before_upload = matches!(queued.status, FilingStatus::Queued)
+            && queued.restored_send_hold
+            && (queued.submission_claim_token.is_some() || queued.submission_claimed_at.is_some())
+            && queued.submission_put_started_at.is_none()
+            && queued.relay_pending.is_none();
+        if restore_held_before_upload {
+            return match self.release_abandoned_claimed_1601c_submission(
+                &queued.tin,
+                queued.taxable_year,
+                queued.month,
+                ABANDONED_CLAIM_RELEASE_REASON,
+            )? {
+                AbandonedClaimRelease::Released { draft, .. } => Ok(draft),
+                AbandonedClaimRelease::AlreadyClear {
+                    draft: Some(draft), ..
+                } => Ok(draft),
+                AbandonedClaimRelease::AlreadyClear { draft: None, .. } => Err(DbError::Other(
+                    "1601C submission changed before the restore-held cancel".to_string(),
+                )),
+            };
+        }
         if !matches!(queued.status, FilingStatus::Queued)
             || queued.submission_claim_token.is_some()
             || queued.submission_claimed_at.is_some()
@@ -2687,10 +2807,17 @@ impl Database {
             ));
         };
         let existing: Form1601CDraft = serde_json::from_str(&raw_json)?;
+        let claim_matches = if claim_token.is_empty() {
+            existing.restored_send_hold
+                && existing.submission_claim_token.is_none()
+                && existing.relay_pending.is_some()
+        } else {
+            existing.submission_claim_token.as_deref() == Some(claim_token)
+                && existing.submission_claimed_at.is_some()
+        };
         if db_status != "Queued"
             || !matches!(existing.status, FilingStatus::Queued)
-            || existing.submission_claim_token.as_deref() != Some(claim_token)
-            || existing.submission_claimed_at.is_none()
+            || !claim_matches
         {
             return Err(DbError::Other(
                 "1601C submission claim no longer belongs to this worker".to_string(),
@@ -2825,6 +2952,70 @@ impl Database {
         Ok(true)
     }
 
+    /// Record the relay's answer on a restore-held 1601C whose local claim is absent.
+    /// The row must still be the exact unclaimed row the worker read (`pending` is its
+    /// relay evidence); a user release or requeue changes that and makes this write fail.
+    pub(crate) fn settle_restored_unclaimed_1601c_submission(
+        &self,
+        tin: &str,
+        taxable_year: u16,
+        month: u8,
+        pending: &str,
+        note: String,
+        how: crate::forms::queueable::NoReceipt,
+    ) -> Result<bool, DbError> {
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let Some((id, raw_json, db_status)) = tx
+            .query_row(
+                "SELECT id, data_json, status FROM form_drafts
+                 WHERE tin = ?1 AND form_code = '1601C'
+                   AND taxable_year = ?2 AND quarter = ?3",
+                params![tin, i64::from(taxable_year), i64::from(month)],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?
+        else {
+            return Ok(false);
+        };
+        let mut draft: Form1601CDraft = serde_json::from_str(&raw_json)?;
+        if db_status != "Queued"
+            || !matches!(draft.status, FilingStatus::Queued)
+            || !draft.restored_send_hold
+            || draft.submission_claim_token.is_some()
+            || draft.relay_pending.as_deref() != Some(pending)
+        {
+            return Ok(false);
+        }
+        draft.settle_without_receipt(note, how);
+        if matches!(how, crate::forms::queueable::NoReceipt::Unknown) {
+            // Unknown has no transition of its own; without this the worker would ask the
+            // same settled question every tick. The restore hold still stops any send.
+            draft.relay_pending = None;
+        }
+        let status = if matches!(draft.status, FilingStatus::Draft) {
+            "Draft"
+        } else {
+            "Queued"
+        };
+        let json = serde_json::to_string(&draft)?;
+        let updated = tx.execute(
+            "UPDATE form_drafts SET status = ?1, data_json = ?2, updated_at = datetime('now')
+             WHERE id = ?3 AND status = 'Queued' AND data_json = ?4",
+            params![status, json, id, raw_json],
+        )?;
+        if updated != 1 {
+            return Ok(false);
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
     /// The send of this claimed 1601C did not end in a receipt: only the worker holding the claim settles it,
     /// as `how` says ([`crate::forms::queueable::NoReceipt`]: refused back to Draft with the reason, failed or held and
     /// still Queued, or unknown with the claim kept). `false` when the claim is no longer this worker's.
@@ -2906,6 +3097,9 @@ impl Database {
             return Ok(false);
         };
         let mut draft: Form1601CDraft = serde_json::from_str(&raw_json)?;
+        if draft.restored_send_hold {
+            return Ok(false);
+        }
         if !crate::filing_queue::claim_is_recoverable(
             draft.submission_claimed_at.as_deref(),
             draft.submission_claim_lease_until.as_deref(),
@@ -3160,6 +3354,7 @@ impl Database {
         year: u16,
         quarter: Option<u8>,
         month: Option<u8>,
+        submitted_at: Option<&str>,
     ) -> Result<i64, DbError> {
         if form_code == "2551Q" {
             return Err(DbError::Other(
@@ -3204,42 +3399,26 @@ impl Database {
                 )
                 .optional()?;
 
-            let id = if let Some((id, status, raw_json)) = existing {
-                if status != "Draft" {
-                    return Err(DbError::Other(
-                        "An imported 1601C return cannot replace a queued or filed snapshot"
-                            .to_string(),
-                    ));
-                }
-                let stored: Form1601CDraft = serde_json::from_str(&raw_json)?;
-                if !matches!(stored.status, FilingStatus::Draft) {
-                    return Err(DbError::Other(
-                        "An imported 1601C return cannot replace a queued or filed snapshot"
-                            .to_string(),
-                    ));
-                }
-                let updated = tx.execute(
-                    "UPDATE form_drafts
-                     SET quarter = ?1, status = 'Submitted', data_json = '{}',
-                         updated_at = datetime('now')
-                     WHERE id = ?2 AND status = 'Draft' AND data_json = ?3",
-                    params![legacy_slot, id, raw_json],
-                )?;
-                if updated != 1 {
-                    return Err(DbError::Other(
-                        "1601C draft changed before the imported return was saved".to_string(),
-                    ));
-                }
-                id
-            } else {
-                tx.execute(
-                    "INSERT INTO form_drafts
-                        (tin, form_code, taxable_year, quarter, period_key, status, data_json)
-                     VALUES (?1, '1601C', ?2, ?3, ?4, 'Submitted', '{}')",
-                    params![tin, i64::from(year), legacy_slot, &period_key],
-                )?;
-                tx.last_insert_rowid()
-            };
+            if existing.is_some() {
+                return Err(DbError::Other(
+                    "An imported 1601C placeholder cannot replace a device draft or filing snapshot"
+                        .to_string(),
+                ));
+            }
+            let mut placeholder = serde_json::json!({
+                "imported_placeholder": true,
+            });
+            if let Some(sent_at) = submitted_at.filter(|value| !value.trim().is_empty()) {
+                placeholder["submitted_at"] = serde_json::json!(sent_at);
+            }
+            let placeholder = serde_json::to_string(&placeholder)?;
+            tx.execute(
+                "INSERT INTO form_drafts
+                    (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                 VALUES (?1, '1601C', ?2, ?3, ?4, 'Submitted', ?5)",
+                params![tin, i64::from(year), legacy_slot, &period_key, placeholder],
+            )?;
+            let id = tx.last_insert_rowid();
             tx.commit()?;
             let _ = self.request_google_calendar_sync();
             return Ok(id);
@@ -3476,6 +3655,27 @@ impl Database {
     }
 
     /// Every form draft summary for a TIN, whatever its taxable year.
+    /// How many returns of this database wait to send (status Queued): the sign-out confirm's count
+    /// (§A.5) — a number only, never a name.
+    pub fn count_queued_drafts(&self) -> Result<i64, DbError> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM form_drafts WHERE status = 'Queued'",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// F1': returns this database must not be replaced under — queued (the worker can pick one up
+    /// mid-import) or sent with the receipt still pending (Submitted: a restore would not know the
+    /// return already went, and a later queue could file it twice).
+    pub fn count_drafts_in_flight(&self) -> Result<i64, DbError> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM form_drafts WHERE status IN ('Queued', 'Submitted')",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
     pub fn list_draft_summaries_all_years(
         &self,
         tin: &str,
@@ -4113,7 +4313,17 @@ mod tests {
                 ],
             )
             .unwrap();
-        db.conn.last_insert_rowid()
+        let id = db.conn.last_insert_rowid();
+        db.persist_google_oauth_for_inbox(
+            "test@example.com",
+            "access-fixture",
+            "refresh-fixture",
+            None,
+        )
+        .unwrap();
+        db.save_receipt_mail_message(id, 123, id as u32, "test@example.com")
+            .unwrap();
+        id
     }
 
     fn assert_2551q_confirmation_rejected_without_draft_mutation(
@@ -4390,6 +4600,7 @@ mod tests {
                 stale_editable.taxable_year,
                 None,
                 Some(stale_editable.month),
+                None,
             )
             .is_err()
         );
@@ -5439,7 +5650,7 @@ mod tests {
         let profile = test_profile();
 
         assert!(
-            db.save_imported_form(&profile.tin.full(), "2551Q", 2035, Some(4), None)
+            db.save_imported_form(&profile.tin.full(), "2551Q", 2035, Some(4), None, None)
                 .is_err()
         );
         let create_count: i64 = db
@@ -5519,7 +5730,7 @@ mod tests {
                 .unwrap();
 
             assert!(
-                db.save_imported_form(&stored.tin, "2551Q", year, Some(1), None)
+                db.save_imported_form(&stored.tin, "2551Q", year, Some(1), None, None)
                     .is_err(),
                 "import must reject existing {status:?} state (claimed={claimed})"
             );
@@ -5541,6 +5752,64 @@ mod tests {
                 .unwrap();
             assert_eq!(after, before);
         }
+    }
+
+    #[test]
+    fn imported_1601c_refuses_to_overwrite_a_device_draft() {
+        let db = test_db();
+        let profile = test_profile();
+        insert_test_profile(&db, &profile);
+        let draft = Form1601CDraft::new_from_profile(&profile, 2026, 5);
+        let raw_json = serde_json::to_string(&draft).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts
+                    (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                 VALUES (?1, '1601C', 2026, 5, 'M05', 'Draft', ?2)",
+                params![&draft.tin, &raw_json],
+            )
+            .unwrap();
+
+        assert!(
+            db.save_imported_form(&draft.tin, "1601C", 2026, None, Some(5), None)
+                .is_err()
+        );
+        let after: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts
+                 WHERE tin = ?1 AND form_code = '1601C' AND taxable_year = 2026",
+                params![&draft.tin],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(after, raw_json);
+    }
+
+    #[test]
+    fn imported_1601c_carries_a_send_time_when_present() {
+        let db = test_db();
+        let sent_at = "2026-05-10T01:02:03+00:00";
+        let id = db
+            .save_imported_form("123456789000", "1601C", 2026, None, Some(5), Some(sent_at))
+            .unwrap();
+        let raw_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&raw_json).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some(sent_at)
+        );
+        assert_eq!(
+            value.get("imported_placeholder").and_then(|v| v.as_bool()),
+            Some(true)
+        );
     }
 
     #[test]
@@ -6287,6 +6556,7 @@ mod tests {
             raw_text: "unpersisted receipt".to_string(),
             raw_html: None,
             email_received_at: None,
+            authentication: Some(crate::receipt_auth::verified_bir_authentication_for_tests()),
             created_at: None,
         };
 

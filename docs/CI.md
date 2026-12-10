@@ -186,9 +186,9 @@ verify.
 Both workflows take the same inputs (Actions tab, Run workflow, or `gh`):
 
 ```sh
-gh workflow run nsh.yml --repo hexuria/buwiz-forms --ref feat/x \
+gh workflow run nsh.yml --repo eBIRForms/eBIRForms --ref feat/x \
   -f systems=macos -f suites=screens -f screens='screens/form/**' -f shard=all
-gh workflow run ci.yml --repo hexuria/buwiz-forms --ref feat/x -f systems=all -f suites=validation
+gh workflow run ci.yml --repo eBIRForms/eBIRForms --ref feat/x -f systems=all -f suites=validation
 ```
 
 - `systems`: `all`, or a comma list of `linux`, `windows`, `macos`. The default is `linux,windows`.
@@ -203,8 +203,9 @@ gh workflow run ci.yml --repo hexuria/buwiz-forms --ref feat/x -f systems=all -f
   - `validation`: the validation-rules corpus audits.
 - `screens`: limits which screen-test files run. A glob such as `screens/form/**` (`*` also crosses folders), or a
   file or folder path such as `screens/form`. The filter is applied first, then the sharding.
-- `shard`: `all`, or `0`, `1` or `2` to run one shard of three. File k of the sorted list belongs to shard k % 3,
-  so the three shards together run every file exactly once.
+- `shard`: `all`, or `0` to `3` to run one shard of four. `scripts/nsh_screen_shards.py` assigns files by the
+  measured times in `scripts/nsh_screen_test_times.json`, so the four shards together run every file exactly once.
+  Unknown files use the table's deterministic fallback time.
 
 A manual run on `main` always runs every suite on one runner per system, whatever the inputs say (see Caches).
 
@@ -277,7 +278,7 @@ just ci-batch-verify test/linux-windows/batch-412-415-418   # after the merges
   `just ci-batch` commands that run each half of the list, side by side on their own branches. Repeat on the red half.
 - `just ci-batch-merge <branch>` refuses unless the batch is green. It reads `main`'s sha and each pull request again
   from GitHub, refuses if any of them moved (or is no longer open, ready and based on `main`), and then prints the
-  `gh pr merge <n> --repo hexuria/buwiz-forms --squash --match-head-commit <recorded sha>` commands in order. It runs
+  `gh pr merge <n> --repo eBIRForms/eBIRForms --squash --match-head-commit <recorded sha>` commands in order. It runs
   none of them: whoever merges (the maintainer, or the crew's conductor) runs them in that order.
 - `just ci-batch-verify <branch>`, after the merges, compares `main`'s tree hash with the batch's `Batch-Tree`: equal
   or not equal. Not equal means the batch's proof does not cover `main`; prove `main` itself (`just ci-main`).
@@ -300,18 +301,19 @@ start on a pull request just because the range is unknown. A `test/**` push comp
 the pull request's whole change. A `ci:suite*` label event compares the same range and uses the same choosing code.
 
 Most of `docs/` is read by people only. The exceptions are inputs to Python scripts or their tests:
-`docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, and the local findings files under
-`docs/form-findings/` (`scripts/check_fix_order_goal.py` reads them). `scripts/ci_plan.py` holds the one list;
+`docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`, and
+the local findings files under `docs/form-findings/` (`scripts/check_fix_order_goal.py` reads them).
+`scripts/ci_plan.py` holds the one list;
 `scripts/tests/test_ci_plan.py` scans the scripts and tests so another docs input cannot be added without joining it.
 
 | Changed files | Pull request | `test/**` push |
 | --- | --- | --- |
 | Docs, except the script inputs above: `docs/`, top-level `*.md`, `crates/<crate>/docs/`, `.github/*.md`, Markdown under `nsh/`, `assets/brand/`, `assets/badges/`, `assets/readme/` (the README's pictures) | `changes` (including the two legacy scans), then `ci-ok` only | nothing |
-| Script-input docs: `docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/form-findings/` | Python script tests | nothing |
+| Script-input docs: `docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`, `docs/form-findings/` | Python script tests | nothing |
 | Screen tests only: `nsh/**/*.test.ts`, `nsh/**/*.test.tsx` | NSH type check | screen tests |
 | Other `nsh/` files, except `nsh/src/` and `nsh/Cargo.*` | NSH type check | app build, app Rust tests, screen tests |
 | `nsh/src/`, `nsh/Cargo.toml`, `nsh/Cargo.lock` | quick checks, NSH type check | workspace tests, app build, app Rust tests, screen tests |
-| The crates the app is built on (`crates/bir-app-api`, `bir-core`, `bir-host-shim`, `bir-print`, `bir-rules`), `forms/`, `Cargo.toml`, `Cargo.lock`, `justfile`, `rust-toolchain.toml`, `scripts/ci_plan.py`, `scripts/nsh_screen_tests.sh` | quick checks, NSH type check | everything above, plus the plain-SQLite core tests (Linux) |
+| The crates the app is built on (`crates/bir-app-api`, `bir-core`, `bir-host-shim`, `bir-print`, `bir-rules`), `forms/`, `Cargo.toml`, `Cargo.lock`, `justfile`, `rust-toolchain.toml`, `scripts/ci_plan.py`, `scripts/nsh_screen_tests.sh`, `scripts/nsh_screen_shards.py`, `scripts/nsh_screen_test_times.json` | quick checks, NSH type check | everything above, plus the plain-SQLite core tests (Linux) |
 | Windows installer: `assets/windows/`, `packaging/windows/`, `scripts/{audit_final_setup,package_msix,package_nsh_windows,smoke_msix}.ps1`, `scripts/audit_installer_sources.py`, `release-windows.yml` | Python script tests | installer build and audit (Windows only) |
 | `.github/workflows/nsh.yml` | Python script tests, NSH type check | installer, app build, app Rust tests, screen tests, core tests |
 | `nsh/nsh.json`, `print-overrides/`, `assets/icon*.png`, `scripts/audit_no_legacy.py` | as their class above | the installer too |

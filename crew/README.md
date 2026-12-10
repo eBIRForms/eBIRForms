@@ -32,7 +32,7 @@ Pick the tier that matches what you have: `crew doctor` reports which tier this 
 
 ## Who may do what
 
-The maintainer is the person named in the repository's ownership. For this repository that is the owner of the hexuria organisation. A person who starts the crew on their own fork is the maintainer of that fork's crew only.
+The maintainer is the person named in the repository's ownership. For this repository that is the owner of the eBIRForms organisation; the kit repositories stay under hexuria. A person who starts the crew on their own fork is the maintainer of that fork's crew only.
 
 GitHub's permissions and branch protection are the gate, not these files. The launcher never merges, tags or deploys (`crew/RULES.md`, "Ready, merge and tag").
 

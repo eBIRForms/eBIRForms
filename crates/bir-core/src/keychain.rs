@@ -356,7 +356,9 @@ impl SecurityCli {
     }
 
     fn stderr(output: &std::process::Output) -> String {
-        String::from_utf8_lossy(&output.stderr).trim().to_string()
+        // The `security` CLI writes its own error text; it is external text
+        // for the log, so a TIN written as 13 solid digits there is masked.
+        crate::logging::redact_external_stderr_bytes_for_log(&output.stderr)
     }
 }
 
@@ -772,7 +774,7 @@ mod tests {
     /// item that does not exist.
     #[test]
     fn with_the_keychain_off_the_real_stores_find_nothing_and_store_nothing() {
-        temp_env::with_var("BUWIZ_NO_KEYCHAIN", Some("1"), || {
+        crate::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
             let (service, account) = ("dev.goldcoders.bir.test-keychain-off", "never-stored");
             let stores: [&dyn KeychainStore; 2] = [&NativeKeychain, &SecurityCli];
             for store in stores {

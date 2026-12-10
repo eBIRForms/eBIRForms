@@ -52,7 +52,7 @@ for (const { name, size } of SIZES) {
     expect(app.shows("id:settings-account")).toBe(false);
     expect(app.shows("id:settings-account-card")).toBe(false);
     expect(app.shows("id:settings-google")).toBe(false);
-    expect(app.texts()).toContain("My PIN");
+    expect(app.texts()).toContain("I hand this device to clients");
 
     // The section's name keeps every row of it. (A phone's search sits on the list, so Back first, and the cards on the section's page.)
     if (name === "phone") await backToList(app);
@@ -171,10 +171,28 @@ test("desktop: the old Background tasks address opens Jobs", async () => {
 });
 
 for (const { name, size } of SIZES) {
+  test(`${name}: a backup is restored only after the plain cross-account warning is confirmed`, async () => {
+    const app = await openSettings(size, { import: "profile" }, "transfer");
+    await app.waitFor("id:settings-import-btn");
+    await app.press("id:settings-import-btn");
+    await app.waitFor("id:settings-import-confirm-copy");
+    expect(app.texts()).toContain("Restore it only if you made it with this account. A backup made by another account can replace this account's profiles and returns.");
+    expect(calls(app)).not.toContain("import_archive");
+    await app.press("id:settings-import-confirm-cancel");
+    await app.waitFor("id:settings-import-confirm-copy", { state: "gone" });
+    expect(calls(app)).not.toContain("import_archive");
+    await app.press("id:settings-import-btn");
+    await app.press("id:settings-import-confirm-restore");
+    await app.waitFor("text:calls: import_archive");
+  }, 60_000);
+
   test(`${name}: Import asks the host; each answer says what happened, and a cancelled dialog says nothing`, async () => {
     const cases: [string, string | null][] = [
       ["database", "Database imported."],
-      ["profile", "Taxpayer data restored."],
+      [
+        "profile",
+        "Restored 2 items from the backup. 1 return came in as a draft instead of queued. 1 was left as they are because this device's version is further along or newer. 1 was left untouched because this device is sending it. 1 was left as they are because the backup was not newer. 1 was skipped because the backup copy was mid-send. 1 row has no date, so newer cannot be proven from the backup. 1 couldn't be matched or read and was skipped. Could not read: year_facts.json.",
+      ],
       ["invalid", "That zip has no taxpayer or database export in it."],
       ["fail", "Import failed: The backup's database could not be restored. The current database was left as it is."],
       ["cancelled", null],
@@ -184,13 +202,50 @@ for (const { name, size } of SIZES) {
       await app.waitFor("id:settings-import-btn");
       expect(app.enabled("id:settings-import-btn")).toBe(true);
       await app.press("id:settings-import-btn");
+      await app.press("id:settings-import-confirm-restore");
       await app.waitFor("text:calls: import_archive");
       if (toastText) await app.waitFor(`text:${toastText}`);
       else expect(app.texts().some((t) => /imported|restored|failed/i.test(t))).toBe(false);
+      // 9c: the help line under the control says what an import means for returns already sent.
+      expect(app.shows("id:settings-import-help")).toBe(true);
+      expect(app.texts()).toContain(
+        "Importing a backup replaces this account's tax profiles with the backup's. Returns sent after this backup was made will not be in it."
+      );
+      if (kind === "database") {
+        // The result line carries both sentences: the returns warning and the way back —
+        // Undo this import, in the app (#523).
+        await app.waitFor("id:settings-import-result");
+        const line = app.texts().find((t) => t.startsWith("Database imported. Returns sent after this backup"));
+        expect(line).toBe(
+          "Database imported. Returns sent after this backup was made will not be in it. " +
+            "A copy of what was here before is kept on this device — Undo this import puts it back."
+        );
+      } else {
+        expect(app.shows("id:settings-import-result")).toBe(false);
+      }
       // The button is free again once the host has answered.
       await app.waitFor("text:Import", { timeout: 5000 });
       expect(app.enabled("id:settings-import-btn")).toBe(true);
     }
+  }, 120_000);
+
+  test(`${name}: #523 — after an import the result line and Settings show Undo this import, and the undo answers`, async () => {
+    const app = await openSettings(size, { import: "database" }, "transfer");
+    await app.waitFor("id:settings-import-btn");
+    // No copy yet: no Undo control.
+    expect(app.shows("id:settings-import-undo-btn")).toBe(false);
+    await app.press("id:settings-import-btn");
+    await app.press("id:settings-import-confirm-restore");
+    await app.waitFor("id:settings-import-result");
+    // The result line's Undo control shows once the copy is on the device.
+    await app.waitFor("id:settings-import-undo-btn");
+    await app.press("id:settings-import-undo-btn");
+    await app.waitFor("text:calls: import_archive | undo_last_import");
+    await app.waitFor("text:The import is undone: the data from before it is back. What was here after the import is kept as a safety copy.");
+    // Settings > Account's safety-copy row shows the same Undo (a phone returns to the list first:
+    // the section is a page of its own there).
+    if (name === "phone") await backToList(app);
+    await goSection(app, "account", "id:settings-account-import-undo-btn");
   }, 120_000);
 
   test(`${name}: Export is the Tax profile's card; with no taxpayer there is nothing to export`, async () => {

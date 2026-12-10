@@ -1220,6 +1220,21 @@ def verdict_file_name(repo, number):
     return repo.strip("/").replace("/", "-") + "-" + str(number) + ".verdict"
 
 
+def verdict_file_paths(outbox, repo, number):
+    names = [verdict_file_name(repo, number)]
+    if repo.casefold() in ("ebirforms/ebirforms", "HEXURIA/BUWIZ-FORMS".casefold()):
+        legacy = verdict_file_name("HEXURIA/BUWIZ-FORMS".casefold(), number)
+        current = verdict_file_name("eBIRForms/eBIRForms", number)
+        names = [current]
+        if legacy != current:
+            names.append(legacy)
+    paths = [outbox / name for name in names]
+    for path in paths:
+        if path.exists():
+            return path
+    return paths[0]
+
+
 def capture_combined(argv, cwd, env=None):
     try:
         return run_process(argv, cwd=str(cwd), env=env, stdout=subprocess.PIPE,
@@ -1324,7 +1339,7 @@ def review_needed_lines(root, settings):
                 continue
             number = row.get("number")
             head = str(row.get("headRefOid", ""))
-            verdict_path = outbox / verdict_file_name(repo, number)
+            verdict_path = verdict_file_paths(outbox, repo, number)
             verdict_head = verdict_file_head(verdict_path)
             if not verdict_head:
                 reason = "no verdict"
@@ -1920,7 +1935,12 @@ def remote_identity(value):
 
 
 def same_remote_identity(first, second):
-    return remote_identity(first).casefold() == remote_identity(second).casefold()
+    def normalized(value):
+        identity = remote_identity(value).casefold()
+        if identity == "git:HEXURIA/BUWIZ-FORMS".casefold():
+            return "git:ebirforms/ebirforms"
+        return identity
+    return normalized(first) == normalized(second)
 
 
 def validate_state_remote(root, settings):
@@ -2172,7 +2192,7 @@ def cmd_state(args):
 def cmd_verdict(args):
     root = repo_root()
     settings = load_settings(root)
-    path = settings.state_dir / "roles" / "reviewer" / "outbox" / verdict_file_name(args.repo, args.pr)
+    path = verdict_file_paths(settings.state_dir / "roles" / "reviewer" / "outbox", args.repo, args.pr)
     if not path.exists():
         raise CrewError("missing verdict: {0}".format(path))
     sys.stdout.write(path.read_text(encoding="utf-8"))

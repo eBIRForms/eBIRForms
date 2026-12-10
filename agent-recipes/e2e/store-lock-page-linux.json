@@ -1,0 +1,45 @@
+{
+ "v": 1,
+ "name": "store-lock-page-linux",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "nb-menu-lock",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s3",
+   "op": "click",
+   "target": "nb-menu-lock"
+  },
+  {
+   "id": "shot-lock",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "s4",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "nav-home",
+   "timeout_ms": 10000
+  }
+ ]
+}

@@ -21,6 +21,10 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+async fn mock_e2e_turn() -> tokio::sync::MutexGuard<'static, ()> {
+    crate::background_cron::queue_transport_test_turn().await
+}
+
 const FORM_TYPE: &str = "1601Cv2018";
 const YEAR: u16 = 2024;
 
@@ -116,8 +120,16 @@ impl Harness {
             .mock
             .receipt_path(&self.queued.default_submission_filename());
         let raw = std::fs::read(&path).expect("the mock wrote a confirmation");
+        let raw = format!(
+            "Authentication-Results: mx.google.com; dkim=pass header.d=bir.gov.ph; spf=pass smtp.mailfrom=bir.gov.ph; dmarc=pass header.from=bir.gov.ph\r\n{}",
+            String::from_utf8_lossy(&raw)
+        );
+        let authentication = crate::receipt_auth::authentication_verdict_for_message(
+            raw.as_bytes(),
+            "imap.gmail.com",
+        );
         let message = mail_parser::MessageParser::default()
-            .parse(&raw)
+            .parse(raw.as_bytes())
             .expect("a valid message");
         let text = message
             .body_text(0)
@@ -128,8 +140,26 @@ impl Harness {
             .expect("the real receipt parser accepts the mock confirmation");
         let db = self.db.lock().unwrap();
         let (saved, _) = db
-            .save_submission_receipt_with_email_date(&receipt, email_received_at.as_deref())
+            .save_submission_receipt_with_email_date_and_authentication(
+                &receipt,
+                email_received_at.as_deref(),
+                Some(&authentication),
+            )
             .unwrap();
+        db.persist_google_oauth_for_inbox(
+            "juana@example.com",
+            "access-fixture",
+            "refresh-fixture",
+            None,
+        )
+        .unwrap();
+        db.save_receipt_mail_message(
+            saved.id.unwrap(),
+            123,
+            saved.id.unwrap() as u32,
+            "juana@example.com",
+        )
+        .unwrap();
         db.confirm_submission_from_receipt(&saved).unwrap()
     }
 
@@ -187,7 +217,7 @@ async fn run_worker(
         ),
         ("BIR_SFTP_HOST_KEY_SHA256", Some(pin)),
     ];
-    temp_env::async_with_vars(vars, async {
+    crate::test_env::async_with_vars_scoped(vars, async {
         // The transport resolves the lab host, on loopback, never the
         // dispatcher.
         match resolve_sftp_endpoint(form_type, tin)
@@ -203,7 +233,11 @@ async fn run_worker(
         }
         run_queue_tick(db.clone()).await;
         let deadline = std::time::Instant::now() + Duration::from_secs(60);
-        while get_active_jobs().lock().unwrap().contains(job_key) {
+        let active_key = crate::background_cron::room_job_key(
+            &crate::background_cron::fixed_room_key(),
+            job_key,
+        );
+        while get_active_jobs().lock().unwrap().contains(&active_key) {
             assert!(
                 std::time::Instant::now() < deadline,
                 "worker job did not finish; mock events {:?}",
@@ -221,6 +255,8 @@ fn events_contain(mock: &MockServer, needle: &str) -> bool {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn queued_return_ends_submitted_with_the_exact_file_in_the_mock() {
+    let _queue_turn = mock_e2e_turn().await;
+    let _epoch_turn = crate::session_epoch::test_turn();
     let h = Harness::new(Behaviour::default(), 1).await;
     h.run_worker().await;
 
@@ -261,6 +297,8 @@ async fn queued_return_ends_submitted_with_the_exact_file_in_the_mock() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mock_confirmation_moves_submitted_to_confirmed_through_the_real_receipt_rules() {
+    let _queue_turn = mock_e2e_turn().await;
+    let _epoch_turn = crate::session_epoch::test_turn();
     let h = Harness::new(Behaviour::default(), 2).await;
     h.run_worker().await;
     assert_eq!(h.stored().status, FilingStatus::Submitted);
@@ -275,6 +313,8 @@ async fn mock_confirmation_moves_submitted_to_confirmed_through_the_real_receipt
 /// Login refused is before the claim: unclaimed, one attempt, backed off.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn refused_login_stays_unclaimed_and_backs_off_before_the_claim() {
+    let _queue_turn = mock_e2e_turn().await;
+    let _epoch_turn = crate::session_epoch::test_turn();
     let h = Harness::new(
         Behaviour {
             failure: Failure::RefuseLogin,
@@ -310,6 +350,8 @@ async fn refused_login_stays_unclaimed_and_backs_off_before_the_claim() {
 /// the worker cannot tell, so the outcome is unknown and the claim stays.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn upload_refused_before_storing_keeps_the_claim_as_an_unknown_outcome() {
+    let _queue_turn = mock_e2e_turn().await;
+    let _epoch_turn = crate::session_epoch::test_turn();
     let h = Harness::new(
         Behaviour {
             failure: Failure::FailBeforeStore,
@@ -341,6 +383,8 @@ async fn upload_refused_before_storing_keeps_the_claim_as_an_unknown_outcome() {
 /// confirms a Submitted return (`Database::confirm_1601c_from_receipt`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn failure_after_storing_keeps_the_claim_and_its_receipt_is_ignored() {
+    let _queue_turn = mock_e2e_turn().await;
+    let _epoch_turn = crate::session_epoch::test_turn();
     let h = Harness::new(
         Behaviour {
             failure: Failure::FailAfterStore,
@@ -368,6 +412,8 @@ async fn failure_after_storing_keeps_the_claim_and_its_receipt_is_ignored() {
 /// Submitted once the mock answers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn slow_login_still_ends_submitted() {
+    let _queue_turn = mock_e2e_turn().await;
+    let _epoch_turn = crate::session_epoch::test_turn();
     let h = Harness::new(
         Behaviour {
             delay: Duration::from_secs(2),
@@ -392,6 +438,8 @@ async fn slow_login_still_ends_submitted() {
 /// ambiguous case again: claimed, outcome unknown, file present.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn close_answered_after_the_client_timeout_is_an_unknown_outcome_with_the_file_stored() {
+    let _queue_turn = mock_e2e_turn().await;
+    let _epoch_turn = crate::session_epoch::test_turn();
     let h = Harness::new(
         Behaviour {
             delay: Duration::from_secs(11),
@@ -411,6 +459,8 @@ async fn close_answered_after_the_client_timeout_is_an_unknown_outcome_with_the_
 /// happy path through it ends Submitted with the file in the mock.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn queued_2551q_ends_submitted_with_the_file_in_the_mock() {
+    let _queue_turn = mock_e2e_turn().await;
+    let _epoch_turn = crate::session_epoch::test_turn();
     use crate::forms::form_2551q::{Form2551QDraft, Item13Election};
 
     let root = tempfile::tempdir().expect("temp dir");

@@ -24,8 +24,8 @@ A pin move:
 | Tag | Where | What it does | Who cuts it |
 | --- | --- | --- | --- |
 | `vX.Y.Z` | hexuria/gpui-agent `main` | publishes the driver's crates to crates.io (`publish.yml` there); cannot be undone | the maintainer, or the conductor when its maintainer has told it to, with the tag listed in its `STATE.md` first |
-| `vX.Y.Z` | hexuria/buwiz-forms `main` | builds, signs and publishes the downloads, and builds the unsigned `.msix` | the maintainer |
-| `bir-vX.Y.Z` | hexuria/buwiz-forms `main` | archives the headless `bir` command | the maintainer |
+| `vX.Y.Z` | eBIRForms/eBIRForms `main` | builds, signs and publishes the downloads, and builds the unsigned `.msix` | the maintainer |
+| `bir-vX.Y.Z` | eBIRForms/eBIRForms `main` | archives the headless `bir` command | the maintainer |
 
 The launcher never tags. A tag on this repository publishes to every user, so it stays with the maintainer. A conductor cuts a publishing tag elsewhere only when its maintainer has told it to, and writes the tag (repository, name, commit) into its `STATE.md` before it cuts it. GitHub's permissions decide who can push a tag: a crew run on a fork can tag only in the fork.
 

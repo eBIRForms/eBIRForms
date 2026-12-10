@@ -142,21 +142,31 @@ pub const LOCKED: &str = "The app is locked. Sign in on the computer first, then
 pub const TAXPAYER_SESSION_REFUSED: &str = "A taxpayer is signed in on this computer. The assistant cannot work in a taxpayer's session: sign out, or sign in as the owner or the help desk admin, then ask again.";
 
 /// Why the agent's requests are refused now, or `Ok`: the app is locked, or a taxpayer is signed in. The lock is said first.
-pub fn admission(locked: bool, taxpayer_session: bool) -> Result<(), String> {
+pub fn admission(
+    locked: bool,
+    taxpayer_session: bool,
+) -> Result<(), bir_app_api::host_lock::HostLock> {
     if locked {
-        Err(LOCKED.to_owned())
+        Err(bir_app_api::host_lock::HostLock::Locked(LOCKED.to_owned()))
     } else if taxpayer_session {
-        Err(TAXPAYER_SESSION_REFUSED.to_owned())
+        Err(bir_app_api::host_lock::HostLock::TaxpayerSession(
+            TAXPAYER_SESSION_REFUSED.to_owned(),
+        ))
     } else {
         Ok(())
     }
 }
 
 /// `admission` for what the engine thread knows now.
-#[cfg(feature = "agent")]
-fn admission_now() -> Result<(), String> {
+#[cfg(any(test, feature = "agent"))]
+fn admission_now() -> Result<(), bir_app_api::host_lock::HostLock> {
     let access = ACCESS.with(Cell::get);
-    admission(access.locked, access.taxpayer_session)
+    // The client fact is the data host's sign-in record, not the boolean the
+    // frame pushed: one source with the profile-creation and headless guards.
+    admission(
+        access.locked,
+        bir_app_api::client_session::client_session_active_here(),
+    )
 }
 
 #[cfg(not(feature = "agent"))]
@@ -380,7 +390,7 @@ mod live {
     /// reload replaces: the launcher writes the file once and [`take_token`] deletes it, so the replacement listener is
     /// authorized with the token this launch already read. A process holds one, so it ends with the launch; a token
     /// file that arrives later (the launcher ran again against the live process) replaces it.
-    #[derive(Debug, Default)]
+    #[derive(Default)]
     pub struct LaunchToken(std::sync::Mutex<Option<String>>);
 
     impl LaunchToken {
@@ -414,7 +424,7 @@ mod live {
     #[cfg(not(target_os = "android"))]
     fn phone_token() -> Option<String> {
         if cfg!(target_os = "ios") {
-            std::env::var("BIR_AGENT_TOKEN").ok()
+            bir_core::test_env::var("BIR_AGENT_TOKEN").ok()
         } else {
             None
         }
@@ -423,7 +433,7 @@ mod live {
     /// Starts the listener when `GPUI_AGENT=1`, on the calling thread's database: the door boots first (the database
     /// guard and the send guard run before the first request is answered). `Ok(None)`: off. `Err`: refused, why.
     pub fn listen() -> Result<Option<Listener>, String> {
-        crate::door::call("system_info", Vec::new())?;
+        crate::door::booted().map(|_| ())?;
         #[cfg(not(target_os = "android"))]
         let started = bir_app_api::agent::try_start_with_token(phone_token(), choose)?;
         #[cfg(target_os = "android")]
@@ -539,10 +549,39 @@ mod tests {
 
     #[test]
     fn the_lock_refuses_first_then_a_taxpayer_session_and_an_open_frame_is_admitted() {
-        assert_eq!(admission(true, false), Err(LOCKED.to_owned()));
-        assert_eq!(admission(true, true), Err(LOCKED.to_owned()), "the lock is said first");
-        assert_eq!(admission(false, true), Err(TAXPAYER_SESSION_REFUSED.to_owned()));
+        use bir_app_api::host_lock::HostLock;
+        assert_eq!(
+            admission(true, false),
+            Err(HostLock::Locked(LOCKED.to_owned()))
+        );
+        assert_eq!(
+            admission(true, true),
+            Err(HostLock::Locked(LOCKED.to_owned())),
+            "a locked frame answers Locked before the client rank"
+        );
+        assert_eq!(
+            admission(false, true),
+            Err(HostLock::TaxpayerSession(TAXPAYER_SESSION_REFUSED.to_owned()))
+        );
         assert_eq!(admission(false, false), Ok(()));
+    }
+
+    #[test]
+    fn admission_now_locks_before_a_client_session() {
+        use bir_app_api::host_lock::HostLock;
+        Agent::set_access(false, false);
+        assert_eq!(
+            admission_now(),
+            Ok(()),
+            "a device with no room and no legacy file has no client record"
+        );
+        Agent::set_access(true, false);
+        assert_eq!(
+            admission_now(),
+            Err(HostLock::Locked(LOCKED.to_owned())),
+            "a locked account answers Locked before the client rank"
+        );
+        Agent::set_access(true, false);
     }
 
     #[test]

@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "name": "store-01-setup-trailer",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "setup-solo",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "setup-solo"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

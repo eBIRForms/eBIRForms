@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
-use bir_app_api::hooks::{Hooks, PathAnswer, PathChoice, PreviewProducer, UpdateStatus};
+use bir_app_api::hooks::{
+    BiometricCheck, BiometricKind, Hooks, OwnerProofResult, PathAnswer, PathChoice, PreviewProducer,
+    UpdateStatus,
+};
 use bir_core::db::Database;
 use bir_core::forms::agent::AgentFormKind;
 use nsh_core::file_dialog::{OpenDialog, SaveDialog};
@@ -85,6 +88,12 @@ impl Hooks for NshHooks {
     }
 
     fn prompt_for_open_path(&self, prompt: &str, answer: PathAnswer) -> bool {
+        if let Some(path) = test_file_panel_path(TEST_FILE_OPEN_PATH) {
+            keep(async move {
+                answer(PathChoice::Picked(path));
+            });
+            return true;
+        }
         pick_one(OpenDialog::files().button_label(prompt), answer)
     }
 
@@ -94,6 +103,12 @@ impl Hooks for NshHooks {
     }
 
     fn prompt_for_save_path(&self, directory: &Path, file_name: &str, answer: PathAnswer) -> bool {
+        if let Some(path) = test_file_panel_path(TEST_FILE_SAVE_PATH) {
+            keep(async move {
+                answer(PathChoice::Picked(path));
+            });
+            return true;
+        }
         if try_os().is_none() {
             return false;
         }
@@ -136,10 +151,71 @@ impl Hooks for NshHooks {
         crate::auth::os_authenticate(reason)
     }
 
+    fn biometric_check(&self) -> BiometricCheck {
+        let check = crate::os_login::biometric_check();
+        BiometricCheck {
+            kind: match check.kind {
+                crate::os_login::BiometricKind::FaceId => BiometricKind::FaceId,
+                crate::os_login::BiometricKind::TouchId => BiometricKind::TouchId,
+                crate::os_login::BiometricKind::WindowsHello => BiometricKind::WindowsHello,
+                crate::os_login::BiometricKind::None => BiometricKind::None,
+            },
+            apple_domain_state: check.apple_domain_state,
+        }
+    }
+
+    fn prove_biometric(&self, reason: &str, window_title: &str) -> OwnerProofResult {
+        map_owner_proof(crate::os_login::prove_biometric(reason, owner_window_title(window_title)))
+    }
+
+    fn prove_device_owner(&self, reason: &str, window_title: &str) -> OwnerProofResult {
+        map_owner_proof(crate::os_login::prove_owner(reason, owner_window_title(window_title)))
+    }
+
     // The global hotkey: this app's listener registers more keys than the old shell's (space, the arrows, punctuation,
     // F13 to F20) and refuses a combo with no Control, Alt or Command. `set_global_hotkey` stores what this accepts.
     fn global_hotkey_registrable(&self, combo: &str) -> bool {
         !cfg!(feature = "mas_build") && crate::desktop::hotkey_shortcut(combo).is_some()
+    }
+}
+
+/// Environment names for the agent/test file-panel seam. These are read only by debug builds and only while
+/// `EBIR_TEST_ENV` is on; release builds contain no path override.
+const TEST_FILE_OPEN_PATH: &str = "EBIR_TEST_FILE_OPEN_PATH";
+const TEST_FILE_SAVE_PATH: &str = "EBIR_TEST_FILE_SAVE_PATH";
+
+/// Returns the path a test run supplies instead of the native panel, or `None` so the real panel opens.
+/// The visible panel itself is not simulated: the recipe still presses the app's Import/Export controls,
+/// while this seam supplies the path a person would have chosen in the native panel.
+#[cfg(debug_assertions)]
+fn test_file_panel_path(name: &str) -> Option<PathBuf> {
+    if !bir_core::db::test_environment() {
+        return None;
+    }
+    bir_core::test_env::var_os(name)
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+}
+
+#[cfg(not(debug_assertions))]
+fn test_file_panel_path(_name: &str) -> Option<PathBuf> {
+    None
+}
+
+fn owner_window_title(window_title: &str) -> &str {
+    if window_title.is_empty() {
+        crate::os_login::APP_WINDOW_TITLE
+    } else {
+        window_title
+    }
+}
+
+fn map_owner_proof(result: crate::os_login::OwnerCheckResult) -> OwnerProofResult {
+    match result {
+        crate::os_login::OwnerCheckResult::Verified => OwnerProofResult::Verified,
+        crate::os_login::OwnerCheckResult::Cancelled => OwnerProofResult::Cancelled,
+        crate::os_login::OwnerCheckResult::LockedOut => OwnerProofResult::LockedOut,
+        crate::os_login::OwnerCheckResult::Unavailable => OwnerProofResult::Unavailable,
     }
 }
 
@@ -186,4 +262,35 @@ fn keep(work: impl Future<Output = ()> + 'static) {
         panels.retain(|(_, done)| !done.get());
         panels.push((task, finished));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_file_panel_paths_answer_only_in_a_debug_test_environment() {
+        bir_core::test_env::with_vars(
+            [
+                ("EBIR_TEST_ENV", Some("1")),
+                (TEST_FILE_OPEN_PATH, Some("/tmp/invented-import.zip")),
+            ],
+            || {
+                assert_eq!(
+                    test_file_panel_path(TEST_FILE_OPEN_PATH),
+                    Some(PathBuf::from("/tmp/invented-import.zip"))
+                );
+            },
+        );
+        bir_core::test_env::with_vars(
+            [
+                ("EBIR_TEST_ENV", None::<&str>),
+                (TEST_FILE_OPEN_PATH, Some("/tmp/invented-import.zip")),
+            ],
+            || {
+                assert_eq!(test_file_panel_path(TEST_FILE_OPEN_PATH), None);
+            },
+        );
+
+    }
 }

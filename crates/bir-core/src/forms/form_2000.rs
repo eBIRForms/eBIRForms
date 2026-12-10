@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::official_inputs::has_cent_precision;
+use super::official_inputs::{has_cent_precision, to_fixed_2};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
@@ -171,45 +171,10 @@ pub(crate) fn cents(value: f64) -> f64 {
     parse_official_amount(&official_amount(value)).unwrap_or(0.0)
 }
 
-/// JavaScript `Number.prototype.toFixed(2)` read back as a number: the exact
-/// binary value rounded half away from zero (ties pick the larger `n`).
-pub(crate) fn js_to_fixed2(value: f64) -> f64 {
-    if !value.is_finite() {
-        return 0.0;
-    }
-    let exact = format!("{:.80}", value.abs());
-    let (whole, frac) = exact.split_once('.').unwrap_or((&exact, ""));
-    let mut digits: Vec<u8> = whole.bytes().chain(frac.bytes().take(2)).collect();
-    if frac.as_bytes().get(2).is_some_and(|d| *d >= b'5') {
-        let mut i = digits.len();
-        loop {
-            if i == 0 {
-                digits.insert(0, b'1');
-                break;
-            }
-            i -= 1;
-            if digits[i] == b'9' {
-                digits[i] = b'0';
-            } else {
-                digits[i] += 1;
-                break;
-            }
-        }
-    }
-    let split = digits.len() - 2;
-    let text = format!(
-        "{}.{}",
-        std::str::from_utf8(&digits[..split]).unwrap_or("0"),
-        std::str::from_utf8(&digits[split..]).unwrap_or("00")
-    );
-    let magnitude: f64 = text.parse().unwrap_or(0.0);
-    if value < 0.0 { -magnitude } else { magnitude }
-}
-
 /// `formatCurrency(NumWithComma(x.toFixed(2)))`, the shape of most official
 /// tax-due assignments.
 pub(crate) fn fixed_cents(value: f64) -> f64 {
-    cents(js_to_fixed2(value))
+    cents(to_fixed_2(value))
 }
 
 /// `round()` turns an amount with more than 12 integer digits into `0.00`.
@@ -460,7 +425,7 @@ impl Form2000RemittanceRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2000Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -563,6 +528,21 @@ pub struct Form2000Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2000Draft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business,
+    other_party_name,
+    other_party_tin;
+    id,
+    taxable_year,
+    month
+);
 
 /// The four `frm2000:modLabel` texts as the page holds them, in layout order.
 const MOD_LABELS: [&str; 4] = [
@@ -1594,11 +1574,11 @@ mod tests {
 
     #[test]
     fn js_to_fixed_matches_javascript() {
-        assert_eq!(js_to_fixed2(1.005), 1.0); // 1.00499999…
-        assert_eq!(js_to_fixed2(0.125), 0.13); // exact tie → larger
-        assert_eq!(js_to_fixed2(1234.5679), 1234.57);
-        assert_eq!(js_to_fixed2(-2.345), -2.35); // -2.34500000000000019…
-        assert_eq!(js_to_fixed2(9.999), 10.0);
+        assert_eq!(to_fixed_2(1.005), 1.01); // shortest text "1.005" rounds half up
+        assert_eq!(to_fixed_2(0.125), 0.13); // exact tie → larger
+        assert_eq!(to_fixed_2(1234.5679), 1234.57);
+        assert_eq!(to_fixed_2(-2.345), -2.35);
+        assert_eq!(to_fixed_2(9.999), 10.0);
     }
 
     #[test]

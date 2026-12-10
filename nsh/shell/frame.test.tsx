@@ -182,7 +182,7 @@ test("desktop: the account menu offers Lock app, Account settings and Log out", 
   await app.press("id:account-row");
   await app.press("id:menu-lock");
   // No PIN is set, so there would be nothing to sign back in with.
-  await app.waitFor("text:Set your PIN in Settings first. With no PIN there is nothing to sign back in with.");
+  await app.waitFor("text:With no device PIN there is nothing to sign back in with.");
   expect(app.shows("id:sidebar")).toBe(true);
 });
 
@@ -269,7 +269,7 @@ test("desktop: filing events become notifications: an unread dot, the list, Mark
   // A mock-relay send never reaches BIR, so it does not wait for BIR's email.
   expect(app.texts()).toContain("Sent to the mock relay, not to BIR: no BIR email will come · Juana Santos");
   // A send the worker only simulated (a dry run) is no submission: it says the host's one sentence for a test send.
-  expect(app.texts()).toContain("2551Q for Q2 2025: Test send. Nothing reached the BIR.");
+  expect(app.texts()).toContain("2551Q for Q2 2025: Test send: not filed. Nothing reached the BIR.");
   expect(app.texts()).not.toContain("2551Q for Q2 2025: dry run finished");
   expect(app.texts()).not.toContain("2551Q for Q2 2025 was submitted");
   expect(app.shows("id:notif-unread-return:9001:submitted")).toBe(true);

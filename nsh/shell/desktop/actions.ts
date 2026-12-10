@@ -2,10 +2,12 @@
 // Every action goes through the frame's own API (shell/app.ts): navigation, the layers, the theme; none reaches into a screen.
 import { openUrl, platform, signal, untracked } from "nsh";
 import type { CloseReason } from "nsh/desktop";
-import { Application, Tray, Window } from "nsh/desktop";
+import { Application, Window } from "nsh/desktop";
+import { Tray as GlobalMenuTray } from "nsh-global-menu";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app } from "../app";
+import { desktopActionLocks } from "../lockEvents";
 import { store } from "../store";
 import { closePrefs, setCloseChoice } from "./app_keys";
 import { closePolicy, SUPPORT_URL, WEBSITE_URL, type MenuAction, type Os } from "./menu_model";
@@ -42,10 +44,10 @@ export function windowShown(): void {
   setDockIcon(true);
 }
 
-/** A tray icon shows, so a window hidden to it can come back (nsh/desktop Tray.available(): always on macOS and Windows; on Linux
- * while a panel hosts tray icons, which GNOME without the AppIndicator extension does not). Reactive. */
+/** A tray icon shows, so a window hidden to it can come back: always on macOS and Windows; on Linux while a panel hosts
+ * tray icons, which GNOME without the AppIndicator extension does not (`nsh-global-menu`'s StatusNotifier host query). */
 export function trayShows(): boolean {
-  return Tray.available();
+  return platform.os !== "linux" || GlobalMenuTray.available();
 }
 
 /** Brings the window back and gives it the keyboard (tray Show, the hotkey, a second launch); on macOS the Dock icon first. */
@@ -63,6 +65,7 @@ export function showMain(): void {
  * taskbar or the dock brings it back), and the app keeps sending.
  */
 export function hideToTray(): void {
+  if (desktopActionLocks("hide")) app.lockOwnerNow();
   const window = mainWindow();
   if (!window) return;
   if (!untracked(trayShows)) {
@@ -87,6 +90,7 @@ export function toggleMain(): void {
  * then the door shuts down, then the app ends. Resolves once the hooks are done; "exit" is for a test.
  */
 export function quitApp(exit?: () => void): Promise<void> {
+  if (desktopActionLocks("quit")) app.lockOwnerNow();
   return app.quit(exit);
 }
 
@@ -162,6 +166,7 @@ export const closeAsk = signal(false);
  * ask, or do what "Don't ask again" remembered. A close the system asks for (another program, the session ending) quits without a word.
  */
 export function closePressed(os: Os, reason: CloseReason = "closeButton"): void {
+  if (desktopActionLocks("close")) app.lockOwnerNow();
   if (reason === "system") {
     void quitApp();
     return;
@@ -201,6 +206,24 @@ async function signOutOfTheAccount(): Promise<void> {
   }
   // The frame's own way: the host's session closes, the gate comes back, and every screen's state is put back for the next session.
   app.lockCloud();
+}
+
+let signOutRunning = false;
+
+/** Menu Sign Out, whether the account screen or the fallback carries it out: an open form's leave-and-save work finishes before access is revoked. */
+export async function signOutFromMenu(): Promise<void> {
+  if (signOutRunning) return;
+  signOutRunning = true;
+  try {
+    const keepToasts = await app.flushLeaveHooks();
+    await (signOutHandler ? signOutHandler() : signOutOfTheAccount());
+    // The account screen's handler clears the session's toasts as it locks the gate; only the flush's exact save refusals cross onto it.
+    if (app.cloudLocked()) {
+      for (const message of keepToasts) app.toast(message, "triangle-alert");
+    }
+  } finally {
+    signOutRunning = false;
+  }
 }
 
 // ---------------------------------------------------------------- the menu's actions
@@ -249,7 +272,7 @@ export function perform(action: MenuAction, os: Os, root?: string): void {
       if (filing) app.openPalette();
       return;
     case "sign-out":
-      if (filing) void Promise.resolve(signOutHandler ? signOutHandler() : signOutOfTheAccount());
+      if (filing) void signOutFromMenu();
       return;
     case "check-updates":
       if (filing) void checkForUpdates();
@@ -274,4 +297,21 @@ export function perform(action: MenuAction, os: Os, root?: string): void {
       showMain();
       return;
   }
+}
+
+/** How the host's shell-chrome notice is tracked against what the frame itself shows. */
+export interface ShellChromeMemory {
+  wasOpen: boolean;
+  externallyClosed: boolean;
+}
+
+/**
+ * One desktop poll of the host's chrome flag. A frame-hidden chrome close is deliberate (the account gate,
+ * first-run setup or the owner lock is in front), so it clears the memory; only a close while the frame still
+ * shows is the host ending the sign-in behind the shell's back.
+ */
+export function shellChromeMemory(seenOpen: boolean, frameVisible: boolean, wasOpen: boolean): ShellChromeMemory {
+  if (!frameVisible) return { wasOpen: false, externallyClosed: false };
+  if (seenOpen) return { wasOpen: true, externallyClosed: false };
+  return { wasOpen, externallyClosed: wasOpen };
 }

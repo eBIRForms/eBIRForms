@@ -4,7 +4,7 @@ title: The App Store for iPhone and iPad and the Mac App Store, plus the Apple p
 engine: devin
 model: swe-2-1-max
 needs: macos
-repos: hexuria/buwiz-forms
+repos: eBIRForms/eBIRForms
 ---
 
 # Role: apple

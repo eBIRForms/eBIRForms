@@ -12,7 +12,7 @@ there, but nobody has run it on that platform.
 | Feature | Status | Notes |
 |---|---|---|
 | Profiles, tax form library, editors, Check, Save draft | ✓ | All 43 forms. |
-| Submission queue (in shipped builds Queue is refused — the return stays a draft; a return queued by an older version stays Queued) | ✓ |  |
+| Submission queue (Queue files through Buwiz; a practice account is refused before the return is sealed or uploaded) | ✓ |  |
 | Database storage (plain SQLite, not encrypted) | ✓ |  |
 | Close button (X) and quit shortcut | ✓ | X and Cmd+W hide the window; Cmd+Q quits for real. |
 | System tray icon | ✓ | The `NSStatusItem` click handler restores the window; a secondary click opens the Show / Hide / Quit menu (hands-on check, 2026-11-24). |
@@ -24,7 +24,7 @@ there, but nobody has run it on that platform.
 | PIN or authenticator app lock | ✓ |  |
 | In-app notifications drawer and toasts | ✓ | The bell in the top bar (⌘⇧N); in-app toasts. |
 | Background refresh when the database changes | ✓ | The paced watch in `nsh/shell/app.ts` re-reads. |
-| Gmail connect for BIR receipt tracking | ✓ | Settings → Account → Google, or the taxpayer inbox card, in a build given a Google client (none in 1.0.0: an app password instead); the host opens the browser. |
+| Gmail Connect in 1.0.0 | ✗ | Gmail Connect is not included in 1.0.0; receipt tracking uses a mail-provider app password. |
 | Keyboard shortcuts | ✓ | Cmd based; also Cmd+H, Cmd+M, Cmd+Ctrl+F. |
 | Packaging | ✓ | Signed and notarized `.app` and `.dmg`; Mac App Store package. |
 | Agent control (gpui-agent) | ✓ | Opt-in build feature. |
@@ -34,7 +34,7 @@ there, but nobody has run it on that platform.
 ## Install and run
 
 - Download the `.dmg` from the
-  [Releases](https://github.com/hexuria/buwiz-forms/releases) page and drag
+  [Releases](https://github.com/eBIRForms/eBIRForms/releases) page and drag
   `eBIRForms.app` to Applications.
 - From source: run `scripts/setup-macos.sh`, then `just run` (a development
   window on a scratch database). `just _package-mac` builds the universal
@@ -94,9 +94,14 @@ there, but nobody has run it on that platform.
 ## Notifications
 
 - Alerts and receipts appear in the app's notifications drawer
-  (the bell in the top bar; ⌘⇧N). Delivery is in-app; there is no OS
-  notification-banner code in `nsh/`.
-- The headless `bir` daemon posts banners with `osascript`.
+  (the bell in the top bar; ⌘⇧N); the rows belong to the open account's room.
+- A bundled headless `bir` daemon posts system banners through
+  `UNUserNotificationCenter` with fixed event identifiers that carry no account,
+  taxpayer, room or server data. Signing out removes the app's pending and
+  delivered system notifications (`removePending…` and `removeDelivered…`).
+- A loose development binary falls back to `osascript`, which exposes no
+  withdrawal call; that development-only fallback cannot withdraw a banner it
+  already delivered. This limit is not in the signed release path.
 
 ## Packaging
 

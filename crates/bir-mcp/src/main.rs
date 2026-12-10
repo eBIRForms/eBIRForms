@@ -101,7 +101,7 @@ fn licensed_server() -> Result<Server<AgentBirHost>, String> {
 }
 
 fn env_nonempty(name: &str) -> Option<String> {
-    std::env::var(name)
+    bir_core::test_env::var(name)
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
@@ -111,7 +111,10 @@ fn run_login() -> ExitCode {
     let (api, account) = match signin::configured_origins() {
         Ok(origins) => origins,
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     };
@@ -131,7 +134,10 @@ fn run_login() -> ExitCode {
     ) {
         Ok(_lines) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             ExitCode::from(2)
         }
     }
@@ -141,7 +147,10 @@ fn run_logout() -> ExitCode {
     let origin = match signin::configured_origins() {
         Ok((api, _)) => api,
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     };
@@ -151,7 +160,10 @@ fn run_logout() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             ExitCode::from(2)
         }
     }
@@ -161,7 +173,10 @@ fn run_status() -> ExitCode {
     let origin = match signin::configured_origins() {
         Ok((api, _)) => api,
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     };
@@ -171,7 +186,10 @@ fn run_status() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             ExitCode::from(2)
         }
     }
@@ -181,7 +199,10 @@ fn serve_stdio() -> ExitCode {
     let mut server = match licensed_server() {
         Ok(server) => server,
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     };
@@ -192,7 +213,10 @@ fn serve_stdio() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             ExitCode::from(1)
         }
     }
@@ -202,14 +226,20 @@ fn serve_http(addr: &str) -> ExitCode {
     let listener = match http::bind(addr) {
         Ok(listener) => listener,
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     };
     let issuer = match bir_mcp::oauth::configured_authorization_server() {
         Ok(issuer) => issuer,
         Err(error) => {
-            eprintln!("bir-mcp: {error}");
+            eprintln!(
+                "bir-mcp: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     };

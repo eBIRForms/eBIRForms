@@ -1289,7 +1289,7 @@
         "form_revision": "2024-04-01",
         "official_package_version": "7.9.6.0",
         "rule_set_id": "2550q-v2024-p7.9.6.0",
-        "source_set_sha256": "0f37a2e3a1ee16e1b8464a6454faea153bfef6250358e8c251c306a34750b766"
+        "source_set_sha256": "b8b1512775773001887bfcaba7d4ee50c504591b3a6ad04e3fd5911012c7365e"
       },
       "violations": []
     }
@@ -1987,7 +1987,7 @@
       "form_revision": "2024-04-01",
       "official_package_version": "7.9.6.0",
       "rule_set_id": "2550q-v2024-p7.9.6.0",
-      "source_set_sha256": "0f37a2e3a1ee16e1b8464a6454faea153bfef6250358e8c251c306a34750b766"
+      "source_set_sha256": "b8b1512775773001887bfcaba7d4ee50c504591b3a6ad04e3fd5911012c7365e"
     }
   },
   "kind": "evaluation",

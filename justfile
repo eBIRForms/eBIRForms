@@ -92,6 +92,29 @@ run db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (nsh-run db args)
 mock-relay *args="":
     cargo run --locked -p bir-core --features mock-relay --bin mock_relay -- {{args}}
 
+# The BIR_DEVICE_DIR contract's generator (test env, debug only): an unlocked pre-rooms
+# database with one taxpayer profile and one Queued return, written only inside the run folder
+# (the target's parent). Guarded like the test recipes: the four safety pins and the emptied
+# environment, so the repository .env cannot reach the generator (#751).
+[unix]
+legacy-fixture target extra="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/test-env-prologue.sh
+    cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- {{quote(target)}} {{extra}}
+
+[windows]
+legacy-fixture target extra="":
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    . ./scripts/test-env-prologue.ps1
+    cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- {{quote(target)}} {{extra}}
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+# The same fixture already set up behind its local sign-in (the TIN proof; test-support only).
+legacy-fixture-locked target:
+    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + " --locked-solo" } else { "EBIR_TEST_ENV=1 cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + " --locked-solo" } }}
+
 # In-memory development accounts on localhost:3008 (docs/cloud-account.md).
 mock-account *args="":
     cargo run --locked -p bir-core --features mock-account --bin mock_account -- {{args}}
@@ -112,9 +135,23 @@ mock-bir-app db app="/Applications/eBIRForms.app":
 # bir-app-api's agent tests need the `headless` feature (was the shell-check
 # recipe's last line); the four safety variables keep it off keychain, a real
 # database and the BIR.
+[unix]
 headless-agent-test:
-    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; $env:BIR_AUTH_BYPASS='1'; $env:BIR_SFTP_DRY_RUN='1'; $env:BUWIZ_NO_KEYCHAIN='1'; cargo test --locked -p bir-app-api --features headless --lib agent::" } else { "EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1 cargo test --locked -p bir-app-api --features headless --lib agent::" } }}
-    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; $env:BIR_AUTH_BYPASS='1'; $env:BIR_SFTP_DRY_RUN='1'; $env:BUWIZ_NO_KEYCHAIN='1'; cargo test --locked -p bir-cli" } else { "EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1 cargo test --locked -p bir-cli" } }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/test-env-prologue.sh
+    cargo test --locked -p bir-app-api --features headless --lib agent::
+    cargo test --locked -p bir-cli
+
+[windows]
+headless-agent-test:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    . ./scripts/test-env-prologue.ps1
+    cargo test --locked -p bir-app-api --features headless --lib agent::
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    cargo test --locked -p bir-cli
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # bir-core and bir-app-api tests in the plain-SQLite build the NSH app ships (no sqlcipher), with the four safety variables:
 # nothing reaches the keychain, a real database or the BIR.
@@ -122,10 +159,20 @@ headless-agent-test:
 core-plain-test:
     #!/usr/bin/env bash
     set -euo pipefail
-    export EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1
-    unset BIR_SFTP_LIVE BIR_DATABASE_PATH
+    source scripts/test-env-prologue.sh
     cargo test -p bir-core --no-default-features
     cargo test -p bir-app-api --no-default-features
+
+# bir-core and bir-app-api in the plain-SQLite build, Windows side of the same guard.
+[windows]
+core-plain-test:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    . ./scripts/test-env-prologue.ps1
+    cargo test -p bir-core --no-default-features
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    cargo test -p bir-app-api --no-default-features
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # Run code formatting, linting, and type checking
 [unix]
@@ -198,9 +245,34 @@ unused:
         Write-Warning "cargo-machete is not installed. Run 'cargo install cargo-machete' to enable."
     }
 
-# Run all unit and integration tests
+# Run all unit and integration tests, guarded like core-plain-test: the four safety pins, the guard
+# removals and the dotenv skip list, so the repository .env can never reach the test processes (#751).
+[unix]
 test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/test-env-prologue.sh
     cargo test --locked --workspace
+
+[windows]
+test:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    . ./scripts/test-env-prologue.ps1
+    cargo test --locked --workspace
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+
+# Exit-code discipline proof for the Windows recipes: the first command fails, so the recipe must fail
+# before the second command prints. scripts/tests/test_windows_exit_codes.py runs it on Windows.
+[private]
+[windows]
+_test-exit-standin:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    {{PYTHON}} -c "import sys; sys.exit(1)"
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    {{PYTHON}} -c "print('STANDIN-REACHED')"
 
 # Ask for the test suites on the pull request itself: remove the ci:suite* label if present, then add it again.
 # No system: Linux and Windows. Prints the pull request's checks page.
@@ -217,10 +289,10 @@ ci-suite number system="":
     esac
     [[ "$number" =~ ^[0-9]+$ ]] || { echo "ci-suite: not a pull request number: $number" >&2; exit 1; }
     label="ci:suite$suffix"
-    gh label create "$label" --repo hexuria/buwiz-forms --force
-    gh pr edit "$number" --repo hexuria/buwiz-forms --remove-label "$label" >/dev/null 2>&1 || true
-    gh pr edit "$number" --repo hexuria/buwiz-forms --add-label "$label"
-    echo "https://github.com/hexuria/buwiz-forms/pull/$number/checks"
+    gh label create "$label" --repo eBIRForms/eBIRForms --force
+    gh pr edit "$number" --repo eBIRForms/eBIRForms --remove-label "$label" >/dev/null 2>&1 || true
+    gh pr edit "$number" --repo eBIRForms/eBIRForms --add-label "$label"
+    echo "https://github.com/eBIRForms/eBIRForms/pull/$number/checks"
 
 # Ask for the quick checks on the pull request itself: remove the ci:ok label if present, then add it again.
 # A push plans nothing since the label became the ask, so re-adding is how a fresh head gets its checks.
@@ -231,10 +303,10 @@ ci-ok number:
     set -euo pipefail
     number="{{number}}"
     [[ "$number" =~ ^[0-9]+$ ]] || { echo "ci-ok: not a pull request number: $number" >&2; exit 1; }
-    gh label create "ci:ok" --repo hexuria/buwiz-forms --force
-    gh pr edit "$number" --repo hexuria/buwiz-forms --remove-label "ci:ok" >/dev/null 2>&1 || true
-    gh pr edit "$number" --repo hexuria/buwiz-forms --add-label "ci:ok"
-    echo "https://github.com/hexuria/buwiz-forms/pull/$number/checks"
+    gh label create "ci:ok" --repo eBIRForms/eBIRForms --force
+    gh pr edit "$number" --repo eBIRForms/eBIRForms --remove-label "ci:ok" >/dev/null 2>&1 || true
+    gh pr edit "$number" --repo eBIRForms/eBIRForms --add-label "ci:ok"
+    echo "https://github.com/eBIRForms/eBIRForms/pull/$number/checks"
 
 # Pull requests run only the quick checks; the test suites run on a push to test/** (docs/CI.md). Pushes HEAD to
 # test/<system>/<branch>, so the results show on the pull request of that commit; a newer push replaces the older run.
@@ -256,7 +328,7 @@ ci-test system="":
     target="test/$lane/$name"
     git push --force "$remote" "$sha:refs/heads/$target"
     echo "$sha on $target"
-    echo "https://github.com/hexuria/buwiz-forms/actions?query=branch%3A${target//\//%2F}"
+    echo "https://github.com/eBIRForms/eBIRForms/actions?query=branch%3A${target//\//%2F}"
     echo "When the runs are done: just ci-test-clean"
 
 # Push the exact head GitHub reports for pull request <number> to test/<system>/pr-<number> and print the Actions URL.
@@ -275,7 +347,7 @@ ci-test-clean:
     remote="${CI_TEST_REMOTE:-origin}"
     git ls-remote --heads "$remote" 'refs/heads/test/*' | while read -r _ ref; do
         branch="${ref#refs/heads/}"
-        busy=$(gh run list --repo hexuria/buwiz-forms --branch "$branch" --limit 100 --json status \
+        busy=$(gh run list --repo eBIRForms/eBIRForms --branch "$branch" --limit 100 --json status \
             --jq '[.[] | select(.status != "completed")] | length' </dev/null)
         if [ "$busy" = 0 ]; then
             git push "$remote" --delete "$branch" </dev/null
@@ -305,9 +377,9 @@ ci-batch-verify branch:
 # After a batch of merges: a push to main runs only the quick checks. Also what the nightly run does, on demand.
 # Start a complete run of main: every suite of ci.yml and nsh.yml on all three systems
 ci-main:
-    gh workflow run ci.yml --repo hexuria/buwiz-forms --ref main -f systems=all -f suites=all
-    gh workflow run nsh.yml --repo hexuria/buwiz-forms --ref main -f systems=all -f suites=all
-    @echo "https://github.com/hexuria/buwiz-forms/actions?query=branch%3Amain+event%3Aworkflow_dispatch"
+    gh workflow run ci.yml --repo eBIRForms/eBIRForms --ref main -f systems=all -f suites=all
+    gh workflow run nsh.yml --repo eBIRForms/eBIRForms --ref main -f systems=all -f suites=all
+    @echo "https://github.com/eBIRForms/eBIRForms/actions?query=branch%3Amain+event%3Aworkflow_dispatch"
 
 # Automated tab-walk over the generated form corpus (tools/formgen/tab_check.py).
 # Omit the slug to walk every form in forms/. Artifacts (tab.json, page-<N>.png
@@ -701,9 +773,9 @@ _package-mac-appstore args="": build-frozen-html-identity
     # checkouts of the same crate version apart, so a shared folder can link another worktree's bir-core (its forms) with no
     # error, and the package would carry another branch's form data. A CARGO_TARGET_DIR set by the caller still wins.
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/nsh-store}"
-    # A store package comes only from the pinned NSH: the nsh tool built at NSH_PINNED_REF (NSH_TOOLS names its folder,
+    # A store package comes only from the pinned NSH: the nsh tool built at kit_ref in nsh/kit-pins.toml (NSH_TOOLS names its folder,
     # docs/platforms/ios.md) and the ../nsh checkout beside this one at that commit. Anything else is refused.
-    pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$root/.github/workflows/nsh.yml" | head -1)"
+    pin="$({{PYTHON}} "$root/scripts/kit_pins.py" get kit_ref)"
     tool="$(nsh --version 2>/dev/null || echo missing)"
     tool_ref="$(printf '%s' "$tool" | sed -n 's/.*(\([0-9a-f]\{7,\}\)).*/\1/p')"
     kit="$(git -C "$root/../nsh" rev-parse HEAD 2>/dev/null || true)"
@@ -828,6 +900,8 @@ play-bundle *args:
         BUILD="$(uv run scripts/bump_build.py --print-next)"
     fi
     case "$BUILD" in ''|*[!0-9]*) echo "Invalid build number: $BUILD" >&2; exit 1 ;; esac
+    # STORE_GMAIL=1 without both Google values is refused before the build, not by the bundle check after it.
+    {{PYTHON}} scripts/play_bundle_guard.py gmail-env
     TARGET_SDK="$({{PYTHON}} -c 'import json; print(json.load(open("nsh/nsh.json"))["android"]["targetSdk"])')"
     # The build folder is this checkout's own (target/play-bundle) unless CARGO_TARGET_DIR is set: Cargo cannot tell two
     # checkouts of the same crate version apart in a shared folder, so a bundle could link another worktree's bir-core,
@@ -853,13 +927,23 @@ play-bundle *args:
         WRAPPER="${NSH_WRAPPER:-$DEFAULT_WRAPPER}"
         [ -x "$WRAPPER" ] || { echo "❌ No $WRAPPER: run scripts/setup-linux-nsh.sh (NSH_TOOLS=<folder> for a fresh one)." >&2; exit 1; }
         {{PYTHON}} scripts/play_bundle_guard.py wrapper "$WRAPPER" "$root/nsh" "$TOOLS" "$HOME"
+        # A caller's CARGO_TARGET_DIR outside the container's mounts disappears with it: refuse before the build.
+        if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+            {{PYTHON}} scripts/play_bundle_guard.py target-dir "$CARGO_TARGET_DIR" --home "$HOME" --root "$root" --root "$(cd "$root/.." && pwd)/nsh" --root "$TOOLS" --wrapper "$WRAPPER"
+        fi
         export NSH_TOOLS="$TOOLS"
         NSH_RUN=("$WRAPPER")
     fi
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    scripts/build-line.sh --strict
-    PIN="$(sed -n 's/^ *NSH_PINNED_REF: *//p' .github/workflows/nsh.yml | head -1)"
+    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
+    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
+    if [ ${#NSH_RUN[@]} -gt 0 ]; then
+        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
+    else
+        scripts/build-line.sh --strict
+    fi
+    PIN="$({{PYTHON}} scripts/kit_pins.py get kit_ref)"
     HAVE="$(${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh --version 2>/dev/null || true)"
     case "$HAVE" in
         *"(${PIN:0:7})"*) ;;
@@ -912,7 +996,12 @@ play-bundle *args:
     {{PYTHON}} scripts/android_bundle.py prepare "$OUT/{{APP_NAME}}.aab" "$AAB"
     # The proof: the bundle's own library is a release build with the production addresses, under its size ceiling, and
     # carries the Google client exactly when STORE_GMAIL=1.
-    {{PYTHON}} scripts/android_bundle.py check "$AAB" --package com.buwiz.ebirforms --version-code "$BUILD" --target-sdk "$TARGET_SDK" ${GMAIL[@]+"${GMAIL[@]}"}
+    if ! {{PYTHON}} scripts/android_bundle.py check "$AAB" --package com.buwiz.ebirforms --version-code "$BUILD" --target-sdk "$TARGET_SDK" ${GMAIL[@]+"${GMAIL[@]}"}; then
+        # A refused bundle never keeps the signable name: play-sign signs the newest unsigned bundle, and this one is not it.
+        mv -f "$AAB" "${AAB%.aab}-refused.aab"
+        echo "❌ the bundle failed its check and was moved aside: ${AAB%.aab}-refused.aab" >&2
+        exit 1
+    fi
     echo "✅ $AAB ({{VERSION}}, versionCode $BUILD, unsigned): the owner signs it with just play-sign"
 
 [windows]
@@ -944,17 +1033,24 @@ play-sign bundle="":
     [ -f "$KEYSTORE" ] || { echo "❌ No upload key at $KEYSTORE (just play-upload-key, once)." >&2; exit 1; }
     AAB="{{bundle}}"
     if [ -z "$AAB" ]; then
-        AAB="$(ls -t {{RELEASE_DIR}}/{{APP_NAME}}-Android-*.aab 2>/dev/null | grep -v -- '-signed\.aab$' | head -1 || true)"
+        AAB="$(ls -t {{RELEASE_DIR}}/{{APP_NAME}}-Android-*.aab 2>/dev/null | grep -v -- '-signed\.aab$' | grep -v -- '-refused\.aab$' | head -1 || true)"
     fi
     [ -f "$AAB" ] || { echo "❌ No bundle to sign: run just play-bundle first." >&2; exit 1; }
     if unzip -l "$AAB" | grep -q ' META-INF/'; then
         echo "❌ $AAB is already signed: sign the unsigned bundle play-bundle wrote." >&2; exit 1
     fi
+    # Only a bundle whose check passes is signed, and what is signed is a private copy: the original path is
+    # never read again, so a concurrent play-bundle recreating it cannot change what the signature covers.
+    STAGE="$({{PYTHON}} scripts/play_sign_guard.py stage "$AAB")" || exit 1
+    COPY="${STAGE% *}"; SHA="${STAGE##* }"
     JDK="$(just _play-jdk)"
     SIGNED="${AAB%.aab}-signed.aab"
-    cp "$AAB" "$SIGNED"
-    "$JDK/jarsigner" -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KEYSTORE" "$SIGNED" upload
-    "$JDK/jarsigner" -verify "$SIGNED" | grep -q "jar verified" || { echo "❌ $SIGNED does not verify." >&2; exit 1; }
+    # The sha256 is proved again immediately before jarsigner reads the copy; any change since the check refuses.
+    {{PYTHON}} scripts/play_sign_guard.py verify "$COPY" "$SHA" || { rm -rf "$(dirname "$COPY")"; exit 1; }
+    "$JDK/jarsigner" -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KEYSTORE" "$COPY" upload
+    "$JDK/jarsigner" -verify "$COPY" | grep -q "jar verified" || { rm -rf "$(dirname "$COPY")"; echo "❌ the signed copy does not verify." >&2; exit 1; }
+    cp "$COPY" "$SIGNED"
+    rm -rf "$(dirname "$COPY")"
     echo "✅ $SIGNED: drag it into the Play Console (Test and release > the track > Create new release)."
     open -R "$SIGNED"
 
@@ -1001,9 +1097,9 @@ ios-appstore: build-frozen-html-identity
     # checkouts of the same crate version apart, so a shared folder can link another worktree's bir-core (its forms) with no
     # error, and the package would carry another branch's form data. A CARGO_TARGET_DIR set by the caller still wins.
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/nsh-store}"
-    # A store package comes only from the pinned NSH: the nsh tool built at NSH_PINNED_REF (NSH_TOOLS names its folder,
+    # A store package comes only from the pinned NSH: the nsh tool built at kit_ref in nsh/kit-pins.toml (NSH_TOOLS names its folder,
     # docs/platforms/ios.md) and the ../nsh checkout beside this one at that commit. Anything else is refused.
-    pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$root/.github/workflows/nsh.yml" | head -1)"
+    pin="$({{PYTHON}} "$root/scripts/kit_pins.py" get kit_ref)"
     tool="$(nsh --version 2>/dev/null || echo missing)"
     tool_ref="$(printf '%s' "$tool" | sed -n 's/.*(\([0-9a-f]\{7,\}\)).*/\1/p')"
     kit="$(git -C "$root/../nsh" rev-parse HEAD 2>/dev/null || true)"
@@ -1079,6 +1175,7 @@ nsh-check *args="":
     #!/usr/bin/env bash
     set -euo pipefail
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
+    {{PYTHON}} scripts/check_nsh_cli_pin.py
     cd nsh
     exec nsh check {{args}}
 
@@ -1090,6 +1187,8 @@ nsh-check *args="":
     $tools = if ($env:NSH_TOOLS) { $env:NSH_TOOLS } else { "$HOME\BuwizNsh\tools" }
     $env:PATH = "$tools\bin;$env:PATH"
     if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "$HOME\BuwizNsh\target-nsh" }
+    python scripts\check_nsh_cli_pin.py
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Set-Location nsh
     nsh check {{args}}
     exit $LASTEXITCODE
@@ -1136,12 +1235,11 @@ nsh-build *args="":
 nsh-test *args="":
     #!/usr/bin/env bash
     set -euo pipefail
-    export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
+    source scripts/test-env-prologue.sh
+    export PATH="${NSH_TOOLS:-$BIR_TEST_REAL_HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$BIR_TEST_REAL_HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
-    export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
-    unset BIR_SFTP_LIVE BIR_DATABASE_PATH
     cd nsh
     args=({{args}})
     has_path=0 skip=0 filter=()
@@ -1177,9 +1275,10 @@ nsh-test *args="":
 nsh-test *args="":
     #!pwsh -NoProfile
     $ErrorActionPreference = 'Stop'
-    $tools = if ($env:NSH_TOOLS) { $env:NSH_TOOLS } else { "$HOME\BuwizNsh\tools" }
+    . ./scripts/test-env-prologue.ps1
+    $tools = if ($env:NSH_TOOLS) { $env:NSH_TOOLS } else { "$env:BIR_TEST_REAL_HOME\BuwizNsh\tools" }
     $env:PATH = "$tools\bin;$env:PATH"
-    if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "$HOME\BuwizNsh\target-nsh" }
+    if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "$env:BIR_TEST_REAL_HOME\BuwizNsh\target-nsh" }
     # The provenance line is information, never a reason to stop: without git on the PATH (a source copy, or a
     # caller's own narrow PATH) it says so instead of ending the recipe under ErrorActionPreference Stop (#412).
     $git = Get-Command git -ErrorAction SilentlyContinue
@@ -1187,9 +1286,6 @@ nsh-test *args="":
     $kit = if ($git) { (git -C ..\nsh rev-parse --short=8 HEAD) 2>$null } else { 'unknown (git not found)' }
     $tool = (nsh --version) 2>$null; $cargoVersion = (cargo --version) 2>$null
     [Console]::Error.WriteLine("build: app $app, nsh $kit beside it, tool $tool, $cargoVersion, folder $env:CARGO_TARGET_DIR")
-    $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
-    Remove-Item Env:BIR_SFTP_LIVE -ErrorAction SilentlyContinue
-    Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue
     Set-Location nsh
     $given = @'
     {{args}}
@@ -1224,7 +1320,7 @@ nsh-test *args="":
 # Refuses a database path inside the owner's live data, the migrated copy or the migration folder (Hard rules 2 and 3).
 # The same checks as the door's guard (nsh/src/guards.rs, which a test compares with this script): the home folder
 # is the account's own from the password database, never $HOME; the path is resolved through symlinks and ".."; and
-# it is refused by name, by device+inode (macOS reaches one folder as /Users/u/x and as /System/Volumes/Data/Users/u/x,
+# it is refused by name, by device+inode (macOS reaches one folder as /Users/<name>/x and as /System/Volumes/Data/Users/<name>/x,
 # and a volume may ignore case: an ancestor that IS a protected folder is refused), and as a hard link to a file
 # directly inside a protected folder.
 [private]
@@ -1233,14 +1329,16 @@ _nsh-db-guard db:
     #!/usr/bin/env bash
     set -euo pipefail
     [ -n {{quote(db)}} ] || exit 0
-    python3 -I - {{quote(db)}} <<'PY'
+    python3 -I - {{quote(db)}} "dev.goldcoders.bir" <<'PY'
     import os
     import pwd
     import sys
 
     home = pwd.getpwuid(os.getuid()).pw_dir
+    app_id = sys.argv[2]
     protected = [
         home + "/Library/Group Containers/group.dev.goldcoders.bir",
+        home + "/Library/Application Support/" + app_id,
         home + "/BuwizNsh/data",
         home + "/BuwizNsh/migration",
     ]
@@ -1401,6 +1499,8 @@ nsh-run db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_nsh-db-guard 
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     unset BIR_SFTP_LIVE
     if [ -n "{{db}}" ]; then export BIR_DATABASE_PATH="{{db}}"; else unset BIR_DATABASE_PATH; fi
+    export BIR_GUARD_KEEP="BIR_DATABASE_PATH"
+    source scripts/dotenv-skip-guard.sh
     cd nsh
     exec nsh run --target macos {{args}}
 
@@ -1414,33 +1514,117 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     set -euo pipefail
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || { echo "nsh-run-agent: set GPUI_AGENT_TOKEN first"; exit 1; }
     root="$(pwd -P)"
+    # A Linux nsh2404 wrapper is written for one checkout; make it refuse another worktree rather than silently build it.
+    export NSH_APP_DIR="$root/nsh"
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
-    export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
+    export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1
+    if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+        for seam in BIR_DEVICE_DIR BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE; do
+            if [ -f .env ] && grep -qE "^[[:space:]]*(export[[:space:]]+)?$seam[[:space:]]*=" .env; then
+                echo "nsh-run-agent: $seam is in .env; the device folder must come from the runner, never the repository .env" >&2
+                exit 1
+            fi
+        done
+    fi
+    if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+        export BIR_AUTH_BYPASS=0
+        : "${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR}" "${BIR_DATABASE_PATH:?nsh-run-agent: mock mode needs BIR_DATABASE_PATH}"
+        [ "${E2E_MOCK_ACCOUNT_URL:-}" = "http://127.0.0.1:3008" ] || { echo "nsh-run-agent: E2E_MOCK_ACCOUNT_URL must be http://127.0.0.1:3008 for --accounts mock" >&2; exit 1; }
+        export BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
+    elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+        bash scripts/e2e-test-account-marker.sh
+        unset E2E_ACCOUNTS_TEST_RUN_DIR E2E_ACCOUNTS_TEST_RUNNER_FILE E2E_ACCOUNTS_TEST_RUNNER_TOKEN VERIFICATION_CODE
+        export BIR_AUTH_BYPASS=0
+        : "${BIR_DEVICE_DIR:?nsh-run-agent: test mode needs BIR_DEVICE_DIR}" "${BIR_DATABASE_PATH:?nsh-run-agent: test mode needs BIR_DATABASE_PATH}"
+        export BUWIZ_SERVER_URL=https://api.buwiz.com BUWIZ_ACCOUNT_URL=https://account.buwiz.com
+    else
+        export BIR_AUTH_BYPASS=1
+        unset BIR_DEVICE_DIR BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE
+    fi
+    # On Linux the pinned nsh (built in Ubuntu 24.04 for GTK 4) runs in that image through the
+    # wrapper scripts/setup-linux-nsh.sh writes; inside the image already, or on a Mac, it runs as it is.
+    NSH_RUN=()
+    if [ "$(uname -s)" = Linux ] && [ ! -f /.dockerenv ]; then
+        TOOLS="${NSH_TOOLS:-$HOME/BuwizNsh/tools}"
+        REAL_TOOLS="$({{PYTHON}} -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$TOOLS")"
+        SHARED_TOOLS="$({{PYTHON}} -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$HOME/BuwizNsh/tools")"
+        if [ "$REAL_TOOLS" = "$SHARED_TOOLS" ]; then DEFAULT_WRAPPER="$HOME/BuwizNsh/nsh2404.sh"
+        else DEFAULT_WRAPPER="$(dirname "$REAL_TOOLS")/nsh2404-$(basename "$REAL_TOOLS").sh"; fi
+        WRAPPER="${NSH_WRAPPER:-$DEFAULT_WRAPPER}"
+        # The wrapper is used when it is there; without it the agent runs natively, as it did
+        # before the pinned image. NSH_LINUX_WRAPPER=1 makes the image mandatory (a machine that
+        # must never build outside it); then a missing wrapper is the error it was.
+        if [ -x "$WRAPPER" ]; then
+            NSH_RUN=("$WRAPPER")
+        elif [ "${NSH_LINUX_WRAPPER:-}" = 1 ]; then
+            echo "nsh-run-agent: NSH_LINUX_WRAPPER=1 but no $WRAPPER: run scripts/setup-linux-nsh.sh" >&2
+            exit 1
+        fi
+    fi
     export GPUI_AGENT=1 GPUI_AGENT_ADDR="${GPUI_AGENT_ADDR:-127.0.0.1:17421}"
-    # .env (dotenv-load) may hold the live SFTP account and relay: none of it reaches an agent run, dry run or not.
-    unset BIR_SFTP_LIVE BIR_SFTP_HOST BIR_SFTP_PORT BIR_SFTP_USERNAME BIR_SFTP_PASSWORD BIR_SFTP_ACCEPT_ANY_HOST_KEY \
-        BIR_RELAY_URL BUWIZ_RELAY_SEND
+    # .env (dotenv-load) may hold the live SFTP account and relay: the guard below removes every one of them.
     # An account server that is not on this machine neither: a debug build then talks to the local mock.
-    for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL; do
-        if [ -n "${!name:-}" ] && [[ ! "${!name}" =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$) ]]; then unset "$name"; fi
-    done
+    if [ "${E2E_ACCOUNTS:-bypass}" != test ]; then
+        for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL; do
+            if [ -n "${!name:-}" ] && [[ ! "${!name}" =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$) ]]; then unset "$name"; fi
+        done
+    fi
     # The guard read a relative path from here, and the app starts in nsh/: hand it the same file, as an absolute path.
     db={{quote(db)}}
     if [ -n "$db" ]; then
         case "$db" in /*) ;; *) db="$root/$db" ;; esac
         export BIR_DATABASE_PATH="$db"
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+            export BUWIZ_CLOUD_ACCOUNT_FILE="$db.buwiz-cloud-account.json"
+            export BUWIZ_PENDING_SIGN_IN_FILE="$db.buwiz-pending-sign-in.json"
+        fi
     else
         unset BIR_DATABASE_PATH
     fi
+    # A controlled sign-in mode can remove only the sign-in bypass or account/live-send keys through BIR_LAUNCH_REMOVE (names only). The
+    # dry-run, test-mode and no-keychain pins are never removable. The variable itself does not reach the app.
+    launch_remove="$(printf '%s' "${BIR_LAUNCH_REMOVE:-}" | tr ',[:space:]' ' ')"
+    unset BIR_LAUNCH_REMOVE
+    removable=" $(grep -v '^#' scripts/test-guard-removable.txt | tr '\n' ' ') "
+    for name in $launch_remove; do
+        ok=0
+        for listed in $removable; do [ "$listed" = "$name" ] && ok=1; done
+        if [ "$ok" = 1 ]; then unset "$name" "SIMCTL_CHILD_$name"; else echo "nsh-run-agent: $name is not removable in a guarded agent launch" >&2; exit 1; fi
+    done
+    # The app may read the repository .env again at startup: the guard lists every safety name in BIR_DOTENV_SKIP
+    # (names only, never values), so that read can neither put a removed key back nor replace a pin. The names this
+    # recipe manages itself — its mode-dependent sign-in bypass and account servers, the database it resolved, the
+    # device folder and account files a mock or test sign-in needs, the agent caller's token — are kept exactly as
+    # set; every other listed name dotenv-load exported is removed (#751).
+    keep="$(grep -v '^#' scripts/test-guard-keep-agent.txt | tr '\n' ' ')"
+    mock_relay_child=""
+    if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ "${BUWIZ_RELAY_SEND:-}" = 1 ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
+        keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"
+    fi
+    if [ -n "${E2E_MOCK_RELAY:-}" ]; then
+        if [[ "${BIR_RELAY_URL:-}" == *@* ]] || [[ ! "${BIR_RELAY_URL:-}" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+(/|$) ]]; then
+            echo "nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback" >&2
+            exit 1
+        fi
+        if [ "$E2E_MOCK_RELAY" != "${BIR_RELAY_URL:-}" ]; then
+            echo "nsh-run-agent: E2E_MOCK_RELAY does not match the runner-started BIR_RELAY_URL" >&2
+            exit 1
+        fi
+        keep="$keep BIR_RELAY_URL"
+        mock_relay_child="$BIR_RELAY_URL"
+    fi
+    unset E2E_MOCK_RELAY
+    export BIR_GUARD_KEEP="$keep"
+    source scripts/dotenv-skip-guard.sh
     port="${GPUI_AGENT_ADDR##*:}"
     run_args=()
     if [ "{{target}}" = android ] && [ "$(uname -s)" = Linux ]; then
         # The runtimes `nsh run` (dev) and `nsh package` (release) take, checked against the pin: a runtime that is a
         # link into a checkout's build folder, or was built at another commit, made every test on it a test of another NSH.
-        pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$root/.github/workflows/nsh.yml" | head -1)"
+        pin="$({{PYTHON}} "$root/scripts/kit_pins.py" get kit_ref)"
         for variant in dev release; do
             dir="${NSH_RUNTIME:-$HOME/BuwizNsh/tools/runtime}/android/$variant"
             if [ -L "$dir" ] || [ "$(cat "$dir/nsh-ref" 2>/dev/null || true)" != "$pin" ]; then
@@ -1460,7 +1644,26 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # adds one): forward both. The window plane reads its switch and address from the launch intent's extras, so a
         # second background job relaunches the host with them once the first launch is up (android-handoff.sh plug).
         export BUWIZ_ANDROID_DEV=1
-        export BUWIZ_ANDROID_DEV_ENV="EBIR_TEST_ENV=1;BIR_AUTH_BYPASS=1;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1;GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
+        android_dev_env="EBIR_TEST_ENV=1"
+        if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env="$android_dev_env;BIR_AUTH_BYPASS=$BIR_AUTH_BYPASS"; fi
+        android_dev_env="$android_dev_env;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1"
+        account_settings=""
+        device_settings=""
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+            account_settings="BUWIZ_SERVER_URL=$E2E_MOCK_ACCOUNT_URL;BUWIZ_ACCOUNT_URL=$E2E_MOCK_ACCOUNT_URL;"
+        fi
+        # Test mode names no account host here: the production pair is the crate build's own, passed into the
+        # Linux image by the wrapper's test-mode exception (scripts/setup-linux-nsh.sh). Baking them would make
+        # the wrapper refuse the whole development list, seam included, as not this machine's own.
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+            device_settings="BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DEVICE_DIR};BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DATABASE_PATH};"
+        fi
+        export BUWIZ_ANDROID_DEV_ENV="${android_dev_env};${account_settings}${device_settings}GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+            # Those paths are device-side on Android. Leave them exported and the host-side describe/build tools read
+            # them as their own desktop paths; the Android app receives the same values only through the baked list.
+            unset BIR_DEVICE_DIR BIR_DATABASE_PATH BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE
+        fi
         # One adb and one device for the whole launch: the SDK's adb and the device nsh starts the app on, checked before
         # anything is built (nsh/agent/android-handoff.sh). The writer ends with this launcher: a failed or cancelled launch
         # writes no token afterwards.
@@ -1484,8 +1687,38 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # the window plane's switch and address as GPUI_AGENT / GPUI_AGENT_ADDR and its token into the host's data container
         # (nsh/agent/ios-handoff.sh, in the background until this launcher dies). The data plane listens on the port after
         # the window's (src/agent.rs choose() adds one).
-        unset SIMCTL_CHILD_BIR_SFTP_LIVE SIMCTL_CHILD_BIR_DATABASE_PATH
-        export SIMCTL_CHILD_BUWIZ_NO_KEYCHAIN=1 SIMCTL_CHILD_EBIR_TEST_ENV=1 SIMCTL_CHILD_BIR_AUTH_BYPASS=1 SIMCTL_CHILD_BIR_SFTP_DRY_RUN=1
+        # The guard already removed every SIMCTL_CHILD_ twin dotenv-load exported; this block re-pins the
+        # ones the child must carry and nothing else.
+        export SIMCTL_CHILD_BUWIZ_NO_KEYCHAIN=1 SIMCTL_CHILD_EBIR_TEST_ENV=1 SIMCTL_CHILD_BIR_SFTP_DRY_RUN=1
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ "${BUWIZ_RELAY_SEND:-}" = 1 ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
+            export SIMCTL_CHILD_BUWIZ_RELAY_SEND=1 SIMCTL_CHILD_BUWIZ_TRUST_KEYS="$BUWIZ_TRUST_KEYS"
+        else
+            unset SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS
+        fi
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+            export SIMCTL_CHILD_BIR_AUTH_BYPASS=0
+            export SIMCTL_CHILD_BIR_DEVICE_DIR="${BIR_DEVICE_DIR:?nsh-run-agent: controlled account mode needs BIR_DEVICE_DIR}"
+            if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+                export SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
+            else
+                export SIMCTL_CHILD_BUWIZ_SERVER_URL="$BUWIZ_SERVER_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$BUWIZ_ACCOUNT_URL"
+            fi
+            case "$mock_relay_child" in
+                "") unset SIMCTL_CHILD_BIR_RELAY_URL ;;
+                *) export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child" ;;
+            esac
+            unset SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS
+            if [ -n "$db" ]; then
+                export SIMCTL_CHILD_BUWIZ_CLOUD_ACCOUNT_FILE="$db.buwiz-cloud-account.json" SIMCTL_CHILD_BUWIZ_PENDING_SIGN_IN_FILE="$db.buwiz-pending-sign-in.json"
+            fi
+        else
+            case "${BIR_AUTH_BYPASS:-}" in
+                1) export SIMCTL_CHILD_BIR_AUTH_BYPASS=1 ;;
+                "") unset SIMCTL_CHILD_BIR_AUTH_BYPASS ;;
+                *) export SIMCTL_CHILD_BIR_AUTH_BYPASS="$BIR_AUTH_BYPASS" ;;
+            esac
+            unset SIMCTL_CHILD_BIR_DEVICE_DIR
+        fi
         export SIMCTL_CHILD_BIR_AGENT_TOKEN="$GPUI_AGENT_TOKEN"
         export SIMCTL_CHILD_GPUI_AGENT=1 SIMCTL_CHILD_GPUI_AGENT_ADDR="127.0.0.1:$port"
         if [ -n "$db" ]; then export SIMCTL_CHILD_BIR_DATABASE_PATH="$db"; fi
@@ -1498,7 +1731,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         echo "nsh-run-agent: window plane on 127.0.0.1:$port, data plane on 127.0.0.1:$((port + 1))"
     fi
     cd nsh
-    CARGO="$root/nsh/agent/cargo-with-agent.sh" exec nsh run --target {{target}} "${run_args[@]}" {{args}}
+    CARGO="$root/nsh/agent/cargo-with-agent.sh" exec "${NSH_RUN[@]}" nsh run --target {{target}} "${run_args[@]}" {{args}}
 
 # Windows: the same in PowerShell (target windows, or android with the emulator and adb on this machine). $CARGO is
 # nsh/agent/cargo-with-agent.cmd, the counterpart of cargo-with-agent.sh.
@@ -1528,15 +1761,58 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     [Console]::Error.WriteLine("build: app $app, nsh $kit beside it, tool $tool, $cargoVersion, folder $env:CARGO_TARGET_DIR")
     if (-not $env:GPUI_AGENT_TOKEN) { "nsh-run-agent: set GPUI_AGENT_TOKEN first"; exit 1 }
     $root = (Get-Location).ProviderPath
-    $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
-    # .env (dotenv-load) may hold the live SFTP account and relay: none of it reaches an agent run, dry run or not.
-    foreach ($name in 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND') {
-        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+    $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_SFTP_DRY_RUN = '1'
+    if ($env:E2E_ACCOUNTS -eq 'mock') {
+        $env:BIR_AUTH_BYPASS = '0'
+        if (-not $env:BIR_DEVICE_DIR) { [Console]::Error.WriteLine('nsh-run-agent: mock mode needs BIR_DEVICE_DIR'); exit 1 }
+        if (-not $env:BIR_DATABASE_PATH) { [Console]::Error.WriteLine('nsh-run-agent: mock mode needs BIR_DATABASE_PATH'); exit 1 }
+        if ($env:E2E_MOCK_ACCOUNT_URL -ne 'http://127.0.0.1:3008') { [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_ACCOUNT_URL must be http://127.0.0.1:3008 for --accounts mock'); exit 1 }
+        $env:BUWIZ_SERVER_URL = $env:E2E_MOCK_ACCOUNT_URL; $env:BUWIZ_ACCOUNT_URL = $env:E2E_MOCK_ACCOUNT_URL
+    } elseif ($env:E2E_ACCOUNTS -eq 'test') {
+        foreach ($markerName in 'E2E_ACCOUNTS_TEST_RUN_DIR', 'E2E_ACCOUNTS_TEST_RUNNER_FILE', 'E2E_ACCOUNTS_TEST_RUNNER_TOKEN') {
+            if ((Test-Path .env) -and (Select-String -Path .env -Pattern ("^\s*(export\s+)?" + [regex]::Escape($markerName) + "\s*=") -Quiet)) {
+                [Console]::Error.WriteLine("nsh-run-agent: $markerName is in .env; only the e2e runner's per-run marker may enable --accounts test")
+                exit 1
+            }
+        }
+        if (-not $env:E2E_ACCOUNTS_TEST_RUN_DIR -or -not $env:E2E_ACCOUNTS_TEST_RUNNER_FILE -or -not $env:E2E_ACCOUNTS_TEST_RUNNER_TOKEN) {
+            [Console]::Error.WriteLine('nsh-run-agent: --accounts test must be launched by the e2e runner'); exit 1
+        }
+        if (-not (Test-Path -LiteralPath $env:E2E_ACCOUNTS_TEST_RUNNER_FILE -PathType Leaf)) { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker file does not exist'); exit 1 }
+        try { $testRunDir = (Resolve-Path -LiteralPath $env:E2E_ACCOUNTS_TEST_RUN_DIR).ProviderPath } catch { [Console]::Error.WriteLine('nsh-run-agent: the test-account run folder does not exist'); exit 1 }
+        try { $markerFile = (Resolve-Path -LiteralPath $env:E2E_ACCOUNTS_TEST_RUNNER_FILE).ProviderPath } catch { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker file does not exist'); exit 1 }
+        if (-not $markerFile.StartsWith($testRunDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker is outside its run folder'); exit 1 }
+        if ((Get-Content -LiteralPath $markerFile -Raw).TrimEnd() -cne $env:E2E_ACCOUNTS_TEST_RUNNER_TOKEN) { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker does not match'); exit 1 }
+        foreach ($markerName in 'E2E_ACCOUNTS_TEST_RUN_DIR', 'E2E_ACCOUNTS_TEST_RUNNER_FILE', 'E2E_ACCOUNTS_TEST_RUNNER_TOKEN', 'VERIFICATION_CODE') { Remove-Item "Env:$markerName" -ErrorAction SilentlyContinue }
+        $env:BIR_AUTH_BYPASS = '0'
+        if (-not $env:BIR_DEVICE_DIR) { [Console]::Error.WriteLine('nsh-run-agent: test mode needs BIR_DEVICE_DIR'); exit 1 }
+        if (-not $env:BIR_DATABASE_PATH) { [Console]::Error.WriteLine('nsh-run-agent: test mode needs BIR_DATABASE_PATH'); exit 1 }
+        $env:BUWIZ_SERVER_URL = 'https://api.buwiz.com'; $env:BUWIZ_ACCOUNT_URL = 'https://account.buwiz.com'
+    } else {
+        $env:BIR_AUTH_BYPASS = '1'
+        Remove-Item Env:BIR_DEVICE_DIR -ErrorAction SilentlyContinue
+        Remove-Item Env:BUWIZ_CLOUD_ACCOUNT_FILE -ErrorAction SilentlyContinue
+        Remove-Item Env:BUWIZ_PENDING_SIGN_IN_FILE -ErrorAction SilentlyContinue
     }
+    if ($env:E2E_ACCOUNTS -eq 'mock' -or $env:E2E_ACCOUNTS -eq 'test') {
+        foreach ($seam in 'BIR_DEVICE_DIR', 'BUWIZ_CLOUD_ACCOUNT_FILE', 'BUWIZ_PENDING_SIGN_IN_FILE') {
+            if ((Test-Path .env) -and (Select-String -Path .env -Pattern ("^\s*(export\s+)?" + $seam + "\s*=") -Quiet)) {
+                [Console]::Error.WriteLine("nsh-run-agent: $seam is in .env; the device folder must come from the runner, never the repository .env")
+                exit 1
+            }
+        }
+        if ($env:BIR_DATABASE_PATH) {
+            $env:BUWIZ_CLOUD_ACCOUNT_FILE = "$($env:BIR_DATABASE_PATH).buwiz-cloud-account.json"
+            $env:BUWIZ_PENDING_SIGN_IN_FILE = "$($env:BIR_DATABASE_PATH).buwiz-pending-sign-in.json"
+        }
+    }
+    # .env (dotenv-load) may hold the live SFTP account and relay: the guard below removes every one of them.
     # An account server that is not on this machine neither: a debug build then talks to the local mock.
-    foreach ($name in 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL') {
-        $value = [Environment]::GetEnvironmentVariable($name)
-        if ($value -and $value -notmatch '^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+    if ($env:E2E_ACCOUNTS -ne 'test') {
+        foreach ($name in 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL') {
+            $value = [Environment]::GetEnvironmentVariable($name)
+            if ($value -and $value -notmatch '^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+        }
     }
     $env:GPUI_AGENT = '1'
     if (-not $env:GPUI_AGENT_ADDR) { $env:GPUI_AGENT_ADDR = '127.0.0.1:17421' }
@@ -1576,13 +1852,57 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     # path is the one the guard checked, from here, not from nsh/.
     $db = $env:db
     if ($db) { $env:BIR_DATABASE_PATH = [IO.Path]::GetFullPath($db, $root) } else { Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue }
+    if ($env:E2E_ACCOUNTS -eq 'mock' -and $db) {
+        $env:BUWIZ_CLOUD_ACCOUNT_FILE = "$($env:BIR_DATABASE_PATH).buwiz-cloud-account.json"
+        $env:BUWIZ_PENDING_SIGN_IN_FILE = "$($env:BIR_DATABASE_PATH).buwiz-pending-sign-in.json"
+    }
+    # A controlled sign-in mode can remove only the sign-in bypass or account/live-send keys through BIR_LAUNCH_REMOVE (names only). The
+    # dry-run, test-mode and no-keychain pins are never removable. The variable itself does not reach the app.
+    $launchRemove = @()
+    if ($env:BIR_LAUNCH_REMOVE) { $launchRemove = @($env:BIR_LAUNCH_REMOVE -split '[,\s]+' | Where-Object { $_ }) }
+    Remove-Item Env:BIR_LAUNCH_REMOVE -ErrorAction SilentlyContinue
+    $removable = ' ' + ((Get-Content scripts/test-guard-removable.txt | Where-Object { $_ -and -not $_.StartsWith('#') }) -join ' ') + ' '
+    foreach ($name in $launchRemove) {
+        if (-not ($removable.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) -ceq $name)) {
+            [Console]::Error.WriteLine("nsh-run-agent: $name is not removable in a guarded agent launch")
+            exit 1
+        }
+        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+    }
+    # One shared guard with Unix: scripts/test-guard-names.txt, the removals, the pins and the skip list, so the
+    # app's own .env read can neither put a removed key back nor replace a pin. The names this recipe manages
+    # itself (its mode-dependent sign-in bypass and account servers, the database it resolved, the device folder
+    # and account files a mock or test sign-in needs, the agent caller's token) are kept exactly as set; every
+    # other listed name dotenv-load exported is removed (#751).
+    $keep = @((Get-Content scripts/test-guard-keep-agent.txt | Where-Object { $_ -and -not $_.StartsWith('#') }))
+    if ($env:E2E_ACCOUNTS -eq 'mock' -and $env:BUWIZ_RELAY_SEND -eq '1' -and $env:BUWIZ_TRUST_KEYS) { $keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS') }
+    $guardKeep = $keep -join ' '
+    if ($env:E2E_MOCK_RELAY) {
+        if ($env:BIR_RELAY_URL.Contains('@') -or $env:BIR_RELAY_URL -notmatch '^http://(localhost|127\.0\.0\.1|\[::1\]):\d+(/|$)') {
+            [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback')
+            exit 1
+        }
+        if ($env:E2E_MOCK_RELAY -cne $env:BIR_RELAY_URL) {
+            [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_RELAY does not match the runner-started BIR_RELAY_URL')
+            exit 1
+        }
+        $guardKeep = "$guardKeep BIR_RELAY_URL"
+    }
+    Remove-Item Env:E2E_MOCK_RELAY -ErrorAction SilentlyContinue
+    $env:BIR_GUARD_KEEP = $guardKeep
+    . ./scripts/test-guard-prologue.ps1
     if ('{{target}}' -eq 'android') {
         # Same Android hand-off as the Unix recipe: the dry-run switches and the data plane's switch and address are baked
         # into the development build (nsh/src/dev_env.rs); the token is not — it goes into the host's private files with
         # `run-as` once `nsh run` installs it, over stdin so it is in no process's arguments (src/agent.rs, take_token).
         $port = [int](($env:GPUI_AGENT_ADDR -split ':')[-1])
         $env:BUWIZ_ANDROID_DEV = '1'
-        $env:BUWIZ_ANDROID_DEV_ENV = "EBIR_TEST_ENV=1;BIR_AUTH_BYPASS=1;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1;GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
+        $androidDevEnv = 'EBIR_TEST_ENV=1'
+        if ($env:BIR_AUTH_BYPASS) { $androidDevEnv += ";BIR_AUTH_BYPASS=$env:BIR_AUTH_BYPASS" }
+        $androidDevEnv += ";BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1"
+        $accountSettings = if ($env:E2E_ACCOUNTS -eq 'mock') { "BUWIZ_SERVER_URL=$($env:E2E_MOCK_ACCOUNT_URL);BUWIZ_ACCOUNT_URL=$($env:E2E_MOCK_ACCOUNT_URL);" } else { '' }
+        $deviceSettings = if ($env:E2E_ACCOUNTS -eq 'mock') { "BIR_DEVICE_DIR=$($env:BIR_DEVICE_DIR);BIR_DATABASE_PATH=$($env:BIR_DATABASE_PATH);" } else { '' }
+        $env:BUWIZ_ANDROID_DEV_ENV = "$androidDevEnv;$($accountSettings)$($deviceSettings)GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
         # adb is the one nsh itself runs: in the SDK it finds (ANDROID_HOME, ANDROID_SDK_ROOT, then Android Studio's
         # default place), not whichever is on PATH. Checked here, before anything is built or launched.
         $sdkRoot = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT) | Where-Object { $_ } | Select-Object -First 1
@@ -1688,7 +2008,9 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
                 & $adb -s $serial shell run-as $pkg true 2>$null | Out-Null
                 if ($LASTEXITCODE -eq 0) {
                     & $adb -s $serial forward "tcp:$port" "tcp:$port" 2>$null | Out-Null
+                    if ($LASTEXITCODE) { [Console]::Error.WriteLine("nsh-run-agent: adb forward failed for $serial"); exit 1 }
                     & $adb -s $serial forward "tcp:$($port + 1)" "tcp:$($port + 1)" 2>$null | Out-Null
+                    if ($LASTEXITCODE) { [Console]::Error.WriteLine("nsh-run-agent: adb forward failed for $serial"); exit 1 }
                     $forwarded = $true
                     & $storeToken "run-as $pkg sh -c 'umask 077 && [ -f files/gpui-agent-token ] || { cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token; }'"
                     # `nsh run` launches with `am start -S`: the process it starts has a pid not yet seen —
@@ -1699,6 +2021,10 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
                     elseif ($hostPid -and $hostPid -ne $seenPid) {
                         & $storeToken "run-as $pkg sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'"
                         & $adb -s $serial shell am start -S -n "$pkg/com.longbridge.nsh.DevActivity" --es url "ws://127.0.0.1:$devport/ws" --es GPUI_AGENT 1 --es GPUI_AGENT_ADDR "127.0.0.1:$port" 2>$null | Out-Null
+                        if ($LASTEXITCODE) {
+                            [Console]::Error.WriteLine("nsh-run-agent: am start failed for $serial")
+                            exit 1
+                        }
                         return
                     }
                 }
@@ -1747,10 +2073,33 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
 e2e target="check" suite="smoke" *args="":
     {{PYTHON}} scripts/e2e {{quote(target)}} {{quote(suite)}} {{args}}
 
+# Microsoft Store screenshots on a seeded scratch device; default Windows, pass another target only for a port of the suite.
+store-shots target="windows" *args="":
+    {{PYTHON}} scripts/store_window_restore.py wrap {{quote(target)}} -- {{PYTHON}} scripts/e2e {{quote(target)}} store-shots --accounts mock {{args}}
+
+# App Store screenshots on a seeded scratch device; default iOS, pass macos/linux/windows/android for another target.
+# On iOS/macOS the runner then writes opaque 8-bit RGB listing PNGs to <evidence>/apple-store and validates them.
+# For android (the Google Play phone set): set the display to a Play-safe size first — `adb shell wm size 1080x1920`
+# before the run, `adb shell wm size reset` after; no recipe changes wm size silently. Then
+# `python3 scripts/store_shots_play_check.py <evidence>` validates the seven shots against Play's phone rule.
+store-shots-apple target="ios" *args="":
+    {{PYTHON}} scripts/store_window_restore.py wrap {{quote(target)}} -- {{PYTHON}} scripts/store_shots_apple_run.py {{quote(target)}} {{args}}
+
 # NSH: the Android device choice and token hand-off of nsh-run-agent, against a stand-in adb (no device needed).
 [unix]
 nsh-agent-handoff-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/test-env-prologue.sh
     bash nsh/agent/android-handoff.test.sh
+
+# Windows: no variant — the hand-off harness is a bash script exercising the unix hand-off; there is no
+# Windows adb hand-off harness to run. test_dotenv_guard asserts this reason stays with the recipe.
+[windows]
+nsh-agent-handoff-test:
+    #!pwsh -NoProfile
+    [Console]::Error.WriteLine('nsh-agent-handoff-test: the hand-off harness is bash-only; run it on unix. Refusing to pass silently.')
+    exit 1
 
 # Opens real macOS windows for a minute or so. BIR_DATABASE_PATH, if set in the environment, is passed on (and guarded).
 
@@ -1770,7 +2119,8 @@ nsh-agent-check:
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
-    unset BIR_SFTP_LIVE BIR_DATABASE_PATH
+    export BIR_GUARD_KEEP=""
+    source scripts/dotenv-skip-guard.sh
     work="$(mktemp -d)"
     out="$HOME/BuwizNsh/evidence/agent"
     mkdir -p "$out"
@@ -1807,8 +2157,13 @@ nsh-shots name="base" *args="":
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
-    unset BIR_SFTP_LIVE
-    {{just_executable()}} _nsh-db-guard "${BIR_DATABASE_PATH:-}"
+    _caller_db="${BIR_DATABASE_PATH:-}"
+    export BIR_GUARD_KEEP=""
+    source scripts/dotenv-skip-guard.sh
+    {{just_executable()}} _nsh-db-guard "$_caller_db"
+    # The guard removes the name whether the caller or a .env set it; the validated scratch path is given back —
+    # a protected path never reaches here because _nsh-db-guard refused the run first.
+    if [ -n "$_caller_db" ]; then export BIR_DATABASE_PATH="$_caller_db"; fi
     test_file="$(pwd -P)/nsh/shots/{{name}}.test.tsx"
     [ -f "$test_file" ] || { echo "no $test_file: shots tests live in nsh/shots/<name>.test.tsx"; exit 1; }
     out="$HOME/BuwizNsh/evidence/{{name}}"

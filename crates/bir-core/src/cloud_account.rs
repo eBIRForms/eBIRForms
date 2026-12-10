@@ -200,7 +200,7 @@ impl std::fmt::Debug for AccountSecrets {
 }
 
 /// What Settings shows. Tokens never appear here.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct AccountStatus {
     pub server_url: String,
     pub server_url_source: String,
@@ -315,6 +315,10 @@ pub struct StoredAccount {
     /// field existed loads as `false` until the next online refresh.
     #[serde(default)]
     pub practice: bool,
+    /// Unix time when a successful `/me` answer last confirmed `practice`.
+    /// Token rotation and offline paths never renew it: they are not account-status proof.
+    #[serde(default)]
+    pub practice_confirmed_at_unix: i64,
 }
 
 impl std::fmt::Debug for StoredAccount {
@@ -347,6 +351,7 @@ impl StoredAccount {
             email: secrets.email.clone(),
             offline: secrets.offline,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: secrets.practice,
         }
     }
@@ -718,11 +723,11 @@ pub fn refresh_tokens(
 
 /// `GET /me`: user id, email, and whether this is a practice account. An
 /// older server omits `practice`; anything but `true` means a real account.
-pub fn load_profile(
+fn load_profile_answer(
     http: &mut dyn Http,
     server_url: &str,
     access_token: &str,
-) -> Result<(String, Option<String>, bool), CloudError> {
+) -> Result<(String, Option<String>, Option<bool>), CloudError> {
     let response = http.exchange(&HttpRequest {
         method: "GET",
         url: format!("{server_url}/me"),
@@ -743,11 +748,28 @@ pub fn load_profile(
         .and_then(Value::as_str)
         .filter(|email| !email.is_empty())
         .map(str::to_owned);
-    let practice = value
-        .get("practice")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let practice = value.get("practice").and_then(Value::as_bool);
     Ok((user_id, email, practice))
+}
+
+/// The profile's practice bit, when this account server answers one. Older servers without the
+/// bit keep their previous ordinary meaning here; callers that cannot accept that ambiguity decide
+/// their own fail-closed answer.
+pub fn load_profile_with_practice_presence(
+    http: &mut dyn Http,
+    server_url: &str,
+    access_token: &str,
+) -> Result<(String, Option<String>, Option<bool>), CloudError> {
+    load_profile_answer(http, server_url, access_token)
+}
+
+pub fn load_profile(
+    http: &mut dyn Http,
+    server_url: &str,
+    access_token: &str,
+) -> Result<(String, Option<String>, bool), CloudError> {
+    let (user_id, email, practice) = load_profile_answer(http, server_url, access_token)?;
+    Ok((user_id, email, practice.unwrap_or(false)))
 }
 
 /// Keep the access token fresh. A network failure keeps the previous tokens
@@ -856,43 +878,432 @@ pub fn open_browser(url: &str) -> Result<(), String> {
     open::that(url).map_err(|error| error.to_string())
 }
 
-/// Load the desktop account. The keychain wins when it holds a complete
+/// Test instrumentation: how many times the stored account was read from the disk or keychain,
+/// so the owner cache's tests can prove a read never happened.
+#[cfg(any(test, feature = "test-support"))]
+static STORED_ACCOUNT_LOADS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How many stored-account loads this process ran.
+#[cfg(any(test, feature = "test-support"))]
+pub fn stored_account_loads() -> u64 {
+    STORED_ACCOUNT_LOADS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Load the desktop account exactly as it is stored. The keychain wins when it holds a complete
 /// record. Otherwise the private file is used. `Ok(None)` means signed out.
-pub fn load_stored_account() -> Result<Option<StoredAccount>, CloudError> {
-    if let Some(raw) = keyring_load()
-        && let Ok(stored) = StoredAccount::decode(&raw)
-    {
-        return Ok(Some(stored));
+fn load_stored_account_raw() -> Result<Option<StoredAccount>, CloudError> {
+    #[cfg(any(test, feature = "test-support"))]
+    STORED_ACCOUNT_LOADS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if let Some(raw) = keyring_load() {
+        if raw.trim() == SIGNED_OUT_SENTINEL.trim() {
+            return Ok(None);
+        }
+        if let Ok(stored) = StoredAccount::decode(&raw) {
+            return Ok(Some(stored));
+        }
     }
     let path = account_file_path();
-    if !path.exists() {
+    // #4: try_exists, not exists() — a stat ERROR (EACCES, EIO) is a read error, never
+    // "nobody"; exists() would read it as nobody and the daemon would exit for an error.
+    let exists = path.try_exists().map_err(|error| {
+        CloudError::Unexpected(format!("could not read the saved Buwiz account ({error})"))
+    })?;
+    if !exists {
         return Ok(None);
     }
     let raw = std::fs::read_to_string(&path).map_err(|error| {
         CloudError::Unexpected(format!("could not read the saved Buwiz account ({error})"))
     })?;
+    // A definite nobody is the file ABSENT (handled above) or the explicit sign-out
+    // sentinel. Anything else unreadable — zero bytes included — is a READ ERROR, never
+    // nobody: a torn read of the in-place fallback is exactly 0 bytes.
+    if raw.trim() == SIGNED_OUT_SENTINEL.trim() {
+        return Ok(None);
+    }
     StoredAccount::decode(&raw).map(Some)
+}
+
+/// One credential the server revoked but this device could not remove. The token itself is never
+/// written: only its SHA-256 digest, the owner key and the revocation mark. The file blocks reuse of
+/// exactly that credential after a crash or restart; a newer sign-in has another credential and opens.
+#[derive(Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+struct RevokedCredential {
+    origin: String,
+    user_id: String,
+    credential_sha256: String,
+}
+
+fn revoked_file_path() -> PathBuf {
+    let mut path = account_file_path().as_os_str().to_os_string();
+    path.push(".revoked.json");
+    PathBuf::from(path)
+}
+
+fn credential_sha256(credential: &str) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(credential.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn revoked_credentials() -> Result<Vec<RevokedCredential>, CloudError> {
+    let path = revoked_file_path();
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let raw = std::fs::read_to_string(&path).map_err(|error| {
+        CloudError::Unexpected(format!(
+            "could not read the revoked Buwiz sign-in marks ({error})"
+        ))
+    })?;
+    serde_json::from_str(&raw).map_err(|error| {
+        CloudError::Unexpected(format!(
+            "could not read the revoked Buwiz sign-in marks ({error})"
+        ))
+    })
+}
+
+fn write_revoked_credentials(credentials: &[RevokedCredential]) -> Result<(), CloudError> {
+    let path = revoked_file_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| {
+            CloudError::Unexpected(format!(
+                "could not keep the revoked Buwiz sign-in mark ({error})"
+            ))
+        })?;
+    }
+    let raw = serde_json::to_string_pretty(credentials).map_err(|error| {
+        CloudError::Unexpected(format!(
+            "could not keep the revoked Buwiz sign-in mark ({error})"
+        ))
+    })?;
+    let mut temp_name = path.as_os_str().to_os_string();
+    temp_name.push(format!(".write-{}", std::process::id()));
+    let temp = std::path::PathBuf::from(temp_name);
+    let written = (|| -> Result<(), CloudError> {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&temp)
+            .map_err(|error| {
+                CloudError::Unexpected(format!(
+                    "could not keep the revoked Buwiz sign-in mark ({error})"
+                ))
+            })?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+        }
+        file.write_all(raw.as_bytes()).map_err(|error| {
+            CloudError::Unexpected(format!(
+                "could not keep the revoked Buwiz sign-in mark ({error})"
+            ))
+        })?;
+        let _ = file.sync_all();
+        drop(file);
+        std::fs::rename(&temp, &path).map_err(|error| {
+            CloudError::Unexpected(format!(
+                "could not keep the revoked Buwiz sign-in mark ({error})"
+            ))
+        })?;
+        #[cfg(unix)]
+        if let Some(folder) = path.parent().filter(|p| !p.as_os_str().is_empty())
+            && let Ok(folder) = std::fs::File::open(folder)
+        {
+            let _ = folder.sync_all();
+        }
+        Ok(())
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written?;
+    invalidate_shared_cache();
+    Ok(())
+}
+
+fn clear_revoked_credentials() {
+    let _ = std::fs::remove_file(revoked_file_path());
+    invalidate_shared_cache();
+}
+
+/// Persist that `(origin, user_id)`'s credential was revoked at the server. No part of the
+/// credential is written. A stored sign-in matching the mark never answers as a sign-in again.
+pub fn remember_revoked_sign_in(
+    origin: &str,
+    user_id: &str,
+    credential: &str,
+) -> Result<(), CloudError> {
+    let mark = RevokedCredential {
+        origin: origin.to_owned(),
+        user_id: user_id.to_owned(),
+        credential_sha256: credential_sha256(credential),
+    };
+    let mut credentials = revoked_credentials()?;
+    if !credentials.contains(&mark) {
+        credentials.push(mark);
+    }
+    write_revoked_credentials(&credentials)
+}
+
+fn is_marked_revoked(stored: &StoredAccount) -> Result<bool, CloudError> {
+    let origin =
+        crate::rooms::room_origin(&stored.server_url).unwrap_or_else(|_| stored.server_url.clone());
+    let credential = credential_sha256(&stored.refresh_token);
+    Ok(revoked_credentials()?.iter().any(|mark| {
+        mark.origin == origin
+            && mark.user_id == stored.user_id
+            && mark.credential_sha256 == credential
+    }))
+}
+
+/// Load the desktop account. `Ok(None)` means signed out — including a credential with a
+/// persisted revoked mark, which must never reopen a room even though its file could not be removed.
+pub fn load_stored_account() -> Result<Option<StoredAccount>, CloudError> {
+    let stored = load_stored_account_raw()?;
+    match stored {
+        Some(stored) if is_marked_revoked(&stored)? => Ok(None),
+        stored => Ok(stored),
+    }
+}
+
+/// The stored sign-in for a process that re-reads it per unit of work (the headless daemon's
+/// per-batch check, #4): the read holds the account-session lock the save writes under, so a
+/// same-owner refresh is never read back in its write window; and a file whose CONTENT has not
+/// changed answers from memory — no keychain call per batch.
+///
+/// The cache key is the file's content hash with a bounded life, never its modification time:
+/// content comparison is exact on every filesystem, FAT timestamps and network shares
+/// included. A keychain-only sign-in is cache-shaped too (absent file, key None), so its
+/// stale answer could outlive a sign-out by the bounded life — which is why sign-out and
+/// every save invalidate the cache immediately rather than depending on the key.
+struct SharedEntry {
+    key: Option<u64>,
+    at: std::time::Instant,
+    cached: Option<StoredAccount>,
+}
+
+static SHARED_CACHE: std::sync::Mutex<Option<(std::path::PathBuf, SharedEntry)>> =
+    std::sync::Mutex::new(None);
+
+/// #648: sign-out invalidates the shared read's cache immediately — otherwise a keychain-only
+/// sign-in, cache-shaped the same before and after its removal, could outlive the sign-out by
+/// the cache's bounded life. Every writer routes here: the cache never serves across a write.
+pub(crate) fn invalidate_shared_cache() {
+    *SHARED_CACHE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
+/// #648 box 2: the cache key is the file's CONTENT, never its stat — size, mtime and ctime
+/// play no part, so no filesystem's timestamp granularity or missing inode can hide a change.
+fn content_cache_key(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+pub fn load_stored_account_shared() -> Result<Option<StoredAccount>, CloudError> {
+    type Entry = SharedEntry;
+    /// #648: no cached answer is ever older than this. A keychain update whose file write
+    /// failed leaves no mark the cache key can see — so the key alone cannot be trusted
+    /// forever; within the TTL the read goes through and the keychain answer wins.
+    const TTL: std::time::Duration = std::time::Duration::from_secs(1);
+    let _account = crate::account_session::lock();
+    let path = account_file_path();
+    // The revoked mark is outside the sign-in file so a process that still has the sign-in cached
+    // cannot miss the mark's arrival: once it exists the shared cache is bypassed entirely.
+    if revoked_file_path().exists() {
+        return load_stored_account();
+    }
+    // #648: the cache key is the file's CONTENT, never its metadata. A same-length rewrite
+    // inside one mtime tick — or a filesystem that keeps no inode or a weak creation time
+    // (FAT, network shares) — is still a change. The file is small, and reading it costs no
+    // keychain call, which is what the cache exists to save.
+    let key = match std::fs::read(&path) {
+        Ok(bytes) => Some(content_cache_key(&bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        // A stat or read ERROR is no cache shape: read through, where the real error is
+        // reported — never cached as "no file".
+        Err(_) => return load_stored_account(),
+    };
+    let mut cache = SHARED_CACHE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((seen_path, entry)) = cache.as_ref()
+        && *seen_path == path
+        && entry.key == key
+        && entry.at.elapsed() < TTL
+    {
+        return Ok(entry.cached.clone());
+    }
+    let fresh = load_stored_account()?;
+    *cache = Some((
+        path.clone(),
+        Entry {
+            key,
+            at: std::time::Instant::now(),
+            cached: fresh.clone(),
+        },
+    ));
+    Ok(fresh)
 }
 
 /// Write the desktop account to the keychain and the private file.
 /// The file is always written: a keyring build without a real backend can
 /// report success and then forget the secret when the process exits.
-pub fn save_stored_account(stored: &StoredAccount) -> Result<(), CloudError> {
+pub(crate) fn save_stored_account(stored: &StoredAccount) -> Result<(), CloudError> {
     let raw = stored.encode()?;
+    // #648: a SAVE fails closed when its lock cannot be taken — a save that lands outside the
+    // locked ordering can write a signed-out account back, the exact harm the lock exists to
+    // prevent. The exception writers are sign-out and the revoke marks: they fail SAFE (the
+    // signed-out side) and proceed without the lock, because a signed-out state that cannot
+    // be written is the dangerous one. Platforms without a cross-process lock are the
+    // single-process app sandboxes, where the in-process lock is the whole story.
+    let _lock = try_lock_account_file()?;
     let _ = keyring_save(&raw);
-    write_secret_file(&raw)
+    let written = write_secret_file(&raw);
+    if written.is_ok() {
+        clear_revoked_credentials();
+    }
+    invalidate_shared_cache();
+    written
+}
+
+/// #648: save only while the sign-in on disk is still this user on this server — a sign-out
+/// that already removed it is never overwritten back into existence. The check and the write
+/// are one locked section, so a sign-out cannot slip between them either.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn save_stored_account_if(
+    user_id: &str,
+    server_url: &str,
+    stored: &StoredAccount,
+) -> Result<bool, CloudError> {
+    locked_compare_and_save(|current| {
+        let matches = current.is_some_and(|current| {
+            current.user_id == user_id
+                && current.server_url.trim_end_matches('/') == server_url.trim_end_matches('/')
+        });
+        matches.then(|| stored.clone())
+    })
+}
+
+/// The seam probe's save: test-support binaries are separate crates, so they cannot call the
+/// crate-private production save directly. The production API stays crate-private.
+#[cfg(feature = "test-support")]
+pub fn save_stored_account_for_test(stored: &StoredAccount) -> Result<(), CloudError> {
+    save_stored_account(stored)
 }
 
 /// Remove the keychain entry and the private file.
-pub fn clear_stored_account() {
+pub(crate) fn clear_stored_account() {
+    invalidate_shared_cache();
     keyring_delete();
+    // N10: the atomic save's own temporary files hold the same refresh token while they
+    // lie around — a write cut off mid-save leaves one — so sign-out removes them too.
+    sweep_write_temps_scoped(&account_file_path(), true);
+    #[cfg(any(test, feature = "test-support"))]
+    if FAIL_ACCOUNT_REMOVE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst) {
+        // the simulated failure: the remove does not happen, as the OS's would not
+        return;
+    }
     let _ = std::fs::remove_file(account_file_path());
+}
+
+/// The save's sibling temporary files (`<file>.write-*`), swept at the start of every save
+/// (a crashed earlier write leaves one behind) and on sign-out (N10).
+fn sweep_write_temps(path: &std::path::Path) {
+    sweep_write_temps_scoped(path, false);
+}
+
+/// #6: the lock is in-process only, so an unscoped sweep would delete ANOTHER process's
+/// in-flight temp (the app's, while the daemon saves) — on Unix the app's rename then gets
+/// ENOENT and the save fails with the old token kept; on a desktop without a keyring the
+/// rotated refresh token is lost. A save sweeps only this process's own temps, temps whose
+/// pid is dead, and temps an hour old; sign-out sweeps all, as nothing of the account may
+/// stay.
+fn sweep_write_temps_scoped(path: &std::path::Path, all: bool) {
+    let Some(folder) = path.parent() else {
+        return;
+    };
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return;
+    };
+    let prefix = format!("{name}.write-");
+    let own = std::process::id().to_string();
+    if let Ok(entries) = std::fs::read_dir(folder) {
+        for entry in entries.flatten() {
+            let Some(file) = entry.file_name().to_str().map(|f| f.to_owned()) else {
+                continue;
+            };
+            let Some(pid) = file.strip_prefix(&prefix) else {
+                continue;
+            };
+            // #648: never on pid evidence. A dead pid and a live one across a sandbox boundary
+            // read exactly alike (ESRCH on unix, an open refusal on Windows), so the liveness
+            // probe cannot tell a dead save from a live one — only this process's own temps and
+            // temps an hour old are taken. A crashed writer's temp lingers at most the hour.
+            let take = all
+                || pid == own
+                || entry
+                    .metadata()
+                    .and_then(|meta| meta.modified())
+                    .ok()
+                    .and_then(|at| at.elapsed().ok())
+                    .is_some_and(|age| age.as_secs() > 3600);
+            if take {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
 }
 
 /// Remove the saved sign-in for a sign-out, and make sure it is gone: read back, removed once more, then
 /// overwritten with nothing where it still reads (an empty keychain entry or file is not a sign-in). An error
 /// means a sign-in still reads back on this device.
-pub fn forget_stored_account() -> Result<(), CloudError> {
+/// The explicit "signed out" record a sign-out writes when the file cannot be removed (the
+/// ruling): a definite nobody that decodes as nobody, never as a torn read. Zero bytes is NOT
+/// a nobody — the in-place truncate-then-write fallback leaves exactly that mid-write on a
+/// torn read, and reading it as signed-out would exit the daemon on a same-owner refresh and
+/// sign the app's own user out for nothing (on Windows the fallback is common: a rename onto
+/// a file a scanner or the indexer holds open is ACCESS_DENIED).
+pub(crate) const SIGNED_OUT_SENTINEL: &str = "{\"signed_out\":true}\n";
+
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) static FAIL_ACCOUNT_REMOVE_FOR_TEST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) static FAIL_ACCOUNT_OVERWRITE_FOR_TEST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Test-support seam: make the OS file removal step fail while the sign-in's bytes stay on disk.
+/// Production never carries the seam unless the feature is explicitly enabled.
+#[cfg(feature = "test-support")]
+pub fn fail_account_remove_for_test(fail: bool) {
+    FAIL_ACCOUNT_REMOVE_FOR_TEST.store(fail, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Test-support seam: make the sign-out sentinel overwrite fail too, so the revoked sign-in
+/// really remains readable. Production never carries the seam unless the feature is explicitly enabled.
+#[cfg(feature = "test-support")]
+pub fn fail_account_overwrite_for_test(fail: bool) {
+    FAIL_ACCOUNT_OVERWRITE_FOR_TEST.store(fail, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub(crate) fn forget_stored_account() -> Result<(), CloudError> {
+    // #648: the per-writer lock ruling. Sign-out and revoke FAIL SAFE — a lock that cannot be
+    // taken never keeps the account signed in (fail safe is signed OUT), so this path proceeds
+    // best-effort. Every other writer — the plain save and the compare-and-save — fails closed:
+    // no lock, no write.
+    let _lock = lock_account_file();
+    #[cfg(any(test, feature = "test-support"))]
+    let remove_fails = FAIL_ACCOUNT_REMOVE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(any(test, feature = "test-support")))]
+    let remove_fails = false;
+    let _ = remove_fails;
     clear_stored_account();
     if !sign_in_reads_back() {
         return Ok(());
@@ -902,29 +1313,199 @@ pub fn forget_stored_account() -> Result<(), CloudError> {
         return Ok(());
     }
     if keyring_load().is_some() {
-        let _ = keyring_save("");
+        let _ = keyring_save(SIGNED_OUT_SENTINEL);
     }
-    if account_file_path().exists() {
-        let _ = write_secret_file("");
+    #[cfg(any(test, feature = "test-support"))]
+    let overwrite_fails = FAIL_ACCOUNT_OVERWRITE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(any(test, feature = "test-support")))]
+    let overwrite_fails = false;
+    if (remove_fails || account_file_path().exists()) && !overwrite_fails {
+        let _ = write_secret_file(SIGNED_OUT_SENTINEL);
     }
     if sign_in_reads_back() {
         return Err(CloudError::Unexpected(
             "the saved Buwiz sign-in could not be removed".into(),
         ));
     }
+    clear_revoked_credentials();
     Ok(())
 }
 
 fn sign_in_reads_back() -> bool {
-    matches!(load_stored_account(), Ok(Some(_)))
+    matches!(load_stored_account_raw(), Ok(Some(_)))
 }
 
 /// The saved sign-in's file: in the device folder (`platform::device_dir`), whichever room is open.
 pub(crate) fn account_file_path() -> PathBuf {
-    if let Some(path) = std::env::var_os(ENV_ACCOUNT_FILE) {
+    if let Some(path) = crate::test_env::var_os(ENV_ACCOUNT_FILE) {
         return PathBuf::from(path);
     }
     crate::platform::device_dir().join(ACCOUNT_FILE_NAME)
+}
+
+#[cfg(test)]
+static FAIL_ATOMIC_FOR_TEST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// #648: the cross-process lock ordering every write and removal of the sign-in file, so a
+/// save and a sign-out in two processes never interleave. The lock is a sibling file —
+/// `account.json.lock` — never the sign-in file itself, which is atomically replaced and can
+/// be absent. In-process callers already serialize on the account-session lock, so the flock
+/// is never taken twice by one process. Best effort: a filesystem that cannot lock answers
+/// None and the write proceeds as before, never a new failure mode for a save.
+fn account_lock_path() -> PathBuf {
+    let mut path = account_file_path().into_os_string();
+    path.push(".lock");
+    PathBuf::from(path)
+}
+
+#[cfg(unix)]
+fn try_lock_account_file() -> Result<Option<std::fs::File>, CloudError> {
+    use std::os::unix::io::AsRawFd;
+    let path = account_lock_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(|error| {
+            CloudError::Unexpected(format!("the account lock file does not open: {error}"))
+        })?;
+    let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0;
+    if !locked {
+        return Err(CloudError::Unexpected(
+            "the account lock file does not lock".to_owned(),
+        ));
+    }
+    Ok(Some(file))
+}
+
+#[cfg(windows)]
+fn try_lock_account_file() -> Result<Option<std::fs::File>, CloudError> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{LOCKFILE_EXCLUSIVE_LOCK, LockFileEx};
+    let path = account_lock_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(|error| {
+            CloudError::Unexpected(format!("the account lock file does not open: {error}"))
+        })?;
+    let mut overlapped = unsafe { std::mem::zeroed() };
+    let locked = unsafe {
+        LockFileEx(
+            file.as_raw_handle() as _,
+            LOCKFILE_EXCLUSIVE_LOCK,
+            0,
+            1,
+            0,
+            &mut overlapped,
+        )
+    } != 0;
+    if !locked {
+        return Err(CloudError::Unexpected(
+            "the account lock file does not lock".to_owned(),
+        ));
+    }
+    Ok(Some(file))
+}
+
+/// The platforms without a cross-process lock are the single-process app sandboxes, where
+/// the in-process account-session lock is the whole story: Ok(None) is "unsupported", never
+/// a failure — unlike a lock that exists but cannot be taken, which is the error above.
+#[cfg(not(any(unix, windows)))]
+fn try_lock_account_file() -> Result<Option<std::fs::File>, CloudError> {
+    Ok(None)
+}
+
+/// Best-effort lock for the unconditional writers (save, sign-out): a filesystem that cannot
+/// lock answers None and the write proceeds as before, never a new failure mode for a save.
+fn lock_account_file() -> Option<std::fs::File> {
+    try_lock_account_file().ok().flatten()
+}
+
+/// #648: the compare-and-save the rotation and profile merges route through. The decision
+/// closure reads the CURRENT on-disk sign-in inside the locked section and answers what to
+/// write, if anything — a sign-out in another process can neither slip between the check and
+/// the write nor be overwritten back into existence by one. Unlike the unconditional writers,
+/// a compare-and-save whose lock cannot be taken FAILS (nothing is written): a check outside
+/// the lock is exactly the race this section exists to close.
+/// #648 test hook: park inside the compare-and-save after the check and before the write,
+/// so the sign-out-in-the-gap race is not a matter of luck. Keyed by the account path: the
+/// test binary runs every test in parallel threads of one process, so a process-wide pause
+/// would park any unrelated compare-and-save and deadlock the binary — the hook fires only
+/// for the file the arming test owns.
+#[cfg(test)]
+pub(crate) static CHECK_SAVE_PAUSE_FOR_TEST: std::sync::Mutex<
+    Option<(
+        std::path::PathBuf,
+        std::sync::Arc<std::sync::Barrier>,
+        std::sync::Arc<std::sync::Barrier>,
+    )>,
+> = std::sync::Mutex::new(None);
+
+pub(crate) fn locked_compare_and_save(
+    decide: impl FnOnce(Option<&StoredAccount>) -> Option<StoredAccount>,
+) -> Result<bool, CloudError> {
+    let _lock = try_lock_account_file()?;
+    let current = load_stored_account()?;
+    let Some(next) = decide(current.as_ref()) else {
+        return Ok(false);
+    };
+    #[cfg(test)]
+    {
+        let pause = CHECK_SAVE_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        if let Some((path, parked, release)) = pause {
+            if path == account_file_path() {
+                parked.wait();
+                release.wait();
+            }
+        }
+    }
+    let raw = next.encode()?;
+    let _ = keyring_save(&raw);
+    let written = write_secret_file(&raw);
+    invalidate_shared_cache();
+    written?;
+    Ok(true)
+}
+
+/// Test hook: park the atomic write just before its rename, so the save/sign-out race is not
+/// a matter of luck. The first barrier signals the park, the second releases it. Keyed by the
+/// target path: the test binary runs every test in parallel threads of one process, so a
+/// process-wide pause would park an unrelated test's write on a barrier nobody releases.
+#[cfg(test)]
+pub(crate) static RENAME_PAUSE_FOR_TEST: std::sync::Mutex<
+    Option<(
+        std::path::PathBuf,
+        std::sync::Arc<std::sync::Barrier>,
+        std::sync::Arc<std::sync::Barrier>,
+    )>,
+> = std::sync::Mutex::new(None);
+
+/// #648 box 5: the pause hook is process-wide; every test that arms it disarms it at the end,
+/// even when the test fails — a parked hook left armed would park every later save of the
+/// process on a barrier nobody releases, hanging the rest of the suite.
+#[cfg(test)]
+pub(crate) struct RenamePauseReset;
+#[cfg(test)]
+impl Drop for RenamePauseReset {
+    fn drop(&mut self) {
+        *RENAME_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
 }
 
 fn write_secret_file(raw: &str) -> Result<(), CloudError> {
@@ -936,23 +1517,106 @@ fn write_secret_file(raw: &str) -> Result<(), CloudError> {
             CloudError::Unexpected(format!("could not store the Buwiz account ({error})"))
         })?;
     }
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(&path)
-        .map_err(|error| {
+    // Atomic (#4): the content lands in a sibling temporary file first and one rename puts it
+    // over the live one — a reader (the headless daemon's per-batch check) sees the old sign-in
+    // whole or the new one whole, never the empty or torn window of a truncate-then-write.
+    sweep_write_temps(&path);
+    let mut temp_name = path.as_os_str().to_os_string();
+    temp_name.push(format!(".write-{}", std::process::id()));
+    let temp = std::path::PathBuf::from(temp_name);
+    let mut permission_denied = false;
+    let written = (|| -> Result<(), CloudError> {
+        let mut deny = |error: &std::io::Error| {
+            if error.kind() == std::io::ErrorKind::PermissionDenied {
+                permission_denied = true;
+            }
+        };
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&temp)
+            .map_err(|error| {
+                deny(&error);
+                CloudError::Unexpected(format!("could not store the Buwiz account ({error})"))
+            })?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+        }
+        file.write_all(raw.as_bytes()).map_err(|error| {
             CloudError::Unexpected(format!("could not store the Buwiz account ({error})"))
         })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+        let _ = file.sync_all();
+        drop(file);
+        // std::fs::rename replaces an existing target on Windows too (MoveFileExW with
+        // REPLACE_EXISTING in std since 1.55): no remove-then-rename, so no window where the
+        // file is simply gone (N4 — a daemon reading in that window saw nobody signed in and
+        // exited on a same-owner refresh).
+        #[cfg(test)]
+        if let Some((pause_path, parked, release)) = RENAME_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+        {
+            if pause_path == path {
+                parked.wait();
+                release.wait();
+            }
+        }
+        #[cfg(test)]
+        if FAIL_ATOMIC_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = std::fs::remove_file(&temp);
+            // a full disk: neither a permission refusal nor a read-only folder
+            return Err(CloudError::Unexpected(
+                "could not store the Buwiz account (No space left on device (os error 28))".into(),
+            ));
+        }
+        std::fs::rename(&temp, &path).map_err(|error| {
+            deny(&error);
+            CloudError::Unexpected(format!("could not store the Buwiz account ({error})"))
+        })?;
+        #[cfg(unix)]
+        if let Some(folder) = path.parent().filter(|p| !p.as_os_str().is_empty())
+            && let Ok(folder) = std::fs::File::open(folder)
+        {
+            let _ = folder.sync_all();
+        }
+        Ok(())
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
     }
-    file.write_all(raw.as_bytes()).map_err(|error| {
-        CloudError::Unexpected(format!("could not store the Buwiz account ({error})"))
-    })?;
-    drop(file);
+    if let Err(atomic_error) = written {
+        // N5: the in-place fallback is for the cases that mean "the folder, not the disk":
+        // the sign-out's own overwrite — the sentinel today, an empty write of before — (it
+        // must land even in a read-only folder, and it destroys nothing a truncation could
+        // lose: S1 — without the sentinel here, a remove that failed AND an atomic write
+        // failing for another reason, a full disk or a sharing violation, would leave the
+        // OLD ACCOUNT FILE in place and the user signed in after signing out) and a
+        // permission refusal (a read-only folder: the temp or the rename is refused though
+        // the file itself is writable). ANY other error — a full disk above all — leaves
+        // the live file UNTOUCHED: truncating it first and then failing would destroy the
+        // sign-in the atomic write exists to protect.
+        if raw.is_empty() || raw.trim() == SIGNED_OUT_SENTINEL.trim() || permission_denied {
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .truncate(true)
+                .open(&path)
+                .map_err(|error| {
+                    CloudError::Unexpected(format!(
+                        "could not store the Buwiz account ({atomic_error}; {error})"
+                    ))
+                })?;
+            file.write_all(raw.as_bytes()).map_err(|error| {
+                CloudError::Unexpected(format!("could not store the Buwiz account ({error})"))
+            })?;
+            let _ = file.sync_all();
+        } else {
+            return Err(atomic_error);
+        }
+    }
     bir_submit::ios_storage::protect_file(&path);
     Ok(())
 }
@@ -966,8 +1630,56 @@ fn keyring_entry() -> Result<keyring::Entry, keyring::Error> {
 // nothing (the private file, if any, still answers), a write reports failure
 // (the private file is still written), a delete has nothing to delete.
 
+/// #648 test seam: an in-memory keychain, so tests can exercise the keychain-wins paths
+/// without ever touching the OS keychain. `None` is disarmed (the real backend answers);
+/// `Some(content)` is armed with the entry's content (`None` inside: no entry).
+#[cfg(any(test, feature = "test-support"))]
+static MEMORY_KEYRING: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+
+#[cfg(any(test, feature = "test-support"))]
+fn memory_keyring() -> Option<Option<String>> {
+    MEMORY_KEYRING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn memory_keyring_write(content: Option<String>) -> bool {
+    let armed = MEMORY_KEYRING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some();
+    if armed {
+        *MEMORY_KEYRING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(content);
+    }
+    armed
+}
+
+/// Arm the in-memory keychain (empty) for a test. The test disarms it with
+/// [`disarm_memory_keyring`], or the next arm starts empty again.
+#[cfg(any(test, feature = "test-support"))]
+pub fn arm_memory_keyring() {
+    *MEMORY_KEYRING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(None);
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn disarm_memory_keyring() {
+    *MEMORY_KEYRING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_load() -> Option<String> {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(content) = memory_keyring() {
+        return content.filter(|raw| !raw.trim().is_empty());
+    }
     if crate::platform::keychain_disabled() {
         return None;
     }
@@ -980,6 +1692,10 @@ fn keyring_load() -> Option<String> {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_save(raw: &str) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    if memory_keyring_write(Some(raw.to_owned())) {
+        return true;
+    }
     if crate::platform::keychain_disabled() {
         return false;
     }
@@ -990,6 +1706,10 @@ fn keyring_save(raw: &str) -> bool {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_delete() {
+    #[cfg(any(test, feature = "test-support"))]
+    if memory_keyring_write(None) {
+        return;
+    }
     if crate::platform::keychain_disabled() {
         return;
     }
@@ -1914,7 +2634,7 @@ mod tests {
         assert_eq!(keyring_load(), None);
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(ACCOUNT_FILE_NAME);
-        temp_env::with_var(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
+        crate::test_env::with_var_scoped(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
             let stored = StoredAccount::from_secrets(&secrets());
             save_stored_account(&stored).unwrap();
             let loaded = load_stored_account().unwrap().expect("saved account");
@@ -1936,7 +2656,7 @@ mod tests {
     fn with_the_keychain_off_the_account_is_signed_out_and_the_os_is_not_called() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(ACCOUNT_FILE_NAME);
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -1969,7 +2689,7 @@ mod tests {
         };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(ACCOUNT_FILE_NAME);
-        temp_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
@@ -2005,6 +2725,714 @@ mod tests {
                     "a sign-in that still reads back was reported as removed"
                 );
                 clear_stored_account();
+            },
+        );
+    }
+
+    /// #4: the save is atomic — a temporary file plus a rename — so a reader during a write sees
+    /// the old sign-in whole or the new one whole, never a truncated or torn file. Large tokens
+    /// widen the write window so a truncate-then-write save is caught within the iterations.
+    /// Positive control: every non-empty read the test makes parses as one whole account.
+    #[test]
+    fn a_reader_during_a_write_never_sees_a_partial_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_var_scoped(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
+            let big_a = "a".repeat(1_000_000);
+            let big_b = "b".repeat(1_000_000);
+            let first = StoredAccount::from_secrets(&AccountSecrets {
+                server_url: "http://localhost:3008".into(),
+                access_token: big_a,
+                refresh_token: "refresh-a".into(),
+                access_expires_at_unix: 4_000_000_000,
+                user_id: "user-1".into(),
+                email: None,
+                offline: false,
+                practice: true,
+            });
+            let mut second = first.clone();
+            second.access_token = big_b.clone();
+            save_stored_account(&first).unwrap();
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let writer_stop = stop.clone();
+            let writer = std::thread::spawn(move || {
+                crate::test_env::inherit_write_scope();
+                let mut flip = false;
+                while !writer_stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    let account = if flip { &second } else { &first };
+                    save_stored_account(account).unwrap();
+                    flip = !flip;
+                }
+            });
+            let mut partial = 0usize;
+            let mut reads = 0usize;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+            while std::time::Instant::now() < deadline {
+                reads += 1;
+                // N4: discriminates on Windows only; the remove was cfg(windows).
+                // A missing file is a failure too, never a skip — with the
+                // remove-then-rename save this read found no file at all, and a daemon
+                // reading in that window saw nobody signed in and exited on a same-owner
+                // refresh.
+                let raw = match std::fs::read(&path) {
+                    Ok(raw) => raw,
+                    Err(_) => {
+                        partial += 1;
+                        continue;
+                    }
+                };
+                // No erase happens in this test — only saves. An EMPTY file is already the torn
+                // state of a truncate-then-write save (the window #4's same-owner refresh hits:
+                // the read answers None and the daemon would exit for nothing), a partial file
+                // is the other half of it.
+                let text = String::from_utf8_lossy(&raw);
+                if raw.is_empty() || serde_json::from_str::<serde_json::Value>(&text).is_err() {
+                    partial += 1;
+                }
+            }
+            stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            writer.join().unwrap();
+            assert!(reads > 100, "the reader really read: {reads}");
+            assert_eq!(partial, 0, "partial reads seen: positive control failed");
+        });
+    }
+
+    /// The ruling: zero bytes is a READ ERROR, never a nobody — the in-place
+    /// truncate-then-write fallback leaves exactly that on a torn read (common on Windows:
+    /// ACCESS_DENIED on the rename), and reading it as signed-out would exit the daemon on a
+    /// same-owner refresh. Positive control: the sentinel is nobody, a real account reads.
+    #[test]
+    fn zero_bytes_is_a_read_error_never_a_nobody() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                std::fs::write(&path, "").unwrap();
+                assert!(
+                    load_stored_account().is_err(),
+                    "zero bytes is a read error, never nobody"
+                );
+                std::fs::write(&path, "not json").unwrap();
+                assert!(
+                    load_stored_account().is_err(),
+                    "the undecodable file is a read error too"
+                );
+                // positive controls: the sentinel is a definite nobody; a real account reads
+                std::fs::write(&path, SIGNED_OUT_SENTINEL).unwrap();
+                assert!(
+                    matches!(load_stored_account(), Ok(None)),
+                    "the sentinel is the definite nobody"
+                );
+                save_stored_account(&StoredAccount::from_secrets(&secrets())).unwrap();
+                assert!(load_stored_account().unwrap().is_some());
+            },
+        );
+    }
+
+    /// The ruling: a sign-out whose remove fails leaves the explicit sentinel — a definite
+    /// nobody that decodes as nobody — never zero bytes.
+    /// #648 seam safety: the in-memory keychain is always disarmed at the end, even when
+    /// the test fails — a process-wide setting is restored on every path.
+    struct MemoryKeyringReset;
+    impl Drop for MemoryKeyringReset {
+        fn drop(&mut self) {
+            disarm_memory_keyring();
+        }
+    }
+
+    /// #648: the write-failure hooks are process-wide; every test that arms one disarms both
+    /// at the end, even when the test fails — a leaked hook would fail every later save in
+    /// every later test of the process.
+    #[cfg(test)]
+    struct TestFlagsReset;
+    #[cfg(test)]
+    impl Drop for TestFlagsReset {
+        fn drop(&mut self) {
+            use std::sync::atomic::Ordering;
+            FAIL_ATOMIC_FOR_TEST.store(false, Ordering::SeqCst);
+            FAIL_ACCOUNT_REMOVE_FOR_TEST.store(false, Ordering::SeqCst);
+        }
+    }
+
+    fn stored_user(server: &str, user: &str) -> StoredAccount {
+        StoredAccount {
+            server_url: server.to_owned(),
+            access_token: format!("access-{user}"),
+            refresh_token: format!("refresh-{user}"),
+            access_expires_at_unix: 0,
+            user_id: user.to_owned(),
+            email: None,
+            offline: false,
+            last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
+            practice: false,
+        }
+    }
+
+    /// #648 box 1: the sign-in file save failed after the keychain was already updated —
+    /// the divergence end-state is the keychain holding the new sign-in and the file,
+    /// unchanged, still holding the old one. The server's shared view must follow the
+    /// keychain within a bounded time, never stay pinned to the file's old stamp forever.
+    #[test]
+    fn the_shared_view_follows_the_keychain_when_the_file_fell_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        let _keyring_reset = MemoryKeyringReset;
+        crate::test_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                arm_memory_keyring();
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                save_stored_account(&amy).unwrap();
+                let first = load_stored_account_shared().unwrap().expect("signed in");
+                assert_eq!(
+                    first.user_id, "user-amy",
+                    "positive control: the save is read"
+                );
+                // The divergence: the keychain was updated, the file write failed — the file
+                // keeps the old sign-in byte for byte, stamp included.
+                let brenda = stored_user("https://api.buwiz.com", "user-brenda");
+                assert!(keyring_save(&brenda.encode().unwrap()));
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+                loop {
+                    let view = load_stored_account_shared().unwrap().expect("signed in");
+                    if view.user_id == "user-brenda" {
+                        return;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the shared view stayed pinned to the file's old sign-in user-amy"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                }
+            },
+        );
+    }
+
+    /// #648 box 2: the mechanism itself — the content key changes for a same-length rewrite,
+    /// with size, mtime and ctime playing no part. (The stat-level test was cut in review:
+    /// ctime cannot be held fixed, so it passed on unix main for the wrong reason.)
+    #[test]
+    fn the_content_cache_key_changes_for_a_same_length_rewrite() {
+        let original = b"user-aa-payload-of-some-length".as_slice();
+        let mut rewritten = original.to_vec();
+        rewritten[5] = b'b';
+        rewritten[6] = b'b';
+        assert_eq!(original.len(), rewritten.len(), "same length");
+        assert_ne!(
+            content_cache_key(original),
+            content_cache_key(&rewritten),
+            "the content key sees the rewrite with no stat involved"
+        );
+        assert_eq!(
+            content_cache_key(original),
+            content_cache_key(original),
+            "and is stable for unchanged content"
+        );
+    }
+
+    /// #648 round 3, item 5: a keychain-only sign-in is cache-shaped the same before and
+    /// after its sign-out (no file either way), so without sign-out invalidating the shared
+    /// read's cache it outlives the sign-out by the cache's bounded life. Sign-out invalidates
+    /// immediately: the next shared read is signed out at once, never a second later.
+    #[test]
+    fn sign_out_invalidates_the_shared_read_cache_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                arm_memory_keyring();
+                let _keyring_guard = MemoryKeyringReset;
+                invalidate_shared_cache();
+                let stored = stored_user("https://api.buwiz.com", "user-amy");
+                // Keychain-only: the raw sign-in lives in the keychain, no file at all.
+                assert!(keyring_save(&stored.encode().unwrap()));
+                assert!(!path.exists(), "no file — the sign-in is keychain-only");
+                let first = load_stored_account_shared().unwrap();
+                assert!(first.is_some(), "the keychain-only sign-in reads");
+                forget_stored_account().unwrap();
+                let after = load_stored_account_shared().unwrap();
+                assert!(
+                    after.is_none(),
+                    "the shared read serves the sign-in AFTER its sign-out — the cache was never invalidated"
+                );
+            },
+        );
+    }
+
+    /// #648: the per-writer ruling, fail-closed direction — an unconditional save whose lock
+    /// cannot be taken errors and writes nothing — a directory sits where the lock file must open.
+    #[test]
+    fn a_plain_save_without_its_lock_fails_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars_scoped(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let lock_path = dir.path().join("account.json.lock");
+                std::fs::remove_file(&lock_path).ok();
+                std::fs::create_dir(&lock_path).unwrap();
+                let result = save_stored_account(&StoredAccount {
+                    server_url: "https://buwiz.example.test".into(),
+                    access_token: "access-1".into(),
+                    refresh_token: "refresh-1".into(),
+                    access_expires_at_unix: 1_000,
+                    user_id: "user-1".into(),
+                    email: None,
+                    practice: false,
+                    offline: false,
+                    last_refresh_unix: 0,
+                    practice_confirmed_at_unix: 0,
+                });
+                assert!(result.is_err(), "the save fails closed: {result:?}");
+                assert!(
+                    load_stored_account().unwrap().is_none(),
+                    "nothing was written without the lock"
+                );
+            },
+        );
+    }
+
+    /// #648: the per-writer ruling, fail-safe direction — sign-out MUST succeed even when the
+    /// lock cannot be taken: fail safe is signed OUT, and a jammed lock must never keep the
+    /// account signed in.
+    #[test]
+    fn sign_out_succeeds_even_when_the_lock_cannot_be_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars_scoped(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                save_stored_account(&StoredAccount {
+                    server_url: "https://buwiz.example.test".into(),
+                    access_token: "access-1".into(),
+                    refresh_token: "refresh-1".into(),
+                    access_expires_at_unix: 1_000,
+                    user_id: "user-1".into(),
+                    email: None,
+                    practice: false,
+                    offline: false,
+                    last_refresh_unix: 0,
+                    practice_confirmed_at_unix: 0,
+                })
+                .unwrap();
+                let lock_path = dir.path().join("account.json.lock");
+                std::fs::remove_file(&lock_path).ok();
+                std::fs::create_dir(&lock_path).unwrap();
+                forget_stored_account()
+                    .expect("sign-out succeeds without the lock — fail safe is signed out");
+                assert!(
+                    !sign_in_reads_back(),
+                    "the sign-in is gone even though the lock could not be taken"
+                );
+            },
+        );
+    }
+
+    /// #648: a compare-and-save whose lock cannot be taken FAILS — error returned, nothing
+    /// written — because a check outside the lock is exactly the race the lock closes.
+    #[test]
+    fn a_compare_and_save_without_its_lock_fails_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                save_stored_account(&amy).unwrap();
+                let before = std::fs::read_to_string(&path).unwrap();
+                // A directory where the lock file must open: the open fails, so the lock
+                // cannot be taken.
+                let lock_path = dir.path().join("account.json.lock");
+                std::fs::remove_file(&lock_path).ok();
+                std::fs::create_dir(&lock_path).unwrap();
+                let rotated = stored_user("https://api.buwiz.com", "user-amy");
+                let result = save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated);
+                assert!(
+                    result.is_err(),
+                    "the compare-and-save without its lock fails: {result:?}"
+                );
+                assert_eq!(
+                    std::fs::read_to_string(&path).unwrap(),
+                    before,
+                    "nothing is written without the lock"
+                );
+                std::fs::remove_dir(&lock_path).unwrap();
+                // Positive control: lockable again, the same save writes.
+                let written =
+                    save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated).unwrap();
+                assert!(written, "the save writes once the lock can be taken");
+            },
+        );
+    }
+
+    /// #648 box 8: while a save holds the account-file lock — here parked just before its
+    /// rename — a sign-out cannot even begin its removal. Without the lock the sign-out
+    /// completes inside the pause; with it the sign-out finishes only after the save, and
+    /// then removes what the save wrote, so the sign-in never comes back.
+    #[test]
+    fn a_save_finishing_after_sign_out_never_resurrects_the_sign_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars_scoped(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                save_stored_account(&amy).unwrap();
+                let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let release = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let _pause_reset = RenamePauseReset;
+                *RENAME_PAUSE_FOR_TEST
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                    Some((path.clone(), parked.clone(), release.clone()));
+                let writer = std::thread::spawn(|| {
+                    crate::test_env::inherit_write_scope();
+                    let brenda = stored_user("https://api.buwiz.com", "user-brenda");
+                    save_stored_account(&brenda)
+                });
+                parked.wait();
+                let sign_out_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let done_in_thread = sign_out_done.clone();
+                let sign_out = std::thread::spawn(move || {
+                    crate::test_env::inherit_write_scope();
+                    let forgotten = forget_stored_account();
+                    done_in_thread.store(true, std::sync::atomic::Ordering::SeqCst);
+                    forgotten
+                });
+                // While the writer is parked the lock is HELD. Give the sign-out long enough
+                // that, unlocked, it would surely have finished its removal by now.
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                assert!(
+                    !sign_out_done.load(std::sync::atomic::Ordering::SeqCst),
+                    "the sign-out finished while the save held the lock — nothing stops it                      removing the file out from under the rename"
+                );
+                release.wait();
+                let saved = writer.join().unwrap();
+                let forgotten = sign_out.join().unwrap();
+                assert!(saved.is_ok(), "the parked save completes: {saved:?}");
+                assert!(forgotten.is_ok(), "the sign-out completes: {forgotten:?}");
+                assert!(
+                    !path.exists(),
+                    "the sign-in file is back after the sign-out: the save resurrected it"
+                );
+            },
+        );
+    }
+
+    /// #648 box 8, the ordering after it: a rotation save started after the sign-out finished
+    /// writes nothing — the disk check inside the locked section sees nobody and refuses.
+    #[test]
+    fn a_late_rotation_save_after_sign_out_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                save_stored_account(&amy).unwrap();
+                forget_stored_account().unwrap();
+                assert!(!path.exists(), "positive control: signed out");
+                let rotated = stored_user("https://api.buwiz.com", "user-amy");
+                let written =
+                    save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated).unwrap();
+                assert!(!written, "the save refused: nobody is signed in");
+                assert!(
+                    !path.exists(),
+                    "the late rotation never brings the sign-in back"
+                );
+                // Positive control: still signed in, the same save writes.
+                save_stored_account(&amy).unwrap();
+                let written =
+                    save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated).unwrap();
+                assert!(written, "the save writes while the sign-in stands");
+                // Another user's rotation never writes over amy.
+                let other = stored_user("https://api.buwiz.com", "user-brenda");
+                let written =
+                    save_stored_account_if("user-brenda", "https://api.buwiz.com", &other).unwrap();
+                assert!(!written, "another user's late rotation is refused");
+            },
+        );
+    }
+
+    /// #648 box 7: a fresh `.write-` temp another process may still be writing is never swept
+    /// on pid evidence alone — across a sandbox boundary a live pid reads exactly like a dead
+    /// one. Only the process's own temps and temps an hour old are taken.
+    #[test]
+    fn a_fresh_temp_of_a_pid_that_looks_dead_is_never_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                // A leftover temp of a process this one cannot see — fresh, so it may be
+                // in-flight right now. pid 999999 reads dead on any host, which is exactly
+                // what a live cross-sandbox pid looks like too.
+                let temp = dir.path().join("account.json.write-999999");
+                std::fs::write(&temp, b"in-flight").unwrap();
+                save_stored_account(&amy).unwrap();
+                assert!(
+                    temp.exists(),
+                    "a fresh temp of a possibly-live process was swept as if dead"
+                );
+                // Positive control: an hour old, the same temp is swept.
+                let file = std::fs::OpenOptions::new().write(true).open(&temp).unwrap();
+                file.set_modified(
+                    std::time::SystemTime::now() - std::time::Duration::from_secs(7200),
+                )
+                .unwrap();
+                drop(file);
+                save_stored_account(&amy).unwrap();
+                assert!(!temp.exists(), "an hour-old temp is swept");
+            },
+        );
+    }
+
+    #[test]
+    fn a_sign_out_whose_remove_fails_leaves_the_sentinel() {
+        use std::sync::atomic::Ordering;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let _flags_reset = TestFlagsReset;
+                save_stored_account(&StoredAccount::from_secrets(&secrets())).unwrap();
+                FAIL_ACCOUNT_REMOVE_FOR_TEST.store(true, Ordering::SeqCst);
+                let forgotten = forget_stored_account();
+                FAIL_ACCOUNT_REMOVE_FOR_TEST.store(false, Ordering::SeqCst);
+                let _ = forgotten;
+                let left = std::fs::read_to_string(&path).unwrap();
+                assert_eq!(
+                    left, SIGNED_OUT_SENTINEL,
+                    "the remove failing leaves the sentinel, never zero bytes"
+                );
+                assert!(
+                    matches!(load_stored_account(), Ok(None)),
+                    "the sentinel reads as the definite nobody"
+                );
+            },
+        );
+    }
+
+    /// S1: the sign-out's sentinel overwrite falls back in place even when the atomic write
+    /// fails for a NON-permission reason (the hook's full disk) — otherwise the old account
+    /// file would stay and the user would still be signed in after signing out.
+    #[test]
+    fn a_sign_out_falls_back_to_the_sentinel_on_any_atomic_failure() {
+        use std::sync::atomic::Ordering;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let _flags_reset = TestFlagsReset;
+                save_stored_account(&StoredAccount::from_secrets(&secrets())).unwrap();
+                FAIL_ATOMIC_FOR_TEST.store(true, Ordering::SeqCst);
+                FAIL_ACCOUNT_REMOVE_FOR_TEST.store(true, Ordering::SeqCst);
+                let _ = forget_stored_account();
+                let left = std::fs::read_to_string(&path).unwrap();
+                assert_eq!(
+                    left, SIGNED_OUT_SENTINEL,
+                    "the overwrite lands as the sentinel even when the atomic write fails —                      the old account must not stay"
+                );
+            },
+        );
+    }
+
+    /// #816 review: the revoked mark is cleared only after the new sign-in is durable. If that
+    /// save fails, the old revoked credential on disk must still answer signed out, never signed in.
+    #[test]
+    fn a_failed_new_sign_in_save_leaves_the_revoked_mark_in_force() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars_scoped(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                struct FlagReset;
+                impl Drop for FlagReset {
+                    fn drop(&mut self) {
+                        FAIL_ATOMIC_FOR_TEST.store(false, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
+                let _reset = FlagReset;
+                let revoked = StoredAccount::from_secrets(&secrets());
+                save_stored_account(&revoked).unwrap();
+                remember_revoked_sign_in(
+                    "http://localhost:3008",
+                    &revoked.user_id,
+                    &revoked.refresh_token,
+                )
+                .unwrap();
+                assert!(load_stored_account().unwrap().is_none());
+
+                let mut newer = revoked.clone();
+                newer.refresh_token = "refresh-newer".into();
+                FAIL_ATOMIC_FOR_TEST.store(true, std::sync::atomic::Ordering::SeqCst);
+                assert!(save_stored_account(&newer).is_err());
+                FAIL_ATOMIC_FOR_TEST.store(false, std::sync::atomic::Ordering::SeqCst);
+
+                assert!(
+                    revoked_file_path().is_file(),
+                    "the failed save cleared the revoked mark first"
+                );
+                assert!(
+                    load_stored_account().unwrap().is_none(),
+                    "the revoked credential still on disk read back as a sign-in"
+                );
+            },
+        );
+    }
+
+    /// N5: the atomic write failing with anything but a permission refusal — a FULL DISK,
+    /// simulated through the test hook — must leave the live file UNTOUCHED. On the base
+    /// behavior the in-place fallback ran on any error: it truncated the live file and then
+    /// failed, destroying the sign-in.
+    #[test]
+    fn a_failed_atomic_save_leaves_the_live_file_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_var_scoped(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
+            let stored = StoredAccount::from_secrets(&secrets());
+            save_stored_account(&stored).unwrap();
+            let before = std::fs::read(&path).unwrap();
+            assert!(!before.is_empty(), "positive control: the sign-in exists");
+            let mut other = stored.clone();
+            other.access_token = "access-other".into();
+            other.refresh_token = "refresh-other".into();
+            let _flags_reset = TestFlagsReset;
+            FAIL_ATOMIC_FOR_TEST.store(true, std::sync::atomic::Ordering::SeqCst);
+            let result = save_stored_account(&other);
+            FAIL_ATOMIC_FOR_TEST.store(false, std::sync::atomic::Ordering::SeqCst);
+            assert!(result.is_err(), "the full disk is reported");
+            let after = std::fs::read(&path).unwrap();
+            assert_eq!(
+                before, after,
+                "the live file is UNTOUCHED — the base behavior truncated it and then failed"
+            );
+        });
+    }
+
+    #[cfg(unix)]
+    fn foreign_live_pid() -> u32 {
+        std::os::unix::process::parent_id()
+    }
+
+    #[cfg(windows)]
+    fn foreign_live_process() -> std::process::Child {
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 30"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn a live foreign process")
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    fn foreign_live_pid() -> u32 {
+        1
+    }
+
+    /// N10: sign-out removes the atomic save's temporary files with the sign-in — they hold
+    /// the same refresh token — and a save sweeps whatever an earlier crashed write left.
+    #[test]
+    fn sign_out_removes_the_write_temporary_files_and_a_save_sweeps_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars_scoped(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let stored = StoredAccount::from_secrets(&secrets());
+                save_stored_account(&stored).unwrap();
+                // a crashed write's leftover, refresh token and all
+                let leftover = dir.path().join("account.json.write-99999");
+                std::fs::write(&leftover, b"refresh-secret").unwrap();
+                clear_stored_account();
+                assert!(!leftover.exists(), "sign-out removes the write temp");
+                assert!(!path.exists(), "positive control: the sign-in is gone");
+                // and the next save sweeps a stale leftover again — an hour old, since a
+                // fresh one may still be in flight in a process this one cannot see (#648)
+                std::fs::write(&leftover, b"refresh-secret").unwrap();
+                let aged = std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&leftover)
+                    .unwrap();
+                aged.set_modified(
+                    std::time::SystemTime::now() - std::time::Duration::from_secs(7200),
+                )
+                .unwrap();
+                drop(aged);
+                save_stored_account(&stored).unwrap();
+                assert!(
+                    !leftover.exists(),
+                    "a save sweeps the stale write temp first"
+                );
+                assert!(path.is_file(), "positive control: the save itself landed");
+                // #6: a live foreign process's in-flight temp survives a save — the sweep is
+                // pid-scoped. On Unix the parent pid is alive and never the pid the save stamps;
+                // on Windows a sleeping child stays alive across the assertion.
+                #[cfg(not(windows))]
+                let foreign_pid = foreign_live_pid();
+                #[cfg(windows)]
+                let mut foreign_process = foreign_live_process();
+                #[cfg(windows)]
+                let foreign_pid = foreign_process.id();
+                let foreign = dir.path().join(format!("account.json.write-{foreign_pid}"));
+                std::fs::write(&foreign, b"refresh-secret").unwrap();
+                save_stored_account(&stored).unwrap();
+                assert!(
+                    foreign.exists(),
+                    "a live foreign temp survives a save: the sweep is pid-scoped"
+                );
+                let _ = std::fs::remove_file(&foreign);
+                #[cfg(windows)]
+                {
+                    let _ = foreign_process.kill();
+                    let _ = foreign_process.wait();
+                }
             },
         );
     }

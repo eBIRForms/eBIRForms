@@ -36,7 +36,7 @@ use std::collections::BTreeMap;
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 
-use super::official_inputs::{RowInsertion, extend_layout, has_cent_precision};
+use super::official_inputs::{RowInsertion, extend_layout, has_cent_precision, to_fixed_2};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
@@ -307,7 +307,7 @@ impl Form1600PtAtcRow {
 }
 
 /// One Page 2 Schedule 1 row.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1600PtScheduleRow {
     /// Payee TIN, digits only (12 to 14 digits).
     pub tin: String,
@@ -318,6 +318,7 @@ pub struct Form1600PtScheduleRow {
     pub tax_rate: f64,
     pub tax_withheld: f64,
 }
+impl_masked_format!(Form1600PtScheduleRow, tin, payee_name);
 
 impl Form1600PtScheduleRow {
     pub fn is_blank(&self) -> bool {
@@ -329,7 +330,7 @@ impl Form1600PtScheduleRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1600PtDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -424,29 +425,22 @@ pub struct Form1600PtDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1600PtDraft,
+    tin,
+    agent_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business;
+    id,
+    month
+);
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.
 fn cents(value: f64) -> f64 {
     parse_official_amount(&official_amount(value)).unwrap_or(0.0)
-}
-
-/// JavaScript `Number.prototype.toFixed(2)`: the exact binary value rounded
-/// half up on its magnitude (so `1.005.toFixed(2)` is `"1.00"`).
-fn js_to_fixed2(value: f64) -> f64 {
-    if !value.is_finite() {
-        return 0.0;
-    }
-    let text = format!("{:.60}", value.abs());
-    let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
-    let digits = fraction.as_bytes();
-    let mut kept: u64 = whole.parse::<u64>().unwrap_or(0) * 100
-        + u64::from(digits[0] - b'0') * 10
-        + u64::from(digits[1] - b'0');
-    if digits[2] >= b'5' {
-        kept += 1;
-    }
-    let magnitude = kept as f64 / 100.0;
-    if value < 0.0 { -magnitude } else { magnitude }
 }
 
 fn digits_only(value: &str) -> bool {
@@ -645,8 +639,8 @@ impl Form1600PtDraft {
         for row in &mut self.schedule {
             row.income_payment = cents(row.income_payment);
             row.tax_rate = cents(row.tax_rate);
-            row.tax_withheld = cents(js_to_fixed2(row.income_payment * row.tax_rate / 100.0));
-            schedule_total = cents(js_to_fixed2(schedule_total + row.tax_withheld));
+            row.tax_withheld = cents(to_fixed_2(row.income_payment * row.tax_rate / 100.0));
+            schedule_total = cents(to_fixed_2(schedule_total + row.tax_withheld));
         }
         self.schedule_total = schedule_total;
     }
@@ -712,12 +706,10 @@ impl Form1600PtDraft {
                         &format!("txtPg1P2TaxBase{n}"),
                         official_amount(row.tax_base),
                     );
-                    // The popup cell is "<td> 12.0</td>"; its innerHTML keeps
-                    // the leading space.
-                    put(
-                        &format!("txtPg1P2TaxRate{n}"),
-                        format!(" {}", row.rate_text),
-                    );
+                    // The popup cell is "<td> 12.0</td>", but the value the
+                    // rate input ends up holding — and serializing — has no
+                    // leading space (real-mshta oracle, all 1600PT fixtures).
+                    put(&format!("txtPg1P2TaxRate{n}"), row.rate_text.clone());
                     put(
                         &format!("txtPg1P2TaxWithheld{n}"),
                         official_amount(row.tax_withheld),
@@ -1332,11 +1324,11 @@ mod tests {
 
     #[test]
     fn js_to_fixed_matches_javascript() {
-        assert_eq!(js_to_fixed2(1.005), 1.0);
-        assert_eq!(js_to_fixed2(0.125), 0.13);
-        assert_eq!(js_to_fixed2(-0.125), -0.13);
-        assert_eq!(js_to_fixed2(2.675), 2.67);
-        assert_eq!(js_to_fixed2(1234.5678), 1234.57);
+        assert_eq!(to_fixed_2(1.005), 1.01);
+        assert_eq!(to_fixed_2(0.125), 0.13);
+        assert_eq!(to_fixed_2(-0.125), -0.13);
+        assert_eq!(to_fixed_2(2.675), 2.68);
+        assert_eq!(to_fixed_2(1234.5678), 1234.57);
     }
 
     #[test]
@@ -1365,9 +1357,9 @@ mod tests {
         assert_eq!(fields["frm1600PT:txtPg1I1Year"], "25");
         assert_eq!(fields["frm1600PT:txtAtcCd1"], "WB030");
         assert_eq!(fields["frm1600PT:txtPg1P2TaxBase1"], "100,000.01");
-        assert_eq!(fields["frm1600PT:txtPg1P2TaxRate1"], " 3.0");
+        assert_eq!(fields["frm1600PT:txtPg1P2TaxRate1"], "3.0");
         assert_eq!(fields["frm1600PT:txtAtcCd2"], "WB050");
-        assert_eq!(fields["frm1600PT:txtPg1P2TaxRate2"], " 3.0");
+        assert_eq!(fields["frm1600PT:txtPg1P2TaxRate2"], "3.0");
         assert_eq!(fields["frm1600PT:txtAtcCd3"], "");
         assert_eq!(fields["frm1600PT:txtPg1P2TaxWithheld3"], "0.00");
         assert_eq!(

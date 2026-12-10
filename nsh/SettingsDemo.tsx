@@ -9,6 +9,8 @@
 //   totpSecret an authenticator key (base32) to give the admin before the app starts; the test makes the code with screens/auth/testTotp
 //   pin       the admin PIN to set before the app starts ("1234"); needs solo. With a PIN the app starts at the sign-in screen,
 //             so a test that wants Settings passes signin too
+//   biometric "windows_hello": the host offers Windows Hello, at first off; the Settings switch flips the fake state
+//   clientpin "on" | "off": fake the client-handoff switch and the owner-gated client-PIN write; the owner PIN is 0817 and calls never record a PIN
 //   signin    true: the admin is signed in (session admin) once the frame is up; "taxpayer": the demo taxpayer is (session taxpayer)
 //   jobs      true: a fake job table (a queued filing, a scheduled job, a failed one, an archived one, a completed one): delete,
 //             archive, purge and cancel_queued change it, and every call is listed in the readout
@@ -23,6 +25,7 @@
 //             every later one is dismissed). The taxpayer count shows as
 //             demo-taxpayers.
 //   google    true: a fake Gmail inbox for the demo taxpayer (connect, disconnect and tracking change it; the browser sign-in is not opened);
+//             "browser-fail": the same inbox, but connecting answers as a browser that could not open;
 //             "unavailable": the same inbox in a build with no Google client id; "unavailable-connected": that build with a
 //             Google connection made in an earlier build that had an id
 //   hotkey    "refuse": set_global_hotkey is refused, as the host does for a chord it cannot register; "note": it is listed in the calls
@@ -52,9 +55,11 @@ interface Params {
   helpdesk?: string;
   second?: boolean | "nopin";
   pin?: string;
+  biometric?: "windows_hello";
+  clientpin?: "on" | "off";
   totpSecret?: string;
   signin?: boolean | "taxpayer";
-  google?: boolean | "unavailable" | "unavailable-connected";
+  google?: boolean | "unavailable" | "unavailable-connected" | "browser-fail";
   hotkey?: "refuse" | "note";
   readout?: boolean;
   jobs?: boolean;
@@ -65,6 +70,7 @@ interface Params {
   status?: "refused" | "invalid";
   update?: boolean;
   noise?: boolean;
+  waiting?: number;
   start?: string;
   theme?: string;
 }
@@ -168,7 +174,10 @@ function fakeCloud(kind: "out" | "in" | "practice"): void {
     return status;
   });
   // The gate that Sign in shows never reaches the host's email sign-in.
-  fakeEmail(bir as unknown as Record<string, unknown>, {}, note, SIGNED_IN);
+  fakeEmail(bir as unknown as Record<string, unknown>, {}, note, SIGNED_IN, () => undefined, (email) => {
+    status = { ...SIGNED_IN, email };
+    return status;
+  });
   swap("cloud_account_sign_out", () => async () => {
     note("cloud_account_sign_out");
     status = SIGNED_OUT;
@@ -185,10 +194,34 @@ function fakeCloud(kind: "out" | "in" | "practice"): void {
 }
 
 function fakeImport(kind: NonNullable<Params["import"]>): void {
+  let copies = 0;
   swap("import_archive", () => async () => {
     note("import_archive");
     if (kind === "fail") throw new Error("The backup's database could not be restored. The current database was left as it is.");
+    if (kind === "cancelled") return { kind: "cancelled" };
+    copies += 1;
+    if (kind === "profile") {
+      return {
+        kind,
+        restored: 2,
+        kept_newer: 3,
+        kept_tie: 1,
+        kept_further_along: 1,
+        kept_device_mid_send: 1,
+        skipped_mid_send: 1,
+        unmatched: 1,
+        undated: 1,
+        queued_as_draft: 1,
+        unreadable_parts: ["year_facts.json"],
+      };
+    }
     return { kind };
+  });
+  swap("import_safety_copy_status", () => () => ({ copies }));
+  swap("undo_last_import", () => () => {
+    note("undo_last_import");
+    if (copies === 0) throw new Error("Nothing to undo: there is no copy of the data from before an import on this device.");
+    return { kind: "undone" };
   });
 }
 
@@ -242,9 +275,9 @@ function fakeUpdate(): void {
   });
 }
 
-function fakeGoogle(available: boolean, connected = false): void {
+function fakeGoogle(available: boolean, connected = false, browserFails = false): void {
   let state: InboxState = {
-    tin: "00012345300000", inbox_email: "juana@example.com", auth_method: "AppPassword", tracking_enabled: false, imap_login: "", imap_host: "imap.gmail.com",
+    tin: "00012345300000", inbox_email: "juana@example.com", auth_method: "AppPassword", tracking_enabled: false, verification_needed: false, verification_message: "", skipped_too_large: 0, skipped_size_unknown: 0, imap_login: "", imap_host: "imap.gmail.com", imap_port: 993,
     has_app_password: false, oauth_connected: false, google_available: available, oauth_inbox_email: null, oauth_updated_at: null, still_pending: false, matching_tins: ["00012345300000"],
     last_check_at: null, last_check_status: null, last_check_log: null, past_window: false, window_days: 30,
   };
@@ -252,6 +285,7 @@ function fakeGoogle(available: boolean, connected = false): void {
   swap("inbox_state", () => () => state);
   swap("connect_inbox_oauth", () => async () => {
     note("connect_inbox_oauth");
+    if (browserFails) throw new Error("The browser did not open for the Google sign-in");
     state = { ...state, auth_method: "GoogleOAuth", oauth_connected: true, oauth_inbox_email: "juana.inbox@example.com", tracking_enabled: true };
     return state;
   });
@@ -278,6 +312,73 @@ function noteHotkey(): void {
   swap("set_global_hotkey", (real) => (combo) => {
     note(`set_global_hotkey ${combo}`);
     return real(combo);
+  });
+}
+
+function fakeBiometric(): void {
+  let enabled = false;
+  swap("owner_biometric_state", () => async () => {
+    note("owner_biometric_state");
+    return { kind: "windows_hello", enabled };
+  });
+  swap("set_owner_biometrics", () => async (on) => {
+    enabled = on === true;
+    note(`set_owner_biometrics ${on}`);
+    return { kind: "windows_hello", enabled };
+  });
+}
+
+function fakeClientPin(enabledAtStart: boolean): void {
+  let enabled = enabledAtStart;
+  let ownerUnlocked = true;
+  const creds = new Map(bir.list_taxpayers().map((t) => [t.tin_root, bir.taxpayer_auth(t.tin_root)]));
+  const pins = new Map([...creds.keys()].map((root) => [root, creds.get(root)?.has_pin ? "5678" : null]));
+  swap("owner_lock_state", () => () => ({
+    room_open: true,
+    store_lost: false,
+    has_pin: (app.session().kind === "taxpayer" ? null : true) as unknown as boolean,
+    has_credential: true,
+    needs_totp: false,
+    totp_proven: false,
+    reset_proven: false,
+    reset_waiting: false,
+    first_pin_proof_required: false,
+    first_pin_proof_proven: false,
+    recovery_key: false,
+    device_proof: false,
+    biometrics_on: false,
+    set_at: "2026-12-05T00:00:00Z",
+    unlocked: ownerUnlocked,
+    failures: 0,
+    wait_secs: 0,
+  }));
+  swap("lock_now", () => () => {
+    ownerUnlocked = false;
+    note("lock_now");
+    return true;
+  });
+  swap("taxpayer_auth", () => (root) => creds.get(String(root)) ?? { has_pin: false, has_totp: false });
+  swap("client_handoff_state", () => () => ({ enabled, client_active: app.session().kind === "taxpayer" }));
+  swap("set_client_handoff", () => (on) => {
+    enabled = Boolean(on);
+    note(`set_client_handoff ${on}`);
+    return null;
+  });
+  swap("verify_owner_pin", () => async (pin) => {
+    ownerUnlocked = pin === "0817";
+    return ownerUnlocked;
+  });
+  swap("set_client_pin", () => async (tin, pin, ownerPin) => {
+    const root = String(tin).replace(/[- ]/g, "").slice(0, 9);
+    const owner = ownerPin === "0817" ? "owner-ok" : "owner-miss";
+    const beforePin = pins.get(root) ?? null;
+    const action = pin === null ? "remove" : beforePin === null ? "write" : pin === beforePin ? "write-same" : "write-change";
+    note(`set_client_pin ${root} ${action} ${owner}`);
+    if (ownerPin !== "0817") return false;
+    const before = creds.get(root) ?? { has_pin: false, has_totp: false };
+    creds.set(root, { ...before, has_pin: pin !== null });
+    pins.set(root, typeof pin === "string" ? pin : null);
+    return true;
   });
 }
 
@@ -308,10 +409,16 @@ function Demo() {
   if (p.jobs) fakeJobs();
   if (p.log) fakeLog(p.log);
   if (p.cloud) fakeCloud(p.cloud);
+  if (typeof p.waiting === "number") {
+    const count = p.waiting;
+    swap("returns_waiting_count", () => () => count);
+  }
   if (p.import) fakeImport(p.import);
   if (p.ebir) fakeEbir(p.ebir);
   if (p.update) fakeUpdate();
-  if (p.google) fakeGoogle(p.google === true, p.google === "unavailable-connected");
+  if (p.biometric) fakeBiometric();
+  if (p.clientpin) fakeClientPin(p.clientpin === "on");
+  if (p.google) fakeGoogle(p.google === true || p.google === "browser-fail", p.google === "unavailable-connected", p.google === "browser-fail");
   if (p.hotkey === "refuse") fakeHotkeyRefusal();
   if (p.hotkey === "note") noteHotkey();
   if (p.status) setHotkeyStatus(p.status);
@@ -335,6 +442,7 @@ function Demo() {
               `session=${app.session().kind}`,
               `locked=${app.appLocked()}`,
               `cloudLocked=${app.cloudLocked()}`,
+              `ownerGate=${app.ownerGate()}`,
               `admin=${app.authState().admin_root}`,
               `mode=${app.authState().mode}`,
             ].join(" ")}

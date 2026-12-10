@@ -17,10 +17,10 @@ use tracing::{info, warn};
 /// person would only meet "GOOGLE_CLIENT_ID must be set".
 pub fn google_sign_in_available() -> bool {
     configured(
-        std::env::var("GOOGLE_CLIENT_ID").ok(),
+        crate::test_env::var("GOOGLE_CLIENT_ID").ok(),
         option_env!("GOOGLE_CLIENT_ID"),
     ) && configured(
-        std::env::var("GOOGLE_CLIENT_SECRET").ok(),
+        crate::test_env::var("GOOGLE_CLIENT_SECRET").ok(),
         option_env!("GOOGLE_CLIENT_SECRET"),
     )
 }
@@ -47,15 +47,19 @@ fn configured(runtime: Option<String>, compiled: Option<&str>) -> bool {
         .is_some_and(|value| !value.trim().is_empty())
 }
 
+fn xoauth2_error_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
+}
+
 fn get_google_client_id() -> Result<String, anyhow::Error> {
-    std::env::var("GOOGLE_CLIENT_ID")
+    crate::test_env::var("GOOGLE_CLIENT_ID")
         .ok()
         .or_else(|| option_env!("GOOGLE_CLIENT_ID").map(String::from))
         .ok_or_else(|| anyhow::anyhow!("GOOGLE_CLIENT_ID must be set in .env"))
 }
 
 fn get_google_client_secret() -> Result<String, anyhow::Error> {
-    std::env::var("GOOGLE_CLIENT_SECRET")
+    crate::test_env::var("GOOGLE_CLIENT_SECRET")
         .ok()
         .or_else(|| option_env!("GOOGLE_CLIENT_SECRET").map(String::from))
         .ok_or_else(|| anyhow::anyhow!("GOOGLE_CLIENT_SECRET must be set in .env"))
@@ -144,10 +148,12 @@ impl ImapAuthenticator for GoogleOAuthAuth {
         ) {
             Ok(session) => Ok((session, None)),
             Err((err, client)) => {
-                let error_msg = crate::logging::redact_secrets(&format!("{:?}", err));
+                // The redaction is composed at the print site itself because the
+                // server detail is external text.
                 warn!(
                     "XOAUTH2 authentication failed for {}: {}. Attempting to refresh access token...",
-                    self.email, error_msg
+                    crate::logging::mask_emails(&self.email),
+                    xoauth2_error_for_log(&format!("{:?}", err))
                 );
                 match refresh_access_token(&self.refresh_token) {
                     Ok(new_token) => {
@@ -202,11 +208,18 @@ impl imap::Authenticator for XOAuth2Sasl {
 /// Returns `(email, access_token, refresh_token)` on success.
 /// This is called from the UI thread when the user clicks "Connect Google Account".
 pub fn start_oauth_flow() -> Result<(String, String, String), anyhow::Error> {
-    use super::oauth_server;
-
     // 0. The client id first: without one no listener is opened (its thread would wait on accept for nothing).
     require_google(google_sign_in_available())?;
     let client_id = get_google_client_id()?;
+    start_oauth_flow_with_opener(client_id, crate::cloud_account::open_browser)
+}
+
+/// The sign-in flow with its browser opener chosen by the caller (tests answer failure without opening one).
+fn start_oauth_flow_with_opener(
+    client_id: String,
+    open_browser: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<(String, String, String), anyhow::Error> {
+    use super::oauth_server;
 
     // 1. Generate PKCE verifier + challenge
     let verifier = generate_pkce_verifier();
@@ -214,7 +227,7 @@ pub fn start_oauth_flow() -> Result<(String, String, String), anyhow::Error> {
     let state = generate_pkce_verifier();
 
     // 2. Start local HTTP listener on a random port
-    let (port, rx) = oauth_server::start_callback_server(state.clone())?;
+    let (port, pending) = oauth_server::bind_callback_server(state.clone())?;
     let redirect_uri = format!("http://127.0.0.1:{}", port);
 
     // 3. Build the authorization URL
@@ -228,13 +241,15 @@ pub fn start_oauth_flow() -> Result<(String, String, String), anyhow::Error> {
         urlencoding::encode(&state),
     );
 
-    // 4. Open the browser
+    // 4. Open the browser. If it cannot open, the callback wait never starts: the bound listener drops here,
+    // its port closes at once, and the person gets a failure they can answer instead of a five-minute wait.
     info!("Opening browser for Google OAuth2 consent...");
-    if let Err(e) = open::that(&auth_url) {
-        warn!("{}", super::google_error::browser_not_opened(&e));
+    if let Err(e) = open_browser(&auth_url) {
+        return Err(super::google_error::browser_not_opened(&e));
     }
 
     // 5. Wait for the callback (blocks until user approves or timeout)
+    let rx = pending.start();
     let code = rx
         .recv()
         .map_err(|_| anyhow::anyhow!("OAuth callback timed out or was cancelled"))?
@@ -613,6 +628,77 @@ mod token_endpoint_failure_tests {
 }
 
 #[cfg(test)]
+mod browser_open_failure_tests {
+    use super::start_oauth_flow_with_opener;
+    use crate::email::google_error::{BROWSER_NOT_OPENED_MESSAGE, BrowserNotOpened};
+    use std::net::TcpListener;
+    use std::time::Instant;
+
+    fn callback_port(auth_url: &str) -> u16 {
+        let marker = "redirect_uri=http%3A%2F%2F127.0.0.1%3A";
+        let start = auth_url.find(marker).expect("callback address") + marker.len();
+        auth_url[start..]
+            .split('&')
+            .next()
+            .expect("port")
+            .parse()
+            .expect("numeric port")
+    }
+
+    fn query_value(url: &str, key: &str) -> String {
+        let prefix = format!("{key}=");
+        url.split(['?', '&'])
+            .find_map(|part| part.strip_prefix(&prefix).map(str::to_owned))
+            .expect("query value")
+    }
+
+    #[test]
+    fn each_new_attempt_gets_fresh_state_and_pkce_challenge() {
+        let mut urls = Vec::new();
+        for _ in 0..2 {
+            let _ = start_oauth_flow_with_opener("test-client".into(), |url| {
+                urls.push(url.to_string());
+                Err("browser unavailable".into())
+            });
+        }
+        assert_eq!(urls.len(), 2);
+        assert_ne!(
+            query_value(&urls[0], "state"),
+            query_value(&urls[1], "state")
+        );
+        assert_ne!(
+            query_value(&urls[0], "code_challenge"),
+            query_value(&urls[1], "code_challenge")
+        );
+    }
+
+    #[test]
+    fn a_browser_that_fails_to_open_ends_the_wait_at_once_and_frees_the_port() {
+        let mut port = None;
+        let started = Instant::now();
+        let error = start_oauth_flow_with_opener("test-client".into(), |url| {
+            port = Some(callback_port(url));
+            Err(format!("launcher failed for PRIVATE-LINK {url}"))
+        })
+        .expect_err("browser failure must fail the sign-in");
+
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "the wait did not end at once: {:?}",
+            started.elapsed()
+        );
+        assert_eq!(error.to_string(), BROWSER_NOT_OPENED_MESSAGE);
+        assert!(error.downcast_ref::<BrowserNotOpened>().is_some());
+        assert!(!error.to_string().contains("PRIVATE-LINK"));
+        let port = port.expect("the opener saw the consent link");
+        assert!(
+            TcpListener::bind(("127.0.0.1", port)).is_ok(),
+            "the listener's port is still held"
+        );
+    }
+}
+
+#[cfg(test)]
 mod availability_tests {
     use super::{GOOGLE_NOT_IN_THIS_VERSION, GoogleOAuthAuth, configured};
 
@@ -642,5 +728,20 @@ mod availability_tests {
         assert!(!configured(None, None));
         assert!(!configured(Some("  ".into()), None));
         assert!(!configured(None, Some("")));
+    }
+}
+
+#[cfg(test)]
+mod external_log_tests {
+    #[test]
+    fn xoauth2_server_error_text_never_reaches_the_log_raw() {
+        let detail = super::xoauth2_error_for_log(
+            "Bad(\"refused TIN 1234567890000; write payroll.team@example.com\")",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("XOAUTH2 authentication failed: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
     }
 }

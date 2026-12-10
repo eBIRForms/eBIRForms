@@ -7,7 +7,7 @@ use tempfile::NamedTempFile;
 
 #[test]
 fn test_full_form_lifecycle() {
-    temp_env::with_var("EBIR_TEST_ENV", Some("1"), || {
+    bir_core::test_env::with_var("EBIR_TEST_ENV", Some("1"), || {
         // 1. Initialize temporary encrypted database
         let temp_file = NamedTempFile::new().unwrap();
         let db = Database::open(temp_file.path()).expect("Failed to open temp DB");
@@ -57,9 +57,13 @@ fn test_full_form_lifecycle() {
             email_tracking_enabled: false,
             email_auth_method: bir_core::profile::EmailAuthMethod::AppPassword,
             imap_email: None,
+            imap_port: None,
             imap_host: None,
             test_notification_enabled: false,
             imap_app_password: None,
+            imap_app_password_credential_id: None,
+            imap_app_password_verified_key: None,
+            imap_app_password_verified_at: None,
             oauth_access_token: None,
             oauth_refresh_token: None,
             profile_versions: vec![],

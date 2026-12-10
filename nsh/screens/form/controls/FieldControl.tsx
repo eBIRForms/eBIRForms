@@ -185,6 +185,7 @@ function DateBox(props: { p: FieldInput }) {
         error={p.box.message?.() || p.box.invalid()}
         placeholder={p.placeholder}
         onChange={(text) => p.onEdit(text)}
+        commitOnBlur
         onFocus={() => p.onFocus()}
         onBlur={() => p.onBlur()}
         inputRef={(ref) => giveFocus(p, ref)}
@@ -291,6 +292,7 @@ function TypedBox(props: { p: FieldInput }) {
         onFocus={() => p.onFocus()}
         onBlur={() => p.onBlur()}
         amountStored={p.amountStored}
+        onEditedChange={(edited) => p.onEditedChange?.(edited)}
         onLeftUnreadable={(typed, kept) => p.onLeftUnreadable?.(typed, kept)}
         onCommaRead={(typed, shown) => p.onCommaRead?.(typed, shown)}
         hint={p.box.note?.() || undefined}
@@ -301,6 +303,7 @@ function TypedBox(props: { p: FieldInput }) {
         whole={!!p.field.w}
         prefix={kind() === "num" ? "" : undefined}
         negative
+        unroundedOnLeave={/^frm1800v2018:txtDeductionAmount(?:28|29|30|31|32)$/.test(p.field.k)}
         placeholder={p.placeholder}
         trailing={p.trailing}
         inputRef={(ref) => {

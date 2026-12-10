@@ -6,6 +6,7 @@ use super::FilingStatus;
 use super::official_inputs::has_cent_precision;
 use crate::filing_queue::{QueueAuthSource, QueueAuthorization};
 use crate::forms::atc::{AtcRateResolution, find_atc, resolve_2551q_atc_rate};
+use crate::official_xml::{official_amount, parse_official_amount};
 use crate::penalties::{
     PenaltyComponent, PenaltyConfig, PenaltyContext, PenaltyEngine, PenaltyOverrides,
     PenaltyProfile, TaxpayerClass,
@@ -99,7 +100,10 @@ pub const FORM_2551Q_XML_SCHEDULE_ROW_CAPACITY: usize = 6;
 pub const FORM_2551Q_SCHEDULE_CONTINUATION_ROW_CAPACITY: usize = 12;
 
 fn round_to_cents(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
+    if !value.is_finite() {
+        return value;
+    }
+    parse_official_amount(&official_amount(value)).unwrap_or(0.0)
 }
 
 fn matches_cent_rounded(actual: f64, expected: f64) -> bool {
@@ -224,7 +228,7 @@ impl Schedule1Row {
 }
 
 /// Complete draft or filed return for Form 2551Q.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Form2551QDraft {
     /// Database row ID (None before first save)
     pub id: Option<i64>,
@@ -342,6 +346,14 @@ pub struct Form2551QDraft {
     pub status: FilingStatus,
     pub created_at: String,
     pub updated_at: String,
+    /// Which filing of this period this row is: 1 is the original, 2 its
+    /// first amendment, and so on. Written by the amendment action, never
+    /// inferred from the filer's editable amended-return answer.
+    #[serde(
+        default = "super::queueable::default_filing_generation",
+        skip_serializing_if = "super::queueable::filing_generation_is_default"
+    )]
+    pub filing_generation: u64,
     #[serde(default)]
     pub submitted_at: Option<String>,
     /// The send that made this return Submitted (`submitted_at`) was a dry
@@ -375,6 +387,11 @@ pub struct Form2551QDraft {
     /// fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_pending: Option<String>,
+    /// A whole-database restore found send evidence on this row. The worker
+    /// may reconcile it, but never sends it again; only the person's explicit
+    /// requeue/revert clears this fact.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restored_send_hold: bool,
     #[serde(default)]
     pub confirmed_at: Option<String>,
     #[serde(default)]
@@ -456,6 +473,18 @@ pub struct Form2551QDraft {
     #[serde(default)]
     pub payment_receipt_path: Option<String>,
 }
+impl_masked_format!(
+    Form2551QDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email;
+    id,
+    taxable_year,
+    quarter
+);
 
 /// The page's 2551Q profile boxes (their keys) and the draft field each
 /// writes: what `profile_edits` names.
@@ -555,11 +584,13 @@ impl Form2551QDraft {
             status: FilingStatus::Draft,
             created_at: now.clone(),
             updated_at: now,
+            filing_generation: 1,
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
             relay_receipt: None,
             relay_pending: None,
+            restored_send_hold: false,
             confirmed_at: None,
             submission_filename: None,
             receipt_id: None,
@@ -938,8 +969,7 @@ impl Form2551QDraft {
             row.recompute();
         }
         // Line 14: Total Tax Due = sum of Schedule 1 rows
-        self.total_tax_due =
-            (self.schedule_1.iter().map(|r| r.tax_due).sum::<f64>() * 100.0).round() / 100.0;
+        self.total_tax_due = round_to_cents(self.schedule_1.iter().map(|r| r.tax_due).sum::<f64>());
 
         // `2551q-amended-toggle` and `2551q-tax-rate-eight-percent`: the
         // official page disables and zeros Item 16 unless Amended Return is
@@ -947,6 +977,11 @@ impl Form2551QDraft {
         // the model too, so no typed amount can lie dormant in a draft.
         if !self.is_amended || matches!(self.item_13_election, Item13Election::EightPercent) {
             self.tax_paid_previous = 0.0;
+        }
+        // `2551q-treaty-toggle`: Item 12 = No disables and clears the relief
+        // selector; turning it back on starts blank.
+        if !self.tax_relief {
+            self.tax_relief_specification.clear();
         }
 
         // Line 18: Total Tax Credits = Line 15 + Line 16 (if amended) + Line 17
@@ -963,7 +998,7 @@ impl Form2551QDraft {
 
         // Line 19: Tax Still Payable/(Overpayment) = Line 14 - Line 18
         // NOTE: Can be negative (overpayment). Do NOT clamp to zero.
-        self.tax_payable = ((self.total_tax_due - self.total_tax_credits) * 100.0).round() / 100.0;
+        self.tax_payable = round_to_cents(self.total_tax_due - self.total_tax_credits);
 
         // Compute deadline and penalties.
         // The penalty engine handles all three cases:
@@ -1063,11 +1098,9 @@ impl Form2551QDraft {
         }
 
         // Line 23: Total Penalties
-        self.total_penalties =
-            ((self.surcharge + self.interest + self.compromise) * 100.0).round() / 100.0;
+        self.total_penalties = round_to_cents(self.surcharge + self.interest + self.compromise);
         // Line 24: Total Amount Payable/(Overpayment) = Line 19 + Line 23
-        self.total_amount_payable =
-            ((self.tax_payable + self.total_penalties) * 100.0).round() / 100.0;
+        self.total_amount_payable = round_to_cents(self.tax_payable + self.total_penalties);
 
         self.updated_at = chrono::Utc::now().to_rfc3339();
     }
@@ -1273,6 +1306,7 @@ impl Form2551QDraft {
         self.submission_claim_lease_until = None;
         self.submission_put_started_at = None;
         self.relay_pending = None;
+        self.restored_send_hold = false;
         self.status = FilingStatus::Queued;
         self.submission_attempts = 0;
         self.next_retry_at = Some(chrono::Utc::now().to_rfc3339());
@@ -1381,6 +1415,7 @@ impl Form2551QDraft {
         self.submission_claim_lease_until = None;
         self.submission_put_started_at = None;
         self.relay_pending = None;
+        self.restored_send_hold = false;
         self.submission_attempts = 0;
         self.next_retry_at = None;
         self.last_error = None;
@@ -1696,13 +1731,12 @@ impl Form2551QDraft {
         let address = self.registered_address.trim().to_uppercase();
         let (line1, line2) = super::print_map::split_print_line(&address, 40);
         let specify = if self.tax_relief {
-            let code = crate::validation::official_tax_relief_code(
-                &self.tax_relief_specification,
-                false,
-            );
-            match code.as_deref() {
-                Some(c) => super::print_map::tax_relief_label(c).to_string(),
-                None => self.tax_relief_specification.trim().to_uppercase(),
+            match crate::validation::official_tax_relief_code(&self.tax_relief_specification, false)
+                .as_deref()
+            {
+                Some("1") => "Special Rate".to_string(),
+                Some("2") => "International Tax Treaty".to_string(),
+                _ => self.tax_relief_specification.trim().to_string(),
             }
         } else {
             String::new()
@@ -1798,13 +1832,12 @@ impl Form2551QDraft {
                 ));
             }
         }
+        // Empty reads as zero, as the official form does: validateForm
+        // (BIR-Form2551Qv2018.hta v7.9.6 :4608-4720) checks nothing about
+        // Items 15, 16 or 17, and computeItem18 (:3019-3024) sums them as
+        // numbers. Only text that is not a number is refused.
         let creditable = entries.creditable_withheld.trim();
-        if creditable.is_empty() {
-            errors.push((
-                "creditable_withheld".to_string(),
-                "Creditable percentage tax withheld is required".to_string(),
-            ));
-        } else if creditable.parse::<f64>().is_err() {
+        if !creditable.is_empty() && creditable.parse::<f64>().is_err() {
             errors.push((
                 "creditable_withheld".to_string(),
                 "Creditable percentage tax withheld must be a valid number".to_string(),
@@ -1812,12 +1845,7 @@ impl Form2551QDraft {
         }
         if self.is_amended {
             let previous = entries.tax_paid_previous.trim();
-            if previous.is_empty() {
-                errors.push((
-                    "tax_paid_previous".to_string(),
-                    "Tax paid in return previously filed is required".to_string(),
-                ));
-            } else if previous.parse::<f64>().is_err() {
+            if !previous.is_empty() && previous.parse::<f64>().is_err() {
                 errors.push((
                     "tax_paid_previous".to_string(),
                     "Tax paid in return previously filed must be a valid number".to_string(),
@@ -1930,10 +1958,9 @@ impl FormValidator for Form2551QDraft {
         }
 
         // `2551q-validate-treaty`: official rejects relief-Yes with the
-        // selector at index zero. `txtTaxReliefSpecify` is a select whose
-        // options are `0` (blank), `1` Special Rate and `2` International Tax
-        // Treaty (HTA L874–879; no "Both", unlike 1601C), so anything that
-        // does not map to 1 or 2 is a value official cannot submit.
+        // selector at index zero. `txtTaxReliefSpecify` is a closed select
+        // whose meaningful options are exactly `1` Special Rate and `2`
+        // International Tax Treaty (HTA L874–879; no "Both" or free text).
         if self.tax_relief
             && crate::validation::official_tax_relief_code(&self.tax_relief_specification, false)
                 .is_none()
@@ -2625,6 +2652,15 @@ impl FormValidator for Form2551QDraft {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_negative_half_cent_uses_the_official_round_half_up_rule() {
+        // js/string-util.js lines 286-313, round(number, 2):
+        // `num = Math.floor(num * 100 + 0.50000000001);` with the sign
+        // restored at `number.value = (((sign) ? '' : '-') + num + '.' + cents);`.
+        // The typed half-cent magnitude therefore becomes one cent away from zero.
+        assert_eq!(round_to_cents(-0.005), -0.01);
+    }
+
     use super::*;
     use crate::naming::Tin;
     use crate::profile::{
@@ -2657,9 +2693,13 @@ mod tests {
             email_tracking_enabled: false,
             email_auth_method: Default::default(),
             imap_email: None,
+            imap_port: None,
             imap_host: None,
             test_notification_enabled: false,
             imap_app_password: None,
+            imap_app_password_credential_id: None,
+            imap_app_password_verified_key: None,
+            imap_app_password_verified_at: None,
             oauth_access_token: None,
             oauth_refresh_token: None,
             profile_versions: vec![],
@@ -3250,7 +3290,7 @@ mod tests {
                 .any(|(field, _)| field == "other_tax_credit_description")
         );
 
-        draft.tax_relief_specification = "Special Rate".to_string();
+        draft.tax_relief_specification = "1".to_string();
         draft.other_tax_credit_description = "Prior payment".to_string();
         let errors = draft.validate();
         assert!(
@@ -4319,6 +4359,68 @@ mod tests {
     }
 
     #[test]
+    fn empty_items_15_16_17_validate_as_zero_as_the_official_form_does() {
+        // The official validateForm (BIR-Form2551Qv2018.hta :4608-4720) checks
+        // nothing about Items 15, 16 or 17; computeItem18 (:3019-3024) sums them
+        // as numbers, so an empty box files as zero.
+        let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
+        draft.is_amended = true;
+        let mut entries = Form2551QEntries::from_draft(&draft);
+        entries.creditable_withheld = String::new();
+        entries.tax_paid_previous = String::new();
+        entries.other_tax_credit = String::new();
+        let errors = draft.entry_errors(&entries, &[]);
+        for field in [
+            "creditable_withheld",
+            "tax_paid_previous",
+            "other_tax_credit",
+        ] {
+            assert!(
+                !errors.iter().any(|(f, _)| f == field),
+                "an empty {field} must not be refused, got {errors:?}"
+            );
+        }
+        // Garbage text is still refused as not a number.
+        entries.creditable_withheld = "abc".to_string();
+        let errors = draft.entry_errors(&entries, &[]);
+        assert!(
+            errors
+                .iter()
+                .any(|(f, m)| f == "creditable_withheld" && m.contains("valid number")),
+            "non-numeric Item 15 must still be refused, got {errors:?}"
+        );
+    }
+
+    #[test]
+    fn zero_items_15_16_17_write_official_zeroes_in_the_upload_map() {
+        // The official save writes the box's value; an empty official box
+        // computes as zero, so the upload carries "0.00".
+        let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
+        draft.is_amended = true;
+        draft.recompute(None);
+        let map = draft.to_bir_field_map();
+        assert_eq!(map["frm2551Qv2018:txt15"], "0.00", "txt15 upload");
+        assert_eq!(map["frm2551Qv2018:txt16"], "0.00", "txt16 upload");
+        assert_eq!(map["frm2551Qv2018:txt17"], "0.00", "txt17 upload");
+    }
+
+    #[test]
+    fn a_zero_item15_return_queues_and_revalidates_in_the_sandbox() {
+        // Queue and the pre-upload revalidate run the same `filing_errors`
+        // list as the page; a return whose Item 15 is zero (an emptied box)
+        // passes both, and nothing is sent anywhere in this test.
+        let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
+        draft.recompute(None);
+        draft
+            .transition_to_queued()
+            .expect("a zero Item 15 must queue");
+        assert!(
+            draft.revalidate_queued_before_submission().is_ok(),
+            "a zero Item 15 must revalidate before submission"
+        );
+    }
+
+    #[test]
     fn six_rows_at_limit_whose_total_overflows_12_digits_are_refused_on_total() {
         // Six distinct official ATCs (30% + 18% + 18% + 15% + 10% + 10% = 101%),
         // each at the 12-char taxable limit (999,999,999,999.00):
@@ -4847,8 +4949,9 @@ mod tests {
         draft.tax_relief = true;
 
         // `txtTaxReliefSpecify` options: 0 (blank), 1 Special Rate, 2
-        // International Tax Treaty (HTA L874–879).
-        for spec in ["1", "2", "Special Rate", "International Tax Treaty"] {
+        // International Tax Treaty (HTA L874–879). The draft holds the two
+        // numeric values, not their captions.
+        for spec in ["1", "2"] {
             draft.tax_relief_specification = spec.to_string();
             assert!(
                 draft
@@ -4868,9 +4971,27 @@ mod tests {
             "a relief-Yes return with the selector unselected must be rejected"
         );
 
+        // Stored captions and aliases of older drafts map to the two official
+        // codes, as the official XML writer has always done.
+        for spec in [
+            "Special Rate",
+            "International Tax Treaty",
+            "special",
+            "tax treaty",
+        ] {
+            draft.tax_relief_specification = spec.to_string();
+            assert!(
+                draft
+                    .validate()
+                    .iter()
+                    .all(|(field, _)| field != "tax_relief_specification"),
+                "stored caption/alias {spec:?} should validate"
+            );
+        }
+
         // "0" is the unselected option; 2551Q has no "Both"; free text is not
-        // an option official can submit.
-        for spec in ["0", "3", "Both", "Special law 123"] {
+        // a value official can submit.
+        for spec in ["0", "3", "Both", "", "Special law 123"] {
             draft.tax_relief_specification = spec.to_string();
             assert!(
                 draft
@@ -4880,6 +5001,39 @@ mod tests {
                 "spec {spec:?} must be rejected"
             );
         }
+    }
+
+    #[test]
+    fn queued_tax_relief_caption_aliases_file_codes_and_print_labels() {
+        let mut draft = make_draft(50_000.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+        draft.tax_relief_specification = "Special Rate".to_string();
+        draft.recompute(None);
+        draft.transition_to_queued().expect("caption draft queues");
+        assert!(
+            draft.revalidate_queued_before_submission().is_ok(),
+            "a queued stored caption must pass pre-submission validation"
+        );
+        assert_eq!(
+            draft.to_bir_field_map()["frm2551Qv2018:txtTaxReliefSpecify"],
+            "1"
+        );
+
+        draft.tax_relief_specification = "tax treaty".to_string();
+        assert_eq!(
+            draft.to_print_field_map()["derived:line:tax_relief_specify"],
+            "International Tax Treaty"
+        );
+    }
+
+    #[test]
+    fn tax_relief_no_clears_the_specification() {
+        let mut draft = make_draft(50_000.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+        draft.tax_relief_specification = "2".to_string();
+        draft.tax_relief = false;
+        draft.recompute(None);
+        assert_eq!(draft.tax_relief_specification, "");
     }
 
     #[test]

@@ -20,7 +20,7 @@
 // its rows' last measured height as an empty box, and its list is made again as it comes near.
 // The pill names the part at the top of the viewport: the scroll offset against the part cards' laid-out tops.
 import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
-import { cleanup, computed, effect, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
+import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
 import type { SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
@@ -57,7 +57,7 @@ import { FormSession, type FormTarget, type Overlay, type SessionHooks, type Toa
 
 export type { FormTarget } from "./session";
 /** Every open form page's typing flushed and saved now; the frame awaits it before quit or leaving the page. */
-export { flushNow } from "./session";
+export { flushNow, flushNowDetailed } from "./session";
 
 /** What the frame mounts. The frame's Toaster should sit above the pill while this page shows (bottom 96). */
 export interface FormPageProps {
@@ -70,6 +70,8 @@ export interface FormPageProps {
   mode: FormTarget["mode"];
   /** filed_original: the history snapshot. */
   snapshotId?: number;
+  /** Parts open when the page first mounts. */
+  openParts?: number[];
   /** The page wants to go (nothing calls it yet: the frame's own back does). */
   onClose?: () => void;
   /** The page now shows another return (a sample became its return, an offer loaded one): the frame follows it. */
@@ -89,6 +91,11 @@ export interface FormPageProps {
 const PILL_W = 488;
 const NARROW_PILL_HEIGHT = 60;
 // The pill's height, its 16 pt bottom gap and 12 pt of air: what a focused row keeps below it.
+/** The pill-clearance scroll runs only while the software keyboard is down: with it up the kit's reveal owns the scroll. */
+export function pillClearScrolls(keyboardHeight: number): boolean {
+  return keyboardHeight <= 0;
+}
+
 const PILL_CLEAR = NARROW_PILL_HEIGHT + 16 + 12;
 /** The old shell's cap on a form page's column, padding included (app/main.js layout(): 1120 for "form"). */
 const FORM_COLUMN_MAX = 1120;
@@ -122,7 +129,7 @@ export function FormPage(props: FormPageProps) {
     // frame's fast Queued watch over (the re-reads at once and after 1, 3 and 10 s, and the watch's 30 s of 3 s looks from store.lastQueueAction).
   };
   const s = new FormSession(
-    { tin: props.tin, formCode: props.formCode, year: props.year, period: props.period, key: props.key ?? null, mode: props.mode, snapshotId: props.snapshotId },
+    { tin: props.tin, formCode: props.formCode, year: props.year, period: props.period, key: props.key ?? null, mode: props.mode, snapshotId: props.snapshotId, openParts: props.openParts },
     hooks,
   );
   props.onSession?.(s);
@@ -146,7 +153,10 @@ export function FormPage(props: FormPageProps) {
     if (behind()) untracked(() => s.refreshQueued());
   });
 
-  const width = signal(untracked(() => windowSize().width));
+  const measuredWidth = signal(untracked(() => windowSize().width));
+  // A 0.8 headless/desktop resize can reach the window after first render. The wide layout measured then can overflow and
+  // otherwise keep itself wide forever, so the real window width is always an upper bound even inside the shell.
+  const width = computed(() => Math.min(measuredWidth(), windowSize().width));
   // The old shell's measures (app/main.js layout(), form_page.js drawFormSplit and formColumnBox), from the page's own
   // width (the pane it fills): 32 side padding (16 under 640), a column of at most 1120 less that padding, the side
   // list from 760 of column, set in by the column's centring edge, and the form 22 beside the list, at most
@@ -175,6 +185,7 @@ export function FormPage(props: FormPageProps) {
       target: () => ({ tin: props.tin, formCode: props.formCode, year: props.year, period: props.period }),
       ready: () => s.ready(),
       choose: (edits, clear) => s.choose(edits, clear),
+      leaveFocused: () => void s.flushNowSync(),
     }),
   );
 
@@ -265,10 +276,12 @@ export function FormPage(props: FormPageProps) {
   }
 
   // A box that takes the keyboard under the floating pill (Tab into it) is scrolled clear of it: the pill sits 16 pt above
-  // the pane's bottom and covers what lies behind it.
+  // the pane's bottom and covers what lies behind it. Never while the software keyboard is up: the 0.8 kit keeps the
+  // window its full size and owns the scroll itself (its focus-driven padding and reveal), and a programmatic scroll
+  // here — measured against the pane's full-height bottom — raced it and left the tapped field in the keyboard zone.
   effect(() => {
     const f = s.focusedRow();
-    if (f) untracked(() => void clearOfPill(f.row, f.seq));
+    if (f && pillClearScrolls(keyboardFrame().height)) untracked(() => void clearOfPill(f.row, f.seq));
   });
   async function clearOfPill(row: string, seq: number) {
     const ref = rowRefs.get(row);
@@ -281,7 +294,7 @@ export function FormPage(props: FormPageProps) {
 
   const schema = s.schema;
   return (
-    <View testID="form-page" class="min-h-0 flex-1 flex-row" onLayout={(e) => width.set(e.bounds.size.width)}>
+    <View testID="form-page" class="min-h-0 flex-1 flex-row" style={{ maxWidth: windowSize().width }} onLayout={(e) => measuredWidth.set(e.bounds.size.width)}>
       <If when={wide() && schema && !s.header().error && !s.header().loading}>
         <Navigator s={s} edge={edge()} />
       </If>
@@ -291,6 +304,7 @@ export function FormPage(props: FormPageProps) {
           testID="form-scroll"
           keyboardShouldPersistTaps="handled"
           class="min-h-0 flex-1"
+          style={{ marginBottom: narrow() ? NARROW_PILL_HEIGHT + 32 : 0 }}
           contentClass={wide() ? "pt-7 pr-7.5 pb-28 pl-5.5" : narrow() ? "px-4 pt-5 pb-32" : "px-8 pt-7 pb-28"}
           onScroll={(e) => followScroll(e.offset.y)}
           onLayout={(e) => {
@@ -333,9 +347,7 @@ export function FormPage(props: FormPageProps) {
                 <Text tone="danger">{s.header().error}</Text>
               </View>
             </If>
-            <If when={narrow()}>
-              <View testID="fp-pager-clearance" class="shrink-0" style={{ height: NARROW_PILL_HEIGHT + 16 + 16 }} />
-            </If>
+            <View testID="fp-pager-clearance" class="shrink-0" style={{ height: NARROW_PILL_HEIGHT + 16 + 16 }} />
           </View>
         </Scroll>
         <If when={schema && !s.header().error && !s.header().loading}>
@@ -378,7 +390,7 @@ function Header(props: { s: FormSession; narrow: Accessor<boolean> }) {
       </View>
     );
   }
-  const statusLabel = () => (h().editable ? h().statusWord : `${h().statusWord} · read-only`);
+  const statusLabel = () => (h().editable || h().statusWord === DRY_RUN_WORD ? h().statusWord : `${h().statusWord} · read-only`);
   return (
     <View testID="fp-header" class="mb-5 flex-row flex-wrap items-start gap-3.5">
       <View class="min-w-0 flex-1" style={{ minWidth: props.narrow() ? 0 : 420 }}>
@@ -389,7 +401,7 @@ function Header(props: { s: FormSession; narrow: Accessor<boolean> }) {
           <Chip label={`${f.pages} page${f.pages > 1 ? "s" : ""}`} />
           <Chip label={`${s.fieldCount()} fields`} />
           <If when={h().status !== "Draft"}>
-            <Chip testID="fp-status" label={statusLabel()} tone={h().status === "Queued" ? "accent" : "success"} />
+            <Chip testID="fp-status" label={statusLabel()} tone={h().statusWord === DRY_RUN_WORD ? "neutral" : h().status === "Queued" ? "accent" : "success"} />
           </If>
           <If when={h().amends}>
             <Chip label="Amended return" tone="warning" />
@@ -491,7 +503,7 @@ function Notes(props: { s: FormSession }) {
       </If>
       <If when={h().sendNotice}>
         <View testID="fp-send-notice" class="gap-1 rounded-(--radius-row) border border-warning bg-warning-soft p-3">
-          <Text variant="meta" tone="fg2">{h().sendNotice}</Text>
+          <Text testID="fp-send-notice-text" variant="meta" tone="fg2">{h().sendNotice}</Text>
           <If when={h().accountFix}>
             <Text testID="fp-account-fix" variant="meta" tone="fg2">{ACCOUNT_FIX}</Text>
           </If>

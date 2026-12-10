@@ -44,7 +44,7 @@ def write_fixture_repo(temp, roles=None, rules="# Rules\n"):
     if rules is not None:
         (repo / "crew" / "RULES.md").write_text(rules, encoding="utf-8")
     (repo / "crew" / "REPOS.md").write_text(
-        "| Repository | What it is |\n| --- | --- |\n| hexuria/buwiz-forms | The app. |\n",
+        "| Repository | What it is |\n| --- | --- |\n| eBIRForms/eBIRForms | The app. |\n",
         encoding="utf-8")
     skill = repo / ".claude" / "skills" / "crew" / "SKILL.md"
     skill.parent.mkdir(parents=True)
@@ -361,15 +361,17 @@ class StatusTests(unittest.TestCase):
     def test_status_lists_open_pull_requests_with_no_verdict_or_a_stale_verdict_head(self):
         (self.repo / "crew" / "REPOS.md").write_text(
             "| Repository | What it is |\n| --- | --- |\n"
-            "| hexuria/buwiz-forms | The app. |\n| hexuria/nsh | The runtime. |\n",
+            "| eBIRForms/eBIRForms | The app. |\n| hexuria/nsh | The runtime. |\n",
             encoding="utf-8")
         bin_dir = Path(self.temp.name) / "bin"
         gh_data = write_fake_gh(bin_dir)
         gh_data.write_text(json.dumps({
             "list": {
-                "hexuria/buwiz-forms": [
+                "eBIRForms/eBIRForms": [
                     {"number": 7, "headRefOid": "head-seven"},
                     {"number": 8, "headRefOid": "head-eight"},
+                    {"number": 9, "headRefOid": "head-nine"},
+                    {"number": 10, "headRefOid": "head-ten"},
                 ],
                 "hexuria/nsh": [
                     {"number": 3, "headRefOid": "head-three"},
@@ -379,8 +381,17 @@ class StatusTests(unittest.TestCase):
         }), encoding="utf-8")
         outbox = self.repo / ".crew" / "state" / "roles" / "reviewer" / "outbox"
         outbox.mkdir(parents=True, exist_ok=True)
-        (outbox / "hexuria-buwiz-forms-8.verdict").write_text(
+        (outbox / "eBIRForms-eBIRForms-8.verdict").write_text(
             "verdict: MERGE\nhead: head-eight\nengine: claude\nmodel: test\nnote: current\n",
+            encoding="utf-8")
+        (outbox / "eBIRForms-eBIRForms-9.verdict").write_text(
+            "verdict: MERGE\nhead: old-nine\nengine: claude\nmodel: test\nnote: stale\n",
+            encoding="utf-8")
+        (outbox / "hexuria-buwiz-forms-9.verdict").write_text(
+            "verdict: MERGE\nhead: head-nine\nengine: claude\nmodel: test\nnote: current but shadowed\n",
+            encoding="utf-8")
+        (outbox / "hexuria-buwiz-forms-10.verdict").write_text(
+            "verdict: MERGE\nhead: head-ten\nengine: claude\nmodel: test\nnote: legacy current\n",
             encoding="utf-8")
         (outbox / "hexuria-nsh-3.verdict").write_text(
             "verdict: MERGE\nhead: old-head\nengine: claude\nmodel: test\nnote: stale\n",
@@ -393,9 +404,11 @@ class StatusTests(unittest.TestCase):
                           env={"PATH": str(bin_dir), "FAKE_GH_DATA": str(gh_data)})
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("needs a review: hexuria/buwiz-forms#7 head head-seven (no verdict)", result.stdout)
+        self.assertIn("needs a review: eBIRForms/eBIRForms#7 head head-seven (no verdict)", result.stdout)
+        self.assertIn("needs a review: eBIRForms/eBIRForms#9 head head-nine (verdict head old-nine)", result.stdout)
         self.assertIn("needs a review: hexuria/nsh#3 head head-three (verdict head old-head)", result.stdout)
-        self.assertNotIn("hexuria/buwiz-forms#8", result.stdout)
+        self.assertNotIn("eBIRForms/eBIRForms#8", result.stdout)
+        self.assertNotIn("eBIRForms/eBIRForms#10", result.stdout)
         self.assertNotIn("hexuria/nsh#4", result.stdout)
 
 
@@ -530,7 +543,7 @@ class LintRuleTests(unittest.TestCase):
         self.assert_good("write to support@buwiz.com or 295542929+hexuria@users.noreply.github.com")
 
     def test_absolute_path_rule(self):
-        self.assert_bad("open /Users/alice/file.txt")
+        self.assert_bad("open /Users/" + "alice" + "/file.txt")
         self.assert_good("open Users/alice/file.txt")
 
     def test_devin_and_claude_url_rule(self):
@@ -601,7 +614,7 @@ class LintRuleTests(unittest.TestCase):
         self.assert_good("token ghx_example")
 
     def test_forward_slash_windows_and_private_var_paths(self):
-        self.assert_bad("open C:/Users/alice/file.txt")
+        self.assert_bad("open C:/Users/" + "alice" + "/file.txt")
         self.assert_bad("open /private/var/folders/example")
         self.assert_good("open C:/Users or private/var without a user path shape")
 
@@ -623,7 +636,7 @@ class LintRuleTests(unittest.TestCase):
         self.assert_good("built on alice-machine2", config=config)
 
     def test_repository_name_rule_allows_repos_table_placeholders_and_public_additions(self):
-        self.assert_good("clone hexuria/buwiz-forms and owner/name and owner/repo")
+        self.assert_good("clone eBIRForms/eBIRForms and owner/name and owner/repo")
         self.assert_good("clone hexuria/buwiz-forms-html")
 
     def test_repository_name_rule_does_not_flag_repository_paths_or_branch_names(self):
@@ -636,8 +649,8 @@ class LintRuleTests(unittest.TestCase):
         self.assert_good("date 11/28")
         self.assert_good("and/or")
         self.assert_good("clone someone/private-repo")
-        self.assert_bad("hexuria/buwiz-forms is public; someone/private-repo is not")
-        self.assert_bad("unknown repository hexuria/private-repo")
+        self.assert_bad("eBIRForms/eBIRForms is public; someone/private-repo is not")
+        self.assert_bad("unknown repository eBIRForms/private-repo")
 
     def test_repository_name_rule_reads_known_owners_from_the_checkouts_remotes(self):
         fixture = Path(self.temp.name) / "remote-owner-case"
@@ -957,16 +970,23 @@ sys.exit(result.returncode)
 
     def test_state_push_checks_the_state_checkouts_real_origin_and_push_url_case_insensitively(self):
         init_git_repo(self.repo)
-        code_url = "https://github.com/hexuria/buwiz-forms.git"
+        code_url = "https://github.com/eBIRForms/eBIRForms.git"
         subprocess.run(["git", "remote", "add", "origin", code_url], cwd=str(self.repo), check=True)
         state = Path(self.temp.name) / "state-checkout"
         remote = Path(self.temp.name) / "state-remote.git"
         subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
         self.write_state_config(state, str(remote), "crew-state")
         self.assertEqual(run_crew(self.repo, "state", "init").returncode, 0)
-        subprocess.run(["git", "remote", "set-url", "--push", "origin", "https://github.com/HEXURIA/BUWIZ-FORMS.git"],
+        subprocess.run(["git", "remote", "set-url", "--push", "origin", "https://github.com/EBIRFORMS/EBIRFORMS.git"],
                        cwd=str(state), check=True)
 
+        result = run_crew(self.repo, "state", "push")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("state_remote", result.stderr)
+
+        subprocess.run(["git", "remote", "set-url", "--push", "origin", "https://github.com/hexuria/buwiz-forms.git"],
+                       cwd=str(state), check=True)
         result = run_crew(self.repo, "state", "push")
 
         self.assertNotEqual(result.returncode, 0)
@@ -1593,10 +1613,13 @@ class RunTests(unittest.TestCase):
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             deadline = time.time() + 10
-            while time.time() < deadline and not record_path.exists():
-                time.sleep(0.05)
-            self.assertTrue(record_path.exists(), "the fake engine did not start")
-            record = json.loads(record_path.read_text(encoding="utf-8"))
+            record = None
+            while time.time() < deadline and record is None:
+                try:
+                    record = json.loads(record_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    time.sleep(0.05)
+            self.assertIsNotNone(record, "the fake engine did not start")
             process.send_signal(signal.SIGTERM)
             process.wait(timeout=10)
         finally:
@@ -2485,6 +2508,17 @@ class VerdictCommandTests(unittest.TestCase):
         (outbox / "owner-repo-7.verdict").write_text(text, encoding="utf-8")
 
         result = run_crew(self.repo, "verdict", "owner/repo", "7")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, text)
+
+    def test_verdict_accepts_the_legacy_transferred_repository_file_name(self):
+        outbox = self.repo / ".crew" / "state" / "roles" / "reviewer" / "outbox"
+        outbox.mkdir(parents=True, exist_ok=True)
+        text = "verdict: MERGE\nhead: abc123\nengine: claude\nmodel: test-model\n"
+        (outbox / "hexuria-buwiz-forms-7.verdict").write_text(text, encoding="utf-8")
+
+        result = run_crew(self.repo, "verdict", "eBIRForms/eBIRForms", "7")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, text)

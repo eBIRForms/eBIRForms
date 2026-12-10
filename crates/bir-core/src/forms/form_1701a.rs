@@ -36,6 +36,7 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
+use super::official_inputs::to_fixed_number;
 use super::print_map::{whole_peso_comb_figure, whole_peso_comb_text};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
@@ -199,7 +200,7 @@ pub struct Form1701AMoreRow {
 }
 
 /// Part V — background information on the spouse.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Form1701ASpouse {
     pub tin: String,
@@ -213,8 +214,9 @@ pub struct Form1701ASpouse {
     pub foreign_tax_credits: Option<bool>,
     pub foreign_tax_number: String,
 }
+impl_masked_format!(Form1701ASpouse, tin, name, contact_number);
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1701ADraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -297,14 +299,23 @@ pub struct Form1701ADraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1701ADraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    email,
+    contact_number,
+    line_of_business;
+    id,
+    taxable_year,
+    month
+);
 
-/// `toFixed(0)` (half away from zero on the exact value).
+/// `toFixed(0)` in the proven mshta runtime.
 fn fixed0(value: f64) -> f64 {
-    if value.is_finite() {
-        value.round()
-    } else {
-        0.0
-    }
+    to_fixed_number(value, 0)
 }
 
 /// `computePartIV<A|B>Modal`: each step adds the next row and keeps

@@ -9,6 +9,7 @@ import { Button } from "nsh/base";
 import { app } from "../../shell";
 import { deviceCopy, PinCells, Spinner, T_MIN_H, Text, TextField, TOUCH } from "../../ui";
 import { BackControl, OpenPage, openTight, PageButton, PageHeading, SoftLine } from "./parts";
+import { dismissWaitingNotice, returnsWaitingNotice } from "../settings/cloud";
 import { codeSaid, emailSaid, resendLabel, type Said, signInFlow, type SignInState } from "./signInFlow";
 import { codeBoxWidth, OPEN_SIDE, openColumnMax, SAID_SLOT } from "./signInLook";
 
@@ -35,14 +36,12 @@ function SaidLine(props: { said: Said | null; testID: string }) {
 
 /**
  * Back from Change email: the field takes the focus with the whole address selected, so typing replaces it instead of adding to
- * its end (a tap places the caret). After the mount, once the box is there to take the focus.
+ * its end (a tap places the caret). After the mount, once the box is there to take the focus; select-on-focus is the input's
+ * own path, because upstream headless does not model an arbitrary setSelection range.
  */
-function selectAfterChange(input: InputRef): void {
-  if (!signInFlow.takeReselect()) return;
-  setTimeout(() => {
-    input.focus();
-    input.setSelection(0, signInFlow.emailText().length);
-  }, 0);
+function focusAfterChange(input: InputRef): void {
+  if (!signInFlow.reselecting()) return;
+  setTimeout(() => input.focus(), 0);
 }
 
 /**
@@ -67,9 +66,21 @@ export function StartPage(props: { prefix: string }) {
     <OpenPage
       testID={`${props.prefix}-start`}
       gap="gap-0"
-      footer={<PageButton testID={`${props.prefix}-start-continue`} label={START_BUTTON} icon="mail" onPress={signInFlow.openEmail} />}
+      footer={<PageButton testID={`${props.prefix}-start-continue`} label={START_BUTTON} icon="mail" onPress={() => { dismissWaitingNotice(); signInFlow.openEmail(); }} />}
     >
       <SoftLine testID={`${props.prefix}-tagline`}>{TAGLINE}</SoftLine>
+      {/* §A.5: after a sign-out that left returns waiting, the notice shows once, with no names. */}
+      <If when={returnsWaitingNotice() > 0}>
+        {(() => {
+          return (
+            <View class="mt-2">
+              <Text variant="meta" tone="fg2" testID="returns-waiting-notice" class="text-center">
+                {"Returns are waiting to send on this device. They send when their account signs in again."}
+              </Text>
+            </View>
+          );
+        })()}
+      </If>
       <If when={app.gateError()}>
         <View class="mt-3">
           <SaidLine said={{ text: app.gateError() ?? "", danger: true }} testID={`${props.prefix}-start-said`} />
@@ -111,7 +122,9 @@ export function EmailPage(props: { prefix: string }) {
           returnKeyType="go"
           value={signInFlow.emailText()}
           onChange={signInFlow.setEmail}
-          inputRef={selectAfterChange}
+          inputRef={focusAfterChange}
+          selectTextOnFocus={signInFlow.reselecting()}
+          onFocus={() => signInFlow.clearReselect()}
           onSubmit={() => void signInFlow.sendCode()}
           error={said()?.danger === true}
         />
@@ -144,7 +157,7 @@ export function CodePage(props: { prefix: string }) {
     <OpenPage
       testID={`${props.prefix}-code-page`}
       gap="gap-3"
-      back={<BackControl testID={`${props.prefix}-change-email`} label="Change email" onPress={signInFlow.changeEmail} />}
+      back={<BackControl testID={`${props.prefix}-change-email`} label="Change email" onPress={() => void signInFlow.back()} />}
     >
       <PageHeading testID={`${props.prefix}-code-title`}>{CODE_TITLE}</PageHeading>
       <View class="w-full items-center" testID={`${props.prefix}-code-sentence`}>
@@ -179,7 +192,7 @@ export function CodePage(props: { prefix: string }) {
         testID={`${props.prefix}-resend`}
         accessibilityLabel={resendLabel(page().request, signInFlow.now(), page().tooMany)}
         disabled={locked()}
-        onPress={() => void (page().tooMany ? signInFlow.newCode().then(() => focusWhenOpen(focusBoxes)) : signInFlow.resendCode())}
+        onPress={() => void (page().tooMany ? signInFlow.newCode() : signInFlow.resendCode()).then(() => focusWhenOpen(focusBoxes))}
         class={`flex-row items-center justify-center gap-2 self-center rounded-(--radius-ctl) px-2 enabled:hover:opacity-80 focus-visible:ring-2 focus-visible:ring-accent-blue ${TOUCH ? T_MIN_H : "min-h-8"}`}
       >
         <If when={page().resending}>

@@ -858,11 +858,7 @@ fn form_1600pt_and_1600vt_part_ii_rows_are_chosen_on_the_page() {
         let values = &filled["values"];
         assert_eq!(values[atc(1)], first_entry.1, "{code}: popup order");
         assert_eq!(values[atc(2)], third.1, "{code}");
-        assert_eq!(
-            values[rate(2)],
-            format!(" {}", third.2),
-            "{code}: the rate follows"
-        );
+        assert_eq!(values[rate(2)], third.2, "{code}: the rate follows");
         let expected = (1000.0 * third.3 / 100.0 * 100.0).round() / 100.0;
         assert_eq!(amount(values, &withheld(2)), expected, "{code}");
         assert_eq!(
@@ -915,7 +911,7 @@ fn form_1600pt_and_1600vt_part_ii_rows_are_chosen_on_the_page() {
         // A typed rate is refused; the row keeps the ATC's.
         let typed = fill(code, &filled["draft"], json!({ rate(2): "99" }));
         assert!(typed["rejected"][rate(2)].as_str().is_some(), "{code}");
-        assert_eq!(typed["values"][rate(2)], format!(" {}", third.2));
+        assert_eq!(typed["values"][rate(2)], third.2);
         // A changed ATC keeps its tax base.
         let fourth = popup[3];
         let changed = fill(

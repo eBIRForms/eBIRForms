@@ -31,6 +31,7 @@ use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use super::form_2551q::TaxPeriodBasis;
+use super::official_inputs::to_fixed_number;
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
@@ -207,7 +208,7 @@ pub const FORM_1702EX_ORDINARY_ITEMS: [(&str, &str); 19] = [
     ("txtPg3Pt6S1I17cSecurityServices", "17C — Security services"),
 ];
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1702ExDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -349,14 +350,22 @@ pub struct Form1702ExDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1702ExDraft,
+    tin,
+    registered_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business;
+    id,
+    taxable_year
+);
 
-/// `toFixed(0)`.
+/// `toFixed(0)` in the proven mshta runtime.
 fn fixed0(value: f64) -> f64 {
-    if value.is_finite() {
-        value.round()
-    } else {
-        0.0
-    }
+    to_fixed_number(value, 0)
 }
 
 /// `round(this)` / `formatCurrency`: the value an entry holds.

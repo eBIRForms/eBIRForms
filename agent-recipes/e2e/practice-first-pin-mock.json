@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "description": "Practice-account first owner PIN on a fresh scratch device: loopback mock sign-in, Set PIN, lock, and unlock. Mock mode pins account calls to loopback; nothing leaves the machine.",
+ "mock_relay": true,
+ "recipes": [
+  {
+   "name": "practice-first-pin-sign-in",
+   "file": "practice-first-pin-sign-in.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "practice-first-pin-lock",
+   "file": "practice-first-pin-lock.wants",
+   "required": true,
+   "accounts": "mock",
+   "resolve": {
+    "lock_key": {
+     "keybinding_chords": [
+      "cmd-l",
+      "ctrl-l"
+     ],
+     "before_first_use": true
+    }
+   }
+  }
+ ]
+}

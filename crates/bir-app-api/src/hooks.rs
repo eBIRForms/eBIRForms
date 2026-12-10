@@ -62,6 +62,32 @@ pub type DownloadExport =
 /// Writes an authorized archive synchronously on the database's owning thread.
 pub type ArchiveWriter<'a> = dyn FnMut(&Path) -> Result<(), String> + 'a;
 
+/// The OS owner-proof answer, without a platform type crossing this crate boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnerProofResult {
+    Verified,
+    Cancelled,
+    LockedOut,
+    Unavailable,
+}
+
+/// The biometric this device can offer for app unlock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BiometricKind {
+    FaceId,
+    TouchId,
+    WindowsHello,
+    #[default]
+    None,
+}
+
+/// What the OS reports before any biometric prompt. Apple's opaque domain state is copied bytes only.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BiometricCheck {
+    pub kind: BiometricKind,
+    pub apple_domain_state: Option<Vec<u8>>,
+}
+
 /// Everything the host functions ask of a UI. Every method has a default
 /// that does nothing (or answers "no"), which is what runs without a host.
 pub trait Hooks: Send + Sync + 'static {
@@ -95,7 +121,10 @@ pub trait Hooks: Send + Sync + 'static {
         DEFAULT_LIVE_KEYS.with(|keys| keys.borrow().contains(key))
     }
     /// Hand the open preview for `key` a new document.
-    fn print_preview_live_update(&self, _key: &str, _produce: PreviewProducer, _started: Instant) {}
+    fn print_preview_live_update(&self, _key: &str, _produce: PreviewProducer, _started: Instant) {
+        #[cfg(test)]
+        DEFAULT_LIVE_UPDATES.with(|updates| updates.borrow_mut().push(_key.to_owned()));
+    }
 
     /// Run the page's Validate on `draft` and queue it (the agent's send).
     fn agent_send_draft(
@@ -150,6 +179,22 @@ pub trait Hooks: Send + Sync + 'static {
         false
     }
 
+    /// Which biometric unlock the device can offer, without prompting. Blocking is fine; callers use a worker.
+    fn biometric_check(&self) -> BiometricCheck {
+        BiometricCheck::default()
+    }
+
+    /// Ask the OS to prove the device's owner with enrolled biometry only. Blocking is fine; callers use a worker.
+    fn prove_biometric(&self, _reason: &str, _window_title: &str) -> OwnerProofResult {
+        OwnerProofResult::Unavailable
+    }
+
+    /// Ask the OS to prove the device's owner, allowing the device passcode where the OS offers it (Forgot PIN).
+    /// Blocking is fine; callers use a worker.
+    fn prove_device_owner(&self, _reason: &str, _window_title: &str) -> OwnerProofResult {
+        OwnerProofResult::Unavailable
+    }
+
     /// Whether this host's listener can register `combo` as the global show
     /// hotkey: `set_global_hotkey` stores only a combo this accepts. The
     /// default is the shared rule, [`crate::hotkey_combo::is_registrable`],
@@ -165,6 +210,15 @@ thread_local! {
     /// requested without a UI still counts as open, as it did in the old
     /// host's tests.
     static DEFAULT_LIVE_KEYS: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+    /// The keys the default stand-in was handed as live updates, newest last.
+    #[cfg(test)]
+    static DEFAULT_LIVE_UPDATES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Drain the default stand-in's live-update keys (tests only).
+#[cfg(test)]
+pub(crate) fn take_default_print_preview_updates() -> Vec<String> {
+    DEFAULT_LIVE_UPDATES.with(|updates| std::mem::take(&mut *updates.borrow_mut()))
 }
 
 struct NoHooks;

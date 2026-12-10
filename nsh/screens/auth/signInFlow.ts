@@ -7,7 +7,7 @@
 // tokens come through EmailPath (the address, then the emailed code; the host keeps the pending request, so a gate made anew,
 // after a relaunch or a new engine, opens on the code page). TokenPath is the seam
 // for a second way to the first tokens (a later change); nothing implements or draws one now. Every way ends in `approve`.
-import { batch, Keyboard, signal } from "nsh";
+import { batch, effect, Keyboard, signal } from "nsh";
 import type { CloudAccountStatus, CloudEmailCheck, CloudEmailStep } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app, store } from "../../shell";
@@ -90,7 +90,7 @@ let email: EmailPath = hostEmailPath;
 let held: { request: CodeRequest; tooMany: boolean } | null = null;
 let ticker: ReturnType<typeof setInterval> | null = null;
 /** Change email was pressed: the email page, when it shows, takes the focus with its whole address selected (once). */
-let reselect = false;
+const reselect = signal(false);
 const approvedHooks: ((status: CloudAccountStatus) => void)[] = [];
 
 /** The state, with the code page's clock running only while it shows. */
@@ -303,7 +303,7 @@ async function newCode(): Promise<void> {
 function changeEmail(): void {
   run++;
   codeText.set("");
-  reselect = true;
+  reselect.set(true);
   emailOpen.set(true);
   setState({ kind: "email", said: null });
 }
@@ -318,7 +318,8 @@ function openEmail(): void {
  * kept (Change email); the email page to the first page (its address, and the request Change email keeps, stay; a sentence
  * goes). True when it stepped back; false on the first page, where back leaves as it does elsewhere. While Continue sends,
  * it stays (the request is on its way) and says it handled the press. Signed in (`approved`) with the email page still open,
- * it closes the email page as well. Android's button reaches this only while the email or code page shows (Gate.tsx).
+ * it closes the email page as well. Gate.tsx passes Android's button here while the gate shows; the false it gets on the
+ * first page lets the press leave the app.
  */
 function back(): boolean {
   const now = state();
@@ -381,11 +382,11 @@ export const signInFlow = {
     if (current.kind === "email" && current.said) setState({ kind: "email", said: null });
   },
   codeText: (): string => codeText(),
-  /** Whether the email page now showing comes after Change email (its field then selects the address); true once. */
-  takeReselect: (): boolean => {
-    const was = reselect;
-    reselect = false;
-    return was;
+  /** Whether the email page now showing comes after Change email (its field selects the address when it takes the focus). */
+  reselecting: (): boolean => reselect(),
+  /** The focus is the user's again after the programmatic re-edit focus ran (or a tap beat it). */
+  clearReselect: (): void => {
+    reselect.set(false);
   },
   now: (): number => now(),
   sendCode,
@@ -407,9 +408,10 @@ export const signInFlow = {
   /** Back to the email page before anything happened, forgetting the code page kept for Change email (sign-out, a test). */
   reset: (): void => {
     run++;
-    reselect = false;
-    codeText.set("");
+    reselect.set(false);
     batch(() => {
+      emailText.set("");
+      codeText.set("");
       emailOpen.set(false);
       setState({ kind: "idle" });
     });
@@ -431,6 +433,10 @@ export function pageOf(now: SignInState, emailOpened: boolean): "start" | "email
   return emailOpened ? "email" : "start";
 }
 
-// Every way the account gate comes back (the menu's Sign Out, Settings' Sign out and Sign in) starts the sign-in over on its
-// first page: nothing of the last sign-in (an open email page, an approval) is left behind it.
+// Every way the account gate comes back (the menu's Sign Out, Settings, a host commit poll or a
+// server-ended session) starts the sign-in over on its first page: nothing of the last sign-in is
+// left behind it. The signal watch catches routes that never call lockCloud's hook list.
+effect(() => {
+  if (app.cloudLocked()) signInFlow.reset();
+});
 app.onCloudLock(() => signInFlow.reset());

@@ -1,8 +1,8 @@
-//! Apple half of `os_login`: LocalAuthentication's `.deviceOwnerAuthentication`, in the system's own sheet.
+//! Apple half of `os_login`: LocalAuthentication owner proof and biometric-only unlock, in the system's own sheet.
 //!
 //! PLAN.md §A.3.1, §B.6 and OS-LOGIN-INTERFACE.md "Apple mapping":
-//! - One policy only, `.deviceOwnerAuthentication`: Touch ID, Face ID or the device's password or passcode, every one
-//!   drawn by the OS. Never a password box of ours.
+//! - Owner proof uses `.deviceOwnerAuthentication`: Touch ID, Face ID or the device's password or passcode, every one
+//!   drawn by the OS. Biometric unlock uses only `.deviceOwnerAuthenticationWithBiometrics`. Never a password box of ours.
 //! - A fresh `LAContext` for every call, so an earlier success is never reused.
 //! - `owner_check` is `None` when `canEvaluatePolicy` refuses: an iPhone or iPad with no passcode, the Simulator.
 //!   `prove_owner` then answers `Unavailable` without a sheet.
@@ -38,16 +38,27 @@ mod code {
 ///   caller falls back to its page's own path.
 pub(super) fn map_la_error(error: isize) -> OwnerCheckResult {
     match error {
-        code::USER_CANCEL | code::SYSTEM_CANCEL | code::APP_CANCEL | code::AUTHENTICATION_FAILED => {
-            OwnerCheckResult::Cancelled
-        }
+        code::USER_CANCEL
+        | code::SYSTEM_CANCEL
+        | code::APP_CANCEL
+        | code::AUTHENTICATION_FAILED => OwnerCheckResult::Cancelled,
         code::BIOMETRY_LOCKOUT => OwnerCheckResult::LockedOut,
         _ => OwnerCheckResult::Unavailable,
     }
 }
 
+/// Apple's biometry type as the app's kind. Optic ID and unknown future kinds are not an unlock we have words
+/// for, so they are deliberately no offer (fail closed).
+pub(super) fn biometric_kind(biometry_type: isize) -> super::BiometricKind {
+    match biometry_type {
+        1 => super::BiometricKind::TouchId,
+        2 => super::BiometricKind::FaceId,
+        _ => super::BiometricKind::None,
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "ios"))]
-pub(super) use os::{owner_check, prove_owner};
+pub(super) use os::{biometric_check, owner_check, prove_biometric, prove_owner};
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod os {
@@ -58,11 +69,56 @@ mod os {
     use objc2_foundation::{NSError, NSString};
     use objc2_local_authentication::{LAContext, LAPolicy};
 
-    use super::super::{OwnerCheck, OwnerCheckResult};
+    use super::super::{BiometricCheck, OwnerCheck, OwnerCheckResult};
     use super::map_la_error;
 
-    /// The only policy this module evaluates.
+    /// The owner-proof policy (Face/Touch or the device passcode, as the OS decides).
     const POLICY: LAPolicy = LAPolicy::DeviceOwnerAuthentication;
+    /// The biometric-only unlock policy; it never offers a password or passcode box.
+    const BIOMETRIC_POLICY: LAPolicy = LAPolicy::DeviceOwnerAuthenticationWithBiometrics;
+
+    /// Apple exposes the enrolled-faces/fingers state only after a successful canEvaluate of a biometric policy.
+    fn policy_domain_state(context: &LAContext) -> Option<Vec<u8>> {
+        // SAFETY: LocalAuthentication returns immutable NSData while the context is alive; copying it now keeps no
+        // Objective-C object alive across threads.
+        #[allow(deprecated)]
+        unsafe { context.evaluatedPolicyDomainState() }.map(|data| {
+            // SAFETY: nothing mutates this immutable NSData while the slice is copied.
+            unsafe { data.as_bytes_unchecked() }.to_vec()
+        })
+    }
+
+    pub(in crate::os_login) fn biometric_check() -> BiometricCheck {
+        // SAFETY: a fresh context, used on this thread only, asked about one of LAPolicy's own values.
+        let context = unsafe { LAContext::new() };
+        match unsafe { context.canEvaluatePolicy_error(BIOMETRIC_POLICY) } {
+            Ok(()) => {
+                // SAFETY: same fresh context.
+                let biometry = unsafe { context.biometryType() };
+                let kind = super::biometric_kind(biometry.0 as isize);
+                let apple_domain_state = policy_domain_state(&context);
+                if matches!(kind, super::super::BiometricKind::None) {
+                    BiometricCheck::none()
+                } else {
+                    BiometricCheck {
+                        kind,
+                        apple_domain_state,
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(
+                    code = error.code(),
+                    "os_login: biometric unlock is not available"
+                );
+                BiometricCheck::none()
+            }
+        }
+    }
+
+    fn prove_with_policy(reason: &str, policy: LAPolicy) -> OwnerCheckResult {
+        prove_with_policy_impl(reason, policy)
+    }
 
     pub(in crate::os_login) fn owner_check() -> OwnerCheck {
         // SAFETY: a fresh context, used on this thread only, asked about one of LAPolicy's own values.
@@ -70,17 +126,31 @@ mod os {
         match unsafe { context.canEvaluatePolicy_error(POLICY) } {
             Ok(()) => OwnerCheck::DeviceOwner,
             Err(error) => {
-                tracing::warn!(code = error.code(), "os_login: the device owner check is not available");
+                tracing::warn!(
+                    code = error.code(),
+                    "os_login: the device owner check is not available"
+                );
                 OwnerCheck::None
             }
         }
     }
 
     pub(in crate::os_login) fn prove_owner(reason: &str) -> OwnerCheckResult {
+        prove_with_policy(reason, POLICY)
+    }
+
+    pub(in crate::os_login) fn prove_biometric(reason: &str) -> OwnerCheckResult {
+        prove_with_policy(reason, BIOMETRIC_POLICY)
+    }
+
+    fn prove_with_policy_impl(reason: &str, policy: LAPolicy) -> OwnerCheckResult {
         // SAFETY: as in `owner_check`.
         let context = unsafe { LAContext::new() };
-        if let Err(error) = unsafe { context.canEvaluatePolicy_error(POLICY) } {
-            tracing::warn!(code = error.code(), "os_login: the device owner check is not available");
+        if let Err(error) = unsafe { context.canEvaluatePolicy_error(policy) } {
+            tracing::warn!(
+                code = error.code(),
+                "os_login: the device owner check is not available"
+            );
             return OwnerCheckResult::Unavailable;
         }
 
@@ -100,10 +170,16 @@ mod os {
             let _ = send.send(result);
         });
         let reason = NSString::from_str(reason);
+        // The system sheet makes the app inactive. While it is up, iOS must not put the privacy window over it;
+        // phone_ios bounds that exception itself when LocalAuthentication never answers.
+        #[cfg(target_os = "ios")]
+        let proof = crate::phone_ios::system_proof_begin();
         // SAFETY: the context, the reason and the reply are alive for the call; LocalAuthentication copies the reply
         // and calls it once. The context stays alive below until the reply has come, as LAContext requires.
-        unsafe { context.evaluatePolicy_localizedReason_reply(POLICY, &reason, &reply) };
+        unsafe { context.evaluatePolicy_localizedReason_reply(policy, &reason, &reply) };
         let result = answer.recv().unwrap_or(OwnerCheckResult::Unavailable);
+        #[cfg(target_os = "ios")]
+        crate::phone_ios::system_proof_end(proof);
         drop(context);
         result
     }
@@ -121,9 +197,16 @@ mod tests {
             code::APP_CANCEL,
             code::AUTHENTICATION_FAILED,
         ] {
-            assert_eq!(map_la_error(cancelled), OwnerCheckResult::Cancelled, "{cancelled}");
+            assert_eq!(
+                map_la_error(cancelled),
+                OwnerCheckResult::Cancelled,
+                "{cancelled}"
+            );
         }
-        assert_eq!(map_la_error(code::BIOMETRY_LOCKOUT), OwnerCheckResult::LockedOut);
+        assert_eq!(
+            map_la_error(code::BIOMETRY_LOCKOUT),
+            OwnerCheckResult::LockedOut
+        );
         for unavailable in [
             code::PASSCODE_NOT_SET,
             code::NOT_INTERACTIVE,
@@ -135,7 +218,24 @@ mod tests {
             -11,
             -99_999,
         ] {
-            assert_eq!(map_la_error(unavailable), OwnerCheckResult::Unavailable, "{unavailable}");
+            assert_eq!(
+                map_la_error(unavailable),
+                OwnerCheckResult::Unavailable,
+                "{unavailable}"
+            );
+        }
+    }
+
+    #[test]
+    fn face_and_touch_are_named_and_unknown_kinds_fail_closed() {
+        assert_eq!(biometric_kind(1), super::super::BiometricKind::TouchId);
+        assert_eq!(biometric_kind(2), super::super::BiometricKind::FaceId);
+        for unknown in [0, 4, -1, 99] {
+            assert_eq!(
+                biometric_kind(unknown),
+                super::super::BiometricKind::None,
+                "{unknown}"
+            );
         }
     }
 
@@ -170,7 +270,11 @@ mod tests {
         let check = owner_check();
         println!("owner_check={check:?}");
         #[cfg(target_os = "macos")]
-        assert_eq!(check, super::super::OwnerCheck::DeviceOwner, "a Mac with a password set");
+        assert_eq!(
+            check,
+            super::super::OwnerCheck::DeviceOwner,
+            "a Mac with a password set"
+        );
     }
 
     /// Shows the system sheet and waits for a person. Run by hand only, with `-- --ignored real_prove_owner`.

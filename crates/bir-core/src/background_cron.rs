@@ -1,3 +1,28 @@
+#[cfg(test)]
+static EMAIL_JOB_CONTEXTS: std::sync::LazyLock<
+    std::sync::Mutex<Vec<Option<(crate::account_session::OwnerKey, u64)>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
+
+/// A notice raised by a job of one account must never show under another — the banner would
+/// tell B about A's filing. The job's captured owner rides its SEND_CONTEXT (scoped at the
+/// spawn); only the same stored owner may see it, however often the epoch moved through a
+/// sign-out and the same account's re-sign-in. The alert row is not here — it is the filing
+/// record the same code writes into the job's own room either way. No known owner is no notice:
+/// the gate fails closed.
+pub(crate) fn send_notice(kind: crate::notification::NotificationKind) {
+    let stale = crate::account_session::SEND_CONTEXT
+        .try_with(|context| crate::account_session::stored_owner().as_ref() != Some(&context.owner))
+        .unwrap_or(true);
+    if stale {
+        tracing::info!(
+            ?kind,
+            "a notice of the previous session posts nothing after the switch"
+        );
+        return;
+    }
+    crate::notification::notify(kind);
+}
+
 use crate::db::{Claim1601CSubmissionResult, Claim2551QSubmissionResult, Database};
 use crate::forms::form_1601c::Form1601CDraft;
 use crate::forms::form_2551q::Form2551QDraft;
@@ -128,6 +153,7 @@ pub fn set_submission_paused(paused: bool) {
 
 pub fn submission_paused() -> bool {
     SUBMISSION_PAUSED.load(Ordering::SeqCst)
+        || crate::db::recovery_notice_present(&crate::db::app_database_path())
 }
 
 pub fn wake() {
@@ -181,9 +207,88 @@ impl Drop for WakeInstalled {
     }
 }
 
+/// What the worker opens each tick (PLAN §A.4): the open room's handle, or `None` while no room is
+/// open — a migration page, the gate, a sign-out — which the tick skips, as `submission_paused` skips.
+/// The source is asked again every tick, and everything the tick runs uses that tick's answer: the
+/// queue, the email poll, the generic jobs, the calendar sync. Tasks spawned for a tick keep the tick's
+/// handle, so a send in flight finishes against its own room after the room changes.
+/// Each tick's answer: the open room's handle and the key the room's jobs are filed under
+/// (F6) — the room's id in rooms mode, a stable label where the source never changes rooms.
+/// Keys differ between rooms, so one account's job can never block or masquerade as another's.
+/// Which rooms this worker already requeued (F5): keyed by the room key, never the Arc's
+/// address — a later sign-in's Arc can reuse a dropped one's address, and then the new room's
+/// cut-off jobs would never requeue.
+#[derive(Default)]
+pub(crate) struct RequeueLedger {
+    rooms: Vec<String>,
+}
+
+impl RequeueLedger {
+    /// True the first time a room key is seen; the requeue runs then and only then.
+    pub(crate) fn should_requeue(&mut self, room_key: &str) -> bool {
+        if self.rooms.iter().any(|room| room == room_key) {
+            return false;
+        }
+        self.rooms.push(room_key.to_owned());
+        true
+    }
+}
+
+/// The room a tick works on, with the owner and epoch read in the same snapshot as the room.
+/// Sends of this tick are for exactly these, however the sign-in changes while the tick reads.
+#[derive(Clone)]
+pub struct RoomTick {
+    pub db: Arc<Mutex<Database>>,
+    pub key: String,
+    pub owner: Option<crate::account_session::OwnerKey>,
+    pub epoch: u64,
+    /// Whether the room/account evidence currently makes this send practice.
+    pub practice: bool,
+    /// Whether the room row or stored account carries practice evidence. Evidence is what
+    /// requires a fresh server-confirmed not-practice before a send may proceed.
+    pub practice_evidence: bool,
+}
+
+pub type RoomSource = Arc<dyn Fn() -> Option<RoomTick> + Send + Sync>;
+
+/// A source that always answers the one handle: tests, `bir-headless serve` (its process never
+/// changes rooms), and single-room mode.
+pub fn fixed_room_source(db: Arc<Mutex<Database>>) -> RoomSource {
+    Arc::new(move || {
+        Some(RoomTick {
+            db: db.clone(),
+            key: FIXED_ROOM_KEY.to_owned(),
+            owner: crate::account_session::stored_owner(),
+            epoch: crate::session_epoch::current(),
+            practice: false,
+            practice_evidence: false,
+        })
+    })
+}
+
+/// The key a fixed source files under (tests, serve, single-room mode — a source whose room
+/// never changes). Readers in those modes build the same key with [`crate::background_cron::fixed_room_key`].
+pub const FIXED_ROOM_KEY: &str = "fixed";
+
+/// The key a fixed source files under, for readers asking after the one room's jobs.
+pub fn fixed_room_key() -> String {
+    FIXED_ROOM_KEY.to_owned()
+}
+
+/// A job key in ACTIVE_JOBS is the room's key, a `|`, then the inner key (`form:…` or `job:N`):
+/// the same inner key in two rooms never collides (F6).
+pub fn room_job_key(room_key: &str, inner: &str) -> String {
+    format!("{room_key}|{inner}")
+}
+
+/// The room key a full job key belongs to (the part before the first `|`).
+pub fn room_of_job_key(key: &str) -> &str {
+    key.split('|').next().unwrap_or(key)
+}
+
 /// The queue worker loop until [`request_shutdown`] (the `bir` command line, `bir serve`).
-pub fn start_cron_jobs(db: Arc<Mutex<Database>>) -> impl Future<Output = ()> + Send {
-    run_cron_jobs(db, CronStop::new())
+pub fn start_cron_jobs(source: RoomSource) -> impl Future<Output = ()> + Send {
+    run_cron_jobs(source, CronStop::new())
 }
 
 /// The queue worker loop until `stop` is asked (or [`request_shutdown`]). The app's engine owns `stop`, so the next
@@ -191,34 +296,46 @@ pub fn start_cron_jobs(db: Arc<Mutex<Database>>) -> impl Future<Output = ()> + S
 ///
 /// The loop's place among [`request_shutdown`] calls is taken here, when it is called, not when it is first polled:
 /// a request made after this call stops it even if the runtime has not run it yet.
-pub fn run_cron_jobs(db: Arc<Mutex<Database>>, stop: CronStop) -> impl Future<Output = ()> + Send {
+pub fn run_cron_jobs(source: RoomSource, stop: CronStop) -> impl Future<Output = ()> + Send {
     let born = SHUTDOWN_GENERATION.load(Ordering::SeqCst);
     LATEST_WORKER_GENERATION.store(born, Ordering::SeqCst);
-    run_cron_loop(db, stop, born)
+    run_cron_loop(source, stop, born)
 }
 
-async fn run_cron_loop(db: Arc<Mutex<Database>>, stop: CronStop, born: u64) {
+async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
     info!("Background cron engine started");
-    requeue_jobs_left_running(&db);
 
     let stopping = || stop.is_stopped() || SHUTDOWN_GENERATION.load(Ordering::SeqCst) != born;
     let (tx, mut rx) = mpsc::channel(1);
     let _wake = WakeInstalled::new(tx);
+    // Crash recovery (jobs left Running) runs once per distinct room, the first time the worker
+    // opens it: never again while a send of an earlier sign-in could still be in flight against it.
+    let mut requeued = RequeueLedger::default();
 
     loop {
         if stopping() {
             break;
         }
-        if submission_paused() {
-            tokio::select! {
-                _ = tokio::time::sleep(std::time::Duration::from_secs(60)) => {}
-                _ = rx.recv() => {}
-                _ = stop.stopped() => {}
+        // Each tick asks the source for the open room. None — no room open, or submissions paused —
+        // skips the tick, as submission_paused skipped it before.
+        let room = if submission_paused() { None } else { source() };
+        if let Some(tick) = room {
+            // F5: keyed by the room, never the Arc's address — a later sign-in's Arc can reuse
+            // the address of a dropped one, and then the new room's cut-off jobs never requeue.
+            if requeued.should_requeue(&tick.key) {
+                requeue_jobs_left_running(&tick.db);
             }
-            continue;
+            run_queue_tick_until(
+                tick.db.clone(),
+                &stop,
+                &tick.key,
+                tick.owner,
+                tick.epoch,
+                tick.practice,
+                tick.practice_evidence,
+            )
+            .await;
         }
-        // We run a tick, then wait for either 60 seconds or a wake signal.
-        run_queue_tick_until(db.clone(), &stop).await;
         if stopping() {
             break;
         }
@@ -238,11 +355,28 @@ async fn run_cron_loop(db: Arc<Mutex<Database>>, stop: CronStop, born: u64) {
 /// Extracted from `start_cron_jobs` to allow deterministic unit testing
 /// without being blocked by an infinite loop or thread sleep.
 pub async fn run_queue_tick(db: Arc<Mutex<Database>>) {
-    run_queue_tick_until(db, &CronStop::new()).await;
+    run_queue_tick_until(
+        db,
+        &CronStop::new(),
+        FIXED_ROOM_KEY,
+        crate::account_session::stored_owner(),
+        crate::session_epoch::current(),
+        false,
+        false,
+    )
+    .await;
 }
 
 /// One tick whose blocking work (the calendar sync, an inbox poll) checks `stop` between its items and ends early.
-async fn run_queue_tick_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
+async fn run_queue_tick_until(
+    db: Arc<Mutex<Database>>,
+    stop: &CronStop,
+    room_key: &str,
+    tick_owner: Option<crate::account_session::OwnerKey>,
+    tick_epoch: u64,
+    practice: bool,
+    practice_evidence: bool,
+) {
     // Heartbeat log removed to prevent log spam. Job specific logs are emitted when jobs run.
 
     // Ensure we don't hold the DB lock across async network calls.
@@ -291,14 +425,23 @@ async fn run_queue_tick_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
     if global_cron_enabled {
         for profile in profiles {
             // Task A: Form Submission Retries
-            process_submission_queue(&profile, db.clone()).await;
+            process_submission_queue(
+                &profile,
+                db.clone(),
+                room_key,
+                tick_owner.clone(),
+                tick_epoch,
+                practice,
+                practice_evidence,
+            )
+            .await;
         }
     }
 
     // Task C: Generic Job Queue (Custom Cron & One-off commands)
-    process_generic_jobs_until(db.clone(), stop).await;
+    process_generic_jobs_until(db.clone(), stop, room_key, tick_owner.clone(), tick_epoch).await;
 
-    process_google_calendar_sync(db.clone(), stop).await;
+    process_google_calendar_sync(db.clone(), stop, tick_owner.clone(), tick_epoch).await;
 
     // Signal the desktop app that the database was modified.
     // On macOS: instant via NSDistributedNotificationCenter.
@@ -306,7 +449,20 @@ async fn run_queue_tick_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
     crate::ipc::post_db_changed();
 }
 
-async fn process_google_calendar_sync(db: Arc<Mutex<Database>>, stop: &CronStop) {
+async fn process_google_calendar_sync(
+    db: Arc<Mutex<Database>>,
+    stop: &CronStop,
+    tick_owner: Option<crate::account_session::OwnerKey>,
+    tick_epoch: u64,
+) {
+    // #527: the tick is bound to the account and epoch read with its room. A sign-out or
+    // another account's sign-in ends the binding, and the tick drops — its writes (the sync
+    // markers) never land in a session that is not its own, and the calendar credential it
+    // uses is the captured owner's, never the next account's.
+    let binding = crate::google_calendar::CalendarBinding {
+        owner: tick_owner,
+        epoch: tick_epoch,
+    };
     const SIX_HOURS: i64 = 6 * 60 * 60;
     let should_sync = {
         let db = match lock_timing::lock(&db) {
@@ -350,10 +506,13 @@ async fn process_google_calendar_sync(db: Arc<Mutex<Database>>, stop: &CronStop)
     // past the calendar it is on.
     let db_for_sync = Arc::downgrade(&db);
     let stop_for_sync = stop.clone();
+    let binding_for_sync = binding.clone();
     let run = match tokio::task::spawn_blocking(move || {
-        crate::google_calendar::sync_all_profile_calendars_until(db_for_sync, &|| {
-            stop_for_sync.is_stopped()
-        })
+        crate::google_calendar::sync_all_profile_calendars_until(
+            db_for_sync,
+            &|| stop_for_sync.is_stopped(),
+            &binding_for_sync,
+        )
     })
     .await
     {
@@ -369,6 +528,12 @@ async fn process_google_calendar_sync(db: Arc<Mutex<Database>>, stop: &CronStop)
         info!(
             "Google Calendar sync stopped after {} of the linked calendars; not recorded",
             run.results.len()
+        );
+        return;
+    }
+    if !binding.holds() {
+        warn!(
+            "Google Calendar sync dropped: the session changed while it ran; nothing is recorded"
         );
         return;
     }
@@ -607,6 +772,29 @@ trait SubmissionTransport {
 
 struct NetworkSubmissionTransport;
 
+#[cfg(any(test, feature = "test-support"))]
+static NETWORK_TRANSPORT_OPENS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+#[cfg(any(test, feature = "test-support"))]
+static NETWORK_TRANSPORT_CALLS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// (opens, stores) through the real network transport, for tests that must prove no send was attempted.
+#[cfg(any(test, feature = "test-support"))]
+pub fn network_transport_counts() -> (usize, usize) {
+    (
+        NETWORK_TRANSPORT_OPENS.load(std::sync::atomic::Ordering::SeqCst),
+        NETWORK_TRANSPORT_CALLS.load(std::sync::atomic::Ordering::SeqCst),
+    )
+}
+
+/// Zero the real-network counters, so one test counts only its own worker tick.
+#[cfg(any(test, feature = "test-support"))]
+pub fn reset_network_transport_counts() {
+    NETWORK_TRANSPORT_OPENS.store(0, std::sync::atomic::Ordering::SeqCst);
+    NETWORK_TRANSPORT_CALLS.store(0, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// Where the worker's send goes: over SFTP (the mock BIR, the mock relay, a dry run) or through the Buwiz relay.
 enum NetworkSession {
     Iaf(crate::transport::IafSftpSession),
@@ -635,6 +823,8 @@ impl SubmissionTransport for NetworkSubmissionTransport {
         >,
     > {
         Box::pin(async move {
+            #[cfg(any(test, feature = "test-support"))]
+            NETWORK_TRANSPORT_OPENS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if crate::transport::sends_through_buwiz() {
                 return crate::relay::open().await.map(NetworkSession::Buwiz);
             }
@@ -663,6 +853,11 @@ impl SubmissionTransport for NetworkSubmissionTransport {
         >,
     > {
         Box::pin(async move {
+            #[cfg(any(test, feature = "test-support"))]
+            NETWORK_TRANSPORT_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if crate::transport::practice_account() {
+                return Err(crate::relay::practice_send_refusal(filename, xml).await);
+            }
             match session {
                 NetworkSession::Iaf(session) => session
                     .store(filename, payload)
@@ -688,8 +883,122 @@ impl SubmissionTransport for NetworkSubmissionTransport {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+static USE_TOKEN_FETCHING_TRANSPORT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(any(test, feature = "test-support"))]
+static TOKEN_TRANSPORT_OPENS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+#[cfg(any(test, feature = "test-support"))]
+static TOKEN_TRANSPORT_CALLS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+#[cfg(test)]
+static TOKEN_STORE_HOOK: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
+
+/// The cron tests' transport stub: no network, but its session open really asks the process-wide
+/// AccountTokens for a token. That is the production send's token path under the spawned job's
+/// SEND_CONTEXT; a stale or ownerless context fails here exactly as it would before a relay send.
+#[cfg(any(test, feature = "test-support"))]
+struct TokenFetchingTransport;
+
+#[cfg(any(test, feature = "test-support"))]
+impl SubmissionTransport for TokenFetchingTransport {
+    type Session = String;
+
+    fn session_source(&self, _session: &Self::Session) -> crate::transport::SftpEndpointSource {
+        crate::transport::SftpEndpointSource::Env
+    }
+
+    fn open_session<'a>(
+        &'a self,
+        form_type: &'a str,
+        _tin: &'a str,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<Self::Session, crate::transport::TransportError>>
+                + Send
+                + 'a,
+        >,
+    > {
+        TOKEN_TRANSPORT_OPENS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move {
+            let tokens = crate::account_session::AccountTokens;
+            bir_submit::TokenSource::access_token(&tokens, false)
+                .await
+                .map_err(|error| crate::transport::TransportError::RelayHeld {
+                    reason: error.to_string(),
+                    wait_until: None,
+                })?;
+            Ok(form_type.to_owned())
+        })
+    }
+
+    fn store_session<'a>(
+        &'a self,
+        session: Self::Session,
+        _filename: &'a str,
+        _payload: &'a [u8],
+        _xml: &'a [u8],
+        _note: bir_submit::Note<'a>,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        crate::transport::StoreReport,
+                        crate::transport::TransportError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        let _ = session;
+        TOKEN_TRANSPORT_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        #[cfg(test)]
+        if let Some(hook) = TOKEN_STORE_HOOK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+        {
+            hook();
+        }
+        Box::pin(async move { Ok(crate::transport::StoreReport::default()) })
+    }
+
+    fn settle_pending<'a>(
+        &'a self,
+        _pending: &'a str,
+    ) -> Pin<Box<dyn Future<Output = crate::relay::Settlement> + Send + 'a>> {
+        Box::pin(async move { crate::relay::Settlement::NotYet })
+    }
+}
+
 /// The worker's note of a Buwiz relay send ([`SubmissionTransport::store_session`]): the client's pending send, as
 /// JSON, written by `write` on the claimed return. It fails when the claim is no longer this worker's.
+/// The token-fetching transport switched on or off — reachable outside bir-core's own tests
+/// (the test-support feature) for the daemon proof (#5 of the #613 follow-ups).
+#[cfg(any(test, feature = "test-support"))]
+pub fn use_token_fetching_transport(on: bool) {
+    USE_TOKEN_FETCHING_TRANSPORT.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// (opens, stores) through the token-fetching transport. Every open really asked the
+/// process-wide AccountTokens for a token, so an open counted here is the proof the token
+/// fetch happened.
+#[cfg(any(test, feature = "test-support"))]
+pub fn token_transport_counts() -> (usize, usize) {
+    (
+        TOKEN_TRANSPORT_OPENS.load(std::sync::atomic::Ordering::SeqCst),
+        TOKEN_TRANSPORT_CALLS.load(std::sync::atomic::Ordering::SeqCst),
+    )
+}
+
+/// Zero the counters, so a test counts only its own sends.
+#[cfg(any(test, feature = "test-support"))]
+pub fn reset_token_transport_counts() {
+    TOKEN_TRANSPORT_OPENS.store(0, std::sync::atomic::Ordering::SeqCst);
+    TOKEN_TRANSPORT_CALLS.store(0, std::sync::atomic::Ordering::SeqCst);
+}
+
 fn pending_note<'a, W>(
     db: &'a Arc<Mutex<Database>>,
     write: W,
@@ -736,6 +1045,7 @@ fn reconcile_step(
         Settlement::Sent(report) => Reconcile::Finish(report),
         Settlement::Failed(error) => Reconcile::Release(error),
         Settlement::Gone => Reconcile::Clear,
+        Settlement::Keep => Reconcile::Keep,
         Settlement::NotYet => {
             let waited_long = serde_json::from_str::<bir_submit::PendingSend>(pending)
                 .map_or(true, |pending| now - pending.noted_at >= PENDING_PATIENCE);
@@ -790,14 +1100,21 @@ async fn process_queued_1601c_with_transport<T: SubmissionTransport>(
         }
     };
 
+    if loaded_draft.restored_send_hold {
+        if let Some(pending) = loaded_draft.relay_pending.clone() {
+            reconcile_1601c(loaded_draft, pending, profile, db, transport).await;
+        }
+        return;
+    }
+    // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if let Some(pending) = loaded_draft.relay_pending.clone() {
+        reconcile_1601c(loaded_draft, pending, profile, db, transport).await;
+        return;
+    }
+
     let loaded_draft = if loaded_draft.submission_claim_token.is_some()
         || loaded_draft.submission_claimed_at.is_some()
     {
-        // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
-        if let Some(pending) = loaded_draft.relay_pending.clone() {
-            reconcile_1601c(loaded_draft, pending, profile, db, transport).await;
-            return;
-        }
         let recovered = {
             let db_guard = match lock_timing::lock(&db) {
                 Ok(guard) => guard,
@@ -920,6 +1237,18 @@ async fn process_queued_1601c_with_transport<T: SubmissionTransport>(
             return;
         }
     };
+    if crate::transport::practice_account() {
+        let error = crate::relay::practice_send_refusal(&filename, xml_payload.as_bytes()).await;
+        settle_draft_1601c(
+            &mut draft,
+            &queue_revision,
+            db.clone(),
+            error.unmasked_text(),
+            NoReceipt::Refused,
+        );
+        crate::ipc::post_db_changed();
+        return;
+    }
     let encrypted = match crate::crypto::compress_and_encrypt(
         xml_payload.as_bytes(),
         crate::crypto::BIR_IAF_PASSPHRASE,
@@ -1143,21 +1472,28 @@ fn settle_queueable<F: QueueableForm>(
         "Cron: {} submission preparation failed for {}: {}",
         F::FORM_CODE,
         draft.period_code(),
-        error_message
+        crate::logging::redact_external_text_for_log(&error_message)
     );
-    draft
-        .lifecycle_mut()
-        .settle_without_receipt(error_message, how);
+    draft.lifecycle_mut().settle_without_receipt(
+        crate::logging::redact_external_text_for_note(&error_message),
+        how,
+    );
     replace_queueable(db, draft, generation);
 }
 
 /// The note kept on a return whose send ended before any claim. A hold says its own sentence (the person reads
-/// it); anything else is the SFTP session failing, as before.
+/// it); anything else is the SFTP session failing, as before. The note is
+/// person-facing, so it is narrowly masked here before the settle path logs
+/// the same failure with the full external mask.
 fn before_claim_note(error: &crate::transport::TransportError) -> String {
-    match error {
+    let note = match error {
         crate::transport::TransportError::RelayHeld { reason, .. } => reason.clone(),
-        _ => format!("BIR SFTP session failed before upload (no PUT attempted): {error}"),
-    }
+        _ => format!(
+            "BIR SFTP session failed before upload (no PUT attempted): {}",
+            error.unmasked_text()
+        ),
+    };
+    crate::logging::redact_external_text_for_note(&note)
 }
 
 /// Human-readable period for notices: `09/26`, `Q3/26` or `2026`.
@@ -1194,13 +1530,22 @@ async fn process_queued_queueable<F: QueueableForm, T: SubmissionTransport>(
         return;
     };
 
-    // A held claim is only recoverable when its lease expired before PUT.
-    let loaded = if !loaded.lifecycle().is_unclaimed() {
-        // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if loaded.lifecycle().restored_send_hold {
+        // A restore is never a send. Relay bookkeeping may be reconciled by
+        // its stored id; every other held row waits for the person's action.
         if let Some(pending) = loaded.lifecycle().relay_pending.clone() {
             reconcile_queueable(loaded, pending, profile, db, transport).await;
-            return;
         }
+        return;
+    }
+    // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if let Some(pending) = loaded.lifecycle().relay_pending.clone() {
+        reconcile_queueable(loaded, pending, profile, db, transport).await;
+        return;
+    }
+
+    // A held claim is only recoverable when its lease expired before PUT.
+    let loaded = if !loaded.lifecycle().is_unclaimed() {
         let recovered = lock_timing::lock(&db)
             .ok()
             .and_then(|db_guard| {
@@ -1288,6 +1633,18 @@ async fn process_queued_queueable<F: QueueableForm, T: SubmissionTransport>(
             return;
         }
     };
+    if crate::transport::practice_account() {
+        let error = crate::relay::practice_send_refusal(&filename, payload.as_bytes()).await;
+        settle_queueable(
+            &mut draft,
+            &generation,
+            &db,
+            error.unmasked_text(),
+            NoReceipt::Refused,
+        );
+        crate::ipc::post_db_changed();
+        return;
+    }
     let encrypted = match crate::crypto::compress_and_encrypt(
         payload.as_bytes(),
         crate::crypto::BIR_IAF_PASSPHRASE,
@@ -1484,7 +1841,7 @@ fn finish_sent_queueable<F: QueueableForm>(
         &chrono::Local::now(),
         skip_email_poll,
     );
-    crate::notification::notify(crate::notification::NotificationKind::ReturnSent {
+    send_notice(crate::notification::NotificationKind::ReturnSent {
         dry_run: skip_email_poll,
     });
     let submitted_file = filename.clone();
@@ -1546,7 +1903,68 @@ async fn reconcile_queueable<F: QueueableForm, T: SubmissionTransport>(
     db: Arc<Mutex<Database>>,
     transport: &T,
 ) {
+    let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.lifecycle().submission_claim_token.clone() else {
+        // A restored row may have the relay's send record without the local claim that
+        // wrote it. The answer is still durable evidence: a send Buwiz confirms is kept
+        // as Submitted through the same completion path, never dropped to be sent again.
+        if !draft.lifecycle().restored_send_hold {
+            return;
+        }
+        let (tin, year, period) = (
+            draft.tin().to_string(),
+            draft.taxable_year(),
+            draft.period_column(),
+        );
+        match reconcile_step(answer, &pending, Utc::now()) {
+            Reconcile::Keep => return,
+            Reconcile::Clear => {
+                if let Ok(db_guard) = lock_timing::lock(&db) {
+                    let _ = db_guard.settle_restored_unclaimed_queueable::<F>(
+                        &tin,
+                        year,
+                        period,
+                        &pending,
+                        "Buwiz has no record of this send.".to_string(),
+                        crate::forms::queueable::NoReceipt::Unknown,
+                    );
+                }
+            }
+            Reconcile::Finish(report) => {
+                let filename = draft.submission_filename();
+                let payload = sent_payload(
+                    &pending,
+                    [
+                        draft.official_payload().ok(),
+                        draft.lifecycle().submitted_payload.clone(),
+                    ],
+                );
+                finish_sent_queueable(
+                    draft,
+                    profile,
+                    &db,
+                    "",
+                    filename,
+                    payload,
+                    crate::transport::SftpEndpointSource::Buwiz,
+                    report,
+                );
+            }
+            Reconcile::Release(error) => {
+                release_unaccepted(
+                    F::FORM_CODE,
+                    &draft.period_code(),
+                    &error,
+                    &db,
+                    |db_guard, note, how| {
+                        db_guard.settle_restored_unclaimed_queueable::<F>(
+                            &tin, year, period, &pending, note, how,
+                        )
+                    },
+                );
+            }
+        }
+        crate::ipc::post_db_changed();
         return;
     };
     let (tin, year, period) = (
@@ -1565,11 +1983,7 @@ async fn reconcile_queueable<F: QueueableForm, T: SubmissionTransport>(
             );
         }
     };
-    match reconcile_step(
-        transport.settle_pending(&pending).await,
-        &pending,
-        Utc::now(),
-    ) {
+    match reconcile_step(answer, &pending, Utc::now()) {
         Reconcile::Keep => return,
         Reconcile::Clear => clear(&db),
         Reconcile::Finish(report) => {
@@ -1651,6 +2065,11 @@ async fn process_queued_2551q(
     profile: &TaxpayerProfile,
     db: Arc<Mutex<Database>>,
 ) {
+    #[cfg(any(test, feature = "test-support"))]
+    if USE_TOKEN_FETCHING_TRANSPORT.load(std::sync::atomic::Ordering::SeqCst) {
+        process_queued_2551q_with_transport(summary, profile, db, &TokenFetchingTransport).await;
+        return;
+    }
     process_queued_2551q_with_transport(summary, profile, db, &NetworkSubmissionTransport).await;
 }
 
@@ -1682,13 +2101,20 @@ async fn process_queued_2551q_with_transport<T: SubmissionTransport>(
         (draft, current_profile)
     };
 
-    if loaded_draft.submission_claim_token.is_some() || loaded_draft.submission_claimed_at.is_some()
-    {
-        // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if loaded_draft.restored_send_hold {
         if let Some(pending) = loaded_draft.relay_pending.clone() {
             reconcile_2551q(loaded_draft, pending, &current_profile, db_clone, transport).await;
-            return;
         }
+        return;
+    }
+    // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if let Some(pending) = loaded_draft.relay_pending.clone() {
+        reconcile_2551q(loaded_draft, pending, &current_profile, db_clone, transport).await;
+        return;
+    }
+
+    if loaded_draft.submission_claim_token.is_some() || loaded_draft.submission_claimed_at.is_some()
+    {
         let recovered = {
             let db_guard = match lock_timing::lock(&db_clone) {
                 Ok(guard) => guard,
@@ -1805,6 +2231,18 @@ async fn process_queued_2551q_with_transport<T: SubmissionTransport>(
             return;
         }
     };
+    if crate::transport::practice_account() {
+        let error = crate::relay::practice_send_refusal(&filename, xml_payload.as_bytes()).await;
+        settle_draft_2551q(
+            &mut draft,
+            &queue_revision,
+            db_clone.clone(),
+            error.unmasked_text(),
+            NoReceipt::Refused,
+        );
+        crate::ipc::post_db_changed();
+        return;
+    }
     let encrypted = match crate::crypto::compress_and_encrypt(
         xml_payload.as_bytes(),
         crate::crypto::BIR_IAF_PASSPHRASE,
@@ -1999,7 +2437,7 @@ fn finish_sent_2551q(
         &chrono::Local::now(),
         skip_email_poll,
     );
-    crate::notification::notify(crate::notification::NotificationKind::ReturnSent {
+    send_notice(crate::notification::NotificationKind::ReturnSent {
         dry_run: skip_email_poll,
     });
     // Keep the exact bytes that were encrypted for PUT.
@@ -2056,7 +2494,64 @@ async fn reconcile_2551q<T: SubmissionTransport>(
     db: Arc<Mutex<Database>>,
     transport: &T,
 ) {
+    let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.submission_claim_token.clone() else {
+        // A restored row may have the relay's send record without the local claim that
+        // wrote it. The answer is still durable evidence: a send Buwiz confirms is kept
+        // as Submitted through the same completion path, never dropped to be sent again.
+        if !draft.restored_send_hold {
+            return;
+        }
+        let (tin, year, period) = (draft.tin.clone(), draft.taxable_year, draft.quarter);
+        match reconcile_step(answer, &pending, Utc::now()) {
+            Reconcile::Keep => return,
+            Reconcile::Clear => {
+                if let Ok(db_guard) = lock_timing::lock(&db) {
+                    let _ = db_guard.settle_restored_unclaimed_2551q_submission(
+                        &tin,
+                        year,
+                        period,
+                        &pending,
+                        "Buwiz has no record of this send.".to_string(),
+                        crate::forms::queueable::NoReceipt::Unknown,
+                    );
+                }
+            }
+            Reconcile::Finish(report) => {
+                let filename = draft.default_submission_filename();
+                let payload = sent_payload(
+                    &pending,
+                    [
+                        draft.to_bir_xml_payload().ok(),
+                        draft.submitted_payload.clone(),
+                    ],
+                );
+                finish_sent_2551q(
+                    draft,
+                    current_profile,
+                    &db,
+                    "",
+                    filename,
+                    payload,
+                    crate::transport::SftpEndpointSource::Buwiz,
+                    report,
+                );
+            }
+            Reconcile::Release(error) => {
+                release_unaccepted(
+                    "2551Q",
+                    &draft.period_code(),
+                    &error,
+                    &db,
+                    |db_guard, note, how| {
+                        db_guard.settle_restored_unclaimed_2551q_submission(
+                            &tin, year, period, &pending, note, how,
+                        )
+                    },
+                );
+            }
+        }
+        crate::ipc::post_db_changed();
         return;
     };
     let (tin, year, quarter) = (draft.tin.clone(), draft.taxable_year, draft.quarter);
@@ -2066,11 +2561,7 @@ async fn reconcile_2551q<T: SubmissionTransport>(
                 db_guard.note_claimed_2551q_relay_pending(&tin, year, quarter, &claim_token, None);
         }
     };
-    match reconcile_step(
-        transport.settle_pending(&pending).await,
-        &pending,
-        Utc::now(),
-    ) {
+    match reconcile_step(answer, &pending, Utc::now()) {
         Reconcile::Keep => return,
         Reconcile::Clear => clear(&db),
         Reconcile::Finish(report) => {
@@ -2218,11 +2709,55 @@ fn give_back_queueable<F: QueueableForm>(
     }
 }
 
-async fn process_submission_queue(profile: &TaxpayerProfile, db: Arc<Mutex<Database>>) {
+#[cfg(test)]
+thread_local! {
+    static BEFORE_SEND_EPOCH_CHECK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    static BEFORE_SUBMISSION_JOB_REGISTER: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+    static AFTER_SUBMISSION_JOB_REGISTER: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+static BEFORE_JOB_SESSION_CHECK: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
+#[cfg(test)]
+static SEND_EPOCH_REFUSALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(test)]
+static GENERIC_JOB_SESSION_REFUSALS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+#[cfg(test)]
+static JOB_SESSION_REFUSALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+async fn process_submission_queue(
+    profile: &TaxpayerProfile,
+    db: Arc<Mutex<Database>>,
+    room_key: &str,
+    tick_owner: Option<crate::account_session::OwnerKey>,
+    tick_epoch: u64,
+    practice: bool,
+    practice_evidence: bool,
+) {
     // A build with nowhere to send leaves every queued return as it is: no
     // attempt is counted and none goes back to Draft.
     if crate::transport::sending_unavailable() {
         return;
+    }
+    // A restore whose queued rows have not yet been demoted survives process
+    // restarts. The in-memory pause can be rewritten by sign-in state; the
+    // room's marker cannot. The worker first tries the demotion again and
+    // clears the marker only when that commit succeeds.
+    let database_path = crate::db::app_database_path();
+    if crate::restore_guard::restored_rows_pending(&database_path) {
+        let demoted = lock_timing::lock(&db)
+            .ok()
+            .and_then(|db| crate::import::demote_restored_queued_returns(&db).ok())
+            .is_some_and(|_| {
+                crate::restore_guard::clear_restored_rows_pending(&database_path).is_ok()
+            });
+        if !demoted {
+            return;
+        }
     }
     // The first time this database meets a version that files through Buwiz, what was queued before is given back.
     if crate::transport::sends_through_buwiz() {
@@ -2246,16 +2781,35 @@ async fn process_submission_queue(profile: &TaxpayerProfile, db: Arc<Mutex<Datab
         .filter(|s| s.status == FilingStatus::Queued)
         .filter(|s| crate::forms::can_queue_for_submission(&s.form_code))
     {
-        let job_key = submission_job_key(
-            &summary.form_code,
-            &profile.tin.full(),
-            summary.taxable_year,
-            summary.month,
-            summary.quarter,
+        let job_key = room_job_key(
+            room_key,
+            &submission_job_key(
+                &summary.form_code,
+                &profile.tin.full(),
+                summary.taxable_year,
+                summary.month,
+                summary.quarter,
+            ),
         );
 
+        #[cfg(test)]
+        BEFORE_SUBMISSION_JOB_REGISTER.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
         let active_jobs = get_active_jobs();
         {
+            // A6: registration itself is under the room lock, after a fresh pause check. The
+            // import holds the same lock across its active-jobs re-check and the placeholder swap,
+            // so neither a new send nor one that waited here can register on the retired Arc.
+            let Ok(_room) = lock_timing::lock(&db) else {
+                warn!(
+                    "Cron: the room lock is poisoned; this return stays queued for the next tick"
+                );
+                continue;
+            };
+            // A tick that waited here while an import held the lock must not register on the
+            // retired placeholder after the release: re-read the pause under the same lock.
+            if submission_paused() {
+                continue;
+            }
             let mut jobs = active_jobs
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -2263,26 +2817,106 @@ async fn process_submission_queue(profile: &TaxpayerProfile, db: Arc<Mutex<Datab
                 continue; // Already running
             }
         }
+        #[cfg(test)]
+        AFTER_SUBMISSION_JOB_REGISTER.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
 
         let profile_clone = profile.clone();
         let db_clone = db.clone();
         let cleanup = JobCleanup {
-            key: job_key,
+            key: job_key.clone(),
             active_jobs: active_jobs.clone(),
         };
+        // AL1: the account and epoch this send belongs to are the ones read with the room Arc at
+        // the tick's source snapshot. Capturing them here, after the tick's blocking reads, would
+        // let a sign-in in the gap join A's room to B's token.
+        let owner_at_spawn = tick_owner.clone();
+        let epoch_at_spawn = tick_epoch;
+        #[cfg(test)]
+        BEFORE_SEND_EPOCH_CHECK.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
+        if crate::session_epoch::current() != epoch_at_spawn {
+            #[cfg(test)]
+            SEND_EPOCH_REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            warn!(
+                "Cron: the session changed before this send was queued; the return stays queued for its own account's next tick"
+            );
+            active_jobs
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .remove(&job_key);
+            continue;
+        }
 
+        // F4: the send's context is scoped at the spawn — the owner and epoch of this moment — so
+        // a token fetch or a 401 the send meets acts for exactly that session, never whoever
+        // signed in since. The token fetch records the credential its access token came from into
+        // the same context.
+        // Practice evidence is the only case that needs fresh server proof. With no practice
+        // evidence an ordinary account follows main's path exactly, even while the account server
+        // is unreachable; a lock-out there would be a filing blocker of its own.
+        let mut send_practice = practice;
+        if practice_evidence {
+            let confirmed = match owner_at_spawn.clone() {
+                Some(owner) => {
+                    let database = crate::db::capture_database_path_override();
+                    let device = crate::platform::capture_device_dir_override();
+                    tokio::task::spawn_blocking(move || {
+                        device.run(|| {
+                            database.run(|| {
+                                crate::account_session::confirm_not_practice_for_send(&owner)
+                            })
+                        })
+                    })
+                    .await
+                    .unwrap_or(false)
+                }
+                None => false,
+            };
+            send_practice = !confirmed;
+        }
+        let send_context = owner_at_spawn.clone().map(|owner| {
+            crate::account_session::SendContext::new_with_practice(
+                owner,
+                epoch_at_spawn,
+                send_practice,
+            )
+        });
         spawn_job(cleanup, async move {
-            if summary.form_code == "2551Q" {
-                process_queued_2551q(&summary, &profile_clone, db_clone.clone()).await;
-                return;
-            }
-            if summary.form_code == "1601C" {
-                process_queued_1601c(&summary, &profile_clone, db_clone.clone()).await;
-            } else {
-                process_queued_by_kind(&summary, &profile_clone, db_clone.clone()).await;
-            }
+            let job = async move {
+                #[cfg(test)]
+                BEFORE_JOB_SESSION_CHECK
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .take()
+                    .map(|hook| hook());
+                let owner_now = crate::account_session::stored_owner();
+                if owner_now != owner_at_spawn || crate::session_epoch::current() != epoch_at_spawn
+                {
+                    #[cfg(test)]
+                    JOB_SESSION_REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    warn!(
+                        "Cron: the session changed since this send was queued; the return stays queued for its own account's next tick"
+                    );
+                    return;
+                }
+                if summary.form_code == "2551Q" {
+                    process_queued_2551q(&summary, &profile_clone, db_clone.clone()).await;
+                    return;
+                }
+                if summary.form_code == "1601C" {
+                    process_queued_1601c(&summary, &profile_clone, db_clone.clone()).await;
+                } else {
+                    process_queued_by_kind(&summary, &profile_clone, db_clone.clone()).await;
+                }
 
-            crate::ipc::post_db_changed();
+                crate::ipc::post_db_changed();
+            };
+            if let Some(context) = send_context {
+                crate::account_session::SEND_CONTEXT
+                    .scope(context, job)
+                    .await;
+            } else {
+                job.await;
+            }
         });
     }
 }
@@ -2300,7 +2934,7 @@ pub fn quarterly_period_label(taxable_year: u16, quarter: u8) -> String {
 /// The app's one sentence for a send that reached nobody (a dry run, a
 /// practice account, a Buwiz test TIN): the OS notice and the screens'
 /// `test_sent` line (bir-app-api `send_state::TEST_SENT_LINE`) say it.
-pub const TEST_SENT_LINE: &str = "Test send. Nothing reached the BIR.";
+pub const TEST_SENT_LINE: &str = "Test send: not filed. Nothing reached the BIR.";
 
 /// The first words of a test send's notice title.
 const TEST_SEND_TITLE: &str = "Test send";
@@ -2612,7 +3246,7 @@ fn finish_sent_1601c(
         &chrono::Local::now(),
         skip_email_poll,
     );
-    crate::notification::notify(crate::notification::NotificationKind::ReturnSent {
+    send_notice(crate::notification::NotificationKind::ReturnSent {
         dry_run: skip_email_poll,
     });
     let submitted_file = filename.clone();
@@ -2668,7 +3302,64 @@ async fn reconcile_1601c<T: SubmissionTransport>(
     db: Arc<Mutex<Database>>,
     transport: &T,
 ) {
+    let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.submission_claim_token.clone() else {
+        // A restored row may have the relay's send record without the local claim that
+        // wrote it. The answer is still durable evidence: a send Buwiz confirms is kept
+        // as Submitted through the same completion path, never dropped to be sent again.
+        if !draft.restored_send_hold {
+            return;
+        }
+        let (tin, year, period) = (draft.tin.clone(), draft.taxable_year, draft.month);
+        match reconcile_step(answer, &pending, Utc::now()) {
+            Reconcile::Keep => return,
+            Reconcile::Clear => {
+                if let Ok(db_guard) = lock_timing::lock(&db) {
+                    let _ = db_guard.settle_restored_unclaimed_1601c_submission(
+                        &tin,
+                        year,
+                        period,
+                        &pending,
+                        "Buwiz has no record of this send.".to_string(),
+                        crate::forms::queueable::NoReceipt::Unknown,
+                    );
+                }
+            }
+            Reconcile::Finish(report) => {
+                let filename = draft.default_submission_filename();
+                let payload = sent_payload(
+                    &pending,
+                    [
+                        draft.try_to_bir_xml_payload().ok(),
+                        draft.submitted_payload.clone(),
+                    ],
+                );
+                finish_sent_1601c(
+                    draft,
+                    profile,
+                    &db,
+                    "",
+                    filename,
+                    payload,
+                    crate::transport::SftpEndpointSource::Buwiz,
+                    report,
+                );
+            }
+            Reconcile::Release(error) => {
+                release_unaccepted(
+                    "1601C",
+                    &draft.period_code(),
+                    &error,
+                    &db,
+                    |db_guard, note, how| {
+                        db_guard.settle_restored_unclaimed_1601c_submission(
+                            &tin, year, period, &pending, note, how,
+                        )
+                    },
+                );
+            }
+        }
+        crate::ipc::post_db_changed();
         return;
     };
     let (tin, year, month) = (draft.tin.clone(), draft.taxable_year, draft.month);
@@ -2678,11 +3369,7 @@ async fn reconcile_1601c<T: SubmissionTransport>(
                 db_guard.note_claimed_1601c_relay_pending(&tin, year, month, &claim_token, None);
         }
     };
-    match reconcile_step(
-        transport.settle_pending(&pending).await,
-        &pending,
-        Utc::now(),
-    ) {
+    match reconcile_step(answer, &pending, Utc::now()) {
         Reconcile::Keep => return,
         Reconcile::Clear => clear(&db),
         Reconcile::Finish(report) => {
@@ -2743,8 +3430,7 @@ fn release_unaccepted(
     settle: impl FnOnce(&Database, String, NoReceipt) -> Result<bool, crate::db::DbError>,
 ) {
     let how = error.no_receipt();
-    let error_text = error.to_string();
-    let error_for_log = crate::logging::redact_external_text_for_log(&error_text);
+    let error_text = crate::logging::redact_external_text_for_note(&error.unmasked_text());
     let note = match how {
         NoReceipt::Unknown => {
             warn!(
@@ -2754,9 +3440,12 @@ fn release_unaccepted(
             format!("{OUTCOME_UNKNOWN} ({error_text})")
         }
         _ => {
+            // The error text itself never reaches the log: it can echo server
+            // text, which redaction never strips a taxpayer name out of. The
+            // detail is persisted in the durable note below instead.
             warn!(
                 category = error.category(),
-                "Cron: {form_code} {period} was not sent: {error_for_log}"
+                "Cron: {form_code} {period} was not sent; the detail is on the durable record"
             );
             error_text
         }
@@ -2795,9 +3484,12 @@ fn settle_draft_2551q(
     warn!(
         "Cron: Submission failed for {}: {}",
         draft.period_code(),
-        error_msg
+        crate::logging::redact_external_text_for_log(&error_msg)
     );
-    draft.settle_without_receipt(error_msg, how);
+    draft.settle_without_receipt(
+        crate::logging::redact_external_text_for_note(&error_msg),
+        how,
+    );
     if matches!(draft.status, FilingStatus::Draft) {
         warn!(
             "Cron: Max attempts reached for {}. Giving up.",
@@ -2848,9 +3540,12 @@ fn settle_draft_1601c(
     warn!(
         "Cron: 1601C submission preparation failed for {}: {}",
         draft.period_code(),
-        error_message
+        crate::logging::redact_external_text_for_log(&error_message)
     );
-    draft.settle_without_receipt(error_message, how);
+    draft.settle_without_receipt(
+        crate::logging::redact_external_text_for_note(&error_message),
+        how,
+    );
     if let Ok(db_guard) = lock_timing::lock(&db) {
         match db_guard.replace_unclaimed_queued_1601c_submission(
             draft,
@@ -2884,6 +3579,139 @@ pub const SHELL_JOB_UNAVAILABLE_LOG: &str =
 /// App Store build, where `platform::run_shell_command` does not exist.
 pub const SHELL_JOBS_SUPPORTED: bool = !cfg!(feature = "mas_build");
 
+/// Another program's output is external text, masked as one whole text: a
+/// labeled secret can span a newline (`password:` on one line, its value on
+/// the next), which a per-line split would re-expose. The TIN normalization
+/// copies the text, so output without any ASCII or full-width digit — where no
+/// TIN shape can match — skips the TIN passes and keeps long captures cheap.
+/// The stored shell-job capture is bounded: a job can print forever, but the
+/// output log — and the TIN scan over it, whose offset map grows with the
+/// whole text — stays small. The cap is on the raw bytes, before masking.
+#[cfg(not(feature = "mas_build"))]
+const SHELL_CAPTURE_CAP: usize = 64 * 1024;
+
+/// The newline cut can fall inside a quoted secret, leaving the quote
+/// unterminated in the kept text: masking then covers only the first word
+/// and the rest of the secret would reach the log. The unterminated value is
+/// dropped before masking. The label list mirrors mask_labeled_secrets.
+/// True when `rest` holds a quote that really closes the value: a single
+/// quote with a letter on both sides is an apostrophe inside a word, never
+/// the closing quote.
+#[cfg(not(feature = "mas_build"))]
+fn has_closing_quote(rest: &str, quote: u8) -> bool {
+    let bytes = rest.as_bytes();
+    for i in 0..bytes.len() {
+        if bytes[i] != quote {
+            continue;
+        }
+        if quote == b'\'' {
+            let before = i > 0 && bytes[i - 1].is_ascii_alphabetic();
+            let after = i + 1 < bytes.len() && bytes[i + 1].is_ascii_alphabetic();
+            if before && after {
+                continue;
+            }
+        }
+        return true;
+    }
+    false
+}
+
+/// The newline cut can fall inside a quoted secret, leaving the quote
+/// unterminated in the kept text: masking then covers only the first word
+/// and the rest of the secret would reach the log. The unterminated value is
+/// dropped before masking. The label list mirrors mask_labeled_secrets.
+#[cfg(not(feature = "mas_build"))]
+fn drop_unterminated_labeled_quote(text: &str) -> String {
+    use std::sync::OnceLock;
+    static LABELS: OnceLock<regex::Regex> = OnceLock::new();
+    let labels = LABELS.get_or_init(|| {
+        regex::Regex::new(
+            r#"(?i)\b(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)\b["']?\s*[=:]\s*"#,
+        )
+        .expect("capture label pattern")
+    });
+    let mut cut = None;
+    for found in labels.find_iter(text) {
+        let rest = &text[found.end()..];
+        let bytes = rest.as_bytes();
+        if rest.is_empty() || (bytes[0] != b'"' && bytes[0] != b'\'') {
+            continue;
+        }
+        // An apostrophe is not a quote: a single quote inside a word
+        // ("can't") never closes a quoted secret, and one opening a
+        // contraction ("'s", "'ll") is ordinary text, never the start
+        // of one. Without both rules ordinary diagnostic text after the
+        // label is dropped, or worse, the apostrophe masquerades as the
+        // closing quote and a partial secret is kept.
+        if !has_closing_quote(&rest[1..], bytes[0]) {
+            cut = Some(cut.map_or(found.end(), |prev: usize| prev.min(found.end())));
+        }
+    }
+    match cut {
+        Some(at) => text[..at].to_string(),
+        None => text.to_string(),
+    }
+}
+
+#[cfg(not(feature = "mas_build"))]
+fn redact_shell_output_for_log(output: &[u8]) -> String {
+    let truncated = output.len() > SHELL_CAPTURE_CAP;
+    let output = if truncated {
+        // The cut falls at the last newline at or before the cap, so a token
+        // can never straddle it in clear; a capture with no newline in reach
+        // stores only the truncation note.
+        match output[..=SHELL_CAPTURE_CAP]
+            .iter()
+            .rposition(|byte| *byte == b'\n')
+        {
+            Some(newline) => &output[..=newline],
+            None => &output[..0],
+        }
+    } else {
+        output
+    };
+    let text = drop_unterminated_labeled_quote(&String::from_utf8_lossy(output));
+    let masked = if text
+        .chars()
+        .any(|ch| ch.is_ascii_digit() || ('\u{FF10}'..='\u{FF19}').contains(&ch))
+    {
+        crate::logging::redact_external_text_for_log(&text)
+    } else {
+        crate::logging::redact_secret_text_without_tins_for_log(&text)
+    };
+    if !truncated && masked.len() <= SHELL_CAPTURE_CAP {
+        return masked;
+    }
+    // Masking can be a little longer than the bytes it replaces, so the stored
+    // text is capped again after masking; the note fits inside the same cap.
+    const NOTE: &str = "\n[capture truncated]";
+    let mut end = SHELL_CAPTURE_CAP - NOTE.len();
+    while !masked.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{NOTE}", &masked[..end])
+}
+
+/// A job whose output carries a labeled secret split across a newline: the
+/// label on one line, the value on the next. Invented value only.
+#[cfg(all(test, not(feature = "mas_build")))]
+pub(crate) fn split_secret_shell_command_for_tests() -> &'static str {
+    if cfg!(windows) {
+        "(echo password: & echo hunter2) 1>&2 & exit /b 1"
+    } else {
+        "printf 'password:\nhunter2\n' >&2; exit 1"
+    }
+}
+
+#[cfg(all(test, not(feature = "mas_build")))]
+pub(crate) fn tin_shell_command_for_tests() -> &'static str {
+    if cfg!(windows) {
+        "echo stdout carries tin 1234567890001 & echo stderr carries tin 1234567890002 1>&2 & exit /b 1"
+    } else {
+        "echo 'stdout carries tin 1234567890001'; echo 'stderr carries tin 1234567890002' >&2; exit 1"
+    }
+}
+
 /// A job whose command is run through the platform shell, as opposed to the
 /// built-in `bir_poll_email` command handled in-process.
 pub fn is_shell_command_job(command: Option<&str>) -> bool {
@@ -2907,10 +3735,27 @@ fn mark_shell_job_unavailable(job: &mut crate::db::Job) -> bool {
 
 #[cfg(all(test, feature = "mas_build"))]
 async fn process_generic_jobs(db: Arc<Mutex<Database>>) {
-    process_generic_jobs_until(db, &CronStop::new()).await;
+    process_generic_jobs_until(
+        db,
+        &CronStop::new(),
+        FIXED_ROOM_KEY,
+        crate::account_session::stored_owner(),
+        crate::session_epoch::current(),
+    )
+    .await;
 }
 
-async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
+fn email_poll_failure_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
+}
+
+pub(crate) async fn process_generic_jobs_until(
+    db: Arc<Mutex<Database>>,
+    stop: &CronStop,
+    room_key: &str,
+    tick_owner: Option<crate::account_session::OwnerKey>,
+    tick_epoch: u64,
+) {
     let jobs = {
         let db_guard = match lock_timing::lock(&db) {
             Ok(g) => g,
@@ -2988,15 +3833,27 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
             continue;
         }
 
-        // Set status to Running
-        job.status = "Running".to_string();
-        if let Ok(db_guard) = lock_timing::lock(&db) {
-            let _ = db_guard.save_job(job.clone());
-        }
+        let Some(job_owner) = tick_owner.clone() else {
+            warn!(
+                "Cron: job '{}' is refused: the tick has no account owner",
+                job.name
+            );
+            continue;
+        };
 
-        let job_key = format!("job:{}", job.id.unwrap_or(0));
+        // #527: set status to Running and register under the one room lock, as the send path
+        // does (A6). A restore holds the same lock across its placeholder swap, so a generic
+        // job's registration — and every write the spawn then makes — lands either before the
+        // swap on the real database or after it on the new one, never in the placeholder.
+        job.status = "Running".to_string();
+        let job_key = room_job_key(room_key, &format!("job:{}", job.id.unwrap_or(0)));
         let active_jobs = get_active_jobs();
         {
+            let Ok(db_guard) = lock_timing::lock(&db) else {
+                warn!("Cron: the room lock is poisoned; this job stays queued for the next tick");
+                continue;
+            };
+            let _ = db_guard.save_job(job.clone());
             let mut active = active_jobs
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -3012,105 +3869,173 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
             active_jobs: active_jobs.clone(),
         };
 
-        spawn_job(cleanup, async move {
-            info!("Cron: Executing job '{}'", job.name);
-            let mut success = true;
+        let job_context = Some(crate::account_session::SendContext::new(
+            job_owner.clone(),
+            tick_epoch,
+        ));
+        let owner_at_spawn = job_owner;
+        let epoch_at_spawn = tick_epoch;
 
-            if let Some(ref cmd) = job.command
-                && !cmd.trim().is_empty()
-            {
-                if cmd.starts_with("bir_poll_email ") {
-                    let email = cmd.trim_start_matches("bir_poll_email ").trim();
-                    let (poll_success, still_pending, err_msg) =
-                        crate::email::fetch_and_process_emails_for_address_until(
-                            email,
-                            db_clone.clone(),
-                            &|| job_stop.is_stopped(),
-                        );
-                    if poll_success {
-                        // Stopped early (the worker is ending), the poll read only part of the inbox; what is still
-                        // waiting for its email keeps the job queued (`still_pending` is read back from the database).
-                        let log = if job_stop.is_stopped() {
-                            "Email polling stopped early: the queue worker is ending.".to_string()
+        spawn_job(cleanup, async move {
+            let work = async move {
+                // #527: registered under one account, the job fires only while that account's
+                // session is still the live one — never after a sign-out or another account's
+                // sign-in, however the job's writes are room-safe. A mail poll is excepted: it
+                // carries its own captured SEND_CONTEXT, runs its account's poll either way,
+                // and its outward effects are suppressed there after a switch.
+                let mail_bound = job
+                    .command
+                    .as_deref()
+                    .is_some_and(|cmd| cmd.starts_with("bir_poll_email "));
+                if !mail_bound
+                    && (crate::account_session::stored_owner().as_ref() != Some(&owner_at_spawn)
+                        || crate::session_epoch::current() != epoch_at_spawn)
+                {
+                    #[cfg(test)]
+                    GENERIC_JOB_SESSION_REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    warn!(
+                        "Cron: the session changed since job '{}' was registered; it stays queued for its own account's next tick",
+                        job.name
+                    );
+                    // Back to Queued in its own room: the registration's "Running" was this
+                    // session's, and the job never ran.
+                    let mut waiting = job.clone();
+                    waiting.status = "Queued".to_string();
+                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                        let _ = db_guard.save_job(waiting);
+                    }
+                    return;
+                }
+                info!("Cron: Executing job '{}'", job.name);
+                let mut success = true;
+
+                if let Some(ref cmd) = job.command
+                    && !cmd.trim().is_empty()
+                {
+                    if cmd.starts_with("bir_poll_email ") {
+                        let email = cmd.trim_start_matches("bir_poll_email ").trim();
+                        #[cfg(test)]
+                        EMAIL_JOB_CONTEXTS
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .push(
+                                crate::account_session::SEND_CONTEXT
+                                    .try_with(|context| (context.owner.clone(), context.epoch))
+                                    .ok(),
+                            );
+                        let (poll_success, still_pending, err_msg) =
+                            crate::email::fetch_and_process_emails_for_address_until(
+                                email,
+                                db_clone.clone(),
+                                &|| job_stop.is_stopped(),
+                            );
+                        if poll_success {
+                            // Stopped early (the worker is ending), the poll read only part of the inbox; what is still
+                            // waiting for its email keeps the job queued (`still_pending` is read back from the database).
+                            let log = if job_stop.is_stopped() {
+                                "Email polling stopped early: the queue worker is ending."
+                                    .to_string()
+                            } else {
+                                "Email polling completed successfully.".to_string()
+                            };
+                            info!("Cron: Email polling job '{}': {}", job.name, log);
+                            success = true;
+                            job.output_log = Some(log);
+                            if !still_pending {
+                                job.status = "Archived".to_string(); // Completed processing for this email
+                            }
                         } else {
-                            "Email polling completed successfully.".to_string()
-                        };
-                        info!("Cron: Email polling job '{}': {}", job.name, log);
-                        success = true;
-                        job.output_log = Some(log);
-                        if !still_pending {
-                            job.status = "Archived".to_string(); // Completed processing for this email
+                            let log = err_msg.unwrap_or_else(|| {
+                                "Email polling failed (unknown error).".to_string()
+                            });
+                            let log = email_poll_failure_for_log(&log);
+                            warn!("Cron: Email polling job '{}' failed: {}", job.name, log);
+                            success = false;
+                            job.output_log = Some(log);
+                            // A failure that leaves nothing pending (a Google grant this build cannot renew, an address
+                            // with no profile) ends the job rather than failing the same way every interval.
+                            if !still_pending {
+                                job.status = "Archived".to_string();
+                            }
                         }
                     } else {
-                        let log = err_msg
-                            .unwrap_or_else(|| "Email polling failed (unknown error).".to_string());
-                        warn!("Cron: Email polling job '{}' failed: {}", job.name, log);
-                        success = false;
-                        job.output_log = Some(log);
-                        // A failure that leaves nothing pending (a Google grant this build cannot renew, an address
-                        // with no profile) ends the job rather than failing the same way every interval.
-                        if !still_pending {
-                            job.status = "Archived".to_string();
+                        // Unreachable in the App Store build (such jobs are
+                        // skipped above); kept so the runner is compiled out.
+                        #[cfg(feature = "mas_build")]
+                        {
+                            job.output_log = Some(SHELL_JOB_UNAVAILABLE_LOG.to_string());
+                            success = false;
                         }
-                    }
-                } else {
-                    // Unreachable in the App Store build (such jobs are
-                    // skipped above); kept so the runner is compiled out.
-                    #[cfg(feature = "mas_build")]
-                    {
-                        job.output_log = Some(SHELL_JOB_UNAVAILABLE_LOG.to_string());
-                        success = false;
-                    }
-                    #[cfg(not(feature = "mas_build"))]
-                    match crate::platform::run_shell_command(cmd).await {
-                        Ok(output) => {
-                            let stdout_str = String::from_utf8_lossy(&output.stdout);
-                            let stderr_str = String::from_utf8_lossy(&output.stderr);
-                            let log = format!("STDOUT:\n{}\n\nSTDERR:\n{}", stdout_str, stderr_str);
-                            job.output_log = Some(log);
-                            if output.status.success() {
-                                info!("Cron: Job '{}' completed successfully.", job.name);
-                            } else {
-                                warn!(
-                                    "Cron: Job '{}' failed with code: {:?} stderr: {}",
-                                    job.name, output.status, stderr_str
-                                );
+                        #[cfg(not(feature = "mas_build"))]
+                        // One byte past the cap, so the redaction below can still tell a
+                        // truncated capture apart from one that fit exactly.
+                        match crate::platform::run_shell_command(cmd, SHELL_CAPTURE_CAP + 1).await {
+                            Ok(output) => {
+                                // Another program's output is external text: a TIN
+                                // written as 13 solid digits there must not ride the
+                                // timestamp exception of the general log masking.
+                                let stdout_str = redact_shell_output_for_log(&output.stdout);
+                                let stderr_str = redact_shell_output_for_log(&output.stderr);
+                                let log =
+                                    format!("STDOUT:\n{}\n\nSTDERR:\n{}", stdout_str, stderr_str);
+                                job.output_log = Some(log);
+                                if output.status.success() {
+                                    info!("Cron: Job '{}' completed successfully.", job.name);
+                                } else {
+                                    warn!(
+                                        "Cron: Job '{}' failed with code: {:?} stderr: {}",
+                                        job.name, output.status, stderr_str
+                                    );
+                                    success = false;
+                                }
+                            }
+                            Err(e) => {
+                                let err_msg = format!("Failed to start job: {}", e);
+                                warn!("Cron: Job '{}' failed to start: {}", job.name, e);
+                                job.output_log = Some(err_msg);
                                 success = false;
                             }
                         }
-                        Err(e) => {
-                            let err_msg = format!("Failed to start job: {}", e);
-                            warn!("Cron: Job '{}' failed to start: {}", job.name, e);
-                            job.output_log = Some(err_msg);
-                            success = false;
-                        }
                     }
                 }
-            }
 
-            job.last_run_at = Some(now.to_rfc3339());
+                job.last_run_at = Some(now.to_rfc3339());
 
-            if let Some(ref cron_expr) = job.cron_expr {
-                if !cron_expr.trim().is_empty() {
-                    if let Ok(schedule) = cron::Schedule::from_str(cron_expr) {
-                        if let Some(next_run) = schedule.upcoming(Utc).next() {
-                            job.next_run_at = Some(next_run.to_rfc3339());
-                            if job.status != "Archived" && job.status != "Done" {
-                                job.status = "Queued".to_string();
+                if let Some(ref cron_expr) = job.cron_expr {
+                    if !cron_expr.trim().is_empty() {
+                        if let Ok(schedule) = cron::Schedule::from_str(cron_expr) {
+                            if let Some(next_run) = schedule.upcoming(Utc).next() {
+                                job.next_run_at = Some(next_run.to_rfc3339());
+                                if job.status != "Archived" && job.status != "Done" {
+                                    job.status = "Queued".to_string();
+                                }
+                                job.retries = if success { 0 } else { job.retries + 1 };
+                            } else {
+                                job.status = "Done".to_string(); // cron will never run again
                             }
-                            job.retries = if success { 0 } else { job.retries + 1 };
                         } else {
-                            job.status = "Done".to_string(); // cron will never run again
+                            warn!("Cron: Invalid cron expression for job '{}'", job.name);
+                            job.status = "Failed".to_string();
+                        }
+                        if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                            let _ = db_guard.save_job(job.clone());
                         }
                     } else {
-                        warn!("Cron: Invalid cron expression for job '{}'", job.name);
-                        job.status = "Failed".to_string();
-                    }
-                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                        let _ = db_guard.save_job(job.clone());
+                        // Treated as one-off if empty string
+                        if success {
+                            if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                                let _ = db_guard.delete_job(job.id.unwrap());
+                            }
+                        } else {
+                            job.retries += 1;
+                            job.status = "Failed".to_string();
+                            if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                                let _ = db_guard.save_job(job.clone());
+                            }
+                        }
                     }
                 } else {
-                    // Treated as one-off if empty string
+                    // One-off job
                     if success {
                         if let Ok(db_guard) = lock_timing::lock(&db_clone) {
                             let _ = db_guard.delete_job(job.id.unwrap());
@@ -3123,22 +4048,16 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
                         }
                     }
                 }
-            } else {
-                // One-off job
-                if success {
-                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                        let _ = db_guard.delete_job(job.id.unwrap());
-                    }
-                } else {
-                    job.retries += 1;
-                    job.status = "Failed".to_string();
-                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                        let _ = db_guard.save_job(job.clone());
-                    }
-                }
-            }
 
-            crate::ipc::post_db_changed();
+                crate::ipc::post_db_changed();
+            };
+            if let Some(context) = job_context {
+                crate::account_session::SEND_CONTEXT
+                    .scope(context, work)
+                    .await;
+            } else {
+                work.await;
+            }
         });
     }
 }
@@ -3191,8 +4110,1866 @@ impl Drop for JobCleanup {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+static QUEUE_TRANSPORT_TEST_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Serializes async tests that touch the process-wide queue transport or submission pause. Take
+/// this before the room-path or session-epoch turns, in that order.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn queue_transport_test_turn() -> tokio::sync::MutexGuard<'static, ()> {
+    QUEUE_TRANSPORT_TEST_TURN.lock().await
+}
+
+/// The same turn for a synchronous test. Never call this inside a runtime; async tests use
+/// [`queue_transport_test_turn`].
+#[cfg(any(test, feature = "test-support"))]
+pub fn queue_transport_test_turn_blocking() -> tokio::sync::MutexGuard<'static, ()> {
+    QUEUE_TRANSPORT_TEST_TURN.blocking_lock()
+}
+
+#[cfg(test)]
+fn send_epoch_refusals() -> u64 {
+    SEND_EPOCH_REFUSALS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[cfg(test)]
+fn job_session_refusals() -> u64 {
+    JOB_SESSION_REFUSALS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 #[cfg(test)]
 mod tests {
+    /// #527, the behaviour proof: a job registered under one account never fires after the
+    /// machine's sign-in transition — neither the shell-command kind nor the email-poll
+    /// kind — and the positive control proves the same wiring fires the job when no switch
+    /// happens. The registration scan below stays as the extra over the registration sites.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_job_registered_under_one_account_never_fires_after_the_switch() {
+        use std::sync::{Arc, Mutex};
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let before_epoch = crate::session_epoch::current();
+        GENERIC_JOB_SESSION_REFUSALS.store(0, std::sync::atomic::Ordering::SeqCst);
+        let owner_a = crate::account_session::OwnerKey {
+            origin: "https://account.example".into(),
+            user_id: "user-a".into(),
+        };
+        let owner_b = crate::account_session::OwnerKey {
+            origin: "https://account.example".into(),
+            user_id: "user-b".into(),
+        };
+        let epoch_a = before_epoch + 1;
+        crate::account_session::cache_owner(Some(owner_a.clone()));
+        crate::session_epoch::set(epoch_a);
+
+        let dir = tempfile::tempdir().unwrap();
+        let control_marker = dir.path().join("control-fired");
+        let shell_marker = dir.path().join("shell-fired");
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+
+        // Positive control first: with no switch, the shell job fires through the same wiring.
+        let mut control = shell_job(&format!("touch {}", control_marker.display()));
+        control.cron_expr = None;
+        control.next_run_at = None;
+        db.save_job(control).expect("save control");
+        let db = Arc::new(Mutex::new(db));
+        super::process_generic_jobs_until(
+            db.clone(),
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            Some(owner_a.clone()),
+            epoch_a,
+        )
+        .await;
+        wait_for_no_active_jobs().await;
+        assert!(
+            control_marker.exists(),
+            "positive control: the job fires when the session never changed"
+        );
+
+        // Now the switch case: a shell job and an email-poll job register under A, and the
+        // machine's sign-in transition lands before the spawns' first poll.
+        for (name, command) in [
+            ("shell", format!("touch {}", shell_marker.display())),
+            ("poll", "bir_poll_email juana@example.com".to_string()),
+        ] {
+            let mut job = shell_job(&command);
+            job.name = name.into();
+            job.cron_expr = None;
+            job.next_run_at = None;
+            db.lock().unwrap().save_job(job).expect("save job");
+        }
+        super::process_generic_jobs_until(
+            db.clone(),
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            Some(owner_a.clone()),
+            epoch_a,
+        )
+        .await;
+        // A signs out and B signs in before the spawned tasks are polled.
+        crate::account_session::cache_owner(Some(owner_b.clone()));
+        crate::session_epoch::set(epoch_a + 1);
+        wait_for_no_active_jobs().await;
+
+        assert!(
+            !shell_marker.exists(),
+            "the shell job fired after its account's session ended"
+        );
+        assert_eq!(
+            GENERIC_JOB_SESSION_REFUSALS.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "the shell job was refused at fire time; the mail poll instead runs in its own captured account context (the send-notice suppression tests cover it)"
+        );
+        let jobs = db.lock().unwrap().list_jobs().expect("list");
+        for job in jobs
+            .iter()
+            .filter(|job| job.name == "shell" || job.name == "poll")
+        {
+            assert_eq!(
+                job.status, "Queued",
+                "job '{}' waits for its own account's next tick",
+                job.name
+            );
+        }
+        crate::account_session::cache_owner(None);
+        crate::session_epoch::set(before_epoch);
+    }
+
+    /// #527: every active-jobs registration in this module is made while the room lock is
+    /// held: the scan walks backwards from each registration to the lock acquisition and
+    /// fails if a closing brace ends the lock's scope first. A new job kind that registers
+    /// without the lock fails here, and one that registers with it still fails until its
+    /// author writes the rule down — the friction is the point.
+    #[test]
+    fn every_job_kind_registers_under_the_room_lock() {
+        let source = include_str!("background_cron.rs");
+        let production = source.split("mod tests {").next().unwrap();
+        let lines: Vec<&str> = production.lines().collect();
+        let indent = |line: &str| line.len() - line.trim_start().len();
+        let mut sites = 0;
+        for (index, line) in lines.iter().enumerate() {
+            if !(line.contains(".insert(job_key") && !line.trim_start().starts_with("//")) {
+                continue;
+            }
+            sites += 1;
+            let mut lock_line = None;
+            for back in (0..index).rev() {
+                if lines[back].contains("lock_timing::lock(&db)") {
+                    lock_line = Some(back);
+                    break;
+                }
+            }
+            let lock_at = lock_line.unwrap_or_else(|| {
+                panic!(
+                    "registration at line {} has no room-lock acquisition above it",
+                    index + 1
+                )
+            });
+            let lock_indent = indent(lines[lock_at]);
+            for between in (lock_at + 1)..index {
+                let text = lines[between].trim_end();
+                if indent(text) < lock_indent
+                    || (indent(text) == lock_indent && text.starts_with('}'))
+                {
+                    panic!(
+                        "the room lock's scope ends at line {} before the registration at line {}",
+                        between + 1,
+                        index + 1
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            sites, 2,
+            "job kinds with an active-jobs registration: the send and the generic job. \
+             A new kind registers nowhere until its rule is written down here."
+        );
+    }
+
+    use super::{queue_transport_test_turn, queue_transport_test_turn_blocking};
+
+    struct SubmissionPauseReset;
+
+    impl Drop for SubmissionPauseReset {
+        fn drop(&mut self) {
+            crate::background_cron::set_submission_paused(false);
+        }
+    }
+
+    fn submission_pause_test_guard() -> SubmissionPauseReset {
+        crate::background_cron::set_submission_paused(false);
+        SubmissionPauseReset
+    }
+
+    fn cron_secrets_for(user: &str) -> crate::cloud_account::AccountSecrets {
+        crate::cloud_account::AccountSecrets {
+            server_url: "http://localhost:3008".into(),
+            access_token: format!("access-{user}"),
+            refresh_token: format!("refresh-{user}"),
+            access_expires_at_unix: crate::cloud_account::unix_now() + 3600,
+            user_id: user.into(),
+            email: Some(format!("{user}@example.test")),
+            offline: false,
+            practice: false,
+        }
+    }
+
+    fn cron_stored_for(user: &str) -> crate::cloud_account::StoredAccount {
+        crate::cloud_account::StoredAccount::from_secrets(&cron_secrets_for(user))
+    }
+
+    fn cron_key_for(user: &str) -> crate::account_session::OwnerKey {
+        crate::account_session::OwnerKey::of(&cron_stored_for(user)).unwrap()
+    }
+
+    struct TokenTransportReset {
+        epoch: u64,
+    }
+
+    impl Drop for TokenTransportReset {
+        fn drop(&mut self) {
+            USE_TOKEN_FETCHING_TRANSPORT.store(false, std::sync::atomic::Ordering::SeqCst);
+            TOKEN_STORE_HOOK
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take();
+            crate::account_session::cache_owner(None);
+            crate::session_epoch::set(self.epoch);
+        }
+    }
+
+    fn use_token_transport() -> TokenTransportReset {
+        TOKEN_TRANSPORT_OPENS.store(0, std::sync::atomic::Ordering::SeqCst);
+        TOKEN_TRANSPORT_CALLS.store(0, std::sync::atomic::Ordering::SeqCst);
+        USE_TOKEN_FETCHING_TRANSPORT.store(true, std::sync::atomic::Ordering::SeqCst);
+        TokenTransportReset {
+            epoch: crate::session_epoch::current(),
+        }
+    }
+
+    fn token_transport_counts() -> (usize, usize) {
+        (
+            TOKEN_TRANSPORT_OPENS.load(std::sync::atomic::Ordering::SeqCst),
+            TOKEN_TRANSPORT_CALLS.load(std::sync::atomic::Ordering::SeqCst),
+        )
+    }
+
+    async fn wait_for_no_active_jobs() {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !get_active_jobs().lock().unwrap().is_empty() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the job key never cleared"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+    }
+
+    /// F7, the send across a switch through the cron's production spawn wiring and a transport
+    /// that really asks AccountTokens: after the machine's sign-in transition the return stays
+    /// Queued, the transport is never opened, and neither account's token is fetched.
+    /// F9: a notice raised by a job of A's epoch after the switch to B posts NOTHING; the same
+    /// job before the switch posts (the positive control, so a silent notification layer can't
+    /// pass). The alert row is the filing record the job writes either way — the gate is only
+    /// over what is SHOWN.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_notice_of_the_old_epoch_posts_nothing_after_the_switch() {
+        use crate::account_session::{OwnerKey, SEND_CONTEXT, SendContext};
+        let _turn = crate::session_epoch::test_turn();
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let owner = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        crate::account_session::cache_owner(Some(owner.clone()));
+        SEND_CONTEXT
+            .scope(SendContext::new(owner.clone(), epoch), async {
+                // positive control: the same job BEFORE the switch posts
+                crate::background_cron::send_notice(
+                    crate::notification::NotificationKind::ReturnSent { dry_run: true },
+                );
+                assert!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .contains(&crate::notification::NotificationKind::ReturnSent {
+                            dry_run: true,
+                        }),
+                    "positive control: before the switch the notice posts"
+                );
+                // the switch: the epoch moves, the job's context does not, and another owner is stored
+                crate::session_epoch::set(epoch + 1);
+                crate::account_session::cache_owner(Some(OwnerKey {
+                    origin: owner.origin.clone(),
+                    user_id: "user-b".into(),
+                }));
+                crate::background_cron::send_notice(
+                    crate::notification::NotificationKind::ConfirmationArrived,
+                );
+                assert!(
+                    !crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .contains(&crate::notification::NotificationKind::ConfirmationArrived),
+                    "the old epoch's notice posts nothing after the switch"
+                );
+            })
+            .await;
+        crate::account_session::cache_owner(None);
+        crate::session_epoch::set(epoch);
+    }
+
+    /// Box 22 fails closed: when the queue cannot know which account started the work, the
+    /// notice posts nothing rather than guessing at the account signed in now.
+    #[test]
+    fn a_notice_with_no_known_owner_posts_nothing() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let _turn = crate::session_epoch::test_turn();
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        crate::background_cron::send_notice(crate::notification::NotificationKind::Attention);
+        assert!(
+            crate::notification::POSTED_KINDS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "no owner known: no notice"
+        );
+    }
+
+    /// #527 box 22: the confirmation-mail poll is account work too. It must carry the owner and
+    /// epoch of the tick that spawned it, so its notice gate is the same as a send's even when the
+    /// poll itself runs on a background job task.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_mail_poll_carries_its_ticks_owner_and_epoch() {
+        use crate::account_session::OwnerKey;
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        EMAIL_JOB_CONTEXTS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let db = Arc::new(Mutex::new(Database::open_ephemeral().unwrap()));
+        {
+            let guard = lock_timing::lock(&db).unwrap();
+            guard
+                .save_job(crate::db::Job {
+                    id: None,
+                    name: "mail poll".into(),
+                    job_type: "Custom".into(),
+                    cron_expr: None,
+                    command: Some("bir_poll_email nobody@example.test".into()),
+                    status: "Queued".into(),
+                    retries: 0,
+                    last_run_at: None,
+                    next_run_at: None,
+                    created_at: String::new(),
+                    output_log: None,
+                })
+                .unwrap();
+        }
+        let owner = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        run_queue_tick_until(
+            db,
+            &CronStop::new(),
+            "room-a",
+            Some(owner.clone()),
+            epoch,
+            false,
+            false,
+        )
+        .await;
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+        let answer = loop {
+            let answer = EMAIL_JOB_CONTEXTS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .first()
+                .cloned();
+            if let Some(answer) = answer {
+                break answer;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the mail poll never ran"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        };
+        assert_eq!(answer, Some((owner, epoch)));
+        crate::account_session::cache_owner(None);
+    }
+
+    /// A job with no account owner is not account work at all: it must fail closed rather than
+    /// run outside SEND_CONTEXT, where its notice gate cannot know whose account it belongs to.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_mail_poll_without_a_tick_owner_never_runs() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        EMAIL_JOB_CONTEXTS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let db = Arc::new(Mutex::new(Database::open_ephemeral().unwrap()));
+        {
+            let guard = lock_timing::lock(&db).unwrap();
+            guard
+                .save_job(crate::db::Job {
+                    id: None,
+                    name: "ownerless mail poll".into(),
+                    job_type: "Custom".into(),
+                    cron_expr: None,
+                    command: Some("bir_poll_email nobody@example.test".into()),
+                    status: "Queued".into(),
+                    retries: 0,
+                    last_run_at: None,
+                    next_run_at: None,
+                    created_at: String::new(),
+                    output_log: None,
+                })
+                .unwrap();
+        }
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        run_queue_tick_until(
+            db.clone(),
+            &CronStop::new(),
+            "room-a",
+            None,
+            epoch,
+            false,
+            false,
+        )
+        .await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(
+            EMAIL_JOB_CONTEXTS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "an ownerless job ran without its account context"
+        );
+        let guard = lock_timing::lock(&db).unwrap();
+        let job = guard
+            .list_jobs()
+            .unwrap()
+            .into_iter()
+            .find(|job| job.name == "ownerless mail poll")
+            .unwrap();
+        assert_eq!(job.last_run_at, None, "the ownerless job never started");
+    }
+
+    /// Box 21: a send's notice is withheld only while the account changed or no account is
+    /// signed in. Signing the SAME account out and back in before the send finishes moves the
+    /// epoch, but it does not make the notice another account's.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_notice_of_the_same_account_posts_after_a_re_sign_in() {
+        use crate::account_session::{OwnerKey, SEND_CONTEXT, SendContext};
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let owner = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        let other = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-b".into(),
+        };
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        crate::account_session::cache_owner(Some(owner.clone()));
+        SEND_CONTEXT
+            .scope(SendContext::new(owner.clone(), epoch), async {
+                // Sign out: nobody may see it now.
+                crate::account_session::cache_owner(None);
+                crate::session_epoch::set(epoch + 1);
+                crate::background_cron::send_notice(
+                    crate::notification::NotificationKind::ReturnSent { dry_run: true },
+                );
+                assert!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .is_empty(),
+                    "signed out: the notice is withheld"
+                );
+                // The same account back: the epoch changed, the owner did not, so it posts.
+                crate::account_session::cache_owner(Some(owner.clone()));
+                crate::session_epoch::set(epoch + 2);
+                crate::background_cron::send_notice(
+                    crate::notification::NotificationKind::ReturnSent { dry_run: true },
+                );
+                assert_eq!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .as_slice(),
+                    &[crate::notification::NotificationKind::ReturnSent { dry_run: true }],
+                    "the same account's re-sign-in does not withhold its own notice"
+                );
+                // Another account: still nothing more.
+                crate::account_session::cache_owner(Some(other));
+                crate::session_epoch::set(epoch + 3);
+                crate::background_cron::send_notice(
+                    crate::notification::NotificationKind::ConfirmationArrived,
+                );
+                assert_eq!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .as_slice(),
+                    &[crate::notification::NotificationKind::ReturnSent { dry_run: true }],
+                    "another account never sees it"
+                );
+            })
+            .await;
+    }
+
+    /// Box 22 end to end: the queue starts the poll for A, the account becomes B inside the
+    /// poll, and the poll's real notice entry point still posts nothing under B.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_background_mail_checks_notice_is_suppressed_end_to_end_after_a_switch() {
+        use std::sync::{Arc, Mutex};
+        fn switch_to_b_and_raise_attention() {
+            crate::account_session::cache_owner(Some(crate::account_session::OwnerKey {
+                origin: "localhost:3008".into(),
+                user_id: "user-b".into(),
+            }));
+            crate::notification::notify_alert_if_newly_active(
+                crate::db::AlertRecordOutcome::Created,
+            );
+        }
+
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+        let mut job = shell_job("bir_poll_email nobody@example.test");
+        job.cron_expr = None;
+        job.next_run_at = None;
+        db.save_job(job).expect("save");
+        let db = Arc::new(Mutex::new(db));
+        let owner = crate::account_session::OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        crate::account_session::cache_owner(Some(owner.clone()));
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        crate::email::fetcher::background_poll_contexts_for_tests().clear();
+        crate::email::fetcher::set_background_poll_hook_for_tests(Some(
+            switch_to_b_and_raise_attention,
+        ));
+        super::process_generic_jobs_until(
+            db,
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            Some(owner.clone()),
+            41,
+        )
+        .await;
+        wait_for_no_active_jobs().await;
+        crate::email::fetcher::set_background_poll_hook_for_tests(None);
+        assert_eq!(
+            crate::email::fetcher::background_poll_contexts_for_tests().as_slice(),
+            &[Some(owner)],
+            "the poll really ran in A's context"
+        );
+        assert!(
+            crate::notification::POSTED_KINDS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "B never sees A's mail-check banner"
+        );
+    }
+
+    /// Box 22: a background mail check's attention banner follows the same owner rule as a
+    /// send's banner. This exercises the real mail-check notice entry point, not a source scan.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_mail_checks_attention_notice_posts_only_for_its_own_account() {
+        use crate::account_session::{OwnerKey, SEND_CONTEXT, SendContext};
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let owner = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        crate::account_session::cache_owner(Some(owner.clone()));
+        SEND_CONTEXT
+            .scope(SendContext::new(owner.clone(), epoch), async {
+                crate::notification::notify_alert_if_newly_active(
+                    crate::db::AlertRecordOutcome::Created,
+                );
+                assert_eq!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .as_slice(),
+                    &[crate::notification::NotificationKind::Attention],
+                    "the mail check's own account sees the attention notice"
+                );
+                crate::account_session::cache_owner(Some(OwnerKey {
+                    origin: owner.origin.clone(),
+                    user_id: "user-b".into(),
+                }));
+                crate::session_epoch::set(epoch + 1);
+                crate::notification::notify_alert_if_newly_active(
+                    crate::db::AlertRecordOutcome::Reactivated,
+                );
+                assert_eq!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .as_slice(),
+                    &[crate::notification::NotificationKind::Attention],
+                    "the same mail check posts nothing under another account"
+                );
+            })
+            .await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_send_spawned_before_a_switch_is_never_sent_under_the_new_sign_in() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let stored_a = cron_stored_for("user-a");
+                crate::account_session::save_stored(&stored_a).unwrap();
+                let owner_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
+                crate::account_session::cache_owner(Some(owner_a.clone()));
+                let epoch_a = crate::session_epoch::current() + 1;
+                crate::session_epoch::set(epoch_a);
+                let a_before = crate::account_session::token_fetches_for(&owner_a);
+                let key_b = cron_key_for("user-b");
+                let b_before = crate::account_session::token_fetches_for(&key_b);
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                let profile = reviewed_profile();
+                process_submission_queue(
+                    &profile,
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(owner_a.clone()),
+                    epoch_a,
+                    false,
+                    false,
+                )
+                .await;
+                // The machine's sign-in transition happens before the spawned task's first poll.
+                let stored_b = cron_stored_for("user-b");
+                crate::account_session::save_stored(&stored_b).unwrap();
+                crate::account_session::cache_owner(Some(key_b.clone()));
+                crate::session_epoch::set(epoch_a + 1);
+                wait_for_no_active_jobs().await;
+                let stored = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    stored.status,
+                    FilingStatus::Queued,
+                    "the return was sent under the new sign-in"
+                );
+                assert_eq!(
+                    token_transport_counts(),
+                    (0, 0),
+                    "the transport was opened or used for the dead send"
+                );
+                assert_eq!(
+                    crate::account_session::token_fetches_for(&owner_a),
+                    a_before,
+                    "A's token was fetched after A's epoch ended"
+                );
+                assert_eq!(
+                    crate::account_session::token_fetches_for(&key_b),
+                    b_before,
+                    "B's token was fetched for A's send"
+                );
+            },
+        )
+        .await;
+    }
+
+    /// Reader delta red-first: practice evidence may not skip the pre-send `/me` merely because
+    /// the stale stored answer already made the tick practice. The server says this owner is
+    /// ordinary now; the worker must refresh, merge, and build the send.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn practice_evidence_with_an_old_confirmation_is_refreshed_before_the_send() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let mock =
+                    crate::mock_account::MockAccount::start("127.0.0.1:0".parse().unwrap(), true)
+                        .await
+                        .unwrap();
+                let sign_in = {
+                    let url = mock.url();
+                    tokio::task::spawn_blocking(move || {
+                        let mut http = crate::cloud_account::BlockingHttp::new();
+                        let challenge = crate::cloud_account::start_device(
+                            &mut http,
+                            &url,
+                            crate::cloud_account::unix_now(),
+                            "practice-evidence-refresh-test",
+                        )
+                        .unwrap();
+                        let tokens = crate::cloud_account::poll_until(
+                            &mut http,
+                            &challenge,
+                            &mut crate::cloud_account::unix_now,
+                            &mut |_| {},
+                        )
+                        .unwrap();
+                        let (user_id, email, practice) = crate::cloud_account::load_profile(
+                            &mut http,
+                            &url,
+                            &tokens.access_token,
+                        )
+                        .unwrap();
+                        (tokens, user_id, email, practice)
+                    })
+                    .await
+                    .unwrap()
+                };
+                let (tokens, user_id, email, practice) = sign_in;
+                assert!(!practice, "the mock conversion account must be ordinary");
+                let stored = crate::cloud_account::StoredAccount {
+                    server_url: mock.url(),
+                    access_token: tokens.access_token,
+                    refresh_token: tokens.refresh_token,
+                    access_expires_at_unix: crate::cloud_account::unix_now() + 900,
+                    user_id,
+                    email,
+                    offline: false,
+                    last_refresh_unix: 0,
+                    practice_confirmed_at_unix: crate::cloud_account::unix_now() - 3600,
+                    practice: false,
+                };
+                crate::account_session::save_stored(&stored).unwrap();
+                let owner = crate::account_session::OwnerKey::of(&stored).unwrap();
+                crate::account_session::cache_owner(Some(owner.clone()));
+                let epoch = crate::session_epoch::current() + 1;
+                crate::session_epoch::set(epoch);
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                let profile = reviewed_profile();
+                process_submission_queue(
+                    &profile,
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(owner),
+                    epoch,
+                    true,
+                    true,
+                )
+                .await;
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                loop {
+                    let stored = db
+                        .lock()
+                        .unwrap()
+                        .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                        .unwrap()
+                        .unwrap();
+                    if stored.status == FilingStatus::Submitted {
+                        break;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the old-confirmed converted account was not sent: {:?} / {:?}",
+                        stored.status,
+                        stored.last_error
+                    );
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+                wait_for_no_active_jobs().await;
+                assert_eq!(
+                    token_transport_counts(),
+                    (1, 1),
+                    "the refreshed converted account did not reach the test transport exactly once"
+                );
+                assert!(
+                    crate::cloud_account::load_stored_account()
+                        .unwrap()
+                        .unwrap()
+                        .practice_confirmed_at_unix
+                        > 0,
+                    "the pre-send `/me` did not renew the confirmation"
+                );
+            },
+        )
+        .await;
+    }
+
+    /// Positive control through the same production spawn wiring: with no switch, the transport's
+    /// real AccountTokens ask succeeds once and the queued return is Submitted.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_ordinary_account_without_practice_evidence_sends_when_the_account_server_is_unreachable()
+     {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let mut stored_a = cron_stored_for("user-a");
+                stored_a.server_url = "http://127.0.0.1:9".to_string();
+                crate::account_session::save_stored(&stored_a).unwrap();
+                let owner_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
+                crate::account_session::cache_owner(Some(owner_a.clone()));
+                let epoch_a = crate::session_epoch::current() + 1;
+                crate::session_epoch::set(epoch_a);
+                let before = crate::account_session::token_fetches_for(&owner_a);
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                let profile = reviewed_profile();
+                process_submission_queue(
+                    &profile,
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(owner_a.clone()),
+                    epoch_a,
+                    false,
+                    false,
+                )
+                .await;
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                loop {
+                    let stored = db
+                        .lock()
+                        .unwrap()
+                        .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                        .unwrap()
+                        .unwrap();
+                    if stored.status == FilingStatus::Submitted {
+                        break;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the control send was not submitted: {:?}",
+                        stored.status
+                    );
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+                wait_for_no_active_jobs().await;
+                assert_eq!(
+                    token_transport_counts(),
+                    (1, 1),
+                    "the control transport did not open and store exactly once"
+                );
+                assert_eq!(
+                    crate::account_session::token_fetches_for(&owner_a),
+                    before + 1,
+                    "the control did not fetch A's token exactly once"
+                );
+            },
+        )
+        .await;
+    }
+
+    /// #527 box 14: filing truth outlives the device key. The send's transport accepts the
+    /// return, the sign-in teardown forgets the key before the worker writes the outcome, and
+    /// the accepted return still finishes Submitted — never demoted back to not-sent.
+    #[tokio::test(flavor = "current_thread")]
+    async fn forgetting_the_device_key_while_a_send_is_in_flight_keeps_the_sent_outcome() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        let device_dir = dir.path().join("device");
+        std::fs::create_dir_all(&device_dir).unwrap();
+        crate::platform::set_device_dir_override(Some(device_dir.clone()));
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let stored_a = cron_stored_for("user-a");
+                crate::account_session::save_stored(&stored_a).unwrap();
+                let owner_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
+                crate::account_session::cache_owner(Some(owner_a.clone()));
+                let epoch_a = crate::session_epoch::current() + 1;
+                crate::session_epoch::set(epoch_a);
+                let key_path = device_dir.join("buwiz_submit_device_key.txt");
+                std::fs::write(&key_path, "key-of-a").unwrap();
+                assert!(
+                    crate::relay::adopt_device_key(&owner_a),
+                    "the send's key was not its owner's"
+                );
+                assert_eq!(crate::relay::device_key_owner().as_ref(), Some(&owner_a));
+                let forget_owner = owner_a.clone();
+                *TOKEN_STORE_HOOK
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(move || {
+                    crate::relay::forget_device_key_for(&forget_owner);
+                }));
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                let profile = reviewed_profile();
+                process_submission_queue(
+                    &profile,
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(owner_a.clone()),
+                    epoch_a,
+                    false,
+                    false,
+                )
+                .await;
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                let stored = loop {
+                    let stored = db
+                        .lock()
+                        .unwrap()
+                        .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                        .unwrap()
+                        .unwrap();
+                    if stored.status == FilingStatus::Submitted {
+                        break stored;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the accepted send did not stay sent: {:?} / {:?}",
+                        stored.status,
+                        stored.last_error
+                    );
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                };
+                assert_eq!(stored.status, FilingStatus::Submitted);
+                assert!(
+                    stored.submission_claim_token.is_none(),
+                    "the finished send kept its claim"
+                );
+                assert!(!key_path.exists(), "the test did not forget the device key");
+                assert_eq!(crate::relay::device_key_owner(), None);
+                wait_for_no_active_jobs().await;
+            },
+        )
+        .await;
+        crate::platform::set_device_dir_override(None);
+    }
+
+    /// LB5: the real `OfferStart::Locked` case. The reappeared PIN-locked file still has A's
+    /// Queued return, but it is never opened in place or imported; the one send is the copy already
+    /// in A's room. TokenFetchingTransport is the positive control that the room send really fires.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_locked_reappeared_file_never_sends_a_second_copy_of_as_return() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _turn = crate::db::room_path_test_turn();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let layout = crate::rooms::Layout::at(dir.path().join("device"));
+                std::fs::create_dir_all(layout.device_dir()).unwrap();
+                drop(crate::rooms::DeviceStore::open(&layout).unwrap());
+                let legacy_db = Database::open(layout.legacy_database()).unwrap();
+                let legacy_profile = reviewed_profile();
+                legacy_db.save_profile(legacy_profile.clone()).unwrap();
+                legacy_db
+                    .set_setting("access_mode", "helpdesk")
+                    .unwrap();
+                legacy_db
+                    .set_setting("app_lock_pin_hash", &crate::crypto::hash_pin("1357"))
+                    .unwrap();
+                legacy_db.close().unwrap();
+                let tin = legacy_profile.tin.full();
+                let direct = rusqlite::Connection::open(layout.legacy_database()).unwrap();
+                direct
+                    .execute(
+                        "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, status, data_json)
+                         VALUES (?1, '2551Q', 2024, 1, 'Queued', '{}')",
+                        [tin.as_str()],
+                    )
+                    .unwrap();
+                drop(direct);
+
+                let origin = crate::rooms::room_origin("http://localhost:3008").unwrap();
+                let room_id = crate::rooms::room_id_for(&origin, "user-a");
+                let record = crate::legacy_claim::Record {
+                    room: Some(room_id.as_str().to_owned()),
+                    origin: Some(origin.clone()),
+                    user_id: Some("user-a".into()),
+                    email: Some("user-a@example.test".into()),
+                    step: crate::legacy_claim::Step::Done,
+                    done_at: Some("2026-11-28T00:00:00Z".into()),
+                    ..crate::legacy_claim::Record::default()
+                };
+                let store_conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+                store_conn
+                    .execute(
+                        "INSERT INTO migration (key, value) VALUES ('legacy', ?1)",
+                        [serde_json::to_string(&record).unwrap()],
+                    )
+                    .unwrap();
+                drop(store_conn);
+
+                let before = std::fs::read(layout.legacy_database()).unwrap();
+                let claim = crate::legacy_claim::LegacyClaim::at(layout.clone()).unwrap();
+                let claimant = crate::legacy_claim::Claimant {
+                    server_url: "http://localhost:3008".into(),
+                    user_id: "user-a".into(),
+                    email: Some("user-a@example.test".into()),
+                    practice: false,
+                };
+                assert!(
+                    matches!(
+                        claim.start(&claimant),
+                        crate::legacy_claim::Start::Offer(
+                            crate::legacy_claim::OfferStart::Locked(_)
+                        )
+                    ),
+                    "the Done record plus PIN-locked file is not OfferStart::Locked"
+                );
+                assert_eq!(
+                    std::fs::read(layout.legacy_database()).unwrap(),
+                    before,
+                    "the locked file was opened or migrated in place"
+                );
+
+                let _transport = use_token_transport();
+                let stored_a = cron_stored_for("user-a");
+                crate::account_session::save_stored(&stored_a).unwrap();
+                let owner_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
+                crate::account_session::cache_owner(Some(owner_a.clone()));
+                let epoch_a = crate::session_epoch::current() + 1;
+                crate::session_epoch::set(epoch_a);
+                let room = test_db();
+                let (queued, _summary) = stored_queued_2551q(&room);
+                let profile = reviewed_profile();
+                process_submission_queue(
+                    &profile,
+                    room.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(owner_a),
+                    epoch_a,
+                    false,
+                    false,
+                )
+                .await;
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                loop {
+                    let stored = room
+                        .lock()
+                        .unwrap()
+                        .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                        .unwrap()
+                        .unwrap();
+                    if stored.status == FilingStatus::Submitted {
+                        break;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the room copy was not sent: {:?}",
+                        stored.status
+                    );
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+                wait_for_no_active_jobs().await;
+                assert_eq!(
+                    token_transport_counts(),
+                    (1, 1),
+                    "the room copy did not send exactly once"
+                );
+            },
+        )
+        .await;
+    }
+
+    /// AL1 through the cron's production spawn wiring: the owner and epoch are fixed with the
+    /// room Arc at the tick's source snapshot. A sign-in landing after that snapshot but before
+    /// the spawn opens no transport, fetches no token and leaves A's return Queued.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_sign_in_between_the_room_snapshot_and_the_spawn_sends_nothing() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                let profile = reviewed_profile();
+                let stored_a = cron_stored_for("user-a");
+                crate::account_session::save_stored(&stored_a).unwrap();
+                let key_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
+                crate::account_session::cache_owner(Some(key_a.clone()));
+                let key_b = cron_key_for("user-b");
+                let epoch_a = crate::session_epoch::current() + 11;
+                crate::session_epoch::set(epoch_a);
+                let a_before = crate::account_session::token_fetches_for(&key_a);
+                let b_before = crate::account_session::token_fetches_for(&key_b);
+                BEFORE_SEND_EPOCH_CHECK.with(|hook| {
+                    *hook.borrow_mut() = Some(Box::new(move || {
+                        let stored_b = cron_stored_for("user-b");
+                        crate::account_session::save_stored(&stored_b).unwrap();
+                        crate::account_session::cache_owner(Some(key_b.clone()));
+                        crate::session_epoch::set(epoch_a + 1);
+                    }));
+                });
+                process_submission_queue(
+                    &profile,
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(key_a.clone()),
+                    epoch_a,
+                    false,
+                    false,
+                )
+                .await;
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                assert_eq!(
+                    token_transport_counts(),
+                    (0, 0),
+                    "the transport was opened or used after the sign-in gap"
+                );
+                assert_eq!(
+                    crate::account_session::token_fetches_for(&key_a),
+                    a_before,
+                    "A's token was fetched after A's epoch ended"
+                );
+                assert_eq!(
+                    crate::account_session::token_fetches_for(&cron_key_for("user-b")),
+                    b_before,
+                    "B's token was fetched for the room Arc snapshotted as A"
+                );
+                let stored = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(stored.status, FilingStatus::Queued, "A's return was sent");
+            },
+        )
+        .await;
+    }
+
+    /// The spawn refusal's epoch half alone: the same owner signs out and back in before the
+    /// spawn. The owner is unchanged, so only the captured epoch can stop the stale send.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_same_owner_epoch_bump_before_the_spawn_sends_nothing() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let stored_a = cron_stored_for("user-a");
+                crate::account_session::save_stored(&stored_a).unwrap();
+                let key_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
+                crate::account_session::cache_owner(Some(key_a.clone()));
+                let epoch_a = crate::session_epoch::current() + 21;
+                crate::session_epoch::set(epoch_a);
+                let refusals_before = send_epoch_refusals();
+                BEFORE_SEND_EPOCH_CHECK.with(|hook| {
+                    *hook.borrow_mut() = Some(Box::new(move || {
+                        // Same owner, new session: the owner half cannot catch this one.
+                        crate::session_epoch::set(epoch_a + 1);
+                    }));
+                });
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                process_submission_queue(
+                    &reviewed_profile(),
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(key_a),
+                    epoch_a,
+                    false,
+                    false,
+                )
+                .await;
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                assert_eq!(
+                    send_epoch_refusals(),
+                    refusals_before + 1,
+                    "the pre-spawn epoch check did not refuse the stale send"
+                );
+                assert_eq!(
+                    token_transport_counts(),
+                    (0, 0),
+                    "the same-owner stale epoch still opened the transport"
+                );
+                let stored = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(stored.status, FilingStatus::Queued);
+            },
+        )
+        .await;
+    }
+
+    /// The job check's epoch half alone: the same owner signs out and back in after the spawn.
+    /// The pre-spawn check has already passed, so only the check inside the job can stop the send.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_same_owner_epoch_bump_after_the_spawn_sends_nothing() {
+        let _transport_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let stored_a = cron_stored_for("user-a");
+                crate::account_session::save_stored(&stored_a).unwrap();
+                let key_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
+                crate::account_session::cache_owner(Some(key_a.clone()));
+                let epoch_a = crate::session_epoch::current() + 41;
+                crate::session_epoch::set(epoch_a);
+                let refusals_before = job_session_refusals();
+                *BEFORE_JOB_SESSION_CHECK
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(move || {
+                    crate::session_epoch::set(epoch_a + 1);
+                }));
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                process_submission_queue(
+                    &reviewed_profile(),
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(key_a),
+                    epoch_a,
+                    false,
+                    false,
+                )
+                .await;
+                wait_for_no_active_jobs().await;
+                assert_eq!(
+                    job_session_refusals(),
+                    refusals_before + 1,
+                    "the in-job epoch check did not refuse the stale send"
+                );
+                assert_eq!(
+                    token_transport_counts(),
+                    (0, 0),
+                    "the same-owner post-spawn stale epoch still opened the transport"
+                );
+                let stored = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(stored.status, FilingStatus::Queued);
+            },
+        )
+        .await;
+    }
+
+    /// The job check's owner half alone, as a defense-in-depth pin. Production cannot produce an
+    /// owner change with no epoch bump: every sign-out or replacement close bumps the machine
+    /// epoch. The cache is changed directly here only to prove the owner comparison itself is
+    /// load-bearing if such a state ever appears.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_owner_change_without_an_epoch_bump_sends_nothing() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let stored_a = cron_stored_for("user-a");
+                crate::account_session::save_stored(&stored_a).unwrap();
+                let key_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
+                crate::account_session::cache_owner(Some(key_a.clone()));
+                let epoch_a = crate::session_epoch::current() + 31;
+                crate::session_epoch::set(epoch_a);
+                BEFORE_SEND_EPOCH_CHECK.with(|hook| {
+                    *hook.borrow_mut() = Some(Box::new(move || {
+                        let stored_b = cron_stored_for("user-b");
+                        crate::account_session::save_stored(&stored_b).unwrap();
+                        crate::account_session::cache_owner(Some(cron_key_for("user-b")));
+                    }));
+                });
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                process_submission_queue(
+                    &reviewed_profile(),
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(key_a),
+                    epoch_a,
+                    false,
+                    false,
+                )
+                .await;
+                wait_for_no_active_jobs().await;
+                assert_eq!(
+                    token_transport_counts(),
+                    (0, 0),
+                    "the owner-only change still opened the transport"
+                );
+                let stored = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(stored.status, FilingStatus::Queued);
+            },
+        )
+        .await;
+    }
+
+    /// A6: job registration is itself under the room lock. While another holder has that lock —
+    /// the import's check-to-placeholder-swap span — the key cannot appear; once the holder lets
+    /// go, registration proceeds (the positive control).
+    #[tokio::test(flavor = "current_thread")]
+    async fn submission_job_registration_waits_for_the_room_lock() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _turn = crate::db::room_path_test_turn();
+        let db = test_db();
+        let (queued, _summary) = stored_queued_2551q(&db);
+        let profile = reviewed_profile();
+        let job = room_job_key(
+            FIXED_ROOM_KEY,
+            &submission_job_key(
+                "2551Q",
+                &profile.tin.full(),
+                queued.taxable_year,
+                None,
+                Some(queued.quarter),
+            ),
+        );
+        let (at_insertion, insertion_seen) = std::sync::mpsc::channel();
+        let (lock_held, wait_until_held) = std::sync::mpsc::channel();
+        let (registered, mut registration_seen) = tokio::sync::mpsc::unbounded_channel();
+        let worker_profile = profile.clone();
+        let worker_db = db.clone();
+        let epoch = crate::session_epoch::current();
+        let worker = std::thread::spawn(move || {
+            BEFORE_SUBMISSION_JOB_REGISTER.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(move || {
+                    let _ = at_insertion.send(());
+                    wait_until_held
+                        .recv_timeout(std::time::Duration::from_secs(2))
+                        .expect("the test never held the room lock");
+                }));
+            });
+            AFTER_SUBMISSION_JOB_REGISTER.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(move || {
+                    let _ = registered.send(());
+                }));
+            });
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(process_submission_queue(
+                &worker_profile,
+                worker_db,
+                FIXED_ROOM_KEY,
+                None,
+                epoch,
+                false,
+                false,
+            ));
+        });
+        insertion_seen
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("the send never reached registration");
+        let guard = db.lock().unwrap();
+        lock_held.send(()).unwrap();
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(250),
+                registration_seen.recv()
+            )
+            .await
+            .is_err(),
+            "the send registered its job key while the room lock was held"
+        );
+        drop(guard);
+        tokio::time::timeout(std::time::Duration::from_secs(5), registration_seen.recv())
+            .await
+            .expect("registration did not proceed once the room lock was free");
+        worker.join().unwrap();
+        get_active_jobs().lock().unwrap().remove(&job);
+    }
+
+    /// P-F6: the exact blocked-tick interleaving. The tick reached registration while the pause
+    /// was clear, waited for the room lock through the import's span, and must register nothing
+    /// when the lock is released because the pause is now set. The lock-wait test above is the
+    /// positive control that the same path registers when the pause stays clear.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_tick_blocked_through_an_import_registers_nothing_on_the_retired_room() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _turn = crate::db::room_path_test_turn();
+        let _pause_reset = submission_pause_test_guard();
+        let db = test_db();
+        let (_queued, _summary) = stored_queued_2551q(&db);
+        let profile = reviewed_profile();
+        let (at_insertion, insertion_seen) = std::sync::mpsc::channel();
+        let (after_insertion, inserted_seen) = std::sync::mpsc::channel();
+        let (lock_held, wait_until_held) = std::sync::mpsc::channel();
+        let worker_profile = profile.clone();
+        let worker_db = db.clone();
+        let epoch = crate::session_epoch::current();
+        let worker = std::thread::spawn(move || {
+            BEFORE_SUBMISSION_JOB_REGISTER.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(move || {
+                    let _ = at_insertion.send(());
+                    wait_until_held
+                        .recv_timeout(std::time::Duration::from_secs(2))
+                        .expect("the test never held the room lock");
+                }));
+            });
+            AFTER_SUBMISSION_JOB_REGISTER.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(move || {
+                    let _ = after_insertion.send(());
+                }));
+            });
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(process_submission_queue(
+                &worker_profile,
+                worker_db,
+                FIXED_ROOM_KEY,
+                None,
+                epoch,
+                false,
+                false,
+            ));
+        });
+        insertion_seen
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("the send never reached registration");
+        let guard = db.lock().unwrap();
+        crate::background_cron::set_submission_paused(true);
+        lock_held.send(()).unwrap();
+        drop(guard);
+        worker.join().unwrap();
+        assert!(
+            inserted_seen
+                .recv_timeout(std::time::Duration::from_millis(100))
+                .is_err(),
+            "the blocked tick registered on the retired room after the pause"
+        );
+    }
+
+    /// F6, the behavioral half: a key held for one room never blocks the same inner key's job in
+    /// another — the spawn reads a distinct key per room.
+    #[tokio::test]
+    async fn a_job_key_held_for_one_room_never_blocks_another_rooms_send() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let db = test_db();
+        let (_queued, _summary) = stored_queued_2551q(&db);
+        let profile = reviewed_profile();
+        let inner = submission_job_key(
+            "2551Q",
+            &profile.tin.full(),
+            _queued.taxable_year,
+            None,
+            Some(_queued.quarter),
+        );
+        get_active_jobs()
+            .lock()
+            .unwrap()
+            .insert(room_job_key("room:someone-else", &inner));
+        process_submission_queue(
+            &profile,
+            db.clone(),
+            "room:this-room",
+            crate::account_session::stored_owner(),
+            crate::session_epoch::current(),
+            false,
+            false,
+        )
+        .await;
+        // This room's job was not blocked: its key is in the set alongside the other room's.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let keys = get_active_jobs().lock().unwrap().clone();
+            if keys
+                .iter()
+                .any(|key| room_of_job_key(key) == "room:this-room")
+            {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the room's send was blocked by another room's key: {keys:?}"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        // Let the task finish so its key does not leak into other tests.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while get_active_jobs()
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|key| room_of_job_key(key) == "room:this-room")
+        {
+            assert!(std::time::Instant::now() < deadline);
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        get_active_jobs()
+            .lock()
+            .unwrap()
+            .remove(&room_job_key("room:someone-else", &inner));
+    }
+
+    /// F5: the requeue ledger keys on the room, so a second room requeues even when its Arc lands
+    /// on the address a dropped room's Arc just freed.
+    #[test]
+    fn the_requeue_ledger_never_keys_on_the_arcs_address() {
+        let a = test_db();
+        let address = Arc::as_ptr(&a) as usize;
+        drop(a);
+        // A fresh allocation often reuses the freed address; whether or not it does, the ledger
+        // answers by the room key, never the pointer.
+        let b = test_db();
+        let _same_or_not = Arc::as_ptr(&b) as usize == address;
+        let mut ledger = RequeueLedger::default();
+        assert!(ledger.should_requeue("room:a"), "first open of A");
+        assert!(
+            !ledger.should_requeue("room:a"),
+            "A again in the same worker"
+        );
+        assert!(
+            ledger.should_requeue("room:b"),
+            "B requeues even on A's freed address"
+        );
+    }
+
+    /// F6: a job key carries its room, so the same return or job id in two rooms never collides,
+    /// and a reader can tell which room a key belongs to.
+    #[test]
+    fn a_job_key_carries_its_room() {
+        let inner = submission_job_key("1701Q", "12345678900000", 2026, None, Some(3));
+        let a = room_job_key("room:aaaa", &inner);
+        let b = room_job_key("room:bbbb", &inner);
+        assert_ne!(a, b, "two rooms' keys collide");
+        assert_eq!(room_of_job_key(&a), "room:aaaa");
+        assert!(a.contains(&inner), "the inner key is lost");
+    }
+
+    /// A relay answer stored as a return note is external text. The note masks
+    /// compact TINs while keeping an ordinary address readable; the daily file
+    /// still keeps the full external mask.
+    #[test]
+    fn relay_answer_text_is_masked_in_the_note_and_log_file() {
+        let db = std::sync::Arc::new(std::sync::Mutex::new(
+            crate::db::Database::open_in_memory_for_tests().expect("db"),
+        ));
+        let error = crate::transport::TransportError::RelayUnknown(
+            "relay cannot say whether TIN 1234567890000 was accepted; write payroll.team@example.com".into(),
+        );
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+        let captured_in_test = captured.clone();
+        let text = crate::logging::log_text_after(move || {
+            release_unaccepted("2551Q", "Q1/26", &error, &db, move |_, note, _| {
+                *captured_in_test.lock().unwrap() = Some(note);
+                Ok(true)
+            });
+        });
+        let note = captured
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("the note is stored");
+        for text in [&note, &text] {
+            assert!(!text.contains("1234567890000"), "{text}");
+        }
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(note.contains("***-***-789-0000"), "{note}");
+        assert!(note.contains("payroll.team@example.com"), "{note}");
+        assert!(!note.contains("pa•••@example.com"), "{note}");
+    }
+
+    /// A job that prints far past the cap is still drained to the end, but the
+    /// capture never holds more than the cap plus one byte: memory stays
+    /// bounded by the cap, not by however much the job prints. (Before the
+    /// streaming read this test was red: both streams were buffered whole.)
+    #[cfg(all(
+        not(feature = "mas_build"),
+        any(target_os = "macos", target_os = "linux")
+    ))]
+    #[test]
+    fn shell_capture_memory_stays_bounded_past_the_cap() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime");
+        let output = runtime
+            .block_on(crate::platform::run_shell_command(
+                "seq 1 30000; seq 1 30000 >&2",
+                super::SHELL_CAPTURE_CAP + 1,
+            ))
+            .expect("the child runs");
+        assert!(output.status.success(), "the child is drained and finishes");
+        assert!(
+            output.stdout.len() <= super::SHELL_CAPTURE_CAP + 1,
+            "stdout is bounded by the cap: {} bytes",
+            output.stdout.len()
+        );
+        assert!(
+            output.stderr.len() <= super::SHELL_CAPTURE_CAP + 1,
+            "stderr is bounded by the cap: {} bytes",
+            output.stderr.len()
+        );
+        assert_eq!(
+            output.stdout.len(),
+            super::SHELL_CAPTURE_CAP + 1,
+            "the child printed well past the cap, so the capture is full"
+        );
+    }
+
+    /// An apostrophe inside a word is not the closing quote: in
+    /// `'hunter2 can't` the quote of `can't` sits inside the word, so the
+    /// single-quoted value is genuinely unterminated and the partial secret
+    /// is dropped, never stored. Red first: the plain byte scan counted the
+    /// apostrophe as the closing quote and kept the whole capture.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn an_apostrophe_inside_a_word_is_not_a_closing_quote() {
+        let input = "password: 'hunter2 can't connect";
+        let dropped = super::drop_unterminated_labeled_quote(input);
+        assert!(
+            !dropped.contains("hunter2"),
+            "the unterminated partial secret is dropped: {dropped}"
+        );
+        // A genuinely closed quote still closes after a word apostrophe.
+        let closed = "password: 'don't stop' tail kept";
+        let kept = super::drop_unterminated_labeled_quote(closed);
+        assert_eq!(kept, closed, "a closed quoted value is untouched");
+    }
+
+    /// Ordinary prose with an apostrophe is kept: no label sits right before
+    /// the quote of "it's", so nothing is a quoted secret and nothing drops.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn ordinary_text_with_an_apostrophe_is_kept() {
+        let input = "the password was rotated; it's fine";
+        let kept = super::drop_unterminated_labeled_quote(input);
+        assert_eq!(kept, input, "ordinary text survives intact");
+    }
+
+    /// End to end through the stored-capture redaction: a quote right after a
+    /// secret label opens a quoted secret, so `'s3cret` and `'t` are openings,
+    /// never contraction apostrophes; unterminated, the partial secret is
+    /// dropped and no part of it is stored. Red first: the contraction
+    /// exemption let both through as ordinary prose.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn unterminated_quote_after_a_label_stores_no_secret_end_to_end() {
+        for input in [
+            b"password: 's3cret hunter2\n".as_slice(),
+            b"password: 't hunter2".as_slice(),
+        ] {
+            let stored = super::redact_shell_output_for_log(input);
+            assert!(
+                !stored.contains("hunter2"),
+                "no part of the secret is stored: {stored}"
+            );
+        }
+    }
+
+    /// A genuinely unterminated quote still drops the partial secret, with no
+    /// apostrophe anywhere: the refinement does not weaken the rule.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn a_real_unterminated_quote_is_still_dropped() {
+        let input = "password: 'hunter2 tail after";
+        let dropped = super::drop_unterminated_labeled_quote(input);
+        assert!(
+            !dropped.contains("hunter2"),
+            "the unterminated secret is dropped: {dropped}"
+        );
+    }
+
+    /// The TIN pass runs for full-width digits too: stdout whose only digits are a
+    /// full-width 13-digit TIN is still masked. Invented value only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn full_width_digit_tins_are_masked_in_shell_output() {
+        let output = "tin \u{FF11}\u{FF12}\u{FF13}-\u{FF14}\u{FF15}\u{FF16}-\u{FF17}\u{FF18}\u{FF19}-\u{FF10}\u{FF10}\u{FF10}\u{FF10}".as_bytes();
+        let masked = redact_shell_output_for_log(output);
+        assert!(
+            masked.contains("***-***-"),
+            "the full-width TIN is masked: {masked}"
+        );
+    }
+    /// The stored capture is bounded: a shell job can print forever, but the
+    /// output log keeps only a capped head's worth of text, so the stored log
+    /// and the TIN scan over it stay small. Invented filler only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn shell_output_capture_is_capped() {
+        let filler = "harmless output line without digits\n".repeat(20_000);
+        let masked = redact_shell_output_for_log(filler.as_bytes());
+        assert!(
+            masked.len() <= 65536 + 128,
+            "the capture is capped: {} bytes",
+            masked.len()
+        );
+    }
+
+    /// A token split by the cap is dropped, never stored in clear: the cut
+    /// falls at the last newline, so the partial tail of a line never reaches
+    /// the log. Here a dashed TIN starts eight bytes before the raw cap, so a
+    /// plain byte cut would keep `123-456-` in clear. Invented values only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn the_cap_never_splits_a_tin() {
+        // Masking the passwords shrinks the filler, so the fragment left by a
+        // plain byte cut lands ahead of the trailing re-cap: on a plain byte
+        // cut it is stored in clear; the newline cut drops it instead.
+        let secret_line = format!("password: {}\n", "a".repeat(40));
+        let mut prefix = secret_line.repeat(3);
+        // The TIN starts ten bytes before the cap, so a plain byte cut lands
+        // after its eighth digit (`123-456-78`), exactly the split the cap
+        // must never store.
+        let target = super::SHELL_CAPTURE_CAP - 10;
+        prefix.push_str(&"x".repeat(target - prefix.len() - 1));
+        prefix.push('\n');
+        let input = format!("{prefix}123-456-789-0001");
+        let redacted = super::redact_shell_output_for_log(input.as_bytes());
+        assert!(
+            !redacted.contains("123-456"),
+            "no TIN fragment survives the cap"
+        );
+        assert!(!redacted.contains('1'), "no digit of the TIN survives");
+    }
+
+    /// A newline can fall inside a quoted secret, leaving the quote
+    /// unterminated in the kept text: the partial words after the first are
+    /// still secret, so the unterminated value is dropped before masking.
+    /// Invented values only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn the_cap_drops_an_unterminated_quoted_secret() {
+        let filler = format!("{}\n", "x".repeat(super::SHELL_CAPTURE_CAP - 56));
+        let input = format!(
+            "{filler}password: \"hunter2 horse\nbattery staple\" and more tail{}",
+            "x".repeat(100)
+        );
+        let redacted = super::redact_shell_output_for_log(input.as_bytes());
+        assert!(
+            !redacted.contains("horse"),
+            "no word of the unterminated secret survives: {}",
+            &redacted[redacted.len().saturating_sub(200)..]
+        );
+        assert!(!redacted.contains("hunter2"), "no first word either");
+    }
+
+    /// A quoted passphrase cut before its closing quote is dropped the same
+    /// way: the partial line never reaches the log. Invented values only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn the_cap_never_splits_a_quoted_secret() {
+        // The line reaches past the raw cap, so a plain byte cut drops the
+        // closing quote: the first word masks but the rest of the passphrase
+        // would be stored in clear. The newline cut drops the line instead.
+        let target = super::SHELL_CAPTURE_CAP - 60;
+        let mut prefix = "x".repeat(target - 1);
+        prefix.push('\n');
+        let input =
+            format!("{prefix}password: \"correct horse battery staple and then some more words\"");
+        let redacted = super::redact_shell_output_for_log(input.as_bytes());
+        assert!(
+            !redacted.contains("horse"),
+            "no passphrase fragment survives the cap"
+        );
+    }
+
+    /// Masking itself is not lost at the cap: a secret near the start of an
+    /// over-long capture is still masked. Invented values only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn the_cap_keeps_masking() {
+        let filler = format!("password: hunter6\n{}", "x".repeat(900_000));
+        let masked = redact_shell_output_for_log(filler.as_bytes());
+        assert!(
+            !masked.contains("hunter6"),
+            "the secret is masked: {} bytes",
+            masked.len()
+        );
+    }
+
     fn shell_job(command: &str) -> crate::db::Job {
         crate::db::Job {
             id: None,
@@ -3246,7 +6023,7 @@ mod tests {
     #[test]
     fn a_real_worker_start_queues_again_a_job_cut_off_while_running() {
         const CHILD: &str = "BIR_CORE_CRON_REQUEUE_CHILD";
-        if std::env::var_os(CHILD).is_none() {
+        if crate::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -3288,7 +6065,7 @@ mod tests {
             .unwrap();
         runtime.block_on(async {
             let stop = CronStop::new();
-            let worker = tokio::spawn(run_cron_jobs(db.clone(), stop.clone()));
+            let worker = tokio::spawn(run_cron_jobs(fixed_room_source(db.clone()), stop.clone()));
             let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
             while status(&db).as_deref() == Some("Running") {
                 assert!(
@@ -3304,6 +6081,228 @@ mod tests {
                 Some("Queued"),
                 "queued again, and not run"
             );
+            stop.stop();
+            tokio::time::timeout(std::time::Duration::from_secs(5), worker)
+                .await
+                .expect("the loop stopped on its signal")
+                .unwrap();
+        });
+    }
+
+    /// A recovery notice is enforced by the worker loop itself: the source is never asked for the
+    /// room, so no transport is opened or called. The first half is the positive control that the
+    /// same loop really sends and counts transport use without the notice.
+    #[test]
+    fn a_recovery_notice_pauses_a_real_worker_tick_before_any_transport_call() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            || {
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                runtime.block_on(async {
+                    let _transport = use_token_transport();
+                    let stored = cron_stored_for("recovery-user");
+                    crate::account_session::save_stored(&stored).unwrap();
+                    let owner = crate::account_session::OwnerKey::of(&stored).unwrap();
+                    crate::account_session::cache_owner(Some(owner));
+                    crate::session_epoch::set(crate::session_epoch::current() + 1);
+
+                    async fn one_worker_pass(
+                        db: Arc<Mutex<Database>>,
+                        wait_for_send: bool,
+                    ) -> (Form2551QDraft, (usize, usize)) {
+                        let (queued, _) = stored_queued_2551q(&db);
+                        let stop = CronStop::new();
+                        let worker = tokio::spawn(run_cron_jobs(
+                            fixed_room_source(db.clone()),
+                            stop.clone(),
+                        ));
+                        wake();
+                        if wait_for_send {
+                            let deadline = tokio::time::Instant::now()
+                                + std::time::Duration::from_secs(10);
+                            loop {
+                                if token_transport_counts().1 > 0 {
+                                    break;
+                                }
+                                assert!(
+                                    tokio::time::Instant::now() < deadline,
+                                    "the positive-control worker made no transport call"
+                                );
+                                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                            }
+                            wait_for_no_active_jobs().await;
+                        } else {
+                            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                        }
+                        stop.stop();
+                        tokio::time::timeout(std::time::Duration::from_secs(5), worker)
+                            .await
+                            .expect("the loop stopped on its signal")
+                            .unwrap();
+                        (queued, token_transport_counts())
+                    }
+
+                    let control_db = test_db();
+                    let (_, control_counts) = one_worker_pass(control_db, true).await;
+                    assert!(
+                        control_counts.0 > 0 && control_counts.1 > 0,
+                        "positive control: the transport was not opened and used: {control_counts:?}"
+                    );
+
+                    let notice_db = tempfile::NamedTempFile::new().unwrap();
+                    let mut notice = notice_db.path().as_os_str().to_owned();
+                    notice.push(".recovery-notice");
+                    std::fs::write(std::path::PathBuf::from(notice), b"copy\n").unwrap();
+                    crate::db::set_open_room_database(Some(notice_db.path().to_path_buf()));
+                    reset_token_transport_counts();
+                    let paused_db = test_db();
+                    let (queued, paused_counts) = one_worker_pass(paused_db.clone(), false).await;
+                    assert_eq!(
+                        paused_counts,
+                        (0, 0),
+                        "the recovery notice reached the transport layer"
+                    );
+                    let stored_draft = paused_db
+                        .lock()
+                        .unwrap()
+                        .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(stored_draft.status, FilingStatus::Queued);
+                    crate::db::set_open_room_database(None);
+                });
+            },
+        );
+    }
+
+    /// §A.8: the worker's tick uses the room the source answers THAT tick — the queue, the email poll,
+    /// the generic jobs and the calendar all read it. The observable here is the generic jobs' cron
+    /// self-heal write (no external service needed): room A's legacy cron string is healed on A's tick,
+    /// room B's stays untouched until the source answers B — and B's heal never lands in A.
+    /// #527 box 8: the job log is kept per account room — a job written into one room's
+    /// database, output and all, reads as nothing in another room's database, which is the
+    /// only database `list_background_jobs` ever opens.
+    #[test]
+    fn the_job_log_is_kept_per_account_room() {
+        let db_a = Database::open_ephemeral().unwrap();
+        let db_b = Database::open_ephemeral().unwrap();
+        db_a.save_job(crate::db::Job {
+            id: None,
+            name: "poller".into(),
+            job_type: "Custom".into(),
+            cron_expr: Some("0 * * * * *".into()),
+            command: None,
+            status: "Done".into(),
+            retries: 0,
+            last_run_at: None,
+            next_run_at: None,
+            created_at: String::new(),
+            output_log: Some("account-a-secret-output".into()),
+        })
+        .unwrap();
+        assert!(
+            db_b.list_jobs().unwrap().is_empty(),
+            "another account's room reads no jobs at all"
+        );
+        let log_in_b = db_b
+            .list_jobs()
+            .unwrap()
+            .iter()
+            .any(|job| job.output_log.as_deref() == Some("account-a-secret-output"));
+        assert!(!log_in_b, "the log never crosses rooms");
+    }
+
+    #[test]
+    fn email_poll_and_calendar_use_the_tick_room() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let db_a = Arc::new(Mutex::new(Database::open_ephemeral().unwrap()));
+            let db_b = Arc::new(Mutex::new(Database::open_ephemeral().unwrap()));
+            for db in [&db_a, &db_b] {
+                let guard = lock_timing::lock(db).unwrap();
+                guard
+                    .save_job(crate::db::Job {
+                        id: None,
+                        name: "poller".into(),
+                        job_type: "Custom".into(),
+                        cron_expr: Some("* * * * *".into()),
+                        command: None,
+                        status: "Queued".into(),
+                        retries: 0,
+                        last_run_at: None,
+                        // Never due: only the self-heal write matters here.
+                        next_run_at: Some("2999-01-01T00:00:00Z".into()),
+                        created_at: String::new(),
+                        output_log: None,
+                    })
+                    .unwrap();
+            }
+            // A source the test flips between the rooms, as a sign-out and sign-in flip the app's.
+            let current = Arc::new(Mutex::new(db_a.clone()));
+            let source_db = current.clone();
+            let source: RoomSource = Arc::new(move || {
+                Some(RoomTick {
+                    db: source_db.lock().unwrap().clone(),
+                    key: fixed_room_key(),
+                    owner: crate::account_session::stored_owner(),
+                    epoch: crate::session_epoch::current(),
+                    practice: false,
+                    practice_evidence: false,
+                })
+            });
+            let stop = CronStop::new();
+            let worker = tokio::spawn(run_cron_jobs(source, stop.clone()));
+            let expr_of = |db: &Arc<Mutex<Database>>| {
+                lock_timing::lock(db)
+                    .unwrap()
+                    .list_jobs()
+                    .unwrap()
+                    .into_iter()
+                    .find(|job| job.name == "poller")
+                    .and_then(|job| job.cron_expr)
+            };
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+            while expr_of(&db_a).as_deref() == Some("* * * * *") {
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "the tick never healed room A's job"
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            assert_eq!(
+                expr_of(&db_b).as_deref(),
+                Some("* * * * *"),
+                "room B's job was healed on room A's tick: the tick did not use the tick's room"
+            );
+            // The room changes; the next tick is room B's.
+            *current.lock().unwrap() = db_b.clone();
+            wake();
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(65);
+            while expr_of(&db_b).as_deref() == Some("* * * * *") {
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "the tick never healed room B's job after the room changed"
+                );
+                wake();
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
             stop.stop();
             tokio::time::timeout(std::time::Duration::from_secs(5), worker)
                 .await
@@ -3337,6 +6336,83 @@ mod tests {
     #[test]
     fn shell_jobs_are_supported_exactly_when_not_an_app_store_build() {
         assert_eq!(super::SHELL_JOBS_SUPPORTED, !cfg!(feature = "mas_build"));
+    }
+
+    /// Error output of an external job can carry a TIN written as 13 solid
+    /// digits. The general log masking keeps that shape as a timestamp, so the
+    /// job's captured output and the failure line must go through the
+    /// TIN-aware masking instead.
+    #[cfg(not(feature = "mas_build"))]
+    #[tokio::test]
+    async fn shell_job_output_is_masked_as_tin_bearing_text() {
+        use std::sync::{Arc, Mutex};
+        let _queue_turn = super::queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let owner = crate::account_session::OwnerKey {
+            origin: "https://api.buwiz.com".into(),
+            user_id: "shell-job-test".into(),
+        };
+        crate::account_session::cache_owner(Some(owner.clone()));
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+        let command = super::tin_shell_command_for_tests();
+        let mut job = shell_job(command);
+        job.cron_expr = None;
+        job.next_run_at = None;
+        let saved = db.save_job(job).expect("save");
+        let db = Arc::new(Mutex::new(db));
+
+        super::process_generic_jobs_until(
+            db.clone(),
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            Some(owner),
+            crate::session_epoch::current(),
+        )
+        .await;
+
+        let mut finished = None;
+        for _ in 0..40 {
+            let jobs = db.lock().unwrap().list_jobs().expect("list");
+            if let Some(job) = jobs.iter().find(|job| job.id == saved.id) {
+                if job.status == "Failed" && job.output_log.is_some() {
+                    finished = Some(job.clone());
+                    break;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let job = finished.expect("the job fails and records its output log");
+        assert_eq!(job.status, "Failed");
+        let output_log = job.output_log.expect("output log");
+        let stdout = output_log
+            .split("STDOUT:\n")
+            .nth(1)
+            .and_then(|rest| rest.split("\n\nSTDERR:\n").next())
+            .expect("stdout section");
+        let stderr = output_log
+            .split("\n\nSTDERR:\n")
+            .nth(1)
+            .expect("stderr section");
+        assert!(!stdout.contains("1234567890001"), "{output_log}");
+        assert!(stdout.contains("***-***-789-0001"), "{output_log}");
+        assert!(!stderr.contains("1234567890002"), "{output_log}");
+        assert!(stderr.contains("***-***-789-0002"), "{output_log}");
+        crate::account_session::cache_owner(None);
+    }
+
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn long_shell_output_is_masked_up_to_the_cap() {
+        let filler = "x".repeat(2048);
+        let input = (0..80)
+            .map(|line| format!("{filler} line {line} tin 1234567890001\n"))
+            .collect::<String>();
+        let redacted = super::redact_shell_output_for_log(input.as_bytes());
+        assert!(redacted.len() <= super::SHELL_CAPTURE_CAP + 128);
+        assert!(redacted.ends_with("[capture truncated]"));
+        assert!(!redacted.contains("1234567890001"));
+        assert!(redacted.matches("***-***-789-0001").count() > 20);
+        assert!(!redacted.contains("line 79"));
     }
 
     /// The App Store build must neither run nor delete a due shell job: the
@@ -3385,7 +6461,7 @@ mod tests {
         assert_eq!(title, "1601C 09/26 submitted \u{2014} Juan Dela Cruz");
         assert_eq!(
             body,
-            "TIN 000-000-000-00000\nSent 03:17 PM, 12 Sep 2026\nFiled under codeitlikemiley@gmail.com"
+            "TIN 000-000-000-00000\nSent 03:17 PM, 12 Sep 2026\nFiled under filer@example.com"
         );
     }
 
@@ -3399,7 +6475,7 @@ mod tests {
         assert_eq!(title, "Test send: 1601C 09/26 \u{2014} Juan Dela Cruz");
         assert_eq!(
             body,
-            "Test send. Nothing reached the BIR.\nTIN 000-000-000-00000\nTested 03:17 PM, 12 Sep 2026"
+            "Test send: not filed. Nothing reached the BIR.\nTIN 000-000-000-00000\nTested 03:17 PM, 12 Sep 2026"
         );
         assert_never_filed_alert(&title, &body);
     }
@@ -3413,12 +6489,12 @@ mod tests {
             "10/26",
             "00000000000000-1601Cv2018-102026.xml",
             "12 September 2026, 11:43 AM",
-            "codeitlikemiley@gmail.com",
+            "filer@example.com",
         );
         assert_eq!(title, "BIR received 1601C 10/26 \u{2014} Juan Dela Cruz");
         assert_eq!(
             body,
-            "TIN 000-000-000-00000\nFile 00000000000000-1601Cv2018-102026.xml\nReceived by BIR 12 September 2026, 11:43 AM\nConfirmation in codeitlikemiley@gmail.com"
+            "TIN 000-000-000-00000\nFile 00000000000000-1601Cv2018-102026.xml\nReceived by BIR 12 September 2026, 11:43 AM\nConfirmation in filer@example.com"
         );
     }
 
@@ -3478,7 +6554,7 @@ mod tests {
         assert!(body.lines().any(|line| line == TEST_SENT_LINE), "{body}");
         for text in [title, body] {
             let lower = text.to_lowercase();
-            for word in ["submitted", "sent ", "filed"] {
+            for word in ["submitted", "sent ", "filed under", "was filed"] {
                 assert!(!lower.contains(word), "{word:?} in {text:?}");
             }
         }
@@ -3506,7 +6582,7 @@ mod tests {
             "10/26",
             "00000000000000-1601Cv2018-102026.xml",
             "12 September 2026, 11:43 AM",
-            "codeitlikemiley@gmail.com",
+            "filer@example.com",
         );
         assert_eq!(title, "eBIRForms");
         assert_eq!(
@@ -3687,6 +6763,8 @@ mod tests {
         BuwizHeld,
         /// Buwiz was not ready before any claim (signed out, unreachable): not a try.
         BuwizHeldBeforeClaim,
+        /// The same hold carrying external detail the person must be able to read.
+        BuwizHeldBeforeClaimExternal,
         /// The Buwiz relay cannot say whether the BIR has the return.
         BuwizUnknown,
         /// The app is stopped during the send, after both notes: the send never ends.
@@ -3809,6 +6887,12 @@ mod tests {
                             wait_until: None,
                         })
                     }
+                    TestTransportOutcome::BuwizHeldBeforeClaimExternal => {
+                        Err(crate::transport::TransportError::RelayHeld {
+                            reason: "held for TIN 1234567890000; Wrong password: please reset it; write payroll.team@example.com; reference ABC9876543210000".into(),
+                            wait_until: None,
+                        })
+                    }
                     _ => Ok(form_type),
                 }
             })
@@ -3889,7 +6973,8 @@ mod tests {
                             "The relay ended without a result.".into(),
                         ))
                     }
-                    TestTransportOutcome::BuwizHeldBeforeClaim => {
+                    TestTransportOutcome::BuwizHeldBeforeClaim
+                    | TestTransportOutcome::BuwizHeldBeforeClaimExternal => {
                         panic!("PUT must not run when Buwiz was not ready")
                     }
                     TestTransportOutcome::BuwizKilled => std::future::pending().await,
@@ -4010,6 +7095,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_run_queue_tick_does_not_panic() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
         let db_file = NamedTempFile::new().unwrap();
         // Since we are just testing the runner, if keyring fails we can't test.
         let db = match Database::open(db_file.path()) {
@@ -4279,7 +7366,7 @@ mod tests {
             default_filter: crate::logging::shell_filter(false),
         };
 
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -4309,18 +7396,20 @@ mod tests {
     }
 
     #[test]
-    fn relay_server_text_is_masked_in_the_cron_log_file() {
+    fn relay_server_text_stays_out_of_the_cron_log_file() {
         let db = Arc::new(Mutex::new(
             Database::open_in_memory_for_tests()
                 .expect("the in-memory cron database should initialize"),
         ));
+        let noted = Arc::new(Mutex::new(String::new()));
+        let noted_clone = Arc::clone(&noted);
         let dir = tempfile::tempdir().unwrap();
         let options = crate::logging::InstallOptions {
             stdout: true,
             developer_mode: false,
             default_filter: crate::logging::shell_filter(false),
         };
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -4334,7 +7423,10 @@ mod tests {
                             "TIN 1234567890000 refused; write payroll.team@example.com".into(),
                         ),
                         &db,
-                        |_, _, _| Ok(true),
+                        move |_, note, _| {
+                            *noted_clone.lock().expect("noted lock") = note;
+                            Ok(true)
+                        },
                     );
                 });
             },
@@ -4343,10 +7435,22 @@ mod tests {
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
         assert!(text.contains("was not sent"), "{text}");
+        // Server text never reaches the log, raw or masked: it can echo a
+        // taxpayer name, which no redaction pattern can strip. The detail
+        // persists on the durable note instead.
         assert!(!text.contains("1234567890000"), "{text}");
-        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(!text.contains("***-***-789-0000"), "{text}");
         assert!(!text.contains("payroll.team@example.com"), "{text}");
-        assert!(text.contains("pa•••@example.com"), "{text}");
+        assert!(!text.contains("pa•••@example.com"), "{text}");
+        assert!(!text.contains("write payroll"), "{text}");
+        let note = noted.lock().expect("noted lock").clone();
+        assert!(!note.contains("1234567890000"), "{note}");
+        assert!(note.contains("payroll.team@example.com"), "{note}");
+        assert!(
+            note.contains("TIN ***-***-789-0000 refused"),
+            "the durable note keeps the masked detail: {note}"
+        );
+        assert!(!note.contains("pa•••@example.com"), "{note}");
     }
 
     #[tokio::test]
@@ -4502,6 +7606,41 @@ mod tests {
         Arc::new(Mutex::new(Database::open_in_memory_for_tests().unwrap()))
     }
 
+    fn mark_test_form_receipt_mailbox(db: &Database, receipt: &crate::db::SubmissionReceipt) {
+        if db.get_profile("12345678800000").unwrap().is_none() {
+            let profile: TaxpayerProfile = serde_json::from_value(serde_json::json!({
+                "id": null,
+                "full_name": "Queueable Mailbox Owner",
+                "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
+                "rdo_code": "018",
+                "line_of_business": "Retail",
+                "registered_address": "Manila",
+                "zip_code": "1000",
+                "phone": "09170000000",
+                "email": "sample@example.com",
+                "default_form_type": "1601Cv2018",
+                "taxpayer_type": "Individual",
+                "business_start_date": "2020-01-01"
+            }))
+            .unwrap();
+            db.save_profile(profile).unwrap();
+        }
+        db.persist_google_oauth_for_inbox(
+            "sample@example.com",
+            "access-fixture",
+            "refresh-fixture",
+            None,
+        )
+        .unwrap();
+        db.save_receipt_mail_message(
+            receipt.id.unwrap(),
+            123,
+            receipt.id.unwrap() as u32,
+            "sample@example.com",
+        )
+        .unwrap();
+    }
+
     #[tokio::test]
     async fn generic_worker_submits_the_exact_official_payload() {
         let profile = test_profile();
@@ -4566,21 +7705,270 @@ mod tests {
         assert!(!stored.contains("submitted_dry_run"), "{stored}");
     }
 
+    #[tokio::test]
+    async fn a_restored_relay_pending_row_without_a_claim_is_reconciled_never_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let pending = test_pending(
+            queued.official_payload().unwrap().as_bytes(),
+            false,
+            Utc::now(),
+        );
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.relay_pending = Some(serde_json::to_string(&pending).unwrap());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport = RecordingSubmissionTransport::buwiz(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert_eq!(transport.asked(), 1, "the stored relay id is asked about");
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        let stored = stored_test_form(&db, &queued);
+        assert!(stored.lifecycle.restored_send_hold);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+    }
+
+    #[tokio::test]
+    async fn a_restored_unclaimed_send_the_relay_confirms_is_kept_submitted() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let pending = test_pending(
+            queued.official_payload().unwrap().as_bytes(),
+            false,
+            Utc::now(),
+        );
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.relay_pending = Some(serde_json::to_string(&pending).unwrap());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport =
+            RecordingSubmissionTransport::settling(TestTransportOutcome::BuwizSent, sent_receipt);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert_eq!(transport.asked(), 1);
+        assert!(
+            transport.calls().is_empty(),
+            "the answer is kept; nothing is sent again"
+        );
+        let stored = stored_test_form(&db, &queued);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Submitted);
+        assert_eq!(
+            stored.lifecycle.relay_receipt.as_deref(),
+            Some(BUWIZ_RECEIPT),
+            "the relay's answer is kept, not dropped"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_relay_pending_restore_hold_is_reconciled_never_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let pending = test_pending(
+            queued.official_payload().unwrap().as_bytes(),
+            false,
+            Utc::now(),
+        );
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.relay_pending = Some(serde_json::to_string(&pending).unwrap());
+        queued.lifecycle.submission_claim_token = Some("restored-claim".into());
+        queued.lifecycle.submission_claimed_at = Some("2026-01-01T00:00:00Z".into());
+        queued.lifecycle.submission_claim_lease_until = Some("2999-01-01T00:00:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport = RecordingSubmissionTransport::buwiz(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert_eq!(
+            transport.asked(),
+            1,
+            "the future lease does not stop reconciliation"
+        );
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        assert_eq!(
+            stored_test_form(&db, &queued).lifecycle.status,
+            FilingStatus::Queued
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restore_held_expired_claim_is_never_recovered_or_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.submission_claim_token = Some("expired-restored-claim".into());
+        queued.lifecycle.submission_claimed_at = Some("2026-01-01T00:00:00Z".into());
+        queued.lifecycle.submission_claim_lease_until = Some("2026-01-01T00:01:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        assert!(
+            !db.lock()
+                .unwrap()
+                .recover_expired_unstarted_queueable_claim::<TestForm>(
+                    &queued.tin,
+                    queued.taxable_year,
+                    i64::from(queued.month),
+                    Utc::now(),
+                )
+                .unwrap(),
+            "the restore-held fact refuses claim recovery before the worker"
+        );
+        let transport = RecordingSubmissionTransport::dry_run(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        let stored = stored_test_form(&db, &queued);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+        assert!(stored.lifecycle.restored_send_hold);
+        assert_eq!(
+            stored.lifecycle.submission_claim_token.as_deref(),
+            Some("expired-restored-claim"),
+            "the expired claim is kept as evidence, not released into a sendable row"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restored_put_started_only_row_is_never_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.submission_put_started_at = Some("2026-01-01T00:00:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport = RecordingSubmissionTransport::dry_run(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert!(transport.calls().is_empty());
+        assert_eq!(transport.asked(), 0);
+        let stored = stored_test_form(&db, &queued);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+        assert!(stored.lifecycle.restored_send_hold);
+    }
+
     /// A build with nowhere to send (not a dry run, no mock, no `direct-bir`) leaves a queued return exactly as it
     /// is: no job starts for it, no attempt is counted and it does not go back to Draft.
     #[cfg(not(feature = "direct-bir"))]
-    #[tokio::test]
+    #[tokio::test(flavor = "current_thread")]
     async fn a_build_with_nowhere_to_send_leaves_the_queue_alone() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
         let db = test_db();
         let (queued, _) = stored_queued_2551q(&db);
         let profile = reviewed_profile();
-        let job = format!(
-            "form:2551Q:{}:{}:{}",
-            profile.tin.full(),
-            queued.taxable_year,
-            queued.quarter
+        let job = room_job_key(
+            FIXED_ROOM_KEY,
+            &format!(
+                "form:2551Q:{}:{}:{}",
+                profile.tin.full(),
+                queued.taxable_year,
+                queued.quarter
+            ),
         );
-        temp_env::async_with_vars(
+        crate::test_env::async_with_vars(
             [
                 ("EBIR_TEST_ENV", None),
                 ("BIR_SFTP_DRY_RUN", None),
@@ -4592,7 +7980,16 @@ mod tests {
                 assert!(crate::transport::sending_unavailable());
                 let waiting = db.lock().unwrap().list_all_queued_submissions().unwrap();
                 assert_eq!(waiting.len(), 1, "the return is in the queue");
-                process_submission_queue(&profile, db.clone()).await;
+                process_submission_queue(
+                    &profile,
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    crate::account_session::stored_owner(),
+                    crate::session_epoch::current(),
+                    false,
+                    false,
+                )
+                .await;
             },
         )
         .await;
@@ -4844,6 +8241,7 @@ mod tests {
         let guard = db.lock().unwrap();
         let (mut saved, _) = guard.save_submission_receipt(&confirmation).unwrap();
         saved.period = "03152025_T123456".to_string();
+        mark_test_form_receipt_mailbox(&guard, &saved);
         assert_eq!(
             guard
                 .confirm_queueable_from_receipt::<TestForm>(&saved)
@@ -4890,6 +8288,7 @@ mod tests {
         };
         let guard = db.lock().unwrap();
         let (saved, _) = guard.save_submission_receipt(&confirmation).unwrap();
+        mark_test_form_receipt_mailbox(&guard, &saved);
         for receipt in [saved.clone(), {
             let mut by_name = saved.clone();
             by_name.period = "03152025_T123456".to_string();
@@ -5378,7 +8777,7 @@ mod tests {
     // ===== The Buwiz relay's outcomes, the same on the three send paths =====
 
     /// What these tests read off a return after one send.
-    #[derive(Debug)]
+    #[derive()]
     struct SendState {
         status: FilingStatus,
         claimed: bool,
@@ -5682,6 +9081,62 @@ mod tests {
         }
     }
 
+    #[test]
+    fn cron_poll_failure_error_text_never_reaches_the_log_raw() {
+        let detail = email_poll_failure_for_log(
+            "poll failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            warn!("Cron: Email polling job failed: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+    }
+
+    /// A hold before the claim is server text. Its TIN never reaches either
+    /// the log or the durable note raw, while the note keeps prose, ordinary
+    /// addresses and alphanumeric references readable for the person.
+    #[test]
+    fn relay_hold_before_claim_is_masked_in_the_log_but_readable_in_the_note() {
+        let profile = test_profile();
+        let db = test_db();
+        let (queued, summary) = queued_test_form(&db);
+        let transport =
+            RecordingSubmissionTransport::new(TestTransportOutcome::BuwizHeldBeforeClaimExternal);
+        let worker_db = db.clone();
+        let log = crate::logging::log_text_after(|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("test runtime");
+            runtime.block_on(process_queued_queueable::<TestForm, _>(
+                &summary,
+                &profile,
+                worker_db,
+                &transport,
+                allow_test_form,
+            ));
+        });
+        assert!(!log.contains("1234567890000"), "log: {log}");
+        assert!(!log.contains("payroll.team@example.com"), "log: {log}");
+
+        let note = stored_test_form(&db, &queued)
+            .lifecycle
+            .submission_error
+            .expect("the held return keeps its note");
+        assert!(!note.contains("1234567890000"), "note: {note}");
+        assert!(note.contains("***-***-789-0000"), "note: {note}");
+        assert!(
+            note.contains("Wrong password: please reset it"),
+            "note: {note}"
+        );
+        assert!(
+            note.contains("write payroll.team@example.com"),
+            "note: {note}"
+        );
+        assert!(note.contains("ABC9876543210000"), "note: {note}");
+    }
+
     #[tokio::test]
     async fn an_unknown_relay_outcome_keeps_the_claim_says_why_and_is_never_sent_again() {
         for (path, state) in buwiz_on_every_path(TestTransportOutcome::BuwizUnknown).await {
@@ -5833,6 +9288,203 @@ mod tests {
         );
     }
 
+    struct PracticeWorkerReset;
+
+    impl Drop for PracticeWorkerReset {
+        fn drop(&mut self) {
+            crate::transport::set_practice_account(false);
+            crate::relay::reset_submitter_for_test();
+        }
+    }
+
+    /// The row-decisive practice scope is the release-shaped CLI's last invariant: with the
+    /// process-wide account flag off, the worker still refuses before the transport trait is
+    /// opened or stored to. The recording transport makes any call a test failure.
+    #[tokio::test]
+    async fn a_practice_room_row_scope_refuses_before_any_transport_call() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _reset = PracticeWorkerReset;
+        crate::transport::set_practice_account(false);
+        let profile = test_profile();
+        let (db, queued, summary) = stored_queued_1601c(&profile);
+        let transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
+        let context = crate::account_session::SendContext::new_with_practice(
+            crate::account_session::OwnerKey {
+                origin: "http://localhost".to_owned(),
+                user_id: "practice-user".to_owned(),
+            },
+            crate::session_epoch::current(),
+            true,
+        );
+
+        crate::account_session::SEND_CONTEXT
+            .scope(context, async {
+                process_queued_1601c_with_transport(&summary, &profile, db.clone(), &transport)
+                    .await;
+            })
+            .await;
+
+        let refused = db
+            .lock()
+            .unwrap()
+            .get_1601c_draft(&queued.tin, queued.taxable_year, queued.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(refused.status, FilingStatus::Draft);
+        assert_eq!(
+            refused.submission_error.as_deref(),
+            Some(
+                "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+            )
+        );
+        assert!(
+            transport.calls().is_empty(),
+            "the practice-room worker reached a transport: {:?}",
+            transport.calls()
+        );
+    }
+
+    /// Issue #572 at the worker's decision point: a practice account's queued send asks only the ticket endpoint,
+    /// never reaches even the transport's open/store path, never simulates a success, and goes back to Draft with
+    /// the server's sentence for the person. Runs in a child process: the practice flag, sign-in context and
+    /// environment it writes are process-wide, and the other worker tests must never read them.
+    #[test]
+    fn a_practice_worker_asks_only_the_ticket_endpoint_and_never_simulates_success() {
+        use crate::mock_account::{MOCK_TRUST_KEY, MockAccount, MockOptions};
+
+        const CHILD: &str = "BIR_CORE_PRACTICE_WORKER_CHILD";
+        const TEST: &str = "background_cron::tests::a_practice_worker_asks_only_the_ticket_endpoint_and_never_simulates_success";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", TEST, "--nocapture"])
+                .env(CHILD, "1")
+                .env("EBIR_TEST_ENV", "1")
+                .env("BIR_SFTP_DRY_RUN", "1")
+                .env_remove("BIR_SFTP_LIVE")
+                .env_remove("BIR_SFTP_HOST")
+                .env_remove("BIR_SFTP_USERNAME")
+                .env_remove("BIR_SFTP_PASSWORD")
+                .env_remove("BIR_SFTP_PORT")
+                .env_remove("BIR_SFTP_ACCEPT_ANY_HOST_KEY")
+                .env_remove("BIR_RELAY_URL")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = PracticeWorkerReset;
+        crate::relay::reset_submitter_for_test();
+        crate::transport::set_practice_account(false);
+
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("bir_data.db");
+        let account = scratch.path().join("account.json");
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let email = "review@example.com";
+        let server = runtime
+            .block_on(MockAccount::start_with(
+                "127.0.0.1:0".parse().unwrap(),
+                MockOptions {
+                    practice: vec![email.into()],
+                    ..MockOptions::default()
+                },
+            ))
+            .unwrap();
+        // temp_env on purpose (#945): the practice worker under test is production code that
+        // reads the real process environment and drives shared machinery inside the closure — a
+        // blocking test_env tier would hold the writer lock against the machinery's own readers.
+        // The test already re-execs itself in a child process (the CHILD env gate above), so the
+        // mutation dies with the child and no other test can observe it.
+        temp_env::with_vars(
+            [
+                (
+                    "BIR_DATABASE_PATH",
+                    Some(database.to_str().unwrap().to_owned()),
+                ),
+                (
+                    crate::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(account.to_str().unwrap().to_owned()),
+                ),
+                (crate::platform::NO_KEYCHAIN_ENV, Some("1".into())),
+                ("EBIR_TEST_ENV", Some("1".into())),
+                ("BIR_SFTP_DRY_RUN", Some("1".into())),
+                ("BIR_SFTP_LIVE", None),
+                ("BIR_SFTP_HOST", None),
+                (crate::cloud_account::ENV_SERVER_URL, Some(server.url())),
+                (bir_submit::trust::KEYS_ENV, Some(MOCK_TRUST_KEY.into())),
+            ],
+            || {
+                runtime.block_on(async {
+                    let secrets = crate::cloud_account::AccountSecrets {
+                        server_url: server.url(),
+                        access_token: server.app_token(email),
+                        refresh_token: "refresh-practice-worker".into(),
+                        access_expires_at_unix: crate::cloud_account::unix_now() + 3600,
+                        user_id: "practice-user".into(),
+                        email: Some(email.into()),
+                        offline: false,
+                        practice: true,
+                    };
+                    let stored = crate::cloud_account::StoredAccount::from_secrets(&secrets);
+                    crate::account_session::save_stored(&stored).unwrap();
+                    crate::transport::set_practice_account(true);
+
+                    let profile = test_profile();
+                    let (db, queued, summary) = stored_queued_1601c(&profile);
+                    let transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
+                    let owner = crate::account_session::OwnerKey::of(&stored).unwrap();
+                    let context = crate::account_session::SendContext::new(
+                        owner,
+                        crate::session_epoch::current(),
+                    );
+                    crate::account_session::SEND_CONTEXT
+                        .scope(context, async {
+                            process_queued_1601c_with_transport(
+                                &summary,
+                                &profile,
+                                db.clone(),
+                                &transport,
+                            )
+                            .await;
+                        })
+                        .await;
+
+                    let refused = db
+                        .lock()
+                        .unwrap()
+                        .get_1601c_draft(&queued.tin, queued.taxable_year, queued.month)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(refused.status, FilingStatus::Draft);
+                    assert_eq!(
+                        refused.submission_error.as_deref(),
+                        Some(
+                            "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+                        )
+                    );
+                    assert_eq!(server.ticket_posts(), 1);
+                    assert_eq!(server.submission_posts(), 0);
+                    assert!(
+                        transport.calls().is_empty(),
+                        "no dry-run or network transport store is simulated"
+                    );
+                });
+            },
+        );
+    }
+
     // ===== End to end against a local Buwiz server in dry-run mode =====
 
     /// Sign in to the local server as its test account without a browser: start the device flow, approve the code
@@ -5882,7 +9534,7 @@ mod tests {
                 practice,
             });
         stored.last_refresh_unix = now;
-        cloud_account::save_stored_account(&stored).expect("save the sign-in");
+        crate::account_session::save_stored(&stored).expect("save the sign-in");
     }
 
     /// The claims of a relay receipt, unverified (the client verified it before the queue kept it).
@@ -5904,16 +9556,17 @@ mod tests {
     #[test]
     #[ignore = "needs a local Buwiz server in dry-run mode"]
     fn relay_end_to_end_against_a_local_dry_run_server() {
-        let server = std::env::var("BUWIZ_SERVER_URL").expect("BUWIZ_SERVER_URL");
-        let cookie_file = std::env::var("RELAY_E2E_COOKIE_FILE").expect("RELAY_E2E_COOKIE_FILE");
+        let server = crate::test_env::var("BUWIZ_SERVER_URL").expect("BUWIZ_SERVER_URL");
+        let cookie_file =
+            crate::test_env::var("RELAY_E2E_COOKIE_FILE").expect("RELAY_E2E_COOKIE_FILE");
         assert!(
-            std::env::var("BUWIZ_TRUST_KEYS").is_ok(),
+            crate::test_env::var("BUWIZ_TRUST_KEYS").is_ok(),
             "BUWIZ_TRUST_KEYS"
         );
         let scratch = tempfile::tempdir().unwrap();
         let database = scratch.path().join("bir_data.db");
         let account = scratch.path().join("account.json");
-        temp_env::with_vars(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_DATABASE_PATH", Some(database.to_str().unwrap())),
                 (
@@ -6000,11 +9653,13 @@ mod tests {
         let before = crate::cloud_account::load_stored_account()
             .unwrap()
             .unwrap();
-        let rotated = tokio::task::spawn_blocking(|| {
+        let owner = crate::account_session::OwnerKey::of(&before).expect("the sign-in normalises");
+        let rotated = tokio::task::spawn_blocking(move || {
             crate::account_session::access_token(
                 &mut crate::cloud_account::BlockingHttp::new(),
                 crate::cloud_account::unix_now() + 20,
                 true,
+                &owner,
             )
         })
         .await
@@ -6342,7 +9997,7 @@ mod tests {
     async fn mandatory_fixture_dry_run_transport_submits_without_imap() {
         let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
         profile.email_tracking_enabled = true;
-        profile.imap_email = Some("codeitlikemiley@gmail.com".to_string());
+        profile.imap_email = Some("filer@example.com".to_string());
         let mut queued = crate::filing_queue::mandatory_lab_1601c_draft();
         queued.transition_to_queued().unwrap();
         let db = Arc::new(Mutex::new(
@@ -6360,7 +10015,7 @@ mod tests {
         assert_eq!(transport.calls().len(), 1);
         assert_eq!(
             transport.calls()[0].filename,
-            "00000000000000-1601Cv2018-092026#codeitlikemiley@gmail.com#.xml"
+            "00000000000000-1601Cv2018-092026#filer@example.com#.xml"
         );
         let submitted = db
             .lock()
@@ -6594,7 +10249,7 @@ mod tests {
     fn schedule_email_poll_uses_period_dashed_tin_and_optional_email() {
         let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
         profile.email_tracking_enabled = true;
-        profile.imap_email = Some("codeitlikemiley@gmail.com".to_string());
+        profile.imap_email = Some("filer@example.com".to_string());
         let draft = crate::filing_queue::mandatory_lab_1601c_draft();
         let db = Mutex::new(
             Database::open_in_memory_for_tests()
@@ -6629,11 +10284,11 @@ mod tests {
         );
         assert_eq!(
             jobs[0].name,
-            "Waiting for 1601C Sep 2026 confirmation for 000-000-000-00000 (codeitlikemiley@gmail.com)"
+            "Waiting for 1601C Sep 2026 confirmation for 000-000-000-00000 (filer@example.com)"
         );
         assert_eq!(
             jobs[0].command.as_deref(),
-            Some("bir_poll_email codeitlikemiley@gmail.com")
+            Some("bir_poll_email filer@example.com")
         );
         assert_eq!(jobs[0].status, "Queued");
         assert_eq!(jobs[0].job_type, "System");
@@ -6678,9 +10333,9 @@ mod tests {
         assert_eq!(
             names,
             vec![
-                "Waiting for 1601C Oct 2026 confirmation for 000-000-000-00000 (codeitlikemiley@gmail.com)"
+                "Waiting for 1601C Oct 2026 confirmation for 000-000-000-00000 (filer@example.com)"
                     .to_string(),
-                "Waiting for 1601C Sep 2026 confirmation for 000-000-000-00000 (codeitlikemiley@gmail.com)"
+                "Waiting for 1601C Sep 2026 confirmation for 000-000-000-00000 (filer@example.com)"
                     .to_string(),
             ]
         );
@@ -6948,6 +10603,105 @@ mod tests {
             .unwrap()
         }
 
+        /// A restored/moved row keeps the send evidence the backup carried, but not the
+        /// process-local claim: the worker may ask Buwiz about it, never send it again.
+        fn restore_held_without_the_claim(&self) {
+            let mut value: serde_json::Value =
+                serde_json::from_str(&stored_json(&self.db, self.form_code, &self.tin)).unwrap();
+            let object = value.as_object_mut().unwrap();
+            object.remove("submission_claim_token");
+            object.remove("submission_claimed_at");
+            object.remove("submission_claim_lease_until");
+            object.insert("restored_send_hold".to_string(), serde_json::json!(true));
+            self.db
+                .lock()
+                .unwrap()
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1 WHERE form_code = ?2 AND tin = ?3",
+                    rusqlite::params![value.to_string(), self.form_code, self.tin],
+                )
+                .unwrap();
+        }
+
+        /// A restored/moved row can also carry the claim itself. Keeping it is what
+        /// makes the human reconciliation exit important: the claim cannot be cancelled.
+        fn restore_held_keeping_the_claim(&self) {
+            let mut value: serde_json::Value =
+                serde_json::from_str(&stored_json(&self.db, self.form_code, &self.tin)).unwrap();
+            value
+                .as_object_mut()
+                .unwrap()
+                .insert("restored_send_hold".to_string(), serde_json::json!(true));
+            self.db
+                .lock()
+                .unwrap()
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1 WHERE form_code = ?2 AND tin = ?3",
+                    rusqlite::params![value.to_string(), self.form_code, self.tin],
+                )
+                .unwrap();
+        }
+
+        /// A restored row whose claim never reached the upload: no relay question
+        /// remains, yet the claim still blocks the ordinary cancel.
+        fn restore_held_before_upload(&self) {
+            let mut value: serde_json::Value =
+                serde_json::from_str(&stored_json(&self.db, self.form_code, &self.tin)).unwrap();
+            let object = value.as_object_mut().unwrap();
+            object.insert("restored_send_hold".to_string(), serde_json::json!(true));
+            object.remove("submission_put_started_at");
+            object.remove("relay_pending");
+            self.db
+                .lock()
+                .unwrap()
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1 WHERE form_code = ?2 AND tin = ?3",
+                    rusqlite::params![value.to_string(), self.form_code, self.tin],
+                )
+                .unwrap();
+        }
+
+        /// The person's Cancel queue verb for this stored row.
+        fn cancel(&self) -> Result<(), String> {
+            let db = self.db.lock().unwrap();
+            match self.path {
+                SendPath::Monthly1601C => {
+                    let draft = db
+                        .get_1601c_draft(&self.tin, self.year, self.period)
+                        .map_err(|error| error.to_string())?
+                        .ok_or("missing 1601C")?;
+                    db.cancel_queued_1601c_submission(&draft)
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                }
+                SendPath::Quarterly2551Q => {
+                    let draft = db
+                        .get_2551q_draft(&self.tin, self.year, self.period)
+                        .map_err(|error| error.to_string())?
+                        .ok_or("missing 2551Q")?;
+                    db.cancel_queued_2551q_submission(&draft)
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                }
+                SendPath::Generic => {
+                    let draft = db
+                        .get_queueable_draft::<TestForm>(
+                            &self.tin,
+                            self.year,
+                            i64::from(self.period),
+                        )
+                        .map_err(|error| error.to_string())?
+                        .ok_or("missing generic form")?;
+                    db.cancel_queued_queueable(&draft)
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                }
+            }
+        }
+
         /// The noted send, as if it had been noted `hours` ago.
         fn age_pending(&self, hours: i64) {
             let stored = self.read();
@@ -7016,6 +10770,120 @@ mod tests {
             relay_receipt: Some(BUWIZ_RECEIPT.into()),
             simulated: false,
         })
+    }
+
+    async fn restored_unclaimed_reconciled(
+        path: SendPath,
+        settles: fn(&bir_submit::PendingSend) -> crate::relay::Settlement,
+    ) -> Reconciled {
+        let queue = Queue::new(path);
+        queue.killed_during_the_send().await;
+        queue.restore_held_without_the_claim();
+        let next = RecordingSubmissionTransport::settling(TestTransportOutcome::BuwizSent, settles);
+        queue.run(&next).await;
+        let stored = queue.read();
+        let poll_jobs = poll_jobs(&queue.db);
+        let again = RecordingSubmissionTransport::buwiz(TestTransportOutcome::BuwizSent);
+        queue.run(&again).await;
+        Reconciled {
+            path,
+            stored,
+            asked: next.asked(),
+            sent_again: next.calls().len() + again.calls().len(),
+            poll_jobs,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_claimed_restored_send_cut_mid_upload_keeps_the_persons_exit_facts() {
+        for path in SEND_PATHS {
+            let queue = Queue::new(path);
+            queue.killed_during_the_send().await;
+            queue.restore_held_keeping_the_claim();
+            let killed = queue.read();
+            let token = killed
+                .token
+                .clone()
+                .expect("the interrupted send keeps its claim");
+            assert!(
+                queue.note(&token, None),
+                "{path:?}: no relay question remains"
+            );
+            let transport = RecordingSubmissionTransport::buwiz(TestTransportOutcome::BuwizSent);
+            queue.run(&transport).await;
+            assert!(transport.calls().is_empty(), "{path:?}: never sent again");
+            assert_eq!(
+                transport.asked(),
+                0,
+                "{path:?}: no relay record to ask about"
+            );
+            let stored = queue.read();
+            assert_eq!(stored.status, FilingStatus::Queued, "{path:?}");
+            assert!(stored.claimed && stored.put_started, "{path:?}");
+            assert!(
+                stored.pending.is_none(),
+                "{path:?}: the person can be asked"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_claimed_restored_send_buwiz_does_not_know_still_leaves_an_exit() {
+        fn gone(_: &bir_submit::PendingSend) -> crate::relay::Settlement {
+            crate::relay::Settlement::Gone
+        }
+        for path in SEND_PATHS {
+            let queue = Queue::new(path);
+            queue.killed_during_the_send().await;
+            queue.restore_held_keeping_the_claim();
+            let next =
+                RecordingSubmissionTransport::settling(TestTransportOutcome::BuwizSent, gone);
+            queue.run(&next).await;
+            assert_eq!(next.asked(), 1, "{path:?}: the stored relay id is asked");
+            assert!(next.calls().is_empty(), "{path:?}: never sent again");
+            let stored = queue.read();
+            assert_eq!(stored.status, FilingStatus::Queued, "{path:?}");
+            assert!(stored.claimed && stored.put_started, "{path:?}");
+            assert!(
+                stored.pending.is_none(),
+                "{path:?}: the person can be asked"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_claimed_restore_held_row_that_never_started_can_be_canceled() {
+        for path in SEND_PATHS {
+            let queue = Queue::new(path);
+            queue.killed_during_the_send().await;
+            queue.restore_held_before_upload();
+            let before = queue.read();
+            assert!(before.claimed && !before.put_started, "{path:?}");
+            queue
+                .cancel()
+                .unwrap_or_else(|error| panic!("{path:?}: cancel must work: {error}"));
+            let stored = queue.read();
+            assert_eq!(stored.status, FilingStatus::Draft, "{path:?}");
+            assert!(!stored.claimed, "{path:?}");
+            assert!(stored.pending.is_none(), "{path:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_restored_unclaimed_send_buwiz_confirms_is_kept_on_every_path() {
+        for path in SEND_PATHS {
+            let r = restored_unclaimed_reconciled(path, sent_receipt).await;
+            assert_eq!(r.asked, 1, "{path:?}: the stored relay id is asked");
+            assert_eq!(r.sent_again, 0, "{path:?}: never sent again");
+            assert_eq!(r.stored.status, FilingStatus::Submitted, "{path:?}");
+            assert_eq!(
+                r.stored.relay_receipt.as_deref(),
+                Some(BUWIZ_RECEIPT),
+                "{path:?}"
+            );
+            assert!(!r.stored.claimed, "{path:?}");
+            assert!(r.stored.pending.is_none(), "{path:?}");
+        }
     }
 
     #[tokio::test]
@@ -7373,6 +11241,10 @@ mod tests {
             Reconcile::Clear
         ));
         assert!(matches!(
+            reconcile_step(Settlement::Keep, &noted(24), now),
+            Reconcile::Keep
+        ));
+        assert!(matches!(
             reconcile_step(Settlement::Gone, &noted(0), now),
             Reconcile::Clear
         ));
@@ -7460,7 +11332,8 @@ mod tests {
     /// (what a desktop relaunch after a quit mid-send finds).
     #[test]
     fn a_send_dropped_mid_flight_keeps_its_claim_and_frees_its_job_key() {
-        const KEY: &str = "form:1601C:lifecycle-test:dropped-mid-send";
+        let _queue_turn = queue_transport_test_turn_blocking();
+        const KEY: &str = "fixed|form:1601C:lifecycle-test:dropped-mid-send";
         let profile = test_profile();
         let queued = queued_1601c_draft(&profile);
         let db = Arc::new(Mutex::new(Database::open_in_memory_for_tests().unwrap()));
@@ -7554,11 +11427,124 @@ mod tests {
         assert_eq!(after.submission_claim_token, claimed.submission_claim_token);
     }
 
+    /// A sign-out ends the worker while the relay is still holding A's send open. The send is
+    /// cancelled with its task: it stays a claimed send of A's room, and the room B's new worker
+    /// later opens carries neither that return nor a continuation of it. The hanging transport is
+    /// the mock relay that never answers; stopping the runtime is the worker end a sign-out performs.
+    #[test]
+    fn a_sign_out_mid_send_cancels_it_in_as_room_not_bs() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let profile = test_profile();
+        let queued_a = queued_1601c_draft(&profile);
+        let db_a = Arc::new(Mutex::new(Database::open_in_memory_for_tests().unwrap()));
+        let id_a = db_a
+            .lock()
+            .unwrap()
+            .save_queued_1601c_draft(&queued_a)
+            .unwrap();
+        let summary_a = queued_1601c_summary(id_a, &queued_a);
+        let (started, sending) = std::sync::mpsc::channel();
+        let relay = Arc::new(HangingTransport {
+            started: Mutex::new(started),
+            sends: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let runtime_a = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let (job_db, job_relay, job_profile) = (db_a.clone(), relay.clone(), profile.clone());
+        runtime_a.block_on(async move {
+            tokio::spawn(async move {
+                process_queued_1601c_with_transport(&summary_a, &job_profile, job_db, &*job_relay)
+                    .await;
+            });
+        });
+        sending
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("A's send is in flight");
+
+        // The sign-out's worker handoff drops the runtime at the send's open await.
+        runtime_a.shutdown_timeout(std::time::Duration::from_secs(1));
+        let stored_a = || {
+            db_a.lock()
+                .unwrap()
+                .get_1601c_draft(&queued_a.tin, queued_a.taxable_year, queued_a.month)
+                .unwrap()
+                .unwrap()
+        };
+        let cancelled = stored_a();
+        assert_eq!(cancelled.status, FilingStatus::Queued);
+        assert!(
+            cancelled.submission_claim_token.is_some(),
+            "still A's claim"
+        );
+        assert!(
+            cancelled.submission_put_started_at.is_some(),
+            "the started upload remains part of A's record"
+        );
+        assert!(cancelled.submitted_at.is_none(), "cancelled, never sent");
+
+        // B's room is a different database. Its worker can send B's own queued return, but it has
+        // no row or task for A's in-flight one, so nothing of that send continues there.
+        let db_b = Arc::new(Mutex::new(Database::open_in_memory_for_tests().unwrap()));
+        assert!(
+            db_b.lock()
+                .unwrap()
+                .get_1601c_draft(&queued_a.tin, queued_a.taxable_year, queued_a.month)
+                .unwrap()
+                .is_none(),
+            "B's room has no copy of A's send"
+        );
+        let mut queued_b = Form1601CDraft::new_from_profile(&profile, 2024, 6);
+        queued_b.any_taxes_withheld = false;
+        queued_b
+            .transition_to_queued()
+            .expect("B's reviewed 1601C draft should queue");
+        let id_b = db_b
+            .lock()
+            .unwrap()
+            .save_queued_1601c_draft(&queued_b)
+            .unwrap();
+        let b_transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(process_queued_1601c_with_transport(
+                &queued_1601c_summary(id_b, &queued_b),
+                &profile,
+                db_b.clone(),
+                &b_transport,
+            ));
+        assert_eq!(b_transport.calls().len(), 1, "B's own return sends");
+        let b_sent = db_b
+            .lock()
+            .unwrap()
+            .get_1601c_draft(&queued_b.tin, queued_b.taxable_year, queued_b.month)
+            .unwrap()
+            .unwrap();
+        assert!(b_sent.submitted_at.is_some(), "B's own send finished in B");
+        assert_eq!(
+            relay.sends.load(Ordering::SeqCst),
+            1,
+            "A's send did not continue"
+        );
+        let after_a = stored_a();
+        assert_eq!(after_a.status, FilingStatus::Queued);
+        assert_eq!(
+            after_a.submission_claim_token,
+            cancelled.submission_claim_token
+        );
+        assert!(after_a.submitted_at.is_none());
+    }
+
     /// A job the runtime drops before it ever ran still gives its key back: the guard is part of the task's future,
     /// not made inside it on the first poll.
     #[test]
     fn a_job_dropped_before_it_ever_ran_frees_its_key() {
-        const KEY: &str = "form:1601C:lifecycle-test:never-polled";
+        let _queue_turn = queue_transport_test_turn_blocking();
+        const KEY: &str = "fixed|form:1601C:lifecycle-test:never-polled";
         let ran = Arc::new(AtomicBool::new(false));
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -7599,7 +11585,7 @@ mod tests {
     #[test]
     fn each_loop_stops_on_its_own_signal_and_the_next_is_not_born_stopped() {
         const CHILD: &str = "BIR_CORE_CRON_LOOP_CHILD";
-        if std::env::var_os(CHILD).is_none() {
+        if crate::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -7636,7 +11622,7 @@ mod tests {
             };
             for engine in 1..=3 {
                 let stop = CronStop::new();
-                let job = tokio::spawn(run_cron_jobs(db.clone(), stop.clone()));
+                let job = tokio::spawn(run_cron_jobs(fixed_room_source(db.clone()), stop.clone()));
                 until_woken().await;
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                 assert!(!job.is_finished(), "engine {engine}: the loop runs");
@@ -7652,13 +11638,13 @@ mod tests {
                 );
             }
 
-            let job = tokio::spawn(start_cron_jobs(db.clone()));
+            let job = tokio::spawn(start_cron_jobs(fixed_room_source(db.clone())));
             until_woken().await;
             request_shutdown();
             assert!(shutdown_requested());
             tokio::time::timeout(bound, job).await.unwrap().unwrap();
             let stop = CronStop::new();
-            let job = tokio::spawn(run_cron_jobs(db.clone(), stop.clone()));
+            let job = tokio::spawn(run_cron_jobs(fixed_room_source(db.clone()), stop.clone()));
             until_woken().await;
             assert!(!shutdown_requested(), "a new loop starts unstopped");
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -7670,7 +11656,7 @@ mod tests {
             tokio::time::timeout(bound, job).await.unwrap().unwrap();
 
             // A loop called before a request and first polled after it is stopped by it.
-            let called = start_cron_jobs(db.clone());
+            let called = start_cron_jobs(fixed_room_source(db.clone()));
             request_shutdown();
             tokio::time::timeout(bound, called)
                 .await

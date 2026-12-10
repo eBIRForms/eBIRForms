@@ -18,6 +18,16 @@ use super::{FilingPeriod, FilingStatus};
 use crate::filing_queue::{QueueAuthSource, QueueAuthorization};
 use crate::penalties::PenaltyComponent;
 
+/// The filing generation of an original return. Amendment numbering is the
+/// app's own fact, never the editable "Amended Return?" answer.
+pub(crate) fn default_filing_generation() -> u64 {
+    1
+}
+
+pub(crate) fn filing_generation_is_default(generation: &u64) -> bool {
+    *generation == 1
+}
+
 /// How a send that did not end in a receipt leaves a queued return. The
 /// worker that held the claim (or was about to take it) decides. Every case
 /// but [`NoReceipt::Unknown`] proved that nothing reached the BIR.
@@ -70,11 +80,19 @@ pub(crate) fn held_until(
 }
 
 /// Status, queue authorization, network claim and retry state of one return.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct SubmissionLifecycle {
     pub status: FilingStatus,
     pub created_at: String,
     pub updated_at: String,
+    /// Which filing of this period this row is: 1 is the original, 2 its
+    /// first amendment, and so on. Written by the amendment action, never
+    /// inferred from the filer's editable amended-return answer.
+    #[serde(
+        default = "default_filing_generation",
+        skip_serializing_if = "filing_generation_is_default"
+    )]
+    pub filing_generation: u64,
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submitted_at: Option<String>,
@@ -109,6 +127,11 @@ pub struct SubmissionLifecycle {
     /// fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_pending: Option<String>,
+    /// A whole-database restore found send evidence on this row. The worker
+    /// may reconcile it, but never sends it again; only the person's explicit
+    /// requeue/revert clears this fact.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restored_send_hold: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -195,6 +218,44 @@ pub struct SubmissionLifecycle {
     pub trigger_date_model: bool,
 }
 
+impl std::fmt::Debug for SubmissionLifecycle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut debug = f.debug_struct("SubmissionLifecycle");
+        debug
+            .field("status", &self.status)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .field("submitted_at", &self.submitted_at)
+            .field("submitted_dry_run", &self.submitted_dry_run)
+            .field("submitted_via_relay", &self.submitted_via_relay)
+            .field("confirmed_at", &self.confirmed_at)
+            .field("receipt_id", &self.receipt_id)
+            .field("submission_attempts", &self.submission_attempts)
+            .field("next_retry_at", &self.next_retry_at);
+        for (name, value) in [
+            ("relay_receipt", self.relay_receipt.as_ref()),
+            ("relay_pending", self.relay_pending.as_ref()),
+            ("submission_filename", self.submission_filename.as_ref()),
+            ("submitted_payload", self.submitted_payload.as_ref()),
+            ("submission_error", self.submission_error.as_ref()),
+        ] {
+            if value.is_some() {
+                debug.field(name, &"•••");
+            }
+        }
+        if self.queue_authorization.is_some() {
+            debug.field("queue_authorization", &"•••");
+        }
+        if !self.profile_baseline.is_empty() {
+            debug.field("profile_baseline", &"•••");
+        }
+        if !self.kept.is_empty() {
+            debug.field("kept", &"•••");
+        }
+        debug.finish_non_exhaustive()
+    }
+}
+
 impl Default for SubmissionLifecycle {
     fn default() -> Self {
         let now = chrono::Utc::now().to_rfc3339();
@@ -202,11 +263,13 @@ impl Default for SubmissionLifecycle {
             status: FilingStatus::Draft,
             created_at: now.clone(),
             updated_at: now,
+            filing_generation: 1,
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
             relay_receipt: None,
             relay_pending: None,
+            restored_send_hold: false,
             confirmed_at: None,
             submission_filename: None,
             receipt_id: None,
@@ -254,6 +317,7 @@ impl SubmissionLifecycle {
     }
 
     fn mark_queued(&mut self, fingerprint: String, authorization: QueueAuthorization) {
+        self.restored_send_hold = false;
         self.queued_submission_fingerprint = Some(fingerprint);
         self.queue_authorization = Some(authorization);
         self.submitted_dry_run = false;
@@ -338,6 +402,7 @@ impl SubmissionLifecycle {
         self.queued_submission_fingerprint = None;
         self.queue_authorization = None;
         self.clear_claim();
+        self.restored_send_hold = false;
         self.submission_attempts = 0;
         self.submission_error = None;
         self.next_retry_at = None;

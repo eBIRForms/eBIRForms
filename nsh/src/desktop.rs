@@ -32,6 +32,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::sync::atomic::AtomicU64;
 #[cfg(any(not(target_os = "android"), test))]
 use std::thread::JoinHandle;
 #[cfg(any(not(target_os = "android"), test))]
@@ -549,35 +551,92 @@ fn listen(listener: TcpListener, stop: &AtomicBool) {
     }
 }
 
+/// Whether `pid` really is another copy of this executable. A stale port file can name a reused pid;
+/// Windows must never be asked to give foreground rights to an unrelated process.
+#[cfg(target_os = "windows")]
+fn pid_has_our_executable_image(pid: u32) -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_NAME_WIN32, QueryFullProcessImageNameW,
+    };
+
+    let normalize = |path: &str| {
+        path.strip_prefix(r"\\?\")
+            .unwrap_or(path)
+            .replace('/', "\\")
+            .to_ascii_lowercase()
+    };
+    let Some(ours) = std::env::current_exe()
+        .ok()
+        .map(|path| normalize(&path.display().to_string()))
+    else {
+        return false;
+    };
+    // SAFETY: opens the process only to ask for its image name, then closes the handle.
+    unsafe {
+        let process = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            Ok(process) => process,
+            Err(_) => return false,
+        };
+        let mut len = 1024u32;
+        let mut text = vec![0u16; len as usize];
+        let answered = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(text.as_mut_ptr()),
+            &mut len,
+        )
+        .is_ok();
+        let _ = CloseHandle(process);
+        answered && normalize(&String::from_utf16_lossy(&text[..len as usize])) == ours
+    }
+}
+
 /// Send "show" to the copy that is running. It may still be starting (it holds the lock a moment before it
 /// writes its port), so this tries for about three seconds.
 #[cfg(any(not(target_os = "android"), test))]
 fn ask_to_show(port_file: &Path) -> bool {
     for _ in 0..30 {
-        if let Some(port) = read_port(port_file)
+        if let Some((port, owner_pid)) = read_endpoint(port_file)
             && let Ok(mut stream) = TcpStream::connect_timeout(
                 &SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
                 Duration::from_millis(500),
             )
-            && stream.write_all(b"show\n").is_ok()
-            && stream.flush().is_ok()
         {
-            return true;
+            // Windows refuses a foreground move from a process that is not allowed it. The copy going away
+            // explicitly allows the running copy before asking it to show itself; without this the window is
+            // raised inside its own process but stays behind the window the person launched from.
+            #[cfg(target_os = "windows")]
+            if let Some(pid) = owner_pid.filter(|pid| pid_has_our_executable_image(*pid)) {
+                unsafe {
+                    let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid);
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
+            let _ = owner_pid;
+            if stream.write_all(b"show\n").is_ok() && stream.flush().is_ok() {
+                return true;
+            }
         }
         std::thread::sleep(Duration::from_millis(100));
     }
     false
 }
 
+/// The loopback port, and the running copy's process id when this or a newer build wrote it. Older port files
+/// may hold only the port: the signal still works there, only Windows' foreground permission cannot be granted.
 #[cfg(any(not(target_os = "android"), test))]
+fn read_endpoint(port_file: &Path) -> Option<(u16, Option<u32>)> {
+    let text = fs::read_to_string(port_file).ok()?;
+    let mut lines = text.lines();
+    let port = lines.next()?.trim().parse().ok()?;
+    let pid = lines.next().and_then(|line| line.trim().parse().ok());
+    Some((port, pid))
+}
+
+#[cfg(test)]
 fn read_port(port_file: &Path) -> Option<u16> {
-    fs::read_to_string(port_file)
-        .ok()?
-        .lines()
-        .next()?
-        .trim()
-        .parse()
-        .ok()
+    read_endpoint(port_file).map(|(port, _)| port)
 }
 
 /// How a launch decides whether the guard applies: `BIR_SINGLE_INSTANCE` says (`1`/`on`/`true`/`yes` forces it, even in a
@@ -654,7 +713,7 @@ pub(crate) fn prepare_process_at(database: &Path) -> bool {
 /// locking a file the process never opens); or the owner's data (never written beside, as the door refuses it).
 #[cfg(any(not(target_os = "android"), test))]
 fn guarded_database() -> Option<PathBuf> {
-    let setting = std::env::var("BIR_SINGLE_INSTANCE").ok();
+    let setting = bir_core::test_env::var("BIR_SINGLE_INSTANCE").ok();
     if !guard_wanted(setting.as_deref(), bir_core::db::test_environment())
         || crate::door::scratch_database_wanted()
     {
@@ -666,10 +725,194 @@ fn guarded_database() -> Option<PathBuf> {
         .then_some(database)
 }
 
+// ---------------------------------------------------------------- desktop screen lock
+
+/// Every macOS screen lock or unlock notice heard by this process. Unlock counts too: a notice lost while the screen was
+/// down must never leave filing data visible when the person comes back.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+static SCREEN_LOCKS: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn note_screen_lock() {
+    SCREEN_LOCKS.fetch_add(1, Ordering::SeqCst);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn screen_lock_count() -> u64 {
+    SCREEN_LOCKS.load(Ordering::SeqCst)
+}
+
+#[cfg(target_os = "windows")]
+fn screen_lock_count() -> u64 {
+    crate::os_login::screen_lock_count()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+fn screen_lock_count() -> u64 {
+    0
+}
+
+#[cfg(target_os = "macos")]
+mod screen_lock_notices {
+    use std::ffi::c_void;
+    use std::sync::Once;
+
+    use objc2_foundation::NSString;
+
+    use super::note_screen_lock;
+
+    /// The undocumented distributed-notification names this build listens for. They are one constant so a typo in
+    /// either name is tested beside the registration that uses it.
+    pub(super) const NOTICE_NAMES: [&str; 2] =
+        ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"];
+
+    type CFNotificationCenterRef = *mut c_void;
+    type CFTypeRef = *const c_void;
+    type Callback =
+        extern "C" fn(CFNotificationCenterRef, *mut c_void, CFTypeRef, CFTypeRef, CFTypeRef);
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFNotificationCenterGetDistributedCenter() -> CFNotificationCenterRef;
+        fn CFNotificationCenterAddObserver(
+            center: CFNotificationCenterRef,
+            observer: *const c_void,
+            callback: Callback,
+            name: CFTypeRef,
+            object: CFTypeRef,
+            suspension_behavior: isize,
+        );
+    }
+
+
+    extern "C" fn heard(
+        _center: CFNotificationCenterRef,
+        _observer: *mut c_void,
+        _name: CFTypeRef,
+        _object: CFTypeRef,
+        _info: CFTypeRef,
+    ) {
+        note_screen_lock();
+    }
+
+    fn install_registered() {
+        static ONCE: Once = Once::new();
+        static OBSERVER: u8 = 0;
+        ONCE.call_once(|| {
+            // SAFETY: CoreFoundation's process-wide distributed center is safe to ask for; null is handled before use.
+            let center = unsafe { CFNotificationCenterGetDistributedCenter() };
+            if center.is_null() {
+                return;
+            }
+            for name in NOTICE_NAMES {
+                // CFString and NSString are toll-free bridged. The registration is process-lifetime, so the strings are too.
+                let name = Box::leak(Box::new(NSString::from_str(name)));
+                // SAFETY: the center is non-null, the observer and callback/name pointers outlive the process-lifetime
+                // registration, and the constants are CoreFoundation's own distributed-notification suspension behavior.
+                unsafe {
+                    CFNotificationCenterAddObserver(
+                        center,
+                        (&OBSERVER as *const u8).cast_mut().cast(),
+                        heard,
+                        (&**name as &NSString) as *const NSString as CFTypeRef,
+                        std::ptr::null(),
+                        4, // CFNotificationSuspensionBehaviorDeliverImmediately
+                    );
+                }
+            }
+        });
+    }
+
+    /// Distributed-notification callbacks run in the registering thread's run loop. Register on the main queue:
+    /// the module itself loads on an engine thread whose run loop is not the app's event loop.
+    pub(super) fn install() {
+        dispatch2::DispatchQueue::main().exec_async(install_registered);
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod screen_lock_notices {
+    use std::sync::Once;
+
+    use super::note_screen_lock;
+
+    /// systemd's object-path escaping: alphanumerics pass, a leading digit and every other byte is `_xx` hex.
+    pub(super) fn escape_session_id(id: &str) -> String {
+        let mut out = String::with_capacity(id.len());
+        for (index, byte) in id.bytes().enumerate() {
+            let plain = byte.is_ascii_alphanumeric() && !(index == 0 && byte.is_ascii_digit());
+            if plain {
+                out.push(byte as char);
+            } else {
+                out.push_str(&format!("_{byte:02x}"));
+            }
+        }
+        out
+    }
+
+    /// The sign-in's own logind session object path for `XDG_SESSION_ID`.
+    pub(super) fn session_object_path(session_id: &str) -> String {
+        format!("/org/freedesktop/login1/session/{}", escape_session_id(session_id))
+    }
+
+    /// One install per process. A sessionless process (no `XDG_SESSION_ID`) subscribes to nothing.
+    pub(super) fn install() {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(|| {
+            let Some(id) = std::env::var("XDG_SESSION_ID").ok().filter(|id| !id.is_empty()) else {
+                return;
+            };
+            let path = session_object_path(&id);
+            std::thread::spawn(move || follow(&path));
+        });
+    }
+
+    /// Follows the session's Lock and Unlock signals on a glib loop of this thread's own: the registration
+    /// runs on an engine thread whose context is not the app's event loop, so the loop is a private one.
+    /// The subscription names no sender — like macOS's distributed notification centre, whoever posts the
+    /// notice counts: a forged one can only ever lock the app, which is the safe direction.
+    fn follow(path: &str) {
+        use gtk4::gio;
+        use gtk4::glib;
+
+        let context = glib::MainContext::new();
+        let run = context.with_thread_default(|| {
+            let connection = match gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) {
+                Ok(connection) => connection,
+                Err(_) => return, // no system bus: the documented limit
+            };
+            // The subscription must outlive the loop that delivers its signals; the loop is process-lifetime.
+            std::mem::forget(connection.subscribe_to_signal(
+                None,
+                Some("org.freedesktop.login1.Session"),
+                None,
+                Some(path),
+                None,
+                gtk4::gio::DBusSignalFlags::NONE,
+                move |signal| {
+                    if signal.signal_name == "Lock" || signal.signal_name == "Unlock" {
+                        note_screen_lock();
+                    }
+                },
+            ));
+            glib::MainLoop::new(Some(&context), false).run();
+        });
+        if run.is_err() {
+            eprintln!("eBIRForms: could not follow the logind session lock signals on this thread.");
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+mod screen_lock_notices {
+    pub(super) fn install() {}
+}
+
 /// The launch's guard, from the registration of the native module (before any window opens): a second copy on
 /// the same database tells the first to come forward and ends here.
 #[cfg(any(not(target_os = "android"), test))]
 pub(crate) fn prepare_process() {
+    screen_lock_notices::install();
     let Some(database) = guarded_database() else {
         let _ = INSTANCE.set((InstanceState::NotNeeded, None));
         return;
@@ -696,6 +939,12 @@ pub struct DesktopPoll {
     pub menu_revision: u32,
     /// The script last said the main window is up (`shell_set_chrome`).
     pub chrome_open: bool,
+    /// Counts the screen locks and unlocks reported since the process started (macOS distributed notices,
+    /// Linux logind session notices, Windows session reports; other desktops report nothing yet).
+    pub screen_locks: u64,
+    /// Counts the server-ended sign-ins whose close ran in this process. The shell compares generations,
+    /// so an open page need not make another host call before the account gate returns.
+    pub server_ended_notice: u64,
 }
 
 /// How the one-copy guard stands in this process.
@@ -765,6 +1014,17 @@ fn set_dock_icon(shown: bool) {
 #[cfg(not(target_os = "macos"))]
 fn set_dock_icon(_shown: bool) {}
 
+fn poll_with_screen_locks(screen_locks: u64) -> DesktopPoll {
+    mailbox(|mailbox| DesktopPoll {
+        activate: ACTIVATE.swap(false, Ordering::SeqCst),
+        update_commands: mailbox.take_commands(),
+        menu_revision: mailbox.menu_revision,
+        chrome_open: mailbox.chrome_open,
+        screen_locks,
+        server_ended_notice: bir_app_api::session::server_ended_notice(),
+    })
+}
+
 /// The desktop shell's door to Rust: what the menu, tray and updater of `nsh/shell/desktop` need and TSX cannot know.
 /// Only that folder imports it.
 #[module]
@@ -806,12 +1066,15 @@ impl Desktop {
 
     /// What changed since the last call: a second launch asking for the window, updater requests, menu refreshes.
     pub fn poll() -> DesktopPoll {
-        mailbox(|mailbox| DesktopPoll {
-            activate: ACTIVATE.swap(false, Ordering::SeqCst),
-            update_commands: mailbox.take_commands(),
-            menu_revision: mailbox.menu_revision,
-            chrome_open: mailbox.chrome_open,
-        })
+        poll_with_screen_locks(screen_lock_count())
+    }
+
+    /// Starts the Windows session-lock watch, once, on the main thread: the desktop shell asks when it mounts, so
+    /// the 250 ms poll never queues window work itself (the kit's main-thread queue needs a reactive runtime the
+    /// poll does not have). Does nothing off Windows.
+    pub fn start_session_watch(cx: &mut nsh_core::prelude::ModuleCx) {
+        tracing::info!("os_login: the desktop shell asked for the session watch");
+        drop(cx.run_on_main_thread(crate::os_login::start_session_watch_on_main_thread));
     }
 
     /// Says what the updater is doing: `bir.update_status()` answers it. Throws for a phase the page does not know.
@@ -855,6 +1118,47 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
+    /// The desktop poll reads the screen-lock count outside any reactive runtime (a JS timer):
+    /// counting must never ask for one. Red before the Windows session watch left the poll path.
+    #[test]
+    fn the_screen_lock_count_needs_no_reactive_runtime() {
+        let _ = super::screen_lock_count();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_screen_lock_observers_use_both_apple_names() {
+        assert_eq!(
+            screen_lock_notices::NOTICE_NAMES,
+            ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_screen_lock_or_unlock_notice_counts_as_a_lock_event() {
+        let before = screen_lock_count();
+        note_screen_lock();
+        assert_eq!(screen_lock_count(), before + 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn logind_session_path_escapes_like_systemd() {
+        use super::screen_lock_notices::session_object_path;
+        assert_eq!(session_object_path("c1"), "/org/freedesktop/login1/session/c1");
+        assert_eq!(session_object_path("1"), "/org/freedesktop/login1/session/_31");
+        assert_eq!(session_object_path("user-1000"), "/org/freedesktop/login1/session/user_2d1000");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_screen_lock_notice_counts() {
+        let before = super::screen_lock_count();
+        super::note_screen_lock();
+        assert_eq!(super::screen_lock_count(), before + 1);
+    }
+
     #[test]
     fn the_dock_icon_follows_the_window_but_never_brings_a_background_run_forward() {
         use super::next_policy;
@@ -1033,7 +1337,7 @@ mod tests {
         let _turn = serial();
         let (folder, database) = scratch();
         let named = database.display().to_string();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("EBIR_TEST_ENV", Some("1")),
@@ -1073,14 +1377,21 @@ mod tests {
                     crate::door::call("dismiss_update", vec![]).expect("dismiss");
                     crate::door::call("shell_set_chrome", vec![json!(true)]).expect("chrome");
 
-                    let seen = Desktop::poll();
+                    // Desktop::poll also reads the platform screen-lock watcher, which needs the engine's
+                    // main-thread queue; the mailbox half this test proves does not.
+                    let seen = poll_with_screen_locks(0);
                     assert_eq!(seen.update_commands, ["check", "install", "dismiss"]);
                     assert!(seen.chrome_open);
+                    assert_eq!(
+                        seen.server_ended_notice,
+                        bir_app_api::session::server_ended_notice(),
+                        "the recurring shell tick must carry the server-ended generation even when no host call follows"
+                    );
                     assert!(
                         seen.menu_revision >= 1,
                         "the chrome switch and the refresh were counted"
                     );
-                    let again = Desktop::poll();
+                    let again = poll_with_screen_locks(0);
                     assert!(again.update_commands.is_empty(), "each command comes once");
                     assert_eq!(again.menu_revision, seen.menu_revision);
 
@@ -1346,7 +1657,7 @@ mod tests {
                 ("EBIR_TEST_ENV", test_env),
                 ("BIR_DATABASE_PATH", path),
             ];
-            temp_env::with_vars(vars, || {
+            bir_core::test_env::with_vars_scoped(vars, || {
                 bir_core::db::set_database_path_override(None);
                 guards::with_home_for_test(folder.path(), guarded_database)
             })
@@ -1395,6 +1706,11 @@ mod tests {
         };
         assert!(lock_path(&database).exists());
         assert_eq!(read_port(&port_path(&database)), Some(first.port()));
+        assert_eq!(
+            read_endpoint(&port_path(&database)),
+            Some((first.port(), Some(std::process::id()))),
+            "the second launch needs the running copy's process id to allow its foreground move"
+        );
 
         match claim(&database) {
             Claim::Running { notified } => assert!(notified, "the first copy answered"),
@@ -1454,7 +1770,29 @@ mod tests {
 
     #[test]
     fn a_launch_on_the_owners_folders_writes_nothing_there() {
-        let _turn = serial();
+        const CHILD: &str = "NSH_DESKTOP_OWNER_FOLDERS_CHILD";
+        const TEST: &str = "desktop::tests::a_launch_on_the_owners_folders_writes_nothing_there";
+        if bir_core::test_env::var_os(CHILD).is_none() {
+            // This launch proof owns the process environment. In the shared test process another
+            // engine test can read BIR_DATABASE_PATH while temp_env has it pointing here and create
+            // the very folder this test is proving untouched.
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", TEST, "--nocapture"])
+                .env(CHILD, "1")
+                .env_remove("BIR_DATABASE_PATH")
+                .env_remove("BIR_DEVICE_DIR")
+                .env_remove("BIR_SINGLE_INSTANCE")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}
+{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
         let home = tempfile::tempdir().expect("home");
         for relative in [
             "Library/Group Containers/group.dev.goldcoders.bir",
@@ -1463,7 +1801,7 @@ mod tests {
         ] {
             let database = home.path().join(relative).join("bir_data.db");
             let named = database.display().to_string();
-            temp_env::with_vars(
+            bir_core::test_env::with_vars_scoped(
                 [
                     ("BIR_SINGLE_INSTANCE", Some("1")),
                     ("BIR_DATABASE_PATH", Some(named.as_str())),
@@ -1483,8 +1821,8 @@ mod tests {
     #[test]
     fn child_process() {
         let (Some(database), Ok(mode)) = (
-            std::env::var_os("NSH_DESKTOP_TEST_DB"),
-            std::env::var("NSH_DESKTOP_TEST_MODE"),
+            bir_core::test_env::var_os("NSH_DESKTOP_TEST_DB"),
+            bir_core::test_env::var("NSH_DESKTOP_TEST_MODE"),
         ) else {
             return;
         };

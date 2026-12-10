@@ -19,7 +19,7 @@ for (const { name, size } of SIZES) {
     await app.waitFor("id:logs-section");
     expectTexts(app, [
       "ebirforms.2026-11-15.log · 8 lines",
-      "A whole number of exactly 9, 12 or 14 digits is masked in logs even when it's a reference number.",
+      "Logs mask TINs as ***-***-789 plus any branch, including dashed, dotted, slashed, underscored or spaced groups and a compact 13-digit TIN beside the word TIN; email local parts as pa•••@example.com; bearer tokens, passwords, keys and recovery codes as [redacted]. Whole numbers of exactly 9, 12 or 14 digits are masked even when they are reference numbers.",
     ]);
     const lines = () => app.texts().filter((t) => /^2026-11-15T|^a continuation/.test(t));
     expect(lines()).toHaveLength(8);

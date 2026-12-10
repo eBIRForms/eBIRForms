@@ -56,6 +56,7 @@ Desktop.ini
 
 *.lock
 !/Cargo.lock
+!/nsh/nsh.lock
 
 # AI Agent Artifacts & Scratchpads
 .scratch/
@@ -168,3 +169,7 @@ node_modules/
 
 # The iOS App Store provisioning profile: kept outside the repository and copied in at build time (docs/platforms/ios.md).
 assets/ios/embedded.mobileprovision
+
+# mshta capture driver scratch folders
+tools/mshta-capture/driver/.work/
+**/.work/

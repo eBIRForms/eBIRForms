@@ -88,6 +88,12 @@ try {
         }
     }
 
+    & $Python (Join-Path $PSScriptRoot 'audit_msix_no_agent.py') --package-root $stage
+    $agentAuditExitCode = $LASTEXITCODE
+    if ($agentAuditExitCode -ne 0) {
+        throw "audit_msix_no_agent.py failed with exit code $agentAuditExitCode"
+    }
+
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (-not (Test-Path $vswhere)) {
         throw "vswhere.exe was not found: $vswhere"
@@ -216,21 +222,22 @@ try {
     if (-not (Test-Path $makeAppx)) {
         throw "MakeAppx.exe was not found in the newest Windows SDK: $makeAppx"
     }
-    if (Test-Path $makePri) {
-        Write-Host "Generating resources.pri for advanced tile icons..."
-        & $makePri createconfig /cf (Join-Path $stage 'priconfig.xml') /dq en-US /pv 10.0.0 /o
-        $makePriExitCode = $LASTEXITCODE
-        if ($makePriExitCode -ne 0) {
-            throw "MakePri createconfig failed with exit code $makePriExitCode"
-        }
-        & $makePri new /pr $stage /cf (Join-Path $stage 'priconfig.xml') `
-            /in 'GOLDCODERSCORP.ebirforms' /of (Join-Path $stage 'resources.pri') /o
-        $makePriExitCode = $LASTEXITCODE
-        if ($makePriExitCode -ne 0) {
-            throw "MakePri new failed with exit code $makePriExitCode"
-        }
-        Remove-Item (Join-Path $stage 'priconfig.xml') -Force
+    if (-not (Test-Path $makePri)) {
+        throw "MakePri.exe was not found in the newest Windows SDK: $makePri"
     }
+    Write-Host "Generating resources.pri for advanced tile icons..."
+    & $makePri createconfig /cf (Join-Path $stage 'priconfig.xml') /dq en-US /pv 10.0.0 /o
+    $makePriExitCode = $LASTEXITCODE
+    if ($makePriExitCode -ne 0) {
+        throw "MakePri createconfig failed with exit code $makePriExitCode"
+    }
+    & $makePri new /pr $stage /cf (Join-Path $stage 'priconfig.xml') `
+        /in 'GOLDCODERSCORP.ebirforms' /of (Join-Path $stage 'resources.pri') /o
+    $makePriExitCode = $LASTEXITCODE
+    if ($makePriExitCode -ne 0) {
+        throw "MakePri new failed with exit code $makePriExitCode"
+    }
+    Remove-Item (Join-Path $stage 'priconfig.xml') -Force
 
     if (Test-Path $outFullPath) {
         Remove-Item -LiteralPath $outFullPath -Force

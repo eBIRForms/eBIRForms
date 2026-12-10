@@ -16,6 +16,25 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use tracing::info;
 
+/// The live listeners' cancel flags (F4): when the room a consent was started in closes, the
+/// callback it waits for is no longer wanted — a grant completing afterwards belongs to nobody.
+static LISTENERS: std::sync::LazyLock<
+    std::sync::Mutex<Vec<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
+
+/// Cancel every listener waiting now: each answers Err and its thread exits. Called when the
+/// room closes (a sign-out, a switch), so a consent page still open in the browser cannot
+/// complete into whatever account signs in next.
+pub fn cancel_listeners() {
+    for flag in LISTENERS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .drain(..)
+    {
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// How long the sign-in waits for Google's redirect.
 pub const CALLBACK_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
@@ -34,41 +53,125 @@ const CONNECTION_TIMEOUT: Duration = Duration::from_secs(5);
 ///
 /// Returns `(port, receiver)` where `receiver` yields the authorization code after Google redirects with the
 /// expected OAuth state, or an error: cancelled, refused by Google, or the 5-minute timeout.
+#[cfg(test)]
 pub fn start_callback_server(
     expected_state: String,
 ) -> Result<(u16, mpsc::Receiver<Result<String, String>>), anyhow::Error> {
     start_callback_server_until(expected_state, CALLBACK_TIMEOUT)
 }
 
+#[cfg(test)]
 fn start_callback_server_until(
     expected_state: String,
     timeout: Duration,
 ) -> Result<(u16, mpsc::Receiver<Result<String, String>>), anyhow::Error> {
+    let (port, pending) = bind_callback_server_until(expected_state, timeout)?;
+    Ok((port, pending.start()))
+}
+
+/// A bound loopback listener whose serving thread has not started yet.
+///
+/// The consent link needs the port before the browser is opened, but a browser that fails to open must not leave a
+/// thread waiting on it. Keep the listener in this state until the opener answers; dropping it here closes the port.
+struct CallbackServerBindInner {
+    listener: TcpListener,
+    expected_state: String,
+    timeout: Duration,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+pub(crate) struct CallbackServerBind {
+    inner: Option<CallbackServerBindInner>,
+}
+
+impl CallbackServerBind {
+    /// Starts the callback wait. Call only after the browser opener has answered success.
+    pub(crate) fn start(mut self) -> mpsc::Receiver<Result<String, String>> {
+        let inner = self.inner.take().expect("a callback bind starts once");
+        let (tx, rx) = mpsc::channel::<Result<String, String>>();
+        let listener = inner.listener;
+        let expected_state = inner.expected_state;
+        let timeout = inner.timeout;
+        let cancel = inner.cancel;
+        let prune = cancel.clone();
+        std::thread::spawn(move || {
+            let outcome = wait_for_callback(
+                &listener,
+                &expected_state,
+                Instant::now() + timeout,
+                &cancel,
+            );
+            prune_listener(&prune);
+            let _ = tx.send(outcome);
+            // Listener drops here, freeing the port
+        });
+        rx
+    }
+}
+
+impl Drop for CallbackServerBind {
+    fn drop(&mut self) {
+        if let Some(inner) = self.inner.take() {
+            prune_listener(&inner.cancel);
+        }
+    }
+}
+
+fn prune_listener(flag: &std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    LISTENERS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .retain(|other| !std::sync::Arc::ptr_eq(other, flag));
+}
+
+/// Bind the loopback callback port without starting its wait.
+pub(crate) fn bind_callback_server(
+    expected_state: String,
+) -> Result<(u16, CallbackServerBind), anyhow::Error> {
+    bind_callback_server_until(expected_state, CALLBACK_TIMEOUT)
+}
+
+fn bind_callback_server_until(
+    expected_state: String,
+    timeout: Duration,
+) -> Result<(u16, CallbackServerBind), anyhow::Error> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
-    let (tx, rx) = mpsc::channel::<Result<String, String>>();
+    info!("OAuth callback server bound on 127.0.0.1:{}", port);
 
-    info!("OAuth callback server listening on 127.0.0.1:{}", port);
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    LISTENERS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push(cancel.clone());
 
-    std::thread::spawn(move || {
-        let outcome = wait_for_callback(&listener, &expected_state, Instant::now() + timeout);
-        let _ = tx.send(outcome);
-        // Listener drops here, freeing the port
-    });
-
-    Ok((port, rx))
+    Ok((
+        port,
+        CallbackServerBind {
+            inner: Some(CallbackServerBindInner {
+                listener,
+                expected_state,
+                timeout,
+                cancel,
+            }),
+        },
+    ))
 }
 
 fn wait_for_callback(
     listener: &TcpListener,
     expected_state: &str,
     deadline: Instant,
+    cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<String, String> {
     while Instant::now() < deadline {
+        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("the sign-in this consent was started for is closed".to_owned());
+        }
         match listener.accept() {
             Ok((stream, _addr)) => {
-                if let Some(outcome) = answer(stream, expected_state, deadline) {
+                if let Some(outcome) = answer(stream, expected_state, deadline, cancel) {
                     return outcome;
                 }
             }
@@ -86,6 +189,7 @@ fn answer(
     mut stream: TcpStream,
     expected_state: &str,
     deadline: Instant,
+    cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Option<Result<String, String>> {
     // One connection gets at most CONNECTION_TIMEOUT, and never past the callback's own deadline.
     let until = (Instant::now() + CONNECTION_TIMEOUT).min(deadline);
@@ -98,8 +202,18 @@ fn answer(
         return Some(Err(format!("OAuth callback server failed: {error}")));
     }
     let request = read_request(&mut stream, until);
+    if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+        return Some(Err(
+            "the sign-in this consent was started for is closed".to_owned()
+        ));
+    }
     match classify(&request, expected_state) {
         Callback::Code(code) => {
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                return Some(Err(
+                    "the sign-in this consent was started for is closed".to_owned()
+                ));
+            }
             respond(
                 &mut stream,
                 until,
@@ -107,7 +221,13 @@ fn answer(
                 "text/html; charset=utf-8",
                 SUCCESS_HTML,
             );
-            Some(Ok(code))
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                Some(Err(
+                    "the sign-in this consent was started for is closed".to_owned()
+                ))
+            } else {
+                Some(Ok(code))
+            }
         }
         Callback::Cancelled => {
             respond(
@@ -360,6 +480,33 @@ mod tests {
     const STATE: &str = "expected state";
 
     #[test]
+    fn a_callback_after_cancel_is_never_accepted() {
+        // F4: the room the consent was started in has closed — the listener answers Err and the
+        // late callback connects to nothing.
+        let _turn = server_test_turn();
+        let (port, rx) = start_callback_server(STATE.into()).unwrap();
+        assert!(
+            get(port, "/favicon.ico").starts_with("HTTP/1.1 404"),
+            "positive control: the listener accepts before the cancel"
+        );
+        cancel_listeners();
+        let answer = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the cancelled listener must answer");
+        assert_eq!(
+            answer,
+            Err("the sign-in this consent was started for is closed".to_owned())
+        );
+        for _ in 0..50 {
+            if TcpStream::connect(("127.0.0.1", port)).is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the listener is still accepting after the cancel");
+    }
+
+    #[test]
     fn a_callback_with_our_state_gives_the_decoded_code() {
         let request = "GET /?code=a%2Fb&state=expected%20state&scope=x HTTP/1.1\r\n";
         assert_eq!(classify(request, STATE), Callback::Code("a/b".into()));
@@ -428,8 +575,17 @@ mod tests {
         rx.recv_timeout(Duration::from_secs(10)).unwrap()
     }
 
+    static SERVER_TEST_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn server_test_turn() -> std::sync::MutexGuard<'static, ()> {
+        SERVER_TEST_TURN
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     #[test]
     fn the_server_waits_past_a_favicon_and_returns_the_code() {
+        let _turn = server_test_turn();
         let (port, rx) = start_callback_server(STATE.into()).unwrap();
         assert!(get(port, "/favicon.ico").starts_with("HTTP/1.1 404"));
         assert!(get(port, "/?code=the-code&state=expected%20state").starts_with("HTTP/1.1 200"));
@@ -438,6 +594,7 @@ mod tests {
 
     #[test]
     fn a_request_split_across_writes_is_read_whole() {
+        let _turn = server_test_turn();
         let (port, rx) = start_callback_server(STATE.into()).unwrap();
         let answer = send(
             port,
@@ -454,6 +611,7 @@ mod tests {
 
     #[test]
     fn a_callback_with_another_state_does_not_end_the_sign_in() {
+        let _turn = server_test_turn();
         let (port, rx) = start_callback_server(STATE.into()).unwrap();
         assert!(get(port, "/?code=stolen&state=guess").starts_with("HTTP/1.1 400"));
         assert!(rx.try_recv().is_err(), "still waiting");
@@ -463,6 +621,7 @@ mod tests {
 
     #[test]
     fn the_server_reports_cancel_and_refusal() {
+        let _turn = server_test_turn();
         let (port, rx) = start_callback_server(STATE.into()).unwrap();
         assert!(
             get(port, "/?error=access_denied&state=expected%20state").starts_with("HTTP/1.1 200")
@@ -480,6 +639,7 @@ mod tests {
 
     #[test]
     fn a_slow_sender_is_cut_off_and_the_callback_behind_it_succeeds() {
+        let _turn = server_test_turn();
         let (port, rx) = start_callback_server(STATE.into()).unwrap();
         let started = Instant::now();
         // One byte a second, for longer than a connection may take.
@@ -511,6 +671,7 @@ mod tests {
 
     #[test]
     fn the_deadline_ends_the_wait_even_while_a_slow_sender_is_connected() {
+        let _turn = server_test_turn();
         let deadline = Duration::from_millis(1500);
         let (port, rx) = start_callback_server_until(STATE.into(), deadline).unwrap();
         let started = Instant::now();
@@ -526,8 +687,48 @@ mod tests {
 
     #[test]
     fn the_server_gives_up_after_its_timeout() {
+        let _turn = server_test_turn();
         let (_port, rx) =
             start_callback_server_until(STATE.into(), Duration::from_millis(300)).unwrap();
         assert_eq!(outcome(&rx), Err(CALLBACK_TIMED_OUT.into()));
+    }
+
+    fn listener_count() -> usize {
+        LISTENERS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .len()
+    }
+
+    #[test]
+    fn a_finished_wait_and_an_unstarted_bind_leave_no_listener_flag() {
+        let _turn = server_test_turn();
+        let before = listener_count();
+        let (port, rx) = start_callback_server(STATE.into()).unwrap();
+        assert!(get(port, "/?code=the-code&state=expected%20state").starts_with("HTTP/1.1 200"));
+        assert_eq!(outcome(&rx), Ok("the-code".into()));
+        assert_eq!(listener_count(), before, "a finished wait is pruned");
+
+        let (_port, bind) = bind_callback_server(STATE.into()).unwrap();
+        drop(bind);
+        assert_eq!(listener_count(), before, "an unstarted bind is pruned");
+    }
+
+    #[test]
+    fn a_cancel_during_the_callback_read_refuses_the_code() {
+        let _turn = server_test_turn();
+        let (port, rx) = start_callback_server(STATE.into()).unwrap();
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.set_nodelay(true).unwrap();
+        stream.write_all(b"GET /?code=the-co").unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        cancel_listeners();
+        stream
+            .write_all(b"de&state=expected%20state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            .unwrap();
+        assert_eq!(
+            outcome(&rx),
+            Err("the sign-in this consent was started for is closed".into())
+        );
     }
 }

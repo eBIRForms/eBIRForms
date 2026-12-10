@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "The flows this week's work touched, on a fresh scratch database: first-run sign-up with the ZIP and RDO pickers, a tax year with 2551Q, every screen, 2551Q money boxes (a zero box, a filled one, Item 16 with Amended Yes and No), Queue in the dry-run test build, a schedule row deleted, the birth date, Log out. Variants per target where a platform needs its own steps (the Linux window shows the narrow layout). Run with `just e2e <target> smoke --allow-send` under EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1; see docs/proof/E2E.md.",
+ "description": "The flows this week's work touched, on a fresh scratch database: first-run sign-up with the ZIP and RDO pickers, a tax year with 2551Q, every screen, 2551Q money boxes (a zero box, a filled one, Item 16 with Amended Yes and No), a schedule row deleted, Queue in the dry-run test build, the birth date, Log out. Variants per target where a platform needs its own steps (the Linux window shows the narrow layout). Run with `just e2e <target> smoke` under EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1; see docs/proof/E2E.md.",
  "params": {
   "tin": "11111111400000",
   "name": "E2E SMOKE TAXPAYER",
@@ -18,6 +18,13 @@
  },
  "recipes": [
   {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
    "name": "setup-start",
    "file": "setup-start.wants",
    "required": true
@@ -26,24 +33,34 @@
    "name": "sign-up",
    "desktop": "sign-up.wants",
    "linux": "sign-up-linux.wants",
-   "phone": "sign-up-phone.json",
-   "android": "sign-up-android.wants",
+   "android": "sign-up-android.json",
+   "required": true,
    "resolve": {
     "tin_field": {
      "role": [
       "textbox",
       "textfield"
      ],
-     "name_regex": "^TIN, 9 digits"
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
     }
    },
-   "required": true
+   "phone": "sign-up-phone.json",
+   "known_gap": {
+    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
+   }
   },
   {
    "name": "tax-year",
    "file": "tax-year.wants",
    "linux": "tax-year-narrow.wants",
-   "android": "tax-year-narrow.wants",
+   "required": true,
+   "phone": "tax-year-narrow.wants"
+  },
+  {
+   "name": "profile-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
    "required": true
   },
   {
@@ -66,70 +83,117 @@
    "linux": "money-boxes-phone.json",
    "phone": "money-boxes-paced-phone.json",
    "needs_cli": "0.4.1",
-   "needs_feature": {
-    "phone": "software_keyboard"
-   },
-   "needs_host": "an app built with nsh-gpui-agent at hexuria/nsh-gpui-agent#11 (the software keyboard in the tree)",
    "may_scroll": {
+    "desktop": [
+     "s5"
+    ],
     "phone": [
-     "s14"
+     "s1",
+     "s14",
+     "s2"
+    ],
+    "android": [
+     "s14",
+     "s2"
+    ],
+    "linux": [
+     "s10"
     ]
    },
    "fallback": {
     "phone": "money-boxes-phone.json",
     "file": "money-boxes.wants"
    },
-   "known_gap": {
-    "phone": "gap 3: injected paced digits still land as permutations in the money box on iOS even after #403 and even clicking the box first (500.25 read back as .52500 / .52005 / 520.05, gpui-agent-cli 0.4.1); a person's keyed input needs the software keyboard host feature (nsh-gpui-agent#11), which this build does not have"
+   "needs_feature": {
+    "ios": "system.keyboard_hide"
+   },
+   "may_scroll_reason": {
+    "linux": "s10 may scroll because the narrow Linux form places item 15 below the 844 px viewport; s12 proves the typed value landed"
    }
   },
   {
    "name": "sheet-press",
    "windows": "sheet-press.json",
-   "needs_cli": "0.4.1"
+   "needs_cli": "0.4.1",
+   "phone": "sheet-press-phone.json",
+   "may_scroll": {
+    "phone": [
+     "s2"
+    ]
+   },
+   "may_scroll_reason": {
+    "phone": "s2 may scroll because the form's floating section bar can cover the Part IV toggle; s2a proves the section opened and s6 proves the row sheet opened"
+   },
+   "linux": "sheet-press-linux.json",
+   "android": "sheet-press-android.json",
+   "desktop": "sheet-press-desktop.json"
   },
   {
    "name": "delete-row",
-   "file": "delete-row.wants",
    "resolve": {
     "table": {
      "id_regex": "^(fp-table-.+)-add$",
-     "group": 1
+     "group": 1,
+     "after": "s3"
     }
    },
    "known_gap": {
-    "phone": "gap 1: the row drawer is a sheet on a phone",
-    "linux": "gap 1: in the narrow layout of the Linux window, presses inside a sheet are refused as offscreen too (linux-final birth-date s14)"
-   }
+    "phone": "gap 1: the row drawer is a sheet on a phone"
+   },
+   "desktop": "delete-row-desktop.json",
+   "linux": "delete-row.json",
+   "phone": "delete-row.json"
+  },
+  {
+   "name": "queue-send",
+   "desktop": "queue-send-desktop.json",
+   "windows": "queue-send-windows.wants",
+   "linux": "queue-send-linux.json",
+   "phone": "queue-send-phone.json",
+   "send": true,
+   "precondition": "Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
+   "android": "queue-send-android.json"
   },
   {
    "name": "queue",
-   "file": "queue.wants",
    "windows": "queue-windows.wants",
-   "send": true,
-   "precondition": "Queue validates first. The recipe records the profile's business start date and income-tax election through the form's own banners, and the money-box recipe leaves Items 15 and 16 at zero, so the return validates; a return that does not stops at its to-do list instead of the confirm dialog"
+   "precondition": "Stops before the Queue control after Check reports no problems. The send rehearsal is queue-send, which runs just before this entry, refused unless --allow-send is explicitly passed.",
+   "desktop": "queue-desktop.json",
+   "phone": "queue-phone.json",
+   "linux": "queue-linux.json",
+   "send_needs_cli": "0.4.1",
+   "may_scroll": {
+    "linux": [
+     "eoptn"
+    ]
+   },
+   "may_scroll_reason": {
+    "linux": "eoptn may scroll because the narrow Linux form places the exempt-rate choice below the 844 px viewport; eoptv proves the choice is selected"
+   },
+   "send_variants": {
+    "windows": "queue-after-send-windows.wants",
+    "desktop": "queue-after-send-desktop.json",
+    "phone": "queue-after-send-phone.json",
+    "linux": "queue-after-send-linux.json",
+    "android": "queue-after-send-android.json"
+   },
+   "android": "queue-android.json"
   },
   {
    "name": "birth-date",
    "desktop": "birth-date.wants",
    "linux": "birth-date-phone.json",
-   "phone": "birth-date-phone.json",
-   "known_gap": {
-    "phone": "gap 1: the date is set in a date sheet",
-    "linux": "gap 1: in the narrow layout of the Linux window, presses inside a sheet are refused as offscreen too (linux-final birth-date s14)"
-   }
+   "phone": "birth-date-phone.json"
   },
   {
    "name": "sign-out",
-   "desktop": "sign-out.wants",
-   "linux": "sign-out-phone.wants",
-   "phone": "sign-out-phone.wants",
-   "known_gap": {
-    "phone": "gap 1: a sheet an earlier recipe left open (birth-date's Done press is refused) occludes the account menu; and under BIR_AUTH_BYPASS=1 no lock screen follows Log out (the macOS run of e2e-fixes-apple)",
-    "linux": "gap 1 in the Linux window's narrow layout: the date sheet birth-date left open (its Done press is refused offscreen) occludes the account menu",
-    "windows": "Log out is refused on a fresh database: endSession requires an admin PIN (or TOTP) for an admin session, and the suite safety rules forbid typing into a PIN box, so no run of this suite can sign out",
-    "macos": "under the mandatory BIR_AUTH_BYPASS=1 there is no lock gate: Log out is pressed (nb-menu-logout) but no locked-screen ever appears, so the wait can never pass in this environment"
-   }
+   "needs_accounts": [
+    "mock",
+    "test"
+   ],
+   "desktop": "sign-out-mock-desktop.wants",
+   "linux": "sign-out-mock-phone.wants",
+   "phone": "sign-out-mock-phone.wants"
   }
  ]
 }

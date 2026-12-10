@@ -1,17 +1,19 @@
 // Confirmation inbox (old inboxBody, P2-5): the mailbox this branch's BIR receipts are tracked through. The method, the
-// app password's credentials (masked; the host answers only whether one is stored), Google connect and disconnect,
-// Verify, Check now and the tracking switch, all through bir-core's fetch and confirm path.
+// app password's provider and credentials (masked; the host answers only whether one is stored), Google connect and
+// disconnect, Verify, Check now and the tracking switch, all through bir-core's fetch and confirm path.
 // Google connect needs a desktop and a build with a Google client id (the host's google_available). On a phone or
 // tablet its sign-in waits for Google on a local web address (bir-core email/auth_oauth.rs), which iOS cannot answer once
 // the browser is in front; a build without a client id could only fail. Either way the inbox is an app password, with one
 // line saying why. An inbox already on Google can still be switched to an app password or disconnected.
-import { View } from "nsh";
+import { openUrl, View } from "nsh";
 import type { InboxAuthMethod } from "../../bir";
 import { shortDate } from "../../lib/dates";
 import { app, store } from "../../shell";
-import { AppButton, Field, FieldCell, FieldGrid, Segmented, Switch, Text, TextField, TOUCH } from "../../ui";
+import { AppButton, Field, FieldCell, FieldGrid, RadioGroup, Segmented, Switch, Text, TextField, TOUCH } from "../../ui";
 import { checkInboxNow, connectInbox, disconnectInbox, setTracking, shared, verifyInbox } from "./actions";
+import { InboxMessage } from "./InboxMessage";
 import { GOOGLE_UNAVAILABLE, GOOGLE_UNAVAILABLE_CONNECTED, trackingLine } from "./logic";
+import { MAIL_PROVIDERS, mailProvider, mailProviderFor } from "./mailProviders";
 import type { PageState } from "./page";
 
 export function InboxBody(props: { s: PageState }) {
@@ -25,6 +27,15 @@ export function InboxBody(props: { s: PageState }) {
   const choosable = () => canConnect() || st()?.auth_method === "GoogleOAuth";
   const method = (): InboxAuthMethod => (choosable() ? (ed()?.method ?? st()?.auth_method ?? "AppPassword") : "AppPassword");
   const pw = () => method() === "AppPassword";
+  const shownProvider = () => mailProviderFor(st()?.imap_host, st()?.imap_port);
+  const editProvider = () => mailProvider(ed()?.provider ?? shownProvider().key);
+  const providerChoices = () =>
+    MAIL_PROVIDERS.map((provider) => ({
+      value: provider.key,
+      label: provider.label,
+      disabled: provider.disabled,
+      hint: provider.key === "microsoft" ? provider.hint : undefined,
+    }));
   return (
     <View testID="tp-inbox" class="w-full">
       <FieldGrid>
@@ -56,20 +67,54 @@ export function InboxBody(props: { s: PageState }) {
             </FieldCell>
           }
         >
-          <FieldCell>
-            <If when={ed()} else={<Field label="Inbox email" value={st()?.imap_login || st()?.inbox_email || "Not set"} />}>
-              <Field label="Inbox email">
-                <TextField testID="tp-inbox-email" accessibilityLabel="Inbox email" value={ed()?.email ?? ""} onChange={(v) => s.setInbox("email", v)} />
+          <FieldCell full>
+            <If when={ed()} else={<Field label="Mail provider" value={shownProvider().label} />}>
+              <Field label="Mail provider">
+                <RadioGroup
+                  testID="tp-inbox-provider"
+                  options={providerChoices()}
+                  value={editProvider().key}
+                  onChange={(key) => s.pickInboxProvider(key)}
+                />
               </Field>
             </If>
           </FieldCell>
           <FieldCell>
-            <If when={ed()} else={<Field label="IMAP host" value={st()?.imap_host} />}>
-              <Field label="IMAP host">
-                <TextField testID="tp-inbox-host" accessibilityLabel="IMAP host" value={ed()?.host ?? ""} onChange={(v) => s.setInbox("host", v)} />
+            <If when={ed()} else={<Field label="User name" value={st()?.imap_login || st()?.inbox_email || "Not set"} />}>
+              <Field label="User name / inbox email">
+                <TextField testID="tp-inbox-email" accessibilityLabel="User name or inbox email" hint={editProvider().userRule} value={ed()?.email ?? ""} onChange={(v) => s.setInbox("email", v)} />
               </Field>
             </If>
           </FieldCell>
+          <If when={!ed()}>
+            <FieldCell>
+              <Field label="IMAP server" value={st()?.imap_host} />
+            </FieldCell>
+            <FieldCell>
+              <Field label="Port" value={String(st()?.imap_port ?? 993)} />
+            </FieldCell>
+          </If>
+          <If when={ed()}>
+            <If
+              when={editProvider().key === "other"}
+              else={
+                <FieldCell>
+                  <Field label="IMAP server and port" value={`${editProvider().server ?? ""} · ${editProvider().port ?? 993}`} />
+                </FieldCell>
+              }
+            >
+              <FieldCell>
+                <Field label="IMAP server">
+                  <TextField testID="tp-inbox-host" accessibilityLabel="IMAP server" value={ed()?.host ?? ""} onChange={(v) => s.setInbox("host", v)} />
+                </Field>
+              </FieldCell>
+              <FieldCell>
+                <Field label="Port">
+                  <TextField testID="tp-inbox-port" accessibilityLabel="IMAP port" hint="SSL/TLS on connect; usually 993" value={ed()?.port ?? "993"} onChange={(v) => s.setInbox("port", v)} />
+                </Field>
+              </FieldCell>
+            </If>
+          </If>
           <FieldCell full>
             <If when={ed()} else={<Field label="App password" value={st()?.has_app_password ? "Stored" : "Not set"} />}>
               <Field label="App password" error={ed()?.error ?? undefined}>
@@ -77,7 +122,7 @@ export function InboxBody(props: { s: PageState }) {
                   testID="tp-inbox-password"
                   accessibilityLabel="App password"
                   masked
-                  placeholder={st()?.has_app_password ? "Leave empty to keep the stored password" : "16-letter app password"}
+                  placeholder={st()?.has_app_password ? "Leave empty to keep the stored password" : "App password"}
                   value={ed()?.password ?? ""}
                   onChange={(v) => s.setInbox("password", v)}
                   error={Boolean(ed()?.error)}
@@ -98,9 +143,26 @@ export function InboxBody(props: { s: PageState }) {
         </Text>
       </If>
       <If when={pw() && ed()}>
-        <Text variant="meta" tone="fg3" class="mt-2">
-          An app password needs 2-Step Verification on the mail account first (Google / Outlook / Yahoo security settings).
+        <Text testID="tp-inbox-provider-hint" variant="meta" tone="fg3" class="mt-2">
+          {editProvider().hint}
         </Text>
+        <Text testID="tp-inbox-password-storage" variant="meta" tone="fg3" class="mt-2">
+          The password is saved only on this device in eBIRForms' local database and is sent only to the mail server. On phones and tablets that database is left out of device backups; on computers your own backups include it.
+        </Text>
+        <If when={editProvider().appPasswordUrl}>
+          <View class="mt-2">
+            <AppButton
+              testID="tp-inbox-provider-link"
+              label={`Open ${editProvider().label} app-password instructions`}
+              variant="ghost"
+              size="sm"
+              onPress={() => {
+                const url = editProvider().appPasswordUrl;
+                if (url) void openUrl(url);
+              }}
+            />
+          </View>
+        </If>
       </If>
       <View class="mt-3 flex-row flex-wrap items-center gap-2">
         <If when={ed()}>
@@ -142,9 +204,7 @@ export function InboxBody(props: { s: PageState }) {
         <Switch testID="tp-inbox-tracking" checked={Boolean(st()?.tracking_enabled)} onChange={(on) => setTracking(tin(), on)} label="Receipt tracking" />
         <Text variant="control">Receipt tracking</Text>
       </View>
-      <If when={shared.inboxMsg()}>
-        <Text testID="tp-inbox-msg" tone={shared.inboxMsg()?.ok ? "success" : "danger"} class="mt-2">{shared.inboxMsg()?.text ?? ""}</Text>
-      </If>
+      <InboxMessage testID="tp-inbox-msg" />
       <If when={TOUCH}>
         <Text testID="tp-inbox-device-note" variant="meta" tone="fg3" class="mt-2">
           On this device the inbox is checked only while eBIRForms is open, with an app password.
@@ -158,11 +218,18 @@ export function InboxBody(props: { s: PageState }) {
       <Text testID="tp-inbox-status" variant="meta" tone={st()?.tracking_enabled ? "success" : "fg3"} class="mt-2">
         {trackingLine({
           tracking_enabled: Boolean(st()?.tracking_enabled),
+          verification_needed: Boolean(st()?.verification_needed),
+          verification_message: st()?.verification_message ?? "",
           still_pending: Boolean(st()?.still_pending),
           past_window: Boolean(st()?.past_window),
           window_days: st()?.window_days ?? 30,
         })}
       </Text>
+      <If when={(st()?.skipped_too_large ?? 0) + (st()?.skipped_size_unknown ?? 0) > 0}>
+        <Text testID="tp-inbox-skips" variant="meta" tone="fg3" class="mt-1">
+          {`Receipt mail skipped: ${st()?.skipped_too_large ?? 0} too large, ${st()?.skipped_size_unknown ?? 0} size unknown.`}
+        </Text>
+      </If>
     </View>
   );
 }

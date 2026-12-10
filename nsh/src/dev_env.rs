@@ -14,6 +14,8 @@ const ALLOWED: &[&str] = &[
     // token comes from a private file at run time (`agent::take_token`) and `GPUI_AGENT_TOKEN` is refused here.
     "GPUI_AGENT",
     "GPUI_AGENT_ADDR",
+    // A test run's explicit choice to leave the window capturable; without it Android protects even test data.
+    "BIR_ANDROID_CAPTURES",
     // The Buwiz account server and its site, and the test key a development build's relay client trusts
     // (`bir_core::cloud_account::configured_server` / `configured_account`, `bir_core::relay`): an emulator has no
     // launch environment, so without them an Android development build could only sign in to production. A
@@ -27,6 +29,8 @@ const ALLOWED: &[&str] = &[
     // engine's data folder; the guard accepts only a path inside its `test-data` folder in a test run
     // (`guards::android_test_database_refusal`), never the app's own database.
     "BIR_DATABASE_PATH",
+    // A controlled e2e run's rooms-mode device folder. The value is device-side on Android; bir-core validates it.
+    "BIR_DEVICE_DIR",
 ];
 
 /// The dev list's key whose relative value is taken under the engine's data folder.
@@ -184,7 +188,7 @@ mod tests {
     fn android_load_reaches_core_and_account_gate_without_changing_the_environment() {
         const CHILD: &str = "BIR_CONFIG_LOAD_CHILD";
         const TEST: &str = "dev_env::tests::android_load_reaches_core_and_account_gate_without_changing_the_environment";
-        if std::env::var_os(CHILD).is_none() {
+        if bir_core::test_env::var_os(CHILD).is_none() {
             let mut command = std::process::Command::new(std::env::current_exe().unwrap());
             command
                 .args(["--exact", TEST, "--nocapture"])
@@ -258,7 +262,7 @@ mod tests {
         bir_core::config::force("BIR_SFTP_LIVE", None);
         bir_core::config::force("BIR_SFTP_DRY_RUN", Some("1"));
         assert!(bir_core::config::var("BIR_SFTP_LIVE").is_err());
-        assert_eq!(std::env::var("BIR_SFTP_LIVE").as_deref(), Ok("1"));
+        assert_eq!(bir_core::test_env::var("BIR_SFTP_LIVE").as_deref(), Ok("1"));
         assert!(bir_core::transport::is_sftp_dry_run());
         assert_eq!(
             ALLOWED
@@ -368,10 +372,11 @@ mod tests {
     #[test]
     fn the_agent_token_is_refused_baked_and_in_the_file() {
         assert_eq!(
-            parse_baked("GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:17422").unwrap(),
+            parse_baked("GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:17422;BIR_ANDROID_CAPTURES=1").unwrap(),
             vec![
                 ("GPUI_AGENT".into(), "1".into()),
                 ("GPUI_AGENT_ADDR".into(), "127.0.0.1:17422".into()),
+                ("BIR_ANDROID_CAPTURES".into(), "1".into()),
             ]
         );
         assert!(!ALLOWED.iter().any(|key| key.contains("TOKEN")));

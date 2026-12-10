@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Shared eBIRForms models, database, and form XML."
-repository = "https://github.com/hexuria/buwiz-forms"
+repository = "https://github.com/eBIRForms/eBIRForms"
 build = "build.rs"
 
 [lints.rust]
@@ -68,8 +68,20 @@ name = "sftp_harness"
 path = "src/bin/sftp_harness.rs"
 required-features = ["direct-bir"]
 
+# The BIR_DEVICE_DIR seam's probe and the legacy-fixture generator: test-support only, so no
+# normal build contains them — the probe stages a sign-in and must never exist in one.
+[[bin]]
+name = "seam_probe"
+path = "src/bin/seam_probe.rs"
+required-features = ["test-support"]
+
+[[bin]]
+name = "legacy_fixture"
+path = "src/bin/legacy_fixture.rs"
+required-features = ["test-support"]
+
 [dependencies]
-bir-rules = { path = "../bir-rules", version = "0.2.1" }
+bir-rules = { path = "../bir-rules", version = "1.0.0" }
 bir-submit = { path = "../bir-submit" }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -90,7 +102,7 @@ russh-sftp = { workspace = true }
 tokio = { workspace = true }
 reqwest = { workspace = true }
 rss = { workspace = true }
-rusqlite = { workspace = true, features = ["bundled"] }
+rusqlite = { workspace = true, features = ["backup", "bundled"] }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
 openssl = { version = "0.10", features = ["vendored"] }
@@ -145,7 +157,7 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { workspace = true, features = ["windows-native"] }
 # The boot id and time since boot of the PIN wait (boot_clock.rs). Already in the lockfile.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_SystemInformation"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
 
 # sync-secret-service is required for the same reason as windows-native above:
 # without a backend feature keyring 3.x uses its in-memory mock and the master

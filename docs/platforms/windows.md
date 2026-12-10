@@ -8,7 +8,7 @@ manual run asks for Windows ([CI.md](../CI.md)): the `NSH app
 on `windows-2025`, and `check` in
 [.github/workflows/ci.yml](../../.github/workflows/ci.yml) runs
 `cargo test --locked --workspace` on `windows-latest`. Tracked in
-[#90](https://github.com/hexuria/buwiz-forms/issues/90). Back to the
+[#90](https://github.com/eBIRForms/eBIRForms/issues/90). Back to the
 [README](../../README.md). The same matrix for all platforms is in
 [FEATURES.md](../FEATURES.md).
 
@@ -27,7 +27,7 @@ there, but nobody has run it on that platform.
 | Feature | Status | Notes |
 |---|---|---|
 | Profiles, tax form library, editors, Check, Save draft | ✓ | Shared code; covered by the Windows CI jobs. |
-| Submission queue (in shipped builds Queue is refused — the return stays a draft; a return queued by an older version stays Queued) | ✓ | Shared code; Windows file locking for the database lock differs. |
+| Submission queue (Queue files through Buwiz; a practice account is refused before the return is sealed or uploaded) | ✓ | Shared code; Windows file locking for the database lock differs. |
 | Database storage (plain SQLite, not encrypted) | ✓ |  |
 | Account sign-in (Buwiz account, device flow) | partial | The screens' logic runs in the headless Windows CI tests (`nsh/screens/auth/gate.test.tsx`, `nsh/screens/settings/account.test.tsx`), but opening the default browser (`open::that` in `crates/bir-core/src/cloud_account.rs`) and the credential store (Windows Credential Manager via `keyring`, plus the file fallback) are unchecked on a real Windows. |
 | Close button (X) and quit shortcut | untested | Code: X, Alt+F4 and Close Window (Ctrl+W) ask "Hide to tray or Quit?" by default ("Don't ask again" remembers the choice; Settings > Keyboard changes it); Ctrl+Q quits for real (`closePolicy` in `nsh/shell/desktop/menu_model.ts`). |
@@ -40,7 +40,7 @@ there, but nobody has run it on that platform.
 | PIN or authenticator app lock | ✓ | Shared code. |
 | In-app notifications drawer and toasts | ✓ | Shared code. |
 | Background refresh when the database changes | ✓ | Shared code. |
-| Gmail connect for BIR receipt tracking | partial | Settings → Account → Google, or the taxpayer inbox card, in a build given a Google client (none in 1.0.0: an app password instead). The host opens the default browser — an OS call untested on real Windows. |
+| Gmail Connect in 1.0.0 | ✗ | Gmail Connect is not included in 1.0.0; receipt tracking uses a mail-provider app password. |
 | Keyboard shortcuts | ✓ | Shared code; Ctrl based; the menu keymap is covered by `nsh/shell/desktop/menu_model.test.ts` in CI. |
 | Store build never self-updates (Microsoft Store) | ✓ | `ebirforms-store-package` marker (`store_managed()` in `nsh/src/desktop.rs`). |
 | Packaging | untested | `Setup.exe`, `.msi` and `.msix` from CI, or locally with `scripts\package_nsh_windows.ps1`. |
@@ -168,10 +168,22 @@ there, but nobody has run it on that platform.
 ## What needs testing
 
 The test steps are collected in the Windows verification issue
-([#90](https://github.com/hexuria/buwiz-forms/issues/90)).
+([#90](https://github.com/eBIRForms/eBIRForms/issues/90)).
 
 ## Unverified
 
 - Everything in this page that is marked "untested" in the matrix.
 - Whether the WebView2 runtime must be installed separately.
 - The exact `instance.port` path on Windows.
+
+## Notifications
+
+- Notifications are in-app (the drawer and toasts); the rows belong to the open
+  account's room.
+- NSH system toasts use one app group. Signing out calls `closeAll`, which
+  removes pending and delivered toasts of that app group, including toasts an
+  earlier process left in Action Center.
+- The separate headless `bir` daemon posts through `notify-rust`'s Windows
+  backend. That backend exposes no close verb, so a toast the daemon has already
+  delivered cannot be withdrawn on Windows yet; this is the backend limit for
+  daemon-delivered notifications.

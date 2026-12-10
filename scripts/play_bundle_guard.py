@@ -20,6 +20,14 @@ size ceiling). These stop the wrong build before it costs half an hour.
         On Linux the nsh CLI runs in the Ubuntu 24.04 image through the nsh2404.sh that scripts/setup-linux-nsh.sh writes
         for one checkout. Refuses a wrapper written for another checkout, or NSH tools the container cannot see.
 
+    play_bundle_guard.py gmail-env
+        With STORE_GMAIL=1, refuses before the build unless both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set
+        (the library check only ever looked for the id, and the bundle check would fail after the build).
+
+    play_bundle_guard.py target-dir DIR --home HOME [--root ROOT]...
+        A CARGO_TARGET_DIR the Linux container cannot see (outside HOME and every extra mount ROOT) disappears with
+        the container: refuse it before the build.
+
     ENV-DUMP | play_bundle_guard.py container-env
         Reads `env` as printed where the build runs and refuses: the recipe's release profile missing or changed there
         (CARGO_PROFILE_RELEASE_LTO, _CODEGEN_UNITS, _OPT_LEVEL, compared with this process's), any other
@@ -239,6 +247,35 @@ def cargo_config_refusals(path: Path, text: str) -> list[str]:
     return problems
 
 
+def gmail_env_refusal(env: dict[str, str]) -> str | None:
+    """STORE_GMAIL=1 without both Google values: refuse before the build, where the library check only ever
+    looked for the client id."""
+    if env.get("STORE_GMAIL") != "1":
+        return None
+    missing = [name for name in GMAIL if not env.get(name)]
+    if missing:
+        return (f"STORE_GMAIL=1 needs {' and '.join(GMAIL)} set ({', '.join(missing)} "
+                "missing or empty): Gmail Connect does not compile in without both, and the bundle check would "
+                "fail after the build")
+    return None
+
+
+def target_dir_refusal(target: Path, home: Path, roots: list[Path], wrapper: Path | None = None) -> str | None:
+    """A CARGO_TARGET_DIR the container cannot see: the build writes into the container's own layer and the
+    folder disappears with it. What the container sees is $HOME and the wrapper's extra mounts."""
+    target = target.resolve()
+    containers = [home.resolve(), *[root.resolve() for root in roots]]
+    if wrapper is not None and wrapper.is_file():
+        # The wrapper's own bind mounts are the truth (an Android SDK outside $HOME is mounted too).
+        text = wrapper.read_text(encoding="utf-8", errors="replace")
+        containers += [m.resolve() for m in _wrapper_mounts(text)]
+    if any(target == base or base in target.parents for base in containers):
+        return None
+    return (f"CARGO_TARGET_DIR is {target}: the container does not see it (only $HOME and the wrapper's mounts "
+            "are shared), so the build's folder would disappear with the container; use a folder under $HOME "
+            "or unset it for the default")
+
+
 def _dotted(text: str) -> str:
     return ".".join(part.strip().strip("\"'") for part in re.findall(r"\"[^\"]*\"|'[^']*'|[^.]+", text))
 
@@ -255,6 +292,12 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("wrapper", "app_nsh", "tools", "home"):
         w.add_argument(name, type=Path)
     sub.add_parser("container-env")
+    sub.add_parser("gmail-env")
+    t = sub.add_parser("target-dir")
+    t.add_argument("target", type=Path)
+    t.add_argument("--home", type=Path, required=True)
+    t.add_argument("--root", type=Path, action="append", default=[])
+    t.add_argument("--wrapper", type=Path)
     c = sub.add_parser("cargo-config")
     c.add_argument("dirs", type=Path, nargs="+")
     c.add_argument("--cargo-home", type=Path)
@@ -278,6 +321,10 @@ def main(argv: list[str] | None = None) -> int:
         problems = [p for p in [wrapper_refusal(args.wrapper, args.app_nsh, args.tools, args.home)] if p]
     elif args.command == "container-env":
         problems = container_env_refusals(sys.stdin.read(), {key: os.environ.get(key, "") for key in PROFILE})
+    elif args.command == "gmail-env":
+        problems = [p for p in [gmail_env_refusal(os.environ)] if p]
+    elif args.command == "target-dir":
+        problems = [p for p in [target_dir_refusal(args.target, args.home, args.root, args.wrapper)] if p]
     else:
         home = args.cargo_home or Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
         for path in cargo_config_files(args.dirs, home):

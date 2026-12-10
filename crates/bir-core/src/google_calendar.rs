@@ -20,8 +20,53 @@ const CALENDAR_API: &str = "https://www.googleapis.com/calendar/v3";
 const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/userinfo.email";
 #[cfg(not(target_os = "android"))]
 const KEYCHAIN_SERVICE: &str = "dev.goldcoders.ebirforms.google-calendar";
-#[cfg(not(target_os = "android"))]
-const KEYCHAIN_ACCOUNT: &str = "global-oauth";
+/// #527: the keychain entry is scoped to the signed-in account, never device-wide. The
+/// account part carries the owner's origin and user id, so one account's calendar connection
+/// can neither be read nor overwritten under another. With nobody signed in there is no
+/// entry at all: connect, sync and disconnect fail closed.
+fn keychain_account() -> Result<String, anyhow::Error> {
+    let owner = crate::account_session::stored_owner().ok_or_else(|| {
+        anyhow::anyhow!(
+            "Google Calendar needs a signed-in account: the connection is kept per account"
+        )
+    })?;
+    Ok(keychain_account_for(&owner))
+}
+
+/// The keychain account of one owner. Hex, never a sanitising map: `u_1` and `u-1` are
+/// different accounts and must never share an entry, and hex of the bytes cannot collide.
+fn keychain_account_for(owner: &crate::account_session::OwnerKey) -> String {
+    format!(
+        "oauth-{}-{}",
+        hex::encode(&owner.origin),
+        hex::encode(&owner.user_id)
+    )
+}
+
+/// The session a calendar action belongs to: the owner and epoch read together when it
+/// started. A sign-out or another account's sign-in ends the binding, and the action —
+/// a connect's save, a sync tick — refuses or drops its writes rather than landing in the
+/// next account's entry or room.
+#[derive(Clone)]
+pub struct CalendarBinding {
+    pub owner: Option<crate::account_session::OwnerKey>,
+    pub epoch: u64,
+}
+
+impl CalendarBinding {
+    pub fn capture() -> Self {
+        CalendarBinding {
+            owner: crate::account_session::stored_owner(),
+            epoch: crate::session_epoch::current(),
+        }
+    }
+
+    /// True while the session this was captured from is still the live one.
+    pub fn holds(&self) -> bool {
+        crate::account_session::stored_owner() == self.owner
+            && crate::session_epoch::current() == self.epoch
+    }
+}
 const CONNECTED_EMAIL_SETTING: &str = "google_calendar_connected_email";
 pub(crate) const FORM_SELECTION_SETTING_PREFIX: &str = "google_calendar_form_selection:";
 
@@ -29,19 +74,21 @@ pub(crate) const FORM_SELECTION_SETTING_PREFIX: &str = "google_calendar_form_sel
 #[error("Google Calendar resource was not found")]
 struct CalendarResourceNotFound;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct GoogleCalendarCredential {
     pub email: String,
     pub access_token: String,
     pub refresh_token: String,
     pub expires_at_unix: i64,
 }
+impl_pii_format!(GoogleCalendarCredential, email, access_token, refresh_token);
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GoogleCalendarConnection {
     pub configured: bool,
     pub connected_email: Option<String>,
 }
+impl_pii_format!(GoogleCalendarConnection, connected_email);
 
 impl GoogleCalendarConnection {
     /// The per-profile Calendar UI is useful only after the release contains
@@ -205,7 +252,25 @@ pub fn google_calendar_connection_from_db(db: &Database) -> GoogleCalendarConnec
 }
 
 pub fn connect_google_calendar_account(db: Arc<Mutex<Database>>) -> Result<String, anyhow::Error> {
-    let credentials = start_calendar_oauth_flow()?;
+    connect_google_calendar_account_with(db, start_calendar_oauth_flow)
+}
+
+/// The connect with its browser wait chosen by the caller (the tests' fake answers at once,
+/// flipping the sign-in mid-wait). The account is captured BEFORE the wait: the browser sits
+/// open for minutes, and a sign-out or another account's sign-in in that window ends the
+/// session the connect belongs to — the credential is then refused, never saved into the
+/// next account's keychain entry.
+fn connect_google_calendar_account_with(
+    db: Arc<Mutex<Database>>,
+    flow: impl FnOnce() -> Result<GoogleCalendarCredential, anyhow::Error>,
+) -> Result<String, anyhow::Error> {
+    let binding = CalendarBinding::capture();
+    let credentials = flow().map_err(external_calendar_error)?;
+    if !binding.holds() {
+        return Err(anyhow::anyhow!(
+            "The account changed while the Google sign-in was open; nothing was connected. Try the connect again."
+        ));
+    }
     save_credentials(&credentials)?;
     let persist_result = lock_timing::lock(&db)
         .map_err(|_| anyhow::anyhow!("Database lock poisoned"))
@@ -218,7 +283,10 @@ pub fn connect_google_calendar_account(db: Arc<Mutex<Database>>) -> Result<Strin
         return match rollback {
             Ok(()) => Err(error),
             Err(rollback_error) => Err(anyhow::anyhow!(
-                "Failed to save the connected Google account ({error}); credential rollback also failed ({rollback_error})"
+                "{}",
+                crate::logging::redact_external_text_for_log(&format!(
+                    "Failed to save the connected Google account ({error}); credential rollback also failed ({rollback_error})"
+                ))
             )),
         };
     }
@@ -245,7 +313,10 @@ pub fn disconnect_google_calendar_account(db: Arc<Mutex<Database>>) -> Result<()
             match rollback {
                 Ok(()) => Err(error),
                 Err(rollback_error) => Err(anyhow::anyhow!(
-                    "Failed to clear the connected Google account ({error}); credential rollback also failed ({rollback_error})"
+                    "{}",
+                    crate::logging::redact_external_text_for_log(&format!(
+                        "Failed to clear the connected Google account ({error}); credential rollback also failed ({rollback_error})"
+                    ))
                 )),
             }
         }
@@ -296,8 +367,10 @@ pub fn create_profile_calendar(
         .map(str::to_string)
         .unwrap_or_else(|| default_profile_calendar_name(&profile));
 
-    let mut client = GoogleCalendarClient::new()?;
-    let calendar_id = client.create_calendar(&calendar_name)?;
+    let mut client = GoogleCalendarClient::new().map_err(external_calendar_error)?;
+    let calendar_id = client
+        .create_calendar(&calendar_name)
+        .map_err(external_calendar_error)?;
     let link = ProfileCalendarLink {
         profile_tin: tin.to_string(),
         google_calendar_id: calendar_id,
@@ -315,11 +388,14 @@ pub fn create_profile_calendar(
         return match rollback {
             Ok(()) => Err(error.into()),
             Err(rollback_error) => Err(anyhow::anyhow!(
-                "Failed to save the calendar link ({error}); also failed to remove the newly created Google calendar ({rollback_error})"
+                "{}",
+                crate::logging::redact_external_text_for_log(&format!(
+                    "Failed to save the calendar link ({error}); also failed to remove the newly created Google calendar ({rollback_error})"
+                ))
             )),
         };
     }
-    match sync_profile_calendar_until(db.clone(), tin, stop) {
+    match sync_profile_calendar_until(db.clone(), tin, stop, &CalendarBinding::capture()) {
         Ok((report, _stopped)) => Ok(report),
         Err(error) => {
             let rollback_remote = client.delete_calendar(&link.google_calendar_id);
@@ -329,9 +405,12 @@ pub fn create_profile_calendar(
             match (rollback_remote, rollback_local) {
                 (Ok(()), Ok(())) => Err(error),
                 (remote, local) => Err(anyhow::anyhow!(
-                    "Initial calendar sync failed ({error}); rollback was incomplete (remote: {}; local: {})",
-                    rollback_result_label(&remote),
-                    rollback_result_label(&local)
+                    "{}",
+                    crate::logging::redact_external_text_for_log(&format!(
+                        "Initial calendar sync failed ({error}); rollback was incomplete (remote: {}; local: {})",
+                        rollback_result_label(&remote),
+                        rollback_result_label(&local)
+                    ))
                 )),
             }
         }
@@ -350,11 +429,11 @@ pub fn delete_profile_calendar(db: Arc<Mutex<Database>>, tin: &str) -> Result<()
         db.get_profile_calendar_link(tin)?
             .ok_or_else(|| anyhow::anyhow!("No linked Google Calendar"))?
     };
-    let mut client = GoogleCalendarClient::new()?;
+    let mut client = GoogleCalendarClient::new().map_err(external_calendar_error)?;
     if let Err(error) = client.delete_calendar(&link.google_calendar_id)
         && !is_resource_not_found(&error)
     {
-        return Err(error);
+        return Err(external_calendar_error(error));
     }
     unlink_profile_calendar(db, tin)
 }
@@ -374,11 +453,17 @@ pub struct CalendarSyncRun {
 pub fn sync_all_profile_calendars_until(
     db: std::sync::Weak<Mutex<Database>>,
     stop: &dyn Fn() -> bool,
+    binding: &CalendarBinding,
 ) -> CalendarSyncRun {
     let stopped = |results| CalendarSyncRun {
         results,
         complete: false,
     };
+    if !binding.holds() {
+        // The session this tick was captured from is gone (a sign-out, another account's
+        // sign-in): the tick drops rather than writing the next account's session.
+        return stopped(Vec::new());
+    }
     let Some(strong) = db.upgrade() else {
         return stopped(Vec::new());
     };
@@ -401,14 +486,22 @@ pub fn sync_all_profile_calendars_until(
         let Some(db) = db.upgrade() else {
             return stopped(results);
         };
-        match sync_profile_calendar_until(db, &tin, stop) {
+        if !binding.holds() {
+            return stopped(results);
+        }
+        match sync_profile_calendar_until(db, &tin, stop, binding) {
             Ok((report, stopped_inside)) => {
                 results.push((tin, Ok(report)));
                 if stopped_inside {
                     return stopped(results);
                 }
             }
-            Err(error) => results.push((tin, Err(error.to_string()))),
+            Err(error) => results.push((
+                tin,
+                Err(crate::logging::redact_external_text_for_log(
+                    &error.to_string(),
+                )),
+            )),
         }
     }
     CalendarSyncRun {
@@ -424,6 +517,7 @@ fn sync_profile_calendar_until(
     db: Arc<Mutex<Database>>,
     tin: &str,
     stop: &dyn Fn() -> bool,
+    binding: &CalendarBinding,
 ) -> Result<(CalendarSyncReport, bool), anyhow::Error> {
     let (link, desired, existing, excluded_undated) = {
         let db_guard =
@@ -439,21 +533,32 @@ fn sync_profile_calendar_until(
         (link, desired, existing, excluded)
     };
 
-    let result = GoogleCalendarClient::new().and_then(|mut client| {
-        sync_snapshot(
-            &db,
-            &link,
-            desired,
-            existing,
-            excluded_undated,
-            &mut client,
-            stop,
-        )
-    });
+    let client = match &binding.owner {
+        Some(owner) => GoogleCalendarClient::for_owner(owner),
+        None => Err(anyhow::anyhow!(
+            "Google Calendar needs a signed-in account: the connection is kept per account"
+        )),
+    };
+    let result = client
+        .map_err(external_calendar_error)
+        .and_then(|mut client| {
+            sync_snapshot(
+                &db,
+                &link,
+                desired,
+                existing,
+                excluded_undated,
+                &mut client,
+                stop,
+            )
+        });
     if !matches!(result, Ok((_, true)))
         && let Ok(db_guard) = lock_timing::lock(&db)
     {
-        let error = result.as_ref().err().map(|error| error.to_string());
+        let error = result
+            .as_ref()
+            .err()
+            .map(|error| crate::logging::redact_external_text_for_log(&error.to_string()));
         let _ = db_guard.set_profile_calendar_sync_result(tin, error.as_deref());
     }
     result
@@ -499,6 +604,15 @@ fn desired_events_for_sync(
     } else {
         build_desired_events(db, profile)
     }
+}
+
+/// Google/rollback detail is external or operating-system text before it is stored
+/// as a sync result or logged by the worker.
+fn external_calendar_error(error: anyhow::Error) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}",
+        crate::logging::redact_external_text_for_log(&format!("{error:#}"))
+    )
 }
 
 /// One calendar's events made to match `desired`. `stop` is checked before each call to `client`: once it says so, the
@@ -550,18 +664,21 @@ fn sync_snapshot(
                     if stop() {
                         return Ok((report, true));
                     }
-                    let google_event_id =
-                        client.create_event(&link.google_calendar_id, &event.body)?;
+                    let google_event_id = client
+                        .create_event(&link.google_calendar_id, &event.body)
+                        .map_err(external_calendar_error)?;
                     save_event_mapping(db, &link.profile_tin, event, &google_event_id)?;
                     report.updated += 1;
                 }
-                Err(error) => return Err(error),
+                Err(error) => return Err(external_calendar_error(error)),
             }
         } else {
             if stop() {
                 return Ok((report, true));
             }
-            let google_event_id = client.create_event(&link.google_calendar_id, &event.body)?;
+            let google_event_id = client
+                .create_event(&link.google_calendar_id, &event.body)
+                .map_err(external_calendar_error)?;
             save_event_mapping(db, &link.profile_tin, event, &google_event_id)?;
             report.inserted += 1;
         }
@@ -577,7 +694,7 @@ fn sync_snapshot(
         if let Err(error) = client.delete_event(&link.google_calendar_id, &stored.google_event_id)
             && !is_resource_not_found(&error)
         {
-            return Err(error);
+            return Err(external_calendar_error(error));
         }
         let db = lock_timing::lock(db).map_err(|_| anyhow::anyhow!("Database lock poisoned"))?;
         db.delete_calendar_event_link(&link.profile_tin, key)?;
@@ -870,13 +987,28 @@ pub(crate) fn profile_key(tin: &str) -> String {
 struct GoogleCalendarClient {
     http: reqwest::blocking::Client,
     credentials: GoogleCalendarCredential,
+    /// The keychain account this client's credentials belong to. A token refresh writes back
+    /// to exactly this entry — the account the client was built for, never whoever is signed
+    /// in when the refresh lands.
+    account: String,
 }
 
 impl GoogleCalendarClient {
     fn new() -> Result<Self, anyhow::Error> {
+        Self::for_account(keychain_account()?)
+    }
+
+    /// The client of one owner's connection: a sync tick's captured owner, so a sign-in
+    /// mid-tick never retargets its Google calls at the next account's token.
+    fn for_owner(owner: &crate::account_session::OwnerKey) -> Result<Self, anyhow::Error> {
+        Self::for_account(keychain_account_for(owner))
+    }
+
+    fn for_account(account: String) -> Result<Self, anyhow::Error> {
         Ok(Self {
             http: crate::http_timeouts::bounded_blocking_client(),
-            credentials: load_credentials()?,
+            credentials: load_credentials_under(&account)?,
+            account,
         })
     }
 
@@ -1048,12 +1180,21 @@ impl GoogleCalendarClient {
                 .get("expires_in")
                 .and_then(Value::as_i64)
                 .unwrap_or(3600);
-        save_credentials(&self.credentials)?;
+        save_credentials_under(&self.account, &self.credentials)?;
         Ok(())
     }
 }
 
 fn start_calendar_oauth_flow() -> Result<GoogleCalendarCredential, anyhow::Error> {
+    let client_id = google_client_id()?;
+    start_calendar_oauth_flow_with_opener(client_id, crate::cloud_account::open_browser)
+}
+
+/// The Calendar sign-in flow with its browser opener chosen by the caller (tests answer failure without opening one).
+fn start_calendar_oauth_flow_with_opener(
+    client_id: String,
+    open_browser: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<GoogleCalendarCredential, anyhow::Error> {
     use crate::email::oauth_server;
     use data_encoding::BASE64URL_NOPAD;
     use rand::RngExt;
@@ -1064,9 +1205,8 @@ fn start_calendar_oauth_flow() -> Result<GoogleCalendarCredential, anyhow::Error
     let challenge = BASE64URL_NOPAD.encode(&Sha256::digest(verifier.as_bytes()));
     let state_bytes: Vec<u8> = (0..32).map(|_| rng.random::<u8>()).collect();
     let state = BASE64URL_NOPAD.encode(&state_bytes);
-    let (port, rx) = oauth_server::start_callback_server(state.clone())?;
+    let (port, pending) = oauth_server::bind_callback_server(state.clone())?;
     let redirect_uri = format!("http://127.0.0.1:{port}");
-    let client_id = google_client_id()?;
     let auth_url = format!(
         "{AUTH_URL}?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&state={}&access_type=offline&prompt=consent",
         urlencoding::encode(&client_id),
@@ -1075,8 +1215,8 @@ fn start_calendar_oauth_flow() -> Result<GoogleCalendarCredential, anyhow::Error
         urlencoding::encode(&challenge),
         urlencoding::encode(&state),
     );
-    open::that(&auth_url)
-        .map_err(|e| anyhow::anyhow!("{}", crate::email::google_error::browser_not_opened(&e)))?;
+    open_browser(&auth_url).map_err(|e| crate::email::google_error::browser_not_opened(&e))?;
+    let rx = pending.start();
     let code = rx
         .recv()
         .map_err(|_| anyhow::anyhow!("OAuth callback was cancelled"))?
@@ -1136,7 +1276,7 @@ fn start_calendar_oauth_flow() -> Result<GoogleCalendarCredential, anyhow::Error
 }
 
 fn google_client_id() -> Result<String, anyhow::Error> {
-    std::env::var("GOOGLE_CLIENT_ID")
+    crate::test_env::var("GOOGLE_CLIENT_ID")
         .ok()
         .or_else(|| option_env!("GOOGLE_CLIENT_ID").map(String::from))
         .filter(|value| !value.trim().is_empty())
@@ -1146,7 +1286,7 @@ fn google_client_id() -> Result<String, anyhow::Error> {
 /// A Desktop client's secret, if one is configured. Google treats it as not confidential and native clients have
 /// none, so the client id alone configures Google; the secret is sent only when present.
 fn google_client_secret() -> Option<String> {
-    std::env::var("GOOGLE_CLIENT_SECRET")
+    crate::test_env::var("GOOGLE_CLIENT_SECRET")
         .ok()
         .or_else(|| option_env!("GOOGLE_CLIENT_SECRET").map(String::from))
         .filter(|value| !value.trim().is_empty())
@@ -1186,49 +1326,71 @@ fn save_credentials(credentials: &GoogleCalendarCredential) -> Result<(), anyhow
             crate::platform::NO_KEYCHAIN_ENV
         ));
     }
+    save_credentials_under(&keychain_account()?, credentials)
+}
+
+fn save_credentials_under(
+    account: &str,
+    credentials: &GoogleCalendarCredential,
+) -> Result<(), anyhow::Error> {
+    if crate::platform::keychain_disabled() {
+        return Err(anyhow::anyhow!(
+            "Google Calendar credentials cannot be saved: the OS keychain is switched off ({}=1)",
+            crate::platform::NO_KEYCHAIN_ENV
+        ));
+    }
     let serialized = serde_json::to_string(credentials)?;
-    keychain_set(&serialized)
+    keychain_set(account, &serialized)
 }
 
 fn load_credentials() -> Result<GoogleCalendarCredential, anyhow::Error> {
     if crate::platform::keychain_disabled() {
         return Err(anyhow::anyhow!("Google Calendar account is not connected"));
     }
-    Ok(serde_json::from_str(&keychain_get()?)?)
+    load_credentials_under(&keychain_account()?)
+}
+
+fn load_credentials_under(account: &str) -> Result<GoogleCalendarCredential, anyhow::Error> {
+    if crate::platform::keychain_disabled() {
+        return Err(anyhow::anyhow!("Google Calendar account is not connected"));
+    }
+    Ok(serde_json::from_str(&keychain_get(account)?)?)
 }
 
 fn delete_credentials() -> Result<(), anyhow::Error> {
     if crate::platform::keychain_disabled() {
         return Ok(());
     }
-    keychain_delete()
+    delete_credentials_under(&keychain_account()?)
+}
+
+fn delete_credentials_under(account: &str) -> Result<(), anyhow::Error> {
+    if crate::platform::keychain_disabled() {
+        return Ok(());
+    }
+    keychain_delete(account)
 }
 
 // macOS: Security.framework first, the `security` CLI as a fallback for
 // items earlier releases created with it (see `crate::keychain`).
 
 #[cfg(target_os = "macos")]
-fn keychain_set(value: &str) -> Result<(), anyhow::Error> {
+fn keychain_set(account: &str, value: &str) -> Result<(), anyhow::Error> {
     use crate::keychain::{NativeKeychain, SecurityCli, upsert_with_fallback};
     upsert_with_fallback(
         &NativeKeychain,
         &SecurityCli,
         KEYCHAIN_SERVICE,
-        KEYCHAIN_ACCOUNT,
+        account,
         value,
     )
     .map_err(|error| anyhow::anyhow!("Failed to save Google Calendar credentials: {error}"))
 }
 
 #[cfg(target_os = "macos")]
-fn keychain_get() -> Result<String, anyhow::Error> {
+fn keychain_get(account: &str) -> Result<String, anyhow::Error> {
     use crate::keychain::{Lookup, NativeKeychain, SecurityCli, read_with_fallback};
-    match read_with_fallback(
-        &NativeKeychain,
-        &SecurityCli,
-        KEYCHAIN_SERVICE,
-        KEYCHAIN_ACCOUNT,
-    ) {
+    match read_with_fallback(&NativeKeychain, &SecurityCli, KEYCHAIN_SERVICE, account) {
         Lookup::Found(value) => Ok(value),
         Lookup::Missing => Err(anyhow::anyhow!("Google Calendar account is not connected")),
         Lookup::Unreadable(error) | Lookup::Unavailable(error) => Err(anyhow::anyhow!(
@@ -1238,31 +1400,26 @@ fn keychain_get() -> Result<String, anyhow::Error> {
 }
 
 #[cfg(target_os = "macos")]
-fn keychain_delete() -> Result<(), anyhow::Error> {
+fn keychain_delete(account: &str) -> Result<(), anyhow::Error> {
     use crate::keychain::{NativeKeychain, SecurityCli, delete_with_fallback};
-    delete_with_fallback(
-        &NativeKeychain,
-        &SecurityCli,
-        KEYCHAIN_SERVICE,
-        KEYCHAIN_ACCOUNT,
-    )
-    .map_err(|error| anyhow::anyhow!("Failed to remove Google Calendar credentials: {error}"))
+    delete_with_fallback(&NativeKeychain, &SecurityCli, KEYCHAIN_SERVICE, account)
+        .map_err(|error| anyhow::anyhow!("Failed to remove Google Calendar credentials: {error}"))
 }
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
-fn keychain_set(value: &str) -> Result<(), anyhow::Error> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)?.set_password(value)?;
+fn keychain_set(account: &str, value: &str) -> Result<(), anyhow::Error> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, account)?.set_password(value)?;
     Ok(())
 }
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
-fn keychain_get() -> Result<String, anyhow::Error> {
-    Ok(keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)?.get_password()?)
+fn keychain_get(account: &str) -> Result<String, anyhow::Error> {
+    Ok(keyring::Entry::new(KEYCHAIN_SERVICE, account)?.get_password()?)
 }
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
-fn keychain_delete() -> Result<(), anyhow::Error> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)?;
+fn keychain_delete(account: &str) -> Result<(), anyhow::Error> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, account)?;
     match entry.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(error.into()),
@@ -1270,30 +1427,186 @@ fn keychain_delete() -> Result<(), anyhow::Error> {
 }
 
 #[cfg(target_os = "android")]
-fn keychain_set(_value: &str) -> Result<(), anyhow::Error> {
+fn keychain_set(_account: &str, _value: &str) -> Result<(), anyhow::Error> {
     Err(anyhow::anyhow!(
         "The OS keychain is not available on Android"
     ))
 }
 
 #[cfg(target_os = "android")]
-fn keychain_get() -> Result<String, anyhow::Error> {
+fn keychain_get(_account: &str) -> Result<String, anyhow::Error> {
     Err(anyhow::anyhow!("Google Calendar account is not connected"))
 }
 
 #[cfg(target_os = "android")]
-fn keychain_delete() -> Result<(), anyhow::Error> {
+fn keychain_delete(_account: &str) -> Result<(), anyhow::Error> {
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    /// #527: the keychain entry is scoped per account — two owners never share a connection,
+    /// and with nobody signed in there is no entry at all.
+    #[test]
+    fn the_keychain_entry_is_per_account() {
+        let owner_a = crate::account_session::OwnerKey {
+            origin: "https://account.example".to_string(),
+            user_id: "user-a".to_string(),
+        };
+        let owner_b = crate::account_session::OwnerKey {
+            origin: "https://account.example".to_string(),
+            user_id: "user-b".to_string(),
+        };
+        crate::account_session::cache_owner(Some(owner_a.clone()));
+        let entry_a = keychain_account().expect("signed in: an entry");
+        crate::account_session::cache_owner(Some(owner_b.clone()));
+        let entry_b = keychain_account().expect("signed in: an entry");
+        assert_ne!(
+            entry_a, entry_b,
+            "two accounts never share a keychain entry"
+        );
+        assert_eq!(entry_a, keychain_account_for(&owner_a));
+        assert_eq!(entry_b, keychain_account_for(&owner_b));
+        crate::account_session::cache_owner(None);
+        assert!(
+            keychain_account().is_err(),
+            "with nobody signed in there is no calendar connection at all"
+        );
+    }
+
+    /// #527: a sanitising map (`_` to `-`) would merge `u_1` and `u-1` into one entry — one
+    /// account's Google token readable and overwritable under the other. The encoding never collides.
+    #[test]
+    fn user_ids_that_differ_only_in_punctuation_never_share_an_entry() {
+        let owner_underscore = crate::account_session::OwnerKey {
+            origin: "https://account.example".to_string(),
+            user_id: "u_1".to_string(),
+        };
+        let owner_dash = crate::account_session::OwnerKey {
+            origin: "https://account.example".to_string(),
+            user_id: "u-1".to_string(),
+        };
+        assert_ne!(
+            keychain_account_for(&owner_underscore),
+            keychain_account_for(&owner_dash),
+            "u_1 and u-1 are different accounts: one entry would share the token"
+        );
+    }
+
+    fn owner(user_id: &str) -> crate::account_session::OwnerKey {
+        crate::account_session::OwnerKey {
+            origin: "https://account.example".to_string(),
+            user_id: user_id.to_string(),
+        }
+    }
+
+    /// #527: the connect waits on the browser for minutes. B signing in during the wait must
+    /// not receive A's fresh Google token in B's keychain entry: the save is refused.
+    #[test]
+    fn a_connect_save_is_refused_when_the_account_changes_mid_wait() {
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let before = crate::session_epoch::current();
+        crate::account_session::cache_owner(Some(owner("user-a")));
+        let db = Arc::new(Mutex::new(
+            Database::open(NamedTempFile::new().unwrap().path()).unwrap(),
+        ));
+        let result = connect_google_calendar_account_with(db, || {
+            // Mid-wait: A's session ends and B signs in.
+            crate::account_session::cache_owner(Some(owner("user-b")));
+            crate::session_epoch::set(crate::session_epoch::current() + 1);
+            Ok(GoogleCalendarCredential {
+                email: "a@gmail.example".into(),
+                access_token: "a-access".into(),
+                refresh_token: "a-refresh".into(),
+                expires_at_unix: 0,
+            })
+        });
+        let error = result.expect_err("the save must be refused");
+        assert!(
+            error.to_string().contains("account changed"),
+            "the refusal is plain: {error}"
+        );
+        crate::account_session::cache_owner(None);
+        crate::session_epoch::set(before);
+    }
+
+    /// #527: a sync tick captured under A drops its writes when the session changes while it
+    /// runs — the last-sync marker never lands, so nothing of the tick is recorded under B.
+    #[test]
+    fn a_sync_tick_drops_when_the_session_changes_mid_run() {
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let before = crate::session_epoch::current();
+        crate::account_session::cache_owner(Some(owner("user-a")));
+        let binding = CalendarBinding::capture();
+        // B signs in before the tick even reaches the first calendar.
+        crate::account_session::cache_owner(Some(owner("user-b")));
+        crate::session_epoch::set(crate::session_epoch::current() + 1);
+        let file = NamedTempFile::new().unwrap();
+        let db = Database::open(file.path()).unwrap();
+        let profile = test_profile();
+        let tin = profile.tin.full();
+        db.save_profile(profile).unwrap();
+        db.save_profile_calendar_link(&linked(&tin)).unwrap();
+        let db = Arc::new(Mutex::new(db));
+        let run = sync_all_profile_calendars_until(Arc::downgrade(&db), &|| false, &binding);
+        assert!(
+            !run.complete,
+            "a tick whose session ended is not a sync and is not recorded"
+        );
+        assert!(
+            run.results.is_empty(),
+            "no calendar was synced under the new account"
+        );
+        crate::account_session::cache_owner(None);
+        crate::session_epoch::set(before);
+    }
+
     use super::*;
     use crate::calendar_rules::DeadlinePeriod;
     use crate::forms::{FilingPeriod, FormSetSource, PerYearFormsSet};
     use crate::naming::Tin;
     use crate::profile::{TaxpayerProfile, TaxpayerType};
     use tempfile::NamedTempFile;
+
+    fn callback_port(auth_url: &str) -> u16 {
+        let marker = "redirect_uri=http%3A%2F%2F127.0.0.1%3A";
+        let start = auth_url.find(marker).expect("callback address") + marker.len();
+        auth_url[start..]
+            .split('&')
+            .next()
+            .expect("port")
+            .parse()
+            .expect("numeric port")
+    }
+
+    #[test]
+    fn a_browser_that_fails_to_open_ends_the_wait_at_once_and_frees_the_port() {
+        use crate::email::google_error::{BROWSER_NOT_OPENED_MESSAGE, BrowserNotOpened};
+        use std::net::TcpListener;
+        use std::time::Instant;
+
+        let mut port = None;
+        let started = Instant::now();
+        let error = start_calendar_oauth_flow_with_opener("test-client".into(), |url| {
+            port = Some(callback_port(url));
+            Err(format!("launcher failed for PRIVATE-LINK {url}"))
+        })
+        .expect_err("browser failure must fail the sign-in");
+
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "the wait did not end at once: {:?}",
+            started.elapsed()
+        );
+        assert_eq!(error.to_string(), BROWSER_NOT_OPENED_MESSAGE);
+        assert!(error.downcast_ref::<BrowserNotOpened>().is_some());
+        assert!(!error.to_string().contains("PRIVATE-LINK"));
+        let port = port.expect("the opener saw the consent link");
+        assert!(
+            TcpListener::bind(("127.0.0.1", port)).is_ok(),
+            "the listener's port is still held"
+        );
+    }
 
     #[test]
     fn default_selection_allows_every_form() {
@@ -1425,9 +1738,13 @@ mod tests {
             email_tracking_enabled: false,
             email_auth_method: Default::default(),
             imap_email: None,
+            imap_port: None,
             imap_host: None,
             test_notification_enabled: false,
             imap_app_password: None,
+            imap_app_password_credential_id: None,
+            imap_app_password_verified_key: None,
+            imap_app_password_verified_at: None,
             oauth_access_token: None,
             oauth_refresh_token: None,
             has_employees: false,
@@ -1643,7 +1960,7 @@ mod tests {
 
     #[test]
     fn with_the_keychain_off_the_calendar_is_not_connected_and_nothing_is_stored() {
-        temp_env::with_var("BUWIZ_NO_KEYCHAIN", Some("1"), || {
+        crate::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
             let credentials = GoogleCalendarCredential {
                 email: "filer@example.test".into(),
                 access_token: "access".into(),
@@ -1680,14 +1997,22 @@ mod tests {
         .unwrap();
         let db = Arc::new(Mutex::new(db));
 
-        let stopped = sync_all_profile_calendars_until(Arc::downgrade(&db), &|| true);
+        let stopped = sync_all_profile_calendars_until(
+            Arc::downgrade(&db),
+            &|| true,
+            &CalendarBinding::capture(),
+        );
         assert!(!stopped.complete, "stopped before the linked calendar");
         assert!(stopped.results.is_empty());
 
         let empty = Arc::new(Mutex::new(
             Database::open(NamedTempFile::new().unwrap().path()).unwrap(),
         ));
-        let none_linked = sync_all_profile_calendars_until(Arc::downgrade(&empty), &|| true);
+        let none_linked = sync_all_profile_calendars_until(
+            Arc::downgrade(&empty),
+            &|| true,
+            &CalendarBinding::capture(),
+        );
         assert!(
             none_linked.complete,
             "no linked calendar: nothing left undone"
@@ -1696,7 +2021,8 @@ mod tests {
         let gone = Arc::downgrade(&db);
         drop(db);
         assert!(
-            !sync_all_profile_calendars_until(gone, &|| false).complete,
+            !sync_all_profile_calendars_until(gone, &|| false, &CalendarBinding::capture())
+                .complete,
             "the database went"
         );
     }
@@ -1716,7 +2042,7 @@ mod tests {
     /// off nothing is connected, and no request leaves), the second is not touched, and the run is not complete.
     #[test]
     fn a_stop_between_calendars_leaves_the_next_one_untouched() {
-        temp_env::with_var("BUWIZ_NO_KEYCHAIN", Some("1"), || {
+        crate::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
             let file = NamedTempFile::new().unwrap();
             let db = Database::open(file.path()).unwrap();
             let first = test_profile();
@@ -1735,7 +2061,11 @@ mod tests {
                 asked.set(asked.get() + 1);
                 asked.get() > 1
             };
-            let run = sync_all_profile_calendars_until(Arc::downgrade(&db), &stop);
+            let run = sync_all_profile_calendars_until(
+                Arc::downgrade(&db),
+                &stop,
+                &CalendarBinding::capture(),
+            );
 
             assert!(!run.complete, "stopped before the second calendar");
             assert_eq!(run.results.len(), 1, "only the first calendar was synced");
@@ -1763,7 +2093,7 @@ mod tests {
     /// first).
     #[test]
     fn a_calendar_link_asked_while_the_engine_ends_makes_nothing() {
-        temp_env::with_var("BUWIZ_NO_KEYCHAIN", Some("1"), || {
+        crate::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
             let file = NamedTempFile::new().unwrap();
             let db = Database::open(file.path()).unwrap();
             let profile = test_profile();
@@ -1824,6 +2154,77 @@ mod tests {
         }
     }
 
+    /// Google API failure detail is external text: a sync error handed to the worker
+    /// (and then stored/logged) masks compact TINs and addresses.
+    struct FailingCalendar;
+
+    impl CalendarEvents for FailingCalendar {
+        fn create_event(
+            &mut self,
+            _calendar_id: &str,
+            _body: &Value,
+        ) -> Result<String, anyhow::Error> {
+            Err(anyhow::anyhow!(
+                "Google refused TIN 1234567890000; write payroll.team@example.com"
+            ))
+        }
+
+        fn update_event(
+            &mut self,
+            _calendar_id: &str,
+            _event_id: &str,
+            _body: &Value,
+        ) -> Result<(), anyhow::Error> {
+            Err(anyhow::anyhow!(
+                "Google refused TIN 1234567890000; write payroll.team@example.com"
+            ))
+        }
+
+        fn delete_event(
+            &mut self,
+            _calendar_id: &str,
+            _event_id: &str,
+        ) -> Result<(), anyhow::Error> {
+            Err(anyhow::anyhow!(
+                "Google refused TIN 1234567890000; write payroll.team@example.com"
+            ))
+        }
+    }
+
+    #[test]
+    fn google_calendar_error_text_is_masked_in_the_log_file() {
+        let (_file, db) = test_database();
+        let profile = test_profile();
+        let tin = profile.tin.full();
+        db.save_profile(profile.clone()).unwrap();
+        let (desired, excluded) = build_desired_events(&db, &profile).unwrap();
+        assert!(!desired.is_empty(), "one event to create");
+        let db = Arc::new(Mutex::new(db));
+        let mut google = FailingCalendar;
+        let error = sync_snapshot(
+            &db,
+            &linked(&tin),
+            desired,
+            Vec::new(),
+            excluded,
+            &mut google,
+            &|| false,
+        )
+        .unwrap_err();
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("Google Calendar sync failed: {error}");
+        });
+        assert!(!error.to_string().contains("1234567890000"), "{error}");
+        assert!(
+            !error.to_string().contains("payroll.team@example.com"),
+            "{error}"
+        );
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(text.contains("pa•••@example.com"), "{text}");
+    }
+
     /// A stop inside one calendar's sync: checked before each call to Google, so after the call in flight nothing
     /// more is asked, the sync says it was cut short, and only what was made is mapped (the rest waits for the next
     /// sync). Before, one calendar's sync ran every create, update and delete to the end, holding the database.
@@ -1877,5 +2278,34 @@ mod tests {
             (wanted, wanted),
             "nothing to stop it: every event"
         );
+    }
+
+    fn assert_external_calendar_log_masked(action: &str) {
+        let error = external_calendar_error(anyhow::anyhow!(
+            "google {action} failed for TIN 1234567890000; write payroll.team@example.com"
+        ));
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("calendar {action} failed: {error}");
+        });
+        assert!(!text.contains("1234567890000"), "{action}: {text}");
+        assert!(
+            !text.contains("payroll.team@example.com"),
+            "{action}: {text}"
+        );
+    }
+
+    #[test]
+    fn google_connect_error_text_never_reaches_the_log_raw() {
+        assert_external_calendar_log_masked("connect");
+    }
+
+    #[test]
+    fn google_disconnect_error_text_never_reaches_the_log_raw() {
+        assert_external_calendar_log_masked("disconnect");
+    }
+
+    #[test]
+    fn google_create_error_text_never_reaches_the_log_raw() {
+        assert_external_calendar_log_masked("create");
     }
 }

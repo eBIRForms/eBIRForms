@@ -34,7 +34,7 @@ plan_spec.loader.exec_module(ci_plan)
 
 
 class FakeGitHub(ci_batch.GitHub):
-    repo = "hexuria/buwiz-forms"
+    repo = "eBIRForms/eBIRForms"
 
     def __init__(self, origin: Path):
         super().__init__(self.repo)
@@ -107,7 +107,7 @@ class FakeGitHub(ci_batch.GitHub):
 
     def pull(self, number: int) -> dict:
         data = dict(number=number, headRefOid=self.sha(f"refs/pull/{number}/head"), baseRefName="main",
-                    isDraft=False, state="OPEN", title=f"Change {number}")
+                    isDraft=False, state="OPEN", title=f"Change {number}", body=f"Body for change {number}")
         data.update(self.overrides.get(number, {}))
         return data
 
@@ -370,7 +370,7 @@ class BuildTests(BatchTestCase):
         self.github.workflow_runs_by_sha[head] = [run]
 
         self.assertEqual(self.github.workflow_runs(head), [run])
-        self.assertIn(f"repos/hexuria/buwiz-forms/actions/workflows/nsh.yml/runs?head_sha={head}&per_page=100",
+        self.assertIn(f"repos/eBIRForms/eBIRForms/actions/workflows/nsh.yml/runs?head_sha={head}&per_page=100",
                       self.github.api_reads)
 
     def test_suite_jobs_are_read_past_the_first_page(self):
@@ -383,8 +383,8 @@ class BuildTests(BatchTestCase):
 
         self.assertEqual(len(jobs), 101)
         self.assertEqual(jobs[-1]["name"], "job 100")
-        self.assertIn("repos/hexuria/buwiz-forms/actions/runs/777/jobs?per_page=100&page=1", self.github.api_reads)
-        self.assertIn("repos/hexuria/buwiz-forms/actions/runs/777/jobs?per_page=100&page=2", self.github.api_reads)
+        self.assertIn("repos/eBIRForms/eBIRForms/actions/runs/777/jobs?per_page=100&page=1", self.github.api_reads)
+        self.assertIn("repos/eBIRForms/eBIRForms/actions/runs/777/jobs?per_page=100&page=2", self.github.api_reads)
 
     def test_needs_suite_agrees_with_the_planner(self):
         cases = [
@@ -393,6 +393,8 @@ class BuildTests(BatchTestCase):
             ([".github/workflows/nsh.yml"], True),
             (["scripts/ci_plan.py"], True),
             (["scripts/nsh_screen_tests.sh"], True),
+            (["scripts/nsh_screen_shards.py"], True),
+            (["scripts/nsh_screen_test_times.json"], True),
             (["crates/bir-core/src/lib.rs"], True),
             (["crates/bir-app-api/src/lib.rs"], True),
             (["nsh/src/app.tsx"], True),
@@ -458,9 +460,9 @@ class BuildTests(BatchTestCase):
 
         self.assertEqual(code, 0)
         self.assertIn(f"#80      {head}  suite 80,81  Change 80", output)
-        self.assertIn(f"repos/hexuria/buwiz-forms/actions/workflows/ci.yml/runs?head_sha={head}&per_page=100",
+        self.assertIn(f"repos/eBIRForms/eBIRForms/actions/workflows/ci.yml/runs?head_sha={head}&per_page=100",
                       self.github.api_reads)
-        self.assertIn(f"repos/hexuria/buwiz-forms/actions/workflows/nsh.yml/runs?head_sha={head}&per_page=100",
+        self.assertIn(f"repos/eBIRForms/eBIRForms/actions/workflows/nsh.yml/runs?head_sha={head}&per_page=100",
                       self.github.api_reads)
 
     def test_tests_ok_in_only_one_workflow_refuses_and_prints_ci_suite(self):
@@ -828,7 +830,7 @@ class BuildTests(BatchTestCase):
 
         branch = "test/linux-windows/pr-70"
         self.assertEqual(git(self.repos.origin, "rev-parse", f"refs/heads/{branch}"), head)
-        self.assertIn("https://github.com/hexuria/buwiz-forms/actions?query=branch%3Atest%2Flinux-windows%2Fpr-70",
+        self.assertIn("https://github.com/eBIRForms/eBIRForms/actions?query=branch%3Atest%2Flinux-windows%2Fpr-70",
                       "\n".join(self.lines))
 
     def test_ci_test_pr_refuses_when_the_fetched_sha_is_not_the_github_head(self):
@@ -963,7 +965,7 @@ class BuildTests(BatchTestCase):
         self.assertIn(f"#21      {head}  suite {self.github.synthetic_ci[head]}  Change 21", output)
         self.assertIn("\ntree     ", "\n" + output)
         self.assertIn("dry-run: nothing was pushed", output)
-        self.assertNotIn("https://github.com/hexuria/buwiz-forms/actions", output)
+        self.assertNotIn("https://github.com/eBIRForms/eBIRForms/actions", output)
 
     def test_allow_unchecked_lets_one_through_and_prints_the_line(self):
         head = self.repos.pull_request(22, self.base, {"n22.txt": "x\n"})
@@ -1111,9 +1113,22 @@ class AfterTheBuildTests(BatchTestCase):
         self.runs()
         commands = self.merge()
         self.assertEqual(commands, [
-            f"gh pr merge {p.number} --repo hexuria/buwiz-forms --squash --match-head-commit {p.head}"
+            f"gh pr merge {p.number} --repo eBIRForms/eBIRForms --squash --match-head-commit {p.head}"
+            f" --subject 'Change {p.number} (#{p.number})' --body 'Body for change {p.number}'"
             for p in self.record.pulls])
         self.assertEqual([c.split()[3] for c in commands], ["1", "2", "3"])
+
+    def test_merge_refuses_a_pull_title_with_a_local_path(self):
+        self.runs()
+        self.github.overrides = {1: {"title": "built in /Users/" + "alice/project"}}
+        with self.assertRaisesRegex(ci_batch.BatchError, "absolute local path"):
+            self.merge()
+
+    def test_merge_refuses_a_pull_body_with_a_local_path(self):
+        self.runs()
+        self.github.overrides = {1: {"body": "built in /Users/" + "alice/project"}}
+        with self.assertRaisesRegex(ci_batch.BatchError, "absolute local path"):
+            self.merge()
 
     def test_merge_refuses_unless_green(self):
         self.runs(ci="failure")
@@ -1166,10 +1181,10 @@ class JustfileTests(unittest.TestCase):
         self.assertIsNotNone(recipe)
         text = recipe.group(0)
         self.assertIn('label="ci:suite$suffix"', text)
-        self.assertIn('gh label create "$label" --repo hexuria/buwiz-forms --force', text)
-        self.assertIn('gh pr edit "$number" --repo hexuria/buwiz-forms --remove-label "$label"', text)
-        self.assertIn('gh pr edit "$number" --repo hexuria/buwiz-forms --add-label "$label"', text)
-        self.assertIn('https://github.com/hexuria/buwiz-forms/pull/$number/checks', text)
+        self.assertIn('gh label create "$label" --repo eBIRForms/eBIRForms --force', text)
+        self.assertIn('gh pr edit "$number" --repo eBIRForms/eBIRForms --remove-label "$label"', text)
+        self.assertIn('gh pr edit "$number" --repo eBIRForms/eBIRForms --add-label "$label"', text)
+        self.assertIn('https://github.com/eBIRForms/eBIRForms/pull/$number/checks', text)
 
     def test_recipes_call_the_script(self):
         justfile = (ROOT / "justfile").read_text(encoding="utf-8")

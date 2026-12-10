@@ -12,7 +12,7 @@ use serde_json::Value;
 
 pub const TYP: &str = "buwiz-receipt+jwt";
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Receipt {
     pub sub: String,
     pub tin: String,
@@ -29,6 +29,25 @@ pub struct Receipt {
     pub iat: i64,
     #[serde(default)]
     pub jti: Option<String>,
+}
+
+impl std::fmt::Debug for Receipt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Receipt")
+            .field("sub", &"•••")
+            .field("tin", &"•••")
+            .field("form_type", &self.form_type)
+            .field("period", &self.period)
+            .field("filename", &"•••")
+            .field("xml_sha256", &self.xml_sha256)
+            .field("payload_sha256", &self.payload_sha256)
+            .field("remote_path", &"•••")
+            .field("mode", &self.mode)
+            .field("status", &self.status)
+            .field("iat", &self.iat)
+            .field("jti", &self.jti)
+            .finish()
+    }
 }
 
 impl Receipt {

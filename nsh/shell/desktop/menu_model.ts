@@ -66,7 +66,7 @@ export interface MenuState {
   taxpayers?: readonly MenuTaxpayer[];
   /** The tin_root of the taxpayer the frame is on (checked in Profiles), or null. */
   currentTaxpayer?: string | null;
-  /** New tax profile… can be chosen (app.canAddTaxpayer(): always the owner and the help desk admin; a client only for the first). Default true. */
+  /** New tax profile… can be chosen (app.canAddTaxpayer(): the owner and the help desk admin; a taxpayer client never). Default true. */
   canAddTaxpayer?: boolean;
   /** Another taxpayer can be switched to (app.isAdmin(), as the profile panel's switcher). Default true. */
   canSwitchTaxpayer?: boolean;
@@ -332,8 +332,8 @@ function appMenu(state: MenuState, run: Run): MenuItem {
     unlocked ? item(run, "Settings…", "settings", { shortcut: mac ? "mod+," : undefined }) : null,
     unlocked ? SEP : null,
     hideItem(state, run, true),
-    unlocked && mac ? { role: "hideOthers" } : null,
-    unlocked && mac ? { role: "showAll" } : null,
+    mac ? { role: "hideOthers" } : null,
+    mac ? { role: "showAll" } : null,
     SEP,
     unlocked ? item(run, "Sign Out", "sign-out") : null,
     unlocked ? SEP : null,

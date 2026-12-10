@@ -4,7 +4,7 @@ title: Google Play for phones and tablets, and the NSH kit work that release nee
 engine: devin
 model: swe-2-1-max
 needs: linux,windows
-repos: hexuria/buwiz-forms,hexuria/nsh
+repos: eBIRForms/eBIRForms,hexuria/nsh
 ---
 
 # Role: android

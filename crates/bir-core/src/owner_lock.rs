@@ -28,7 +28,7 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 use crate::boot_clock::ClockReading;
 use crate::pin;
-use crate::rooms::{DeviceStore, DeviceStoreError, DeviceStoreRef, RoomId};
+use crate::rooms::{DeviceStore, DeviceStoreError, DeviceStoreRef, RoomId, RoomRecord};
 
 /// Wrong PINs in a row per wait.
 pub const ATTEMPTS_PER_WAIT: i64 = 6;
@@ -44,6 +44,8 @@ pub enum Subject {
     Owner,
     /// A client: one taxpayer (9-digit TIN root); its PIN and authenticator share the count.
     Client(String),
+    /// The room's administrator: the admin PIN and authenticator share the count.
+    Admin,
     /// The lock of the legacy file, before it has a room (A3a-2).
     Legacy,
 }
@@ -54,6 +56,7 @@ impl Subject {
         match self {
             Self::Owner => "owner".to_owned(),
             Self::Client(tin_root) => format!("client:{tin_root}"),
+            Self::Admin => "admin".to_owned(),
             Self::Legacy => "legacy".to_owned(),
         }
     }
@@ -82,6 +85,16 @@ impl AttemptKey {
                 .map(|room| room.as_str().to_owned())
                 .unwrap_or_default(),
             subject: Subject::Client(tin_root.to_owned()),
+        }
+    }
+
+    /// The administrator of `room`, or of the legacy file while no room is open.
+    pub fn admin(room: Option<&RoomId>) -> Self {
+        Self {
+            room_id: room
+                .map(|room| room.as_str().to_owned())
+                .unwrap_or_default(),
+            subject: Subject::Admin,
         }
     }
 
@@ -206,6 +219,18 @@ impl DeviceStore {
         })
     }
 
+    /// Clear `key`'s persisted count, serialized with every try of that subject in this process.
+    /// The owner-mediated client-PIN write uses it to rescue a client already waiting.
+    pub fn clear_attempts(&self, key: &AttemptKey) -> Result<(), DeviceStoreError> {
+        let lock = subject_lock(key);
+        let _one_at_a_time = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.conn.execute(
+            "DELETE FROM pin_attempts WHERE room_id = ?1 AND subject = ?2",
+            params![key.room_id, key.subject.key()],
+        )?;
+        Ok(())
+    }
+
     /// Commit the result of a check, in one write transaction that reads the row as it is now: a match resets the
     /// count; a miss adds one and, on the 6th, 12th... in a row, starts the wait it reaches. A wait that is running
     /// now, though none was when the try was read, wins: the miss is counted all the same, a match resets nothing,
@@ -264,13 +289,14 @@ impl DeviceStore {
         Ok(self
             .conn
             .query_row(
-                "SELECT pin_phc, set_at, biometrics_on FROM owner_lock WHERE room_id = ?1",
+                "SELECT pin_phc, set_at, biometrics_on, apple_domain_state FROM owner_lock WHERE room_id = ?1",
                 params![room.as_str()],
                 |row| {
                     Ok(OwnerLock {
                         pin_phc: row.get(0)?,
                         set_at: row.get(1)?,
                         biometrics_on: row.get::<_, i64>(2)? != 0,
+                        apple_domain_state: row.get(3)?,
                     })
                 },
             )
@@ -278,9 +304,36 @@ impl DeviceStore {
     }
 
     /// Store `phc` as `room`'s owner PIN, set now, and reset the owner's count, in one commit.
+    #[cfg(test)]
     fn store_owner_pin_phc(&self, room: &RoomId, phc: &str) -> Result<(), DeviceStoreError> {
+        self.store_owner_pin_phc_and_room(room, phc, None)
+    }
+
+    /// Store the owner PIN exactly as [`DeviceStore::store_owner_pin_phc`], optionally registering the room in
+    /// the same transaction first. The row and PIN are indivisible: a crash or refusal writes neither.
+    fn store_owner_pin_phc_and_room(
+        &self,
+        room: &RoomId,
+        phc: &str,
+        registration: Option<&RoomRecord>,
+    ) -> Result<(), DeviceStoreError> {
         let transaction =
             rusqlite::Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        if let Some(record) = registration {
+            transaction.execute(
+                "INSERT INTO rooms (room_id, origin, user_id, email, created_at, from_legacy, practice)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    record.room_id.as_str(),
+                    record.origin,
+                    record.user_id,
+                    record.email,
+                    record.created_at,
+                    i64::from(record.from_legacy),
+                    i64::from(record.practice),
+                ],
+            )?;
+        }
         transaction.execute(
             "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(room_id) DO UPDATE SET pin_phc = excluded.pin_phc, set_at = excluded.set_at",
@@ -291,6 +344,23 @@ impl DeviceStore {
             params![room.as_str(), Subject::Owner.key()],
         )?;
         transaction.commit()?;
+        Ok(())
+    }
+
+    /// Store `room`'s biometric switch and the Apple policy-domain state it was enabled with.
+    fn store_owner_biometrics(
+        &self,
+        room: &RoomId,
+        enabled: bool,
+        apple_domain_state: Option<&[u8]>,
+    ) -> Result<(), DeviceStoreError> {
+        self.conn.execute(
+            "INSERT INTO owner_lock (room_id, biometrics_on, apple_domain_state) VALUES (?1, ?2, ?3)
+             ON CONFLICT(room_id) DO UPDATE SET
+                 biometrics_on = excluded.biometrics_on,
+                 apple_domain_state = excluded.apple_domain_state",
+            params![room.as_str(), i64::from(enabled), apple_domain_state],
+        )?;
         Ok(())
     }
 
@@ -485,6 +555,8 @@ pub struct OwnerLock {
     pub pin_phc: Option<String>,
     pub set_at: Option<String>,
     pub biometrics_on: bool,
+    /// Apple's evaluated policy domain state when biometrics were turned on; a change means the enrolled faces or fingers changed.
+    pub apple_domain_state: Option<Vec<u8>>,
 }
 
 /// Why the owner PIN store did not answer.
@@ -500,6 +572,8 @@ pub enum OwnerPinError {
     StoreLost,
     /// The device was locked after the set was asked for and before the PIN was stored (F2): nothing was stored.
     LockedMeanwhile,
+    /// A locked legacy move's first PIN has no fresh owner proof in this process.
+    ProofRequired,
     Hash(pin::PinError),
     Store(DeviceStoreError),
 }
@@ -513,6 +587,7 @@ impl std::fmt::Display for OwnerPinError {
             Self::LockedMeanwhile => f.write_str(
                 "This device was locked before the new PIN was saved. Unlock it and set the PIN again.",
             ),
+            Self::ProofRequired => f.write_str("Prove this older data is yours first."),
             Self::StoreLost => f.write_str(
                 "This device's lock was lost. Reset it with the code we email you before setting a PIN.",
             ),
@@ -579,6 +654,46 @@ pub fn store_lost(store: &DeviceStoreRef, room: &RoomId) -> Result<bool, OwnerPi
     }
 }
 
+/// Turn `room`'s biometric unlock on or off. Turning it on requires an owner PIN and stores Apple's current
+/// policy-domain state, so adding or removing a face or fingerprint turns the offer off instead of widening it.
+pub fn set_owner_biometrics(
+    store: &DeviceStoreRef,
+    room: &RoomId,
+    enabled: bool,
+    apple_domain_state: Option<&[u8]>,
+) -> Result<(), OwnerPinError> {
+    if store_lost(store, room)? {
+        return Err(OwnerPinError::StoreLost);
+    }
+    if found(store.with(false, |store| store.room(room))?)?.is_none() {
+        return Err(OwnerPinError::NoRoom);
+    }
+    let lock = owner_lock(store, room)?;
+    if enabled && lock.and_then(|lock| lock.pin_phc).is_none() {
+        return Err(OwnerPinError::NoPin);
+    }
+    if !enabled && owner_lock(store, room)?.is_none() {
+        return Ok(());
+    }
+    store.with(true, |store| {
+        store.store_owner_biometrics(
+            room,
+            enabled,
+            if enabled { apple_domain_state } else { None },
+        )
+    })?;
+    Ok(())
+}
+
+/// Whether the stored biometric switch still matches the device's current Apple policy-domain state. A platform
+/// without such a state passes `None`; a stored state then proves nothing new and still matches.
+pub fn biometrics_state_matches(
+    lock: &OwnerLock,
+    current_apple_domain_state: Option<&[u8]>,
+) -> bool {
+    lock.biometrics_on && lock.apple_domain_state.as_deref() == current_apple_domain_state
+}
+
 /// Set `room`'s owner PIN: Argon2id with its own salt, hashed on the caller's thread (run it off the engine
 /// thread). The owner's count goes back to 0. Refused while the lock is lost ([`store_lost`]). Whether the caller
 /// may set it otherwise is the caller's rule.
@@ -602,6 +717,19 @@ pub fn set_owner_pin_with(
     typed: &str,
     commit: impl FnOnce(&dyn Fn() -> Result<(), OwnerPinError>) -> Result<(), OwnerPinError>,
 ) -> Result<(), OwnerPinError> {
+    set_owner_pin_with_room_registration(store, room, typed, None, commit)
+}
+
+/// [`set_owner_pin_with`], with a missing room row registered in the same device-store transaction as the PIN.
+/// The caller proves the registration is the session's own room; this layer validates only that the row names
+/// the room being pinned. Without a registration, a missing row stays [`OwnerPinError::NoRoom`].
+pub fn set_owner_pin_with_room_registration(
+    store: &DeviceStoreRef,
+    room: &RoomId,
+    typed: &str,
+    registration: Option<&RoomRecord>,
+    commit: impl FnOnce(&dyn Fn() -> Result<(), OwnerPinError>) -> Result<(), OwnerPinError>,
+) -> Result<(), OwnerPinError> {
     if !is_pin(typed) {
         return Err(OwnerPinError::NotAPin);
     }
@@ -614,12 +742,27 @@ pub fn set_owner_pin_with(
     if store_lost(store, room)? {
         return Err(OwnerPinError::StoreLost);
     }
-    if found(store.with(true, |store| store.room(room))?)?.is_none() {
-        return Err(OwnerPinError::NoRoom);
-    }
+    let row = found(store.with(true, |store| store.room(room))?)?;
+    let registration = if row.is_some() {
+        None
+    } else {
+        let Some(record) = registration else {
+            return Err(OwnerPinError::NoRoom);
+        };
+        if record.room_id != *room
+            || crate::rooms::room_id_for(&record.origin, &record.user_id) != *room
+        {
+            return Err(OwnerPinError::Store(DeviceStoreError::Io(
+                std::io::Error::other("the room registration does not name the room being pinned"),
+            )));
+        }
+        Some(record)
+    };
     let phc = pin::hash(typed)?;
     commit(&|| {
-        found(store.with(true, |store| store.store_owner_pin_phc(room, &phc))?)?;
+        found(store.with(true, |store| {
+            store.store_owner_pin_phc_and_room(room, &phc, registration)
+        })?)?;
         Ok(())
     })
 }
@@ -726,6 +869,7 @@ mod tests {
                     email: None,
                     created_at: "2026-11-27T00:00:00+00:00".into(),
                     from_legacy: false,
+                    practice: false,
                 })
             })
             .unwrap();
@@ -756,6 +900,38 @@ mod tests {
             Attempt::Missed { wait: Some(wait) } => wait,
             other => panic!("the sixth miss starts a wait: {other:?}"),
         }
+    }
+
+    #[test]
+    fn biometrics_need_a_pin_and_keep_their_apple_domain_state() {
+        let store = memory_store();
+        let room = with_room(&store);
+        assert!(matches!(
+            set_owner_biometrics(&store, &room, true, Some(b"face-state")),
+            Err(OwnerPinError::NoPin)
+        ));
+        set_owner_pin(&store, &room, "0817").unwrap();
+        set_owner_biometrics(&store, &room, true, Some(b"face-state")).unwrap();
+        let lock = owner_lock(&store, &room).unwrap().unwrap();
+        assert!(lock.biometrics_on);
+        assert_eq!(
+            lock.apple_domain_state.as_deref(),
+            Some(b"face-state".as_slice())
+        );
+        assert!(biometrics_state_matches(&lock, Some(b"face-state")));
+        assert!(!biometrics_state_matches(&lock, Some(b"other-face")));
+        assert!(!biometrics_state_matches(&lock, None));
+        let mut without_state = lock.clone();
+        without_state.apple_domain_state = None;
+        assert!(!biometrics_state_matches(
+            &without_state,
+            Some(b"face-state")
+        ));
+        assert!(biometrics_state_matches(&without_state, None));
+        set_owner_biometrics(&store, &room, false, None).unwrap();
+        let off = owner_lock(&store, &room).unwrap().unwrap();
+        assert!(!off.biometrics_on);
+        assert_eq!(off.apple_domain_state, None);
     }
 
     #[test]
@@ -958,8 +1134,10 @@ mod tests {
     /// Run in a child process by the two tests below; a plain test run skips it.
     #[test]
     fn child_counts_tries() {
-        let (Ok(folder), Ok(role)) = (std::env::var(CHILD_FOLDER), std::env::var(CHILD_ROLE))
-        else {
+        let (Ok(folder), Ok(role)) = (
+            crate::test_env::var(CHILD_FOLDER),
+            crate::test_env::var(CHILD_ROLE),
+        ) else {
             return;
         };
         let store = file_store(std::path::Path::new(&folder));
@@ -1109,6 +1287,137 @@ mod tests {
             verify_owner_pin(&store, &room, "2468", &now).unwrap(),
             Attempt::Matched
         );
+    }
+
+    #[test]
+    fn a_registered_room_and_first_pin_are_one_commit() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = file_store(folder.path());
+        let room = room_id_for("https://api.buwiz.com", "practice-user");
+        let record = RoomRecord {
+            room_id: room.clone(),
+            origin: "https://api.buwiz.com".into(),
+            user_id: "practice-user".into(),
+            email: Some("practice@example.test".into()),
+            created_at: "2026-12-06T00:00:00+00:00".into(),
+            from_legacy: false,
+            practice: true,
+        };
+
+        let refused =
+            set_owner_pin_with_room_registration(&store, &room, "0817", Some(&record), |_write| {
+                Err(OwnerPinError::ProofRequired)
+            });
+        assert!(matches!(refused, Err(OwnerPinError::ProofRequired)));
+        assert!(
+            store
+                .with(false, |store| store.room(&room))
+                .unwrap()
+                .flatten()
+                .is_none(),
+            "a refused commit wrote the room row"
+        );
+        assert!(owner_lock(&store, &room).unwrap().is_none());
+
+        set_owner_pin_with_room_registration(&store, &room, "0817", Some(&record), |write| write())
+            .unwrap();
+        let stored = store
+            .with(false, |store| store.room(&room))
+            .unwrap()
+            .flatten()
+            .expect("the row committed with the PIN");
+        assert!(stored.practice);
+        assert!(
+            owner_lock(&store, &room)
+                .unwrap()
+                .unwrap()
+                .pin_phc
+                .is_some()
+        );
+        let now = crate::boot_clock::read();
+        assert_eq!(
+            verify_owner_pin(&store, &room, "0817", &now).unwrap(),
+            Attempt::Matched
+        );
+    }
+
+    #[test]
+    fn a_version_one_store_migrates_before_the_first_practice_registration() {
+        for existing_real_row in [false, true] {
+            let folder = tempfile::tempdir().unwrap();
+            let layout = Layout::at(folder.path());
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE device_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE rooms (
+                     room_id TEXT PRIMARY KEY, origin TEXT NOT NULL, user_id TEXT NOT NULL,
+                     email TEXT, created_at TEXT NOT NULL, from_legacy INTEGER NOT NULL DEFAULT 0,
+                     UNIQUE (origin, user_id));
+                 CREATE TABLE owner_lock (
+                     room_id TEXT PRIMARY KEY REFERENCES rooms(room_id),
+                     pin_phc TEXT,
+                     set_at TEXT,
+                     biometrics_on INTEGER NOT NULL DEFAULT 0,
+                     apple_domain_state BLOB);
+                 CREATE TABLE pin_attempts (
+                     room_id TEXT NOT NULL,
+                     subject TEXT NOT NULL,
+                     failures INTEGER NOT NULL DEFAULT 0,
+                     wait_secs INTEGER NOT NULL DEFAULT 0,
+                     started_unix INTEGER NOT NULL DEFAULT 0,
+                     started_boot_secs INTEGER NOT NULL DEFAULT 0,
+                     started_boot_id TEXT NOT NULL DEFAULT '',
+                     PRIMARY KEY (room_id, subject));
+                 CREATE TABLE migration (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+            )
+            .unwrap();
+            conn.pragma_update(None, "user_version", 1).unwrap();
+            let real_room = room_id_for("https://api.buwiz.com", "real-user");
+            if existing_real_row {
+                conn.execute(
+                    "INSERT INTO rooms (room_id, origin, user_id, email, created_at, from_legacy)
+                     VALUES (?1, ?2, ?3, NULL, 'then', 0)",
+                    params![real_room.as_str(), "https://api.buwiz.com", "real-user"],
+                )
+                .unwrap();
+            }
+            drop(conn);
+
+            let store = file_store(folder.path());
+            let room = room_id_for("https://api.buwiz.com", "practice-user");
+            let record = RoomRecord {
+                room_id: room.clone(),
+                origin: "https://api.buwiz.com".into(),
+                user_id: "practice-user".into(),
+                email: Some("practice@example.test".into()),
+                created_at: "2026-12-06T00:00:00+00:00".into(),
+                from_legacy: false,
+                practice: true,
+            };
+            set_owner_pin_with_room_registration(&store, &room, "0817", Some(&record), |write| {
+                write()
+            })
+            .unwrap();
+
+            store
+                .with(false, |store| {
+                    assert_eq!(store.schema_version()?, crate::rooms::DEVICE_SCHEMA_VERSION);
+                    let practice = store.room(&room)?.expect("the practice row committed");
+                    assert!(practice.practice);
+                    if existing_real_row {
+                        let real = store.room(&real_room)?.expect("the v1 row survived");
+                        assert!(!real.practice);
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(
+                layout.non_practice_rooms_exist().unwrap(),
+                existing_real_row,
+                "existing_real_row={existing_real_row}"
+            );
+        }
     }
 
     /// I1: twenty tries sent at once, from 5 wrong in a row. Exactly one more yes/no answer comes back (the 6th
@@ -1302,6 +1611,7 @@ mod tests {
                     email: None,
                     created_at: "2026-11-27T00:00:00+00:00".into(),
                     from_legacy: false,
+                    practice: false,
                 })?;
                 s.store_owner_pin_phc(&room, &reset)
             })

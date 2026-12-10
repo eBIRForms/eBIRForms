@@ -4,10 +4,16 @@
 # repository; everything else and every failure is a pinned cargo install from
 # source.
 
-PREBUILT_PIN_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/impeccable.pin"
+PREBUILT_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PREBUILT_PIN_FILE="$PREBUILT_SCRIPT_DIR/impeccable.pin"
+PREBUILT_KIT_PINS_FILE="$(cd "$PREBUILT_SCRIPT_DIR/.." && pwd)/nsh/kit-pins.toml"
 
-prebuilt_pin() {  # prebuilt_pin <KEY> → its value in scripts/impeccable.pin
-    sed -n "s/^$1=\([^[:space:]]*\).*/\1/p" "$PREBUILT_PIN_FILE" 2>/dev/null | head -1 || true
+prebuilt_pin() {  # prebuilt_pin <KEY> → scripts/impeccable.pin, except the one gpui-agent version source
+    if [ "$1" = GPUI_AGENT_CLI_VERSION ] && [ -f "$PREBUILT_KIT_PINS_FILE" ]; then
+        sed -n 's/^gpui_agent_version = "\([^"]*\)"$/\1/p' "$PREBUILT_KIT_PINS_FILE" 2>/dev/null | head -1 || true
+    else
+        sed -n "s/^$1=\([^[:space:]]*\).*/\1/p" "$PREBUILT_PIN_FILE" 2>/dev/null | head -1 || true
+    fi
 }
 
 # cargo install writes to $CARGO_INSTALL_ROOT, else $CARGO_HOME, else ~/.cargo.

@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "description": "Locked older data with a fixed invented recovery key moves into a mock account, reaches Set a PIN in the claiming process, then stops and starts at the first-PIN proof page; the same key opens Set a PIN and the invented PIN reaches Home.",
+ "plant": "locked-recovery-fixture",
+ "params": {
+  "pin": "1357"
+ },
+ "recipes": [
+  {
+   "name": "legacy-recovery-sign-in",
+   "file": "legacy-unlock-sign-in.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "legacy-recovery-upgrade",
+   "file": "legacy-recovery-upgrade.wants",
+   "required": true
+  },
+  {
+   "name": "legacy-recovery-proof-relaunch",
+   "file": "legacy-recovery-proof-relaunch.json",
+   "required": true,
+   "accounts": "mock"
+  }
+ ]
+}

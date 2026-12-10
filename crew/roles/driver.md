@@ -4,7 +4,7 @@ title: The UI driver gpui-agent and its NSH plug nsh-gpui-agent, which every on-
 engine: devin
 model: swe-2-1-max
 needs: linux,macos,windows
-repos: hexuria/gpui-agent,hexuria/nsh-gpui-agent,hexuria/buwiz-forms
+repos: hexuria/gpui-agent,hexuria/nsh-gpui-agent,eBIRForms/eBIRForms
 ---
 
 # Role: driver

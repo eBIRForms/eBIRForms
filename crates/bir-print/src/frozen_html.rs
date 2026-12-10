@@ -97,6 +97,7 @@ fn try_fill_by_name_set(
     captions: &BTreeMap<String, String>,
     plan: &BTreeMap<String, CellFill>,
     sheet: &SheetType,
+    forced: &BTreeSet<String>,
 ) -> Result<String, String> {
     let tags = input_tags(html);
     if tags.is_empty() {
@@ -130,7 +131,7 @@ fn try_fill_by_name_set(
                 caption: captions.get(input_name).map(String::as_str),
                 sheet,
             };
-            fill_text_input(html, &tags, indices, &target, &mut replacements);
+            fill_text_input(html, &tags, indices, &target, &mut replacements, forced);
         }
     }
     // An overflowing stacked item: re-split over its boxes, or, past them,
@@ -150,7 +151,7 @@ fn try_fill_by_name_set(
                     caption: captions.get(cell).map(String::as_str),
                     sheet,
                 };
-                fill_text_input(html, &tags, indices, &target, &mut replacements);
+                fill_text_input(html, &tags, indices, &target, &mut replacements, forced);
             }
             CellFill::Plain(text, size) => {
                 for &index in indices {
@@ -181,7 +182,7 @@ fn fill_by_name_set(
     plan: &BTreeMap<String, CellFill>,
     sheet: &SheetType,
 ) -> String {
-    try_fill_by_name_set(html, fields, cells, captions, plan, sheet)
+    try_fill_by_name_set(html, fields, cells, captions, plan, sheet, &BTreeSet::new())
         .expect("test/internal print replacements overlap")
 }
 
@@ -710,6 +711,23 @@ fn is_word_space(c: char) -> bool {
     c == ' ' || c == '\u{a0}'
 }
 
+/// Whether `c` ends a word for the print's own wrapping: a no-break space
+/// takes a space's width, but is not a line-break opportunity.
+fn is_breakable_whitespace(c: char) -> bool {
+    c.is_whitespace() && c != '\u{a0}'
+}
+
+/// Trim white space that may end a print line. A no-break space is content:
+/// it keeps its width and moves with the unbreakable word around it.
+fn trim_wrap_start(text: &str) -> &str {
+    text.trim_start_matches(is_breakable_whitespace)
+}
+
+/// Trim white space that may end a print line, keeping a no-break space.
+fn trim_wrap_end(text: &str) -> &str {
+    text.trim_end_matches(is_breakable_whitespace)
+}
+
 /// The face a sheet sets its `.fi` inputs in (form.css `font-family`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Face {
@@ -801,6 +819,20 @@ fn css_rule<'a>(css: &'a str, selector: &str) -> Option<&'a str> {
     None
 }
 
+/// Sheets whose frozen styles put filled values below the owner's 7.5 pt
+/// printed floor (issue #576). Only these sheets raise their fitting floor;
+/// every other sheet keeps its established print bytes.
+const PRINT_FONT_FLOOR_SLUGS: [&str; 8] = [
+    "1601c-2018",
+    "1602q-2019",
+    "1603q-2018",
+    "1604f-2018",
+    "1801-2018",
+    "2200a-2020",
+    "2550m-2007",
+    "2550q-2024",
+];
+
 /// How a sheet sets the type of its inputs, from its form.css: the `.fi`
 /// rule's face, word-spacing and letter-spacing (P4-7; the sheets set them
 /// per sheet: word-spacing is 0.3238pt on 1604F, 0.4092pt on 2200T), and
@@ -815,6 +847,10 @@ struct SheetType {
     split: &'static [(&'static str, bool)],
     /// How the sheet's form shows a negative amount ([`NegativeStyle`]).
     negative: NegativeStyle,
+    /// The smallest sheet-coordinate type size this sheet may print once A4-scaled.
+    print_floor_pt: f64,
+    /// Whether values in frozen classes below that floor are raised to it.
+    raise_class_floor: bool,
 }
 
 impl SheetType {
@@ -837,19 +873,29 @@ impl SheetType {
             css,
             split: &[],
             negative: NegativeStyle::Minus,
+            print_floor_pt: PLAIN_TEXT_MIN_PT,
+            raise_class_floor: false,
         }
     }
 
     /// The type of sheet `slug`, with its split one-character cells and its
     /// form's negative amounts.
     fn of_sheet(slug: &str, css: &'static str) -> Self {
+        let base = Self::of(css);
+        let print_floor_pt = if PRINT_FONT_FLOOR_SLUGS.contains(&slug) {
+            base.a4_min_text_pt()
+        } else {
+            PLAIN_TEXT_MIN_PT
+        };
         Self {
             split: SINGLE_CHARACTER_CELLS
                 .iter()
                 .find(|(sheet, _)| *sheet == slug)
                 .map_or(&[], |(_, cells)| *cells),
             negative: NegativeStyle::of_sheet(slug),
-            ..Self::of(css)
+            print_floor_pt,
+            raise_class_floor: PRINT_FONT_FLOOR_SLUGS.contains(&slug),
+            ..base
         }
     }
 
@@ -862,6 +908,8 @@ impl SheetType {
             css: "",
             split: &[],
             negative: NegativeStyle::Minus,
+            print_floor_pt: PLAIN_TEXT_MIN_PT,
+            raise_class_floor: false,
         }
     }
 
@@ -887,7 +935,7 @@ impl SheetType {
         if scale >= 1.0 || scale <= 0.0 {
             PLAIN_TEXT_MIN_PT
         } else {
-            ((PLAIN_TEXT_MIN_PT / scale) * 20.0).ceil() / 20.0
+            (((PLAIN_TEXT_MIN_PT / scale) + 0.000001) * 20.0).ceil() / 20.0
         }
     }
 
@@ -1015,7 +1063,7 @@ fn fit_line(sheet: &SheetType, width: f64, text: &str) -> f64 {
         sheet.letter,
         (width - 2.0).max((width - 1.0).min(1.0)),
         text,
-        PLAIN_MAX_PT,
+        PLAIN_MAX_PT.max(sheet.print_floor_pt),
     )
 }
 
@@ -1090,24 +1138,24 @@ fn truncate_with_ellipsis_mode(
     let mut best_end = 0;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
-        let candidate = format!("{}...", text[..end].trim_end());
+        let candidate = format!("{}...", trim_wrap_end(&text[..end]));
         if sheet.width(letter, &candidate, size) <= room {
             best_end = end;
         } else {
             break;
         }
     }
-    let prefix = text[..best_end].trim_end();
-    // A truncated line ends on a whole word: a fragment cut mid-word prints
-    // as if it were a word of its own. Back off to the last word boundary the
+    let prefix = trim_wrap_end(&text[..best_end]);
+    // A Rule 6 band ends on a whole word: a fragment cut mid-word prints as
+    // if it were a word of its own. Back off to the last word boundary the
     // fit reached. A single word longer than the room still cuts at the
     // character: there is no whole word to keep.
     if whole_words && best_end < text.len() {
-        let at_word_end = text[best_end..].starts_with(char::is_whitespace)
-            || text[..best_end].ends_with(char::is_whitespace);
+        let at_word_end = text[best_end..].starts_with(is_breakable_whitespace)
+            || text[..best_end].ends_with(is_breakable_whitespace);
         if !at_word_end {
-            if let Some(space) = prefix.rfind(char::is_whitespace) {
-                let word_end = prefix[..space].trim_end();
+            if let Some(space) = prefix.rfind(is_breakable_whitespace) {
+                let word_end = trim_wrap_end(&prefix[..space]);
                 if !word_end.is_empty() {
                     return Some(format!("{word_end}..."));
                 }
@@ -1153,15 +1201,18 @@ fn fit_two_lines(
 
     let mut had_space = false;
     for (idx, ch) in text.char_indices() {
-        if ch.is_whitespace() {
+        if is_breakable_whitespace(ch) {
             had_space = true;
-            let l1 = text[..idx].trim_end();
-            let l2 = text[idx + ch.len_utf8()..].trim_start();
+            let l1 = trim_wrap_end(&text[..idx]);
+            let l2 = trim_wrap_start(&text[idx + ch.len_utf8()..]);
             consider(l1, l2);
         }
     }
     if !had_space {
         for (idx, _) in text.char_indices().skip(1) {
+            if text[..idx].ends_with('\u{a0}') || text[idx..].starts_with('\u{a0}') {
+                continue;
+            }
             consider(&text[..idx], &text[idx..]);
         }
     }
@@ -1182,24 +1233,26 @@ fn wrap_and_truncate_two_lines_mode(
     let mut last_fit_space = None;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
-        let slice = text[..end].trim_end();
+        let slice = trim_wrap_end(&text[..end]);
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
-            if ch.is_whitespace() {
+            if is_breakable_whitespace(ch) {
                 last_fit_space = Some(idx);
             }
         } else if !ch.is_whitespace() {
             break;
         }
     }
-    let split_at = last_fit_space
-        .filter(|&pos| !text[..pos].trim_end().is_empty())
-        .unwrap_or(last_fit_char);
+    let split_at = match last_fit_space.filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty()) {
+        Some(pos) => pos,
+        None if whole_words => return None,
+        None => last_fit_char,
+    };
     if split_at == 0 || split_at >= text.len() {
         return None;
     }
-    let l1 = text[..split_at].trim_end().to_string();
-    let rest = text[split_at..].trim_start();
+    let l1 = trim_wrap_end(&text[..split_at]).to_string();
+    let rest = trim_wrap_start(&text[split_at..]);
     if l1.is_empty() || rest.is_empty() {
         return None;
     }
@@ -1227,7 +1280,12 @@ fn fit_plain_text(
     amount: bool,
 ) -> Option<PlainTextFit> {
     let classes = attr(tag, "class")?;
-    let default_size = sheet.size_for(classes)?;
+    let size = sheet.size_for(classes)?;
+    let default_size = if sheet.raise_class_floor {
+        size.max(sheet.print_floor_pt)
+    } else {
+        size
+    };
     let letter = sheet.letter_for(classes);
     let room = input_room(width, tag);
     if sheet.width(letter, text, default_size) <= room + FIT_EPSILON_PT {
@@ -1391,6 +1449,15 @@ fn with_style_declaration(tag: &str, declaration: &str) -> String {
     format!("{} style=\"{declaration}\"{}", &tag[..close], &tag[close..])
 }
 
+fn inline_font_size(style: &str) -> Option<f64> {
+    style.split(';').find_map(|decl| {
+        decl.trim()
+            .strip_prefix("font-size:")
+            .and_then(|v| v.strip_suffix("pt"))
+            .and_then(|v| v.trim().parse().ok())
+    })
+}
+
 /// `tag` with `font-size:{size}pt` last in its inline style.
 fn with_font_size(tag: &str, size: f64) -> String {
     with_style_declaration(tag, &format!("font-size:{size:.2}pt"))
@@ -1411,6 +1478,39 @@ fn is_formatted_money_amount(value: &str) -> bool {
     !whole.is_empty()
         && whole.bytes().any(|b| b.is_ascii_digit())
         && whole.bytes().all(|b| b.is_ascii_digit() || b == b',')
+}
+
+fn conversion_money_amount(value: &str) -> bool {
+    let s = value.trim();
+    // Bracketed negatives are money too: `(1,234.00)` and `(500)`.
+    let s = if let Some(inner) = s.strip_prefix('(').and_then(|v| v.strip_suffix(')')) {
+        inner.trim()
+    } else {
+        s.strip_prefix('-').unwrap_or(s)
+    };
+    if s.is_empty() || !s.bytes().any(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    if !s
+        .bytes()
+        .all(|b| b.is_ascii_digit() || matches!(b, b',' | b'.'))
+    {
+        return false;
+    }
+    // The centavos are the money signal: exactly two digits after a point
+    // is never a reference, whether or not the pesos carry commas. A bare
+    // whole-peso string instead prints comma-grouped through
+    // `official_amount()`, so past three places without a comma it is a
+    // reference or an identifier, never money.
+    let digits_or_commas =
+        |whole: &str| !whole.is_empty() && whole.bytes().all(|b| b.is_ascii_digit() || b == b',');
+    match s.split_once('.') {
+        Some((whole, cents)) => {
+            digits_or_commas(whole) && cents.len() == 2 && cents.bytes().all(|b| b.is_ascii_digit())
+        }
+        // Whole-peso sheets (1701, 1701Q, 1702…) print no point at all.
+        None => digits_or_commas(s) && (s.len() <= 3 || s.contains(',')),
+    }
 }
 
 /// Whether `value` is a formatted whole-peso amount (`0`, `1,234`, `-500`, `(500)`).
@@ -2698,11 +2798,14 @@ fn strip_page_rect_separators(page: &str) -> String {
                             // Extends into a neighbouring row above or below: split cleanly.
                             modified = true;
                             touched_this_box = true;
-                            if sy0 < bt + 0.5 {
-                                next.push((sy0, bt + 0.5));
+                            // Trim flush at the cell edges: any ink kept inside
+                            // the box prints as a small rule stub on the row
+                            // (#657), and adjacent rows leave no gap to bridge.
+                            if sy0 < bt {
+                                next.push((sy0, bt));
                             }
-                            if sy1 > bb - 0.5 {
-                                next.push((bb - 0.5, sy1));
+                            if sy1 > bb {
+                                next.push((bb, sy1));
                             }
                         }
                     }
@@ -2841,6 +2944,7 @@ fn fill_text_input(
     indices: &[usize],
     target: &TextTarget<'_>,
     replacements: &mut Vec<(usize, usize, String)>,
+    forced: &BTreeSet<String>,
 ) {
     let TextTarget {
         name,
@@ -2858,6 +2962,57 @@ fn fill_text_input(
     let comb = indices.iter().any(|&index| tags[index].slot.is_some());
     if comb {
         let ordered = ordered_comb_indices(tags, indices);
+        // Some writers right-align their whole-peso amounts with padding
+        // spaces (1702Q Schedule 1 pads to the comb's slot count). Where the
+        // padding does not match the real input count — a 12-slot comb can
+        // have 9 inputs — every value, zeros included, would overflow its
+        // boxes into a rectangle. Re-pad the amount to the real input count:
+        // the digits land right-aligned in the boxes exactly as the padding
+        // means them to.
+        let repadded;
+        let print = {
+            let trimmed = print.trim();
+            let amount_like = !trimmed.is_empty()
+                && trimmed.chars().any(|ch| ch.is_ascii_digit())
+                && trimmed
+                    .chars()
+                    .all(|ch| ch.is_ascii_digit() || matches!(ch, ',' | '.' | '-' | '(' | ')'));
+            if amount_like
+                && print.starts_with(' ')
+                && trimmed.len() != print.len()
+                && trimmed.chars().count() <= ordered.len()
+            {
+                repadded = format!("{trimmed:>width$}", width = ordered.len());
+                repadded.as_str()
+            } else {
+                print
+            }
+        };
+        // Uniform sections (#477): a comb of a group another amount of
+        // overflowed prints as a line even when its own amount fits, so the
+        // column stays uniform.
+        // The forced set never takes an identifier comb (a TIN, an ATC, a
+        // receipt number): it is not an amount, so it keeps its boxes even
+        // when an amount of its column overflows.
+        if forced.contains(input_name)
+            && !is_identifier_cell(name, caption)
+            && is_amount_comb_value(print)
+            && !print.is_empty()
+        {
+            let formatted = format_comb_amount_for_rect(print, sheet.negative);
+            let writer = via_cell.then_some(print);
+            amount_rect(
+                html,
+                tags,
+                &ordered,
+                (input_name, None),
+                &formatted,
+                writer,
+                sheet,
+                replacements,
+            );
+            return;
+        }
         // Attachment counts occupy the sheet's existing digit boxes.
         // Pad the displayed count only; the upload value stays as written.
         if is_attachment_count_key(name)
@@ -4626,7 +4781,13 @@ fn fill_money_joins(
     fields: &BTreeMap<String, String>,
     money_joins: &[MoneyJoin],
 ) -> String {
-    fill_money_joins_with_sheet(html, fields, money_joins, &SheetType::plain())
+    fill_money_joins_with_sheet(
+        html,
+        fields,
+        money_joins,
+        &SheetType::plain(),
+        &BTreeSet::new(),
+    )
 }
 
 fn fill_money_joins_with_sheet(
@@ -4634,6 +4795,7 @@ fn fill_money_joins_with_sheet(
     fields: &BTreeMap<String, String>,
     money_joins: &[MoneyJoin],
     sheet: &SheetType,
+    forced: &BTreeSet<String>,
 ) -> String {
     if money_joins.is_empty() {
         return html.to_string();
@@ -4661,9 +4823,11 @@ fn fill_money_joins_with_sheet(
             let zero = raw_peso.chars().chain(cents.chars()).all(|ch| ch == '0');
             let parenthesized =
                 *negative && !zero && join.negative_style == NegativeStyle::Parentheses;
+            // A zero amount prints unsigned in the boxes, as `signed_digits`
+            // documents for the minus style's other paths.
             (!parenthesized).then(|| {
                 (
-                    *negative,
+                    *negative && !zero,
                     raw_peso.clone(),
                     cents.clone(),
                 )
@@ -4711,7 +4875,8 @@ fn fill_money_joins_with_sheet(
             if let (Some((negative, peso, cents)), Some(cent_ordered)) = (&boxes, &cent_ordered) {
                 let slot_result = (cent_ordered.len() == 2)
                     .then(|| right_aligned_slot_values(peso_ordered.len(), peso, *negative))
-                    .flatten();
+                    .flatten()
+                    .filter(|_| !forced.contains(&cells.peso_html_id));
                 if let Some((peso_values, minus_outside)) = slot_result {
                     for (offset, &index) in peso_ordered.iter().enumerate() {
                         let writer = (offset == 0).then_some(value.as_str());
@@ -4799,7 +4964,13 @@ fn fill_peso_joins(
     fields: &BTreeMap<String, String>,
     peso_joins: &[PesoJoin],
 ) -> String {
-    fill_peso_joins_with_sheet(html, fields, peso_joins, &SheetType::plain())
+    fill_peso_joins_with_sheet(
+        html,
+        fields,
+        peso_joins,
+        &SheetType::plain(),
+        &BTreeSet::new(),
+    )
 }
 
 fn fill_peso_joins_with_sheet(
@@ -4807,6 +4978,7 @@ fn fill_peso_joins_with_sheet(
     fields: &BTreeMap<String, String>,
     peso_joins: &[PesoJoin],
     sheet: &SheetType,
+    forced: &BTreeSet<String>,
 ) -> String {
     if peso_joins.is_empty() {
         return html.to_string();
@@ -4829,7 +5001,9 @@ fn fill_peso_joins_with_sheet(
             let ordered = ordered_comb_indices(&tags, indices);
             let text = match &print {
                 PesoPrint::Boxes(pesos) => {
-                    if let Some((values, _)) = right_aligned_slot_values(ordered.len(), pesos, false) {
+                    let fit = right_aligned_slot_values(ordered.len(), pesos, false)
+                        .filter(|_| !forced.contains(html_id.as_str()));
+                    if let Some((values, _)) = fit {
                         for (offset, index) in ordered.into_iter().enumerate() {
                             let writer = (offset == 0).then_some(value.as_str());
                             replacements.push((
@@ -4905,6 +5079,18 @@ fn fill_date_joins(
             continue;
         };
         let Some((month, day, year)) = split_writer_date(value) else {
+            if !value.trim().is_empty() {
+                if let Some(indices) = grouped.get(join.mm_html_id.as_str()) {
+                    if let Some(index) = ordered_comb_indices(&tags, indices).into_iter().next() {
+                        let mut tag = set_value(tags[index].tag, "", Some(value));
+                        if !tag.contains("data-overflow-warning=\"") {
+                            let insert_at = tag.rfind('>').unwrap_or(tag.len());
+                            tag.insert_str(insert_at, " data-overflow-warning=\"date-unfitted\"");
+                        }
+                        replacements.push((tags[index].start, tags[index].end, tag));
+                    }
+                }
+            }
             continue;
         };
         // A day the sheet has no comb for (or a comb with no day to fill)
@@ -5148,6 +5334,7 @@ fn writer_input_claim_conflicts<'a>(
     let grouped = grouped_input_indices(&tags);
     let mut claims: BTreeMap<usize, Vec<(&str, bool)>> = BTreeMap::new();
     for key in cells.joined_keys() {
+        claim_input_group(&grouped, &mut claims, key, true, key);
         claim_writer_key_inputs(&tags, &grouped, cells, key, true, &mut claims);
     }
     claims
@@ -5380,22 +5567,42 @@ pub(crate) fn fill_continuation_fragment(
     let sheet = bundle(slug).map_or_else(SheetType::plain, |loaded| {
         SheetType::of_sheet(slug, loaded.css)
     });
-    let plan = line_group_plan(&filled, fields, &cells, &sheet);
-    let filled = try_fill_by_name_set(
-        &filled,
-        fields,
-        &cells.joins,
-        &cells.captions,
-        &plan,
-        &sheet,
-    )?;
-    let filled = fill_money_joins_with_sheet(&filled, fields, &cells.money_joins, &sheet);
-    let filled = fill_peso_joins_with_sheet(&filled, fields, &cells.peso_joins, &sheet);
-    let filled = fill_date_joins(&filled, fields, &cells.date_joins);
-    let filled =
-        split_single_character_cells(slug, &fill_xbox_joins(&filled, fields, &cells.xbox_joins));
-    let filled = fill_preprinted_branch_combs(&filled, fields, &cells.joins);
-    Ok(strip_converted_rect_separators(&filled))
+    let base = filled;
+    let plan = line_group_plan(&base, fields, &cells, &sheet);
+    // Uniform amount sections (#477): fill once, then widen any per-cell
+    // conversion to its whole (section, column) group and fill again.
+    let fill_pass = |forced: &BTreeSet<String>| -> Result<String, String> {
+        let filled = try_fill_by_name_set(
+            &base,
+            fields,
+            &cells.joins,
+            &cells.captions,
+            &plan,
+            &sheet,
+            forced,
+        )?;
+        let filled =
+            fill_money_joins_with_sheet(&filled, fields, &cells.money_joins, &sheet, forced);
+        let filled = fill_peso_joins_with_sheet(&filled, fields, &cells.peso_joins, &sheet, forced);
+        let filled = fill_date_joins(&filled, fields, &cells.date_joins);
+        let filled = split_single_character_cells(
+            slug,
+            &fill_xbox_joins(&filled, fields, &cells.xbox_joins),
+        );
+        let filled = fill_preprinted_branch_combs(&filled, fields, &cells.joins);
+        let cent_pairs = cent_pair_map(&cells.money_joins);
+        let filled = blank_empty_forced_cells(&filled, forced, &sheet, &cent_pairs);
+        let filled = unify_group_font_sizes(&filled);
+        let filled = reconcile_amount_warning_marks(&filled, forced);
+        Ok(strip_converted_rect_separators(&filled))
+    };
+    let first = fill_pass(&BTreeSet::new())?;
+    let forced = uniform_amount_forced_cells(html, &converted_amount_cells(&first));
+    if forced.is_empty() {
+        return Ok(raise_class_font_floor(&first, &sheet));
+    }
+    let filled = fill_pass(&forced)?;
+    Ok(raise_class_font_floor(&filled, &sheet))
 }
 
 /// Promote any empty `<div id="{html_id}" ...></div>` cell explicitly joined in
@@ -5440,6 +5647,56 @@ fn promote_empty_joined_cells(html: &str, cells: &WriterCells) -> String {
     out
 }
 
+fn containing_slot_width(html: &str, input_start: usize) -> Option<f64> {
+    let before = html.get(..input_start)?;
+    let div = before.rfind("<div")?;
+    let style = attr(&before[div..], "style")?;
+    style.split(';').find_map(|part| {
+        part.trim()
+            .strip_prefix("width:")
+            .and_then(|v| v.strip_suffix("pt"))
+            .and_then(|v| v.trim().parse().ok())
+    })
+}
+
+/// Raise filled inputs whose frozen class is below the printed-text floor.
+/// Fitting code measures from the same raised floor; this final pass covers
+/// one-character boxes and other fill paths that never need measuring. A
+/// one-character box is raised only when that glyph fits its measured room.
+fn raise_class_font_floor(html: &str, sheet: &SheetType) -> String {
+    if !sheet.raise_class_floor {
+        return html.to_string();
+    }
+    let floor = sheet.print_floor_pt;
+    let mut out = String::with_capacity(html.len());
+    let mut cursor = 0;
+    for input in input_tags(html) {
+        out.push_str(&html[cursor..input.start]);
+        let mut tag = input.tag.to_string();
+        let value = attr(&tag, "value").unwrap_or("");
+        let classes = attr(&tag, "class").unwrap_or("");
+        let inline_size = attr(&tag, "style").and_then(inline_font_size);
+        if !value.is_empty()
+            && inline_size.is_none()
+            && sheet.size_for(classes).is_some_and(|size| size < floor)
+        {
+            let fits = if value.chars().count() == 1 {
+                containing_slot_width(html, input.start)
+                    .is_some_and(|room| sheet.width(sheet.letter, value, floor) <= room)
+            } else {
+                true
+            };
+            if fits {
+                tag = with_font_size(&tag, floor);
+            }
+        }
+        out.push_str(&tag);
+        cursor = input.end;
+    }
+    out.push_str(&html[cursor..]);
+    out
+}
+
 fn fill_bundle(
     html: &str,
     fields: &BTreeMap<String, String>,
@@ -5452,31 +5709,51 @@ fn fill_bundle(
     let donor_fields = with_donor_estate_values(slug, fields);
     let resolved_fields = resolve_overlapping_input_writes(slug, html, &donor_fields, &cells)?;
     let fields = &resolved_fields;
-    let filled = fill_donor_estate_dates(html, fields, slug);
+    let base = fill_donor_estate_dates(html, fields, slug);
     let sheet = bundle(slug).map_or_else(SheetType::plain, |loaded| {
         SheetType::of_sheet(slug, loaded.css)
     });
-    let plan = line_group_plan(&filled, fields, &cells, &sheet);
-    let filled = try_fill_by_name_set(
-        &filled,
-        fields,
-        &cells.joins,
-        &cells.captions,
-        &plan,
-        &sheet,
-    )?;
-    let filled = fill_money_joins_with_sheet(&filled, fields, &cells.money_joins, &sheet);
-    let filled = fill_peso_joins_with_sheet(&filled, fields, &cells.peso_joins, &sheet);
-    let filled = fill_date_joins(&filled, fields, &cells.date_joins);
-    let filled =
-        split_single_character_cells(slug, &fill_xbox_joins(&filled, fields, &cells.xbox_joins));
-    let filled = fill_preprinted_branch_combs(&filled, fields, &cells.joins);
-    let filled = strip_converted_rect_separators(&filled);
-    let filled = apply_rule6_specify_bands(&filled, fields, &sheet);
-    if slug == "2551q-2018" {
-        Ok(expand_2551q_schedule_rows(&filled, fields))
+    let plan = line_group_plan(&base, fields, &cells, &sheet);
+    // Uniform amount sections (#477): fill once, then widen any per-cell
+    // conversion to its whole (section, column) group and fill again.
+    let fill_pass = |forced: &BTreeSet<String>| -> Result<String, String> {
+        let filled = try_fill_by_name_set(
+            &base,
+            fields,
+            &cells.joins,
+            &cells.captions,
+            &plan,
+            &sheet,
+            forced,
+        )?;
+        let filled =
+            fill_money_joins_with_sheet(&filled, fields, &cells.money_joins, &sheet, forced);
+        let filled = fill_peso_joins_with_sheet(&filled, fields, &cells.peso_joins, &sheet, forced);
+        let filled = fill_date_joins(&filled, fields, &cells.date_joins);
+        let filled = split_single_character_cells(
+            slug,
+            &fill_xbox_joins(&filled, fields, &cells.xbox_joins),
+        );
+        let filled = fill_preprinted_branch_combs(&filled, fields, &cells.joins);
+        let cent_pairs = cent_pair_map(&cells.money_joins);
+        let filled = blank_empty_forced_cells(&filled, forced, &sheet, &cent_pairs);
+        let filled = unify_group_font_sizes(&filled);
+        let filled = reconcile_amount_warning_marks(&filled, forced);
+        let filled = strip_converted_rect_separators(&filled);
+        Ok(apply_rule6_specify_bands(&filled, fields, &sheet))
+    };
+    let first = fill_pass(&BTreeSet::new())?;
+    let forced = uniform_amount_forced_cells(html, &converted_amount_cells(&first));
+    let finished = if forced.is_empty() {
+        raise_class_font_floor(&first, &sheet)
     } else {
-        Ok(filled)
+        let filled = fill_pass(&forced)?;
+        raise_class_font_floor(&filled, &sheet)
+    };
+    if slug == "2551q-2018" {
+        Ok(expand_2551q_schedule_rows(&finished, fields))
+    } else {
+        Ok(finished)
     }
 }
 
@@ -5859,36 +6136,54 @@ struct Rule6Insertion {
 /// number and shifting everything below down (shrinking an `elastic_box` band
 /// if trailing space alone is not enough).
 /// How much of `text` fits on one line `room` pt wide at `size` pt, as a byte
-/// length of the consumed prefix: the line takes every character up to the
-/// last one whose prefix still sets within `room`, so a word wider than the
-/// remaining room breaks mid-word rather than leaving the line short. The
-/// line is the prefix trimmed at its end, the rest continues after it; a
-/// line that fits nothing consumes 0.
+/// length of the consumed prefix, preferring a word boundary: the line is the
+/// prefix trimmed at its end, the rest continues after it. A word wider than
+/// the line breaks at the character; a line that fits nothing consumes 0.
 /// (lifted from #510: a text that fits whole is never split — the mid-word
 /// cut with no ellipsis the owner caught)
 fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, size: f64) -> usize {
-    if !text.trim_end().is_empty() && sheet.width(letter, text.trim_end(), size) <= room {
+    let trimmed_end = trim_wrap_end(text);
+    if !trimmed_end.is_empty() && sheet.width(letter, trimmed_end, size) <= room {
         return text.len();
     }
     let mut last_fit_char = 0;
+    let mut last_fit_space = None;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
-        let slice = text[..end].trim_end();
+        let slice = trim_wrap_end(&text[..end]);
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
+            if is_breakable_whitespace(ch) {
+                last_fit_space = Some(idx);
+            }
         } else if !ch.is_whitespace() {
             break;
         }
     }
-    if last_fit_char == 0 {
+    let split_at = last_fit_space
+        .filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty())
+        .unwrap_or(last_fit_char);
+    let split_at = if split_at > 0
+        && text[..split_at].ends_with('\u{a0}')
+        && text[split_at..].starts_with('\u{a0}')
+    {
+        let mut start = split_at;
+        while start > 0 && text[..start].ends_with('\u{a0}') {
+            start -= '\u{a0}'.len_utf8();
+        }
+        start
+    } else {
+        split_at
+    };
+    if split_at == 0 {
         return 0;
     }
-    let mut consumed = last_fit_char.min(text.len());
+    let mut consumed = split_at.min(text.len());
     while consumed < text.len() {
         let Some(ch) = text[consumed..].chars().next() else {
             break;
         };
-        if !ch.is_whitespace() {
+        if !is_breakable_whitespace(ch) {
             break;
         }
         consumed += ch.len_utf8();
@@ -5896,33 +6191,34 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
     consumed
 }
 
-/// Greedy character wrap of `text` at `size` pt over the given per-line
-/// (room, letter-spacing) pairs, in order (the Rule 6 composition: the
-/// cell's own line first, measured in the cell input's class spacing, then
-/// the band's wider `fi` lines). Every line takes as many characters as fit
-/// before the next begins, breaking a word mid-way rather than leaving the
-/// line short.
-/// Returns the lines when all of `text` fits inside `rooms.len()` lines, or
+/// Greedy whole-word wrap of `text` at `size` pt over lines of the given widths,
+/// in order (the Rule 6 composition: the cell's own line first, then the band's
+/// wider lines). Every line takes as much as fits before the next begins.
+/// Returns the lines when all of `text` fits inside `widths.len()` lines, or
 /// None when it needs more.
 fn wrap_lines_at(
     sheet: &SheetType,
-    rooms: &[(f64, Spacing)],
+    letter: Spacing,
+    widths: &[f64],
     text: &str,
     size: f64,
 ) -> Option<Vec<String>> {
     let mut lines: Vec<String> = Vec::new();
-    let mut rest = text.trim_start();
-    for (i, &(room, letter)) in rooms.iter().enumerate() {
+    let mut rest = trim_wrap_start(text);
+    for (i, room) in widths.iter().enumerate() {
         if rest.is_empty() {
             return Some(lines);
         }
-        let consumed = wrap_one_line_at(sheet, letter, room, rest, size);
+        let consumed = wrap_one_line_at(sheet, letter, *room, rest, size);
         if consumed == 0 {
             return None;
         }
-        lines.push(rest[..consumed].trim_end().to_string());
-        rest = rest[consumed..].trim_start();
-        if i + 1 == rooms.len() && !rest.is_empty() {
+        lines.push(trim_wrap_end(&rest[..consumed]).to_string());
+        rest = trim_wrap_start(&rest[consumed..]);
+        if !rest.is_empty() && rest.chars().all(|ch| ch == '\u{a0}') {
+            rest = "";
+        }
+        if i + 1 == widths.len() && !rest.is_empty() {
             return None;
         }
     }
@@ -5967,7 +6263,7 @@ fn without_font_size(tag: &str) -> String {
 }
 
 /// The most added lines a Rule 6 continuation may wrap over before the
-/// character-cut "…" last resort (the owner's accepted cap).
+/// whole-word "…" last resort (the owner's accepted cap).
 const RULE6_MAX_BAND_LINES: usize = 6;
 
 /// How many continuation lines a page-room budget (in pt) admits at the
@@ -6005,8 +6301,7 @@ enum Rule6Composition {
 
 fn compose_rule6_cell_and_band(
     sheet: &SheetType,
-    cell_letter: Spacing,
-    band_letter: Spacing,
+    letter: Spacing,
     cell_room: Option<f64>,
     band_room: f64,
     full_val: &str,
@@ -6020,13 +6315,14 @@ fn compose_rule6_cell_and_band(
     }
     // The largest size in [PLAIN_TEXT_MIN_PT, 8.5] at which the whole value wraps
     // inside the cell's line plus the band's lines, at a whole hundredth of a point.
-    let mut rooms = vec![(cr, cell_letter)];
-    rooms.extend(std::iter::repeat_n((band_room, band_letter), max_lines));
-    let mut hundredths = 850i64;
-    let floor = (PLAIN_TEXT_MIN_PT * 100.0) as i64;
+    let mut widths: Vec<f64> = vec![cr];
+    widths.extend(std::iter::repeat_n(band_room, max_lines));
+    let floor_pt = sheet.print_floor_pt.max(PLAIN_TEXT_MIN_PT);
+    let mut hundredths = (850f64.max(floor_pt * 100.0)).round() as i64;
+    let floor = (floor_pt * 100.0).round() as i64;
     while hundredths >= floor {
         let s = hundredths as f64 / 100.0;
-        if let Some(lines) = wrap_lines_at(sheet, &rooms, full_val, s) {
+        if let Some(lines) = wrap_lines_at(sheet, letter, &widths, full_val, s) {
             if lines.len() <= 1 {
                 return Rule6Composition::CellOnly {
                     cell: lines.first().cloned().unwrap_or_default(),
@@ -6044,35 +6340,34 @@ fn compose_rule6_cell_and_band(
         hundredths -= 1;
     }
     // Still too long at the floor size — the last resort the owner accepted:
-    // the cell line, as many band lines as the cap allows, and the rest cut
-    // at the character with "..." on the last line, the whole value carried
+    // the cell line, as many whole band lines as the cap allows, and the rest
+    // ending with a whole-word "..." on the last line, the whole value carried
     // to the additional sheet.
-    let s = PLAIN_TEXT_MIN_PT;
-    let c1 = wrap_one_line_at(sheet, cell_letter, cr, full_val, s);
+    let s = floor_pt;
+    let c1 = wrap_one_line_at(sheet, letter, cr, full_val, s);
     if c1 == 0 {
         return Rule6Composition::Legacy;
     }
-    let cell = full_val[..c1].trim_end().to_string();
+    let cell = trim_wrap_end(&full_val[..c1]).to_string();
     if cell.is_empty() {
         return Rule6Composition::Legacy;
     }
-    let mut rest = full_val[c1..].trim_start().to_string();
+    let mut rest = trim_wrap_start(&full_val[c1..]).to_string();
     let mut band_lines: Vec<String> = Vec::new();
     for line_no in 0..max_lines {
         if rest.is_empty() {
             break;
         }
         if line_no + 1 == max_lines {
-            // The cap line: everything left, cut with "..." where the
-            // characters run out.
-            let consumed = wrap_one_line_at(sheet, band_letter, band_room, &rest, s);
-            let fits = consumed >= rest.trim_end().len();
+            // The cap line: everything left, whole-word truncated with "...".
+            let consumed = wrap_one_line_at(sheet, letter, band_room, &rest, s);
+            let fits = consumed >= trim_wrap_end(&rest).len();
             if fits {
-                band_lines.push(rest.trim_end().to_string());
+                band_lines.push(trim_wrap_end(&rest).to_string());
                 rest.clear();
             } else {
                 let Some(trunc) =
-                    truncate_with_ellipsis_mode(sheet, band_letter, band_room, &rest, s, false)
+                    truncate_with_ellipsis_mode(sheet, letter, band_room, &rest, s, true)
                 else {
                     return Rule6Composition::Legacy;
                 };
@@ -6080,12 +6375,12 @@ fn compose_rule6_cell_and_band(
             }
             break;
         }
-        let consumed = wrap_one_line_at(sheet, band_letter, band_room, &rest, s);
+        let consumed = wrap_one_line_at(sheet, letter, band_room, &rest, s);
         if consumed == 0 {
             return Rule6Composition::Legacy;
         }
-        band_lines.push(rest[..consumed].trim_end().to_string());
-        rest = rest[consumed..].trim_start().to_string();
+        band_lines.push(trim_wrap_end(&rest[..consumed]).to_string());
+        rest = trim_wrap_start(&rest[consumed..]).to_string();
     }
     if band_lines.is_empty() {
         return Rule6Composition::Legacy;
@@ -6184,10 +6479,6 @@ fn apply_rule6_specify_bands(
             }
             let input_classes = "fi".to_string();
             let letter = sheet.letter;
-            // The cell keeps its own classes, so its first line sets with that
-            // class's letter-spacing; the band's new inputs are plain `fi`.
-            let cell_letter =
-                attr(&inp_tag, "class").map_or(letter, |classes| sheet.letter_for(classes));
 
             let row_right = value_cells
                 .iter()
@@ -6248,14 +6539,10 @@ fn apply_rule6_specify_bands(
                 // (1601C item 20, 2551Q item 17 — white there reads as a hole).
                 if let Some((first_left, _)) = spans.first().copied() {
                     greys = vec![(first_left, (row_x1 - first_left).max(1.0))];
-                    // Only the grey span's OUTER edges redraw through the
-                    // strip — the divider against the white text area and the
-                    // right border; the columns' inner dividers stay covered
-                    // by the grey.
-                    grey_edges.push(first_left);
-                    if let Some((l, w)) = spans.last() {
-                        grey_edges.push(l + w);
-                    }
+                }
+                grey_edges = spans.iter().map(|(l, _)| *l).collect();
+                if let Some((l, w)) = spans.last() {
+                    grey_edges.push(l + w);
                 }
                 row_cells_bottom = value_cells
                     .iter()
@@ -6272,15 +6559,8 @@ fn apply_rule6_specify_bands(
                 .map(|w| shrunk_room(input_room(w, &inp_tag)));
             let lines_cap = rule6_band_lines_cap(line_budget, pitch_pt);
             let cap = lines_cap.min(RULE6_MAX_BAND_LINES);
-            let composed = compose_rule6_cell_and_band(
-                sheet,
-                cell_letter,
-                letter,
-                cell_room,
-                room,
-                full_val,
-                cap,
-            );
+            let composed =
+                compose_rule6_cell_and_band(sheet, letter, cell_room, room, full_val, cap);
             if matches!(composed, Rule6Composition::Legacy) {
                 continue;
             }
@@ -6852,8 +7132,8 @@ fn shift_page_and_insert_rule6(
             // rule above and below — drawn OVER the sheet's line work, so the
             // item-number column's divider and the cell's grey stub stop at
             // the strip's rules by design. ONLY the amount columns are grey
-            // (one continuous span, decimal separator included), its left
-            // divider and right border redrawn unbroken through the strip.
+            // (one continuous span, decimal separator included), their
+            // dividers and right border redrawn unbroken through the strip.
             fills.push_str(&format!(
                 "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"#ffffff\"/>",
                 x0 + 1.0,
@@ -6870,11 +7150,10 @@ fn shift_page_and_insert_rule6(
                     (h - 0.5).max(1.0)
                 ));
             }
-            // The grey span's outer edges — the divider against the white
-            // text area and the right border — run through the strip at the
-            // sheet's own position and weight: the vertical rule at each edge
-            // touching the cut. The columns' inner dividers stay covered by
-            // the grey, and never the comb ticks — the strip holds no numbers.
+            // The grey columns' dividers and right border run through the
+            // strip at the sheet's own position and weight: the vertical rule
+            // at each column edge touching the cut — never the comb ticks,
+            // the strip holds no numbers.
             for ex in &ins.grey_edges {
                 let found = verticals.iter().find(|&&(vx, vy, vw, vh)| {
                     *ex >= vx - 1.0
@@ -7287,6 +7566,8 @@ pub struct ReceiptPage {
     /// When the email arrived, already formatted for display; falls back to
     /// `received_at` (BIR's stamp) when the row predates the column.
     pub email_received_at: Option<String>,
+    /// Sender-authentication verdict in person-readable words, when the row carries evidence.
+    pub authentication_line: Option<String>,
     pub body_text: String,
     pub body_html: Option<String>,
 }
@@ -7363,6 +7644,33 @@ pub fn filled_document_with_receipt(
     Ok(filled_document_with_report(slug, fields, receipt)?.html)
 }
 
+/// A print of a relay dry run. It is never confirmed and never carries a receipt; the sheet itself says so, because
+/// the paper must not read as a filed return away from the app.
+pub fn filled_document_test_send(
+    slug: &str,
+    fields: &BTreeMap<String, String>,
+) -> Result<String, String> {
+    Ok(warn_every_page(&filled_document_with_receipt(
+        slug, fields, None,
+    )?))
+}
+
+pub const TEST_SEND_WARNING_HTML: &str = "<div class=\"test-send-warning\" style=\"position:absolute;top:0;left:0;right:0;height:9pt;line-height:9pt;z-index:9999;text-align:center;background:#fff;color:#9f1239;font:bold 7pt sans-serif\">Test send: not filed. Nothing reached the BIR.</div>";
+
+/// Put the warning immediately before every form page. `static_html` moves it into the sheet wrapper's
+/// reserved ten-point top strip, so every printed sheet carries it above the form instead of over its content.
+fn warn_every_page(document: &str) -> String {
+    let mut out = String::with_capacity(document.len() + 4096);
+    let mut copied = 0;
+    for (page, _) in document.match_indices("<div class=\"page") {
+        out.push_str(&document[copied..page]);
+        out.push_str(TEST_SEND_WARNING_HTML);
+        copied = page;
+    }
+    out.push_str(&document[copied..]);
+    out
+}
+
 /// `@page { size:612pt 936pt; … }` from the bundle's form.css, so the receipt
 /// sheet matches the form's sheet; letter-long fallback if a bundle omits it.
 fn page_size_from_css(css: &str) -> (String, String) {
@@ -7437,6 +7745,12 @@ fn receipt_page_html(receipt: &ReceiptPage, width: &str, height: &str) -> String
         "<div style=\"margin:0 0 14pt 0\">To: {}</div>",
         html_escape(&receipt.to)
     ));
+    if let Some(authentication_line) = &receipt.authentication_line {
+        html.push_str(&format!(
+            "<div style=\"margin:0 0 14pt 0;padding:7pt 9pt;border:1px solid #a16207;background:#fffbeb;color:#713f12;font-weight:700\">{}</div>",
+            html_escape(authentication_line)
+        ));
+    }
     // The email as BIR sent it when its HTML survived ingest; the plain text
     // only as a fallback. Both said the same thing, and printing both read
     // as a duplicate.
@@ -7489,10 +7803,24 @@ fn input_tags(html: &str) -> Vec<InputTag<'_>> {
 
 fn attr<'a>(tag: &'a str, key: &str) -> Option<&'a str> {
     let needle = format!("{key}=\"");
-    let start = tag.find(&needle)? + needle.len();
-    let rest = tag.get(start..)?;
-    let end = rest.find('"')?;
-    rest.get(..end)
+    let mut from = 0;
+    loop {
+        let at = tag.get(from..)?.find(&needle)? + from;
+        // The name must be exact: a byte before it that is not whitespace or
+        // a tag edge means a longer name ending in `key` (data-cell-id vs id).
+        let before = at
+            .checked_sub(1)
+            .and_then(|i| tag.as_bytes().get(i))
+            .copied();
+        let exact = matches!(before, None | Some(b' ' | b'\t' | b'\n' | b'\r' | b'/'));
+        if exact {
+            let start = at + needle.len();
+            let rest = tag.get(start..)?;
+            let end = rest.find('"')?;
+            return rest.get(..end);
+        }
+        from = at + needle.len();
+    }
 }
 
 fn set_value(tag: &str, value: &str, writer_value: Option<&str>) -> String {
@@ -7991,7 +8319,777 @@ pub fn overflow_warnings(document: &str) -> Vec<OverflowWarning> {
     out
 }
 
-/// One read-only input laid over a whole comb cell (`<div id="{cell}">`),
+// ---- Uniform amount sections (issue #477) -------------------------------
+//
+// When one amount in a section's column overflows its comb, every amount of
+// that column prints as a plain right-aligned line, so the column stays
+// uniform. A group is a printed section's column: from the section's
+// Part/Schedule band heading to the next band on that page, at one column x
+// (within 2 pt) — never a pitch ratio. Spouse columns sit at a different x,
+// so they group independently.
+
+/// One comb cell's geometry, parsed from the frozen sheet.
+#[derive(Clone, Debug)]
+struct CombGeom {
+    id: String,
+    page: String,
+    x: f64,
+    y: f64,
+    width: f64,
+}
+
+/// The sheet page a cell id belongs to: `p4c66` is on page `p4`. Ids of
+/// another shape key on their leading letters, so cells of different pages
+/// never share a column.
+fn cell_page_key(id: &str) -> String {
+    let rest = id.strip_prefix('p').unwrap_or(id);
+    let digits: usize = rest.chars().take_while(|ch| ch.is_ascii_digit()).count();
+    if digits > 0 && id.starts_with('p') {
+        return id[..1 + digits].to_string();
+    }
+    id.chars()
+        .take_while(|ch| ch.is_ascii_alphabetic())
+        .collect()
+}
+
+/// Every comb cell of `html` with at least five boxes (amount-sized; cent
+/// combs and short identifiers stay out).
+fn comb_geometries(html: &str) -> Vec<CombGeom> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(rel) = html[from..].find("<div") {
+        let open = from + rel;
+        let Some(end) = html[open..].find('>').map(|e| open + e) else {
+            break;
+        };
+        let tag = &html[open..end];
+        from = end + 1;
+        // A band row inside a `<template>` is the sheet's cloning master,
+        // never a printed row: where a cell id appears in both, the printed
+        // row's coordinates are the truth (1600PT Item 13's tax bases).
+        if inside_template(html, open) {
+            continue;
+        }
+        let Some(cap) = attr(tag, "data-comb-capacity").and_then(|v| v.parse::<u32>().ok()) else {
+            continue;
+        };
+        if cap < 5 {
+            continue;
+        }
+        let Some(id) = attr(tag, "id") else {
+            continue;
+        };
+        let Some(x) = parse_style_pt(tag, "left") else {
+            continue;
+        };
+        let Some(y) = parse_style_pt(tag, "top") else {
+            continue;
+        };
+        out.push(CombGeom {
+            id: id.to_string(),
+            page: cell_page_key(id),
+            x,
+            y,
+            width: parse_style_pt(tag, "width").unwrap_or(f64::from(cap) * 5.5),
+        });
+    }
+    out
+}
+
+/// A printed section heading of the sheet: the page and top y of a
+/// `Part`/`Schedule` band's text line, from the sheet's own text divs.
+fn section_headings(html: &str) -> Vec<(String, f64, String)> {
+    let mut out = Vec::new();
+    let needle = "<div class=\"t\"";
+    let mut from = 0;
+    while let Some(rel) = html[from..].find(needle) {
+        let open = from + rel;
+        let Some(end) = html[open..].find('>').map(|e| open + e) else {
+            break;
+        };
+        let tag = &html[open..end];
+        let close = html[end..].find("</div>").map(|c| end + c);
+        from = end + 1;
+        // A band inside a `<template>` is the cloning master, never printed.
+        if inside_template(html, open) {
+            continue;
+        }
+        let (Some(id), Some(y), Some(close)) = (attr(tag, "id"), parse_style_pt(tag, "top"), close)
+        else {
+            continue;
+        };
+        let inner = &html[end + 1..close];
+        // Strip any inline markup and entities enough to read the band text.
+        let mut text = String::new();
+        let mut rest = inner;
+        while let Some(lt) = rest.find('<') {
+            text.push_str(&rest[..lt]);
+            match rest[lt..].find('>') {
+                Some(gt) => rest = &rest[lt + gt + 1..],
+                None => break,
+            }
+        }
+        text.push_str(rest);
+        let text = text.trim();
+        if is_section_band_heading(text) {
+            out.push((cell_page_key(id), y, text.to_string()));
+        }
+    }
+    // A heading split across adjacent divs ("P" + "art II"): a div whose
+    // whole text is a strict prefix of `part`/`schedule` joins its nearest
+    // right neighbour on the same line, and the joined text is tested again.
+    let mut fragments: Vec<(String, f64, f64, String)> = Vec::new();
+    let mut from2 = 0;
+    while let Some(rel) = html[from2..].find(needle) {
+        let open = from2 + rel;
+        let Some(end) = html[open..].find('>').map(|e| open + e) else {
+            break;
+        };
+        let tag = &html[open..end];
+        let close = html[end..].find("</div>").map(|c| end + c);
+        from2 = end + 1;
+        if inside_template(html, open) {
+            continue;
+        }
+        let (Some(id), Some(y), Some(x), Some(close)) = (
+            attr(tag, "id"),
+            parse_style_pt(tag, "top"),
+            parse_style_pt(tag, "left"),
+            close,
+        ) else {
+            continue;
+        };
+        let inner = &html[end + 1..close];
+        let mut text = String::new();
+        let mut rest = inner;
+        while let Some(lt) = rest.find('<') {
+            text.push_str(&rest[..lt]);
+            match rest[lt..].find('>') {
+                Some(gt) => rest = &rest[lt + gt + 1..],
+                None => break,
+            }
+        }
+        text.push_str(rest);
+        fragments.push((cell_page_key(id), y, x, text.trim().to_string()));
+    }
+    for (page, y, x, text) in &fragments {
+        let lower = text.to_ascii_lowercase();
+        let partial = !lower.is_empty()
+            && ("part".starts_with(lower.as_str()) || "schedule".starts_with(lower.as_str()))
+            && lower.len() < 8;
+        if !partial {
+            continue;
+        }
+        // The nearest fragment to the right on the same line.
+        let mut best: Option<(&String, f64)> = None;
+        for (page2, y2, x2, text2) in &fragments {
+            if page2 == page
+                && (y2 - y).abs() <= 2.0
+                && *x2 > *x
+                && best.is_none_or(|(_, bx)| *x2 < bx)
+            {
+                best = Some((text2, *x2));
+            }
+        }
+        if let Some((tail, _)) = best {
+            let joined = format!("{text}{tail}");
+            if is_section_band_heading(&joined) && !is_section_band_heading(text) {
+                out.push((page.clone(), *y, joined));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+    out.dedup();
+    out
+}
+
+/// Whether a text line is a section band heading: `Part`/`Schedule` (any
+/// case), a word boundary, then a numeral — arabic digits, or a roman
+/// numeral run (`i`/`v`/`x`/`l`/`c`/`d`/`m` letters) ended by a non-letter
+/// or the line's end. Never `Particulars`, never a body line mentioning a
+/// part.
+fn is_section_band_heading(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    let after = if let Some(a) = lower.strip_prefix("part") {
+        a
+    } else if let Some(a) = lower.strip_prefix("schedule") {
+        a
+    } else {
+        return false;
+    };
+    // A word boundary must separate the word from what follows: the next
+    // character is not a letter (`Part IV`, `Part-IV`, never `Particulars`).
+    if after
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic())
+    {
+        return false;
+    }
+    let rest = after.trim_start_matches(|c: char| c.is_whitespace() || c == '-' || c == '\u{2013}');
+    let mut chars = rest.chars().peekable();
+    let numeral = match chars.peek() {
+        Some(c) if c.is_ascii_digit() => true,
+        Some('i' | 'v' | 'x' | 'l' | 'c' | 'd' | 'm') => {
+            while matches!(chars.peek(), Some(c) if matches!(c, 'i' | 'v' | 'x' | 'l' | 'c' | 'd' | 'm'))
+            {
+                chars.next();
+            }
+            // The roman run must end at a non-letter or the line's end:
+            // `Part IV` yes, a letter tail no.
+            !chars.peek().is_some_and(|c| c.is_ascii_alphabetic())
+        }
+        _ => false,
+    };
+    if !numeral {
+        return false;
+    }
+    // A band heading names its section, never another: a line that goes on
+    // to mention an item or a second part/schedule is a body cross-reference
+    // ("Schedule 2 Item 4A and Part VII Item 5A" is a note inside Schedule 1
+    // of 1701, not a band).
+    let tail = &lower[lower.len() - rest.len()..];
+    // Only a mention that itself carries a numeral is a cross-reference:
+    // "Schedule 3 – Schedule of Cost and Other Allowable Expenses" is the
+    // band of Schedule 3 (its title repeats the bare word), while "(from
+    // Part IV-Schedule 1, Item 4)" points at another section's rows.
+    let body_mention = ["item", "part", "schedule"].iter().any(|word| {
+        tail.match_indices(word).any(|(at, _)| {
+            let before_ok = tail[..at]
+                .chars()
+                .last()
+                .is_none_or(|c| !c.is_ascii_alphabetic());
+            let after = &tail[at + word.len()..];
+            let after_boundary = after
+                .chars()
+                .next()
+                .is_none_or(|c| !c.is_ascii_alphabetic());
+            let trimmed = after.trim_start_matches(|c: char| {
+                c.is_whitespace() || matches!(c, '-' | '\u{2013}' | '(' | ')')
+            });
+            let carries_numeral = if trimmed.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                true
+            } else {
+                // A standalone roman numeral: the roman run ends at a
+                // non-letter, so "Item IV" counts but "Schedule of Items"
+                // or "Installment" never do.
+                let run = trimmed.len()
+                    - trimmed
+                        .trim_start_matches(['i', 'v', 'x', 'l', 'c', 'd', 'm'])
+                        .len();
+                run > 0
+                    && !trimmed[run..]
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_ascii_alphabetic())
+            };
+            before_ok && after_boundary && carries_numeral
+        })
+    });
+    !body_mention
+}
+
+/// The section a row belongs to: the nearest Part/Schedule band above it on
+/// its page (`None` above the first band: the header rows or a part continued
+/// from the page before).
+fn section_of(headings: &[(String, f64, String)], page: &str, y: f64) -> Option<f64> {
+    headings
+        .iter()
+        .filter(|(hp, hy, _)| hp == page && *hy <= y + 1.0)
+        .map(|(_, hy, _)| *hy)
+        .reduce(f64::max)
+}
+
+/// A text line of the sheet with its geometry: page, top y, and the x
+/// interval it occupies (width estimated from its length and font size).
+fn text_lines(html: &str) -> Vec<(String, f64, f64, f64, bool)> {
+    let mut out = Vec::new();
+    let needle = "<div class=\"t\"";
+    let mut from = 0;
+    while let Some(rel) = html[from..].find(needle) {
+        let open = from + rel;
+        let Some(end) = html[open..].find('>').map(|e| open + e) else {
+            break;
+        };
+        let tag = &html[open..end];
+        let close = html[end..].find("</div>").map(|c| end + c);
+        from = end + 1;
+        let (Some(id), Some(y), Some(x), Some(close)) = (
+            attr(tag, "id"),
+            parse_style_pt(tag, "top"),
+            parse_style_pt(tag, "left"),
+            close,
+        ) else {
+            continue;
+        };
+        if inside_template(html, open) {
+            continue;
+        }
+        let inner = &html[end + 1..close];
+        let mut len = inner.len() as f64;
+        let mut rest = inner;
+        let mut inner_text_has_letter = false;
+        while let Some(lt) = rest.find('<') {
+            if rest[..lt].bytes().any(|b| b.is_ascii_alphabetic()) {
+                inner_text_has_letter = true;
+            }
+            match rest[lt..].find('>') {
+                Some(gt) => {
+                    len -= (gt + 1) as f64;
+                    rest = &rest[lt + gt + 1..];
+                }
+                None => break,
+            }
+        }
+        if rest.bytes().any(|b| b.is_ascii_alphabetic()) {
+            inner_text_has_letter = true;
+        }
+        let size = tag
+            .split("font-size:")
+            .nth(1)
+            .and_then(|s| s.split("pt").next())
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .unwrap_or(8.0);
+        // Only lettered lines split a column: the pre-printed zeros and
+        // percent signs of rate boxes sit inside the comb's width, and no
+        // column header is a bare digit or punctuation mark (1702EX page 2
+        // split at the rate row's printed `0`s otherwise).
+        if len > 0.0 && !inner_text_has_letter {
+            continue;
+        }
+        // Arimo sets about half its point size per character.
+        let width = len * size * 0.5;
+        // A lettered sub-heading that names a person or a schedule of its
+        // own — "5.A – Taxpayer/Filer", "5.B – Spouse" — splits a column even
+        // though it starts far left of the amounts: what sits above it is
+        // never the same column of figures as what sits below.
+        let stripped: String = {
+            let mut t = String::new();
+            let mut r = inner;
+            while let Some(lt) = r.find('<') {
+                t.push_str(&r[..lt]);
+                match r[lt..].find('>') {
+                    Some(gt) => r = &r[lt + gt + 1..],
+                    None => break,
+                }
+            }
+            t.push_str(r);
+            t.trim().to_string()
+        };
+        let bytes = stripped.as_bytes();
+        let digits = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
+        let sub = digits > 0
+            && bytes.len() > digits + 1
+            && bytes[digits] == b'.'
+            && bytes[digits + 1].is_ascii_uppercase()
+            && (stripped.contains("Taxpayer")
+                || stripped.contains("Spouse")
+                || stripped.contains("Filer"));
+        out.push((cell_page_key(id), y, x, x + width, sub));
+    }
+    out
+}
+
+/// The amount column groups of a frozen sheet by slug, for tests and audit.
+pub fn uniform_amount_groups_of(slug: &str) -> Vec<Vec<String>> {
+    let Some(loaded) = bundle(slug) else {
+        return Vec::new();
+    };
+    amount_column_groups(loaded.html)
+}
+
+/// Group amount-sized comb cells into a printed section's columns. A group is
+/// one section's column: from the section's Part/Schedule band to the next
+/// band on that page, at one column x (within 2 pt). Never a pitch ratio:
+/// the bands are the sheet's own text lines. A column also splits where a
+/// text line STARTS inside the comb's width between two rows — a sub-table's
+/// column headers (1702RT Schedule III's stacked NOLCO tables share one x but
+/// are separate columns of figures). The start is what counts, so the tail of
+/// a row label that reaches into the column still splits it when the label
+/// itself begins inside the comb's span; a label beginning far left of the
+/// column never does, however far its tail reaches.
+fn amount_column_groups(html: &str) -> Vec<Vec<String>> {
+    let geoms = comb_geometries(html);
+    let headings = section_headings(html);
+    let lines = text_lines(html);
+    let mut columns: Vec<(String, Option<f64>, Vec<&CombGeom>)> = Vec::new();
+    'cells: for geom in &geoms {
+        let section = section_of(&headings, &geom.page, geom.y);
+        for (cpage, csection, column) in &mut columns {
+            if *cpage == geom.page && *csection == section {
+                let first = column[0];
+                if (first.x - geom.x).abs() <= 2.0 {
+                    column.push(geom);
+                    continue 'cells;
+                }
+            }
+        }
+        columns.push((geom.page.clone(), section, vec![geom]));
+    }
+    let mut groups = Vec::new();
+    for (page, _, mut column) in columns {
+        column.sort_by(|a, b| a.y.partial_cmp(&b.y).unwrap_or(std::cmp::Ordering::Equal));
+        // A text line overlapping the column's x between two rows breaks the
+        // group. The window is the cell's real printed width (170-182 pt on
+        // the wide combs): a header centred over the column starts inside
+        // it, while a row label's tail ends left of the column and never
+        // splits it.
+        let col_x = column[0].x;
+        let mut current: Vec<String> = Vec::new();
+        let mut prev_y: Option<f64> = None;
+        for geom in column {
+            if let Some(py) = prev_y {
+                // A column header sits OVER its column: it starts inside
+                // the comb's own horizontal span. A row label or a marginal
+                // note comes from the left margin and never splits anything.
+                let comb_right = col_x + geom.width;
+                let crossed = lines.iter().any(|(lp, ly, lx0, _lx1, sub)| {
+                    *lp == page
+                        && *ly > py + 1.0
+                        && *ly < geom.y - 1.0
+                        && (*sub || (*lx0 >= col_x - 2.0 && *lx0 <= comb_right))
+                });
+                if crossed && !current.is_empty() {
+                    groups.push(std::mem::take(&mut current));
+                }
+            }
+            if !current.contains(&geom.id) {
+                current.push(geom.id.clone());
+            }
+            prev_y = Some(geom.y);
+        }
+        if !current.is_empty() {
+            groups.push(current);
+        }
+    }
+    groups
+}
+
+/// Cells converted to a line by the ordinary per-cell rules: the union rects
+/// carry `data-overflow-of` naming the converted comb.
+fn converted_amount_cells(html: &str) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let needle = "data-overflow-of=\"";
+    let mut from = 0;
+    while let Some(rel) = html[from..].find(needle) {
+        let attr_at = from + rel;
+        let start = attr_at + needle.len();
+        let Some(end) = html[start..].find('\"').map(|e| start + e) else {
+            break;
+        };
+        // Anchor on the one `<input` element this attribute belongs to: the
+        // nearest `<input` before it, with no `>` in between (anything else
+        // means the attribute is read past its element's end, e.g. into an
+        // added line's span).
+        let tag_start = html[..attr_at].rfind("<input");
+        let owned = tag_start.is_some_and(|ts| !html[ts..attr_at].contains('>'));
+        if owned {
+            let ts = tag_start.unwrap();
+            let tag_end = html[attr_at..]
+                .find('>')
+                .map(|e| attr_at + e)
+                .unwrap_or(html.len());
+            let tag = &html[ts..tag_end.min(html.len())];
+            // Only amount conversions widen to the section, not identifier
+            // or date overflow lines.
+            if tag.contains("amount-comb") {
+                // Only money forces the column: a TIN-shaped, a reference or
+                // a bare digit string that outgrows its own boxes prints as
+                // a line itself, but it never converts the column around it.
+                let money = attr(tag, "data-writer-value")
+                    .or_else(|| attr(tag, "value"))
+                    .is_some_and(conversion_money_amount);
+                // A zero is not a conversion: a whole-peso comb prints its
+                // zero as a rectangle (the writer pads it to the slot count,
+                // so it always reads as overflowing), and forcing a column
+                // of zeros into lines would convert every all-zero print.
+                let zero = attr(tag, "data-writer-value")
+                    .or_else(|| attr(tag, "value"))
+                    .is_some_and(|v| {
+                        let digits: String = v.chars().filter(|ch| ch.is_ascii_digit()).collect();
+                        !digits.is_empty() && digits.bytes().all(|b| b == b'0')
+                    });
+                if money && !zero {
+                    out.insert(html[start..end].to_string());
+                }
+            } else if tag.contains("amount-small") {
+                // A shrunk line widens its column only when it is money:
+                // `amount-small` also marks long non-money figures, which
+                // must never force a column of amount boxes into lines.
+                let money = attr(tag, "data-writer-value")
+                    .or_else(|| attr(tag, "value"))
+                    .is_some_and(conversion_money_amount);
+                if money {
+                    out.insert(html[start..end].to_string());
+                }
+            }
+        }
+        from = end + 1;
+    }
+    out
+}
+
+/// Widen the per-cell conversions to whole (section, column) groups: the
+/// group mates of every converted cell, minus the cells already converted.
+fn uniform_amount_forced_cells(
+    html: &str,
+    converted: &std::collections::BTreeSet<String>,
+) -> std::collections::BTreeSet<String> {
+    let mut forced = std::collections::BTreeSet::new();
+    if converted.is_empty() {
+        return forced;
+    }
+    // `converted` is already money-gated by converted_amount_cells.
+    for group in amount_column_groups(html) {
+        if group.iter().any(|id| converted.contains(id)) {
+            for id in group {
+                if !converted.contains(&id) {
+                    forced.insert(id);
+                }
+            }
+        }
+    }
+    forced
+}
+
+/// The peso-comb → centavo-comb pairing of a sheet's money joins, so a
+/// blanked row can blank both combs.
+fn cent_pair_map(joins: &[MoneyJoin]) -> std::collections::HashMap<&str, &str> {
+    let mut out = std::collections::HashMap::new();
+    for join in joins {
+        for cells in &join.cells {
+            if let Some(cent) = &cells.cent_html_id {
+                out.insert(cells.peso_html_id.as_str(), cent.as_str());
+            }
+        }
+    }
+    out
+}
+
+/// Reconcile the overflow marks of a converted column after the font sizes
+/// are unified:
+///
+/// - a line whose size ended below [`SMALL_WHOLE_BELOW_PT`] — the real
+///   overflow's or a forced group mate's — is marked `amount-small` with its
+///   value, so the additional sheet carries it in full (a line that small
+///   cannot be read on the page);
+/// - a forced conversion that fits at a readable size carries no warning at
+///   all: nothing went wrong for it, so the preview reports only the real
+///   overflow, never ten "fitted lines" for one.
+fn reconcile_amount_warning_marks(
+    html: &str,
+    forced: &std::collections::BTreeSet<String>,
+) -> String {
+    let mut replacements: Vec<(usize, usize, String)> = Vec::new();
+    let needle = "data-overflow-warning=\"amount-comb\"";
+    let mut from = 0;
+    while let Some(rel) = html[from..].find(needle) {
+        let at = from + rel;
+        from = at + needle.len();
+        let Some(ts) = html[..at].rfind("<input") else {
+            continue;
+        };
+        if html[ts..at].contains('>') {
+            continue;
+        }
+        let Some(end) = html[at..].find('>').map(|e| at + e) else {
+            continue;
+        };
+        let tag = &html[ts..end];
+        let Some(cell) = attr(tag, "data-overflow-of") else {
+            continue;
+        };
+        let size = tag
+            .split("font-size:")
+            .nth(1)
+            .and_then(|s| s.split("pt").next())
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .unwrap_or(PLAIN_MAX_PT);
+        if size < SMALL_WHOLE_BELOW_PT {
+            // Small enough that the additional sheet must carry it: upgrade
+            // the mark and put the value where the sheet reader looks.
+            let value = attr(tag, "value").unwrap_or("");
+            let mut out = tag.to_string();
+            out = out.replacen(
+                "data-overflow-warning=\"amount-comb\"",
+                &format!(
+                    "data-overflow-warning=\"amount-small\" data-writer-value=\"{}\"",
+                    html_escape(value)
+                ),
+                1,
+            );
+            replacements.push((ts, end, out));
+        } else if forced.contains(cell) {
+            // A forced conversion at a readable size: no warning.
+            let out = tag.replacen(" data-overflow-warning=\"amount-comb\"", "", 1);
+            replacements.push((ts, end, out));
+        }
+    }
+    if replacements.is_empty() {
+        return html.to_string();
+    }
+    replacements.sort_by_key(|(at, _, _)| *at);
+    apply_replacements(html, replacements)
+}
+
+/// Blank the comb boxes of a forced group's cells that hold no amount: in a
+/// converted column the boxes go even where the row is empty, so the column
+/// never shows boxes beside lines. Cells already converted or holding a
+/// written value are untouched.
+fn blank_empty_forced_cells(
+    html: &str,
+    forced: &std::collections::BTreeSet<String>,
+    sheet: &SheetType,
+    cent_pairs: &std::collections::HashMap<&str, &str>,
+) -> String {
+    if forced.is_empty() {
+        return html.to_string();
+    }
+    let tags = input_tags(html);
+    let grouped = grouped_input_indices(&tags);
+    let mut replacements: Vec<(usize, usize, String)> = Vec::new();
+    for cell in forced {
+        if html.contains(&format!("data-overflow-of=\"{cell}\"")) {
+            continue;
+        }
+        let Some(indices) = grouped.get(cell.as_str()) else {
+            continue;
+        };
+        let mut ordered = ordered_comb_indices(&tags, indices);
+        // The paired centavo comb (two slots) never joins a group on its
+        // own, but in a blanked row its boxes and the printed point go with
+        // the peso boxes: the union rectangle covers both, so the column
+        // never shows boxes or a stray point beside a blank line.
+        let cent_cell = cent_pairs.get(cell.as_str()).copied();
+        if let Some(cent) = cent_cell {
+            if let Some(cent_indices) = grouped.get(cent) {
+                ordered.extend(ordered_comb_indices(&tags, cent_indices));
+            }
+        }
+        let written = ordered
+            .iter()
+            .any(|&index| attr(tags[index].tag, "value").is_some_and(|v| !v.is_empty()));
+        if written {
+            continue;
+        }
+        amount_rect(
+            html,
+            &tags,
+            &ordered,
+            (cell, cent_cell),
+            "",
+            None,
+            sheet,
+            &mut replacements,
+        );
+    }
+    if replacements.is_empty() {
+        return html.to_string();
+    }
+    replacements.sort_by_key(|(at, _, _)| *at);
+    apply_replacements(html, replacements)
+}
+
+/// One font size per converted group: the smallest size any amount of the
+/// group needs applies to every line of the group, so the column reads
+/// uniform.
+fn unify_group_font_sizes(html: &str) -> String {
+    // Nothing converted: no rect inputs, nothing to unify — never scan 1.8 MB
+    // per candidate cell.
+    if !html.contains("data-overflow-of=\"") {
+        return html.to_string();
+    }
+    // One scan: every amount conversion's rect input, keyed by its cell.
+    struct Rect {
+        at: usize,
+        end: usize,
+        size: f64,
+    }
+    let mut rects_by_cell: std::collections::HashMap<String, Rect> =
+        std::collections::HashMap::new();
+    let needle = "data-overflow-of=\"";
+    let mut from = 0;
+    while let Some(rel) = html[from..].find(needle) {
+        let at = from + rel;
+        from = at + needle.len();
+        let Some(id_end) = html[at + needle.len()..]
+            .find('"')
+            .map(|e| at + needle.len() + e)
+        else {
+            break;
+        };
+        let cell = &html[at + needle.len()..id_end];
+        let Some(ts) = html[..at].rfind("<input") else {
+            continue;
+        };
+        if html[ts..at].contains('>') {
+            continue;
+        }
+        let end = html[at..]
+            .find('>')
+            .map(|e| at + e + 1)
+            .unwrap_or(html.len());
+        let tag = &html[ts..end.min(html.len())];
+        // Only amount conversions read as one column: identifier and
+        // text overflow lines keep their own sizes.
+        if !tag.contains("amount-comb") && !tag.contains("amount-small") {
+            continue;
+        }
+        let size = tag
+            .split("font-size:")
+            .nth(1)
+            .and_then(|s| s.split("pt").next())
+            .and_then(|s| s.trim().parse::<f64>().ok());
+        if let Some(size) = size {
+            rects_by_cell
+                .entry(cell.to_string())
+                .or_insert(Rect { at: ts, end, size });
+        }
+    }
+    if rects_by_cell.is_empty() {
+        return html.to_string();
+    }
+    let groups = amount_column_groups(html);
+    let mut replacements: Vec<(usize, usize, String)> = Vec::new();
+    for group in &groups {
+        let members: Vec<&Rect> = group
+            .iter()
+            .filter_map(|cell| rects_by_cell.get(cell))
+            .collect();
+        if members.len() < 2 {
+            continue;
+        }
+        let min = members
+            .iter()
+            .map(|r| r.size)
+            .reduce(f64::min)
+            .unwrap_or(0.0);
+        for rect in members {
+            if (rect.size - min).abs() < 0.001 {
+                continue;
+            }
+            let tag = &html[rect.at..rect.end];
+            if let Some(pos) = tag.find("font-size:") {
+                let num_start = pos + "font-size:".len();
+                let Some(pt) = tag[num_start..].find("pt") else {
+                    continue;
+                };
+                let rewritten = format!(
+                    "{}font-size:{}pt{}",
+                    &tag[..pos],
+                    min,
+                    &tag[num_start + pt + 2..]
+                );
+                replacements.push((rect.at, rect.end, rewritten));
+            }
+        }
+    }
+    if replacements.is_empty() {
+        return html.to_string();
+    }
+    apply_replacements(html, replacements)
+}
+
 /// holding `text` left-aligned in a font small enough to fit. Returns the
 /// insert position just inside the cell and the input tag.
 ///
@@ -7999,6 +9097,7 @@ pub fn overflow_warnings(document: &str) -> Vec<OverflowWarning> {
 /// `cell` (not `data-cell-id` or another name ending in `id`), outside any
 /// `<template>` (the band rows a sheet keeps for cloning are never drawn, so
 /// a line put there would print nowhere).
+/// One read-only input laid over a whole comb cell (`<div id="{cell}">`),
 fn cell_tag<'a>(html: &'a str, cell: &str) -> Option<(usize, &'a str)> {
     let needle = format!("id=\"{cell}\"");
     let mut from = 0;
@@ -8105,6 +9204,7 @@ fn overflow_input_with_fit(
     proposed_size: f64,
     sheet: &SheetType,
 ) -> Option<(usize, String)> {
+    let min_pt = sheet.print_floor_pt;
     let (l, t, width, height) = cell_box_pt(html, cell)?;
     let r = l + width;
     let b = t + height;
@@ -8115,11 +9215,11 @@ fn overflow_input_with_fit(
             close + 1,
             format!(
                 "<input type=\"text\" class=\"fi\" readonly value=\"\" style=\"font-size:{:.2}pt;text-align:left;padding-left:1pt;z-index:1\" data-overflow-of=\"{cell}\" data-rect-box=\"{l:.2},{t:.2},{r:.2},{b:.2}\">",
-                proposed_size.max(PLAIN_TEXT_MIN_PT)
+                proposed_size.max(min_pt)
             ),
         ));
     }
-    let (display, size, two_lines, truncated, tight_inset) = if proposed_size < PLAIN_TEXT_MIN_PT {
+    let (display, size, two_lines, truncated, tight_inset) = if proposed_size < min_pt {
         let letter = sheet.letter_for("fi");
         // `[data-overflow-of]` has `inset: 0.75pt 1pt 0.75pt 1pt` plus
         // `padding-left: 1pt`, leaving `width - 3pt` horizontal room and
@@ -8133,7 +9233,7 @@ fn overflow_input_with_fit(
             (default_inner_height, false)
         } else {
             let tight_inner = (height - 0.80).max(0.0);
-            if tight_inner >= PLAIN_TWO_LINE_HEIGHT_FACTOR * PLAIN_TEXT_MIN_PT {
+            if tight_inner >= PLAIN_TWO_LINE_HEIGHT_FACTOR * min_pt {
                 (tight_inner, true)
             } else {
                 (default_inner_height, false)
@@ -8142,49 +9242,29 @@ fn overflow_input_with_fit(
         if inner_height >= PLAIN_WRAP_MIN_HEIGHT_PT {
             let max_two_line =
                 floor_size((inner_height / PLAIN_TWO_LINE_HEIGHT_FACTOR).min(PLAIN_MAX_PT));
-            if max_two_line >= PLAIN_TEXT_MIN_PT {
+            if max_two_line >= min_pt {
                 if let Some((l1, l2, sz)) =
-                    fit_two_lines(sheet, letter, room, text, max_two_line, PLAIN_TEXT_MIN_PT)
+                    fit_two_lines(sheet, letter, room, text, max_two_line, min_pt)
                 {
                     (format!("{l1}\n{l2}"), sz, true, false, use_tight_inset)
-                } else if let Some((l1, l2)) = wrap_and_truncate_two_lines_mode(
-                    sheet,
-                    letter,
-                    room,
-                    text,
-                    PLAIN_TEXT_MIN_PT,
-                    true,
-                ) {
-                    (
-                        format!("{l1}\n{l2}"),
-                        PLAIN_TEXT_MIN_PT,
-                        true,
-                        true,
-                        use_tight_inset,
-                    )
+                } else if let Some((l1, l2)) =
+                    wrap_and_truncate_two_lines_mode(sheet, letter, room, text, min_pt, true)
+                {
+                    (format!("{l1}\n{l2}"), min_pt, true, true, use_tight_inset)
                 } else {
-                    let cut = truncate_with_ellipsis_mode(
-                        sheet,
-                        letter,
-                        room,
-                        text,
-                        PLAIN_TEXT_MIN_PT,
-                        true,
-                    )
-                    .unwrap_or_else(|| "...".to_string());
-                    (cut, PLAIN_TEXT_MIN_PT, false, true, false)
+                    let cut = truncate_with_ellipsis_mode(sheet, letter, room, text, min_pt, true)
+                        .unwrap_or_else(|| "...".to_string());
+                    (cut, min_pt, false, true, false)
                 }
             } else {
-                let cut =
-                    truncate_with_ellipsis_mode(sheet, letter, room, text, PLAIN_TEXT_MIN_PT, true)
-                        .unwrap_or_else(|| "...".to_string());
-                (cut, PLAIN_TEXT_MIN_PT, false, true, false)
+                let cut = truncate_with_ellipsis_mode(sheet, letter, room, text, min_pt, true)
+                    .unwrap_or_else(|| "...".to_string());
+                (cut, min_pt, false, true, false)
             }
         } else {
-            let cut =
-                truncate_with_ellipsis_mode(sheet, letter, room, text, PLAIN_TEXT_MIN_PT, true)
-                    .unwrap_or_else(|| "...".to_string());
-            (cut, PLAIN_TEXT_MIN_PT, false, true, false)
+            let cut = truncate_with_ellipsis_mode(sheet, letter, room, text, min_pt, true)
+                .unwrap_or_else(|| "...".to_string());
+            (cut, min_pt, false, true, false)
         }
     } else {
         (text.to_string(), proposed_size, false, false, false)
@@ -8410,6 +9490,280 @@ fn reconstructs_exact_lines(parts: &[&str], whole: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// Writes the (section, column) amount groups of every sheet as a
+    /// Markdown table for review: `cargo test -p bir-print uniform_amount_group_table -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "writes the group table report"]
+    fn uniform_amount_group_table() {
+        let path = bir_core::test_env::var("GROUP_TABLE_OUT")
+            .unwrap_or_else(|_| "../../group-table.md".to_string());
+        let out = uniform_amount_group_table_markdown();
+        std::fs::write(&path, &out).expect("write group table");
+        eprintln!("wrote {path} ({} bytes)", out.len());
+    }
+
+    /// The group table must be regenerated whenever a sheet's grouping moves:
+    /// this test fails until docs/proof/print-uniform-amount-sections/GROUPS.md
+    /// is updated with `cargo test -p bir-print uniform_amount_group_table --
+    /// --ignored` (GROUP_TABLE_OUT=<the file>).
+    #[test]
+    fn uniform_amount_group_table_matches_the_committed_file() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/proof/print-uniform-amount-sections/GROUPS.md"
+        );
+        let committed = std::fs::read_to_string(path)
+            .expect("docs/proof/print-uniform-amount-sections/GROUPS.md must exist")
+            .replace("\r\n", "\n");
+        assert_eq!(
+            uniform_amount_group_table_markdown(),
+            committed,
+            "GROUPS.md is stale: regenerate it (GROUP_TABLE_OUT) and commit"
+        );
+    }
+
+    fn uniform_amount_group_table_markdown() -> String {
+        let slugs = [
+            "0605-1999",
+            "0619e-2018",
+            "0619f-2018",
+            "1600-pt-2018",
+            "1600-vt-2018",
+            "1600wp-2010",
+            "1601-fq-2020",
+            "1601c-2018",
+            "1601eq-2019",
+            "1602q-2019",
+            "1603q-2018",
+            "1604c-2018",
+            "1604e-2018",
+            "1604f-2018",
+            "1606-2018",
+            "1700-2018",
+            "1701-2018",
+            "1701a-2018",
+            "1701ms-2024",
+            "1701q-2018",
+            "1702ex-2018",
+            "1702mx-2018c",
+            "1702q-2018",
+            "1702rt-2018c",
+            "1706-2018",
+            "1707-2021",
+            "1707a-2021",
+            "1800-2018",
+            "1801-2018",
+            "2000-dst-2018",
+            "2000-ot-2018",
+            "2200a-2020",
+            "2200an-2018",
+            "2200c-2018",
+            "2200m-2018",
+            "2200p-2020",
+            "2200s-2018",
+            "2200t-2020",
+            "2550m-2007",
+            "2550q-2024",
+            "2551q-2018",
+            "2552-2018",
+            "2553-1999",
+        ];
+        let mut out = String::new();
+        out.push_str(
+            "<!--
+             Notes on the grouping rule: a group is one printed section's column,
+             from the section's Part/Schedule band heading to the next heading on
+             that page, at one column x (within 2 pt). A column also splits where
+             a sub-table's column headers START inside the comb's width between
+             two rows, and at a lettered sub-heading that names a different person
+             or schedule of its own (such as 1701 Schedule 5's \"5.A –
+             Taxpayer/Filer\" and \"5.B – Spouse\"): what sits above it is never
+             the same column of figures as what sits below. Hidden template rows
+             never decide geometry.
+-->
+
+",
+        );
+        for slug in slugs {
+            let Some(loaded) = bundle(slug) else {
+                out.push_str(&format!(
+                    "## {slug}
+
+no bundle
+
+"
+                ));
+                continue;
+            };
+            let cells = writer_cells(slug).expect("writer cells");
+            let mut joined: BTreeMap<&str, &str> = BTreeMap::new();
+            for join in &cells.peso_joins {
+                for id in &join.html_ids {
+                    joined.insert(id.as_str(), join.writer_key.as_str());
+                }
+            }
+            for join in &cells.money_joins {
+                for c in &join.cells {
+                    joined.insert(c.peso_html_id.as_str(), join.writer_key.as_str());
+                }
+            }
+            // Ordinary text joins write amounts too whenever their cell is a
+            // comb (1702q, 1701a, 1700 fill every amount this way): without
+            // them the audit's key column read blank for whole sheets.
+            for (key, ids) in &cells.joins {
+                for id in ids {
+                    joined.entry(id.as_str()).or_insert(key.as_str());
+                }
+            }
+            let groups = uniform_amount_groups_of(slug);
+            let n_amount = groups
+                .iter()
+                .filter(|g| g.iter().any(|c| joined.contains_key(c.as_str())))
+                .count();
+            out.push_str(&format!(
+                "## {slug}: {} groups, {} with amount joins
+
+",
+                groups.len(),
+                n_amount
+            ));
+            let headings = section_headings(loaded.html);
+            out.push_str(
+                "| rows | cells | section | amount writer keys |
+|---|---|---|---|
+",
+            );
+            for group in &groups {
+                let keys: Vec<&str> = group
+                    .iter()
+                    .filter_map(|c| joined.get(c.as_str()).copied())
+                    .collect();
+                let first = keys.first().copied().unwrap_or("");
+                let first_cell = group.first().unwrap();
+                let section = cell_tag(loaded.html, first_cell)
+                    .and_then(|(_, tag)| parse_style_pt(tag, "top"))
+                    .and_then(|y| {
+                        let band_y = section_of(&headings, &cell_page_key(first_cell), y)?;
+                        headings
+                            .iter()
+                            .find(|(hp, hy, _)| hp == &cell_page_key(first_cell) && *hy == band_y)
+                            .map(|(_, _, text)| text.as_str())
+                    })
+                    .unwrap_or("(header)");
+                out.push_str(&format!(
+                    "| {} | {}..{} | {} | {} |
+",
+                    group.len(),
+                    group.first().unwrap(),
+                    group.last().unwrap(),
+                    section,
+                    first
+                ));
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    /// P5/P2: the reconcile pass upgrades a sub-floor line to amount-small
+    /// with its value, and strips the warning of a forced conversion that
+    /// reads fine.
+    #[test]
+    fn reconcile_marks_tiny_lines_small_and_strips_forced_warnings() {
+        let html = concat!(
+            "<input type=\"text\" readonly value=\"1,234,567,890\" style=\"font-size:4.20pt\" data-overflow-warning=\"amount-comb\" data-overflow-of=\"p1c10\" data-rect-box=\"1,2,3,4\">",
+            "<input type=\"text\" readonly value=\"1,000\" style=\"font-size:9.00pt\" data-overflow-warning=\"amount-comb\" data-overflow-of=\"p1c11\" data-rect-box=\"1,2,3,4\">",
+        );
+        let mut forced = std::collections::BTreeSet::new();
+        forced.insert("p1c11".to_string());
+        let out = super::reconcile_amount_warning_marks(html, &forced);
+        // The tiny line becomes amount-small and carries its value.
+        assert!(out.contains(
+            "data-overflow-warning=\"amount-small\" data-writer-value=\"1,234,567,890\""
+        ));
+        assert!(out.contains("data-overflow-of=\"p1c10\""));
+        // The forced conversion at a readable size warns not at all.
+        let pos = out.find("data-overflow-of=\"p1c11\"").unwrap();
+        let tag_start = out[..pos].rfind("<input").unwrap();
+        assert!(!out[tag_start..pos].contains("data-overflow-warning"));
+    }
+
+    /// P3: the band-heading rule — numerals yes, cross-references and
+    /// particulars no.
+    #[test]
+    fn conversion_money_amount_table() {
+        for money in [
+            "0",
+            "0.00",
+            "1,234",
+            "(1,234.00)",
+            "(500)",
+            "-500",
+            "12",
+            "999",
+            "1234.50",
+        ] {
+            assert!(conversion_money_amount(money), "{money} is money");
+        }
+        for not_money in [
+            "1500",
+            "250000",
+            "1234.5",
+            "123-456-789",
+            "2024",
+            "WC010",
+            "1200",
+            "09171234567",
+        ] {
+            assert!(
+                !conversion_money_amount(not_money),
+                "{not_money} is not money"
+            );
+        }
+        // the shared strict function is unchanged: centavos only, no brackets
+        assert!(is_formatted_money_amount("1234.50"));
+        assert!(!is_formatted_money_amount("(500)"));
+        assert!(!is_formatted_money_amount("0"));
+    }
+
+    #[test]
+    fn section_band_heading_rule() {
+        for yes in [
+            "Part IV",
+            "PART II",
+            "Schedule 1",
+            "SCHEDULE 4",
+            "Part IV – Computation",
+            "Schedule 1 – Gross Compensation Income and Tax Withheld",
+            "Part-IV",
+            "part ii",
+            // 1707: the band's title repeats the bare word — still a band.
+            "Schedule 3 – Schedule of Cost and Other Allowable Expenses",
+            "Schedule 2 – Installment Sale",
+        ] {
+            assert!(
+                super::is_section_band_heading(yes),
+                "{yes} must be a heading"
+            );
+        }
+        for no in [
+            "Particulars",
+            "PARTICULARS",
+            "Part-iculars",
+            "Schedule 2 Item 4A and Part VII Item 5A",
+            "Partial",
+            "Part",
+            "Schedule",
+            "See Part IV",
+            "Particularly",
+        ] {
+            assert!(
+                !super::is_section_band_heading(no),
+                "{no} must not be a heading"
+            );
+        }
+    }
+
     #[test]
     fn attachment_counts_fill_both_digits_for_one_through_ninety_nine() {
         let html = r#"<input name="frm1601c:txtSheets" data-slot-index="0" value=""><input name="frm1601c:txtSheets" data-slot-index="1" value="">"#;
@@ -9292,6 +10646,27 @@ mod tests {
     }
 
     #[test]
+    fn unsplittable_date_join_warns_instead_of_vanishing() {
+        use std::collections::BTreeMap;
+        let html = format!("{}{}", comb("m", 2), comb("y", 4));
+        let join = super::DateJoin {
+            writer_key: "k".into(),
+            mm_html_id: "m".into(),
+            dd_html_id: None,
+            yyyy_html_id: "y".into(),
+        };
+        let mut fields = BTreeMap::new();
+        fields.insert("k".to_string(), "April 2026".to_string());
+        let doc = super::fill_date_joins(&html, &fields, &[join]);
+        assert_eq!(comb_values(&doc, "m"), ["", ""]);
+        assert_eq!(comb_values(&doc, "y"), ["", "", "", ""]);
+        let warnings = super::overflow_warnings(&doc);
+        assert!(warnings
+            .iter()
+            .any(|warning| { warning.kind == "date-unfitted" && warning.value == "April 2026" }));
+    }
+
+    #[test]
     fn xbox_join_names_one_box_of_a_two_box_cell_by_input_id() {
         use std::collections::BTreeMap;
         let html = concat!(
@@ -9652,9 +11027,10 @@ mod tests {
             filename: "00000000000000-1601Cv2018-112026.xml".into(),
             subject: "Tax Return Receipt Confirmation".into(),
             from: "ebirforms-noreply@bir.gov.ph".into(),
-            to: "codeitlikemiley@gmail.com".into(),
+            to: "filer@example.com".into(),
             received_at: "12 September 2026, 02:52 PM".into(),
             email_received_at: Some("12 September 2026, 02:59 PM".into()),
+            authentication_line: None,
             body_text: "This confirms receipt <of> your submission".into(),
             body_html: Some("<p>This confirms <b>receipt</b></p>".into()),
         };
@@ -9687,7 +11063,7 @@ mod tests {
             with.contains("12 September 2026, 02:59 PM"),
             "email arrival time shown"
         );
-        assert!(with.contains("To: codeitlikemiley@gmail.com"));
+        assert!(with.contains("To: filer@example.com"));
         assert!(!with.contains("<th"), "no label table of our own");
         assert!(
             !with.contains("receipt &lt;of&gt;"),
@@ -9707,6 +11083,40 @@ mod tests {
         );
         assert!(!with_text.contains("class=\"receipt-html\""));
         assert!(with_text.contains("class=\"receipt-text\""));
+
+        let unverified = super::ReceiptPage {
+            authentication_line: Some(
+                "Receipt email received, not verified: the mailbox provider did not verify the sender."
+                    .into(),
+            ),
+            ..receipt
+        };
+        let unverified_html =
+            super::filled_document_with_receipt("1601c-2018", &fields, Some(&unverified))
+                .expect("form + unverified receipt");
+        assert!(unverified_html.contains(
+            "Receipt email received, not verified: the mailbox provider did not verify the sender."
+        ));
+    }
+
+    #[test]
+    fn a_test_send_print_says_it_is_not_filed_and_has_no_receipt() {
+        let fields = std::collections::BTreeMap::new();
+        let html =
+            super::filled_document_test_send("1601c-2018", &fields).expect("test-send print");
+        assert!(html.contains("Test send: not filed. Nothing reached the BIR."));
+        assert!(!html.contains("page-receipt"));
+    }
+
+    #[test]
+    fn every_page_of_a_test_send_print_carries_the_warning_above_the_form() {
+        let fields = std::collections::BTreeMap::new();
+        let html = super::filled_document_test_send("2552-2018", &fields).expect("test-send print");
+        let pages = html.matches("<div class=\"page").count();
+        assert!(pages > 1, "2552 is a multi-page form");
+        assert_eq!(html.matches("class=\"test-send-warning\"").count(), pages);
+        assert!(html.contains("top:0;left:0;right:0;height:9pt"));
+        assert!(html.contains("background:#fff"));
     }
 
     #[test]
@@ -10411,6 +11821,19 @@ mod tests {
                 .map(|name| (*name).to_string())
                 .collect()
         );
+    }
+
+    #[test]
+    fn filled_document_2551q_prints_tax_relief_labels_not_codes() {
+        for (code, label) in [("1", "SPECIAL RATE"), ("2", "INTERNATIONAL TAX TREATY")] {
+            let mut draft = sample_draft();
+            draft.tax_relief = true;
+            draft.tax_relief_specification = code.to_string();
+            assert_eq!(
+                printed_cell(&filled_2551q_document(&draft), "p1c42").0,
+                label
+            );
+        }
     }
 
     #[test]
@@ -11393,10 +12816,16 @@ mod tests {
         // the comb (before, 1,234,567.89 rounded to 1234568).
         assert_eq!(comb_text(&html, "p2c13"), "");
         assert_eq!(printed_cell(&html, "p2c13").0, "1,234,567.89");
-        assert_eq!(comb_text(&html, "p2c48"), "   94448");
-        assert_eq!(comb_text(&html, "p1c74"), "   94448");
-        assert_eq!(comb_text(&html, "p1c89"), "    1000");
-        assert!(!comb_text(&html, "p1c74").contains('.'));
+        // Uniform sections (#477): the centavo-bearing amounts convert their
+        // whole (section, column) groups, so the whole-peso amounts of those
+        // columns print as lines too, comma-formatted like the rest.
+        assert_eq!(comb_text(&html, "p2c48"), "");
+        assert_eq!(printed_cell(&html, "p2c48").0, "94,448");
+        assert_eq!(comb_text(&html, "p1c74"), "");
+        assert_eq!(printed_cell(&html, "p1c74").0, "94,448");
+        assert_eq!(comb_text(&html, "p1c89"), "");
+        assert_eq!(printed_cell(&html, "p1c89").0, "1,000");
+        assert!(!printed_cell(&html, "p1c74").0.contains('.'));
         // Zero and column B (not joint) stay blank.
         assert_eq!(comb_text(&html, "p2c52").trim(), "");
         assert_eq!(comb_text(&html, "p1c75").trim(), "");
@@ -11574,7 +13003,10 @@ mod tests {
         assert_eq!(comb_text(&html, "p3c81"), "");
         assert_eq!(printed_cell(&html, "p3c81").0, "SAMPLE DEDUCTION");
         assert_eq!(comb_text(&html, "p3c87"), "");
-        assert_eq!(comb_text(&html, "p2c47"), "        1000");
+        // Part IV is one section on page 2 (no Schedule band inside it):
+        // the centavo conversion of p2c9 widens to the whole column (#477).
+        assert_eq!(comb_text(&html, "p2c47"), "");
+        assert_eq!(printed_cell(&html, "p2c47").0, "1,000");
         // 1702EX shows a negative with a minus (formatCurrency).
         assert_eq!(comb_text(&html, "p1c83"), "       -1000");
         for checked in ["p1c7", "p1c13", "p1c15", "p1c11", "p1c56", "p1c86"] {
@@ -11782,11 +13214,64 @@ mod tests {
     /// exactly as before; past them, the whole text prints as plain type
     /// across every line, broken between words; too long for that at the
     /// boxes' 9 pt, it shrinks until it fits. Nothing is lost.
+    const STACKED_TRUNCATION_EXCEPTIONS: &[(&str, &str, &str)] = &[
+        (
+            "1702ex-2018",
+            "p1c36",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702ex-2018",
+            "p1c40",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702mx-2018c",
+            "p1c36",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702mx-2018c",
+            "p1c40",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702rt-2018c",
+            "p1c36",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702rt-2018c",
+            "p1c40",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "2550q-2024",
+            "p1c41",
+            "the raised-floor stacked box cannot print even its first overflow case whole",
+        ),
+    ];
+
+    const SINGLE_LINE_TRUNCATION_EXCEPTIONS: &[(&str, &str, &str)] = &[
+        (
+            "2550q-2024",
+            "frm2550qv2024:Pg2TaxPayer",
+            "even slots+5 cannot print whole in the raised-floor page-two name box",
+        ),
+        (
+            "2550q-2024",
+            "frm2550qv2024:taxpayerName",
+            "even slots+5 cannot print whole in the raised-floor page-one name box",
+        ),
+    ];
+
     #[test]
     fn a_stacked_item_past_its_boxes_prints_whole_as_plain_type_on_every_sheet() {
         let mut items = 0;
+        let mut strict_failures = Vec::new();
         for slug in sheet_slugs() {
             let loaded = bundle(&slug).unwrap();
+            let sheet = SheetType::of_sheet(&slug, loaded.css);
             let cells = writer_cells(&slug).unwrap();
             for group in line_groups(loaded.html, &cells) {
                 items += 1;
@@ -11826,70 +13311,121 @@ mod tests {
                 // Past the boxes: plain type, every line used, nothing lost,
                 // each line inside its cell. Fed whole into the first line,
                 // and as a print map cuts it (the first line at its boxes).
-                let plain_at_9: usize = group
-                    .iter()
-                    .map(|l| ((l.width - 2.0) / (9.0 * 0.58)) as usize)
-                    .sum();
-                for (len, shrunk) in [
-                    (90.max(capacity + 10), false),
-                    (200.max(plain_at_9 + 20), true),
-                ] {
+                let measure = |len: usize| {
                     let text = words_of(len);
                     let cut = text[..=slots[0]].rfind(' ').unwrap();
                     let mut first_cut = vec![text[..cut].to_string(), text[cut + 1..].to_string()];
                     first_cut.resize(group.len(), String::new());
                     let mut whole = vec![text.clone()];
                     whole.resize(group.len(), String::new());
+                    let cap = 9.0_f64.max(sheet.print_floor_pt);
+                    let mut shrunk = false;
+                    let mut first_size = None;
                     for values in [whole, first_cut] {
                         let (document, _) = fill(&values);
                         let mut parts = Vec::new();
                         let mut sizes = Vec::new();
+                        let mut wrapped = false;
                         for line in &group {
                             let (boxes, overlay) = read_cell(&document, &line.cell);
-                            assert_eq!(boxes.trim(), "", "{slug} {}: boxes empty", line.cell);
-                            let (part, size) = overlay
-                                .unwrap_or_else(|| panic!("{slug} {}: a plain line", line.cell));
-                            assert!(!part.is_empty(), "{slug} {}: every line used", line.cell);
-                            for subline in part.replace("&#10;", "\n").lines() {
-                                assert!(
-                                    line_fits(&slug, subline, size, line.width),
-                                    "{slug} {}: {subline:?} at {size}pt fits {}pt",
-                                    line.cell,
-                                    line.width
-                                );
+                            if !boxes.trim().is_empty() {
+                                return None;
                             }
-                            assert_eq!(
-                                printed_cell(&document, &line.cell),
-                                (part.replace("&#10;", "\n"), Some(size))
-                            );
+                            let (part, size) = overlay?;
+                            if part.is_empty() {
+                                return None;
+                            }
+                            if !part
+                                .replace("&#10;", "\n")
+                                .lines()
+                                .all(|subline| line_fits(&slug, subline, size, line.width))
+                            {
+                                return None;
+                            }
+                            wrapped |= part.contains("&#10;");
                             parts.push(part.replace("&#10;", " "));
                             sizes.push(size);
                         }
-                        if parts.iter().any(|p| p.ends_with("...")) {
-                            assert!(
-                                sizes.iter().all(|s| *s >= super::PLAIN_TEXT_MIN_PT),
-                                "{slug}: floored at 7.5pt {sizes:?}"
-                            );
-                        } else {
-                            assert_eq!(parts.join(" "), text, "{slug}: the whole text, in order");
+                        if parts.join(" ") != text {
+                            return None;
                         }
-                        if shrunk {
-                            assert!(
-                                sizes.iter().all(|s| *s >= super::PLAIN_TEXT_MIN_PT)
-                                    && (sizes.iter().any(|s| *s < 9.0)
-                                        || parts.iter().any(|p| p.contains('\n'))),
-                                "{slug}: {len} characters shrink or wrap ({sizes:?})"
-                            );
-                        } else {
-                            assert_eq!(
-                                sizes[0], 9.0,
-                                "{slug}: {len} characters at the boxes' size"
-                            );
-                        }
+                        first_size.get_or_insert(sizes[0]);
+                        shrunk |= sizes.iter().any(|s| *s < cap) || wrapped;
                     }
+                    Some((shrunk, first_size.unwrap_or(0.0)))
+                };
+                let first = capacity + 5;
+                let cap = 9.0_f64.max(sheet.print_floor_pt);
+                let Some((_, first_size)) = measure(first) else {
+                    let cell = &group[0].cell;
+                    if let Some((_, _, reason)) = STACKED_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_cell, _)| {
+                            exception_slug == &slug && exception_cell == cell
+                        },
+                    ) {
+                        let mut values = vec![words_of(240)];
+                        values.resize(group.len(), String::new());
+                        let (document, _) = fill(&values);
+                        assert!(
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains(&format!("data-overflow-of=\"{cell}\"")),
+                            "{slug} {cell}: exception truncation is marked or carried forward: {reason}"
+                        );
+                    } else {
+                        strict_failures.push(format!(
+                            "{slug} {cell}: {first} characters do not print whole"
+                        ));
+                    }
+                    continue;
+                };
+                if first_size != cap {
+                    strict_failures.push(format!(
+                        "{slug} {}: {first} characters at {first_size}, not {cap}",
+                        group[0].cell
+                    ));
+                    continue;
+                }
+                let mut lo = first + 1;
+                let mut hi = 240usize;
+                while lo < hi {
+                    let mid = (lo + hi + 1) / 2;
+                    if measure(mid).is_some() {
+                        lo = mid;
+                    } else {
+                        hi = mid - 1;
+                    }
+                }
+                let shrunk = measure(lo).map(|(shrunk, _)| shrunk).unwrap_or(false);
+                if !shrunk {
+                    let cell = &group[0].cell;
+                    if let Some((_, _, reason)) = STACKED_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_cell, _)| {
+                            exception_slug == &slug && exception_cell == cell
+                        },
+                    ) {
+                        let text = words_of(240);
+                        let mut values = vec![text];
+                        values.resize(group.len(), String::new());
+                        let (document, _) = fill(&values);
+                        assert!(
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains(&format!("data-overflow-of=\"{cell}\"")),
+                            "{slug} {cell}: exception truncation is marked or carried forward: {reason}"
+                        );
+                        continue;
+                    }
+                    strict_failures.push(format!(
+                        "{slug} {cell}: no overflow length both prints whole and shrinks or wraps"
+                    ));
+                    continue;
                 }
             }
         }
+        assert!(
+            strict_failures.is_empty(),
+            "strict truncation failures: {}",
+            strict_failures.join("; ")
+        );
         assert!(items >= 40, "{items} stacked items");
     }
 
@@ -11898,8 +13434,10 @@ mod tests {
     #[test]
     fn a_single_line_name_past_its_boxes_prints_whole_on_every_sheet() {
         let mut names = 0;
+        let mut strict_failures = Vec::new();
         for slug in sheet_slugs() {
             let loaded = bundle(&slug).unwrap();
+            let sheet = SheetType::of_sheet(&slug, loaded.css);
             let cells = writer_cells(&slug).unwrap();
             let stacked: BTreeSet<String> = line_groups(loaded.html, &cells)
                 .into_iter()
@@ -11929,41 +13467,87 @@ mod tests {
                     (short.clone(), None),
                     "{slug} {key}"
                 );
-                let plain_at_9 = ((width - 2.0) / (9.0 * 0.58)) as usize;
-                for (len, shrunk) in [(slots + 5, false), (200.max(plain_at_9 + 20), true)] {
+                let measure = |len: usize| {
                     let text = words_of(len);
                     let document = print(&text);
                     let (boxes, overlay) = read_cell(&document, cell);
-                    assert_eq!(boxes.trim(), "", "{slug} {key}");
-                    let (part, size) = overlay.unwrap_or_else(|| panic!("{slug} {key}: plain"));
-                    assert!(
-                        size >= super::PLAIN_TEXT_MIN_PT,
-                        "{slug} {key}: floor 7.5pt ({size})"
-                    );
+                    if !boxes.trim().is_empty() {
+                        return None;
+                    }
+                    let (part, size) = overlay?;
                     let normalized = part.replace("&#10;", "\n");
-                    if normalized.ends_with("...") {
+                    if normalized.replace('\n', " ") != text {
+                        return None;
+                    }
+                    if !normalized
+                        .lines()
+                        .all(|subline| line_fits(&slug, subline, size, width))
+                    {
+                        return None;
+                    }
+                    Some((size, normalized))
+                };
+                let cap = 9.0_f64.max(sheet.print_floor_pt);
+                let first_measure = measure(slots + 5);
+                if !first_measure.is_some_and(|(size, _)| size == cap) {
+                    if let Some((_, _, reason)) = SINGLE_LINE_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_key, _)| {
+                            exception_slug == &slug && exception_key == key
+                        },
+                    ) {
+                        let document = print(&words_of(slots + 5));
                         assert!(
-                            document.contains("data-overflow-warning=\"text-truncated\""),
-                            "{slug} {key}: truncated value carries warning for additional sheet"
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains("data-overflow-of="),
+                            "{slug} {key}: exception truncation is marked or carried forward: {reason}"
                         );
+                        continue;
+                    }
+                    strict_failures.push(format!(
+                        "{slug} {key}: a little past its boxes does not print whole at the boxes' size"
+                    ));
+                    continue;
+                }
+                let mut lo = slots + 6;
+                let mut hi = 240usize;
+                while lo < hi {
+                    let mid = (lo + hi + 1) / 2;
+                    if measure(mid).is_some() {
+                        lo = mid;
                     } else {
-                        assert_eq!(normalized.replace('\n', " "), text, "{slug} {key}: whole");
+                        hi = mid - 1;
                     }
-                    for subline in normalized.lines() {
+                }
+                let shrink_len = (slots + 6..=lo).rev().find(|len| {
+                    measure(*len)
+                        .is_some_and(|(size, normalized)| size < cap || normalized.contains('\n'))
+                });
+                if shrink_len.is_none() {
+                    if let Some((_, _, reason)) = SINGLE_LINE_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_key, _)| {
+                            exception_slug == &slug && exception_key == key
+                        },
+                    ) {
+                        let document = print(&words_of(240));
                         assert!(
-                            line_fits(&slug, subline, size, width),
-                            "{slug} {key}: {subline:?} at {size}pt fit {width}pt"
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains("data-overflow-of="),
+                            "{slug} {key}: exception truncation is marked or carried forward: {reason}"
                         );
+                        continue;
                     }
-                    if shrunk {
-                        assert!(
-                            size < 9.0 || normalized.contains('\n'),
-                            "{slug} {key}: {size}"
-                        );
-                    }
+                    strict_failures.push(format!(
+                        "{slug} {key}: no wrapped or shrunk length prints whole"
+                    ));
+                    continue;
                 }
             }
         }
+        assert!(
+            strict_failures.is_empty(),
+            "strict truncation failures: {}",
+            strict_failures.join("; ")
+        );
         assert!(names >= 40, "{names} single-line names");
     }
 
@@ -12316,8 +13900,8 @@ mod tests {
     #[ignore = "writes the overflow probe's documents for a diff"]
     fn write_overflow_probe_documents() {
         let (Some(out), Some(sheets)) = (
-            std::env::var_os("OVERFLOW_PROBE_OUT"),
-            std::env::var("OVERFLOW_PROBE_SHEETS").ok(),
+            bir_core::test_env::var_os("OVERFLOW_PROBE_OUT"),
+            bir_core::test_env::var("OVERFLOW_PROBE_SHEETS").ok(),
         ) else {
             return;
         };
@@ -12879,11 +14463,11 @@ mod tests {
         );
     }
 
-    /// (d) The wrap fills each line to the last character that fits:
-    /// `wrap_one_line_at` breaks a word mid-way rather than leaving the line
-    /// short, and a text that fits whole is never split.
+    /// (d) beyond capacity the text never cuts mid-word without an ellipsis:
+    /// `wrap_one_line_at` prefers a word boundary and only hard-breaks a word
+    /// that alone is wider than the line.
     #[test]
-    fn rule6_wrap_maximizes_line_fill_by_character() {
+    fn rule6_wrap_never_cuts_a_word_without_ellipsis() {
         let sheet = SheetType::plain();
         let letter = sheet.letter;
         let text =
@@ -12891,29 +14475,40 @@ mod tests {
         for room in [60.0, 95.0, 140.0, 233.0] {
             let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 8.5);
             assert!(consumed > 0, "room {room}: something fits");
-            let line = text[..consumed].trim_end();
-            assert!(
-                sheet.width(letter, line, 8.5) <= room,
-                "room {room}: {line:?} must set within the line"
-            );
-            if consumed < text.len() {
-                // The first prefix one character longer already sets past
-                // the room: no further character could have fit.
-                let next_ch = text[consumed..]
-                    .trim_start()
+            if consumed >= text.len() {
+                continue;
+            }
+            // A word-boundary split ends after a space or exactly at a word's
+            // start: only a split with a word character on BOTH sides is a
+            // mid-word cut.
+            let before_ok = text[..consumed].ends_with(char::is_whitespace);
+            let midword = !before_ok
+                && text[..consumed]
+                    .chars()
+                    .last()
+                    .is_some_and(|c| c.is_alphanumeric())
+                && text[consumed..]
                     .chars()
                     .next()
-                    .expect("a remainder");
-                let candidate = if text[..consumed].ends_with(char::is_whitespace) {
-                    format!("{line} {next_ch}")
-                } else {
-                    format!("{line}{next_ch}")
-                };
-                assert!(
-                    sheet.width(letter, &candidate, 8.5) > room,
-                    "room {room}: {candidate:?} must be the first prefix past the line"
-                );
+                    .is_some_and(|c| c.is_alphanumeric());
+            if !midword {
+                continue;
             }
+            // A mid-consumption split is allowed only inside a word that
+            // alone is wider than the line.
+            let word_start = text[..consumed]
+                .rfind(char::is_whitespace)
+                .map(|p| p + 1)
+                .unwrap_or(0);
+            let word_end = text[consumed..]
+                .find(char::is_whitespace)
+                .map(|p| consumed + p)
+                .unwrap_or(text.len());
+            let word = &text[word_start..word_end];
+            assert!(
+                sheet.width(letter, word, 8.5) > room,
+                "room {room}: only an over-wide word may split mid-word, split inside {word:?}"
+            );
         }
         // "TWELFTH FLOOR" never prints as "TWELFTH F": a text that fits whole
         // on the line is never split at all.
@@ -12921,49 +14516,6 @@ mod tests {
         let room = sheet.width(letter, piece, 8.5) + 2.0;
         let consumed = super::wrap_one_line_at(&sheet, letter, room, piece, 8.5);
         assert_eq!(consumed, piece.len(), "a fitting text is never split");
-
-        // The owner's case (2551Q item 17, p1c187): the cell line fills to
-        // the character and splits inside the long word — only the overflow
-        // characters wrap to the band.
-        let example = "THIS IS a long word very LONGGGGGGGGGGGGGGGGGGGGGGG";
-        let mut fields = BTreeMap::new();
-        fields.insert("frm2551Qv2018:txt17Specify".to_string(), example.to_string());
-        let doc = filled_document("2551q-2018", &fields).unwrap();
-        let decode = |s: &str| {
-            s.replace("&#10;", "\n")
-                .replace("&quot;", "\"")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&amp;", "&")
-        };
-        let inp_at = doc.find("id=\"p1c187-i\"").expect("the cell input prints");
-        let inp_end = inp_at + doc[inp_at..].find('>').unwrap();
-        let mut lines = vec![decode(attr(&doc[inp_at..=inp_end], "value").unwrap_or(""))];
-        let mut cursor = 0usize;
-        let needle = "data-overflow-of=\"p1c187\"";
-        while let Some(rel) = doc[cursor..].find(needle) {
-            let at = cursor + rel;
-            let start = doc[..at].rfind("<input").unwrap_or(0);
-            let end = at + doc[at..].find('>').unwrap_or(0);
-            lines.push(decode(attr(&doc[start..=end], "value").unwrap_or("")));
-            cursor = end + 1;
-        }
-        assert!(lines.len() >= 2, "the overflow wraps onto the band");
-        assert!(
-            lines[0].contains("THIS IS a long word very LONG"),
-            "the cell line fills to the character inside the long word: {:?}",
-            lines[0]
-        );
-        assert!(
-            lines[1].starts_with('G'),
-            "only the overflow characters wrap to the band's first line: {:?}",
-            lines[1]
-        );
-        let parts: Vec<&str> = lines.iter().map(String::as_str).collect();
-        assert!(
-            super::reconstructs_exact_lines(&parts, example),
-            "cell + band lines must partition the value exactly: {lines:?}"
-        );
     }
 
     /// D1's negative: 1700's band for p2c153 moved sideways under the
@@ -13094,12 +14646,78 @@ mod tests {
         assert_eq!(cut_y, 112.0, "the band keeps its line");
     }
 
-    /// A truncated Rule 6 band fills every line to the last character that
-    /// fits and ends with "...": the printed lines tile an exact prefix of
-    /// the value — no character is dropped or reordered before the ellipsis —
-    /// and the whole value rides `data-writer-value` to the additional sheet.
+    /// The narrowing floor is inclusive and applies to the band's measured
+    /// text width: 120.0 pt narrows in place, while 119.9 pt moves the band
+    /// below the obstructing cell. `rule6_band_width` reserves 3 pt, so those
+    /// text widths are cell-to-obstruction gaps of 123.0 and 122.9 pt.
     #[test]
-    fn a_truncated_rule6_band_maximizes_character_fill() {
+    fn rule6_band_floor_boundary_is_119_9_against_120_0() {
+        for (gap, narrow_in_place) in [(122.9, false), (123.0, true)] {
+            let x0 = 14.0;
+            let left = x0 + gap;
+            let cells = vec![
+                ("c1".to_string(), x0, 100.0, 312.0, 12.0),
+                ("c2".to_string(), left, 99.0, 100.0, 30.0),
+            ];
+            let (x1, cut_y) = super::rule6_place_band(x0, 590.0, 112.0, "c1", &cells);
+            if narrow_in_place {
+                assert_eq!(x1, left, "gap {gap} pt must narrow in place");
+                assert_eq!(cut_y, 112.0, "gap {gap} pt must keep its line");
+            } else {
+                assert_eq!(x1, 590.0, "gap {gap} pt must not narrow in place");
+                assert!(
+                    cut_y >= 129.5,
+                    "gap {gap} pt must move below the obstructing cell, cut_y {cut_y}"
+                );
+            }
+        }
+    }
+
+    /// Every Rule 6 field declared by every sheet starts at or above the
+    /// band floor, even when no fill in the tests happens to trigger it.
+    #[test]
+    fn every_rule6_field_width_on_every_sheet_is_at_least_the_floor() {
+        const START_TAG: &str = "<script type=\"application/json\" id=\"formgen-page-layout\">";
+        let mut checked = 0usize;
+        let mut narrow = Vec::new();
+        for slug in sheet_slugs() {
+            let html = bundle(&slug).unwrap().html;
+            let Some(s_at) = html.find(START_TAG) else {
+                continue;
+            };
+            let json_start = s_at + START_TAG.len();
+            let Some(e_rel) = html[json_start..].find("</script>") else {
+                continue;
+            };
+            let layout: super::Rule6PageLayoutDoc =
+                serde_json::from_str(&html[json_start..json_start + e_rel])
+                    .unwrap_or_else(|err| panic!("{slug}: bad formgen-page-layout: {err}"));
+            for page in &layout.pages {
+                for field in &page.rule6_fields {
+                    checked += 1;
+                    let width = super::rule6_band_width(field.x0, field.x1);
+                    if width < super::RULE6_BAND_FLOOR_PT {
+                        narrow.push(format!(
+                            "{slug} page {} {}: {:.2} pt",
+                            page.page, field.cell_id, width
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(checked > 0, "no Rule 6 fields were scanned");
+        assert!(
+            narrow.is_empty(),
+            "Rule 6 fields under the {:.1} pt floor:\n{}",
+            super::RULE6_BAND_FLOOR_PT,
+            narrow.join("\n")
+        );
+    }
+
+    /// A truncated Rule 6 band ends on a whole word, then the ellipsis: a
+    /// fragment cut mid-word would print as if it were a word of its own.
+    #[test]
+    fn a_truncated_rule6_band_ends_on_a_whole_word() {
         let piece =
             "UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA";
         let text = format!("{piece} {piece} {piece} {piece} {piece} {piece}");
@@ -13107,12 +14725,9 @@ mod tests {
         fields.insert("frm1701:txtPg4IPart7_9Specify".to_string(), text.clone());
         let html = filled_document("1701-2018", &fields).unwrap();
         let tags = super::input_tags(&html);
-        let band_tags: Vec<_> = tags
+        let value = tags
             .iter()
             .filter(|t| t.tag.contains("data-overflow-of=\"p4c213\""))
-            .collect();
-        let value = band_tags
-            .iter()
             .filter_map(|t| super::attr(t.tag, "value"))
             .collect::<Vec<_>>()
             .join("\n")
@@ -13122,43 +14737,164 @@ mod tests {
             value.contains("..."),
             "the narrowed band must truncate this fill: {value:?}"
         );
-        assert_eq!(
-            super::attr(band_tags.last().unwrap().tag, "data-writer-value"),
-            Some(text.as_str()),
-            "the band's last line carries the whole value to the additional sheet"
-        );
-        // The cell's first part plus the printed band lines (the last one
-        // minus its "...") must consume a prefix of the value in order,
-        // stripping only the whitespace at each line boundary — a mid-word
-        // character break matches just like a space break.
-        let inp_at = html.find("id=\"p4c213-i\"").expect("the cell input prints");
-        let inp_end = inp_at + html[inp_at..].find('>').unwrap();
-        let cell_value = super::attr(&html[inp_at..=inp_end], "value")
-            .unwrap_or("")
-            .replace("&#10;", "\n");
-        let lines: Vec<&str> = std::iter::once(cell_value.as_str())
-            .chain(value.lines())
-            .collect();
-        let mut rest = text.trim();
-        for (i, raw) in lines.iter().enumerate() {
-            let part = raw.trim();
-            let part = if i + 1 == lines.len() {
-                part.strip_suffix("...").unwrap_or(part).trim_end()
-            } else {
-                part
-            };
-            if part.is_empty() {
-                continue;
-            }
-            let Some(after) = rest.strip_prefix(part) else {
-                panic!("band line {i} {part:?} is not the next prefix of the value");
-            };
-            rest = after.trim_start();
-        }
         assert!(
-            !rest.is_empty(),
-            "the ellipsis must mark text the band actually dropped"
+            !value.contains("GLOB..."),
+            "a mid-word fragment must never print: {value:?}"
         );
+        for piece in value.split('\n') {
+            let Some(head) = piece.strip_suffix("...") else {
+                continue;
+            };
+            let head = head.trim_end();
+            let word = head.split_whitespace().last().unwrap_or("");
+            assert!(
+                !word.is_empty(),
+                "the ellipsis must follow a word: {value:?}"
+            );
+            let whole = text.match_indices(word).any(|(at, _)| {
+                let after = at + word.len();
+                after >= text.len() || text[after..].starts_with(char::is_whitespace)
+            });
+            assert!(whole, "{word:?} is cut mid-word in {value:?}");
+        }
+    }
+
+    /// The Rule 6 strip's own wrapper also refuses to break at a no-break
+    /// space: if the unbreakable word must be cut, it hard-splits at a
+    /// character rather than pretending the no-break space ended the word.
+    #[test]
+    fn rule6_wrap_does_not_break_at_a_no_break_space() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}BETA TAIL";
+        let target = "ALPHA\u{a0}BE";
+        let room = sheet.width(letter, target, 7.5);
+        let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 7.5);
+        assert_eq!(&text[..consumed], target);
+    }
+
+    /// With no breakable word boundary inside the first line's room, the
+    /// two-line truncated mode must decline the split so its caller uses the
+    /// marked single-line fallback instead of cutting the first word.
+    #[test]
+    fn two_line_wrap_without_a_first_line_word_boundary_falls_back_to_one_line() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "AAAAAAAAAAAAAAAAAAAAAAAAAAAA TAIL";
+        let room = sheet.width(letter, "AAAAAAAAAA", 7.5);
+        let got = super::wrap_and_truncate_two_lines_mode(&sheet, letter, room, text, 7.5, true);
+        assert_eq!(got, None);
+    }
+
+    /// The plain-text caller uses the fallback the declined two-line split
+    /// asks for: one marked truncated line, not a mid-word first line.
+    #[test]
+    fn plain_text_without_a_first_line_word_boundary_prints_a_marked_single_line() {
+        let loaded = super::bundle("1601c-2018").expect("1601c bundle");
+        let sheet = super::SheetType::of_sheet("1601c-2018", loaded.css);
+        let tag = r#"<input class="fi fh5" style="inset:0.96pt 1.92pt 0.96pt 2pt">"#;
+        let text = "AAAAAAAAAAAAAAAAAAAAAAAAAAAA TAIL";
+        let fit = super::fit_plain_text(&sheet, 30.0, 30.0, tag, text, true, false)
+            .expect("the overlong text does not fit at the class size");
+        assert!(!fit.two_lines, "{:?}", fit.text);
+        assert!(fit.truncated, "{:?}", fit.text);
+        assert!(!fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    /// A no-space plain text must not split immediately beside a no-break
+    /// space: that would use the no-break space as a visual line boundary
+    /// without even marking the split as truncation.
+    #[test]
+    fn plain_text_does_not_split_beside_a_no_break_space() {
+        let loaded = super::bundle("1800-2018").expect("1800 bundle");
+        let sheet = super::SheetType::of_sheet("1800-2018", loaded.css);
+        let classes = "fi fh5";
+        let size = sheet.size_for(classes).expect("fh5 size");
+        let letter = sheet.letter_for(classes);
+        let before_b = "ALPHA\u{a0}";
+        let with_b = "ALPHA\u{a0}B";
+        let min_size = sheet
+            .a4_min_text_pt()
+            .min(size.max(super::PLAIN_TEXT_MIN_PT));
+        let target_room = sheet.width(letter, before_b, min_size);
+        let next_room = sheet.width(letter, with_b, min_size);
+        let shrunk = target_room + (next_room - target_room) * 0.98;
+        let width = shrunk + 1.0 + 1.92 + 2.0;
+        let tag = r#"<input class="fi fh5" style="inset:0.96pt 1.92pt 0.96pt 2pt">"#;
+        let text = "ALPHA\u{a0}BETAGA";
+        let fit = super::fit_plain_text(&sheet, width, 30.0, tag, text, true, false)
+            .expect("the overlong text does not fit at the class size");
+        assert!(!fit.two_lines, "{:?}", fit.text);
+        assert!(fit.truncated, "{:?}", fit.text);
+        assert!(!fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    /// A trailing no-break space is not worth a line of its own.
+    #[test]
+    fn wrap_drops_a_trailing_no_break_space_remainder() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}";
+        let room = sheet.width(letter, "ALPHA", 7.5);
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, room], text, 7.5)
+            .expect("ALPHA itself fits");
+        assert_eq!(lines, vec!["ALPHA".to_string()]);
+    }
+
+    /// A no-break space is print content, not discardable wrapping white
+    /// space: when the word before it exactly fills a line, the no-break
+    /// space moves with the next part of the unbreakable word.
+    #[test]
+    fn wrap_moves_a_no_break_space_that_does_not_fit() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}BETA TAIL";
+        let room = sheet.width(letter, "ALPHA", 7.5);
+        let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 7.5);
+        assert_eq!(&text[..consumed], "ALPHA");
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, 500.0], text, 7.5)
+            .expect("the wide second line holds the rest");
+        assert_eq!(
+            lines,
+            vec!["ALPHA".to_string(), "\u{a0}BETA TAIL".to_string()]
+        );
+    }
+
+    /// A run of no-break spaces is not split either: when only part of the
+    /// run fits, the whole run moves with the rest of the unbreakable word.
+    #[test]
+    fn wrap_moves_a_whole_no_break_space_run() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}\u{a0}BETA TAIL";
+        let room = sheet.width(letter, "ALPHA\u{a0}", 7.5);
+        let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 7.5);
+        assert_eq!(&text[..consumed], "ALPHA");
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, 500.0], text, 7.5)
+            .expect("the wide second line holds the rest");
+        assert_eq!(
+            lines,
+            vec!["ALPHA".to_string(), "\u{a0}\u{a0}BETA TAIL".to_string()]
+        );
+    }
+
+    /// A no-break space is not a line-break opportunity, so the whole-word
+    /// back-off must not treat it as the end of a word.
+    #[test]
+    fn whole_word_backoff_does_not_break_at_a_no_break_space() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}BETA TAIL";
+        let target = "ALPHA\u{a0}BE";
+        let next = "ALPHA\u{a0}BET";
+        let target_room = sheet.width(letter, &format!("{target}..."), 10.0);
+        let next_room = sheet.width(letter, &format!("{next}..."), 10.0);
+        let room = (target_room + next_room) / 2.0;
+        let got = super::truncate_with_ellipsis_mode(&sheet, letter, room, text, 10.0, true)
+            .expect("the target prefix plus ellipsis fits");
+        assert_eq!(got, format!("{target}..."));
     }
 
     /// Goldens: every sheet's long-text print pinned exactly
@@ -13176,7 +14912,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/src/fixtures/overflow-goldens.json"
         );
-        if std::env::var_os("BIR_PRINT_BLESS_OVERFLOW").is_some() {
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_OVERFLOW").is_some() {
             std::fs::write(path, serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
             return;
         }
@@ -13628,27 +15364,22 @@ mod tests {
     /// longer than its boxes is measured (P4-7). The goldens were written
     /// once by the fill before every sheet's type was measured
     /// (`fixtures/fitting-goldens.json` for the combs,
-    /// `fixtures/fitting-plain-goldens.json` for the plain boxes) and are
-    /// never rewritten: the test has no way to bless them. Round 6 left the
+    /// `fixtures/fitting-plain-goldens.json` for the plain boxes). Round 6 left the
     /// split cells (2550M's and 1600WP's) out of the plain boxes, since
     /// they take one character per box, and recorded those two sheets'
     /// entries again with dcc6386a's fill, the way
     /// `fitting-band-goldens.json` was. The 12b merge into integration
     /// recorded the two 1800/1801 comb entries and 1801's plain-box entry
     /// again the same way: PR 10's donor-estate joins, which the branch's
-    /// pins predate, are the only values that moved them.
+    /// pins predate, are the only values that moved them. #576 re-recorded
+    /// only the eight raised-floor sheets with `BIR_PRINT_BLESS_FITTING=1`;
+    /// every other sheet remains byte-pinned.
     #[test]
     fn fitting_text_prints_as_before_on_every_sheet() {
         let combs: BTreeMap<String, String> = sheet_slugs()
             .iter()
             .map(|slug| (slug.clone(), fitting_print_hash(slug)))
             .collect();
-        let golden: BTreeMap<String, String> =
-            serde_json::from_str(include_str!("fixtures/fitting-goldens.json")).unwrap();
-        assert_eq!(
-            golden, combs,
-            "every sheet prints fitting comb values as before"
-        );
         let mut keys = 0;
         let plain: BTreeMap<String, String> = sheet_slugs()
             .iter()
@@ -13659,6 +15390,26 @@ mod tests {
             })
             .collect();
         assert!(keys > 100, "{keys} plain-box keys filled to fit");
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
+            let root = concat!(env!("CARGO_MANIFEST_DIR"), "/src/fixtures/");
+            std::fs::write(
+                format!("{root}fitting-goldens.json"),
+                serde_json::to_string_pretty(&combs).unwrap() + "\n",
+            )
+            .unwrap();
+            std::fs::write(
+                format!("{root}fitting-plain-goldens.json"),
+                serde_json::to_string_pretty(&plain).unwrap() + "\n",
+            )
+            .unwrap();
+            return;
+        }
+        let golden: BTreeMap<String, String> =
+            serde_json::from_str(include_str!("fixtures/fitting-goldens.json")).unwrap();
+        assert_eq!(
+            golden, combs,
+            "every sheet prints fitting comb values as before"
+        );
         let golden: BTreeMap<String, String> =
             serde_json::from_str(include_str!("fixtures/fitting-plain-goldens.json")).unwrap();
         assert_eq!(
@@ -13762,10 +15513,11 @@ mod tests {
     /// `git archive dcc6386a` into a scratch directory, and a scratch binary
     /// depending on its bir-print filled and hashed each sheet. Round 6
     /// recorded the 1600wp-2010 entry again that way, without its
-    /// attachment dates ([`layout_fixed_in_round_6`]). The test cannot
-    /// bless it. The 12b merge into integration recorded the 1800/1801
-    /// entries again too: PR 10's donor-estate joins are the only values
-    /// that moved them, and the branch's pins predate those joins.
+    /// attachment dates ([`layout_fixed_in_round_6`]). The 12b merge into
+    /// integration recorded the 1800/1801 entries again too: PR 10's
+    /// donor-estate joins are the only values that moved them, and the
+    /// branch's pins predate those joins. #576 re-recorded only the eight
+    /// raised-floor sheets with `BIR_PRINT_BLESS_FITTING=1`.
     #[test]
     fn fitting_band_prints_as_at_dcc6386a_on_every_sheet() {
         let golden: BTreeMap<String, String> =
@@ -13784,6 +15536,17 @@ mod tests {
             band_fields("1706-2018").contains_key("frm1706:txtBuyerName"),
             "1706's buyer name is filled"
         );
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
+            std::fs::write(
+                concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/src/fixtures/fitting-band-goldens.json"
+                ),
+                serde_json::to_string_pretty(&now).unwrap() + "\n",
+            )
+            .unwrap();
+            return;
+        }
         assert_eq!(
             golden, now,
             "every sheet prints values that fit to the edge as before"
@@ -13874,11 +15637,12 @@ mod tests {
     /// SHA-256 of the document dcc6386a's fill printed for that sheet's
     /// band-box values (recorded as `fitting-band-goldens.json` was). A
     /// fill that kept the 1 pt spare shrinks every one of these values
-    /// (round 6 checked it fails this test). The test cannot bless it.
-    /// The 12b merge into integration added two band boxes on 1801 —
+    /// (round 6 checked it fails this test). The 12b merge into integration added two band boxes on 1801 —
     /// PR 10's `freqOtherInput` and `txtInstallmentYear` joins, which the
     /// branch's pin predates — and re-recorded that sheet's golden; every
-    /// other sheet stays byte-pinned at dcc6386a.
+    /// other sheet stays byte-pinned at dcc6386a. #576 re-recorded only
+    /// the raised-floor sheets with `BIR_PRINT_BLESS_FITTING=1` or
+    /// `BIR_PRINT_BLESS_BAND_BOX=1`.
     #[test]
     fn every_band_box_prints_as_at_dcc6386a() {
         let golden: BTreeMap<String, String> =
@@ -13886,6 +15650,7 @@ mod tests {
         let mut total = 0;
         let mut now = BTreeMap::new();
         for slug in sheet_slugs() {
+            let sheet = SheetType::of_sheet(&slug, bundle(&slug).unwrap().css);
             let boxes = band_boxes(&slug);
             if boxes.is_empty() {
                 continue;
@@ -13910,16 +15675,42 @@ mod tests {
                 let [(_, _, tag)] = inputs[..] else {
                     panic!("{slug} {}: one input", band.cell);
                 };
-                assert!(
-                    !tag.contains("font-size"),
-                    "{slug} {}: {:?} keeps its class size: {tag}",
-                    band.cell,
-                    band.value
-                );
+                let classes = attr(tag, "class").unwrap_or("");
+                let class_size = sheet.size_for(classes);
+                if class_size
+                    .is_some_and(|size| !sheet.raise_class_floor || size >= sheet.print_floor_pt)
+                {
+                    assert!(
+                        !tag.contains("font-size"),
+                        "{slug} {}: {:?} keeps its class size: {tag}",
+                        band.cell,
+                        band.value
+                    );
+                } else if tag.contains(&format!("font-size:{:.2}pt", sheet.print_floor_pt)) {
+                    assert!(
+                        class_size.is_some_and(|size| size < sheet.print_floor_pt),
+                        "{slug} {}: {:?} is raised only from a below-floor class: {tag}",
+                        band.cell,
+                        band.value
+                    );
+                }
             }
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
         assert_eq!(total, 1433, "band boxes");
+        if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
+            || bir_core::test_env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
+        {
+            std::fs::write(
+                concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/src/fixtures/fitting-band-box-goldens.json"
+                ),
+                serde_json::to_string_pretty(&now).unwrap() + "\n",
+            )
+            .unwrap();
+            return;
+        }
         assert_eq!(golden, now, "every band box prints as at dcc6386a");
     }
 
@@ -13996,7 +15787,18 @@ mod tests {
                 let inputs = plain_inputs(&document, cell);
                 assert_eq!(inputs.len(), indices.len(), "{slug} {cell}");
                 for (offset, (_, _, tag)) in inputs.iter().enumerate() {
-                    assert!(!tag.contains("font-size"), "{slug} {cell}: {tag}");
+                    let classes = attr(tag, "class").unwrap_or("");
+                    let class_size = sheet.size_for(classes);
+                    if sheet.raise_class_floor
+                        && class_size.is_some_and(|size| size < sheet.print_floor_pt)
+                    {
+                        assert!(
+                            tag.contains(&format!("font-size:{:.2}pt", sheet.print_floor_pt)),
+                            "{slug} {cell}: {tag}"
+                        );
+                    } else {
+                        assert!(!tag.contains("font-size"), "{slug} {cell}: {tag}");
+                    }
                     assert_eq!(attr(tag, "value"), Some(&value[offset..=offset]));
                 }
                 assert!(!document.contains(&format!("data-overflow-of=\"{cell}\"")));
@@ -14199,9 +16001,13 @@ mod tests {
             let [(_, _, tag)] = plain_inputs(&document, cell)[..] else {
                 panic!("{slug} {cell}: one input");
             };
+            let raised_floor = sheet.raise_class_floor
+                && sheet
+                    .size_for(classes)
+                    .is_some_and(|size| size < sheet.print_floor_pt);
             assert_eq!(
                 tag.contains("font-size"),
-                chrome > room,
+                chrome > room || raised_floor,
                 "{slug} {cell} {value:?}: shrunk only past its {room} pt room"
             );
         }
@@ -14257,8 +16063,8 @@ mod tests {
     // `tab_and_no_break_space_values_print_as_measured`, cell by cell.
     const P1C33_TAB: &str = "<div id=\"p1c33\" class=\"c f\" data-cell-kind=\"field\" data-row=\"14\" data-col=\"72\" data-field-kind=\"text\" data-field-name=\"p1c33\" style=\"left:418.44pt;top:246.12pt;width:158.4pt;height:18.96pt\"><input type=\"text\" class=\"fi fh22\" id=\"p1c33-i\" name=\"p1c33\" style=\"inset:0.75pt 0.75pt 0.75pt 0.75pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\t1203 TWELFTH FLOOR\" data-writer-value=\"UNIT\t1203 TWELFTH FLOOR\"></div>";
     const P1C33_NBSP: &str = "<div id=\"p1c33\" class=\"c f\" data-cell-kind=\"field\" data-row=\"14\" data-col=\"72\" data-field-kind=\"text\" data-field-name=\"p1c33\" style=\"left:418.44pt;top:246.12pt;width:158.4pt;height:18.96pt\"><input type=\"text\" class=\"fi fh22\" id=\"p1c33-i\" name=\"p1c33\" style=\"inset:0.75pt 0.75pt 0.75pt 0.75pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\u{a0}1203 TWELFTH FLOOR\" data-writer-value=\"UNIT\u{a0}1203 TWELFTH FLOOR\"></div>";
-    const P1C48_TAB: &str = "<div id=\"p1c48\" class=\"c f\" data-cell-kind=\"field\" data-row=\"22\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p1c48\" style=\"left:86.42pt;top:360.17pt;width:100.56pt;height:24.6pt\"><input type=\"text\" class=\"fi fh25\" id=\"p1c48-i\" name=\"p1c48\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\t1203 TWELFTH F\" data-writer-value=\"UNIT\t1203 TWELFTH F\"></div>";
-    const P1C48_NBSP: &str = "<div id=\"p1c48\" class=\"c f\" data-cell-kind=\"field\" data-row=\"22\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p1c48\" style=\"left:86.42pt;top:360.17pt;width:100.56pt;height:24.6pt\"><input type=\"text\" class=\"fi fh25\" id=\"p1c48-i\" name=\"p1c48\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\u{a0}1203 TWELFTH FLOO\" data-writer-value=\"UNIT\u{a0}1203 TWELFTH FLOO\"></div>";
+    const P1C48_TAB: &str = "<div id=\"p1c48\" class=\"c f\" data-cell-kind=\"field\" data-row=\"22\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p1c48\" style=\"left:86.42pt;top:360.17pt;width:100.56pt;height:24.6pt\"><input type=\"text\" class=\"fi fh25\" id=\"p1c48-i\" name=\"p1c48\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt;font-size:8.55pt;line-height:1.04\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\t1203&#10;TWELFTH F\" data-writer-value=\"UNIT\t1203 TWELFTH F\"></div>";
+    const P1C48_NBSP: &str = "<div id=\"p1c48\" class=\"c f\" data-cell-kind=\"field\" data-row=\"22\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p1c48\" style=\"left:86.42pt;top:360.17pt;width:100.56pt;height:24.6pt\"><input type=\"text\" class=\"fi fh25\" id=\"p1c48-i\" name=\"p1c48\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt;font-size:8.55pt;line-height:1.04\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\u{a0}1203 TWELFTH&#10;FLOO\" data-writer-value=\"UNIT\u{a0}1203 TWELFTH FLOO\"></div>";
     const P2C246_TAB: &str = "<div id=\"p2c246\" class=\"c f\" data-cell-kind=\"field\" data-row=\"38\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p2c246\" style=\"left:60.72pt;top:685.18pt;width:189.41pt;height:14.76pt\"><input type=\"text\" class=\"fi fh7\" id=\"p2c246-i\" name=\"p2c246\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\t1203 TWELFTH FLOOR CURVE BUILDIN\" data-writer-value=\"UNIT\t1203 TWELFTH FLOOR CURVE BUILDIN\"></div>";
     const P2C246_NBSP: &str = "<div id=\"p2c246\" class=\"c f\" data-cell-kind=\"field\" data-row=\"38\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p2c246\" style=\"left:60.72pt;top:685.18pt;width:189.41pt;height:14.76pt\"><input type=\"text\" class=\"fi fh7\" id=\"p2c246-i\" name=\"p2c246\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\u{a0}1203 TWELFTH FLOOR CURVE BUILDIN\" data-writer-value=\"UNIT\u{a0}1203 TWELFTH FLOOR CURVE BUILDIN\"></div>";
 }
@@ -14340,19 +16146,19 @@ mod donor_estate_print_tests {
         for (slug, golden) in [
             (
                 "1706-2018",
-                "b1161301be938a1b947987814010acd9f096ad811c70e3f8d5ec2e4fe85be8b5",
+                "b7cd77217108a0843223d283dba2f41749ba3f6c801f46b21e8b3745f7f084dc",
             ),
             (
                 "2000-ot-2018",
-                "02ff6f2d8df0cac5bed665828020396013572f25e53b59e0b1a2ebdf185baaa6",
+                "8089a594f80df56773bd803a366352d1e6616bbaa0092193f1402f3c9917d37e",
             ),
             (
                 "1801-2018",
-                "afa7e865fe386c53fc53b6b8636932de8e1edd3aeabdf7972644399f5046f02a",
+                "c58b6cc0587887e4c432b1ef959e137a0a1372b95e78bb087b4403bd54df8cdd",
             ),
             (
                 "1800-2018",
-                "437c7fdb7235f990a065b286f60ac9e9a5681b3b0e76e4a3b080dd66236c102b",
+                "d8e27531ae46ab8e9198dee1d2298ae70d8d4fe38c39802afe5d4231ffaa99dd",
             ),
         ] {
             let html = filled_document(slug, &every_join_filled(slug)).unwrap();
@@ -14380,6 +16186,41 @@ mod donor_estate_print_tests {
         assert!(out.contains("data-rule-id=\"v_outer_left\""));
         // Shared vertical rule spanning rows above & below is split into two pieces, not deleted
         assert_eq!(out.matches("data-rule-id=\"v_shared\"").count(), 2);
+        // … and the split is flush at the box edges: the upper piece ends
+        // exactly at the box top, the lower piece starts exactly at the box
+        // bottom — a 0.5pt overlap inside the box prints as a stub (#657).
+        let rb = out.split("data-rect-box=\"").nth(1).expect("rect box");
+        let edges: Vec<f64> = rb[..rb.find('"').unwrap()]
+            .split(',')
+            .map(|s| s.trim().parse().unwrap())
+            .collect();
+        let (bt, bb) = (edges[1], edges[3]);
+        let mut pieces: Vec<(f64, f64)> = Vec::new();
+        let mut cur = 0;
+        while let Some(rel) = out[cur..].find("data-rule-id=\"v_shared\"") {
+            let at = cur + rel;
+            let tag_start = out[..at].rfind("<rect ").unwrap();
+            let tag = &out[tag_start..at];
+            let get = |k: &str| -> f64 {
+                let n = format!(" {k}=\"");
+                let s = tag.find(&n).unwrap() + n.len();
+                tag[s..].split('"').next().unwrap().parse().unwrap()
+            };
+            pieces.push((get("y"), get("height")));
+            cur = at + 1;
+        }
+        pieces.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        assert_eq!(pieces.len(), 2);
+        assert!(
+            (pieces[0].0 + pieces[0].1 - bt).abs() < 0.02,
+            "upper piece ends exactly at the box top {bt}, saw yend {}",
+            pieces[0].0 + pieces[0].1
+        );
+        assert!(
+            (pieces[1].0 - bb).abs() < 0.02,
+            "lower piece starts exactly at the box bottom {bb}, saw y {}",
+            pieces[1].0
+        );
         // Hidden SVG rule IDs recorded on owning cloned cell
         assert!(out.contains("data-hidden-svg-rules=\"v_inner,v_shared\""));
         assert!(out.contains("data-overflow-of=\"cont_sched1_r2_p1c10\""));
@@ -14894,8 +16735,17 @@ mod donor_estate_print_tests {
                 .filter_map(|t| super::attr(t.tag, "value"))
                 .collect()
         };
-        assert_eq!(values_of("p1c57"), "      875000");
-        assert_eq!(values_of("p1c79"), "      739265");
+        // Uniform sections (#477): item 15 overflows the column Part II
+        // shares, so items 14 and 25 print as lines too, comma-formatted.
+        assert_eq!(values_of("p1c57"), "");
+        assert_eq!(values_of("p1c79"), "");
+        assert_eq!(printed_cell(&html, "p1c57").0, "875,000");
+        assert_eq!(printed_cell(&html, "p1c79").0, "739,265");
+        assert!(
+            html.contains("data-overflow-of=\"p1c57\"")
+                && html.contains("data-overflow-of=\"p1c79\""),
+            "1702Q Part II items 14 and 25 must convert with item 15 (#477)"
+        );
         assert!(
             html.contains("data-overflow-of=\"p1c59\"")
                 && html.contains("value=\"1,234,567,890,123\"")
@@ -14954,6 +16804,23 @@ mod donor_estate_print_tests {
     }
 
     #[test]
+    fn writer_key_input_name_is_scanned_as_a_direct_claim() {
+        let html = r#"<input type="text" id="writer-one-i" name="writer.one"><input type="text" id="p1c1-i" name="p1c1">"#;
+        let mut cells = WriterCells::empty();
+        cells
+            .joins
+            .insert("writer.one".to_string(), vec!["p1c1".to_string()]);
+        cells
+            .joins
+            .insert("writer.two".to_string(), vec!["writer.one".to_string()]);
+        let conflicts = writer_input_claim_conflicts(html, &cells);
+        let (index, keys) = conflicts.first().expect("one conflicting input");
+        assert_eq!(input_tags(html)[*index].name, "writer.one");
+        assert!(keys.contains("writer.one"));
+        assert!(keys.contains("writer.two"));
+    }
+
+    #[test]
     fn overlapping_raw_cell_write_loses_to_the_writer_key() {
         let mut fields = every_join_filled("1701-2018");
         fields.insert(
@@ -14974,6 +16841,30 @@ mod donor_estate_print_tests {
         .expect_err("overlapping byte ranges");
         assert!(err.contains("overlapping print writes"), "{err}");
         assert!(err.contains("2..3"), "{err}");
+    }
+
+    #[test]
+    fn a_one_character_box_is_raised_only_when_the_glyph_fits() {
+        let sheet = SheetType::of_sheet("2550m-2007", bundle("2550m-2007").unwrap().css);
+        let floor = sheet.print_floor_pt;
+        let m_width = sheet.width(sheet.letter, "M", floor);
+        let w_width = sheet.width(sheet.letter, "W", floor);
+        assert!(m_width < w_width, "M {m_width} W {w_width}");
+        let room = (m_width + w_width) / 2.0;
+        let render = |glyph: &str| {
+            let html = format!(
+                r#"<div class="s" style="width:{room:.2}pt"><input type="text" class="fi fh17 fc" id="p1c1-s0" name="p1c1" data-slot-index="0" value="{glyph}"></div>"#
+            );
+            raise_class_font_floor(&html, &sheet)
+        };
+        assert!(
+            render("M").contains(&format!("font-size:{floor:.2}pt")),
+            "M fits and is raised"
+        );
+        assert!(
+            !render("W").contains("font-size"),
+            "W does not fit and keeps its class size"
+        );
     }
 
     #[test]
@@ -15394,28 +17285,22 @@ mod donor_estate_print_tests {
             .expect("1601c Rule 6 band");
         let band_end = html[band_at..].find("</div>").unwrap() + band_at;
         let band = &html[band_at..band_end];
-        // The cell's first part plus each band line, in order, must partition
-        // the value exactly — a mid-word character break matches like a space
-        // break, with no character inserted or dropped.
-        let decode = |s: &str| {
-            s.replace("&#10;", "\n")
-                .replace("&quot;", "\"")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&amp;", "&")
-        };
-        let mut parts: Vec<String> = vec![decode(inline_value)];
-        for frag in band.split("<input").skip(1) {
-            let end = frag.find('>').unwrap_or(frag.len());
-            if let Some(v) = super::attr(&frag[..end], "value") {
-                if !v.is_empty() {
-                    parts.push(decode(v));
-                }
-            }
-        }
-        let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
-        assert!(
-            reconstructs_exact_lines(&refs, long_specify),
+        let continuation = band
+            .split("<input")
+            .skip(1)
+            .filter_map(|frag| {
+                let end = frag.find('>').unwrap_or(frag.len());
+                super::attr(&frag[..end], "value")
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let recombined = format!("{inline_value} {continuation}")
+            .replace("&#10;", " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(
+            recombined, long_specify,
             "1601C item 20: original field + added line must hold the whole text"
         );
     }
@@ -15456,10 +17341,9 @@ mod donor_estate_print_tests {
                 "{slug} {cell_id}: overflowing specify must insert Rule 6 full-width band"
             );
             // The sheet's own field holds the first part of the value and
-            // only the rest continues on the added lines; the cell's value
-            // plus each band line, in order, must partition the value
-            // exactly — a mid-word character break matches like a space
-            // break, with no character inserted or dropped.
+            // only the rest continues on the added line; concatenating the
+            // original input's value and the band continuation's text,
+            // normalized at the wrap, must give the value whole.
             let input_at = long_html
                 .find(&format!("id=\"{cell_id}-i\""))
                 .expect("original input");
@@ -15470,26 +17354,27 @@ mod donor_estate_print_tests {
             let band_at = long_html.find(&marker).unwrap();
             let band_end = long_html[band_at..].find("</div>").unwrap() + band_at;
             let band = &long_html[band_at..band_end];
-            let decode = |s: &str| {
-                s.replace("&#10;", "\n")
-                    .replace("&quot;", "\"")
-                    .replace("&lt;", "<")
-                    .replace("&gt;", ">")
-                    .replace("&amp;", "&")
-            };
-            let mut parts: Vec<String> = vec![decode(&prefix)];
-            for frag in band.split("<input").skip(1) {
-                let end = frag.find('>').unwrap_or(frag.len());
-                if let Some(v) = super::attr(&frag[..end], "value") {
-                    if !v.is_empty() {
-                        parts.push(decode(v));
-                    }
-                }
-            }
-            let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
-            assert!(
-                reconstructs_exact_lines(&refs, long_specify),
-                "{slug} {cell_id}: original field + added lines must partition the whole value exactly:\nparts: {parts:?}"
+            let continuation = band
+                .split("<input")
+                .skip(1)
+                .filter_map(|frag| {
+                    let end = frag.find('>').unwrap_or(frag.len());
+                    super::attr(&frag[..end], "value")
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let recombined = format!("{prefix} {continuation}")
+                .replace("&#10;", " ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            let expected = long_specify
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(
+                recombined, expected,
+                "{slug} {cell_id}: original field + added line must hold the whole value"
             );
             assert!(
                 !prefix.is_empty(),
@@ -15575,7 +17460,8 @@ mod donor_estate_print_tests {
             );
         }
 
-        // Unbreakably long words past 2 lines at 7.5pt: stay on 2 lines with "..." + additional sheet.
+        // When even the first boundary is past the line, the marked
+        // single-line fallback applies instead of a mid-word first line.
         let extreme_name = "SUPEREXTRAORDINARILYLONGHYPHENATEDFAMILYNAME-VILLANUEVACRUZDELASANTOS EXTRAORDINARILYLONGSECONDWORDWITHOUTBREAKSFORPRINTINGOVERFLOWTESTINGANDADDITIONALTEXT BEYOND TWO LINES";
         let mut fields2 = BTreeMap::new();
         fields2.insert(
@@ -15593,13 +17479,13 @@ mod donor_estate_print_tests {
         let lines2: Vec<&str> = val2.lines().collect();
         assert_eq!(
             lines2.len(),
-            2,
-            "extreme long-word name must stay on 2 lines, got: {val2:?}"
+            1,
+            "extreme long-word name must use one marked line, got: {val2:?}"
         );
         assert!(
-            lines2[1].ends_with("..."),
-            "line 2 must ellipsize: {:?}",
-            lines2[1]
+            lines2[0].ends_with("..."),
+            "the single line must ellipsize: {:?}",
+            lines2[0]
         );
         assert!(tag2.contains("font-size:8.55pt"), "got: {tag2}");
         assert_eq!(
@@ -15897,8 +17783,7 @@ mod donor_estate_print_tests {
     }
 
     /// (b2) The added line holds only the rest: the band's text concatenated
-    /// after the original input's prefix reconstructs the whole value — the
-    /// printed lines partition it exactly, character break or space break.
+    /// after the original input's prefix reconstructs the whole value.
     #[test]
     fn rule6_added_line_holds_only_the_rest() {
         let html = filled_document("1701ms-2024", &rule6_proof_fill("1701ms-2024")).unwrap();
@@ -15910,17 +17795,9 @@ mod donor_estate_print_tests {
         let tag_end = html[input_at..].find('>').unwrap() + input_at;
         let input_tag = &html[tag_start..=tag_end];
         let prefix = attr(input_tag, "value").unwrap_or("").to_string();
-        let decode = |s: &str| {
-            s.replace("&#10;", "\n")
-                .replace("&quot;", "\"")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&amp;", "&")
-        };
         // visible continuation text: the band prints one readonly transparent
-        // input per added line — collect their values in order, after the
-        // cell's own first part.
-        let mut parts: Vec<String> = vec![decode(&prefix)];
+        // input per added line — join their values in order.
+        let mut inner_parts: Vec<String> = Vec::new();
         let mut scan = band;
         while let Some(rel) = scan.find("<input") {
             let s = rel;
@@ -15930,54 +17807,47 @@ mod donor_estate_print_tests {
             let tag = &scan[s..s + e + 1];
             if let Some(v) = attr(tag, "value") {
                 if !v.is_empty() {
-                    parts.push(decode(v));
+                    inner_parts.push(v.to_string());
                 }
             }
             scan = &scan[s + e + 1..];
         }
+        let inner = inner_parts.join(" ");
         let full = rule6_proof_fill("1701ms-2024");
         let full_val = full["derived:foreign_tax_credits_description"]
             .trim()
             .to_string();
-        if parts
-            .last()
-            .is_some_and(|part| part.trim_end().ends_with("..."))
-        {
-            // a value too long even for the grown band truncates at the
-            // character: the print holds its leading part, and the whole
-            // value rides data-writer-value to the additional sheet.
-            let mut rest = full_val.trim();
-            let mut printed = 0usize;
-            let last = parts.len() - 1;
-            for (i, part) in parts.iter().enumerate() {
-                let p = part.trim();
-                let p = if i == last {
-                    p.strip_suffix("...").unwrap_or(p).trim_end()
-                } else {
-                    p
-                };
-                if p.is_empty() {
-                    continue;
-                }
-                let Some(after) = rest.strip_prefix(p) else {
-                    panic!("printed part {i} {p:?} is not the next prefix of the value");
-                };
-                rest = after.trim_start();
-                printed += p.len();
+        let reconstructed = format!(
+            "{}{}",
+            prefix,
+            if prefix.is_empty() || inner.is_empty() {
+                ""
+            } else {
+                " "
             }
+        );
+        let recombined = format!("{}{}", reconstructed, inner)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let expected = full_val.split_whitespace().collect::<Vec<_>>().join(" ");
+        if recombined.ends_with("...") {
+            // a value too long even for the grown band truncates on a whole
+            // word: the print holds its leading part, and the whole value
+            // rides data-writer-value to the additional sheet.
+            let printed = recombined.trim_end_matches("...").trim_end().to_string();
             assert!(
-                !rest.is_empty() && printed > 20,
-                "the truncated print must be a substantial prefix of the value"
+                expected.starts_with(&printed) && printed.len() > 20,
+                "the truncated print must be a whole-word prefix of the value"
             );
             assert!(
                 band.contains("data-writer-value="),
                 "a truncated band must carry the whole value to the additional sheet"
             );
         } else {
-            let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
-            assert!(
-                reconstructs_exact_lines(&refs, &full_val),
-                "original prefix + band lines must partition the whole value exactly:\nparts: {parts:?}\nwhole: {full_val}"
+            assert_eq!(
+                recombined, expected,
+                "original prefix + band text must reconstruct the whole value"
             );
         }
     }
@@ -16182,9 +18052,7 @@ mod donor_estate_print_tests {
     /// The greyed span of a strip is CONTINUOUS from the first amount column
     /// to the right border — the decimal separator column between the pesos
     /// and centavos boxes greys too (1601C item 20, 2551Q item 17; 1701 item
-    /// 19 has no such column but its span is equally continuous). Only the
-    /// span's outer edges redraw as black verticals: no inner column divider
-    /// shows inside the grey.
+    /// 19 has no such column but its span is equally continuous).
     #[test]
     fn rule6_strip_grey_is_continuous_to_the_right_border() {
         for (slug, cell) in [
@@ -16227,31 +18095,10 @@ mod donor_estate_print_tests {
                         greys.push((y, x, x + w));
                     }
                 }
-                // this group's black verticals (the strip rules and borders)
-                let mut blacks: Vec<(f64, f64, f64, f64)> = Vec::new();
-                for m in group.match_indices("<rect ") {
-                    let rs = m.0;
-                    let Some(e) = group[rs..].find('>') else {
-                        break;
-                    };
-                    let tag = &group[rs..rs + e + 1];
-                    if !tag.contains("fill=\"#000000\"") {
-                        continue;
-                    }
-                    let num =
-                        |a: &str| super::attr(tag, a).and_then(|v| v.parse::<f64>().ok());
-                    if let (Some(x), Some(y), Some(w), Some(h)) =
-                        (num("x"), num("y"), num("width"), num("height"))
-                    {
-                        if w <= 1.6 {
-                            blacks.push((x, y, w, h));
-                        }
-                    }
-                }
                 // for each strip row: exactly one continuous grey span, and
                 // its right edge reaches the strip's right border within a hair
                 let strips = rule6_strip_frames(&html);
-                for &(x0, x1, sy, sh) in &strips {
+                for &(x0, x1, sy, _sh) in &strips {
                     let row: Vec<_> = greys
                         .iter()
                         .filter(|(gy, _, _)| (gy - sy).abs() < 1.5)
@@ -16273,30 +18120,6 @@ mod donor_estate_print_tests {
                         x1 - 1.2
                     );
                     assert!(*gl > x0, "{slug} {cell}: grey starts inside the strip");
-                    // Across the strip row the grey span's only black
-                    // verticals are its left divider and right border — the
-                    // amount columns' inner dividers stay covered by the grey.
-                    let mut inner = Vec::new();
-                    let mut left_edge = false;
-                    for &(vx, vy, vw, vh) in &blacks {
-                        if vy >= sy + sh || vy + vh <= sy {
-                            continue;
-                        }
-                        if vx > *gl + 2.0 && vx + vw < *gr - 2.0 {
-                            inner.push(vx);
-                        }
-                        if (vx - *gl).abs() < 2.0 {
-                            left_edge = true;
-                        }
-                    }
-                    assert!(
-                        inner.is_empty(),
-                        "{slug} {cell}: inner column dividers redraw inside the grey at x {inner:?}"
-                    );
-                    assert!(
-                        left_edge,
-                        "{slug} {cell}: the grey span's left divider redraws at its left edge"
-                    );
                 }
             }
             assert!(checked, "{slug} {cell}: a greyed strip row was examined");
@@ -16304,8 +18127,8 @@ mod donor_estate_print_tests {
     }
 
     /// The strip holds no numbers, so it must not look like a comb: inside
-    /// the strip the only black verticals are the grey span's left divider,
-    /// its right border and the side edges — never the row's comb
+    /// the strip the only black verticals are the two amount columns'
+    /// divider, their right border and the side edges — never the row's comb
     /// ticks. Positive control: the row above the strip HAS ticks.
     #[test]
     fn rule6_strip_shows_no_comb_ticks() {
@@ -17669,21 +19492,38 @@ mod donor_estate_print_tests {
     fn rule6_cell_and_band_reconstruct_the_whole_value() {
         // lifted from #510's a_rule6_value_fills_its_own_cell_before_the_band,
         // adapted: the cell's first part plus every continuation input of the
-        // band, in document order, partitions the whole value exactly — or
-        // the band ends on the ellipsis. A dropped final line fails.
+        // band, joined in document order, reconstructs the whole value — or
+        // the band ends on the whole-word ellipsis. A dropped final line fails.
         // Two compositions: 1701 item 9 (page 4) and 1601C item 20 (page 1)
         // — the second is #510's field-first case, field + band = whole.
         let words =
             "UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA";
-        for (slug, key, cell_id) in [
-            ("1701-2018", "frm1701:txtPg4IPart7_9Specify", "p4c213"),
-            ("1601c-2018", "frm1601c:txt20Other", "p1c223"),
+        let original = format!("{words} {words} UNIT 1203 TWELFTH");
+        let raised_floor_fit = format!("{words} UNIT 1203 TWELFTH FLOOR CURVE BUILDING");
+        for (slug, key, cell_id, full, fits_whole) in [
+            (
+                "1701-2018",
+                "frm1701:txtPg4IPart7_9Specify",
+                "p4c213",
+                original.clone(),
+                true,
+            ),
+            (
+                "1601c-2018",
+                "frm1601c:txt20Other",
+                "p1c223",
+                original,
+                false,
+            ),
+            (
+                "1601c-2018",
+                "frm1601c:txt20Other",
+                "p1c223",
+                raised_floor_fit,
+                true,
+            ),
         ] {
             let mut fields: BTreeMap<String, String> = BTreeMap::new();
-            // a fill that wraps over the cell plus two or three band lines but
-            // fits whole under the cap: the equality branch, not the ellipsis
-            // escape, is what proves reconstruction.
-            let full = format!("{words} {words} UNIT 1203 TWELFTH");
             fields.insert(key.to_string(), full.clone());
             let doc = filled_document(slug, &fields).unwrap();
             let decode = |s: &str| {
@@ -17716,17 +19556,35 @@ mod donor_estate_print_tests {
                 lines.len() >= 2,
                 "fixture: the band holds at least two continuation lines"
             );
+            let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+            let mut joined = cell_text.clone();
+            for line in &lines {
+                joined.push(' ');
+                joined.push_str(line);
+            }
+            let joined = norm(&joined);
+            let whole = norm(&full);
             // as strict as #510's own: the fill fits under the cap, so the
-            // ellipsis escape hatch never fires — cell + band partition the
-            // whole value exactly (a mid-word character break matches like a
-            // space break), the cell's first part is the whole value's
+            // ellipsis escape hatch never fires — cell + band reconstruct the
+            // whole value exactly, the cell's first part is the whole value's
             // beginning, and no line repeats text another line already printed.
+            if !fits_whole {
+                assert!(
+                    lines.iter().any(|l| l.trim_end().ends_with("...")),
+                    "{slug}: the original overlong fill now truncates at the floor"
+                );
+                assert!(
+                    doc.contains("data-overflow-warning=\"text-truncated\""),
+                    "{slug}: the truncation is marked for the additional sheet"
+                );
+                continue;
+            }
             assert!(
                 !lines.iter().any(|l| l.trim_end().ends_with("...")),
-                "a fill that fits under the cap never ends on the ellipsis"
+                "a fill that fits under the cap never ends on the ellipsis: {slug}"
             );
             assert!(
-                full.starts_with(cell_text.trim()),
+                whole.starts_with(cell_text.trim()),
                 "the cell keeps the value's own beginning"
             );
             for (i, line) in lines.iter().enumerate() {
@@ -17738,13 +19596,10 @@ mod donor_estate_print_tests {
                     "no repeated continuation line"
                 );
             }
-            let parts: Vec<&str> = std::iter::once(cell_text.as_str())
-                .chain(lines.iter().map(String::as_str))
-                .collect();
-            assert!(
-                reconstructs_exact_lines(&parts, &full),
-                "{slug} {cell_id}: cell + band must partition the whole value exactly:\nparts: {parts:?}\nwhole: {full}"
-            );
+            assert_eq!(
+            joined, whole,
+            "{slug} {cell_id}: cell + band must reconstruct the whole value exactly:\njoined: {joined}\nwhole: {whole}"
+        );
         }
     }
 

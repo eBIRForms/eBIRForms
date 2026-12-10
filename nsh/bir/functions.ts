@@ -6,10 +6,10 @@ import { Door } from "ebirforms/native";
 import type * as Host from "./types";
 
 export const account_tins = (...args: Parameters<typeof Host.account_tins>): ReturnType<typeof Host.account_tins> =>
-  Door.callAsync("account_tins", args) as ReturnType<typeof Host.account_tins>;
+  Door.callAsync("account_tins", args) as unknown as ReturnType<typeof Host.account_tins>;
 
 export const activate_tin = (...args: Parameters<typeof Host.activate_tin>): ReturnType<typeof Host.activate_tin> =>
-  Door.callAsync("activate_tin", args) as ReturnType<typeof Host.activate_tin>;
+  Door.callAsync("activate_tin", args) as unknown as ReturnType<typeof Host.activate_tin>;
 
 export const add_tax_year = (...args: Parameters<typeof Host.add_tax_year>): ReturnType<typeof Host.add_tax_year> =>
   Door.call("add_tax_year", args) as ReturnType<typeof Host.add_tax_year>;
@@ -42,7 +42,10 @@ export const change_to_helpdesk = (...args: Parameters<typeof Host.change_to_hel
   Door.call("change_to_helpdesk", args) as ReturnType<typeof Host.change_to_helpdesk>;
 
 export const check_inbox_now = (...args: Parameters<typeof Host.check_inbox_now>): ReturnType<typeof Host.check_inbox_now> =>
-  Door.callAsync("check_inbox_now", args) as ReturnType<typeof Host.check_inbox_now>;
+  Door.callAsync("check_inbox_now", args) as unknown as ReturnType<typeof Host.check_inbox_now>;
+
+export const client_handoff_state = (...args: Parameters<typeof Host.client_handoff_state>): ReturnType<typeof Host.client_handoff_state> =>
+  Door.call("client_handoff_state", args) as ReturnType<typeof Host.client_handoff_state>;
 
 export const cloud_account_email_cancel = (...args: Parameters<typeof Host.cloud_account_email_cancel>): ReturnType<typeof Host.cloud_account_email_cancel> =>
   Door.call("cloud_account_email_cancel", args) as ReturnType<typeof Host.cloud_account_email_cancel>;
@@ -51,19 +54,22 @@ export const cloud_account_email_pending = (...args: Parameters<typeof Host.clou
   Door.call("cloud_account_email_pending", args) as ReturnType<typeof Host.cloud_account_email_pending>;
 
 export const cloud_account_email_resend = (...args: Parameters<typeof Host.cloud_account_email_resend>): ReturnType<typeof Host.cloud_account_email_resend> =>
-  Door.callAsync("cloud_account_email_resend", args) as ReturnType<typeof Host.cloud_account_email_resend>;
+  Door.callAsync("cloud_account_email_resend", args) as unknown as ReturnType<typeof Host.cloud_account_email_resend>;
 
 export const cloud_account_email_start = (...args: Parameters<typeof Host.cloud_account_email_start>): ReturnType<typeof Host.cloud_account_email_start> =>
-  Door.callAsync("cloud_account_email_start", args) as ReturnType<typeof Host.cloud_account_email_start>;
+  Door.callAsync("cloud_account_email_start", args) as unknown as ReturnType<typeof Host.cloud_account_email_start>;
 
 export const cloud_account_email_verify = (...args: Parameters<typeof Host.cloud_account_email_verify>): ReturnType<typeof Host.cloud_account_email_verify> =>
-  Door.callAsync("cloud_account_email_verify", args) as ReturnType<typeof Host.cloud_account_email_verify>;
+  Door.callAsync("cloud_account_email_verify", args) as unknown as ReturnType<typeof Host.cloud_account_email_verify>;
 
 export const cloud_account_gate = (...args: Parameters<typeof Host.cloud_account_gate>): ReturnType<typeof Host.cloud_account_gate> =>
   Door.call("cloud_account_gate", args) as ReturnType<typeof Host.cloud_account_gate>;
 
 export const cloud_account_refresh = (...args: Parameters<typeof Host.cloud_account_refresh>): ReturnType<typeof Host.cloud_account_refresh> =>
-  Door.callAsync("cloud_account_refresh", args) as ReturnType<typeof Host.cloud_account_refresh>;
+  Door.callAsync("cloud_account_refresh", args) as unknown as ReturnType<typeof Host.cloud_account_refresh>;
+
+export const cloud_account_server_ended_notice = (...args: Parameters<typeof Host.cloud_account_server_ended_notice>): ReturnType<typeof Host.cloud_account_server_ended_notice> =>
+  Door.call("cloud_account_server_ended_notice", args) as ReturnType<typeof Host.cloud_account_server_ended_notice>;
 
 export const cloud_account_session_closed = (...args: Parameters<typeof Host.cloud_account_session_closed>): ReturnType<typeof Host.cloud_account_session_closed> =>
   Door.call("cloud_account_session_closed", args) as ReturnType<typeof Host.cloud_account_session_closed>;
@@ -72,13 +78,22 @@ export const cloud_account_session_opened = (...args: Parameters<typeof Host.clo
   Door.call("cloud_account_session_opened", args) as ReturnType<typeof Host.cloud_account_session_opened>;
 
 export const cloud_account_sign_out = (...args: Parameters<typeof Host.cloud_account_sign_out>): ReturnType<typeof Host.cloud_account_sign_out> =>
-  Door.callAsync("cloud_account_sign_out", args) as ReturnType<typeof Host.cloud_account_sign_out>;
+  Door.callAsync("cloud_account_sign_out", args) as unknown as ReturnType<typeof Host.cloud_account_sign_out>;
 
 export const cloud_account_status = (...args: Parameters<typeof Host.cloud_account_status>): ReturnType<typeof Host.cloud_account_status> =>
   Door.call("cloud_account_status", args) as ReturnType<typeof Host.cloud_account_status>;
 
+export const cloud_pin_reset_cancel = (...args: Parameters<typeof Host.cloud_pin_reset_cancel>): ReturnType<typeof Host.cloud_pin_reset_cancel> =>
+  Door.call("cloud_pin_reset_cancel", args) as ReturnType<typeof Host.cloud_pin_reset_cancel>;
+
+export const cloud_pin_reset_start = (...args: Parameters<typeof Host.cloud_pin_reset_start>): ReturnType<typeof Host.cloud_pin_reset_start> =>
+  Door.callAsync("cloud_pin_reset_start", args) as unknown as ReturnType<typeof Host.cloud_pin_reset_start>;
+
+export const cloud_pin_reset_verify = (...args: Parameters<typeof Host.cloud_pin_reset_verify>): ReturnType<typeof Host.cloud_pin_reset_verify> =>
+  Door.callAsync("cloud_pin_reset_verify", args) as unknown as ReturnType<typeof Host.cloud_pin_reset_verify>;
+
 export const connect_inbox_oauth = (...args: Parameters<typeof Host.connect_inbox_oauth>): ReturnType<typeof Host.connect_inbox_oauth> =>
-  Door.callAsync("connect_inbox_oauth", args) as ReturnType<typeof Host.connect_inbox_oauth>;
+  Door.callAsync("connect_inbox_oauth", args) as unknown as ReturnType<typeof Host.connect_inbox_oauth>;
 
 export const copy_setup_from = (...args: Parameters<typeof Host.copy_setup_from>): ReturnType<typeof Host.copy_setup_from> =>
   Door.call("copy_setup_from", args) as ReturnType<typeof Host.copy_setup_from>;
@@ -120,7 +135,7 @@ export const dismiss_update = (...args: Parameters<typeof Host.dismiss_update>):
   Door.call("dismiss_update", args) as ReturnType<typeof Host.dismiss_update>;
 
 export const export_profile = (...args: Parameters<typeof Host.export_profile>): ReturnType<typeof Host.export_profile> =>
-  Door.callAsync("export_profile", args) as ReturnType<typeof Host.export_profile>;
+  Door.callAsync("export_profile", args) as unknown as ReturnType<typeof Host.export_profile>;
 
 export const forms_catalog = (...args: Parameters<typeof Host.forms_catalog>): ReturnType<typeof Host.forms_catalog> =>
   Door.call("forms_catalog", args) as ReturnType<typeof Host.forms_catalog>;
@@ -138,7 +153,10 @@ export const grant_send = (...args: Parameters<typeof Host.grant_send>): ReturnT
   Door.call("grant_send", args) as ReturnType<typeof Host.grant_send>;
 
 export const import_archive = (...args: Parameters<typeof Host.import_archive>): ReturnType<typeof Host.import_archive> =>
-  Door.callAsync("import_archive", args) as ReturnType<typeof Host.import_archive>;
+  Door.callAsync("import_archive", args) as unknown as ReturnType<typeof Host.import_archive>;
+
+export const import_safety_copy_status = (...args: Parameters<typeof Host.import_safety_copy_status>): ReturnType<typeof Host.import_safety_copy_status> =>
+  Door.call("import_safety_copy_status", args) as ReturnType<typeof Host.import_safety_copy_status>;
 
 export const inbox_state = (...args: Parameters<typeof Host.inbox_state>): ReturnType<typeof Host.inbox_state> =>
   Door.call("inbox_state", args) as ReturnType<typeof Host.inbox_state>;
@@ -159,13 +177,22 @@ export const legacy_scan_cancel = (...args: Parameters<typeof Host.legacy_scan_c
   Door.call("legacy_scan_cancel", args) as ReturnType<typeof Host.legacy_scan_cancel>;
 
 export const legacy_scan_folder = (...args: Parameters<typeof Host.legacy_scan_folder>): ReturnType<typeof Host.legacy_scan_folder> =>
-  Door.callAsync("legacy_scan_folder", args) as ReturnType<typeof Host.legacy_scan_folder>;
+  Door.callAsync("legacy_scan_folder", args) as unknown as ReturnType<typeof Host.legacy_scan_folder>;
 
 export const legacy_scan_standard = (...args: Parameters<typeof Host.legacy_scan_standard>): ReturnType<typeof Host.legacy_scan_standard> =>
   Door.call("legacy_scan_standard", args) as ReturnType<typeof Host.legacy_scan_standard>;
 
 export const legacy_standard_folders = (...args: Parameters<typeof Host.legacy_standard_folders>): ReturnType<typeof Host.legacy_standard_folders> =>
   Door.call("legacy_standard_folders", args) as ReturnType<typeof Host.legacy_standard_folders>;
+
+export const legacy_unlock_not_mine = (...args: Parameters<typeof Host.legacy_unlock_not_mine>): ReturnType<typeof Host.legacy_unlock_not_mine> =>
+  Door.call("legacy_unlock_not_mine", args) as ReturnType<typeof Host.legacy_unlock_not_mine>;
+
+export const legacy_unlock_state = (...args: Parameters<typeof Host.legacy_unlock_state>): ReturnType<typeof Host.legacy_unlock_state> =>
+  Door.call("legacy_unlock_state", args) as ReturnType<typeof Host.legacy_unlock_state>;
+
+export const legacy_unlock_try = (...args: Parameters<typeof Host.legacy_unlock_try>): ReturnType<typeof Host.legacy_unlock_try> =>
+  Door.callAsync("legacy_unlock_try", args) as unknown as ReturnType<typeof Host.legacy_unlock_try>;
 
 export const list_background_jobs = (...args: Parameters<typeof Host.list_background_jobs>): ReturnType<typeof Host.list_background_jobs> =>
   Door.call("list_background_jobs", args) as ReturnType<typeof Host.list_background_jobs>;
@@ -197,14 +224,41 @@ export const list_taxpayers = (...args: Parameters<typeof Host.list_taxpayers>):
 export const list_zip_codes = (...args: Parameters<typeof Host.list_zip_codes>): ReturnType<typeof Host.list_zip_codes> =>
   Door.call("list_zip_codes", args) as ReturnType<typeof Host.list_zip_codes>;
 
+export const lock_now = (...args: Parameters<typeof Host.lock_now>): ReturnType<typeof Host.lock_now> =>
+  Door.call("lock_now", args) as ReturnType<typeof Host.lock_now>;
+
 export const mac_login = (...args: Parameters<typeof Host.mac_login>): ReturnType<typeof Host.mac_login> =>
-  Door.callAsync("mac_login", args) as ReturnType<typeof Host.mac_login>;
+  Door.callAsync("mac_login", args) as unknown as ReturnType<typeof Host.mac_login>;
+
+export const migration_offer_answer = (...args: Parameters<typeof Host.migration_offer_answer>): ReturnType<typeof Host.migration_offer_answer> =>
+  Door.call("migration_offer_answer", args) as ReturnType<typeof Host.migration_offer_answer>;
+
+export const migration_state = (...args: Parameters<typeof Host.migration_state>): ReturnType<typeof Host.migration_state> =>
+  Door.call("migration_state", args) as ReturnType<typeof Host.migration_state>;
+
+export const migration_try_again = (...args: Parameters<typeof Host.migration_try_again>): ReturnType<typeof Host.migration_try_again> =>
+  Door.call("migration_try_again", args) as ReturnType<typeof Host.migration_try_again>;
 
 export const move_branch_code = (...args: Parameters<typeof Host.move_branch_code>): ReturnType<typeof Host.move_branch_code> =>
   Door.call("move_branch_code", args) as ReturnType<typeof Host.move_branch_code>;
 
 export const move_taxpayer_tin = (...args: Parameters<typeof Host.move_taxpayer_tin>): ReturnType<typeof Host.move_taxpayer_tin> =>
   Door.call("move_taxpayer_tin", args) as ReturnType<typeof Host.move_taxpayer_tin>;
+
+export const open_taxpayer_with_admin_pin = (...args: Parameters<typeof Host.open_taxpayer_with_admin_pin>): ReturnType<typeof Host.open_taxpayer_with_admin_pin> =>
+  Door.call("open_taxpayer_with_admin_pin", args) as ReturnType<typeof Host.open_taxpayer_with_admin_pin>;
+
+export const open_taxpayer_with_admin_totp = (...args: Parameters<typeof Host.open_taxpayer_with_admin_totp>): ReturnType<typeof Host.open_taxpayer_with_admin_totp> =>
+  Door.call("open_taxpayer_with_admin_totp", args) as ReturnType<typeof Host.open_taxpayer_with_admin_totp>;
+
+export const owner_biometric_state = (...args: Parameters<typeof Host.owner_biometric_state>): ReturnType<typeof Host.owner_biometric_state> =>
+  Door.callAsync("owner_biometric_state", args) as unknown as ReturnType<typeof Host.owner_biometric_state>;
+
+export const owner_lock_state = (...args: Parameters<typeof Host.owner_lock_state>): ReturnType<typeof Host.owner_lock_state> =>
+  Door.call("owner_lock_state", args) as ReturnType<typeof Host.owner_lock_state>;
+
+export const prove_device_owner = (...args: Parameters<typeof Host.prove_device_owner>): ReturnType<typeof Host.prove_device_owner> =>
+  Door.callAsync("prove_device_owner", args) as unknown as ReturnType<typeof Host.prove_device_owner>;
 
 export const pull_device_filings = (...args: Parameters<typeof Host.pull_device_filings>): ReturnType<typeof Host.pull_device_filings> =>
   Door.call("pull_device_filings", args) as ReturnType<typeof Host.pull_device_filings>;
@@ -224,8 +278,14 @@ export const record_screen_log = (...args: Parameters<typeof Host.record_screen_
 export const resolve_unknown_send = (...args: Parameters<typeof Host.resolve_unknown_send>): ReturnType<typeof Host.resolve_unknown_send> =>
   Door.call("resolve_unknown_send", args) as ReturnType<typeof Host.resolve_unknown_send>;
 
+export const returns_waiting_count = (...args: Parameters<typeof Host.returns_waiting_count>): ReturnType<typeof Host.returns_waiting_count> =>
+  Door.call("returns_waiting_count", args) as ReturnType<typeof Host.returns_waiting_count>;
+
 export const revoke_send = (...args: Parameters<typeof Host.revoke_send>): ReturnType<typeof Host.revoke_send> =>
   Door.call("revoke_send", args) as ReturnType<typeof Host.revoke_send>;
+
+export const safety_copy_status = (...args: Parameters<typeof Host.safety_copy_status>): ReturnType<typeof Host.safety_copy_status> =>
+  Door.call("safety_copy_status", args) as ReturnType<typeof Host.safety_copy_status>;
 
 export const save_form_draft = (...args: Parameters<typeof Host.save_form_draft>): ReturnType<typeof Host.save_form_draft> =>
   Door.call("save_form_draft", args) as ReturnType<typeof Host.save_form_draft>;
@@ -234,7 +294,7 @@ export const save_setup = (...args: Parameters<typeof Host.save_setup>): ReturnT
   Door.call("save_setup", args) as ReturnType<typeof Host.save_setup>;
 
 export const screen_form_amend = (...args: Parameters<typeof Host.screen_form_amend>): ReturnType<typeof Host.screen_form_amend> =>
-  Door.callAsync("screen_form_amend", args) as ReturnType<typeof Host.screen_form_amend>;
+  Door.callAsync("screen_form_amend", args) as unknown as ReturnType<typeof Host.screen_form_amend>;
 
 export const screen_form_cancel_queue = (...args: Parameters<typeof Host.screen_form_cancel_queue>): ReturnType<typeof Host.screen_form_cancel_queue> =>
   Door.call("screen_form_cancel_queue", args) as ReturnType<typeof Host.screen_form_cancel_queue>;
@@ -243,16 +303,19 @@ export const screen_form_check_notice = (...args: Parameters<typeof Host.screen_
   Door.call("screen_form_check_notice", args) as ReturnType<typeof Host.screen_form_check_notice>;
 
 export const screen_form_filed_original = (...args: Parameters<typeof Host.screen_form_filed_original>): ReturnType<typeof Host.screen_form_filed_original> =>
-  Door.callAsync("screen_form_filed_original", args) as ReturnType<typeof Host.screen_form_filed_original>;
+  Door.callAsync("screen_form_filed_original", args) as unknown as ReturnType<typeof Host.screen_form_filed_original>;
 
 export const screen_form_fill = (...args: Parameters<typeof Host.screen_form_fill>): ReturnType<typeof Host.screen_form_fill> =>
   Door.call("screen_form_fill", args) as ReturnType<typeof Host.screen_form_fill>;
+
+export const screen_form_forget_inline_clearances = (...args: Parameters<typeof Host.screen_form_forget_inline_clearances>): ReturnType<typeof Host.screen_form_forget_inline_clearances> =>
+  Door.call("screen_form_forget_inline_clearances", args) as ReturnType<typeof Host.screen_form_forget_inline_clearances>;
 
 export const screen_form_notes_seen = (...args: Parameters<typeof Host.screen_form_notes_seen>): ReturnType<typeof Host.screen_form_notes_seen> =>
   Door.call("screen_form_notes_seen", args) as ReturnType<typeof Host.screen_form_notes_seen>;
 
 export const screen_form_open = (...args: Parameters<typeof Host.screen_form_open>): ReturnType<typeof Host.screen_form_open> =>
-  Door.callAsync("screen_form_open", args) as ReturnType<typeof Host.screen_form_open>;
+  Door.callAsync("screen_form_open", args) as unknown as ReturnType<typeof Host.screen_form_open>;
 
 export const screen_form_preview_sync = (...args: Parameters<typeof Host.screen_form_preview_sync>): ReturnType<typeof Host.screen_form_preview_sync> =>
   Door.call("screen_form_preview_sync", args) as ReturnType<typeof Host.screen_form_preview_sync>;
@@ -276,10 +339,10 @@ export const screen_form_remove_row = (...args: Parameters<typeof Host.screen_fo
   Door.call("screen_form_remove_row", args) as ReturnType<typeof Host.screen_form_remove_row>;
 
 export const screen_form_sample = (...args: Parameters<typeof Host.screen_form_sample>): ReturnType<typeof Host.screen_form_sample> =>
-  Door.callAsync("screen_form_sample", args) as ReturnType<typeof Host.screen_form_sample>;
+  Door.callAsync("screen_form_sample", args) as unknown as ReturnType<typeof Host.screen_form_sample>;
 
 export const screen_form_sample_period = (...args: Parameters<typeof Host.screen_form_sample_period>): ReturnType<typeof Host.screen_form_sample_period> =>
-  Door.callAsync("screen_form_sample_period", args) as ReturnType<typeof Host.screen_form_sample_period>;
+  Door.callAsync("screen_form_sample_period", args) as unknown as ReturnType<typeof Host.screen_form_sample_period>;
 
 export const screen_form_save = (...args: Parameters<typeof Host.screen_form_save>): ReturnType<typeof Host.screen_form_save> =>
   Door.call("screen_form_save", args) as ReturnType<typeof Host.screen_form_save>;
@@ -294,7 +357,7 @@ export const screen_form_use_profile = (...args: Parameters<typeof Host.screen_f
   Door.call("screen_form_use_profile", args) as ReturnType<typeof Host.screen_form_use_profile>;
 
 export const screen_form_validate = (...args: Parameters<typeof Host.screen_form_validate>): ReturnType<typeof Host.screen_form_validate> =>
-  Door.callAsync("screen_form_validate", args) as ReturnType<typeof Host.screen_form_validate>;
+  Door.callAsync("screen_form_validate", args) as unknown as ReturnType<typeof Host.screen_form_validate>;
 
 export const screen_forms_index = (...args: Parameters<typeof Host.screen_forms_index>): ReturnType<typeof Host.screen_forms_index> =>
   Door.call("screen_forms_index", args) as ReturnType<typeof Host.screen_forms_index>;
@@ -308,6 +371,12 @@ export const set_admin_totp = (...args: Parameters<typeof Host.set_admin_totp>):
 export const set_auto_update_download = (...args: Parameters<typeof Host.set_auto_update_download>): ReturnType<typeof Host.set_auto_update_download> =>
   Door.call("set_auto_update_download", args) as ReturnType<typeof Host.set_auto_update_download>;
 
+export const set_client_handoff = (...args: Parameters<typeof Host.set_client_handoff>): ReturnType<typeof Host.set_client_handoff> =>
+  Door.call("set_client_handoff", args) as ReturnType<typeof Host.set_client_handoff>;
+
+export const set_client_pin = (...args: Parameters<typeof Host.set_client_pin>): ReturnType<typeof Host.set_client_pin> =>
+  Door.callAsync("set_client_pin", args) as unknown as ReturnType<typeof Host.set_client_pin>;
+
 export const set_global_hotkey = (...args: Parameters<typeof Host.set_global_hotkey>): ReturnType<typeof Host.set_global_hotkey> =>
   Door.call("set_global_hotkey", args) as ReturnType<typeof Host.set_global_hotkey>;
 
@@ -319,6 +388,12 @@ export const set_inbox_tracking = (...args: Parameters<typeof Host.set_inbox_tra
 
 export const set_log_retention = (...args: Parameters<typeof Host.set_log_retention>): ReturnType<typeof Host.set_log_retention> =>
   Door.call("set_log_retention", args) as ReturnType<typeof Host.set_log_retention>;
+
+export const set_owner_biometrics = (...args: Parameters<typeof Host.set_owner_biometrics>): ReturnType<typeof Host.set_owner_biometrics> =>
+  Door.callAsync("set_owner_biometrics", args) as unknown as ReturnType<typeof Host.set_owner_biometrics>;
+
+export const set_owner_pin = (...args: Parameters<typeof Host.set_owner_pin>): ReturnType<typeof Host.set_owner_pin> =>
+  Door.callAsync("set_owner_pin", args) as unknown as ReturnType<typeof Host.set_owner_pin>;
 
 export const set_setting = (...args: Parameters<typeof Host.set_setting>): ReturnType<typeof Host.set_setting> =>
   Door.call("set_setting", args) as ReturnType<typeof Host.set_setting>;
@@ -350,6 +425,12 @@ export const setup_solo = (...args: Parameters<typeof Host.setup_solo>): ReturnT
 export const shell_set_chrome = (...args: Parameters<typeof Host.shell_set_chrome>): ReturnType<typeof Host.shell_set_chrome> =>
   Door.call("shell_set_chrome", args) as ReturnType<typeof Host.shell_set_chrome>;
 
+export const sign_in_taxpayer_pin = (...args: Parameters<typeof Host.sign_in_taxpayer_pin>): ReturnType<typeof Host.sign_in_taxpayer_pin> =>
+  Door.call("sign_in_taxpayer_pin", args) as ReturnType<typeof Host.sign_in_taxpayer_pin>;
+
+export const sign_in_taxpayer_totp = (...args: Parameters<typeof Host.sign_in_taxpayer_totp>): ReturnType<typeof Host.sign_in_taxpayer_totp> =>
+  Door.call("sign_in_taxpayer_totp", args) as ReturnType<typeof Host.sign_in_taxpayer_totp>;
+
 export const suggest_next_branch_code = (...args: Parameters<typeof Host.suggest_next_branch_code>): ReturnType<typeof Host.suggest_next_branch_code> =>
   Door.call("suggest_next_branch_code", args) as ReturnType<typeof Host.suggest_next_branch_code>;
 
@@ -366,7 +447,13 @@ export const taxpayer_auth = (...args: Parameters<typeof Host.taxpayer_auth>): R
   Door.call("taxpayer_auth", args) as ReturnType<typeof Host.taxpayer_auth>;
 
 export const test_inbox_connection = (...args: Parameters<typeof Host.test_inbox_connection>): ReturnType<typeof Host.test_inbox_connection> =>
-  Door.callAsync("test_inbox_connection", args) as ReturnType<typeof Host.test_inbox_connection>;
+  Door.callAsync("test_inbox_connection", args) as unknown as ReturnType<typeof Host.test_inbox_connection>;
+
+export const undo_last_import = (...args: Parameters<typeof Host.undo_last_import>): ReturnType<typeof Host.undo_last_import> =>
+  Door.call("undo_last_import", args) as ReturnType<typeof Host.undo_last_import>;
+
+export const unlock_owner_biometric = (...args: Parameters<typeof Host.unlock_owner_biometric>): ReturnType<typeof Host.unlock_owner_biometric> =>
+  Door.callAsync("unlock_owner_biometric", args) as unknown as ReturnType<typeof Host.unlock_owner_biometric>;
 
 export const update_branch = (...args: Parameters<typeof Host.update_branch>): ReturnType<typeof Host.update_branch> =>
   Door.call("update_branch", args) as ReturnType<typeof Host.update_branch>;
@@ -385,6 +472,12 @@ export const verify_admin_pin = (...args: Parameters<typeof Host.verify_admin_pi
 
 export const verify_admin_totp = (...args: Parameters<typeof Host.verify_admin_totp>): ReturnType<typeof Host.verify_admin_totp> =>
   Door.call("verify_admin_totp", args) as ReturnType<typeof Host.verify_admin_totp>;
+
+export const verify_owner_pin = (...args: Parameters<typeof Host.verify_owner_pin>): ReturnType<typeof Host.verify_owner_pin> =>
+  Door.callAsync("verify_owner_pin", args) as unknown as ReturnType<typeof Host.verify_owner_pin>;
+
+export const verify_owner_totp = (...args: Parameters<typeof Host.verify_owner_totp>): ReturnType<typeof Host.verify_owner_totp> =>
+  Door.call("verify_owner_totp", args) as ReturnType<typeof Host.verify_owner_totp>;
 
 export const verify_taxpayer_pin = (...args: Parameters<typeof Host.verify_taxpayer_pin>): ReturnType<typeof Host.verify_taxpayer_pin> =>
   Door.call("verify_taxpayer_pin", args) as ReturnType<typeof Host.verify_taxpayer_pin>;
@@ -422,6 +515,9 @@ export type {
   CloudAccountGate,
   CloudEmailStep,
   CloudEmailCheck,
+  CloudPinResetStep,
+  CloudPinResetCheck,
+  ClientHandoffState,
   BranchFieldName,
   BranchFacts,
   Branch,
@@ -480,6 +576,12 @@ export type {
   LegacyImportReport,
   LegacyFiledReturn,
   OwnerLockState,
+  BiometricKind,
+  OwnerProof,
+  OwnerBiometricState,
+  OwnerBiometricAnswer,
+  OwnerBiometricUnlock,
+  DeviceOwnerProof,
 } from "./types";
 
 /** Every wrapper above, for bir.system_info()-style calls. */
@@ -497,6 +599,7 @@ export const bir = {
   change_owner,
   change_to_helpdesk,
   check_inbox_now,
+  client_handoff_state,
   cloud_account_email_cancel,
   cloud_account_email_pending,
   cloud_account_email_resend,
@@ -504,10 +607,14 @@ export const bir = {
   cloud_account_email_verify,
   cloud_account_gate,
   cloud_account_refresh,
+  cloud_account_server_ended_notice,
   cloud_account_session_closed,
   cloud_account_session_opened,
   cloud_account_sign_out,
   cloud_account_status,
+  cloud_pin_reset_cancel,
+  cloud_pin_reset_start,
+  cloud_pin_reset_verify,
   connect_inbox_oauth,
   copy_setup_from,
   create_branch,
@@ -529,6 +636,7 @@ export const bir = {
   get_setting,
   grant_send,
   import_archive,
+  import_safety_copy_status,
   inbox_state,
   income_tax_election_readiness,
   install_update,
@@ -538,6 +646,9 @@ export const bir = {
   legacy_scan_folder,
   legacy_scan_standard,
   legacy_standard_folders,
+  legacy_unlock_not_mine,
+  legacy_unlock_state,
+  legacy_unlock_try,
   list_background_jobs,
   list_form_templates,
   list_legacy_filed_returns,
@@ -548,16 +659,27 @@ export const bir = {
   list_tax_years,
   list_taxpayers,
   list_zip_codes,
+  lock_now,
   mac_login,
+  migration_offer_answer,
+  migration_state,
+  migration_try_again,
   move_branch_code,
   move_taxpayer_tin,
+  open_taxpayer_with_admin_pin,
+  open_taxpayer_with_admin_totp,
+  owner_biometric_state,
+  owner_lock_state,
+  prove_device_owner,
   pull_device_filings,
   purge_archived_jobs,
   queue_form_draft,
   record_income_tax_election,
   record_screen_log,
   resolve_unknown_send,
+  returns_waiting_count,
   revoke_send,
+  safety_copy_status,
   save_form_draft,
   save_setup,
   screen_form_amend,
@@ -565,6 +687,7 @@ export const bir = {
   screen_form_check_notice,
   screen_form_filed_original,
   screen_form_fill,
+  screen_form_forget_inline_clearances,
   screen_form_notes_seen,
   screen_form_open,
   screen_form_preview_sync,
@@ -585,10 +708,14 @@ export const bir = {
   set_admin_pin,
   set_admin_totp,
   set_auto_update_download,
+  set_client_handoff,
+  set_client_pin,
   set_global_hotkey,
   set_inbox_app_password,
   set_inbox_tracking,
   set_log_retention,
+  set_owner_biometrics,
+  set_owner_pin,
   set_setting,
   set_taxpayer_archived,
   set_taxpayer_pin,
@@ -599,18 +726,24 @@ export const bir = {
   setup_helpdesk,
   setup_solo,
   shell_set_chrome,
+  sign_in_taxpayer_pin,
+  sign_in_taxpayer_totp,
   suggest_next_branch_code,
   system_info,
   tax_types_for_year,
   tax_year_bounds,
   taxpayer_auth,
   test_inbox_connection,
+  undo_last_import,
+  unlock_owner_biometric,
   update_branch,
   update_status,
   update_taxpayer,
   use_recovery_key,
   verify_admin_pin,
   verify_admin_totp,
+  verify_owner_pin,
+  verify_owner_totp,
   verify_taxpayer_pin,
   verify_taxpayer_totp,
   welcome_first_time,
@@ -633,6 +766,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "change_owner", kind: "sync" },
   { name: "change_to_helpdesk", kind: "sync" },
   { name: "check_inbox_now", kind: "async" },
+  { name: "client_handoff_state", kind: "sync" },
   { name: "cloud_account_email_cancel", kind: "sync" },
   { name: "cloud_account_email_pending", kind: "sync" },
   { name: "cloud_account_email_resend", kind: "async" },
@@ -640,10 +774,14 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "cloud_account_email_verify", kind: "async" },
   { name: "cloud_account_gate", kind: "sync" },
   { name: "cloud_account_refresh", kind: "async" },
+  { name: "cloud_account_server_ended_notice", kind: "sync" },
   { name: "cloud_account_session_closed", kind: "sync" },
   { name: "cloud_account_session_opened", kind: "sync" },
   { name: "cloud_account_sign_out", kind: "async" },
   { name: "cloud_account_status", kind: "sync" },
+  { name: "cloud_pin_reset_cancel", kind: "sync" },
+  { name: "cloud_pin_reset_start", kind: "async" },
+  { name: "cloud_pin_reset_verify", kind: "async" },
   { name: "connect_inbox_oauth", kind: "async" },
   { name: "copy_setup_from", kind: "sync" },
   { name: "create_branch", kind: "sync" },
@@ -665,6 +803,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "get_setting", kind: "sync" },
   { name: "grant_send", kind: "sync" },
   { name: "import_archive", kind: "async" },
+  { name: "import_safety_copy_status", kind: "sync" },
   { name: "inbox_state", kind: "sync" },
   { name: "income_tax_election_readiness", kind: "sync" },
   { name: "install_update", kind: "sync" },
@@ -674,6 +813,9 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "legacy_scan_folder", kind: "async" },
   { name: "legacy_scan_standard", kind: "sync" },
   { name: "legacy_standard_folders", kind: "sync" },
+  { name: "legacy_unlock_not_mine", kind: "sync" },
+  { name: "legacy_unlock_state", kind: "sync" },
+  { name: "legacy_unlock_try", kind: "async" },
   { name: "list_background_jobs", kind: "sync" },
   { name: "list_form_templates", kind: "sync" },
   { name: "list_legacy_filed_returns", kind: "sync" },
@@ -684,16 +826,27 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "list_tax_years", kind: "sync" },
   { name: "list_taxpayers", kind: "sync" },
   { name: "list_zip_codes", kind: "sync" },
+  { name: "lock_now", kind: "sync" },
   { name: "mac_login", kind: "async" },
+  { name: "migration_offer_answer", kind: "sync" },
+  { name: "migration_state", kind: "sync" },
+  { name: "migration_try_again", kind: "sync" },
   { name: "move_branch_code", kind: "sync" },
   { name: "move_taxpayer_tin", kind: "sync" },
+  { name: "open_taxpayer_with_admin_pin", kind: "sync" },
+  { name: "open_taxpayer_with_admin_totp", kind: "sync" },
+  { name: "owner_biometric_state", kind: "async" },
+  { name: "owner_lock_state", kind: "sync" },
+  { name: "prove_device_owner", kind: "async" },
   { name: "pull_device_filings", kind: "sync" },
   { name: "purge_archived_jobs", kind: "sync" },
   { name: "queue_form_draft", kind: "sync" },
   { name: "record_income_tax_election", kind: "sync" },
   { name: "record_screen_log", kind: "sync" },
   { name: "resolve_unknown_send", kind: "sync" },
+  { name: "returns_waiting_count", kind: "sync" },
   { name: "revoke_send", kind: "sync" },
+  { name: "safety_copy_status", kind: "sync" },
   { name: "save_form_draft", kind: "sync" },
   { name: "save_setup", kind: "sync" },
   { name: "screen_form_amend", kind: "async" },
@@ -701,6 +854,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "screen_form_check_notice", kind: "sync" },
   { name: "screen_form_filed_original", kind: "async" },
   { name: "screen_form_fill", kind: "sync" },
+  { name: "screen_form_forget_inline_clearances", kind: "sync" },
   { name: "screen_form_notes_seen", kind: "sync" },
   { name: "screen_form_open", kind: "async" },
   { name: "screen_form_preview_sync", kind: "sync" },
@@ -721,10 +875,14 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "set_admin_pin", kind: "sync" },
   { name: "set_admin_totp", kind: "sync" },
   { name: "set_auto_update_download", kind: "sync" },
+  { name: "set_client_handoff", kind: "sync" },
+  { name: "set_client_pin", kind: "async" },
   { name: "set_global_hotkey", kind: "sync" },
   { name: "set_inbox_app_password", kind: "sync" },
   { name: "set_inbox_tracking", kind: "sync" },
   { name: "set_log_retention", kind: "sync" },
+  { name: "set_owner_biometrics", kind: "async" },
+  { name: "set_owner_pin", kind: "async" },
   { name: "set_setting", kind: "sync" },
   { name: "set_taxpayer_archived", kind: "sync" },
   { name: "set_taxpayer_pin", kind: "sync" },
@@ -735,18 +893,24 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "setup_helpdesk", kind: "sync" },
   { name: "setup_solo", kind: "sync" },
   { name: "shell_set_chrome", kind: "sync" },
+  { name: "sign_in_taxpayer_pin", kind: "sync" },
+  { name: "sign_in_taxpayer_totp", kind: "sync" },
   { name: "suggest_next_branch_code", kind: "sync" },
   { name: "system_info", kind: "sync" },
   { name: "tax_types_for_year", kind: "sync" },
   { name: "tax_year_bounds", kind: "sync" },
   { name: "taxpayer_auth", kind: "sync" },
   { name: "test_inbox_connection", kind: "async" },
+  { name: "undo_last_import", kind: "sync" },
+  { name: "unlock_owner_biometric", kind: "async" },
   { name: "update_branch", kind: "sync" },
   { name: "update_status", kind: "sync" },
   { name: "update_taxpayer", kind: "sync" },
   { name: "use_recovery_key", kind: "sync" },
   { name: "verify_admin_pin", kind: "sync" },
   { name: "verify_admin_totp", kind: "sync" },
+  { name: "verify_owner_pin", kind: "async" },
+  { name: "verify_owner_totp", kind: "sync" },
   { name: "verify_taxpayer_pin", kind: "sync" },
   { name: "verify_taxpayer_totp", kind: "sync" },
   { name: "welcome_first_time", kind: "sync" },
@@ -766,14 +930,10 @@ export const NOT_WRAPPED: readonly string[] = [
   "list_drafts",
   "list_profiles",
   "list_queued",
-  "lock_now",
-  "owner_lock_state",
   "profile_detail",
   "save_profile",
-  "set_owner_pin",
   "set_profile_archived",
   "set_profile_pin",
   "set_profile_totp",
   "template_stops",
-  "verify_owner_pin",
 ];

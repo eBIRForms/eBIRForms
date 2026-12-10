@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::official_inputs::has_cent_precision;
+use super::official_inputs::{has_cent_precision, to_fixed_2};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
@@ -112,7 +112,7 @@ pub struct Form1600WpAtcRow {
 }
 
 /// One Schedule II row.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1600WpScheduleRow {
     /// Payee TIN, digits only (12 to 14 digits).
     pub tin: String,
@@ -121,6 +121,7 @@ pub struct Form1600WpScheduleRow {
     pub amount: f64,
     pub tax_withheld: f64,
 }
+impl_masked_format!(Form1600WpScheduleRow, tin, payee_name);
 
 impl Form1600WpScheduleRow {
     pub fn is_blank(&self) -> bool {
@@ -131,7 +132,7 @@ impl Form1600WpScheduleRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1600WpDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -196,29 +197,20 @@ pub struct Form1600WpDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1600WpDraft,
+    tin,
+    agent_name,
+    registered_address,
+    zip_code,
+    email;
+    id,
+    month
+);
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.
 fn cents(value: f64) -> f64 {
     parse_official_amount(&official_amount(value)).unwrap_or(0.0)
-}
-
-/// JavaScript `Number.prototype.toFixed(2)`: the exact binary value rounded
-/// half up on its magnitude.
-fn js_to_fixed2(value: f64) -> f64 {
-    if !value.is_finite() {
-        return 0.0;
-    }
-    let text = format!("{:.60}", value.abs());
-    let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
-    let digits = fraction.as_bytes();
-    let mut kept: u64 = whole.parse::<u64>().unwrap_or(0) * 100
-        + u64::from(digits[0] - b'0') * 10
-        + u64::from(digits[1] - b'0');
-    if digits[2] >= b'5' {
-        kept += 1;
-    }
-    let magnitude = kept as f64 / 100.0;
-    if value < 0.0 { -magnitude } else { magnitude }
 }
 
 fn digits_only(value: &str) -> bool {
@@ -385,8 +377,8 @@ impl Form1600WpDraft {
             let rate = form_1600wp_atc(&row.atc_code)
                 .map(|o| o.rate)
                 .unwrap_or(0.0);
-            row.tax_withheld = cents(js_to_fixed2(row.amount * js_to_fixed2(rate / 100.0)));
-            total = js_to_fixed2(total + row.tax_withheld);
+            row.tax_withheld = cents(to_fixed_2(row.amount * to_fixed_2(rate / 100.0)));
+            total = to_fixed_2(total + row.tax_withheld);
         }
         self.schedule_total = cents(total);
     }
@@ -439,8 +431,9 @@ impl Form1600WpDraft {
                 .unwrap_or("");
             put(&format!("txtAtcCode{n}"), row.atc_code.clone());
             put(&format!("txtTaxBase{n}"), official_amount(row.tax_base));
-            // The popup cell is "<td> 4.0</td>"; its innerHTML keeps the space.
-            put(&format!("txtTaxRate{n}"), format!(" {rate}"));
+            // The popup cell is "<td> 4.0</td>", but the serialized rate has
+            // no leading space in the real-mshta oracle.
+            put(&format!("txtTaxRate{n}"), rate.to_string());
             put(
                 &format!("txtTaxbeWithHeld{n}"),
                 official_amount(row.tax_withheld),
@@ -477,11 +470,11 @@ impl Form1600WpDraft {
                     official_amount(row.amount)
                 },
             );
+            // The rate input serializes without the popup cell's leading
+            // space (real-mshta oracle).
             put(
                 &format!("dtSched:txtRatePercent{n}"),
-                option
-                    .map(|o| format!(" {}", o.rate_text))
-                    .unwrap_or_default(),
+                option.map(|o| o.rate_text.to_string()).unwrap_or_default(),
             );
             put(
                 &format!("dtSched:taxWithheld{n}"),
@@ -1027,9 +1020,9 @@ mod tests {
         let draft = sample();
         let fields = draft.to_bir_field_map();
         assert_eq!(fields["frm1600WP:DateWithholdingToDay"], "15");
-        assert_eq!(fields["frm1600WP:txtTaxRate1"], " 4.0");
+        assert_eq!(fields["frm1600WP:txtTaxRate1"], "4.0");
         assert_eq!(fields["frm1600WP:txtTaxBase1"], "10,000.00");
-        assert_eq!(fields["frm1600WP:dtSched:txtRatePercent1"], " 10.0");
+        assert_eq!(fields["frm1600WP:dtSched:txtRatePercent1"], "10.0");
         assert!(fields["frm1600WP:dtSched:naturePayment1"].ends_with("AGENT "));
         assert_eq!(fields["frm1600WP:dtSched:amount2"], "");
         assert_eq!(fields["AtcCd2"], "true");

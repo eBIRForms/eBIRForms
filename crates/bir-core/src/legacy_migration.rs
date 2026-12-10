@@ -28,7 +28,7 @@ pub enum LegacyMigrationError {
     Serialization(#[from] serde_json::Error),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LegacyProfile {
     pub source_path: PathBuf,
     pub tin: String,
@@ -42,8 +42,19 @@ pub struct LegacyProfile {
     pub email: String,
     pub default_form_type: String,
 }
+impl_pii_format!(
+    LegacyProfile,
+    tin,
+    branch,
+    full_name,
+    line_of_business,
+    registered_address,
+    zip_code,
+    phone,
+    email
+);
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LegacyReturn {
     pub source_path: PathBuf,
     pub raw_file: Vec<u8>,
@@ -58,6 +69,7 @@ pub struct LegacyReturn {
     pub encrypted: bool,
     pub fields: BTreeMap<String, String>,
 }
+impl_pii_format!(LegacyReturn, tin, branch, email_copy, fields);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LegacyScanIssue {
@@ -84,11 +96,12 @@ pub struct LegacyMigrationReport {
     pub issues: Vec<LegacyScanIssue>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct ProfileKey {
     tin: String,
     branch: u32,
 }
+impl_pii_format!(ProfileKey, tin, branch);
 
 struct ParsedReturnFilename {
     tin: String,
@@ -99,7 +112,7 @@ struct ParsedReturnFilename {
     email_copy: Option<String>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 struct ProfileValues {
     full_name: String,
     rdo_code: String,
@@ -110,11 +123,20 @@ struct ProfileValues {
     email: String,
     default_form_type: String,
 }
+impl_pii_format!(
+    ProfileValues,
+    full_name,
+    line_of_business,
+    registered_address,
+    zip_code,
+    phone,
+    email
+);
 
 pub fn discover_legacy_roots() -> Vec<PathBuf> {
     #[cfg(target_os = "windows")]
     {
-        let system_drive = std::env::var_os("SystemDrive")
+        let system_drive = crate::test_env::var_os("SystemDrive")
             .unwrap_or_else(|| "C:".into())
             .to_string_lossy()
             .trim_end_matches(['\\', '/'])
@@ -529,6 +551,34 @@ pub fn apply_legacy_migration(
     db: &Database,
     scan: &LegacyScan,
 ) -> Result<LegacyMigrationReport, LegacyMigrationError> {
+    apply_legacy_migration_with_creation_policy(db, scan, true, None)
+}
+
+/// Apply the migration without adding a taxpayer that is not already in `db`;
+/// updates and return rows for taxpayers already present still merge.
+pub fn apply_legacy_migration_without_creating(
+    db: &Database,
+    scan: &LegacyScan,
+) -> Result<LegacyMigrationReport, LegacyMigrationError> {
+    apply_legacy_migration_with_creation_policy(db, scan, false, None)
+}
+
+/// Apply only the client's own TIN. Rows for any other TIN — new or already
+/// present — are refused before they can merge.
+pub fn apply_legacy_migration_scoped(
+    db: &Database,
+    scan: &LegacyScan,
+    allowed_tin_root: &str,
+) -> Result<LegacyMigrationReport, LegacyMigrationError> {
+    apply_legacy_migration_with_creation_policy(db, scan, false, Some(allowed_tin_root))
+}
+
+fn apply_legacy_migration_with_creation_policy(
+    db: &Database,
+    scan: &LegacyScan,
+    allow_create: bool,
+    allowed_tin_root: Option<&str>,
+) -> Result<LegacyMigrationReport, LegacyMigrationError> {
     let mut report = LegacyMigrationReport {
         issues: scan.issues.clone(),
         ..LegacyMigrationReport::default()
@@ -540,9 +590,19 @@ pub fn apply_legacy_migration(
     let mut modified_existing = BTreeSet::new();
     let mut known_profile_keys = BTreeSet::new();
     let mut profile_file_keys = BTreeSet::new();
+    let mut blocked_profile_keys = BTreeSet::new();
 
     for imported in &scan.profiles {
         let key = profile_key(&imported.tin, &imported.branch)?;
+        if allowed_tin_root.is_some_and(|allowed| key.tin != allowed) {
+            if blocked_profile_keys.insert(key) {
+                report.issues.push(LegacyScanIssue {
+                    path: imported.source_path.clone(),
+                    reason: crate::import::CREATE_PROFILE_REFUSED.to_string(),
+                });
+            }
+            continue;
+        }
         profile_file_keys.insert(key.clone());
         known_profile_keys.insert(key.clone());
         let values = ProfileValues::from(imported);
@@ -567,6 +627,14 @@ pub fn apply_legacy_migration(
             report.profile_fields_filled += fill_empty_fields(profile, &values);
             continue;
         }
+        if !allow_create {
+            blocked_profile_keys.insert(key);
+            report.issues.push(LegacyScanIssue {
+                path: imported.source_path.clone(),
+                reason: crate::import::CREATE_PROFILE_REFUSED.to_string(),
+            });
+            continue;
+        }
         report.profile_fields_filled += values.non_empty_field_count();
         created_profiles.push(new_profile(&imported.tin, &imported.branch, values)?);
     }
@@ -581,12 +649,30 @@ pub fn apply_legacy_migration(
             continue;
         }
         let key = profile_key(&legacy_return.tin, &legacy_return.branch)?;
+        if allowed_tin_root.is_some_and(|allowed| key.tin != allowed) {
+            if blocked_profile_keys.insert(key) {
+                report.issues.push(LegacyScanIssue {
+                    path: legacy_return.source_path.clone(),
+                    reason: crate::import::CREATE_PROFILE_REFUSED.to_string(),
+                });
+            }
+            continue;
+        }
         if profile_file_keys.contains(&key) {
             continue;
         }
         if existing_profile_keys.contains(&key) {
             known_profile_keys.insert(key.clone());
             unchanged_keys.insert(key);
+            continue;
+        }
+        if !allow_create {
+            if blocked_profile_keys.insert(key) {
+                report.issues.push(LegacyScanIssue {
+                    path: legacy_return.source_path.clone(),
+                    reason: crate::import::CREATE_PROFILE_REFUSED.to_string(),
+                });
+            }
             continue;
         }
         let replace = latest_return_by_key.get(&key).is_none_or(|current| {
@@ -627,6 +713,11 @@ pub fn apply_legacy_migration(
     report.profiles_unchanged = unchanged_keys.difference(&updated_keys).count();
 
     for legacy_return in &scan.returns {
+        if let Ok(key) = profile_key(&legacy_return.tin, &legacy_return.branch) {
+            if blocked_profile_keys.contains(&key) {
+                continue;
+            }
+        }
         let branch = format!(
             "{:05}",
             legacy_return.branch.parse::<u32>().unwrap_or_default()
@@ -1146,6 +1237,62 @@ mod tests {
             profile_key("12345678a", "000"),
             Err(LegacyMigrationError::InvalidTin(_))
         ));
+    }
+
+    #[test]
+    fn apply_without_creating_merges_what_is_here_and_skips_only_a_new_profile() {
+        let mut scan = scan_legacy_folder(&fixture_root()).unwrap();
+        let mut new_profile = scan.profiles[0].clone();
+        new_profile.tin = "987654320".to_string();
+        new_profile.source_path = PathBuf::from("profile/98765432000000.xml");
+        scan.profiles.push(new_profile);
+        let extra_returns = scan
+            .returns
+            .clone()
+            .into_iter()
+            .enumerate()
+            .map(|(index, mut legacy_return)| {
+                legacy_return.tin = "987654320".to_string();
+                legacy_return.sha256 = format!("new-{index}");
+                legacy_return
+            })
+            .collect::<Vec<_>>();
+        scan.returns.extend(extra_returns);
+
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(test_profile("00000")).unwrap();
+        let report = apply_legacy_migration_without_creating(&db, &scan).unwrap();
+
+        assert_eq!(report.profiles_created, 0);
+        assert_eq!(report.returns_imported, 3);
+        assert_eq!(db.list_profiles().unwrap().len(), 1);
+        assert!(
+            report
+                .issues
+                .iter()
+                .any(|issue| issue.reason == crate::import::CREATE_PROFILE_REFUSED)
+        );
+    }
+
+    #[test]
+    fn scoped_legacy_migration_refuses_every_other_tin_before_merging() {
+        let scan = scan_legacy_folder(&fixture_root()).unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(test_profile("00000")).unwrap();
+        let report = apply_legacy_migration_scoped(&db, &scan, "987654321").unwrap();
+        assert_eq!(report.profiles_updated, 0);
+        assert_eq!(report.returns_imported, 0);
+        assert!(
+            report
+                .issues
+                .iter()
+                .any(|issue| issue.reason == crate::import::CREATE_PROFILE_REFUSED)
+        );
+        assert_eq!(
+            db.list_profiles().unwrap()[0].full_name,
+            "User-entered name",
+            "the existing other-TIN profile was not merged"
+        );
     }
 
     #[test]

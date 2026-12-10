@@ -1,6 +1,7 @@
 //! App Password authentication — standard IMAP LOGIN.
 //!
-//! Works with Gmail (App Passwords), Outlook, Yahoo, or any IMAP server.
+//! Works with Gmail (app passwords), Yahoo, iCloud, Fastmail, Zoho, or another SSL/TLS IMAP server.
+//! Microsoft accounts need a sign-in this app does not have, so they are not app-password presets.
 
 use super::fetcher::ImapAuthenticator;
 
@@ -36,7 +37,7 @@ impl ImapAuthenticator for AppPasswordAuth {
         client
             .login(&self.email, &self.password)
             .map(|session| (session, None))
-            .map_err(|e| anyhow::anyhow!("IMAP login failed: {}", e.0))
+            .map_err(|e| anyhow::Error::new(e.0))
     }
 
     fn host(&self) -> &str {

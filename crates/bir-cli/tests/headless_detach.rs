@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 struct Harness {
     bin: PathBuf,
     _dir: tempfile::TempDir,
-    addr: String,
+    addr: Mutex<String>,
     token: &'static str,
     db: PathBuf,
     log: PathBuf,
@@ -25,35 +25,56 @@ struct Harness {
 }
 
 impl Harness {
+    /// Ask the daemon itself to bind port 0. Allocating a port in the test and
+    /// dropping it before the detached child binds leaves a gap another process
+    /// can take; port 0 makes the daemon's own bind the allocation.
     fn new() -> Self {
-        let (harness, holder) = Self::new_holding_port();
-        drop(holder);
-        harness
+        Self::at_addr("127.0.0.1:0".to_owned())
     }
 
-    /// [`Harness::new`] that keeps its ephemeral listener and hands it back,
-    /// so the test port stays held from the moment it was allocated. A port
-    /// dropped and then bound again can be taken in between by another
-    /// process on the runner (CI saw `AddrInUse`).
-    fn new_holding_port() -> (Self, TcpListener) {
+    fn at_addr(addr: String) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
-        let holder = TcpListener::bind("127.0.0.1:0").expect("ephemeral port");
-        let addr = holder.local_addr().expect("addr").to_string();
         let db = dir.path().join("bir_data.db");
         let log = dir.path().join("logs/bir-headless.log");
         let pid = dir.path().join("bir-headless.pid");
         let runtime = dir.path().join("gpui-agent-runtime");
-        let harness = Self {
+        Self {
             bin: PathBuf::from(env!("CARGO_BIN_EXE_bir")),
             _dir: dir,
-            addr,
+            addr: Mutex::new(addr),
             token: "detach-e2e-secret",
             db,
             log,
             pid,
             runtime,
+        }
+    }
+
+    /// Keep an ephemeral listener held for a test whose purpose is a busy bind.
+    fn new_holding_port() -> (Self, TcpListener) {
+        let holder = TcpListener::bind("127.0.0.1:0").expect("ephemeral port");
+        let addr = holder.local_addr().expect("addr").to_string();
+        (Self::at_addr(addr), holder)
+    }
+
+    fn addr(&self) -> String {
+        self.addr.lock().expect("agent addr").clone()
+    }
+
+    /// The daemon reports the ephemeral port it bound in its listening line;
+    /// later status/shutdown commands must ask that address, not port 0.
+    fn read_reported_addr(&self) -> bool {
+        let Ok(body) = std::fs::read_to_string(&self.log) else {
+            return false;
         };
-        (harness, holder)
+        let Some(addr) = body.lines().find_map(|line| {
+            line.strip_prefix("gpui-agent listening on ")
+                .and_then(|rest| rest.split_whitespace().next())
+        }) else {
+            return false;
+        };
+        *self.addr.lock().expect("agent addr") = addr.to_owned();
+        true
     }
 
     fn cmd(&self, args: &[&str]) -> Command {
@@ -61,7 +82,7 @@ impl Harness {
         cmd.args(args)
             .env("GPUI_AGENT", "1")
             .env("GPUI_AGENT_TOKEN", self.token)
-            .env("GPUI_AGENT_ADDR", &self.addr)
+            .env("GPUI_AGENT_ADDR", self.addr())
             .env("BIR_DATABASE_PATH", &self.db)
             .env("EBIR_TEST_ENV", "1")
             // The keychain is off for the child whatever features its build has.
@@ -115,6 +136,7 @@ impl Harness {
     fn wait_ready(&self) {
         let started = Instant::now();
         loop {
+            self.read_reported_addr();
             let output = self.run(&["status"]);
             if output.status.success() {
                 let body = String::from_utf8_lossy(&output.stdout);
@@ -127,7 +149,7 @@ impl Harness {
             if started.elapsed() > Duration::from_secs(20) {
                 panic!(
                     "daemon never became ready at {}\nstatus stderr: {}\nlog:\n{}",
-                    self.addr,
+                    self.addr(),
                     String::from_utf8_lossy(&output.stderr),
                     std::fs::read_to_string(&self.log).unwrap_or_default()
                 );
@@ -227,6 +249,42 @@ fn terminate_pid(pid: u32) {
     }
 }
 
+/// Whether the daemon's exit has been observed: the process is gone, or it
+/// has already finished far enough to remove its pid file.
+fn daemon_exit_seen(pid: u32, pid_file: &Path) -> bool {
+    !pid_alive(pid) || !pid_file.exists()
+}
+
+/// Wait for the daemon's exit event, returning false only when `budget` is
+/// exhausted with both the process and its pid file still present.
+fn wait_for_daemon_exit(pid: u32, pid_file: &Path, budget: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        if daemon_exit_seen(pid, pid_file) {
+            return true;
+        }
+        if started.elapsed() >= budget {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Wait specifically for the process itself, not for the weaker exit signs a missing pid file can
+/// give. A detached crash log is complete only after the crashing process has finished writing it.
+fn wait_for_process_exit(pid: u32, budget: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        if !pid_alive(pid) {
+            return true;
+        }
+        if started.elapsed() >= budget {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn wait_log_contains(path: &Path, needle: &str, budget: Duration) -> String {
     let started = Instant::now();
     loop {
@@ -262,8 +320,18 @@ fn a_panic_in_the_detached_daemon_is_masked_in_its_log() {
         "detach failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    harness.wait_ready();
-    let body = wait_log_contains(&harness.log, "***-***-789-00005", Duration::from_secs(20));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let pid: u32 = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("pid=")?.parse().ok())
+        .unwrap_or_else(|| panic!("pid line in {stdout}"));
+    wait_log_contains(&harness.log, "***-***-789-00005", Duration::from_secs(20));
+    terminate_pid(pid);
+    assert!(
+        wait_for_process_exit(pid, Duration::from_secs(20)),
+        "the detached daemon must finish before its log is checked"
+    );
+    let body = std::fs::read_to_string(&harness.log).expect("detached log");
     assert!(
         !body.contains(tin),
         "the raw TIN must never reach the daemon log:\n{body}"
@@ -283,6 +351,22 @@ fn logs_without_file_is_a_clear_error() {
     let err = String::from_utf8_lossy(&output.stderr);
     assert!(err.contains("no bir-headless log"), "{err}");
     assert!(err.contains("serve --detach"), "{err}");
+}
+
+#[test]
+fn daemon_exit_wait_times_out_while_the_process_and_pid_file_remain() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let pid_file = dir.path().join("daemon.pid");
+    let pid = std::process::id();
+    std::fs::write(&pid_file, format!("{pid}\n")).expect("pid file");
+    assert!(
+        pid_alive(pid),
+        "the control process itself must be visible as alive"
+    );
+    assert!(
+        !wait_for_daemon_exit(pid, &pid_file, Duration::from_millis(150)),
+        "a process that does not stop must not satisfy the exit wait"
+    );
 }
 
 #[test]
@@ -314,6 +398,15 @@ fn detach_status_logs_follow_shutdown_and_second_detach() {
 
     harness.wait_ready();
     wait_log_contains(&harness.log, "gpui-agent listening", Duration::from_secs(5));
+    assert_ne!(
+        harness
+            .addr()
+            .parse::<std::net::SocketAddr>()
+            .expect("reported agent addr")
+            .port(),
+        0,
+        "the daemon must report the ephemeral port it bound"
+    );
     assert_eq!(harness.live_pid(), Some(pid));
 
     let dumped = harness.run(&["logs"]);
@@ -407,20 +500,38 @@ fn detach_status_logs_follow_shutdown_and_second_detach() {
         "second detach error should mention the live instance:\n{second_err}"
     );
 
+    // Negative control: before shutdown is sent, the live daemon must not
+    // satisfy the same exit wait the post-shutdown assertion uses.
+    assert!(
+        !wait_for_daemon_exit(pid, &harness.pid, Duration::from_millis(150)),
+        "negative control failed: the running daemon already looked stopped"
+    );
+
     let stop = harness.run(&["shutdown"]);
     assert!(
         stop.status.success(),
         "shutdown failed: {}",
         String::from_utf8_lossy(&stop.stderr)
     );
+    if !wait_for_daemon_exit(pid, &harness.pid, Duration::from_secs(30)) {
+        panic!(
+            "shutdown left the daemon's process alive (pid {pid}, alive={}) or its pid file present ({})",
+            pid_alive(pid),
+            harness.pid.exists()
+        );
+    }
+
     let started = Instant::now();
-    while pid_alive(pid) && started.elapsed() < Duration::from_secs(8) {
+    loop {
+        let after = harness.run(&["status"]);
+        if !after.status.success() {
+            break;
+        }
+        if started.elapsed() > Duration::from_secs(10) {
+            panic!("status still succeeds after shutdown");
+        }
         thread::sleep(Duration::from_millis(50));
     }
-    assert!(!pid_alive(pid), "shutdown left pid {pid} alive");
-
-    let after = harness.run(&["status"]);
-    assert!(!after.status.success(), "status must fail after shutdown");
 }
 
 #[test]

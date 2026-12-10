@@ -32,6 +32,7 @@ interface Params {
   sent?: "dry" | "real";
   google?: boolean;
   exportDownload?: { name?: string; error?: string; cancelled?: boolean };
+  exportPath?: string;
   exportLayout?: boolean;
   year?: number;
   selfEmployed?: boolean;
@@ -118,14 +119,15 @@ function Demo() {
   if (p.card === "export") {
     const calls = signal(0);
     const cardHeight = signal(0);
-    if (p.exportDownload) {
+    if (p.exportDownload || p.exportPath) {
       const download = p.exportDownload;
+      const exportPath = p.exportPath;
       const fake = bir as unknown as { export_profile: typeof bir.export_profile };
       fake.export_profile = async () => {
         calls.set(calls() + 1);
-        if (download.error) throw new Error(download.error);
-        if (download.cancelled) return { kind: "cancelled" };
-        return { kind: "exported", path: `Downloads/eBIRForms/${download.name}` };
+        if (download?.error) throw new Error(download.error);
+        if (download?.cancelled) return { kind: "cancelled" };
+        return { kind: "exported", path: exportPath ?? `Downloads/eBIRForms/${download?.name}` };
       };
     }
     // No Shell, so no boot: what was read before the seed is read again.
@@ -138,7 +140,7 @@ function Demo() {
         <If when={p.exportLayout}>
           <Text>{`Export card height: ${cardHeight()}`}</Text>
         </If>
-        <If when={p.exportDownload !== undefined}>
+        <If when={p.exportDownload !== undefined || p.exportPath !== undefined}>
           <Text testID="export-calls">{`Export requests: ${calls()}`}</Text>
         </If>
         <Toaster />

@@ -174,7 +174,7 @@ fn main() -> ExitCode {
         Some(value) => match CertificationPlatform::parse(&value.to_string_lossy()) {
             Ok(platform) => platform,
             Err(error) => {
-                eprintln!("{error}");
+                eprintln!("{}", bir_core::logging::redact_secrets(&error.to_string()));
                 return ExitCode::from(2);
             }
         },
@@ -194,12 +194,15 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(error) => {
-                eprintln!("could not encode validation report: {error}");
+                eprintln!(
+                    "could not encode validation report: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 ExitCode::FAILURE
             }
         },
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{}", bir_core::logging::redact_secrets(&error.to_string()));
             ExitCode::FAILURE
         }
     }

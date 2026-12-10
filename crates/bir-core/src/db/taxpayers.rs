@@ -1010,18 +1010,143 @@ fn read_year_facts(
     Ok(json.as_deref().map(serde_json::from_str).transpose()?)
 }
 
+/// Parse a stored `updated_at` — sqlite's `datetime('now')` shape or an
+/// ISO-ish date — into a timestamp. The import compares these as timestamps,
+/// never as strings.
+fn parse_stored_timestamp_shape(ts: &str) -> Option<chrono::NaiveDateTime> {
+    let trimmed = ts.trim();
+    for format in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f"] {
+        if let Ok(parsed) = chrono::NaiveDateTime::parse_from_str(trimmed, format) {
+            return Some(parsed);
+        }
+    }
+    // RFC 3339 with a zone — `Z` or an offset like `+08:00` — compares by its
+    // UTC instant.
+    if let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(trimmed) {
+        return Some(parsed.naive_utc());
+    }
+    if let Ok(date) = chrono::NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
+        return date.and_hms_opt(0, 0, 0);
+    }
+    None
+}
+
+pub(crate) fn canonical_stored_timestamp(ts: &str) -> Option<String> {
+    parse_stored_timestamp_shape(ts).map(|time| time.format("%Y-%m-%d %H:%M:%S").to_string())
+}
+
+pub(crate) fn parse_stored_timestamp(ts: &str) -> Option<chrono::NaiveDateTime> {
+    let parsed = parse_stored_timestamp_shape(ts)?;
+    // A stamp far ahead of this device's clock is clock skew or a bad backup,
+    // never evidence that its row is newer. Treating it as unreadable makes
+    // the comparison conservative in both directions.
+    if parsed > chrono::Utc::now().naive_utc() + chrono::Duration::hours(24) {
+        None
+    } else {
+        Some(parsed)
+    }
+}
+
+/// Whether `ts` is shaped as a timestamp but is too far ahead of this clock
+/// to trust. Unlike a malformed stamp, that is not evidence the row is
+/// unreadable: import comparisons treat the row as undated.
+pub(crate) fn far_future_stored_timestamp(ts: &str) -> bool {
+    parse_stored_timestamp_shape(ts)
+        .is_some_and(|parsed| parsed > chrono::Utc::now().naive_utc() + chrono::Duration::hours(24))
+}
+
+/// Whether a record timestamped `incoming` may replace one timestamped
+/// `existing` (both optional). No existing record: yes. An existing record
+/// the file cannot date (a legacy archive): no — an older file must never
+/// overwrite what is here. Otherwise the timestamps decide as timestamps.
+pub(crate) fn import_timestamp_allows(existing: Option<&str>, incoming: Option<&str>) -> bool {
+    let had_existing = existing.is_some();
+    let existing = existing.filter(|stamp| !far_future_stored_timestamp(stamp));
+    match (existing, incoming) {
+        // `None`/`None` is an empty slot only when there was no existing row.
+        // A far-future existing stamp becomes an undated row instead, and two
+        // undated copies never replace one another.
+        (None, None) => !had_existing,
+        // A far-future incoming stamp is not trusted evidence and never beats
+        // an undated device row.
+        (None, Some(incoming)) => parse_stored_timestamp(incoming).is_some(),
+        (Some(_), None) => false,
+        (Some(existing), Some(incoming)) => {
+            match (
+                parse_stored_timestamp(existing),
+                parse_stored_timestamp(incoming),
+            ) {
+                (Some(existing), Some(incoming)) => incoming > existing,
+                _ => false,
+            }
+        }
+    }
+}
+
+/// `write_year_facts` only where the file's record is not older than the
+/// stored one. Returns whether it wrote.
+pub(crate) fn write_year_facts_if_newer(
+    conn: &Connection,
+    tin: &str,
+    year: u16,
+    facts: &YearFacts,
+    incoming_updated_at: Option<&str>,
+) -> std::result::Result<bool, DbError> {
+    let existing: Option<String> = conn
+        .query_row(
+            "SELECT updated_at FROM year_facts WHERE tin = ?1 AND taxable_year = ?2",
+            params![tin, i64::from(year)],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if !import_timestamp_allows(existing.as_deref(), incoming_updated_at) {
+        return Ok(false);
+    }
+    // The record keeps the file's time, so a later import from another
+    // device compares against when the facts were really written, not when
+    // they were imported.
+    conn.execute(
+        "INSERT INTO year_facts (tin, taxable_year, facts_json, updated_at)
+         VALUES (?1, ?2, ?3, COALESCE(?4, datetime('now')))
+         ON CONFLICT(tin, taxable_year)
+         DO UPDATE SET facts_json = excluded.facts_json,
+                       updated_at = COALESCE(?4, datetime('now'))",
+        params![
+            tin,
+            i64::from(year),
+            serde_json::to_string(facts)?,
+            incoming_updated_at
+        ],
+    )?;
+    Ok(true)
+}
+
 pub(crate) fn write_year_facts(
     conn: &Connection,
     tin: &str,
     year: u16,
     facts: &YearFacts,
 ) -> std::result::Result<(), DbError> {
+    write_year_facts_stamped(conn, tin, year, facts, None)
+}
+
+/// `write_year_facts` keeping the stamp it is given: an import writes the
+/// file's time, so a later import from another device compares against when
+/// the facts were really written, not when they were imported.
+pub(crate) fn write_year_facts_stamped(
+    conn: &Connection,
+    tin: &str,
+    year: u16,
+    facts: &YearFacts,
+    stamp: Option<&str>,
+) -> std::result::Result<(), DbError> {
     conn.execute(
         "INSERT INTO year_facts (tin, taxable_year, facts_json, updated_at)
-         VALUES (?1, ?2, ?3, datetime('now'))
+         VALUES (?1, ?2, ?3, COALESCE(?4, datetime('now')))
          ON CONFLICT(tin, taxable_year)
-         DO UPDATE SET facts_json = excluded.facts_json, updated_at = datetime('now')",
-        params![tin, i64::from(year), serde_json::to_string(facts)?],
+         DO UPDATE SET facts_json = excluded.facts_json,
+                       updated_at = COALESCE(?4, datetime('now'))",
+        params![tin, i64::from(year), serde_json::to_string(facts)?, stamp],
     )?;
     Ok(())
 }
@@ -1034,12 +1159,36 @@ pub(crate) fn restore_yearly_forms(
     tin: &str,
     year: u16,
     codes: &[String],
-) -> Result<()> {
+    incoming_updated_at: Option<&str>,
+) -> Result<bool> {
     let codes = canonical_codes(codes)?;
-    if !codes.is_empty() || !super::forms_set::query_per_year_forms(conn, tin, year)?.is_empty() {
+    let existing: Option<String> = conn
+        .query_row(
+            "SELECT MAX(updated_at) FROM per_year_forms WHERE tin = ?1 AND taxable_year = ?2",
+            params![tin, i64::from(year)],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+    // An older file never overwrites the year's forms list; a legacy file
+    // with no timestamp writes only into a year that has none.
+    let allowed = import_timestamp_allows(existing.as_deref(), incoming_updated_at)
+        && (!codes.is_empty()
+            || !super::forms_set::query_per_year_forms(conn, tin, year)?.is_empty());
+    if allowed {
         replace_yearly_forms(conn, tin, year, &codes)?;
+        // The list keeps the file's time, so a later import from another
+        // device compares against when the list was really written.
+        if let Some(incoming) = incoming_updated_at {
+            conn.execute(
+                "UPDATE per_year_forms SET updated_at = ?3
+                 WHERE tin = ?1 AND taxable_year = ?2",
+                params![tin, i64::from(year), incoming],
+            )?;
+        }
     }
-    record_tax_year(conn, tin, year)
+    record_tax_year(conn, tin, year)?;
+    Ok(allowed)
 }
 
 /// Every stored record of `tin`, by year.
@@ -1070,10 +1219,11 @@ pub(crate) fn restore_year_facts(
     tin: &str,
     year: u16,
     facts: &YearFacts,
-) -> std::result::Result<(), DbError> {
+    incoming_updated_at: Option<&str>,
+) -> std::result::Result<bool, DbError> {
     let head_tin = head_office_tin_of(conn, tin)?;
     if head_tin == tin {
-        return write_year_facts(conn, tin, year, facts);
+        return write_year_facts_if_newer(conn, tin, year, facts, incoming_updated_at);
     }
     let own = YearFacts {
         tax_classification: None,
@@ -1082,19 +1232,67 @@ pub(crate) fn restore_year_facts(
         eopt_tier: None,
         ..facts.clone()
     };
-    write_year_facts(conn, tin, year, &own)?;
-    let mut head = ensure_year_facts(conn, &head_tin, year)?;
+    let own_written = write_year_facts_if_newer(conn, tin, year, &own, incoming_updated_at)?;
+    // Read the head row as it is, seeding IN MEMORY only: a seed the merge
+    // itself creates is not knowledge, it must never reach the table when
+    // nothing is filled — its fresh stamp would refuse a later head archive
+    // stamped earlier, and the real facts would drop.
+    let existing_head = read_year_facts(conn, &head_tin, year)?;
+    let head_existed = existing_head.is_some();
+    let mut head = match existing_head {
+        Some(facts) => facts,
+        None => seed_year_facts(conn, &head_tin, year, true)?,
+    };
+    let mut filled = false;
     if head.tax_classification.is_none() {
         head.tax_classification = facts.tax_classification.clone();
+        filled |= facts.tax_classification.is_some();
     }
     if head.income_tax_election.is_none() {
         head.income_tax_election = facts.income_tax_election.clone();
         head.election_source = facts.election_source.clone();
+        filled |= facts.income_tax_election.is_some();
     }
     if head.eopt_tier.is_none() {
         head.eopt_tier = facts.eopt_tier.clone();
+        filled |= facts.eopt_tier.is_some();
     }
-    write_year_facts(conn, &head_tin, year, &head)
+    if !filled {
+        // Nothing the head lacks: the merge writes nothing, so a file can
+        // never overwrite or re-stamp the head office's own facts.
+        return Ok(own_written);
+    }
+    // The write carries the LATER of the row's own stamp and the file's:
+    // filled fields are newer knowledge, but the stamp never moves backward,
+    // so a later head archive can never overwrite a newer election by
+    // carrying an older time.
+    let existing_stamp: Option<String> = if head_existed {
+        conn.query_row(
+            "SELECT updated_at FROM year_facts WHERE tin = ?1 AND taxable_year = ?2",
+            params![head_tin, i64::from(year)],
+            |row| row.get(0),
+        )
+        .optional()?
+    } else {
+        None
+    };
+    let stamp = match (existing_stamp.as_deref(), incoming_updated_at) {
+        (Some(existing), Some(incoming)) => {
+            let existing_time = parse_stored_timestamp(existing);
+            let incoming_time = parse_stored_timestamp(incoming);
+            match (existing_time, incoming_time) {
+                (Some(existing_time), Some(incoming_time)) if incoming_time > existing_time => {
+                    Some(incoming)
+                }
+                (Some(_), _) => Some(existing),
+                _ => Some(incoming),
+            }
+        }
+        (Some(existing), None) => Some(existing),
+        (None, incoming) => incoming,
+    };
+    write_year_facts_stamped(conn, &head_tin, year, &head, stamp)?;
+    Ok(true)
 }
 
 pub(crate) fn list_year_facts(
@@ -1672,6 +1870,107 @@ impl Database {
     /// Set (`Some`) or clear (`None`) the taxpayer's PIN hash.
     pub fn set_taxpayer_pin_hash(&self, tin_root: &str, pin_hash: Option<&str>) -> Result<()> {
         self.set_taxpayer_credential(tin_root, "pin_hash", pin_hash)
+    }
+
+    /// The owner-mediated client-PIN write, in one room-database commit: the exact branch TIN
+    /// resolves to its nine-digit root, client handoff must still be on, the solo owner and the
+    /// reserved help-desk root are refused, stale branch copies are cleared, and a client sign-in
+    /// record naming this root is removed. Answers the root written.
+    pub fn write_client_pin_hash_for_profile(
+        &self,
+        tin: &str,
+        pin_hash: Option<&str>,
+        still_current: impl FnOnce() -> bool,
+    ) -> Result<String> {
+        let tx = self.conn.unchecked_transaction()?;
+        let root = tx
+            .query_row(
+                "SELECT substr(tin, 1, 9) FROM profiles WHERE tin = ?1",
+                [tin],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .ok_or_else(|| TaxProfileError::NotFound(format!("No tax profile with TIN {tin}")))?;
+        reject_reserved_tin_root(&root)?;
+        let handoff = tx
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'client_handoff'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        if handoff.as_deref() != Some("1") {
+            return Err(TaxProfileError::Invalid(
+                "Turn client sign-in on before setting a client PIN.".into(),
+            ));
+        }
+        let solo_root = tx
+            .query_row(
+                "SELECT admin.value FROM settings mode
+                 JOIN settings admin ON admin.key = 'admin_tin_root'
+                 WHERE mode.key = 'access_mode' AND mode.value = 'solo'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        if solo_root.as_deref() == Some(root.as_str()) {
+            return Err(TaxProfileError::Invalid(
+                "This taxpayer is the owner account; the owner PIN is the device lock.".into(),
+            ));
+        }
+        let signed_in_root = tx
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'taxpayer_sign_in_tin_root'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        if signed_in_root.is_some()
+            && signed_in_root.as_deref() != Some(root.as_str())
+            && signed_in_root != solo_root
+        {
+            return Err(TaxProfileError::Invalid(
+                "A client cannot use this part. Sign in as the owner or the help desk admin."
+                    .into(),
+            ));
+        }
+        let taxpayer_exists = tx
+            .query_row(
+                "SELECT 1 FROM taxpayers WHERE tin_root = ?1",
+                [&root],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if !taxpayer_exists {
+            return Err(TaxProfileError::NotFound(format!(
+                "No taxpayer with TIN {}",
+                format_tin_root(&root)
+            )));
+        }
+        tx.execute(
+            "UPDATE taxpayers SET pin_hash = ?2, updated_at = datetime('now') WHERE tin_root = ?1",
+            params![root, pin_hash],
+        )?;
+        tx.execute(
+            "UPDATE profiles
+             SET data_json = json_set(data_json, '$.profile_pin_hash', NULL)
+             WHERE length(tin) >= 9 AND substr(tin, 1, 9) = ?1 AND json_valid(data_json)
+               AND json_type(data_json, '$.profile_pin_hash') <> 'null'",
+            params![root],
+        )?;
+        tx.execute(
+            "DELETE FROM settings WHERE key = 'taxpayer_sign_in_tin_root' AND value = ?1",
+            params![root],
+        )?;
+        if !still_current() {
+            return Err(TaxProfileError::Invalid(
+                "This device was locked before the client PIN was saved. Unlock it and try again."
+                    .into(),
+            ));
+        }
+        tx.commit()?;
+        Ok(root)
     }
 
     /// The client-PIN rehash (accounts-and-lock PLAN §B.1): the stored PIN `matched` (the old SHA-256 value a PIN

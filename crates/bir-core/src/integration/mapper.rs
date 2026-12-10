@@ -27,7 +27,7 @@ pub enum MapperError {
 }
 
 /// Output of a form mapper — a strongly-typed draft ready for computation and persistence.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum FormDraftOutput {
     /// A populated 2551Q (Quarterly Percentage Tax Return) draft.
     Form2551Q(Form2551QDraft),
@@ -35,6 +35,14 @@ pub enum FormDraftOutput {
     // Form1701Q(Form1701QDraft),
     // Form1701(Form1701Draft),
     // Form2550M(Form2550MDraft),
+}
+
+impl std::fmt::Debug for FormDraftOutput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Form2551Q(_) => f.write_str("Form2551Q(•••)"),
+        }
+    }
 }
 
 /// Trait for form-specific mappers.
@@ -372,9 +380,13 @@ mod tests {
             email_tracking_enabled: false,
             email_auth_method: crate::profile::EmailAuthMethod::AppPassword,
             imap_email: None,
+            imap_port: None,
             imap_host: None,
             test_notification_enabled: false,
             imap_app_password: None,
+            imap_app_password_credential_id: None,
+            imap_app_password_verified_key: None,
+            imap_app_password_verified_at: None,
             oauth_access_token: None,
             oauth_refresh_token: None,
             profile_versions: vec![],

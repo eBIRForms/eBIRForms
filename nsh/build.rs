@@ -11,9 +11,9 @@ fn main() {
         std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     let path = Path::new(&manifest_dir).join("nsh.json");
     let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("reading {}: {error}", path.display()));
+        .unwrap_or_else(|_| panic!("reading {}", path.display()));
     let config: serde_json::Value = serde_json::from_str(&text)
-        .unwrap_or_else(|error| panic!("parsing {}: {error}", path.display()));
+        .unwrap_or_else(|_| panic!("parsing {}", path.display()));
     let title = config
         .pointer("/window/title")
         .and_then(serde_json::Value::as_str)
@@ -24,5 +24,16 @@ fn main() {
                 path.display()
             )
         });
+    let face_id = config
+        .pointer("/ios/infoPlist/NSFaceIDUsageDescription")
+        .and_then(serde_json::Value::as_str)
+        .filter(|sentence| !sentence.trim().is_empty() && !sentence.contains(['\n', '\r']));
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os == "ios" && face_id.is_none() {
+        panic!(
+            "{} needs ios.infoPlist.NSFaceIDUsageDescription: a non-empty, one-line Face ID usage sentence",
+            path.display()
+        );
+    }
     println!("cargo:rustc-env=APP_WINDOW_TITLE={title}");
 }

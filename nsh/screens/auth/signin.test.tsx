@@ -19,7 +19,7 @@ test("phone: the owner's TIN and PIN sign in; wrong ones say why and clear the c
   await app.type("id:auth-tin", "000111225");
   await app.waitFor("text:Type all 9 digits of the TIN.", { state: "gone" });
   await app.type("id:auth-tp-pin", "1234");
-  await app.waitFor("text:No taxpayer has that TIN on this device.");
+  await app.waitFor("text:Client sign-in is off.");
   await app.clear("id:auth-tin");
   await app.type("id:auth-tin", "000123453");
   await app.press("id:auth-submit");
@@ -98,10 +98,14 @@ test("desktop: an authenticator code signs a taxpayer in; Lock app and Log out b
   await app.waitFor("id:auth-card");
   expect(app.shows("id:auth-tp-pin")).toBe(true);
   expect(app.texts()).toContain("session: open");
-  // A taxpayer with no PIN cannot sign in with one.
+  // Locked, the host rightly refuses per-TIN credential answers; a wrong or absent PIN is the one plain wrong-PIN line.
   await app.type("id:auth-tin", "000111225");
   await app.type("id:auth-tp-pin", "1111");
-  await app.waitFor("text:That taxpayer has no PIN yet. Ask the admin to open it.");
+  await app.waitFor("text:Wrong TIN or PIN. Try again.");
+  await app.clear("id:auth-tin");
+  await app.type("id:auth-tin", "000111226");
+  await app.type("id:auth-tp-pin", "1111");
+  await app.waitFor("text:No taxpayer has that TIN on this computer.");
   // The help desk admin.
   await app.clear("id:auth-tin");
   await app.type("id:auth-tin", "000000000");
@@ -112,6 +116,41 @@ test("desktop: an authenticator code signs a taxpayer in; Lock app and Log out b
   await app.waitFor("id:auth-card");
   await app.waitFor("text:Signed out.");
 });
+
+test("desktop: the account lock leaves a focused amount first, and unlocking holds it", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { gate: true, demo: true, mode: "solo", firstRun: false, signOut: true, readout: false, years: true, open2551Q: true } } });
+  const unlock = async () => {
+    await app.waitFor("id:gate-start", { timeout: 15_000 });
+    await app.press("id:gate-start-continue");
+    await app.waitFor("id:gate-email-page");
+    await app.clear("id:gate-email");
+    await app.type("id:gate-email", "juana@example.com");
+    await app.press("id:gate-continue");
+    await app.waitFor("id:gate-code-page", { timeout: 15_000 });
+    await app.type("id:gate-code-boxes", "246810");
+    await app.waitFor("id:frame", { timeout: 15_000 });
+  };
+  await unlock();
+  await app.press("id:demo-open-2551q");
+  await app.waitFor("text:BIR Form 2551Q", { timeout: 15_000 });
+  const box = "id:fp-frm2551Qv2018:txt15";
+  for (let i = 0; i < 30 && !app.shows(box); i++) await app.scroll("id:form-scroll", 700).catch(() => {});
+  await app.waitFor(box, { timeout: 10_000 });
+  await app.clear(box);
+  await app.type(box, "500.25");
+  await app.press("id:demo-sign-out");
+  await app.waitFor("id:gate-start", { timeout: 10_000 });
+  // Before the gate takes the keys, the account lock itself has already put the typed amount in the return.
+  await app.waitFor("text:/txt15 probe: 500\.25 · txt15 fill: unlocked/", { timeout: 8_000 });
+  await unlock();
+  // A sign-in after a sign-out starts at Home; reopening the return finds the amount the lock saved.
+  await app.waitFor("id:home-dashboard", { timeout: 15_000 });
+  await app.press("id:demo-open-2551q");
+  await app.waitFor("text:BIR Form 2551Q", { timeout: 15_000 });
+  for (let i = 0; i < 30 && !app.shows(box); i++) await app.scroll("id:form-scroll", 700).catch(() => {});
+  await app.waitFor(box, { timeout: 10_000 });
+  expect(app.value(box)).toBe("500.25");
+}, 60_000);
 
 test("desktop: Forgot PIN? lets the admin open a taxpayer, and the admin in with the recovery key", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", pins: { "000123453": "4321" }, readout: true } } });
@@ -146,7 +185,9 @@ test("desktop: Forgot PIN? lets the admin open a taxpayer, and the admin in with
   const key = app.texts().find((t) => t.startsWith("key: "))!.slice(5);
   await app.type("id:auth-recovery", key);
   await app.press("id:auth-recovery-submit");
+  // Inside the taxpayer session one correct recovery proof both ends that session and opens as the admin.
   await app.waitFor("text:session: admin");
+  expect(app.texts()).not.toContain("session: taxpayer 000123453");
   await app.waitFor("text:Recovery key used. It works only once: set a new admin PIN and make a new key.");
 });
 
@@ -157,7 +198,7 @@ test("phone: with no admin code the sign-in offers Open without signing in, and 
   await app.waitFor("id:frame");
   expect(app.texts()).toContain("session: open");
   await app.keyboard.press("mod+l");
-  await app.waitFor("text:Set your PIN in Settings first. With no PIN there is nothing to sign back in with.");
+  await app.waitFor("text:With no device PIN there is nothing to sign back in with.");
   expect(app.shows("id:auth-card")).toBe(false);
 });
 
@@ -185,3 +226,27 @@ test("phone: the badge's menu locks the app and logs out, each back at the sign-
   await app.waitFor("id:auth-card");
   await app.waitFor("text:Signed out.");
 });
+
+test("desktop: Lock app leaves a focused amount first, and unlocking holds the typed amount", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...SOLO, readout: false, years: true, open2551Q: true } } });
+  await app.waitFor("id:auth-card");
+  await app.type("id:auth-tin", "000123453");
+  await app.type("id:auth-tp-pin", "1234");
+  await app.waitFor("id:frame");
+  await app.press("id:demo-open-2551q");
+  await app.waitFor("text:BIR Form 2551Q", { timeout: 15_000 });
+  const box = "id:fp-frm2551Qv2018:txt15";
+  for (let i = 0; i < 30 && !app.shows(box); i++) await app.scroll("id:form-scroll", 700).catch(() => {});
+  await app.waitFor(box, { timeout: 10_000 });
+  await app.clear(box);
+  await app.type(box, "500.25");
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:auth-card", { timeout: 10_000 });
+  // Before the sign-in boxes take the keys, the lock itself has already put the typed amount in the return.
+  await app.waitFor("text:/txt15 probe: 500\\.25 · txt15 fill: unlocked/", { timeout: 8_000 });
+  await app.type("id:auth-tin", "000123453");
+  await app.type("id:auth-tp-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 10_000 });
+  await app.waitFor(box, { timeout: 10_000 });
+  expect(app.value(box)).toBe("500.25");
+}, 40_000);

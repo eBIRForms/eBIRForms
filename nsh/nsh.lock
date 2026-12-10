@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "nsh-global-menu",
+      "version": "0.1.0",
+      "path": "modules/global-menu",
+      "module": "nsh-global-menu"
+    }
+  ]
+}

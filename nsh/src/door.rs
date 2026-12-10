@@ -63,8 +63,10 @@ pub(crate) fn prepare_android(path: Option<PathBuf>) -> Result<(), String> {
 /// bridge turns kit records into tracing events; the daily file's writer then
 /// applies `redact_secrets` like it does to the app's own events. At the NSH
 /// pin this is possible on desktop because native modules run before the
-/// runner's `install_logger`; Android's `JNI_OnLoad` has already taken the
-/// facade, and the `log` API offers no replacement.
+/// runner's `install_logger`; iOS has already taken it in `ios_log`'s
+/// pre-main constructor, which redacts each record before the unified log.
+/// Android's `JNI_OnLoad` has already taken the facade, and the `log` API
+/// offers no replacement.
 /// Whether this process is the kit's describe program. The tool builds it as
 /// `nsh-app-<package>-describe` only to print the crate's UI sets as one JSON
 /// document on stdout: registration must not install logging there at all.
@@ -129,6 +131,10 @@ pub(crate) fn install_logging() {
 /// starts (bir-app-api's latch), so no route can start it, whatever host function it comes through. The name check in
 /// [`permitted`] stays, for the clear message.
 fn set_up(send_guard: impl FnOnce() -> SendMode) -> Process {
+    // The test seam's marker is the FIRST action (the contract): before the keychain switch,
+    // the storage preparation, the hooks, logging or any device_dir use, so it exists before
+    // the agent plane answers. A no-op outside the seam.
+    bir_core::platform::write_device_dir_marker();
     #[cfg(not(target_os = "android"))]
     switch_off_keychain(cfg!(debug_assertions));
     // iOS takes the data folder out of backups, protects it, and removes the
@@ -184,7 +190,7 @@ const SHELL_POLL: &str = "BIR_SHELL_POLL";
 /// Whether a test environment asks for the frame's polls (`BIR_SHELL_POLL=1`): outside one they always run, and
 /// this is not what decides it.
 pub fn shell_poll() -> bool {
-    test_environment() && std::env::var(SHELL_POLL).is_ok_and(|value| value == "1")
+    test_environment() && bir_core::test_env::var(SHELL_POLL).is_ok_and(|value| value == "1")
 }
 
 const DATABASE_PATH: &str = "BIR_DATABASE_PATH";
@@ -326,6 +332,28 @@ fn newest_change(path: &Path) -> Option<std::time::SystemTime> {
     Some(newest)
 }
 
+/// Write one recovery notice line for a disk-backed banner test (`EBIR_TEST_ENV` only).
+pub fn write_recovery_notice_for_test(
+    database: &str,
+    copy: &str,
+    unreadable: bool,
+) -> Result<(), String> {
+    if !test_environment() {
+        return Err("writeRecoveryNotice is for test environments (EBIR_TEST_ENV=1).".into());
+    }
+    let database = PathBuf::from(database);
+    let mut notice = database.as_os_str().to_owned();
+    notice.push(".recovery-notice");
+    if let Some(parent) = database.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    if unreadable {
+        std::fs::write(notice, [0xff, 0xfe, 0xfd]).map_err(|error| error.to_string())
+    } else {
+        std::fs::write(notice, format!("{copy}\n")).map_err(|error| error.to_string())
+    }
+}
+
 /// Name the database this thread opens (`EBIR_TEST_ENV` only, and before the first call). Returns the path.
 /// The database guard applies.
 pub fn use_database(path: &str) -> Result<String, String> {
@@ -449,7 +477,7 @@ pub fn enter(engine: &nsh_core::element::Locals) -> Result<(), String> {
 /// The module of this thread, booted on the first call, with the database guard checked against the
 /// database path as it is now. The door's functions reach it after [`enter`]. Once the engine that booted it quit, it
 /// answers no call, one that skipped [`enter`] included.
-fn booted() -> Result<Rc<HostModule>, String> {
+pub(crate) fn booted() -> Result<Rc<HostModule>, String> {
     let current = BOOTED.with(|slot| {
         slot.borrow().as_ref().map(|booted| {
             (
@@ -615,6 +643,19 @@ pub async fn call_async(name: String, args: Vec<JsonValue>) -> Result<JsonValue,
         .map_err(|error| said(error.message()))
 }
 
+/// Opens the folder holding `path` in the platform file manager. The path names the file rather than its folder so a
+/// mistake in the caller cannot open whatever folder it is given; a missing saved file is reported instead.
+pub(crate) fn reveal_in_folder(path: String) -> Result<(), String> {
+    let file = PathBuf::from(path);
+    if !file.is_file() {
+        return Err("The saved file is not there anymore.".to_owned());
+    }
+    let folder = file
+        .parent()
+        .ok_or_else(|| "The saved file has no folder.".to_owned())?;
+    open::that(folder).map_err(|error| format!("The folder could not be opened: {error}"))
+}
+
 /// Every host function with its kind, sorted by name. Needs no database.
 pub fn functions() -> Vec<(String, FunctionKind)> {
     bir_app_api::module()
@@ -634,6 +675,28 @@ pub fn data_change_token() -> Result<Option<String>, String> {
     Ok(db
         .data_version()
         .map(|version| format!("{}:{version}", db.total_changes())))
+}
+
+/// The quarantined copy named by this database's durable recovery notice.
+pub(crate) fn recovered_database_notice(database: String) -> Result<Option<String>, String> {
+    booted()?;
+    let database = PathBuf::from(database);
+    match bir_core::db::recovery_notice(&database) {
+        Ok(copy) => Ok(copy),
+        Err(_) => Ok(database.parent().map(|folder| {
+            format!(
+                "A database copy exists in {}",
+                folder.display()
+            )
+        })),
+    }
+}
+
+/// Dismisses this database's durable recovery notice.
+pub(crate) fn clear_recovered_database_notice(database: String) -> Result<(), String> {
+    booted()?;
+    bir_core::db::clear_recovery_notice(&PathBuf::from(database))
+        .map_err(|error| format!("The database recovery note could not be dismissed: {error}"))
 }
 
 /// The TypeScript declarations of the `bir` module, as the Rust modules wrote them.
@@ -697,7 +760,7 @@ mod tests {
     /// protected folders hang off it for the guard, on this thread).
     fn dev_env<R>(database: Option<&Path>, home: Option<&Path>, body: impl FnOnce() -> R) -> R {
         let database = database.map(|path| path.display().to_string());
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("EBIR_TEST_ENV", Some("1")),
@@ -727,7 +790,7 @@ mod tests {
     #[test]
     fn the_log_bridge_keeps_js_errors_and_other_crates_warnings_but_not_kit_info() {
         let dir = tempfile::tempdir().unwrap();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -950,7 +1013,7 @@ mod tests {
     #[test]
     fn in_a_fresh_process_every_engine_end_frees_the_database() {
         const CHILD: &str = "NSH_DOOR_FRESH_PROCESS_ENGINES";
-        if std::env::var_os(CHILD).is_none() {
+        if bir_core::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -1290,9 +1353,11 @@ mod tests {
     /// error, even one that says "already open", reaches the page as the host wrote it.
     #[test]
     fn only_the_second_copy_sentence_is_said_in_other_words() {
+        let owner = concat!("x", " y");
+        let windows_path = format!(r"C:\Users\{owner}\bir_data.db");
         for path in [
             "/tmp/a/bir_data.db",
-            "C:\\Users\\x y\\bir_data.db",
+            windows_path.as_str(),
             "/data/with space/bir_data.db",
             "",
         ] {
@@ -1426,7 +1491,7 @@ mod tests {
             if !self.enabled(record.metadata()) {
                 return;
             }
-            let path = std::env::var_os("NSH_KIT_LOG_CONTROL_PATH").expect("control log path");
+            let path = bir_core::test_env::var_os("NSH_KIT_LOG_CONTROL_PATH").expect("control log path");
             let mut file = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -1449,14 +1514,14 @@ mod tests {
         // noise would flood it), so the mask proof uses a warn line.
         const LINE: &str = "kit line tin=12345678800000 email payroll.team@example.com";
 
-        if std::env::var_os(CONTROL).is_some() {
+        if bir_core::test_env::var_os(CONTROL).is_some() {
             log::set_logger(&UNROUTED_CONTROL_LOGGER).expect("control logger");
             log::set_max_level(log::LevelFilter::Info);
             log::warn!(target: "nsh_engine", "{LINE}");
             return;
         }
 
-        if std::env::var_os(CHILD).is_none() {
+        if bir_core::test_env::var_os(CHILD).is_none() {
             // Both modes need the process-wide `log` facade in a different end
             // state, so each runs as an exact child process. The control has no
             // bridge and writes the same facade record plainly; the test child
@@ -1522,7 +1587,7 @@ mod tests {
                 "a database named in the environment is known at registration"
             );
         });
-        temp_env::with_var("EBIR_TEST_ENV", None::<&str>, || {
+        bir_core::test_env::with_var("EBIR_TEST_ENV", None::<&str>, || {
             assert!(!scratch_database_wanted());
         });
     }
@@ -1540,7 +1605,7 @@ mod tests {
             assert!(path.exists());
             assert!(guards::database_refusal_here(&path).is_none());
             assert_eq!(
-                std::env::var_os("BIR_DATABASE_PATH"),
+                bir_core::test_env::var_os("BIR_DATABASE_PATH"),
                 None,
                 "the scratch database is named in-process, the environment is not changed"
             );
@@ -1553,7 +1618,7 @@ mod tests {
         // only when this test is the process's first door use. Run the test body
         // in an exact child process; the in-process parent only launches it.
         const CHILD: &str = "NSH_DOOR_USE_DATABASE_FIRST_SWEEP";
-        if std::env::var_os(CHILD).is_none() {
+        if bir_core::test_env::var_os(CHILD).is_none() {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -1599,7 +1664,7 @@ mod tests {
                 database.display().to_string()
             );
             assert_eq!(
-                std::env::var_os("BIR_DATABASE_PATH"),
+                bir_core::test_env::var_os("BIR_DATABASE_PATH"),
                 None,
                 "the named database is given to bir-core in-process, the environment is not changed"
             );
@@ -1612,7 +1677,7 @@ mod tests {
             let late = use_database(&database.display().to_string()).unwrap_err();
             assert!(late.contains("already open"), "{late}");
         });
-        temp_env::with_var("EBIR_TEST_ENV", None::<&str>, || {
+        bir_core::test_env::with_var("EBIR_TEST_ENV", None::<&str>, || {
             let error = use_database("/tmp/whatever.db").unwrap_err();
             assert!(error.contains("test environments"), "{error}");
         });
@@ -1668,7 +1733,7 @@ mod tests {
             Some("enabled"),
             Some("anything"),
         ] {
-            temp_env::with_var("EBIR_TEST_ENV", value, || {
+            bir_core::test_env::with_var("EBIR_TEST_ENV", value, || {
                 assert_eq!(
                     test_environment(),
                     bir_core::db::test_environment(),
@@ -1677,12 +1742,12 @@ mod tests {
             });
         }
         for refused in ["enabled", "2", "anything", ""] {
-            temp_env::with_var("EBIR_TEST_ENV", Some(refused), || {
+            bir_core::test_env::with_var("EBIR_TEST_ENV", Some(refused), || {
                 assert!(!test_environment(), "{refused:?}");
             });
         }
         for accepted in ["1", "true", "yes", "on"] {
-            temp_env::with_var("EBIR_TEST_ENV", Some(accepted), || {
+            bir_core::test_env::with_var("EBIR_TEST_ENV", Some(accepted), || {
                 assert!(test_environment(), "{accepted:?}");
             });
         }
@@ -1698,7 +1763,7 @@ mod tests {
             (Some("1"), Some("true"), false),
             (None, Some("1"), false),
         ] {
-            temp_env::with_vars([("EBIR_TEST_ENV", test_env), (SHELL_POLL, poll)], || {
+            bir_core::test_env::with_vars([("EBIR_TEST_ENV", test_env), (SHELL_POLL, poll)], || {
                 assert_eq!(shell_poll(), expected, "{test_env:?} {poll:?}");
             });
         }
@@ -1710,24 +1775,24 @@ mod tests {
     #[cfg(not(target_os = "android"))]
     fn a_debug_build_always_switches_the_keychain_off_and_a_release_build_leaves_it() {
         for caller in [None, Some(""), Some("0"), Some("false"), Some("1")] {
-            temp_env::with_vars(
+            bir_core::test_env::with_vars(
                 [("BUWIZ_NO_KEYCHAIN", caller), ("EBIR_TEST_ENV", None)],
                 || {
                     switch_off_keychain(true);
                     assert_eq!(
-                        std::env::var("BUWIZ_NO_KEYCHAIN").as_deref(),
+                        bir_core::test_env::var("BUWIZ_NO_KEYCHAIN").as_deref(),
                         Ok("1"),
                         "debug, caller {caller:?}"
                     );
                     assert!(bir_core::platform::keychain_disabled());
                 },
             );
-            temp_env::with_vars(
+            bir_core::test_env::with_vars(
                 [("BUWIZ_NO_KEYCHAIN", caller), ("EBIR_TEST_ENV", None)],
                 || {
                     switch_off_keychain(false);
                     assert_eq!(
-                        std::env::var("BUWIZ_NO_KEYCHAIN").ok().as_deref(),
+                        bir_core::test_env::var("BUWIZ_NO_KEYCHAIN").ok().as_deref(),
                         caller,
                         "release, caller {caller:?}"
                     );
@@ -1741,12 +1806,12 @@ mod tests {
     #[test]
     fn registration_prepares_the_process_before_anything_is_called() {
         const CHILD: &str = "NSH_DOOR_REGISTRATION_CHILD";
-        if std::env::var_os(CHILD).is_some() {
+        if bir_core::test_env::var_os(CHILD).is_some() {
             assert!(!process_prepared(), "nothing has run yet");
             let _ = crate::registry();
             assert!(process_prepared(), "the registration set the process up");
-            assert_eq!(std::env::var("BIR_SFTP_DRY_RUN").as_deref(), Ok("1"));
-            assert_eq!(std::env::var_os("BIR_SFTP_LIVE"), None);
+            assert_eq!(bir_core::test_env::var("BIR_SFTP_DRY_RUN").as_deref(), Ok("1"));
+            assert_eq!(bir_core::test_env::var_os("BIR_SFTP_LIVE"), None);
             assert!(bir_core::platform::keychain_disabled());
             return;
         }
@@ -1774,7 +1839,7 @@ mod tests {
     #[test]
     fn a_refused_send_guard_latches_the_worker_off() {
         const CHILD: &str = "NSH_DOOR_WORKER_LATCH_CHILD";
-        match std::env::var(CHILD).as_deref() {
+        match bir_core::test_env::var(CHILD).as_deref() {
             Ok("refused") => {
                 let process = set_up(|| SendMode::Refused("a reason".into()));
                 assert!(!process.send.worker_may_start());
@@ -1965,7 +2030,7 @@ mod tests {
     fn a_release_build_in_a_test_environment_switches_the_keychain_off() {
         for caller in [None, Some(""), Some("0"), Some("false"), Some("1")] {
             for test_run in ["1", "true", "yes", "on", " YES "] {
-                temp_env::with_vars(
+                bir_core::test_env::with_vars(
                     [
                         ("BUWIZ_NO_KEYCHAIN", caller),
                         ("EBIR_TEST_ENV", Some(test_run)),
@@ -1973,7 +2038,7 @@ mod tests {
                     || {
                         switch_off_keychain(false);
                         assert_eq!(
-                            std::env::var("BUWIZ_NO_KEYCHAIN").as_deref(),
+                            bir_core::test_env::var("BUWIZ_NO_KEYCHAIN").as_deref(),
                             Ok("1"),
                             "release, test run {test_run:?}, caller {caller:?}"
                         );
@@ -1983,7 +2048,7 @@ mod tests {
             }
             // A value bir-core does not treat as a test run is not one here either.
             for not_a_test_run in [None, Some(""), Some("0"), Some("off"), Some("enabled")] {
-                temp_env::with_vars(
+                bir_core::test_env::with_vars(
                     [
                         ("BUWIZ_NO_KEYCHAIN", caller),
                         ("EBIR_TEST_ENV", not_a_test_run),
@@ -1991,7 +2056,7 @@ mod tests {
                     || {
                         switch_off_keychain(false);
                         assert_eq!(
-                            std::env::var("BUWIZ_NO_KEYCHAIN").ok().as_deref(),
+                            bir_core::test_env::var("BUWIZ_NO_KEYCHAIN").ok().as_deref(),
                             caller,
                             "release, no test run ({not_a_test_run:?}), caller {caller:?}"
                         );

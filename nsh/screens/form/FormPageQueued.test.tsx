@@ -117,7 +117,7 @@ test("desktop: a real send says Sent to BIR, a dry-run send says it was not sent
   await app.press("id:fx-send");
   await look(app);
   await app.waitFor("text:Sent to BIR Apr 10, 2025. Nothing here can be changed.", { timeout: 10_000 });
-  expect(app.texts().some((t) => t.includes("Dry run"))).toBe(false);
+  expect(app.texts().some((t) => t.includes("Test send: not filed"))).toBe(false);
   expect(app.texts()).toContain("Submitted · read-only");
 
   const dry = await open(ENTRY, DESKTOP);
@@ -125,10 +125,10 @@ test("desktop: a real send says Sent to BIR, a dry-run send says it was not sent
   await dry.press("id:fx-dry");
   await dry.press("id:fx-send");
   await look(dry);
-  await dry.waitFor("text:Dry run Apr 10, 2025, not sent to BIR. Nothing here can be changed.", { timeout: 10_000 });
+  await dry.waitFor("text:Test send: not filed. Nothing reached the BIR. Nothing here can be changed.", { timeout: 10_000 });
   expect(dry.texts().some((t) => t.includes("Sent to BIR"))).toBe(false);
   // The status chip says the banner's word: a simulated send was no submission.
-  expect(dry.texts()).toContain("Dry run · read-only");
+  expect(dry.texts()).toContain("Test send: not filed");
   expect(dry.texts()).not.toContain("Submitted · read-only");
 });
 
@@ -139,9 +139,9 @@ test("phone: a dry-run send says it was not sent to BIR", async () => {
   await app.press("id:fx-send");
   await app.press("id:fx-look");
   // On a phone the line sits under the header, out of the first screen: read the texts, not what is in view.
-  await app.waitUntil(() => app.texts().includes("Dry run Apr 10, 2025, not sent to BIR. Nothing here can be changed."), { timeout: 10_000 });
+  await app.waitUntil(() => app.texts().includes("Test send: not filed. Nothing reached the BIR. Nothing here can be changed."), { timeout: 10_000 });
   expect(app.texts().some((t) => t.includes("Sent to BIR"))).toBe(false);
-  expect(app.texts()).toContain("Dry run · read-only");
+  expect(app.texts()).toContain("Test send: not filed");
   expect(app.texts()).not.toContain("Submitted · read-only");
 });
 
@@ -152,7 +152,7 @@ test("phone: a real send's chip says Submitted", async () => {
   await app.press("id:fx-look");
   await app.waitUntil(() => app.texts().includes("Sent to BIR Apr 10, 2025. Nothing here can be changed."), { timeout: 10_000 });
   expect(app.texts()).toContain("Submitted · read-only");
-  expect(app.texts()).not.toContain("Dry run · read-only");
+  expect(app.texts()).not.toContain("Test send: not filed");
 });
 
 test("desktop: a page the lists keep disagreeing with reads once, not on every look", async () => {
@@ -224,14 +224,31 @@ test("desktop: a Queued return says what its send is: queued, sending, held with
   expect(waiting.shows("id:fp-email-came")).toBe(false);
 });
 
+test("desktop: a restore-held return tells the person why it is held and what they can do", async () => {
+  const line = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself.";
+  const app = await open(ENTRY, DESK({ send: "held", line }));
+  await app.waitFor(`text:${line}`, { timeout: 15_000 });
+  expect(app.texts()).toContain("Queued · read-only");
+  expect(app.shows("id:fp-cancel-queue")).toBe(true);
+});
+
+test("desktop: a claimed restore-held return keeps the person's two answers", async () => {
+  const line = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, then tell the app whether the email came.";
+  const app = await open(ENTRY, DESK({ send: "needs_attention", line }));
+  await app.waitFor(`text:${line}`, { timeout: 15_000 });
+  expect(app.shows("id:fp-email-came")).toBe(true);
+  expect(app.shows("id:fp-email-missing")).toBe(true);
+  expect(app.shows("id:fp-cancel-queue")).toBe(false);
+});
+
 test("desktop: a sent return keeps its own dated words, whatever the host's send line says", async () => {
   for (const stage of ["sent", "test_sent"] as const) {
     const app = await open(ENTRY, DESK({ send: stage }));
     // A test send (the host's "test_sent") is a dry run: its chip says the banner's word.
-    await app.waitFor(stage === "test_sent" ? "text:Dry run · read-only" : "text:Submitted · read-only", { timeout: 15_000 });
+    await app.waitFor(stage === "test_sent" ? "text:Test send: not filed" : "text:Submitted · read-only", { timeout: 15_000 });
     // The page's words for a sent return carry its date (F21); the host's line is for a return still in the queue.
     await app.waitUntil(() => app.texts().some((text) => text.endsWith("Nothing here can be changed.")));
-    expect(app.texts().some((text) => text.includes("through Buwiz") || text.includes("Test send"))).toBe(false);
+    expect(app.texts().some((text) => text.includes("through Buwiz"))).toBe(false);
   }
 });
 
@@ -294,6 +311,14 @@ test("desktop: a refused return opens as a Draft with the reason, and the Buwiz 
   await app.waitFor("id:fp-send-notice", { timeout: 15_000 });
   expect(app.texts()).toContain("This TIN is not on your Buwiz account.");
   expect(app.texts()).toContain("Open your Buwiz account to fix this: https://account.buwiz.com");
+  expect(app.shows("id:fp-queue")).toBe(true);
+});
+
+test("desktop: the server's practice-account refusal is shown plainly without the account-fix sentence", async () => {
+  const app = await open(ENTRY, DESK({ send: "refused", practice: true }));
+  await app.waitFor("id:fp-send-notice-text", { timeout: 15_000 });
+  expect(app.texts()).toContain("This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)");
+  expect(app.texts()).not.toContain("Open your Buwiz account to fix this: https://account.buwiz.com");
   expect(app.shows("id:fp-queue")).toBe(true);
 });
 

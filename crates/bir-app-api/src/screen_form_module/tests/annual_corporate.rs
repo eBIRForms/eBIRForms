@@ -1448,17 +1448,29 @@ fn p4_8_a_stored_1702ex_keeps_filing_its_shut_rows() {
         assert_eq!(notices, expected);
         save("1702EX", &opened["draft"]);
         let again = raw_row(id).1;
+        let positive_zero = |text: &str| text.replace(":-0.0", ":0.0");
         let strip = |text: &str| {
-            let mut value: Value = serde_json::from_str(text).unwrap();
+            let mut value: Value = serde_json::from_str(&positive_zero(text)).unwrap();
             value.as_object_mut().unwrap().remove("profile_baseline");
             value
         };
+        // The proven mshta `toFixed` writes positive zero. Resaving this old
+        // row therefore normalizes its inert `-0.0` arithmetic residue; the
+        // filed values themselves are unchanged.
         if again.contains("\"profile_baseline\"") {
             assert_eq!(strip(&again), strip(fixture), "the stored row");
             let at = again.find(",\"profile_baseline\":").unwrap();
-            assert_eq!(format!("{}}}", &again[..at]), fixture, "byte for byte");
+            assert_eq!(
+                positive_zero(&format!("{}}}", &again[..at])),
+                positive_zero(fixture),
+                "byte for byte apart from positive zero"
+            );
         } else {
-            assert_eq!(again, fixture, "byte for byte");
+            assert_eq!(
+                positive_zero(&again),
+                positive_zero(fixture),
+                "byte for byte apart from positive zero"
+            );
         }
     });
 }
@@ -1706,10 +1718,9 @@ fn pr8_form_1702rt_dates_are_typed_dates() {
     let opened = open("1702RT", 0);
     for (stem, path) in [
         ("txtPg1Pt1I10", "/incorporation_date"),
-        ("txtPg1Pt3I23DebitMemoC3Date", "/payment_details/0/date"),
-        ("txtPg1Pt3I24CheckC3Date", "/payment_details/1/date"),
-        ("txtPg1Pt3I25TaxDebitDate", "/payment_details/2/date"),
-        ("txtPg1Pt3I26OthersC3Date", "/payment_details/3/date"),
+        // The Part III payment date boxes are absent here: the official
+        // markup disables every payment input (BIR-Form1702RTv2018C.hta
+        // lines 1027-1073), so they are not fillable at all (issue #851).
     ] {
         let key = rt(stem);
         assert_eq!(placed("1702RT", &key).t, "date", "{stem}");
@@ -3047,31 +3058,36 @@ fn pr8_messages_name_the_printed_item_numbers() {
     rows_annual_corporate::printed_item_numbers(kind_of("1707A").unwrap(), &mut errors);
     assert_eq!(errors[0].1, "Item 18B applies only to an amended return.");
 
-    // 1702RT: Part III's payment rows are items 23 to 26.
+    // 1702RT: Part III's payment rows are items 23 to 26 - and none of them
+    // is fillable: the official markup disables every payment input
+    // (BIR-Form1702RTv2018C.hta lines 1027-1073, issue #851), so the official
+    // null-description validations can never fire and the port does not run
+    // them. The printed item numbers are still named on the sheet.
     let rt_open = open("1702RT", 0);
-    let mut payments = Vec::new();
     for (stem, item) in [
         ("txtPg1Pt3I23DebitMemoC4Amount", "23"),
         ("txtPg1Pt3I24CheckC4Amount", "24"),
         ("txtPg1Pt3I25TaxDebitC4Amount", "25"),
     ] {
         assert_eq!(placed("1702RT", &rt(stem)).no, item, "{stem}");
-        payments.push((rt(stem), item));
     }
     let paid = fill(
         "1702RT",
         &rt_open["draft"],
-        Value::Object(
-            payments
-                .iter()
-                .map(|(k, _)| (k.clone(), json!("100")))
-                .collect(),
-        ),
+        json!({rt("txtPg1Pt3I23DebitMemoC4Amount"): "100"}),
+    );
+    assert_ne!(
+        paid["rejected"],
+        json!({}),
+        "a disabled payment box must refuse input"
     );
     let found = messages(&validate("1702RT", &paid["draft"]));
-    for (_, item) in &payments {
+    for item in ["23", "24", "25"] {
         let message = format!("Please provide data on Page 1 Part III Item {item}.");
-        assert!(found.contains(&message), "{message}: {found:?}");
+        assert!(
+            !found.contains(&message),
+            "{message} must not fire: {found:?}"
+        );
     }
     // Schedule I's sixth OTHERS row is 17h; the date of incorporation is
     // item 10.

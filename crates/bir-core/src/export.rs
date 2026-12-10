@@ -110,6 +110,41 @@ pub fn export_all_profiles_data(db: &Database, export_file: &Path) -> Result<(),
     Ok(())
 }
 
+/// The account a backup was made by. It is metadata, never proof of identity: its purpose is
+/// only to stop or warn before one account's backup is put into another account's room.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArchiveAccount {
+    pub origin: String,
+    pub user_id: String,
+    pub practice: bool,
+}
+
+/// Append the archive's account mark. Existing zips are valid before this mark; its absence
+/// therefore means an older backup, not a same-account backup.
+pub fn write_archive_account(path: &Path, account: &ArchiveAccount) -> Result<(), DbError> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)?;
+    let mut zip = zip::ZipWriter::new_append(file)?;
+    zip.start_file("account.json", SimpleFileOptions::default())?;
+    zip.write_all(serde_json::to_string_pretty(account)?.as_bytes())?;
+    zip.finish()?;
+    Ok(())
+}
+
+/// Read the archive's account mark, if it carries one.
+pub fn read_archive_account(path: &Path) -> Result<Option<ArchiveAccount>, DbError> {
+    let file = std::fs::File::open(path)?;
+    let mut zip = zip::ZipArchive::new(file)?;
+    let Ok(mut entry) = zip.by_name("account.json") else {
+        return Ok(None);
+    };
+    let mut text = String::new();
+    entry.read_to_string(&mut text)?;
+    Ok(Some(serde_json::from_str(&text)?))
+}
+
 /// One profile's archive entries under `base_dir`.
 ///
 /// A profile export carries no credentials: profile.json has none of the
@@ -153,7 +188,7 @@ fn write_profile_to_zip<W: Write + std::io::Seek>(
     // 3. Drafts JSON
     let mut drafts_stmt = db
         .conn
-        .prepare("SELECT form_code, taxable_year, quarter, status, data_json FROM form_drafts WHERE tin = ?1")?;
+        .prepare("SELECT form_code, taxable_year, quarter, status, data_json, updated_at, period_key FROM form_drafts WHERE tin = ?1")?;
     let drafts_iter = drafts_stmt.query_map([tin], |row| {
         Ok(serde_json::json!({
             "form_code": row.get::<_, String>(0)?,
@@ -161,6 +196,8 @@ fn write_profile_to_zip<W: Write + std::io::Seek>(
             "quarter": row.get::<_, Option<i64>>(2)?,
             "status": row.get::<_, String>(3)?,
             "data_json": row.get::<_, String>(4)?,
+            "updated_at": row.get::<_, String>(5)?,
+            "period_key": row.get::<_, Option<String>>(6)?,
         }))
     })?;
     let mut drafts = Vec::new();
@@ -171,33 +208,97 @@ fn write_profile_to_zip<W: Write + std::io::Seek>(
     zip.start_file(format!("{}drafts.json", base_dir), options)?;
     zip.write_all(drafts_json.as_bytes())?;
 
-    // 4. Receipts JSON and HTMLs
+    // 4. Receipts JSON and HTMLs. #860: an original and its amendment share one filename,
+    // so each row's zip entry is its own (`file` is the receipt's real filename, `as` the
+    // entry it is stored under); a bare filename is used while it is unique.
     let mut stmt = db
         .conn
-        .prepare("SELECT filename, raw_text, raw_html FROM submission_receipts WHERE tin = ?1")?;
+        .prepare("SELECT id, filename, raw_text, raw_html, auth_trusted_header, auth_dkim_result, auth_dkim_domain, auth_dkim_aligned, auth_spf_result, auth_spf_domain, auth_spf_aligned, auth_dmarc_result, auth_dmarc_domain, auth_dmarc_aligned FROM submission_receipts WHERE tin = ?1 ORDER BY id")?;
     let receipts_iter = stmt.query_map([tin], |row| {
         Ok((
-            row.get::<_, String>(0)?,
+            row.get::<_, i64>(0)?,
             row.get::<_, String>(1)?,
-            row.get::<_, Option<String>>(2)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, Option<String>>(3)?,
+            row.get::<_, Option<bool>>(4)?,
+            row.get::<_, Option<String>>(5)?,
+            row.get::<_, Option<String>>(6)?,
+            row.get::<_, Option<bool>>(7)?,
+            row.get::<_, Option<String>>(8)?,
+            row.get::<_, Option<String>>(9)?,
+            row.get::<_, Option<bool>>(10)?,
+            row.get::<_, Option<String>>(11)?,
+            row.get::<_, Option<String>>(12)?,
+            row.get::<_, Option<bool>>(13)?,
         ))
     })?;
 
     let mut receipts_metadata = Vec::new();
+    let mut legacy_entries: Vec<String> = Vec::new();
+    let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
     for receipt_res in receipts_iter {
-        let (filename, raw_text, raw_html) = receipt_res?;
-        receipts_metadata.push(filename.clone());
-        zip.start_file(format!("{}Receipts/{}.txt", base_dir, filename), options)?;
+        let (
+            id,
+            filename,
+            raw_text,
+            raw_html,
+            auth_trusted_header,
+            auth_dkim_result,
+            auth_dkim_domain,
+            auth_dkim_aligned,
+            auth_spf_result,
+            auth_spf_domain,
+            auth_spf_aligned,
+            auth_dmarc_result,
+            auth_dmarc_domain,
+            auth_dmarc_aligned,
+        ) = receipt_res?;
+        let entry_base = if taken.insert(filename.clone()) {
+            filename.clone()
+        } else {
+            format!("{filename}~{id}")
+        };
+        if entry_base == filename {
+            legacy_entries.push(filename.clone());
+        }
+        let authentication = auth_trusted_header.map(|trusted_header| {
+            serde_json::json!({
+                "trusted_header": trusted_header,
+                "dkim_result": auth_dkim_result,
+                "dkim_domain": auth_dkim_domain,
+                "dkim_aligned": auth_dkim_aligned,
+                "spf_result": auth_spf_result,
+                "spf_domain": auth_spf_domain,
+                "spf_aligned": auth_spf_aligned,
+                "dmarc_result": auth_dmarc_result,
+                "dmarc_domain": auth_dmarc_domain,
+                "dmarc_aligned": auth_dmarc_aligned,
+            })
+        });
+        receipts_metadata.push(
+            serde_json::json!({"file": filename, "as": entry_base, "authentication": authentication}),
+        );
+        zip.start_file(format!("{}Receipts/{}.txt", base_dir, entry_base), options)?;
         zip.write_all(raw_text.as_bytes())?;
         if let Some(html) = raw_html {
-            zip.start_file(format!("{}Receipts/{}.html", base_dir, filename), options)?;
+            zip.start_file(format!("{}Receipts/{}.html", base_dir, entry_base), options)?;
             zip.write_all(html.as_bytes())?;
         }
     }
 
+    // Two manifests, because the previous version reads `receipts_manifest.json` as a
+    // plain list of strings and there is no archive versioning it would refuse on: object
+    // entries there would make it restore NO receipts, silently. The legacy file stays a
+    // string list — one plain entry per distinct filename, which is all its schema can
+    // hold (UNIQUE(filename) there) — and the object form, which carries every receipt of
+    // an amended filing, lives beside it in `receipts_manifest_v2.json` for builds that
+    // know it. Every receipt a previous version can hold still restores in it.
     let metadata_json = serde_json::to_string_pretty(&receipts_metadata)?;
-    zip.start_file(format!("{}receipts_manifest.json", base_dir), options)?;
+    zip.start_file(format!("{}receipts_manifest_v2.json", base_dir), options)?;
     zip.write_all(metadata_json.as_bytes())?;
+    let legacy_json = serde_json::to_string_pretty(&legacy_entries)?;
+    zip.start_file(format!("{}receipts_manifest.json", base_dir), options)?;
+    zip.write_all(legacy_json.as_bytes())?;
 
     // 5. Data Providers JSON: each provider's provider_id and name only,
     // read without its credentials, in `Database::get_data_providers` order
@@ -223,16 +324,56 @@ fn write_profile_to_zip<W: Write + std::io::Seek>(
     // an empty list for a year with none) and its stored facts record.
     let years = crate::db::taxpayers::query_tax_years(&db.conn, tin)
         .map_err(|error| DbError::Other(error.to_string()))?;
+    // The forms list stays the legacy bare array of codes, so an archive of
+    // this build still imports into a released app. Each year's updated_at
+    // (the newest of its rows) travels in the separate yearly_forms_meta.json,
+    // which older readers never look for.
     let mut yearly_forms = std::collections::BTreeMap::new();
+    let mut yearly_forms_meta = std::collections::BTreeMap::new();
     for year in years {
         yearly_forms.insert(year.to_string(), db.active_form_codes_for_year(tin, year)?);
+        let updated_at: Option<String> = db
+            .conn
+            .query_row(
+                "SELECT MAX(updated_at) FROM per_year_forms WHERE tin = ?1 AND taxable_year = ?2",
+                rusqlite::params![tin, i64::from(year)],
+                |row| row.get(0),
+            )
+            .unwrap_or(None);
+        if let Some(updated_at) = updated_at {
+            yearly_forms_meta.insert(year.to_string(), updated_at);
+        }
     }
     zip.start_file(format!("{}yearly_forms.json", base_dir), options)?;
     zip.write_all(serde_json::to_string_pretty(&yearly_forms)?.as_bytes())?;
-    let year_facts: std::collections::BTreeMap<String, crate::tax_profile::YearFacts> =
+    zip.start_file(format!("{}yearly_forms_meta.json", base_dir), options)?;
+    zip.write_all(serde_json::to_string_pretty(&yearly_forms_meta)?.as_bytes())?;
+    // Each year's facts record carries the record's own updated_at as a key
+    // beside the facts. It is not part of YearFacts: readers of either shape
+    // parse the facts themselves.
+    let mut facts_stmt = db
+        .conn
+        .prepare("SELECT taxable_year, updated_at FROM year_facts WHERE tin = ?1")?;
+    let facts_timestamps: std::collections::BTreeMap<i64, String> = facts_stmt
+        .query_map([tin], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .filter_map(|row| row.ok())
+        .collect();
+    let year_facts: std::collections::BTreeMap<String, serde_json::Value> =
         crate::db::taxpayers::year_facts_for_export(&db.conn, tin)?
             .into_iter()
-            .map(|(year, facts)| (year.to_string(), facts))
+            .map(|(year, facts)| {
+                let mut value = serde_json::to_value(&facts).unwrap_or_default();
+                if let (Some(object), Some(updated_at)) = (
+                    value.as_object_mut(),
+                    facts_timestamps.get(&i64::from(year)),
+                ) {
+                    object.insert(
+                        "updated_at".to_string(),
+                        serde_json::Value::String(updated_at.clone()),
+                    );
+                }
+                (year.to_string(), value)
+            })
             .collect();
     zip.start_file(format!("{}year_facts.json", base_dir), options)?;
     zip.write_all(serde_json::to_string_pretty(&year_facts)?.as_bytes())?;
@@ -435,6 +576,85 @@ fn zip_plaintext_database(database_path: &Path, zip_path: &Path) -> Result<(), D
 
 #[cfg(test)]
 mod tests {
+
+    /// An archive a build with #866 writes must still restore in the PREVIOUS build, whose
+    /// import reads the receipts manifest as a plain list of strings: the object entries are
+    /// not parseable there, so every receipt would be lost silently. The manifest must stay
+    /// a legacy string list naming real zip entries; the object form moves to its own file.
+    #[test]
+    fn an_archive_stays_restorable_by_the_previous_version() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let archive_path = directory.path().join("profile.zip");
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        let tin = profile.tin.full();
+        db.save_profile(profile).unwrap();
+        for (day, text) in [(13u32, "original receipt"), (20u32, "amendment receipt")] {
+            let receipt = crate::receipt::BirReceiptConfirmation {
+                filename: "00000000000000-1601Cv2018-102026.xml".to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 11, day).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(7, 13, 0).unwrap(),
+                source_from: None,
+                raw_text: text.to_string(),
+                raw_html: None,
+            };
+            db.save_submission_receipt(&receipt).unwrap();
+        }
+        export_profile_data(&db, &tin, &archive_path, None).unwrap();
+        let archive_file = fs::File::open(&archive_path).unwrap();
+        let mut archive = zip::ZipArchive::new(archive_file).unwrap();
+        let mut manifest_json = String::new();
+        archive
+            .by_name("receipts_manifest.json")
+            .unwrap()
+            .read_to_string(&mut manifest_json)
+            .unwrap();
+        // the previous version's exact read: a plain list of strings
+        let legacy: Result<Vec<String>, _> = serde_json::from_str(&manifest_json);
+        let legacy = legacy.unwrap_or_else(|_| {
+            panic!("the previous version restores no receipt from this manifest: {manifest_json}")
+        });
+        assert!(!legacy.is_empty(), "the legacy manifest names the receipts");
+        for entry in &legacy {
+            let mut text = String::new();
+            archive
+                .by_name(&format!("Receipts/{entry}.txt"))
+                .unwrap_or_else(|_| panic!("{entry} names a real zip entry"))
+                .read_to_string(&mut text)
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn a_profile_export_carries_no_inbox_verification_marker() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let archive_path = directory.path().join("profile.zip");
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.email_auth_method = crate::profile::EmailAuthMethod::AppPassword;
+        profile.imap_app_password = Some("fixture-password".to_string());
+        let key = profile.ensure_imap_app_password_credential_key().unwrap();
+        profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        let tin = profile.tin.full();
+        db.save_profile(profile).unwrap();
+        export_profile_data(&db, &tin, &archive_path, None).unwrap();
+        let archive_file = fs::File::open(&archive_path).unwrap();
+        let mut archive = zip::ZipArchive::new(archive_file).unwrap();
+        let mut json = String::new();
+        archive
+            .by_name("profile.json")
+            .unwrap()
+            .read_to_string(&mut json)
+            .unwrap();
+        for key in [
+            "imap_app_password_credential_id",
+            "imap_app_password_verified_key",
+            "imap_app_password_verified_at",
+        ] {
+            assert!(!json.contains(key), "export carried {key}");
+        }
+    }
+
     use super::*;
 
     #[test]

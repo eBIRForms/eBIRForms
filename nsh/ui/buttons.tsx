@@ -1,5 +1,5 @@
 // Buttons and navigation rows, each on nsh/base's Button (presses, keyboard focus, disabled, selected, the role).
-import type { JSX } from "nsh";
+import type { JSX, ViewRef } from "nsh";
 import { View } from "nsh";
 import { Button } from "nsh/base";
 import type { IconName } from "./icons";
@@ -44,6 +44,8 @@ export interface AppButtonProps {
   /** What screen readers say, when the label is not enough. */
   accessibilityLabel?: string;
   testID?: string;
+  /** Receives the button once mounted, for a dialog to put its default choice on the keyboard. */
+  focusRef?: (ref: ViewRef) => void;
   onPress?: () => void;
 }
 
@@ -64,6 +66,7 @@ export function AppButton(props: AppButtonProps) {
   return (
     <Button
       testID={props.testID}
+      ref={props.focusRef}
       class={cls()}
       disabled={props.disabled}
       selected={props.selected}
@@ -91,8 +94,10 @@ export function AppButton(props: AppButtonProps) {
 /** Props of IconButton. */
 export interface IconButtonProps {
   icon: IconName;
-  /** Required: what it does, shown on hover and focus and said by screen readers. */
-  tooltip: string;
+  /** What it does, shown on hover and focus; the accessible name when no accessibilityLabel is given. */
+  tooltip?: string;
+  /** What screen readers say when the visual tooltip is absent or not enough. */
+  accessibilityLabel?: string;
   /** A shortcut shown after the tooltip ("⌘B"). */
   shortcut?: string;
   /** On (what it toggles is shown): the selected fill. */
@@ -135,8 +140,8 @@ export function IconButton(props: IconButtonProps) {
         accessibilityState={{ selected: props.pressed === true, disabled: props.disabled === true }}
         focusable={false}
         disabled={props.disabled}
-        accessibilityLabel={props.tooltip}
-        tooltip={<Tooltip label={props.tooltip} shortcut={props.shortcut} />}
+        accessibilityLabel={props.accessibilityLabel ?? props.tooltip}
+        tooltip={props.tooltip ? <Tooltip label={props.tooltip} shortcut={props.shortcut} /> : undefined}
         onPress={props.onPress ? () => props.onPress?.() : undefined}
       >
         {content()}
@@ -148,8 +153,8 @@ export function IconButton(props: IconButtonProps) {
       class={look()}
       selected={props.pressed}
       disabled={props.disabled}
-      accessibilityLabel={props.tooltip}
-      tooltip={<Tooltip label={props.tooltip} shortcut={props.shortcut} />}
+      accessibilityLabel={props.accessibilityLabel ?? props.tooltip}
+      tooltip={props.tooltip ? <Tooltip label={props.tooltip} shortcut={props.shortcut} /> : undefined}
       onPress={props.onPress}
     >
       {content()}

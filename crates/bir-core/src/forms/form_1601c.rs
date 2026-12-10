@@ -16,6 +16,7 @@
 //! return is a Draft and at queue revalidation, where a change fails closed;
 //! a Submitted, Confirmed or Paid return keeps the penalties it was filed with.
 
+use super::official_inputs::to_fixed_2;
 use super::penalty_items::{PenaltyItems, PenaltyRounding, PenaltyState};
 use super::{FilingStatus, FormValidator};
 use crate::calendar_rules::{DeadlineOverride, DeadlinePeriod};
@@ -84,7 +85,7 @@ impl Form1601CSchedule1Row {
 }
 
 fn round_currency(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
+    to_fixed_2(value)
 }
 
 pub use super::penalty_items::{PENALTY_MODEL_VERSION, taxpayer_class_of};
@@ -107,7 +108,7 @@ pub fn resolved_due_date(
 }
 
 /// Complete draft or filed return for Form 1601C.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Form1601CDraft {
     /// Database row ID (None before first save)
     pub id: Option<i64>,
@@ -251,6 +252,14 @@ pub struct Form1601CDraft {
     pub status: FilingStatus,
     pub created_at: String,
     pub updated_at: String,
+    /// Which filing of this period this row is: 1 is the original, 2 its
+    /// first amendment, and so on. Written by the amendment action, never
+    /// inferred from the filer's editable amended-return answer.
+    #[serde(
+        default = "super::queueable::default_filing_generation",
+        skip_serializing_if = "super::queueable::filing_generation_is_default"
+    )]
+    pub filing_generation: u64,
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submitted_at: Option<String>,
@@ -285,6 +294,11 @@ pub struct Form1601CDraft {
     /// fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_pending: Option<String>,
+    /// A whole-database restore found send evidence on this row. The worker
+    /// may reconcile it, but never sends it again; only the person's explicit
+    /// requeue/revert clears this fact.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restored_send_hold: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -345,6 +359,21 @@ pub struct Form1601CDraft {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto_stops: Vec<String>,
 }
+impl_masked_format!(
+    Form1601CDraft,
+    tin,
+    line_of_business,
+    taxpayer_name,
+    contact_number,
+    registered_address,
+    zip_code,
+    email_address,
+    tax_20_other_name,
+    tax_29_other_remittances_name;
+    id,
+    taxable_year,
+    month
+);
 
 impl Form1601CDraft {
     /// A new return as the official page opens it: pre-filled from the
@@ -492,11 +521,13 @@ impl Form1601CDraft {
             status: FilingStatus::Draft,
             created_at: now.clone(),
             updated_at: now,
+            filing_generation: 1,
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
             relay_receipt: None,
             relay_pending: None,
+            restored_send_hold: false,
             confirmed_at: None,
             submission_filename: None,
             receipt_id: None,
@@ -580,6 +611,7 @@ impl Form1601CDraft {
         self.submission_claim_lease_until = None;
         self.submission_put_started_at = None;
         self.relay_pending = None;
+        self.restored_send_hold = false;
         self.status = FilingStatus::Queued;
         self.submission_attempts = 0;
         self.submission_error = None;
@@ -673,6 +705,7 @@ impl Form1601CDraft {
         self.submission_claim_lease_until = None;
         self.submission_put_started_at = None;
         self.relay_pending = None;
+        self.restored_send_hold = false;
         self.submission_attempts = 0;
         self.submission_error = None;
         self.next_retry_at = None;
@@ -1558,6 +1591,17 @@ fn valid_submission_tin(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_typed_half_cent_penalty_rounds_like_the_official_input_handler() {
+        // BIR-Form1601Cv2018.hta line 921 sends Item 32 through
+        // `round(this,2);computePenalties()`; js/string-util.js round(number, 2)
+        // uses `Math.floor(num * 100 + 0.50000000001)`.
+        assert_eq!(round_currency(0.005), 0.01);
+        // The totals are then the HTA's `.toFixed(2)` chains at lines 3543
+        // (Item 35 = Items 32+33+34) and 3568 (Item 36 = Items 31+35).
+        assert_eq!(round_currency(0.005 + 0.005 + 0.005), 0.02);
+    }
+
     use super::*;
     use crate::profile::{EoptTier, TaxpayerProfile};
 

@@ -825,21 +825,7 @@ fn insert_money(fields: &mut BTreeMap<String, String>, key: &str, value: f64) {
 }
 
 fn format_money(value: f64) -> String {
-    let formatted = format!("{value:.2}");
-    let (integer, decimal) = formatted.split_once('.').unwrap_or((&formatted, "00"));
-    let (sign, digits) = integer
-        .strip_prefix('-')
-        .map(|digits| ("-", digits))
-        .unwrap_or(("", integer));
-    let mut grouped_reversed = String::new();
-    for (index, character) in digits.chars().rev().enumerate() {
-        if index > 0 && index % 3 == 0 {
-            grouped_reversed.push(',');
-        }
-        grouped_reversed.push(character);
-    }
-    let grouped: String = grouped_reversed.chars().rev().collect();
-    format!("{sign}{grouped}.{decimal}")
+    super::official_inputs::group_thousands(&super::official_inputs::to_fixed_text(value, 2))
 }
 
 #[cfg(test)]
@@ -918,7 +904,7 @@ mod tests {
             ("ebirOnlineConfirmUsername", ""),
             ("ebirOnlineSecret", ""),
             ("ebirOnlineUsername", ""),
-            ("txtEmail", "codeitlikemiley@gmail.com"),
+            ("txtEmail", "filer@example.com"),
             ("txtEnroll", "Y"),
             ("txtFinalFlag", "1"),
             ("frm0605:itemFiscalStartMonth:_1", "true"),
@@ -1167,7 +1153,7 @@ mod tests {
     #[test]
     #[ignore = "requires EBIRFORMS_0605_SOURCE_DIR pointing to the reviewed external source pack"]
     fn locked_external_pdf_plain_and_encrypted_sources_match_and_semantically_replay() {
-        let source_dir = std::env::var("EBIRFORMS_0605_SOURCE_DIR")
+        let source_dir = crate::test_env::var("EBIRFORMS_0605_SOURCE_DIR")
             .expect("set EBIRFORMS_0605_SOURCE_DIR to the exact reviewed 0605 folder");
         let directory = std::path::Path::new(&source_dir);
         for (plain_filename, plain_sha256, encrypted_filename, encrypted_sha256) in [

@@ -11,7 +11,7 @@ pub fn data_dir() -> PathBuf {
 /// [`data_dir`] without creating it. Always a folder: the temp folder stands in for a missing `HOME`.
 pub(super) fn data_dir_path() -> Option<PathBuf> {
     Some(
-        std::env::var_os("HOME")
+        crate::test_env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
             .join("Library")
@@ -26,7 +26,10 @@ pub fn temp_dir() -> PathBuf {
 }
 
 /// iOS apps cannot spawn processes, so scheduled shell commands always fail.
-pub async fn run_shell_command(_cmd: &str) -> Result<std::process::Output, std::io::Error> {
+pub async fn run_shell_command(
+    _cmd: &str,
+    _capture_cap: usize,
+) -> Result<std::process::Output, std::io::Error> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
         "shell commands are not available on iOS",

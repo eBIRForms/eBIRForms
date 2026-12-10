@@ -165,7 +165,7 @@ impl Form2000OTShareRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2000OTDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -274,6 +274,19 @@ pub struct Form2000OTDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2000OTDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business,
+    other_party_name,
+    other_party_tin;
+    id
+);
 
 /// `(month, day, year)` of a well-formed `MM/DD/YYYY` date.
 pub(crate) fn date_parts(value: &str) -> Option<(u32, u32, i32)> {
@@ -1098,8 +1111,9 @@ mod tests {
         draft.shares[0].dst_paid_on_issue = 1_000.01;
         draft.recompute();
         assert_eq!(draft.shares_taxable_base, 1_000.01);
-        // 500.005 is 500.00499999… in binary, so toFixed(2) gives 500.00.
-        assert_eq!(draft.tax_due, 500.0);
+        // Legacy mshta toFixed rounds the shortest round-trip decimal (500.005)
+        // half up: the official page writes 500.01.
+        assert_eq!(draft.tax_due, 500.01);
         assert_eq!(
             draft.to_bir_field_map()["frm2000OT:txtTax16"],
             "50% DST PAID ON ORIGINAL ISSUE"

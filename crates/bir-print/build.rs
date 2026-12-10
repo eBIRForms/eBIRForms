@@ -89,8 +89,8 @@ fn main() {
 
     for slug in SLUGS {
         let html_path = frozen.join(slug).join("index.html");
-        let html = fs::read_to_string(&html_path).unwrap_or_else(|error| {
-            panic!("missing {}: {error}", html_path.display());
+        let html = fs::read_to_string(&html_path).unwrap_or_else(|_error| {
+            panic!("missing {}", html_path.display());
         });
         let assets = asset_names(&html);
         out.push_str("        ");

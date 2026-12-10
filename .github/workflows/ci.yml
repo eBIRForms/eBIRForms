@@ -50,7 +50,7 @@ on:
       shard:
         description: "Screen-test shard to run (nsh.yml)"
         type: choice
-        options: [ "all", "0", "1", "2" ]
+        options: [ "all", "0", "1", "2", "3" ]
         default: "all"
 
 env:
@@ -241,6 +241,12 @@ jobs:
         }
         
         echo "OPENSSL_DIR=$openssl_dir" >> $env:GITHUB_ENV
+        # openssl-src's vendored build needs a Windows Perl with its core modules.
+        # In the bash test step Git's MSYS perl is first on PATH and cannot load
+        # Params::Check there; the hosted image's Strawberry Perl can.
+        if (Test-Path "C:\Strawberry\perl\bin\perl.exe") {
+            echo "OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe" >> $env:GITHUB_ENV
+        }
         
         # Find the actual library directory
         $lib_file = Get-ChildItem -Path $openssl_dir -Filter "*crypto*.lib" -Recurse | Select-Object -First 1
@@ -324,6 +330,42 @@ jobs:
         set -o pipefail
         cargo test --locked --workspace --no-fail-fast 2>&1 | tee tmp/ci-test-logs/rust-tests.txt
 
+    # The browser print proofs are ignored in the workspace run because they need Chromium. The Linux test lane has
+    # the browser on the hosted image; run both explicitly here so a green suite really measured page bounds and the
+    # adjacent-amount overlap. A missing browser is a failure inside the tests, never a silent skip.
+    - name: Print proofs (page bounds and adjacent amounts)
+      if: ${{ success() && matrix.tests && runner.os == 'Linux' }}
+      env:
+        EBIR_TEST_ENV: "1"
+        BIR_AUTH_BYPASS: "1"
+        BIR_SFTP_DRY_RUN: "1"
+        BUWIZ_NO_KEYCHAIN: "1"
+      shell: bash
+      run: |
+        set -o pipefail
+        mkdir -p tmp/ci-test-logs
+        # GitHub's hosted ubuntu-22.04 image ships google-chrome; probe it explicitly rather than assuming PATH.
+        browser=""
+        for candidate in google-chrome chromium chromium-browser chrome; do
+          if command -v "$candidate" >/dev/null 2>&1; then browser="$candidate"; break; fi
+        done
+        if [ -z "$browser" ]; then
+          echo "Print proofs need a Chromium browser on PATH (google-chrome, chromium, chromium-browser, or chrome)." | tee -a tmp/ci-test-logs/rust-tests.txt
+          exit 1
+        fi
+        export BIR_PRINT_PROOF_BROWSER="$(command -v "$browser")"
+        "$browser" --version | tee -a tmp/ci-test-logs/rust-tests.txt
+        bounds=0 overlap=0
+        one_passed='^test result: ok\. 1 passed; 0 failed;'
+        bounds_output=tmp/ci-test-logs/print-page-bounds-proof.txt
+        cargo test --locked --workspace -- --ignored --nocapture print_pdf_text_lines_stay_within_page_bounds 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt | tee "$bounds_output" || bounds=$?
+        bounds_passed=$(grep -c "$one_passed" "$bounds_output" || true)
+        overlap_output=tmp/ci-test-logs/print-adjacent-overlap-proof.txt
+        cargo test --locked --workspace -- --ignored --nocapture adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt | tee "$overlap_output" || overlap=$?
+        overlap_passed=$(grep -c "$one_passed" "$overlap_output" || true)
+        echo "print proof statuses: page-bounds=$bounds passed=$bounds_passed adjacent-overlap=$overlap passed=$overlap_passed" | tee -a tmp/ci-test-logs/rust-tests.txt
+        test "$bounds" -eq 0 -a "$overlap" -eq 0 -a "$bounds_passed" -eq 1 -a "$overlap_passed" -eq 1
+
     - name: Summarize failing tests
       if: ${{ !cancelled() }}
       run: python scripts/ci/test_failure_summary.py tmp/ci-test-logs/python-tests.txt tmp/ci-test-logs/rust-tests.txt
@@ -392,19 +434,17 @@ jobs:
       with:
         path: buwiz-forms
 
-    # The pin lives in nsh.yml only ("change it here and nowhere else").
-    - name: Read the NSH pin from nsh.yml
+    - name: Read the kit pins
       id: pin
-      run: |
-        ref=$(sed -n 's/^  NSH_PINNED_REF: *\([0-9a-f]\{40\}\) *$/\1/p' buwiz-forms/.github/workflows/nsh.yml)
-        [ -n "$ref" ] || { echo "::error::no NSH_PINNED_REF in nsh.yml"; exit 1; }
-        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      uses: ./buwiz-forms/.github/actions/kit-pins
+      with:
+        file: buwiz-forms/nsh/kit-pins.toml
 
     - name: Check out NSH (the pinned commit, beside buwiz-forms)
       uses: actions/checkout@v4
       with:
-        repository: hexuria/nsh
-        ref: ${{ steps.pin.outputs.ref }}
+        repository: ${{ steps.pin.outputs.kit_repository }}
+        ref: ${{ steps.pin.outputs.kit_ref }}
         token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
         path: nsh
         persist-credentials: false
@@ -456,7 +496,7 @@ jobs:
     # waits on it.
     - name: Install huacnlee/cargo
       if: github.ref != 'refs/heads/main'
-      uses: ./nsh/.github/actions/cargo
+      uses: ./buwiz-forms/.github/actions/cargo
       with:
         cache: buwiz-nsh-app
         lockfiles: buwiz-forms/nsh/Cargo.lock
@@ -467,7 +507,7 @@ jobs:
       uses: actions/cache/restore@v4
       with:
         path: ~/BuwizNsh/tools
-        key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.ref }}
+        key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.kit_ref }}
 
     - name: Build the nsh command line
       if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -525,18 +565,17 @@ jobs:
       with:
         path: buwiz-forms
 
-    - name: Read the NSH pin from nsh.yml
+    - name: Read the kit pins
       id: pin
-      run: |
-        ref=$(sed -n 's/^  NSH_PINNED_REF: *\([0-9a-f]\{40\}\) *$/\1/p' buwiz-forms/.github/workflows/nsh.yml)
-        [ -n "$ref" ] || { echo "::error::no NSH_PINNED_REF in nsh.yml"; exit 1; }
-        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      uses: ./buwiz-forms/.github/actions/kit-pins
+      with:
+        file: buwiz-forms/nsh/kit-pins.toml
 
     - name: Check out NSH (the pinned commit, beside buwiz-forms)
       uses: actions/checkout@v4
       with:
-        repository: hexuria/nsh
-        ref: ${{ steps.pin.outputs.ref }}
+        repository: ${{ steps.pin.outputs.kit_repository }}
+        ref: ${{ steps.pin.outputs.kit_ref }}
         token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
         path: nsh
         persist-credentials: false
@@ -575,7 +614,7 @@ jobs:
         toolchain: 1.99.0
 
     - name: Install huacnlee/cargo
-      uses: ./nsh/.github/actions/cargo
+      uses: ./buwiz-forms/.github/actions/cargo
       with:
         cache: buwiz-nsh-app
         lockfiles: buwiz-forms/nsh/Cargo.lock
@@ -627,6 +666,9 @@ jobs:
         PR_BASE: ${{ github.event.pull_request.base.sha }}
         PR_HEAD: ${{ github.event.pull_request.head.sha }}
       run: python3 -I scripts/commit_message_paths.py range --public-log "$PR_BASE" "$PR_HEAD"
+
+    - name: Check tracked files for user-home paths
+      run: python3 -I scripts/tracked_home_paths.py
 
     - name: Decide
       id: decide
@@ -681,12 +723,19 @@ jobs:
       run: python -m unittest discover -s scripts/tests -v
 
   scripts-windows:
-    name: Python script tests (Windows)
+    name: Python script tests (Windows, shard ${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.scripts_windows == 'true'
     runs-on: windows-latest
     # A script test has hung on Windows before; without a limit a hung job holds a runner for six hours.
+    # The limit is unchanged: two shards halve the wall time instead (the suite's cost is the file count,
+    # ~57 fast files, not one runaway). scripts/sharded_unittest.py assigns by sorted position and
+    # scripts/tests/test_shard_coverage.py pins that every file lands in exactly one shard.
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
     - uses: actions/checkout@v4
 
@@ -704,7 +753,7 @@ jobs:
       run: cargo install just --version 1.45.0 --locked
 
     - name: Test Python scripts
-      run: python -m unittest discover -s scripts/tests -v
+      run: python scripts/sharded_unittest.py ${{ matrix.shard }} 2 -v
 
   # The validation-rules audits check the extracted official rule corpus
   # (rules/, bir-rules*, form_rules), a library the app does not use for

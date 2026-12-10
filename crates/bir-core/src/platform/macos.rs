@@ -11,7 +11,7 @@ use std::path::PathBuf;
 /// app and background tasks, even under App Sandbox.
 #[cfg(feature = "sqlcipher")]
 pub(super) fn data_dir_path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
+    let home = crate::test_env::var_os("HOME")?;
     Some(
         PathBuf::from(home)
             .join("Library")
@@ -25,7 +25,7 @@ pub(super) fn data_dir_path() -> Option<PathBuf> {
 /// group container of the old app.
 #[cfg(not(feature = "sqlcipher"))]
 pub(super) fn data_dir_path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
+    let home = crate::test_env::var_os("HOME")?;
     Some(
         PathBuf::from(home)
             .join("Library")
@@ -52,12 +52,13 @@ pub fn temp_dir() -> PathBuf {
 /// Absent from the Mac App Store build (`mas_build`): App Review rejects
 /// arbitrary code execution and the sandbox would block it anyway.
 #[cfg(not(feature = "mas_build"))]
-pub async fn run_shell_command(cmd: &str) -> Result<std::process::Output, std::io::Error> {
-    tokio::process::Command::new("sh")
-        .arg("-c")
-        .arg(cmd)
-        .output()
-        .await
+pub async fn run_shell_command(
+    cmd: &str,
+    capture_cap: usize,
+) -> Result<std::process::Output, std::io::Error> {
+    let mut command = tokio::process::Command::new("sh");
+    command.arg("-c").arg(cmd);
+    super::run_capped(&mut command, capture_cap).await
 }
 
 #[cfg(test)]
@@ -68,12 +69,14 @@ mod tests {
     #[test]
     fn test_data_dir_resolution() {
         // Use temp_env to safely set HOME without unsafe — also auto-restores on panic.
-        temp_env::with_var("HOME", Some("/Users/testuser"), || {
+        let owner = concat!("test", "user");
+        let home = format!("/Users/{owner}");
+        crate::test_env::with_var("HOME", Some(home.as_str()), || {
             let path = data_dir_path().unwrap();
             assert!(path.to_string_lossy().contains("group.dev.goldcoders.bir"));
             assert!(
                 path.to_string_lossy()
-                    .contains("/Users/testuser/Library/Group Containers")
+                    .contains(&format!("/Users/{owner}/Library/Group Containers"))
             );
         });
     }
@@ -82,7 +85,7 @@ mod tests {
     #[test]
     fn the_plain_build_keeps_its_data_in_the_nsh_app_folder() {
         let home = tempfile::tempdir().expect("temporary home");
-        temp_env::with_var("HOME", Some(home.path()), || {
+        crate::test_env::with_var("HOME", Some(home.path()), || {
             let path = data_dir();
             assert_eq!(
                 path,

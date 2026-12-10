@@ -8,6 +8,8 @@
 //! Its TypeScript declarations are generated from these types into `.nsh/types/ebirforms/native.d.ts`.
 
 pub mod agent;
+#[cfg(any(test, target_os = "android"))]
+mod android_privacy_policy;
 mod auth;
 mod desktop;
 #[cfg(any(test, target_os = "android"))]
@@ -23,8 +25,8 @@ mod export_archive;
 mod export_ios;
 pub mod guards;
 mod hooks;
-// Inert until A3a-2 registers its host verbs (features/accounts-and-lock/OS-LOGIN-INTERFACE.md).
-#[allow(dead_code)]
+#[cfg(any(test, target_os = "ios"))]
+mod ios_log;
 mod os_login;
 #[cfg(target_os = "android")]
 mod phone_android;
@@ -48,9 +50,11 @@ fn native(registry: &mut Registry) {
     // Desktop runners install NSH's own log facade logger only after native
     // modules register (the pin says so in nsh-linux-app/src/lib.rs): take the
     // facade first so kit log records become tracing events and pass through
-    // bir-core's redacting file writer. Android's JNI_OnLoad installs its
-    // logger before this crate can run, so this cannot replace that one at
-    // the pin; those OS-log lines never enter the app's daily file.
+    // bir-core's redacting file writer. iOS has already taken it in
+    // ios_log's pre-main constructor, which redacts each record before the
+    // unified log. Android's JNI_OnLoad installs its logger before this crate
+    // can run, so this cannot replace that one at the pin; those OS-log lines
+    // never enter the app's daily file.
     // The kit's describe program prints the sets as JSON on stdout: nothing
     // may run there that can write a line, so registration installs no
     // logging in it at all. This exe-name check is only a second layer — the
@@ -93,7 +97,8 @@ fn native(registry: &mut Registry) {
         .module::<Door>()
         .module::<agent::Agent>()
         .module::<desktop::Desktop>()
-        .module::<print::Print>();
+        .module::<print::Print>()
+        .module::<os_login::OsLogin>();
 }
 
 /// Proof that TSX reaches this crate.
@@ -211,6 +216,21 @@ impl Door {
             .collect()
     }
 
+    /// Opens the folder holding a file this app just saved. Does not boot the database or the guards.
+    pub fn reveal_in_folder(path: String) -> Result<(), String> {
+        door::reveal_in_folder(path)
+    }
+
+    /// The quarantined copy named by this database's durable recovery notice.
+    pub fn recovered_database_notice(database: String) -> Result<Option<String>, String> {
+        door::recovered_database_notice(database)
+    }
+
+    /// Dismisses this database's durable recovery notice.
+    pub fn clear_recovered_database_notice(database: String) -> Result<(), String> {
+        door::clear_recovered_database_notice(database)
+    }
+
     /// An opaque database change token; null when changes cannot be determined.
     pub fn data_change_token(system: System) -> Result<Option<String>, String> {
         prepare_door(system)?;
@@ -257,6 +277,14 @@ impl Door {
         door::use_database(&path)
     }
 
+    /// Writes a recovery notice beside a test database (`EBIR_TEST_ENV` only), so shell tests read it from disk.
+    pub fn write_recovery_notice(database: String, copy: String, unreadable: bool, system: System) -> Result<(), String> {
+        door::enter(&system.locals)?;
+        #[cfg(target_os = "android")]
+        door::prepare_android(system.data_dir)?;
+        door::write_recovery_notice_for_test(&database, &copy, unreadable)
+    }
+
     /// The quit path: stops the submission worker and closes the database. Call it once, when the app quits; every
     /// door call from this engine after it is refused. A later engine boots again, on any thread.
     pub fn shutdown(system: System) {
@@ -300,7 +328,7 @@ mod tests {
         // can write into it, the binary is always the build under test, and
         // no nested cargo build can block on the outer run's lock.
         const CHILD: &str = "NSH_DESCRIBE_STDOUT_CHILD";
-        if std::env::var_os(CHILD).is_some() {
+        if bir_core::test_env::var_os(CHILD).is_some() {
             let captured = capture_stdout_fd(|| {
                 let sets = vec![crate::__nsh_native_module()];
                 let json = nsh_core::element::description::Description::of(&sets).to_json();
@@ -345,7 +373,7 @@ mod tests {
     #[test]
     fn the_stdout_capture_passes_more_than_a_pipe_buffer() {
         const CHILD: &str = "NSH_PIPE_CAPACITY_CHILD";
-        if std::env::var_os(CHILD).is_some() {
+        if bir_core::test_env::var_os(CHILD).is_some() {
             let line = "x".repeat(1024);
             let captured = capture_stdout_fd(|| {
                 for _ in 0..256 {
@@ -448,7 +476,7 @@ mod tests {
 
         let folder = tempfile::tempdir().expect("private data folder");
         system.data_dir = Some(folder.path().to_path_buf());
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [("BIR_RELAY_URL", None), ("BIR_SFTP_DRY_RUN", Some("1"))],
             || {
                 let first = Door::status(system.clone()).expect("status needs no reactive runtime");
@@ -472,7 +500,7 @@ mod tests {
     fn bir_core_is_built_as_plain_sqlite_with_the_nsh_data_folder() {
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("probe.db");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("EBIR_TEST_ENV", Some("1")),
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
@@ -495,7 +523,7 @@ mod tests {
         );
 
         let home = tempfile::tempdir().expect("temp home");
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 ("HOME", Some(home.path().as_os_str())),
                 ("XDG_DATA_HOME", None),

@@ -42,3 +42,9 @@ export const REAL_ACTIONS: PrintActions = {
   sheetDoc: (key) => Print.sheetDoc(key),
   ...(Print.drawsSheets() ? { sheets: (key: string) => Print.sheets(key) } : {}),
 };
+
+/**
+ * What Print and Save as PDF run first, so nothing prints values still staged in a form session: the live sessions
+ * flush and sync their previews synchronously. The form session module registers it; null where no session ever loaded.
+ */
+export const printFlush: { run: (() => void) | null } = { run: null };

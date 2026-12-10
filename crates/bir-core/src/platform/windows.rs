@@ -12,7 +12,7 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 /// Uses `%LOCALAPPDATA%\Taxman\eBIRForms` following Windows conventions.
 #[cfg(feature = "sqlcipher")]
 pub(super) fn data_dir_path() -> Option<PathBuf> {
-    if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+    if let Some(local_app_data) = crate::test_env::var_os("LOCALAPPDATA") {
         return Some(
             PathBuf::from(local_app_data)
                 .join("Taxman")
@@ -21,19 +21,19 @@ pub(super) fn data_dir_path() -> Option<PathBuf> {
     }
 
     // Fallback
-    std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join(".taxman-ebir"))
+    crate::test_env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join(".taxman-ebir"))
 }
 
 /// Returns the Windows application data directory of the plain-SQLite (NSH)
 /// build: `%LOCALAPPDATA%\dev.goldcoders.bir`.
 #[cfg(not(feature = "sqlcipher"))]
 pub(super) fn data_dir_path() -> Option<PathBuf> {
-    if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+    if let Some(local_app_data) = crate::test_env::var_os("LOCALAPPDATA") {
         return Some(PathBuf::from(local_app_data).join(super::NSH_APP_ID));
     }
 
     // Fallback
-    std::env::var_os("USERPROFILE").map(|home| {
+    crate::test_env::var_os("USERPROFILE").map(|home| {
         PathBuf::from(home)
             .join("AppData")
             .join("Local")
@@ -54,11 +54,11 @@ pub fn temp_dir() -> PathBuf {
 // ── Shell Execution ──────────────────────────────────────────────────────────
 
 /// Execute a shell command using the platform's native shell.
-pub async fn run_shell_command(cmd: &str) -> Result<std::process::Output, std::io::Error> {
-    tokio::process::Command::new("cmd")
-        .creation_flags(CREATE_NO_WINDOW)
-        .arg("/c")
-        .arg(cmd)
-        .output()
-        .await
+pub async fn run_shell_command(
+    cmd: &str,
+    capture_cap: usize,
+) -> Result<std::process::Output, std::io::Error> {
+    let mut command = tokio::process::Command::new("cmd");
+    command.creation_flags(CREATE_NO_WINDOW).arg("/c").arg(cmd);
+    super::run_capped(&mut command, capture_cap).await
 }
