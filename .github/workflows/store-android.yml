@@ -137,7 +137,14 @@ jobs:
       # nsh2404.sh wrapper `just play-bundle` runs nsh through. Exactly the owner's Linux setup.
       - name: scripts/setup-linux-nsh.sh
         run: |
-          scripts/setup-linux-nsh.sh
+          # The script ends with its own check, which also wants the emulator's AVD; the runner's emulator does not list
+          # it, and a bundle needs no emulator. Every other piece it checks must be there.
+          scripts/setup-linux-nsh.sh 2>&1 | tee "$RUNNER_TEMP/setup.log" || true
+          if grep -E 'MISSING|stale|incomplete' "$RUNNER_TEMP/setup.log" | grep -vE '^ *avd:buwiz +MISSING$'; then
+            echo "::error::setup-linux-nsh.sh left a piece the bundle needs missing (above)"; exit 1
+          fi
+          grep -qE '^ *nsh android release runtime +[0-9a-f]{7}$' "$RUNNER_TEMP/setup.log" \
+            || { echo "::error::no Android release runtime at the pin"; exit 1; }
           # Build folders the bundle no longer needs (the runtimes are copies in ~/BuwizNsh/tools).
           rm -rf "$(cd .. && pwd)/nsh/target" "$HOME/BuwizNsh/target-nsh"
           df -h / | tail -1
