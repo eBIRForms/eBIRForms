@@ -1,0 +1,84 @@
+{
+  "v": 1,
+  "name": "mac-store-menu-proof",
+  "app": "bir-shell",
+  "params": {
+    "tin": "11111111400000",
+    "name": "Juana Santos (Sample)",
+    "address": "1 Sample Street",
+    "zip": "1000",
+    "rdo": "040",
+    "start_option": "new-tp-start-opt-none",
+    "year": "2026",
+    "amount": "1234.56",
+    "amount_shown": "1,234.56"
+  },
+  "recipes": [
+    {
+      "name": "video-sign-in",
+      "file": "video-sign-in.json",
+      "sign_in": true,
+      "required": true,
+      "accounts": "mock"
+    },
+    {
+      "name": "setup-start",
+      "file": "setup-start.wants",
+      "required": true
+    },
+    {
+      "name": "sign-up",
+      "file": "sign-up.wants",
+      "required": true,
+      "resolve": {
+        "tin_field": {
+          "role": [
+            "textbox",
+            "textfield"
+          ],
+          "name_regex": "^TIN, 9 digits",
+          "before_first_use": true
+        }
+      }
+    },
+    {
+      "name": "tax-year",
+      "file": "tax-year.wants",
+      "required": true
+    },
+    {
+      "name": "menu-catalog-window",
+      "file": "menu-catalog-window.json",
+      "required": true,
+      "needs_cli": "0.4.1"
+    },
+    {
+      "name": "menu-view",
+      "file": "menu-view.json",
+      "required": true
+    },
+    {
+      "name": "menu-file",
+      "file": "menu-file.json",
+      "required": true
+    },
+    {
+      "name": "menu-settings",
+      "file": "menu-settings.json",
+      "required": true
+    },
+    {
+      "name": "menu-quit",
+      "file": "menu-quit.json",
+      "required": true,
+      "resolve": {
+        "quit_key": {
+          "keybinding_chords": [
+            "cmd-q",
+            "command-q"
+          ]
+        }
+      }
+    }
+  ]
+}

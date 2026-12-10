@@ -1,0 +1,125 @@
+{
+ "suite": "store-shots-apple",
+ "target": "macos",
+ "started": "20261210-051036",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261210-051036-apple-5958",
+ "cli_version": "0.5.0",
+ "app_commit": "b02e339a",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261210-051036-cd93575a",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261210-051036-cd93575a/rooms/e19ff97b809b1393604319f4d90c47a9/bir_data.db",
+ "recipes": [
+  {
+   "name": "store-orientation-start",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  },
+  {
+   "name": "store-sign-in",
+   "status": "pass",
+   "ms": 5464,
+   "note": null,
+   "file": "agent-recipes/e2e/store-sign-in-mock-desktop.json"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 653,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7427,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6604,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "store-seed-forms",
+   "status": "pass",
+   "ms": 13348,
+   "note": null,
+   "file": "agent-recipes/e2e/store-seed-forms.json"
+  },
+  {
+   "name": "store-seed-facts",
+   "status": "pass",
+   "ms": 235,
+   "note": null,
+   "file": "agent-recipes/e2e/store-seed-facts.json"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 2739,
+   "note": null,
+   "file": "agent-recipes/e2e/store-open-2551q.wants"
+  },
+  {
+   "name": "store-capture",
+   "status": "pass",
+   "ms": 24206,
+   "note": null,
+   "file": "agent-recipes/e2e/store-capture-desktop.json"
+  },
+  {
+   "name": "store-print-close",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  },
+  {
+   "name": "store-capture-after-print",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  },
+  {
+   "name": "store-capture-landscape",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  },
+  {
+   "name": "store-orientation-finish",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  }
+ ]
+}

@@ -1,0 +1,308 @@
+{
+  "proof": "mac-store-1.0.0",
+  "created_utc": "2026-12-10T13:39:36Z",
+  "app_commit": "b02e339ac299c7249bc53f218778987414ebd013",
+  "target": "macos",
+  "driver": "gpui-agent-cli 0.5.0",
+  "accounts": "mock loopback account server at 127.0.0.1:3008",
+  "taxpayer_media": "invented only; video uses Juana Santos (Sample), store shots use Sampaguita Trading (Sample), TIN 11111111400000",
+  "safety": {
+    "env": "BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1; mock-account mode required BIR_AUTH_BYPASS=0 and refused BIR_AUTH_BYPASS=1",
+    "live_send": "BIR_SFTP_LIVE never set",
+    "production": "no production relay, account server, BIR, real TIN, or owner data"
+  },
+  "screenshots": {
+    "runner": "python3 scripts/store_shots_apple_run.py macos (just e2e macos store-shots-apple --accounts mock)",
+    "runner_result": "8 pass, 5 skipped desktop-inapplicable orientation/phone variants",
+    "capture_note": "the VM backing scale is 1, so 1440x900 opaque captures were resized to the required 2880x1800 opaque RGB PNGs with sips; scripts/store_shots_apple_check.py validates size, bit depth 8, colour type 2 and no transparency",
+    "files": [
+      {
+        "path": "screenshots/form-filled.png",
+        "bytes": 442776,
+        "sha256": "f42d3db836f1e42cbb3fc50ae0c3622c37f876efa0842f210cfc5c0de1ad1184"
+      },
+      {
+        "path": "screenshots/form-library.png",
+        "bytes": 316648,
+        "sha256": "320d9c517dca08ab7f292b4b722831289fb3c54d8772081614f5f714034a7e77"
+      },
+      {
+        "path": "screenshots/home.png",
+        "bytes": 404011,
+        "sha256": "ffdb07f53a932e0eb8a2b33b88d4b424456f10abeb223870717cf7cea15d1d05"
+      },
+      {
+        "path": "screenshots/print-preview.png",
+        "bytes": 911589,
+        "sha256": "6c9667f6af9afcfe17b2143057493d2e3d46392b2a4942a6f6e05e713b341c63"
+      },
+      {
+        "path": "screenshots/profile.png",
+        "bytes": 406685,
+        "sha256": "ecd0813afbbda53669bd670ca2d94ebeefec7b27d788cfc13f5d347e1b8591d8"
+      },
+      {
+        "path": "screenshots/settings.png",
+        "bytes": 338484,
+        "sha256": "aa1eb6fa48f1a1d450baf47b295cceae3427161f3480c8a94ee5b038b1a54b84"
+      },
+      {
+        "path": "screenshots/sign-in.png",
+        "bytes": 245168,
+        "sha256": "ac6ac028bde1b325834e73abc309146dc892eb5d45ed6e374867654bffafe62b"
+      },
+      {
+        "path": "screenshots/totals.png",
+        "bytes": 521013,
+        "sha256": "fd44f00dc8de68f4cb68d381f19592172609c5fc7344709bbbedfb781a45abba"
+      }
+    ]
+  },
+  "video": {
+    "file": "mac-store-1.0.0-demo.mp4",
+    "duration_seconds": 37.766667,
+    "runner_result": "video-suite 7 pass",
+    "flow": "mock sign-in, set PIN, create practice taxpayer, open 2551Q, type value, Check, print preview"
+  },
+  "menu": {
+    "runner_result": "menu-suite 9 pass",
+    "physical_menu_open": "not supported by gpui-agent-cli 0.5.0",
+    "action_path": "catalogued menu shortcuts were fired through the installed NSMenu by performActionForItemAtIndex (the AppKit menu-item action path), not OS HID",
+    "runtime_catalog": "evidence/menu-keybindings.json",
+    "results": {
+      "eBIRForms > About eBIRForms": {
+        "status": "not testable with gpui-agent-cli 0.5.0",
+        "reason": "no shortcut, so the pinned driver does not catalogue it; no direct menu-action op exists",
+        "code": "nsh/shell/desktop/menu_model.ts:330, nsh/shell/desktop/actions.ts:242-244"
+      },
+      "eBIRForms > Settings…": {
+        "status": "pass",
+        "proof": "menu-settings recipe; settings-appearance appeared",
+        "menu_builder": "nsh/shell/desktop/menu_model.ts:332",
+        "action": "nsh/shell/desktop/actions.ts:245-247"
+      },
+      "eBIRForms > Quit eBIRForms": {
+        "status": "pass",
+        "proof": "menu-quit recipe; connection closed, the runner relaunched the same scratch device, owner PIN unlocked it",
+        "menu_builder": "nsh/shell/desktop/menu_model.ts:340",
+        "action": "nsh/shell/desktop/actions.ts:292-294"
+      },
+      "File > New Return…": {
+        "status": "pass",
+        "proof": "menu-file recipe; new-return dialog opened and cancelled",
+        "menu_builder": "nsh/shell/desktop/menu_model.ts:348-349",
+        "action": "nsh/shell/desktop/actions.ts:248-250"
+      },
+      "View > Command Palette…": {
+        "status": "pass",
+        "proof": "menu-view recipe; palette-input appeared",
+        "menu_builder": "nsh/shell/desktop/menu_model.ts:400",
+        "action": "nsh/shell/desktop/actions.ts:271-273"
+      },
+      "View > Toggle Sidebar": {
+        "status": "pass",
+        "proof": "menu-view recipe; nav-home disappeared and returned on the second menu action",
+        "menu_builder": "nsh/shell/desktop/menu_model.ts:395",
+        "action": "nsh/shell/desktop/actions.ts:259-261"
+      },
+      "Edit menu": {
+        "status": "not testable with gpui-agent-cli 0.5.0",
+        "reason": "role items all catalogue as menu.Edit/#0; the driver cannot disambiguate most of them"
+      },
+      "Window menu": {
+        "status": "not testable with gpui-agent-cli 0.5.0",
+        "reason": "minimize is a tag-0 role item; Bring All to Front has no shortcut and is uncatalogued"
+      },
+      "Help menu": {
+        "status": "not testable with gpui-agent-cli 0.5.0",
+        "reason": "macOS Help items have no shortcuts and are uncatalogued"
+      },
+      "Profiles menu": {
+        "status": "not testable with gpui-agent-cli 0.5.0",
+        "reason": "profile and New tax profile items have no shortcuts and are uncatalogued"
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "evidence/menu-keybindings.json",
+      "bytes": 4038,
+      "sha256": "fc6133c15fb34ea3a0ef3c32c649921244411757930eee7aba5a8849bf0bc7cd"
+    },
+    {
+      "path": "evidence/menu-runner-report.json",
+      "bytes": 2129,
+      "sha256": "0fedb155839815d3213bfb9636ccde04cf3a5c85fc78ae81deca7b3bd9dea140"
+    },
+    {
+      "path": "evidence/menu-runner-report.md",
+      "bytes": 723,
+      "sha256": "972e7e265ebbe03d72fc3a5ab1be4926b84ab582a095a651e985e9441512d921"
+    },
+    {
+      "path": "evidence/store-shots-runner-report.json",
+      "bytes": 2623,
+      "sha256": "1d23b16e74cc945c6f45a5ddff440859c988283fdfd541962c06716a7f0d395f"
+    },
+    {
+      "path": "evidence/store-shots-runner-report.md",
+      "bytes": 1049,
+      "sha256": "3125ffd142cb50d95365c139278a5fe9da0735d52bb1fea3fed48a96e5690026"
+    },
+    {
+      "path": "evidence/video-runner-report.json",
+      "bytes": 1834,
+      "sha256": "98737fd8d7fd4078778695b74b7751202f88daf0d104691c918dd8fe732db882"
+    },
+    {
+      "path": "evidence/video-runner-report.md",
+      "bytes": 645,
+      "sha256": "f44d10108f7e9f059f9c01afe0794fc21c791141f427d238ae4898cbc255453e"
+    },
+    {
+      "path": "mac-store-1.0.0-demo.mp4",
+      "bytes": 2192958,
+      "sha256": "a906819cf4eb4fe575c26174c669eba8ed5cc50db7780e80143f1d3fc2d27a11"
+    },
+    {
+      "path": "recipes/fill-check-print.json",
+      "bytes": 2204,
+      "sha256": "adb4a100ae45347e69a9e909a8a0bfd76175be53c3d1eb846863eb44d003b5f1"
+    },
+    {
+      "path": "recipes/menu-catalog-window.json",
+      "bytes": 588,
+      "sha256": "1e6d5707df2646c50340599d4f197b1f48e90bbb6853537f90d288339e2dfcc4"
+    },
+    {
+      "path": "recipes/menu-file.json",
+      "bytes": 1004,
+      "sha256": "0f9b0fda224affd2568212bf8656a7848d53f00a222d8b57b861d7de5245ab97"
+    },
+    {
+      "path": "recipes/menu-quit.json",
+      "bytes": 1056,
+      "sha256": "ec2a05666d3b0d66b363aafe61478db83f9e0d4c2e350e8b0003bf19dcb2cfbe"
+    },
+    {
+      "path": "recipes/menu-settings.json",
+      "bytes": 645,
+      "sha256": "1e328d05fbfdc6c25db88ff4009c78f0fe0a0caad1f9e3cc96b868b976640c9c"
+    },
+    {
+      "path": "recipes/menu-suite.json",
+      "bytes": 1702,
+      "sha256": "329011492370323a54049cafab22132b51ad235e3e1d0d5a376f09160d445306"
+    },
+    {
+      "path": "recipes/menu-view.json",
+      "bytes": 1875,
+      "sha256": "2ab0d122745a7d57e6459ee01d9d58ea8cc505efd71b2310f333991c847ec7f1"
+    },
+    {
+      "path": "recipes/open-2551q.wants",
+      "bytes": 225,
+      "sha256": "3a33b495b298c36cd0b1accf75b777c065f3a7d43ca27f8a01e39073e6300929"
+    },
+    {
+      "path": "recipes/profile-facts.wants",
+      "bytes": 459,
+      "sha256": "f546d23a5ba1ee0cf784b8ac2c1bf86220e4d5b91c924d3c40fa851cc3d4e8c1"
+    },
+    {
+      "path": "recipes/setup-start.wants",
+      "bytes": 224,
+      "sha256": "0740e221efc29f81c9c96c52e3af3080cd246741c513ae6ff4ecf344a51e4005"
+    },
+    {
+      "path": "recipes/sign-up.wants",
+      "bytes": 1210,
+      "sha256": "023740984b5a3a7ab782f38dd7d014ff9f351a206f50f3bce7267cf0837b2a86"
+    },
+    {
+      "path": "recipes/store-capture-desktop.json",
+      "bytes": 4267,
+      "sha256": "0a3ed6d668a4f56876f48d6185d3c955f5757b526cbe7ba4e38f21b4ebbefe57"
+    },
+    {
+      "path": "recipes/store-open-2551q.wants",
+      "bytes": 620,
+      "sha256": "686b1879c3c93ab71a014ce0fe38bef34267fac1a2ceeae2ee502d127b67098f"
+    },
+    {
+      "path": "recipes/store-seed-facts.json",
+      "bytes": 1288,
+      "sha256": "7f2415246d527e877ac1e6a54b5be126ca1d577249bb3394e8da56a5dcb1be03"
+    },
+    {
+      "path": "recipes/store-seed-forms.json",
+      "bytes": 2112,
+      "sha256": "195f43e141f9548840fca63bcc02da6a20c02fb6b2646ac8719f41496c2e31a0"
+    },
+    {
+      "path": "recipes/store-shots-apple.json",
+      "bytes": 2992,
+      "sha256": "ae642e6568cd6bfdb9dc4f90140548be3c32667b9717065d8a9b53ebf60a7ced"
+    },
+    {
+      "path": "recipes/store-sign-in-mock-desktop.json",
+      "bytes": 1355,
+      "sha256": "7ebf8d04bca5156a86cc0b39792c5fd6d10a2c7f9234370d737bf6b79a50ae64"
+    },
+    {
+      "path": "recipes/tax-year.wants",
+      "bytes": 1099,
+      "sha256": "19067d47582ab8bc50b21b49797f47664a829621c6c5998ee595c886b7c5ffb8"
+    },
+    {
+      "path": "recipes/video-sign-in.json",
+      "bytes": 1355,
+      "sha256": "7ebf8d04bca5156a86cc0b39792c5fd6d10a2c7f9234370d737bf6b79a50ae64"
+    },
+    {
+      "path": "recipes/video-suite.json",
+      "bytes": 1481,
+      "sha256": "50e2c09e365498ce34aa45013700b84f75df6445732c664d829e357713ac8f5f"
+    },
+    {
+      "path": "screenshots/form-filled.png",
+      "bytes": 442776,
+      "sha256": "f42d3db836f1e42cbb3fc50ae0c3622c37f876efa0842f210cfc5c0de1ad1184"
+    },
+    {
+      "path": "screenshots/form-library.png",
+      "bytes": 316648,
+      "sha256": "320d9c517dca08ab7f292b4b722831289fb3c54d8772081614f5f714034a7e77"
+    },
+    {
+      "path": "screenshots/home.png",
+      "bytes": 404011,
+      "sha256": "ffdb07f53a932e0eb8a2b33b88d4b424456f10abeb223870717cf7cea15d1d05"
+    },
+    {
+      "path": "screenshots/print-preview.png",
+      "bytes": 911589,
+      "sha256": "6c9667f6af9afcfe17b2143057493d2e3d46392b2a4942a6f6e05e713b341c63"
+    },
+    {
+      "path": "screenshots/profile.png",
+      "bytes": 406685,
+      "sha256": "ecd0813afbbda53669bd670ca2d94ebeefec7b27d788cfc13f5d347e1b8591d8"
+    },
+    {
+      "path": "screenshots/settings.png",
+      "bytes": 338484,
+      "sha256": "aa1eb6fa48f1a1d450baf47b295cceae3427161f3480c8a94ee5b038b1a54b84"
+    },
+    {
+      "path": "screenshots/sign-in.png",
+      "bytes": 245168,
+      "sha256": "ac6ac028bde1b325834e73abc309146dc892eb5d45ed6e374867654bffafe62b"
+    },
+    {
+      "path": "screenshots/totals.png",
+      "bytes": 521013,
+      "sha256": "fd44f00dc8de68f4cb68d381f19592172609c5fc7344709bbbedfb781a45abba"
+    }
+  ]
+}

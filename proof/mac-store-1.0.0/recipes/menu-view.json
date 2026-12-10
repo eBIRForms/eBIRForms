@@ -1,0 +1,92 @@
+{
+  "v": 1,
+  "name": "mac-store-menu-view",
+  "app": "bir-shell",
+  "steps": [
+    {
+      "id": "library-shown",
+      "op": "wait_until",
+      "target": "library-search",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "palette-menu-action",
+      "op": "keybinding",
+      "binding": "menu.View/Command Palette…#159",
+      "chord": "cmd-k",
+      "scope": "global",
+      "needs": [
+        "library-shown"
+      ]
+    },
+    {
+      "id": "palette-shown",
+      "op": "wait_until",
+      "target": "palette-input",
+      "timeout_ms": 5000,
+      "needs": [
+        "palette-menu-action"
+      ],
+      "screenshot": true
+    },
+    {
+      "id": "palette-close",
+      "op": "key",
+      "target": "palette-input",
+      "key": "Escape",
+      "needs": [
+        "palette-shown"
+      ]
+    },
+    {
+      "id": "palette-gone",
+      "op": "wait_until",
+      "target": "palette-input",
+      "exists": false,
+      "timeout_ms": 5000,
+      "needs": [
+        "palette-close"
+      ]
+    },
+    {
+      "id": "sidebar-hide-menu-action",
+      "op": "keybinding",
+      "binding": "menu.View/Toggle Sidebar#155",
+      "chord": "cmd-b",
+      "scope": "global",
+      "needs": [
+        "palette-gone"
+      ]
+    },
+    {
+      "id": "sidebar-hidden",
+      "op": "wait_until",
+      "target": "nav-home",
+      "exists": false,
+      "timeout_ms": 5000,
+      "needs": [
+        "sidebar-hide-menu-action"
+      ]
+    },
+    {
+      "id": "sidebar-show-menu-action",
+      "op": "keybinding",
+      "binding": "menu.View/Toggle Sidebar#155",
+      "chord": "cmd-b",
+      "scope": "global",
+      "needs": [
+        "sidebar-hidden"
+      ]
+    },
+    {
+      "id": "sidebar-shown",
+      "op": "wait_until",
+      "target": "nav-home",
+      "timeout_ms": 5000,
+      "needs": [
+        "sidebar-show-menu-action"
+      ],
+      "screenshot": true
+    }
+  ]
+}

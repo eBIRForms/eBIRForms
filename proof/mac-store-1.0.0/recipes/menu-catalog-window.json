@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "name": "mac-store-menu-catalog-window",
+  "app": "bir-shell",
+  "steps": [
+    {
+      "id": "library-open",
+      "op": "click",
+      "target": "nav-library"
+    },
+    {
+      "id": "library-search-shown",
+      "op": "wait_until",
+      "target": "library-search",
+      "timeout_ms": 5000,
+      "needs": [
+        "library-open"
+      ]
+    },
+    {
+      "id": "catalog-window",
+      "op": "type",
+      "target": "library-search",
+      "text": "mmmmmmmmmmmmmmmmmmmm",
+      "key_delay_ms": 500,
+      "needs": [
+        "library-search-shown"
+      ]
+    }
+  ]
+}

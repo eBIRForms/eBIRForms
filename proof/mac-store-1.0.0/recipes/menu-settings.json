@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "name": "mac-store-menu-settings",
+  "app": "bir-shell",
+  "steps": [
+    {
+      "id": "home-shown",
+      "op": "wait_until",
+      "target": "nav-home",
+      "timeout_ms": 20000
+    },
+    {
+      "id": "settings-menu-action",
+      "op": "keybinding",
+      "binding": "menu.eBIRForms/Settings…#148",
+      "chord": "cmd-,",
+      "scope": "global",
+      "needs": [
+        "home-shown"
+      ]
+    },
+    {
+      "id": "settings-shown",
+      "op": "wait_until",
+      "target": "settings-appearance",
+      "timeout_ms": 5000,
+      "needs": [
+        "settings-menu-action"
+      ],
+      "screenshot": true
+    }
+  ]
+}

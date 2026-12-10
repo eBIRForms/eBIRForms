@@ -1,0 +1,101 @@
+{
+  "v": 1,
+  "name": "mac-store-fill-check-print",
+  "app": "bir-shell",
+  "params": ["amount", "amount_shown"],
+  "steps": [
+    {
+      "id": "form-shown",
+      "op": "wait_until",
+      "target": "form-page",
+      "timeout_ms": 20000
+    },
+    {
+      "id": "form-clear-pager",
+      "op": "scroll",
+      "target": "form-scroll",
+      "dy": 5000,
+      "needs": ["form-shown"]
+    },
+    {
+      "id": "scroll-part-two",
+      "op": "scroll",
+      "target": "form-scroll",
+      "dy": 600,
+      "needs": ["form-clear-pager"]
+    },
+    {
+      "id": "open-part-two",
+      "op": "click",
+      "target": "fp-part-2-toggle",
+      "needs": ["scroll-part-two"]
+    },
+    {
+      "id": "part-two-shown",
+      "op": "wait_until",
+      "target": "fp-frm2551Qv2018:txt16",
+      "timeout_ms": 5000,
+      "needs": ["open-part-two"]
+    },
+    {
+      "id": "scroll-amount-row",
+      "op": "scroll",
+      "target": "form-scroll",
+      "dy": 540,
+      "needs": ["part-two-shown"]
+    },
+    {
+      "id": "amount-focus",
+      "op": "click",
+      "target": "fp-frm2551Qv2018:txt15",
+      "needs": ["scroll-amount-row"]
+    },
+    {
+      "id": "amount-type",
+      "op": "type",
+      "target": "fp-frm2551Qv2018:txt15",
+      "text": "$amount",
+      "key_delay_ms": 80,
+      "needs": ["amount-focus"]
+    },
+    {
+      "id": "amount-blur",
+      "op": "click",
+      "target": "fp-frm2551Qv2018:txt17Specify",
+      "needs": ["amount-type"]
+    },
+    {
+      "id": "amount-proved",
+      "op": "assert",
+      "target": "fp-frm2551Qv2018:txt15",
+      "value": "$amount_shown",
+      "needs": ["amount-blur"]
+    },
+    {
+      "id": "check",
+      "op": "press",
+      "target": "fp-check",
+      "needs": ["amount-proved"]
+    },
+    {
+      "id": "print-open",
+      "op": "click",
+      "target": "fp-print",
+      "needs": ["check"]
+    },
+    {
+      "id": "print-window-shown",
+      "op": "wait_until",
+      "target": "print-window",
+      "timeout_ms": 20000,
+      "needs": ["print-open"]
+    },
+    {
+      "id": "print-sheet-shown",
+      "op": "wait_until",
+      "target": "print-sheet-loaded",
+      "timeout_ms": 20000,
+      "needs": ["print-window-shown"]
+    }
+  ]
+}

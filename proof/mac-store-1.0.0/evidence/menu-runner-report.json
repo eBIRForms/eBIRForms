@@ -1,0 +1,97 @@
+{
+ "suite": "menu-suite",
+ "target": "macos",
+ "started": "20261210-053702",
+ "out": "/private/tmp/menu-proof-complete-e2e",
+ "cli_version": "0.5.0",
+ "app_commit": "b02e339a",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261210-053702-cba14348",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261210-053702-cba14348/rooms/26165868f7e192a4389b5fd3aba51dc5/bir_data.db",
+ "recipes": [
+  {
+   "name": "video-sign-in",
+   "status": "pass",
+   "ms": 5224,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/video-sign-in.json"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 582,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 6931,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6230,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/tax-year.wants"
+  },
+  {
+   "name": "menu-catalog-window",
+   "status": "pass",
+   "ms": 11179,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/menu-catalog-window.json"
+  },
+  {
+   "name": "menu-view",
+   "status": "pass",
+   "ms": 1873,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/menu-view.json"
+  },
+  {
+   "name": "menu-file",
+   "status": "pass",
+   "ms": 1184,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/menu-file.json"
+  },
+  {
+   "name": "menu-settings",
+   "status": "pass",
+   "ms": 380,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/menu-settings.json"
+  },
+  {
+   "name": "menu-quit",
+   "status": "pass",
+   "ms": 6444,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/menu-quit.json"
+  }
+ ]
+}

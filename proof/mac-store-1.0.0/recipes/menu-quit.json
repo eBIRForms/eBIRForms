@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "name": "mac-store-menu-quit",
+  "app": "bir-shell",
+  "params": [
+    "quit_key",
+    "owner_pin"
+  ],
+  "steps": [
+    {
+      "id": "settings-still-shown",
+      "op": "wait_until",
+      "target": "settings-appearance",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "quit-menu-action",
+      "op": "keybinding",
+      "binding": "$quit_key",
+      "chord": "cmd-q",
+      "scope": "global",
+      "confirm": true
+    },
+    {
+      "id": "relaunch",
+      "op": "relaunch"
+    },
+    {
+      "id": "quit-proved-by-relaunch",
+      "op": "wait_until",
+      "target": "owner-lock-page",
+      "timeout_ms": 20000,
+      "screenshot": true
+    },
+    {
+      "id": "owner-pin-type",
+      "op": "type",
+      "target": "owner-lock-pin",
+      "text": "$owner_pin",
+      "needs": [
+        "quit-proved-by-relaunch"
+      ]
+    },
+    {
+      "id": "same-room-home",
+      "op": "wait_until",
+      "target": "nav-home",
+      "timeout_ms": 10000,
+      "needs": [
+        "owner-pin-type"
+      ],
+      "screenshot": true
+    }
+  ]
+}

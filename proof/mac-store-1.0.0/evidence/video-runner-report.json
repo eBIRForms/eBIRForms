@@ -1,0 +1,83 @@
+{
+ "suite": "video-suite",
+ "target": "macos",
+ "started": "20261210-052224",
+ "out": "/private/tmp/video-recorded-e2e",
+ "cli_version": "0.5.0",
+ "app_commit": "b02e339a",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261210-052224-285a1244",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261210-052224-285a1244/rooms/caf2a365d84b086a46f08fd6a5a41bb2/bir_data.db",
+ "recipes": [
+  {
+   "name": "video-sign-in",
+   "status": "pass",
+   "ms": 5038,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/video-sign-in.json"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 578,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7071,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6048,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/tax-year.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 59,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/profile-facts.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 1914,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/open-2551q.wants"
+  },
+  {
+   "name": "fill-check-print",
+   "status": "pass",
+   "ms": 21329,
+   "note": null,
+   "file": "proof/mac-store-1.0.0/recipes/fill-check-print.json"
+  }
+ ]
+}
