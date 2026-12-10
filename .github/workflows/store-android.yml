@@ -1,0 +1,274 @@
+# The Google Play bundle (.aab) for eBIRForms, built on a GitHub runner the way the owner's `just play-bundle <build>`
+# builds it on Linux (docs/platforms/android.md, "On Linux, a verification build"): scripts/setup-linux-nsh.sh makes the
+# pinned nsh CLI and NSH's Android release runtime (nsh/kit-pins.toml), then the recipe itself runs, with every early
+# refusal it makes and the bundle check at its end (scripts/android_bundle.py: com.buwiz.ebirforms, the versionCode,
+# target API 36 from nsh.json, backup off, a release library, Gmail Connect off). Nothing here builds with STORE_GMAIL.
+#
+# Then, only when both secrets exist, it signs the bundle the way `just play-sign` does (play_sign_guard.py's private
+# copy, jarsigner SHA256withRSA, the fixed alias "upload" that `just play-upload-key` makes):
+#   PLAY_UPLOAD_KEYSTORE       the upload key file (upload.jks, PKCS12), base64
+#   PLAY_UPLOAD_KEY_PASSWORD   its password (keytool's PKCS12: the store and the key share it)
+# Without them the artifact is the UNSIGNED bundle, as play-bundle leaves it, and the job says so.
+#
+# Artifacts (7 days): the bundle, a universal APK made by bundletool from that same bundle for sideloaded testing
+# (signed with the upload key; without it, with a throwaway key made in this job, which Play never sees), and SHA256SUMS.
+name: Store Android bundle
+
+on:
+  push:
+    branches: [store-build/android]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The app commit, branch or tag to build
+        required: true
+        default: main
+        type: string
+      build:
+        description: versionCode (the build number, 1 to 2100000000; App Store Connect's counter, docs/VERSIONING.md)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-android-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      # Whether signing can happen; the values themselves reach only the steps that use them.
+      HAVE_UPLOAD_KEY: ${{ secrets.PLAY_UPLOAD_KEYSTORE != '' && secrets.PLAY_UPLOAD_KEY_PASSWORD != '' }}
+      BUNDLETOOL_VERSION: 1.18.3
+      BUNDLETOOL_SHA256: a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'main' }}
+          persist-credentials: false
+
+      # The NSH runtimes, the app's two release libraries (fat LTO) and the Android SDK need more room than the
+      # image leaves. The image's own Android SDK goes too: setup-linux-nsh.sh installs the one it wants in ~/Android/Sdk.
+      - name: Make room
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/android /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft \
+            /opt/google /usr/lib/jvm/temurin-8* /usr/lib/jvm/temurin-11* /usr/lib/jvm/temurin-21* /usr/lib/jvm/temurin-25* || true
+          docker image prune -af >/dev/null
+          sdk="$HOME/Android/Sdk"
+          {
+            echo "ANDROID_HOME=$sdk"
+            echo "ANDROID_SDK_ROOT=$sdk"
+            echo "ANDROID_NDK_HOME=$sdk/ndk/27.2.12479018"
+            echo "ANDROID_NDK_ROOT=$sdk/ndk/27.2.12479018"
+            echo "ANDROID_NDK=$sdk/ndk/27.2.12479018"
+            echo "ANDROID_NDK_LATEST_HOME=$sdk/ndk/27.2.12479018"
+          } >> "$GITHUB_ENV"
+          df -h / | tail -1
+
+      - name: The build number
+        id: build
+        env:
+          INPUT_BUILD: ${{ inputs.build }}
+        run: |
+          build="$INPUT_BUILD"
+          if [ -z "$build" ]; then
+            # A push has no input: the number `just play-bundle` takes without one, App Store Connect's next
+            # (scripts/bump_build.py --print-next), which the next step asks for.
+            echo "need_asc=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The recipe's own reading of its argument: digits only, 1 to 2100000000, no leading zero.
+          parsed="$(python3 scripts/play_bundle_guard.py args -- "$build")"
+          echo "build=${parsed% *}" >> "$GITHUB_OUTPUT"
+
+      - name: App Store Connect's next build number (push runs)
+        id: asc
+        if: steps.build.outputs.need_asc == '1'
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APP_STORE_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/asc-key.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$APPLE_API_KEY_P8" > "$key"
+          python3 -m venv "$RUNNER_TEMP/asc"
+          "$RUNNER_TEMP/asc/bin/pip" install -q 'pyjwt[crypto]' requests
+          next="$(APP_STORE_P8_PATH="$key" "$RUNNER_TEMP/asc/bin/python" scripts/bump_build.py --print-next)"
+          parsed="$(python3 scripts/play_bundle_guard.py args -- "$next")"
+          echo "build=${parsed% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Rust toolchain (rust-toolchain.toml) and just
+        run: |
+          channel="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal -c rustfmt -c clippy
+          rustup show active-toolchain
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      # The pinned nsh CLI (built in the Ubuntu 24.04 image), the Android SDK pieces nsh.json asks for (platform
+      # android-<targetSdk>, NDK 27.2), the Rust Android targets, NSH's Android runtimes recorded at the pin, and the
+      # nsh2404.sh wrapper `just play-bundle` runs nsh through. Exactly the owner's Linux setup.
+      - name: scripts/setup-linux-nsh.sh
+        run: |
+          scripts/setup-linux-nsh.sh
+          # Build folders the bundle no longer needs (the runtimes are copies in ~/BuwizNsh/tools).
+          rm -rf "$(cd .. && pwd)/nsh/target" "$HOME/BuwizNsh/target-nsh"
+          df -h / | tail -1
+
+      - name: just play-bundle
+        env:
+          BUILD: ${{ steps.build.outputs.build || steps.asc.outputs.build }}
+        run: |
+          # Store builds carry no Google client, no server address and no development settings: none is set here, and
+          # the recipe unsets them anyway and refuses what it can see before the build.
+          unset STORE_GMAIL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL BUWIZ_ANDROID_DEV BUWIZ_ANDROID_DEV_ENV
+          just play-bundle "$BUILD"
+          df -h / | tail -1
+
+      # The guards the Apple store uploads run, applied to this bundle: no Google client in any file (store_gmail.py, the
+      # switch off), and no test driver (agent_upload_guard.py's marker, linked only by the `agent` feature).
+      - name: No Google client, no test driver
+        id: found
+        env:
+          BUILD: ${{ steps.build.outputs.build || steps.asc.outputs.build }}
+        run: |
+          unset STORE_GMAIL
+          version="$(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)"/\1/')"
+          aab="target/release-artifacts/eBIRForms-Android-$version-$BUILD.aab"
+          [ -f "$aab" ] || { echo "::error::no $aab"; exit 1; }
+          python3 scripts/store_gmail.py check "$aab"
+          marker="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import agent_upload_guard as g; print(g.AGENT_MARKER.decode())')"
+          for abi in arm64-v8a armeabi-v7a; do
+            unzip -p "$aab" "base/lib/$abi/libnsh.so" > "$RUNNER_TEMP/libnsh.so"
+            [ -s "$RUNNER_TEMP/libnsh.so" ] || { echo "::error::no $abi libnsh.so"; exit 1; }
+            if grep -aF "$marker" "$RUNNER_TEMP/libnsh.so" >/dev/null; then
+              echo "::error::$abi libnsh.so holds the agent's marker ($marker): an agent build"; exit 1
+            fi
+          done
+          rm -f "$RUNNER_TEMP/libnsh.so"
+          echo "no agent marker ($marker) in either libnsh.so"
+          echo "aab=$aab" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Sign with the upload key (just play-sign)
+        id: sign
+        if: env.HAVE_UPLOAD_KEY == 'true'
+        env:
+          AAB: ${{ steps.found.outputs.aab }}
+          PLAY_UPLOAD_KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
+          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          umask 077
+          keydir="$RUNNER_TEMP/upload-key"
+          mkdir -p "$keydir"
+          KEYSTORE="$keydir/upload.jks"
+          printf '%s' "$PLAY_UPLOAD_KEYSTORE_B64" | base64 --decode --ignore-garbage > "$KEYSTORE"
+          unset PLAY_UPLOAD_KEYSTORE_B64
+          JDK="$JAVA_HOME/bin"
+          # The alias `just play-upload-key` gives the key and `just play-sign` signs with.
+          "$JDK/keytool" -list -keystore "$KEYSTORE" -storepass:env PLAY_UPLOAD_KEY_PASSWORD -alias upload >/dev/null \
+            || { echo "::error::PLAY_UPLOAD_KEYSTORE has no key 'upload' that PLAY_UPLOAD_KEY_PASSWORD opens"; exit 1; }
+          if unzip -Z1 "$AAB" | grep '^META-INF/' >/dev/null; then
+            echo "::error::$AAB is already signed"; exit 1
+          fi
+          STAGE="$(python3 scripts/play_sign_guard.py stage "$AAB")"
+          COPY="${STAGE% *}"; SHA="${STAGE##* }"
+          SIGNED="${AAB%.aab}-signed.aab"
+          python3 scripts/play_sign_guard.py verify "$COPY" "$SHA" || { rm -rf "$(dirname "$COPY")"; exit 1; }
+          "$JDK/jarsigner" -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KEYSTORE" \
+            -storepass:env PLAY_UPLOAD_KEY_PASSWORD -keypass:env PLAY_UPLOAD_KEY_PASSWORD "$COPY" upload
+          "$JDK/jarsigner" -verify "$COPY" | grep "jar verified" >/dev/null || { rm -rf "$(dirname "$COPY")"; echo "::error::the signed copy does not verify"; exit 1; }
+          cp "$COPY" "$SIGNED"
+          rm -rf "$(dirname "$COPY")"
+          echo "signed=$SIGNED" >> "$GITHUB_OUTPUT"
+          echo "$SIGNED: signed with the upload key"
+
+      # A universal APK from the same bundle, for installing straight on a phone. Signed with the upload key when it is
+      # here; otherwise with a throwaway key made now (a test install only: uninstall it before installing from Play).
+      - name: Universal APK (bundletool)
+        id: apk
+        env:
+          AAB: ${{ steps.sign.outputs.signed || steps.found.outputs.aab }}
+          PLAY_UPLOAD_KEY_PASSWORD: ${{ env.HAVE_UPLOAD_KEY == 'true' && secrets.PLAY_UPLOAD_KEY_PASSWORD || '' }}
+        run: |
+          umask 077
+          bt="$RUNNER_TEMP/bundletool.jar"
+          curl -fsSL -o "$bt" "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+          echo "$BUNDLETOOL_SHA256  $bt" | sha256sum -c -
+          keydir="$RUNNER_TEMP/apk-key"; mkdir -p "$keydir"
+          if [ "$HAVE_UPLOAD_KEY" = true ]; then
+            ks="$RUNNER_TEMP/upload-key/upload.jks"; alias=upload; suffix=universal
+            printf '%s' "$PLAY_UPLOAD_KEY_PASSWORD" > "$keydir/pass"
+          else
+            ks="$keydir/throwaway.jks"; alias=throwaway; suffix=universal-testkey
+            openssl rand -hex 24 > "$keydir/pass"
+            "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$ks" -storetype PKCS12 -alias "$alias" -keyalg RSA -keysize 2048 \
+              -validity 30 -dname "CN=eBIRForms CI throwaway test key" -storepass:file "$keydir/pass" -keypass:file "$keydir/pass" >/dev/null 2>&1
+          fi
+          unset PLAY_UPLOAD_KEY_PASSWORD
+          base="$(basename "${AAB%.aab}")"; base="${base%-signed}"
+          out="$RUNNER_TEMP/apks"; rm -rf "$out"; mkdir -p "$out"
+          java -jar "$bt" build-apks --mode=universal --bundle="$AAB" --output="$out/u.apks" \
+            --ks="$ks" --ks-key-alias="$alias" --ks-pass="file:$keydir/pass" --key-pass="file:$keydir/pass"
+          rm -rf "$keydir"
+          unzip -q -o "$out/u.apks" universal.apk -d "$out"
+          apk="target/release-artifacts/$base-$suffix.apk"
+          mv "$out/universal.apk" "$apk"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+          ls -l "$apk"
+
+      - name: Collect the artifact
+        id: collect
+        env:
+          AAB: ${{ steps.sign.outputs.signed || steps.found.outputs.aab }}
+          APK: ${{ steps.apk.outputs.apk }}
+        run: |
+          dir="$RUNNER_TEMP/out"; rm -rf "$dir"; mkdir -p "$dir"
+          cp "$AAB" "$dir/"
+          [ -z "$APK" ] || cp "$APK" "$dir/"
+          (cd "$dir" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "${AAB%.aab}")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.collect.outputs.name }}
+          path: ${{ steps.collect.outputs.dir }}/*
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Remove keys
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/upload-key" "$RUNNER_TEMP/apk-key" "$RUNNER_TEMP/asc-key.p8" "$RUNNER_TEMP"/play-sign-* /tmp/play-sign-*
+
+      # Last line: the bundle check on exactly what was published.
+      - name: Result
+        env:
+          AAB: ${{ steps.sign.outputs.signed || steps.found.outputs.aab }}
+          BUILD: ${{ steps.build.outputs.build || steps.asc.outputs.build }}
+          SIGNED: ${{ steps.sign.outputs.signed != '' }}
+        run: |
+          unset STORE_GMAIL
+          sdk="$(python3 -c 'import json; print(json.load(open("nsh/nsh.json"))["android"]["targetSdk"])')"
+          if [ "$SIGNED" = true ]; then state="SIGNED with the upload key (alias upload)"
+          else state="UNSIGNED: no PLAY_UPLOAD_KEYSTORE/PLAY_UPLOAD_KEY_PASSWORD secrets; sign it with just play-sign before uploading"; fi
+          line="$(python3 scripts/android_bundle.py check "$AAB" --package com.buwiz.ebirforms --version-code "$BUILD" --target-sdk "$sdk")"
+          {
+            echo "### $(basename "$AAB")"
+            echo
+            echo "- $state"
+            echo "- app commit $(git rev-parse HEAD)"
+            echo "- $line"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$(basename "$AAB"): $state"
+          echo "$line"
