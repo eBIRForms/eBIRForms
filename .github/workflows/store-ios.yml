@@ -161,6 +161,15 @@ jobs:
           # Apple's WWDR intermediate, so the identity validates (public certificate).
           curl -fsSL -o "$RUNNER_TEMP/AppleWWDRCAG3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer \
             && security import "$RUNNER_TEMP/AppleWWDRCAG3.cer" -k "$KEYCHAIN_PATH" -t cert -f x509 -A >/dev/null 2>&1 || true
+          # A password set from a pipe can carry a trailing newline or spaces: if the secret as stored fails and its trimmed
+          # form opens the p12, the trimmed form is used (never printed).
+          trimmed="$(printf '%s' "$APPLE_DISTRIBUTION_PASSWORD" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          if [ "$trimmed" != "$APPLE_DISTRIBUTION_PASSWORD" ] && ! openssl pkcs12 -in "$P12" -passin env:APPLE_DISTRIBUTION_PASSWORD -noout >/dev/null 2>&1 \
+            && APPLE_DISTRIBUTION_PASSWORD="$trimmed" openssl pkcs12 -in "$P12" -passin env:APPLE_DISTRIBUTION_PASSWORD -noout >/dev/null 2>&1; then
+            echo "::warning title=APPLE_DISTRIBUTION_PASSWORD has surrounding whitespace::The stored password has a trailing newline or spaces; the trimmed password opens the p12 and is used."
+            APPLE_DISTRIBUTION_PASSWORD="$trimmed"
+          fi
+          unset trimmed
           import() { security import "$1" -P "$APPLE_DISTRIBUTION_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH" -T /usr/bin/codesign -T /usr/bin/security; }
           if ! import "$P12" 2> "$RUNNER_TEMP/import.err"; then
             echo "security import refused the p12: $(cat "$RUNNER_TEMP/import.err")" >&2
