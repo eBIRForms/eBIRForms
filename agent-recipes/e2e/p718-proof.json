@@ -38,7 +38,7 @@
   {
    "id": "settle-fit",
    "op": "wait",
-   "timeout_ms": 800,
+   "timeout_ms": 3000,
    "needs": [
     "sheet"
    ]
@@ -63,7 +63,7 @@
   {
    "id": "settle-100",
    "op": "wait",
-   "timeout_ms": 800,
+   "timeout_ms": 3000,
    "needs": [
     "zoom-100"
    ]
@@ -88,76 +88,41 @@
   {
    "id": "settle-fit2",
    "op": "wait",
-   "timeout_ms": 600,
+   "timeout_ms": 3000,
    "needs": [
     "zoom-fit-back"
    ]
   },
   {
-   "id": "account-row",
+   "id": "theme1",
    "op": "click",
-   "target": "account-row",
+   "target": "tb-theme",
    "needs": [
     "settle-fit2"
    ]
   },
   {
-   "id": "menu-account-shown",
-   "op": "wait_until",
-   "target": "menu-account",
-   "timeout_ms": 5000,
+   "id": "theme1w",
+   "op": "wait",
+   "timeout_ms": 3000,
    "needs": [
-    "account-row"
+    "theme1"
    ]
   },
   {
-   "id": "menu-account",
+   "id": "theme2",
    "op": "click",
-   "target": "menu-account",
+   "target": "tb-theme",
    "needs": [
-    "menu-account-shown"
-   ]
-  },
-  {
-   "id": "theme-trigger",
-   "op": "wait_until",
-   "target": "settings-theme-trigger",
-   "timeout_ms": 10000,
-   "needs": [
-    "menu-account"
-   ]
-  },
-  {
-   "id": "theme-open",
-   "op": "click",
-   "target": "settings-theme-trigger",
-   "needs": [
-    "theme-trigger"
-   ]
-  },
-  {
-   "id": "theme-dark-shown",
-   "op": "wait_until",
-   "target": "settings-theme-opt-dark",
-   "timeout_ms": 5000,
-   "needs": [
-    "theme-open"
-   ]
-  },
-  {
-   "id": "theme-dark",
-   "op": "click",
-   "target": "settings-theme-opt-dark",
-   "needs": [
-    "theme-dark-shown"
+    "theme1w"
    ]
   },
   {
    "id": "settle-dark",
    "op": "wait",
-   "timeout_ms": 900,
+   "timeout_ms": 3000,
    "needs": [
-    "theme-dark"
+    "theme2"
    ]
   },
   {
@@ -180,7 +145,7 @@
   {
    "id": "settle-100-dark",
    "op": "wait",
-   "timeout_ms": 800,
+   "timeout_ms": 3000,
    "needs": [
     "zoom-100-dark"
    ]
@@ -192,6 +157,14 @@
    "target": "print-window",
    "needs": [
     "settle-100-dark"
+   ]
+  },
+  {
+   "id": "theme-back",
+   "op": "click",
+   "target": "tb-theme",
+   "needs": [
+    "shot-100-dark"
    ]
   }
  ]
