@@ -7,6 +7,8 @@ The fixtures are the protobuf manifests `aapt2 link --proto-format` (build-tools
   has it, debuggable).
 """
 
+from __future__ import annotations
+
 import io
 import sys
 import tempfile
@@ -262,14 +264,27 @@ def proto_element(name: str, attrs: dict[str, str], children: list[bytes] = ()) 
     return body
 
 
+def proto_intent(action: str | None, mime_types: list[str] | tuple[str, ...] = ()) -> bytes:
+    """One `<intent>` query element, with its action and optional data mime types."""
+    children = []
+    if action is not None:
+        children.append(proto_element("action", {"name": action}))
+    for mime_type in mime_types:
+        children.append(proto_element("data", {"mimeType": mime_type}))
+    return proto_element("intent", {}, children)
+
+
 def proto_manifest(*, package="com.buwiz.ebirforms", version_code="27", target_sdk="36",
-                   uses_permissions=(), permissions=()) -> bytes:
-    """A minimal but well-formed protobuf manifest: the Play fixture's shape with chosen permission entries."""
+                   uses_permissions=(), permissions=(), queries=()) -> bytes:
+    """A minimal but well-formed protobuf manifest: the Play fixture's shape with chosen permission/query entries."""
     sdk = proto_element("uses-sdk", {"minSdkVersion": "26", "targetSdkVersion": target_sdk})
     app = proto_element("application", {"allowBackup": "false", "dataExtractionRules": "@xml/nsh_no_backup"})
-    children = [proto_field(1, proto_element("manifest", {}, []))]  # placeholder, rebuilt below
-    top = [sdk, app]
-    top = [proto_element("uses-permission", {"name": name}) for name in uses_permissions] +           [proto_element("permission", attrs) for attrs in permissions] + [sdk, app]
+    top = [proto_element("uses-permission", {"name": name}) for name in uses_permissions]
+    top += [proto_element("permission", attrs) for attrs in permissions]
+    top.append(sdk)
+    if queries:
+        top.append(proto_element("queries", {}, list(queries)))
+    top.append(app)
     root = proto_element("manifest", {"!package": package, "versionCode": version_code}, top)
     return proto_field(1, root)
 
@@ -336,6 +351,42 @@ class PermissionTests(unittest.TestCase):
                                                {"name": self.RECEIVER, "protectionLevel": "normal"}])
         problems = self.check(manifest)
         self.assertTrue(any("signature" in p for p in problems), problems)
+
+    def test_the_two_store_intent_queries_pass(self):
+        manifest = proto_manifest(
+            uses_permissions=["android.permission.INTERNET"],
+            queries=[proto_intent("android.intent.action.PROCESS_TEXT", ["text/plain"]),
+                     proto_intent("android.media.action.IMAGE_CAPTURE")])
+        self.assertEqual(self.check(manifest), [])
+
+    def test_an_unknown_intent_query_action_is_refused(self):
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"],
+                                  queries=[proto_intent("android.intent.action.VIEW")])
+        problems = self.check(manifest)
+        self.assertTrue(any("PROCESS_TEXT and IMAGE_CAPTURE" in p for p in problems), problems)
+
+    def test_a_package_query_is_refused(self):
+        package = proto_element("package", {"name": "com.example.other"})
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"], queries=[package])
+        problems = self.check(manifest)
+        self.assertTrue(any("not one of the store's intent queries" in p for p in problems), problems)
+
+    def test_a_process_text_query_with_the_wrong_data_is_refused(self):
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"],
+                                  queries=[proto_intent("android.intent.action.PROCESS_TEXT", ["image/*"])])
+        problems = self.check(manifest)
+        self.assertTrue(any("PROCESS_TEXT and IMAGE_CAPTURE" in p for p in problems), problems)
+
+    def test_an_image_capture_query_with_data_is_refused(self):
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"],
+                                  queries=[proto_intent("android.media.action.IMAGE_CAPTURE", ["image/*"])])
+        problems = self.check(manifest)
+        self.assertTrue(any("PROCESS_TEXT and IMAGE_CAPTURE" in p for p in problems), problems)
+
+    def test_an_intent_query_without_an_action_is_refused(self):
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"], queries=[proto_intent(None)])
+        problems = self.check(manifest)
+        self.assertTrue(any("no action" in p for p in problems), problems)
 
     def test_a_third_unknown_permission_is_still_refused(self):
         manifest = proto_manifest(uses_permissions=["android.permission.INTERNET", "android.permission.CAMERA"])

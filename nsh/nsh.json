@@ -46,7 +46,8 @@
       "UIDeviceFamily": [
         1,
         2
-      ]
+      ],
+      "NSCameraUsageDescription": "eBIRForms uses the camera only when you take a photo of your TIN ID, a government ID, Form 2303 or a selfie to send for verification."
     },
     "launchScreen": {
       "background": {
