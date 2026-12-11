@@ -53,15 +53,16 @@ bir-app-api  print_sheet::prepare_html_for + static_html::staticize
 Only what the pipeline writes — it is not a general HTML parser:
 
 - `.sheet` per printed page (`data-preview-label`, `flow` flag, paper size),
-  `.page` form boxes with the fit `transform` folded into an affine `[a..f]`.
+  `.page` form boxes with the page's fit folded into an affine `[a..f]`.
 - `.rl` SVG rule layer, in document order: `<rect fill>` and `<image href>`
   (base64 PNG data URLs) with `matrix(...)` transforms.
 - `.t` caption runs and `.fi.fs` field values: position, box, font family /
   size / weight / italic / color, text-align, exact baseline positioning,
   transform-origin, and `letter-spacing` (matched via canvas measureText scaling).
-- `<style>` blocks: `#id` transform overrides, `.sheet>.page` fit transform,
-  `.fhN` font classes, `.fi.fs`/`.fc` flex alignment, comb `.s` slots,
-  `data-overflow-of` cell insets.
+- `<style>` blocks: `#id` transform overrides, the `.sheet>.page` fit in both
+  forms the paper CSS writes (`transform` with margins; `zoom` with auto
+  margins on Windows and Android), `.fhN` font classes, `.fi.fs`/`.fc` flex
+  alignment, comb `.s` slots, `data-overflow-of` cell insets.
 
 ## Known gaps vs a browser
 
@@ -85,8 +86,9 @@ form (or after the frozen HTML changes):
 
 1. `cargo test -p nsh-app-ebirforms sheetdoc` — the parser tests include a real
    sheet; add a dump of the new form's static HTML as a fixture if its markup
-   exercises new CSS (see `dump_static_sheet` in `sheetdoc.rs` for how the
-   1604C fixture was made: fill a return, print-preview it, save the HTML).
+   exercises new CSS (see `dump_static_sheet` in `sheetdoc.rs`, an ignored
+   test run by name with `-- --ignored`, for how the 1604C fixture was made:
+   fill a return, print-preview it, save the HTML).
 2. `just nsh-test` — headless suites, incl. `PreviewWindow.test.tsx`.
 3. `just nsh-shots nshhtml` then `just nsh-shots print` — real windows, PNGs in
    `~/BuwizNsh/evidence/`. Compare the canvas sheet against the WebView path

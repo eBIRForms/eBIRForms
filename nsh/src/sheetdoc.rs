@@ -10,8 +10,9 @@
 //! pixels move to NSH.
 //!
 //! The parser reads only what the pipeline writes: `bir-print`'s frozen sheets,
-//! `print_sheet::prepare_html_for`'s paper CSS and per-form overrides, and
-//! `static_html::staticize`'s span conversion. Coordinates stay in points
+//! `print_sheet::prepare_html_for`'s paper CSS (the page's fit in both forms
+//! it writes, `transform` and `zoom`: see `PageFit`) and per-form overrides,
+//! and `static_html::staticize`'s span conversion. Coordinates stay in points
 //! end to end; the TSX side scales the whole sheet onto the window.
 //!
 //! Known gaps against a browser: `letter-spacing` and `word-spacing` are not
@@ -398,7 +399,7 @@ struct SheetCss {
     overrides: BTreeMap<String, String>,
     /// `.sheet` declarations (width, height, padding).
     sheet: BTreeMap<String, String>,
-    /// `.sheet>.page` declarations (transform, transform-origin, margin).
+    /// `.sheet>.page` declarations: the page's fit, read by `PageFit`.
     page_fit: BTreeMap<String, String>,
     /// `.fi.fs[data-overflow-of]` inset, when the sheet writes one.
     overflow_inset: Option<[f64; 4]>,
@@ -493,6 +494,66 @@ fn sheet_css(html: &str) -> SheetCss {
         }
     }
     css
+}
+
+/// How the `.sheet>.page` rule fits a form page onto its paper. The paper CSS
+/// (`bir-print`'s `print_html`) writes the rule in the form the host's web
+/// engine prints by, and both forms put the same scaled page at the same place.
+#[derive(Debug)]
+enum PageFit {
+    /// WebKit hosts (macOS, Linux, iOS):
+    /// `transform:scale(s);transform-origin:0 0;margin:0 0 -Bpt Lpt`. A
+    /// transform keeps the page's own layout box, so the rule centres it with
+    /// `L` and pulls its bottom edge up by `B`, what the scale shrinks.
+    Transform {
+        transform: Affine,
+        /// `transform-origin` as written; percentages resolve against the page.
+        origin: String,
+        /// `[top, right, bottom, left]`.
+        margin: [f64; 4],
+    },
+    /// Chromium hosts (Windows, Android): `zoom:s;margin:0 auto`. Zoom scales
+    /// the layout box itself and the auto margins centre it.
+    Zoom(f64),
+}
+
+impl PageFit {
+    fn from_rule(rule: &BTreeMap<String, String>) -> Self {
+        // The paper CSS writes the zoom factor as a plain number.
+        if let Some(zoom) = rule.get("zoom").map(|v| pt(v)).filter(|zoom| *zoom > 0.0) {
+            return PageFit::Zoom(zoom);
+        }
+        PageFit::Transform {
+            transform: rule.get("transform").map(|v| parse_transform(v)).unwrap_or(IDENTITY),
+            origin: rule.get("transform-origin").cloned().unwrap_or_else(|| "0 0".to_owned()),
+            margin: rule.get("margin").map(|v| parse_box(v)).unwrap_or([0.0; 4]),
+        }
+    }
+
+    /// The margins `[top, right, bottom, left]` of a `page_w` x `page_h` page
+    /// in the block flow of paper `sheet_w` wide. The zoom form's are the ones
+    /// the transform form writes out for the same scale, so the rest of the
+    /// layout is one path.
+    fn margin(&self, page_w: f64, page_h: f64, sheet_w: f64) -> [f64; 4] {
+        match self {
+            PageFit::Transform { margin, .. } => *margin,
+            PageFit::Zoom(zoom) => [
+                0.0,
+                0.0,
+                -(1.0 - zoom) * page_h,
+                ((sheet_w - page_w * zoom) / 2.0).max(0.0),
+            ],
+        }
+    }
+
+    /// The page's transform, and its origin in points from the page's top-left.
+    fn transform(&self, page_w: f64, page_h: f64) -> (Affine, [f64; 2]) {
+        match self {
+            // The page's own size resolves `transform-origin` percentages.
+            PageFit::Transform { transform, origin, .. } => (*transform, parse_origin(origin, page_w, page_h)),
+            PageFit::Zoom(zoom) => ([*zoom, 0.0, 0.0, *zoom, 0.0, 0.0], [0.0, 0.0]),
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ the tokenizer
@@ -644,9 +705,7 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
     let sheet_w = css.sheet.get("width").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(595.28);
     let sheet_h = css.sheet.get("height").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(840.89);
     let pad_top = css.sheet.get("padding-top").map(|v| pt(v)).unwrap_or(0.0);
-    let page_margin = css.page_fit.get("margin").map(|v| parse_box(v)).unwrap_or([0.0; 4]);
-    let fit_transform = css.page_fit.get("transform").map(|v| parse_transform(v)).unwrap_or(IDENTITY);
-    let fit_origin_raw = css.page_fit.get("transform-origin").map(|v| v.as_str()).unwrap_or("0 0");
+    let fit = PageFit::from_rule(&css.page_fit);
 
     let mut at = 0usize;
     while at < body.len() {
@@ -680,7 +739,7 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
             match frame.kind {
                 Kind::Caption => emit_caption(&mut doc, &css, frame, &stack),
                 Kind::Field => emit_field(&mut doc, &css, frame, &stack),
-                Kind::Page => close_page(&mut doc, frame, fit_transform, fit_origin_raw),
+                Kind::Page => close_page(&mut doc, frame, &fit),
                 Kind::Cell => close_cell(&mut doc, writers, frame),
                 _ => {}
             }
@@ -699,7 +758,7 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
             }
             "rect" => emit_rule(&mut doc, &stack, false, &list),
             "image" => emit_rule(&mut doc, &stack, true, &list),
-            "div" => open_div(&mut doc, &mut stack, &list, sheet_w, sheet_h, pad_top, &page_margin),
+            "div" => open_div(&mut doc, &mut stack, &list, sheet_w, sheet_h, pad_top, &fit),
             "span" => open_span(&mut stack, &list),
             _ => {
                 if !is_void(&name) && !tag.ends_with("/>") {
@@ -726,7 +785,7 @@ fn open_div(
     sheet_w: f64,
     sheet_h: f64,
     pad_top: f64,
-    page_margin: &[f64; 4],
+    fit: &PageFit,
 ) {
     let classes: Vec<String> = attr(list, "class").unwrap_or("").split_whitespace().map(str::to_owned).collect();
     let has = |name: &str| classes.iter().any(|c| c == name);
@@ -763,7 +822,7 @@ fn open_div(
         f.kind = Kind::Page;
         f.bw = f.style.get("width").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(612.0);
         f.bh = f.style.get("height").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(936.0);
-        f.margin = *page_margin;
+        f.margin = fit.margin(f.bw, f.bh, sheet_w);
         // Block flow inside the sheet: the border box starts below the
         // collapsed margin under the previous page.
         if let Some(sheet_frame) = stack.iter_mut().rev().find(|g| g.kind == Kind::Sheet) {
@@ -890,10 +949,8 @@ fn emit_rule(doc: &mut SheetDoc, stack: &[Frame], image: bool, list: &[(String, 
 
 /// The `.page` closes: fold its layout position, the `.sheet>.page` transform,
 /// origin and margins into the form-page -> sheet affine.
-fn close_page(doc: &mut SheetDoc, frame: Frame, fit: Affine, fit_origin_raw: &str) {
-    // The page's own size resolves `transform-origin` percentages.
-    let origin = parse_origin(fit_origin_raw, frame.bw, frame.bh);
-    let m = fit;
+fn close_page(doc: &mut SheetDoc, frame: Frame, fit: &PageFit) {
+    let (m, origin) = fit.transform(frame.bw, frame.bh);
     // visual = pos + O + M*(p - O); the constant term is pos + O - M*O.
     let m_ox = m[0] * origin[0] + m[2] * origin[1] + m[4];
     let m_oy = m[1] * origin[0] + m[3] * origin[1] + m[5];
@@ -1167,9 +1224,11 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
 mod tests {
     use super::*;
 
-    /// Scratch helper: writes the staticized sheet of `slug` with `fields`
-    /// to `/tmp/sheet-<slug>.html` for inspection while building the parser.
+    /// Scratch helper, run by name with `-- --ignored`: writes the staticized
+    /// sheet of each slug to the system's temporary folder as
+    /// `sheet-<slug>.html`, for inspection while building the parser.
     #[test]
+    #[ignore = "writes sheets to the temporary folder for inspection; run by name"]
     fn dump_static_sheet() {
         let fields = std::collections::BTreeMap::new();
         for slug in ["1604c-2018", "0605-1999", "2551q-2018"] {
@@ -1178,9 +1237,9 @@ mod tests {
             let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
                 slug, &html, true,
             ));
-            let path = format!("/tmp/sheet-{slug}.html");
+            let path = std::env::temp_dir().join(format!("sheet-{slug}.html"));
             std::fs::write(&path, &html).expect("write dump");
-            eprintln!("wrote {path} ({} bytes)", html.len());
+            eprintln!("wrote {} ({} bytes)", path.display(), html.len());
         }
     }
 
@@ -1239,6 +1298,45 @@ mod tests {
         assert_eq!(cell_field.text, "AB");
     }
 
+    /// The paper CSS fits the page by `zoom` with auto margins on Windows and
+    /// Android, and by `transform` with written-out margins elsewhere
+    /// (`print_html`'s `page_scale_rule`). Either form puts the page, and the
+    /// page after it, at the same place.
+    #[test]
+    fn the_zoom_fit_lands_where_the_transform_fit_does() {
+        let fits = |rule: &str| -> Vec<[f64; 6]> {
+            let html = format!(
+                r##"<!doctype html><html><head><style>
+.sheet {{ width:595.28pt;height:840.89pt;padding-top:10pt }}
+.sheet>.page {{ {rule} }}
+</style></head>
+<body><div class="sheet"><div class="page page-1" style="width:612pt;height:936pt"></div><div class="page page-2" style="width:612pt;height:936pt"></div></div></body></html>"##
+            );
+            parse(&html).sheets[0].pages.iter().map(|page| page.transform).collect()
+        };
+        let by_transform = fits("transform:scale(0.5);transform-origin:0 0;margin:0 0 -468pt 144.64pt");
+        let by_zoom = fits("zoom:0.5;margin:0 auto");
+        assert_eq!(by_zoom.len(), 2);
+        assert_eq!(by_transform.len(), 2);
+        for (zoom, transform) in by_zoom.iter().zip(&by_transform) {
+            for (z, t) in zoom.iter().zip(transform) {
+                assert!((z - t).abs() < 1e-9, "zoom {by_zoom:?} against transform {by_transform:?}");
+            }
+        }
+        // Half size, centred on the 595.28pt paper under its 10pt top padding;
+        // the second page starts where the first one's scaled box ends.
+        assert!((by_zoom[0][0] - 0.5).abs() < 1e-9);
+        assert!((by_zoom[0][3] - 0.5).abs() < 1e-9);
+        assert!((by_zoom[0][4] - 144.64).abs() < 1e-9);
+        assert!((by_zoom[0][5] - 10.0).abs() < 1e-9);
+        assert!((by_zoom[1][5] - 478.0).abs() < 1e-9);
+        // The factor the paper CSS writes for a Folio page on A4.
+        let folio = fits("zoom:0.8781;margin:0 auto;break-after:auto;page-break-after:auto");
+        assert!((folio[0][0] - 0.8781).abs() < 1e-9);
+        assert!((folio[0][4] - 28.9414).abs() < 1e-9);
+        assert!((folio[0][5] - 10.0).abs() < 1e-9);
+    }
+
     /// The real 1604C sheet parses to one page with its full census.
     #[test]
     fn parses_the_real_1604c_sheet() {
@@ -1271,9 +1369,12 @@ mod tests {
         let cap = page.texts.iter().find(|t| t.id == "p1t0").expect("p1t0");
         assert!(cap.text.contains("REPUBLIC OF THE PHILIPPINES"), "{}", cap.text);
         assert!((cap.transform[0] - 0.97357).abs() < 1e-4, "override scaleX: {}", cap.transform[0]);
-        // Sheet is A4, page is Folio scaled on.
+        // Sheet is A4, page is Folio scaled on, centred under the top padding:
+        // the same place whichever form of the fit this host's paper CSS writes.
         assert!((sheet.width - 595.28).abs() < 0.01);
         assert!((page.transform[0] - 0.8781).abs() < 1e-3);
+        assert!((page.transform[4] - 28.945).abs() < 0.01, "left: {}", page.transform[4]);
+        assert!((page.transform[5] - 10.0).abs() < 0.01, "top: {}", page.transform[5]);
     }
 
     #[test]
