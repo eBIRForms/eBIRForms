@@ -1,0 +1,45 @@
+{
+ "suite": "p716-other-suite",
+ "target": "macos",
+ "started": "20261211-105521",
+ "out": "macos-20261211-105521",
+ "cli_version": "0.5.0",
+ "app_commit": "20a2f4a9",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-other-form",
+   "status": "pass",
+   "ms": 206,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "other-form",
+   "status": "pass",
+   "ms": 8840,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other.json"
+  }
+ ]
+}
