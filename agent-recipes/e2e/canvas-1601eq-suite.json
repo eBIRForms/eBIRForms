@@ -22,19 +22,7 @@
    "name": "fill-1601eq",
    "file": "canvas-1601eq-fill.json",
    "required": true,
-   "needs_cli": "0.4.1",
-   "may_scroll": [
-    "set-amended",
-    "set-withheld",
-    "set-sheets",
-    "nav-p1",
-    "set-cat",
-    "nav-p2",
-    "set-tax20",
-    "blur-tax20",
-    "set-tax21",
-    "blur-tax21"
-   ]
+   "needs_cli": "0.4.1"
   },
   {
    "name": "sheet-1601eq",
