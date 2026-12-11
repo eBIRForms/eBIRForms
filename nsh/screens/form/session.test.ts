@@ -5,8 +5,9 @@ import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { todoRows, type TodoPart } from "../../lib/todo";
 import type { SchemaItem } from "./contract";
-import { controlGroups, dateRanges, onePeriods } from "./schema";
+import { controlGroups, dateRanges, onePeriods, splitOptionKey } from "./schema";
 import { focusPreviewTarget, resolvePreviewCell, storedPreviewKey } from "../print/focusBridge";
+import { Print } from "../print/native";
 import { FormSession, bindError, type FormTarget } from "./session";
 
 // The first form call of a process builds every form's schema; a test's JS call has 2 s on the headless runner, a file's load 10 s.
@@ -655,6 +656,102 @@ test("Form guide: the page of a stored return owns its preview as it opens, with
   expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
   expect(focusPreviewTarget(key, tin!)).toBe(false);
   q2.dispose();
+});
+
+test("Form guide: a page that goes takes only its own bridge, and a page opened over another gives the answer back as it closes", async () => {
+  const s = await opened();
+  expect(s.isSaved()).toBe(true);
+  const key = storedPreviewKey(s.draft()) ?? "";
+  const hover = () => resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1");
+  const tin = hover();
+  expect(tin).not.toBe(null);
+  // The page is made again before the old one goes, so the old page's leave runs last: the new page keeps answering.
+  const again = await opened();
+  s.dispose();
+  expect(hover()).not.toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(true);
+  expect(again.rowHighlight(tin!.rowId)().seq).toBeGreaterThan(0);
+  expect(s.rowHighlight(tin!.rowId)().seq).toBe(0);
+  // Another return's page opens over it: Q1's preview is not the page on top's. It closes, and Q1's page, still
+  // open beneath, answers the hover and the click again.
+  const q2 = await opened({ ...Q1, period: 2 });
+  expect(hover()).toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(false);
+  q2.dispose();
+  const seq = again.rowHighlight(tin!.rowId)().seq;
+  expect(hover()).not.toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(true);
+  expect(again.rowHighlight(tin!.rowId)().seq).toBeGreaterThan(seq);
+  again.dispose();
+  expect(hover()).toBe(null);
+});
+
+test("Form guide: the preview a sample's Print opened is the page's only while the page shows that sample", async () => {
+  createDemoTaxpayer();
+  // A headless session has no preview window: Print previews "natively" here, so print() goes on to the host's door.
+  const native = Print as unknown as { previewsNatively: () => boolean };
+  const realNative = native.previewsNatively;
+  native.previewsNatively = () => true;
+  // The key the host gives the sample's preview, read off the door's own answer.
+  const door = bir as unknown as { screen_form_print_sample: (...args: unknown[]) => { preview_key: string } };
+  const realPrint = door.screen_form_print_sample;
+  let key = "";
+  door.screen_form_print_sample = (...args: unknown[]) => {
+    const printed = realPrint(...args);
+    key = printed.preview_key;
+    return printed;
+  };
+  const s = await opened({ tin: DEMO.tin, formCode: "2551Q", year: 0, period: 0, mode: "sample" });
+  try {
+    s.print();
+    await s.idle();
+    // A sample has no stored row: its preview's key is the one its Print returned, and the page owns that preview.
+    expect(key).not.toBe("");
+    expect(storedPreviewKey(s.draft())).toBe(null);
+    expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).not.toBe(null);
+    // The page now shows the stored Q1 return (as when the filer loads the return the sample's period already has).
+    // The sample's preview, still open, is not that return's; the return's own preview is the page's with no Print.
+    expect(await s.open(Q1)).toBe(null);
+    await s.idle();
+    expect(s.isSaved()).toBe(true);
+    expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+    expect(focusPreviewTarget(key, { groupId: "tin", mode: "multi", rowId: "0:0" })).toBe(false);
+    expect(resolvePreviewCell(storedPreviewKey(s.draft()) ?? "", "p1c20", "frm2551Qv2018:txtTIN1")).not.toBe(null);
+  } finally {
+    door.screen_form_print_sample = realPrint;
+    native.previewsNatively = realNative;
+    s.dispose();
+  }
+});
+
+test("preview click mapping: a tick box among several names its own control, a radio its group and a checkbox itself", () => {
+  // An item that draws a radio group and checkboxes (as 1600WP's and 1707's ATC picks do).
+  const field = (k: string, t: "chk" | "radio" | "text", grp?: string) => ({ k, l: k, t, ...(grp ? { grp } : {}) });
+  const item: SchemaItem = { no: "", l: "Alphanumeric Tax Code", p: 1, f: [field("chkA", "chk"), field("chkB", "chk"), field("pickA", "radio"), field("pickB", "radio"), field("note", "text")] };
+  // A checkbox is a box of its own: its own key, never the radio group's.
+  expect(splitOptionKey(item, "3:2", "chkA")).toBe("chkA");
+  expect(splitOptionKey(item, "3:2", "chkB")).toBe("chkB");
+  // A radio is its one-answer group.
+  expect(splitOptionKey(item, "3:2", "pickA")).toBe("radio:3:2");
+  expect(splitOptionKey(item, "3:2", "pickB")).toBe("radio:3:2");
+  // Each answer is a key of the very control rows.tsx draws for that box: the focus and the pulse go by these keys.
+  const controls = controlGroups(item, "3:2");
+  for (const key of ["chkA", "chkB", "pickA", "pickB"]) {
+    const named = splitOptionKey(item, "3:2", key) ?? "";
+    expect(named).not.toBe("");
+    expect(controls.find((c) => c.members.includes(key))?.keys ?? []).toContain(named);
+  }
+  // A text box, a key the item does not have, and a lone tick box are no split options.
+  expect(splitOptionKey(item, "3:2", "note")).toBe(null);
+  expect(splitOptionKey(item, "3:2", "other")).toBe(null);
+  const lone: SchemaItem = { no: "", l: "One of each", p: 1, f: [field("only", "chk"), field("single", "radio")] };
+  expect(splitOptionKey(lone, "0:0", "only")).toBe(null);
+  expect(splitOptionKey(lone, "0:0", "single")).toBe(null);
+  // An item of two one-answer groups beside its checkboxes: the first group keeps the row's id, the second takes "-g1".
+  const two: SchemaItem = { no: "", l: "Two groups", p: 1, f: [field("a1", "radio", "a"), field("a2", "radio", "a"), field("b1", "radio", "b"), field("b2", "radio", "b"), field("c1", "chk"), field("c2", "chk")] };
+  expect(splitOptionKey(two, "4:0", "a2")).toBe("radio:4:0");
+  expect(splitOptionKey(two, "4:0", "b1")).toBe("radio:4:0-g1");
+  expect(splitOptionKey(two, "4:0", "c2")).toBe("c2");
 });
 
 test("preview click mapping: a field of a multi-field row resolves to its own control, and the pulse carries it", async () => {
