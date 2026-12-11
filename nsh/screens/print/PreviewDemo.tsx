@@ -1,17 +1,27 @@
 // A test fixture, not a screen: the preview window's content (PreviewWindow) in the main window, over a made-up preview of
 // the demo form, with buttons that only record what they were asked (the real ones make a PDF and open a panel).
 // `open(entry, { host: { params } })`: `mode` "ok" (default), "fail" (every button fails), "cancel" (Save as PDF is cancelled)
-// or "hang" (Save as PDF never answers, as a panel that never opens).
-// The recorded calls are the text under the window (testID pd-log).
+// or "hang" (Save as PDF never answers, as a panel that never opens). What shows the sheet has its own modes:
+//   "pictures"   the real actions of Windows and Linux: the pictures exist next to the document for the canvases
+//   "other"      the same, for a form the canvases do not draw (its document has no sheets): the pictures show it
+//   "other-web"  that form where there are no pictures (macOS): the web view shows its page
+//   "no-doc"     the document for the canvases fails: the web view shows the page
+//   "webview"    no document for the canvases at all: the web view shows the page
+// The recorded calls are the text under the window (testID pd-log); under it, what the window asked of the Rust side
+// for the sheet (pd-asked: "doc", "sheets"), the page loads it counted (pd-loads), and `Test: a newer document`, which
+// brings the preview's next revision as an edit of the form does.
 import { host, mount, signal, Text, View } from "nsh";
+import { Button } from "nsh/base";
 import "../../theme/fonts";
 import "../../theme/sheet-fonts";
-import type { PrintActions, SheetDocument } from "./native";
+import type { PrintActions, SheetDocument, SheetImage } from "./native";
 import { PreviewWindow } from "./PreviewWindow";
 import { registerFormBridge } from "./focusBridge";
 import { previews } from "./store";
 
 const calls = signal<string[]>([]);
+/** What the window asked of the Rust side for the sheet, in order: "doc" (the document for the canvases), "sheets" (the pictures). */
+const asked = signal<string[]>([]);
 
 /** The smallest document the canvas path draws: one A4 sheet, one page, a rule, a caption and a field value. */
 const SHEET_DOC: SheetDocument = {
@@ -73,6 +83,16 @@ const SHEET_DOC: SheetDocument = {
   ],
 };
 
+/** The document of a form the canvases do not draw: its form, and no sheets. */
+const OTHER_DOC: SheetDocument = { form: "1701Q", sheets: [] };
+
+/** One sheet as a picture (a 1 x 1 PNG stands in for the page the Rust side draws). */
+const PICTURE: SheetImage = {
+  src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  width: 794,
+  height: 1123,
+};
+
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 function Demo() {
@@ -119,12 +139,54 @@ function Demo() {
       calls.update((all) => [...all, `stopped ${what}`]);
     },
     // `mode: "webview"` leaves the canvas path out, so the web-view branch stays covered.
-    ...(mode === "webview" ? {} : { sheetDoc: async () => SHEET_DOC }),
+    ...(mode === "webview"
+      ? {}
+      : {
+          async sheetDoc() {
+            asked.update((all) => [...all, "doc"]);
+            if (mode === "no-doc") throw new Error("The preview is closed.");
+            return mode === "other" || mode === "other-web" ? OTHER_DOC : SHEET_DOC;
+          },
+        }),
+    ...(mode === "pictures" || mode === "other"
+      ? {
+          async sheets() {
+            asked.update((all) => [...all, "sheets"]);
+            return [PICTURE];
+          },
+        }
+      : {}),
+  };
+  /** The preview's next revision, as an edit of the form brings it. */
+  const revise = () => {
+    const now = previews.get("2551Q");
+    if (!now) return;
+    previews.apply({
+      kind: "update",
+      key: now.key,
+      requestId: "preview-demo-1",
+      title: now.title,
+      url: now.url,
+      html: "",
+      script: "",
+      revision: now.revision + 1,
+      pages: now.pages,
+      paper: now.paper,
+      sheet: now.sheet,
+      zoom: now.zoom,
+      message: null,
+    });
   };
   return (
     <View class="flex-1">
       <PreviewWindow previewKey="2551Q" actions={actions} />
       <Text testID="pd-log">{`calls: ${calls().join(", ") || "none"}`}</Text>
+      <Text testID="pd-asked">{`asked: ${asked().join(", ") || "nothing"}`}</Text>
+      <Text testID="pd-loads">{`page loads: ${previews.get("2551Q")?.loads ?? 0}`}</Text>
+      <Text testID="pd-revision">{`revision: ${previews.get("2551Q")?.revision ?? 0}`}</Text>
+      <Button testID="pd-revise" onPress={revise}>
+        <Text>Test: a newer document</Text>
+      </Button>
     </View>
   );
 }

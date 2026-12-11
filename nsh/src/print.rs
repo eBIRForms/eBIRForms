@@ -1079,9 +1079,10 @@ pub struct SheetImage {
 /// from the same static HTML the page loads.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetDocument {
-    /// One per `.sheet` (one printed page of paper).
+    /// One per `.sheet` (one printed page of paper). None for a form the canvases do not draw
+    /// (`CANVAS_FORMS`): the window then shows that form as it did before them.
     pub sheets: Vec<SheetPaper>,
-    /// The return's form code ("2551Q"), filled by `sheet_doc` from the preview's key: the canvas gate.
+    /// The return's form code ("2551Q").
     pub form: String,
 }
 
@@ -1203,14 +1204,29 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     }
 }
 
-/// The static document parsed for the canvas preview (the HTML->NSH spike):
-/// `key` (a form code) resolves the print slug's cell writer map, so the
-/// parsed pages carry their cells' writer keys for the desktop field links.
-fn sheet_document_for(key: &str, html: &str) -> SheetDocument {
-    let writers = bir_app_api::print_slug_for(key)
+/// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands (one
+/// form at a time: docs/nsh-html-forms.md). The canvas gate, and the only one: the window draws on
+/// canvases exactly the documents that come with sheets.
+const CANVAS_FORMS: &[&str] = &["2551Q"];
+
+/// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
+/// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
+/// the parsed pages carry their cells' writer keys for the desktop field links. Any other form's
+/// document names the form and holds no sheets: its HTML is not read, so the canvases cost and
+/// change nothing in a preview they do not draw.
+fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
+    if !CANVAS_FORMS.contains(&form) {
+        return SheetDocument {
+            sheets: Vec::new(),
+            form: form.to_owned(),
+        };
+    }
+    let writers = bir_app_api::print_slug_for(form)
         .map(bir_print::frozen_html::cell_writer_map)
         .unwrap_or_default();
-    sheet_document_for_html(html, &writers)
+    let mut doc = sheet_document_for_html(html, &writers);
+    doc.form = form.to_owned();
+    doc
 }
 
 /// The static document parsed for the canvas preview (the HTML->NSH spike).
@@ -3370,17 +3386,20 @@ impl Print {
     /// The sheets of `key`'s document parsed for native drawing: rules, captions
     /// and field values in points, for the window's canvas (the HTML->NSH spike).
     /// Every platform — it is pure parsing of the same static HTML, no web view.
-    /// Asked again after every change of the document.
+    /// Asked when the window opens: a form the canvases do not draw comes back unparsed, with no
+    /// sheets (`CANVAS_FORMS`), and is not asked again; a form they draw is asked again after
+    /// every change of the document.
     pub async fn sheet_doc(key: String) -> Result<SheetDocument, String> {
         let (html, _, _, form) = snapshot(&key).ok_or("The preview is closed.")?;
-        // The cell writer map belongs to the form: the window's key is the saved draft's id, never a form code.
-        blocking(move || {
-            let mut doc = sheet_document_for(&form, &html);
-            doc.form = form;
-            doc
-        })
-        .await
-        .map_err(|error| error.to_string())
+        // The form decides, and its cell writer map belongs to it: the window's key is the saved
+        // draft's id, never a form code.
+        blocking(move || sheet_document_for(&form, &html))
+            .await
+            .map_err(|error| {
+                // The window then shows the sheet as it did before the canvases; the log keeps why.
+                tracing::warn!("the preview's document for the canvases failed: {error}");
+                error.to_string()
+            })
     }
 
     /// Prints the preview of `key`. macOS: makes the PDF of its document, then shows the system print panel (A4, no
@@ -4388,6 +4407,22 @@ mod tests {
         let path = folder.join(format!("bir-{}-preview.html", fields.join("-")));
         std::fs::write(&path, sheet_doc(fields)).unwrap();
         path
+    }
+
+    #[test]
+    fn only_a_form_the_canvases_draw_is_parsed_for_them() {
+        let html = sheet_doc(&["Juana Santos"]);
+        // BIR Form 2551Q is drawn on canvases: its document names the form and has the sheets.
+        let drawn = sheet_document_for("2551Q", &html);
+        assert_eq!(drawn.form, "2551Q");
+        assert!(!drawn.sheets.is_empty());
+        // No other form is: a document without sheets, so its window keeps the web view's page or
+        // the pictures. The same HTML shows that it is the form that decides.
+        for form in ["1701Q", "1601C", "2550Q", "2551M", ""] {
+            let kept = sheet_document_for(form, &html);
+            assert_eq!(kept.form, form);
+            assert!(kept.sheets.is_empty(), "{form:?} is not drawn on canvases");
+        }
     }
 
     #[cfg(not(target_os = "android"))]

@@ -41,9 +41,9 @@ bir-app-api  print_sheet::prepare_html_for + static_html::staticize
 | File | Role |
 |---|---|
 | `nsh/src/sheetdoc.rs` | Hand-written HTML parser -> `SheetDoc`. Unit tests incl. a real 1604C sheet. |
-| `nsh/src/print.rs` | `SheetDocument`/`SheetPaper`/`SheetFormPage`/`SheetRule`/`SheetText` wire types; `Print.sheet_doc(key)` next to `sheets()`/`drawsSheets()`. |
+| `nsh/src/print.rs` | `SheetDocument`/`SheetPaper`/`SheetFormPage`/`SheetRule`/`SheetText` wire types; `Print.sheet_doc(key)` next to `sheets()`/`drawsSheets()`; `CANVAS_FORMS`, the canvas gate (a form not in it is never parsed: its document has no sheets). |
 | `nsh/screens/print/SheetCanvas.tsx` | `<Canvas>` per sheet; `SHEET_PT` = 4/3 (sheet pt 1/72in -> canvas unit 1/96in). |
-| `nsh/screens/print/PreviewWindow.tsx` | Third render path ahead of images/WebView; refetches `sheetDoc` per `revision`. |
+| `nsh/screens/print/PreviewWindow.tsx` | Decides once, from the first `sheetDoc`, what shows the sheet: the canvases (a document with sheets), else the pictures or the WebView as before. Only that one is mounted; `sheetDoc` is refetched per `revision` while the canvases show it. |
 | `nsh/screens/print/native.ts` | `PrintActions.sheetDoc?` + type re-exports; `REAL_ACTIONS` wires it. |
 | `nsh/theme/sheet-fonts.ts` + `nsh/theme/fonts/{arimo,tinos}-*.woff2` | The frozen sheets' fonts (Arimo variable, Tinos 400/700), copied from `html-frozen/fonts/`. Imported in `App.tsx`. |
 | `nsh/shots/nshhtml.test.tsx` | Real-window shot test, light + dark. |
@@ -80,8 +80,9 @@ Only what the pipeline writes — it is not a general HTML parser:
 
 The parser is generic: **no per-form code is needed** for a form whose sheet
 HTML the pipeline already emits. What a port adds is the form's code to the
-canvas gate (`native()` in `screens/print/PreviewWindow.tsx`, 2551Q only
-today): until then that form's preview stays on the HTML path. For each new
+canvas gate (`CANVAS_FORMS` in `nsh/src/print.rs`, 2551Q only today; the
+window follows the document it is sent, so there is no second list in TSX):
+until then that form's preview stays on the HTML path. For each new
 form (or after the frozen HTML changes):
 
 1. `cargo test -p nsh-app-ebirforms sheetdoc` — the parser tests include a real
