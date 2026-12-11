@@ -1213,10 +1213,11 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     }
 }
 
-/// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands (one
-/// form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the documents that
-/// come with sheets, and `sheet_document_for` is the one gate: the form, then the document.
-const CANVAS_FORMS: &[&str] = &["2551Q"];
+/// The forms the preview window's canvases draw: BIR Forms 1604C and 2551Q, until another form's
+/// port lands (one form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly
+/// the documents that come with sheets, and `sheet_document_for` is the one gate: the form, then
+/// the document.
+const CANVAS_FORMS: &[&str] = &["1604C", "2551Q"];
 
 /// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
 /// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
@@ -4443,10 +4444,12 @@ mod tests {
     #[test]
     fn only_a_form_the_canvases_draw_is_parsed_for_them() {
         let html = sheet_doc(&["Juana Santos"]);
-        // BIR Form 2551Q is drawn on canvases: its document names the form and has the sheets.
-        let drawn = sheet_document_for("2551Q", &html);
-        assert_eq!(drawn.form, "2551Q");
-        assert!(!drawn.sheets.is_empty());
+        // Ported forms are drawn on canvases: their documents name the form and have the sheets.
+        for form in ["1604C", "2551Q"] {
+            let drawn = sheet_document_for(form, &html);
+            assert_eq!(drawn.form, form);
+            assert!(!drawn.sheets.is_empty(), "{form:?} must be drawn on canvases");
+        }
         // No other form is: a document without sheets, so its window keeps the web view's page or
         // the pictures. The same HTML shows that it is the form that decides.
         for form in ["1701Q", "1601C", "2550Q", "2551M", ""] {
