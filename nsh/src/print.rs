@@ -1142,19 +1142,27 @@ pub struct SheetCell {
     pub h: f64,
 }
 
-/// One `<rect>` or `<image>` of the `.rl` svg layer.
+/// One `<rect>`, `<path>`, or `<image>` of the `.rl` svg layer.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetRule {
-    /// `true` for `<image>` (draw `href`), `false` for `<rect>` (fill `fill`).
+    /// `true` for `<image>` (draw `href`), `false` for `<rect>` or `<path>`.
     pub image: bool,
     pub x: f64,
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    /// The rect's CSS color (`#000000`).
+    /// The element's CSS fill color (`#000000`).
     pub fill: String,
     /// The image's `data:` URI.
     pub href: String,
+    /// The `<path>` element's `d` attribute, empty for `<rect>`/`<image>`.
+    pub path: String,
+    /// The element's CSS stroke color, empty when absent.
+    pub stroke: String,
+    /// The element's `stroke-width` in points, `0.0` when absent.
+    pub stroke_width: f64,
+    /// The element's `fill-rule` (`"evenodd"` or empty).
+    pub fill_rule: String,
     /// The svg element's `matrix(...)`, identity `[1,0,0,1,0,0]` when absent.
     pub matrix: Vec<f64>,
 }
@@ -1213,9 +1221,10 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     }
 }
 
-/// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands (one
-/// form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the documents that
-/// come with sheets, and `sheet_document_for` is the one gate: the form, then the document.
+/// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands
+/// (one form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the
+/// documents that come with sheets, and `sheet_document_for` is the one gate: the form, then the
+/// document.
 const CANVAS_FORMS: &[&str] = &["2551Q"];
 
 /// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
@@ -1277,6 +1286,10 @@ fn sheet_document_of(doc: crate::sheetdoc::SheetDoc) -> SheetDocument {
                                 h: r.h,
                                 fill: r.fill,
                                 href: r.href,
+                                path: r.path,
+                                stroke: r.stroke,
+                                stroke_width: r.stroke_width,
+                                fill_rule: r.fill_rule,
                                 matrix: r.matrix.to_vec(),
                             })
                             .collect(),
@@ -4443,7 +4456,7 @@ mod tests {
     #[test]
     fn only_a_form_the_canvases_draw_is_parsed_for_them() {
         let html = sheet_doc(&["Juana Santos"]);
-        // BIR Form 2551Q is drawn on canvases: its document names the form and has the sheets.
+        // 2551Q is drawn on canvases: its document names the form and has the sheets.
         let drawn = sheet_document_for("2551Q", &html);
         assert_eq!(drawn.form, "2551Q");
         assert!(!drawn.sheets.is_empty());
