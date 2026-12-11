@@ -9,11 +9,11 @@
       "id": "phone-tin",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 40,
+      "elapsed_ms": 32,
       "result": {
         "queued": true
       }
     }
   ],
-  "elapsed_ms": 40
+  "elapsed_ms": 32
 }
