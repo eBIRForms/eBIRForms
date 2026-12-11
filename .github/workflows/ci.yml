@@ -38,7 +38,7 @@ on:
       systems:
         description: "Systems: all, or a comma list of linux, windows, macos"
         type: string
-        default: "linux,windows"
+        default: "all"
       suites:
         description: "Suites: all, or a comma list of rust, screens, build, installer, validation"
         type: string
