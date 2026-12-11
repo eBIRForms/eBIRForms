@@ -3084,40 +3084,50 @@ mod tests {
     }
 
     /// A serve under test is stopped even when the assertion that fails is one of the
-    /// polling waits: dropping the guard asks it to shut down and joins its thread.
+    /// polling waits: dropping the guard asks it to shut down and joins its thread when
+    /// it exits in time. A serve that never exits is detached rather than hanging CI.
     struct ServeShutdownGuard {
-        addr: std::net::SocketAddr,
-        client: Option<gpui_agent::AgentClient>,
+        client: gpui_agent::AgentClient,
         serve: Option<std::thread::JoinHandle<()>>,
     }
 
     impl ServeShutdownGuard {
         fn new(addr: std::net::SocketAddr, serve: std::thread::JoinHandle<()>) -> Self {
             Self {
-                addr,
-                client: None,
+                client: gpui_agent::AgentClient::connect(addr)
+                    .with_timeout(std::time::Duration::from_secs(3))
+                    .with_token("proof-token".to_owned()),
                 serve: Some(serve),
             }
         }
 
         fn client(&mut self) -> &mut gpui_agent::AgentClient {
-            if self.client.is_none() {
-                self.client = Some(
-                    gpui_agent::AgentClient::connect(self.addr)
-                        .with_timeout(std::time::Duration::from_secs(3))
-                        .with_token("proof-token".to_owned()),
-                );
-            }
-            self.client.as_mut().unwrap()
+            &mut self.client
         }
 
         fn shutdown_and_join(&mut self) {
             if self.serve.is_none() {
                 return;
             }
-            let _ = self.client().expect_ok(gpui_agent::Op::Shutdown);
-            if let Some(serve) = self.serve.take() {
-                let _ = serve.join();
+            let _ = self.client.expect_ok(gpui_agent::Op::Shutdown);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                if self.serve.as_ref().is_some_and(|serve| serve.is_finished()) {
+                    if let Some(serve) = self.serve.take() {
+                        let _ = serve.join();
+                    }
+                    return;
+                }
+                if std::time::Instant::now() >= deadline {
+                    // Dropping the handle detaches the thread. A failed polling assertion must
+                    // still report instead of hanging the whole test binary behind join().
+                    let _ = self.serve.take();
+                    eprintln!(
+                        "serve thread did not exit within 10 seconds after Shutdown; detaching it"
+                    );
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
             }
         }
     }
@@ -3765,14 +3775,10 @@ mod tests {
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
-            let mut serve_guard = ServeShutdownGuard::new(serve_addr.parse().unwrap(), serve);
+            let serve_addr = serve_addr.parse().unwrap();
+            let mut serve_guard = ServeShutdownGuard::new(serve_addr, serve);
             rx.recv().unwrap();
             let start = std::time::Instant::now();
-            serve_guard.client = Some(
-                gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
-                    .with_timeout(std::time::Duration::from_secs(3))
-                    .with_token("proof-token".to_owned()),
-            );
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
             loop {
                 if serve_guard.client().expect_ok(Op::Hello).is_ok() {
@@ -3786,9 +3792,9 @@ mod tests {
             }
             let fast = std::time::Duration::from_millis(1);
             let quiet = std::time::Duration::from_millis(50);
-            let fast_window = std::time::Duration::from_millis(500);
+            let fast_window = crate::agent::DRAIN_BUSY_WINDOW;
             let entries_since = |since_start: std::time::Instant| {
-                let all = super::drain_intervals_for_test()
+                let all = super::recorded_intervals_for_test()
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 all.iter()
@@ -3834,8 +3840,12 @@ mod tests {
             serve_guard.shutdown_and_join();
             wait_for_serve_exit(&outcome);
 
-            let entries = entries_since(start);
+            // The uniform check starts after the first request; entries recorded while the
+            // client waited for the server to bind are startup records, not request-loop proof.
+            let entries = entries_since(first_at);
             for (_, since, answer) in &entries {
+                // Production passes None only before the first request, and drain_interval(None)
+                // is the quiet interval. After the first request the same match still states it.
                 if since.is_some_and(|since| since < fast_window) {
                     assert_eq!(
                         *answer, fast,
@@ -3844,7 +3854,7 @@ mod tests {
                 } else {
                     assert_eq!(
                         *answer, quiet,
-                        "every entry outside the fast window uses the quiet interval: {entries:?}"
+                        "None is before the first request; it and entries outside the fast window use quiet: {entries:?}"
                     );
                 }
             }
@@ -3882,7 +3892,7 @@ mod tests {
 fn drain_interval(since_last_request: Option<Duration>) -> Duration {
     let answer = super::drain_interval(since_last_request, Duration::from_millis(50));
     #[cfg(test)]
-    drain_intervals_for_test()
+    recorded_intervals_for_test()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .push((std::time::Instant::now(), since_last_request, answer));
@@ -3893,7 +3903,7 @@ fn drain_interval(since_last_request: Option<Duration>) -> Duration {
 /// so a test of the request loop can prove the fast polling right after a request and the
 /// fall back to the quiet interval only after a quiet spell.
 #[cfg(test)]
-fn drain_intervals_for_test()
+fn recorded_intervals_for_test()
 -> &'static Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> {
     static INTERVALS: Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> =
         Mutex::new(Vec::new());
