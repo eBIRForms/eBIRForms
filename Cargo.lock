@@ -410,7 +410,7 @@ dependencies = [
 
 [[package]]
 name = "bir-app-api"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "bir-core",
@@ -442,7 +442,7 @@ dependencies = [
 
 [[package]]
 name = "bir-cli"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "bir-app-api",
  "bir-core",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "bir-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -519,11 +519,11 @@ dependencies = [
 
 [[package]]
 name = "bir-host-shim"
-version = "1.0.0"
+version = "1.0.1"
 
 [[package]]
 name = "bir-mcp"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "bir-core",
  "gpui-agent",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "bir-print"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "bir-core",
  "lopdf",
@@ -550,7 +550,7 @@ dependencies = [
 
 [[package]]
 name = "bir-rules"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "num-bigint 0.4.8",
  "serde",
@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "bir-rules-codegen"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "bir-rules",
  "bir-rules-platform",
@@ -576,11 +576,11 @@ dependencies = [
 
 [[package]]
 name = "bir-rules-platform"
-version = "1.0.0"
+version = "1.0.1"
 
 [[package]]
 name = "bir-submit"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",

@@ -1,7 +1,7 @@
 {
   "name": "eBIRForms",
   "id": "dev.goldcoders.bir",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "build": 27,
   "rust": ".",
   "icon": {

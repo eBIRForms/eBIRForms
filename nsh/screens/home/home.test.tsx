@@ -13,8 +13,8 @@ const SIZES = [
 ] as const;
 const asking = (params: Record<string, unknown> = {}) => ({ host: { params } });
 /** A clock that stands still at the 5th of November of this year: the 1601C of October (due the 10th) is a week away. */
-const NOV_5_DATE = () => new Date(new Date().getFullYear(), 10, 5, 9, 0);
-const NOV_5 = () => ({ clock: { time: NOV_5_DATE() } });
+const NOV_5_TIME = () => new Date(new Date().getFullYear(), 10, 5, 9, 0);
+const NOV_5 = () => ({ clock: { time: NOV_5_TIME() } });
 /** The "when" of a deadline row: a chip or a plain line. Only the wide rows have it. */
 const WHEN = /^(In \d+ days?|Due today|Today)$/;
 
@@ -36,7 +36,7 @@ for (const { name, size } of SIZES) {
   test(`${name}: the dashboard greets, shows the four tiles, the strip, the open deadlines and each taxpayer`, async () => {
     const app = await open(ENTRY, { ...size, ...NOV_5(), ...asking() });
     await app.waitFor("id:home-dashboard", { timeout: 30000 });
-    const now = NOV_5_DATE();
+    const now = NOV_5_TIME();
     const h = now.getHours();
     const texts = app.texts();
     expect(texts).toContain(h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
@@ -58,7 +58,7 @@ for (const { name, size } of SIZES) {
 }
 
 test("phone: the rows are compact, with no when column and no code column", async () => {
-  const app = await open(ENTRY, { ...NOV_5(), ...asking() });
+  const app = await open(ENTRY, asking());
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   expect(app.texts().some((t) => WHEN.test(t))).toBe(false);
   expect(app.texts()).not.toContain("000-123-453");
@@ -77,7 +77,7 @@ test("desktop at 700 points: the taxpayer and filed rows take their compact form
 });
 
 test("desktop: a deadline row has its when column, and the taxpayer row its bar, progress and next deadline", async () => {
-  const app = await open(ENTRY, { ...WIDE, ...NOV_5(), ...asking() });
+  const app = await open(ENTRY, { ...WIDE, ...asking() });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   expect(app.texts().some((t) => WHEN.test(t))).toBe(true);
   expect(app.shows("id:home-tp-000123453-bar")).toBe(true);
