@@ -2266,11 +2266,12 @@ mod tests {
         .unwrap();
         let aside = scratch.layout.device_dir().join("legacy-aside");
         std::fs::rename(scratch.layout.legacy_database(), &aside).unwrap();
-        let definitive = |_: &std::path::Path| -> Result<String, bir_core::sqlcipher_import::KeyError> {
-            Err(bir_core::sqlcipher_import::KeyError::Definitive(
-                "the keychain holds no key for it".to_owned(),
-            ))
-        };
+        let definitive =
+            |_: &std::path::Path| -> Result<String, bir_core::sqlcipher_import::KeyError> {
+                Err(bir_core::sqlcipher_import::KeyError::Definitive(
+                    "the keychain holds no key for it".to_owned(),
+                ))
+            };
         assert!(matches!(
             bir_core::sqlcipher_import::stage(&first_app, &scratch.layout, definitive),
             Err(bir_core::sqlcipher_import::ImportError::Key(_))
