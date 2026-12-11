@@ -1,0 +1,70 @@
+{
+ "suite": "p716-suite",
+ "target": "linux",
+ "started": "20261211-064654",
+ "out": "linux-20261211-064654",
+ "cli_version": "0.5.0",
+ "app_commit": "d8e2d2e2",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "modifiers",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "status": "pass",
+   "ms": 179,
+   "note": null,
+   "file": "agent-recipes/e2e/p718-setup.json"
+  },
+  {
+   "name": "toolbar-and-keys",
+   "status": "fail",
+   "ms": 8588,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-toolbar.json",
+   "step": "key-100",
+   "error": "node 2120 cannot receive native focus",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot": "~/BuwizNsh/evidence/e2e/linux-20261211-064654/02-toolbar-and-keys/failure.png",
+   "tree": "~/BuwizNsh/evidence/e2e/linux-20261211-064654/02-toolbar-and-keys/failure-tree.json"
+  },
+  {
+   "name": "form-guide",
+   "status": "not run",
+   "ms": 0,
+   "note": "toolbar-and-keys failed and the suite needs it"
+  },
+  {
+   "name": "outline",
+   "status": "not run",
+   "ms": 0,
+   "note": "toolbar-and-keys failed and the suite needs it"
+  },
+  {
+   "name": "info",
+   "status": "not run",
+   "ms": 0,
+   "note": "toolbar-and-keys failed and the suite needs it"
+  }
+ ]
+}
