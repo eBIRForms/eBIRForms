@@ -4210,6 +4210,7 @@ mod tests {
             email: Some(email.into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored).unwrap();

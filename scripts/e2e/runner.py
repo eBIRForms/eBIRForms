@@ -93,7 +93,7 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # A recipe marked sign_in is only the account-gate boundary: observation and ordinary presses/typing there, never the
 # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
 # or the observation-only frame proof.
-SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll", "system"}
+SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll", "viewport", "system"}
 # An entry marked "observe" may only frame and read the window. It never writes app data, so in rooms mode it may
 # run before sign-in has opened the account room (the post-sign-in database proof still precedes every writing recipe).
 OBSERVE_RECIPE_OPS = {"assert", "wait_until", "viewport"}
@@ -176,6 +176,9 @@ MOCK_TRUST_KEY = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
 ACCOUNTS_ENV = "E2E_ACCOUNTS"
 MOCK_ACCOUNT_URL_ENV = "E2E_MOCK_ACCOUNT_URL"
 TEST_ACCOUNT_EMAIL = "jane@buwiz.com"
+# An invented four-digit device PIN for the first-sign-in local device enrolment. It is independent of the
+# six-digit verification code and is typed on stdin so it never becomes a command argument.
+TEST_ACCOUNT_DEVICE_PIN = "4826"
 TEST_SERVER_URL = "https://api.buwiz.com"
 TEST_ACCOUNT_URL = "https://account.buwiz.com"
 VERIFICATION_CODE_ENV = "VERIFICATION_CODE"
@@ -218,6 +221,9 @@ LAUNCH_REMOVE = "BIR_LAUNCH_REMOVE"
 REMOVABLE_LAUNCH_VARS = ("BIR_AUTH_BYPASS",) + LIVE_SEND_VARS + ACCOUNT_VARS
 PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", "BIR_AUTH_BYPASS", "GPUI_AGENT",
                       "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
+# Test-only launch settings a suite may pin. This is an allow-list, not a pass-through: a recipe suite
+# can name only these keys, each with a tightly shaped value.
+SUITE_LAUNCH_ENV = {"BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")}
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -1117,6 +1123,15 @@ def remove_launch_key(env, name):
     env[LAUNCH_REMOVE] = ",".join(removed)
 
 
+def apply_suite_launch_env(env, suite):
+    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files."""
+    chosen = suite.get("launch_env") or {}
+    for name, value in chosen.items():
+        env[name] = value
+    guard_dotenv_keys(env, chosen.keys())
+    return env
+
+
 def write_test_runner_marker(out):
     """The per-run proof that the production test-account launch came from this runner: a random token in a file
     inside this run's evidence folder. The recipe must read back the same token before it opens the account gate."""
@@ -1383,6 +1398,17 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             return len(digits) not in (9, 12, 14) or any(ch.isspace() for ch in row[2])
         if not isinstance(seeds, list) or any(bad_seed(row) for row in seeds):
             problems.append('suite "mock_seed_tins" is a list of [email, 9/12/14-digit TIN, registered name without whitespace]')
+    launch = suite.get("launch_env")
+    if launch is not None:
+        if not isinstance(launch, dict):
+            problems.append('suite "launch_env" is a map of test-only variable names to values')
+        else:
+            for name, value in launch.items():
+                shape = SUITE_LAUNCH_ENV.get(name)
+                if shape is None:
+                    problems.append(f'suite "launch_env" may not name {name}')
+                elif not isinstance(value, str) or not shape.fullmatch(value):
+                    problems.append(f'suite "launch_env" value for {name} must match {shape.pattern}')
     if "runner_mock_relay_failure" in suite and suite.get("runner_mock_relay_failure") not in ("none", "reject", "unavailable"):
         problems.append('suite "runner_mock_relay_failure" is none, reject or unavailable')
     runner_params = dict(extra_params or {})
@@ -1990,6 +2016,41 @@ def run_ios_system_recipe(result, entry, path, params, folder, log, context, age
                          started, context, agent, log, folder, step_hint=step_hint)
 
 
+def materialize_explicit_screenshots(receipt, receipt_path, folder):
+    """Copy a host-written explicit screenshot op's PNG into the recipe evidence folder.
+
+    Automatic flagged captures already receive unique names under --screenshot-dir. An explicit
+    `{"op": "screenshot", "path": "name.png"}` names only the host-confined scratch file, so two runs
+    would otherwise overwrite one another. The receipt is rewritten to the evidence copy.
+    """
+    if not isinstance(receipt, dict):
+        return receipt
+    changed = False
+    folder = Path(folder)
+    for step in receipt.get("steps") or []:
+        result = step.get("result")
+        if not isinstance(result, dict) or step.get("screenshot"):
+            continue
+        raw = result.get("path")
+        if not isinstance(raw, str) or not raw:
+            continue
+        source = Path(raw)
+        try:
+            if not source.is_file() or source.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+                continue
+            target = folder / f"{step.get('id') or 'shot'}-explicit.png"
+            if source.resolve() == target.resolve():
+                continue
+            shutil.copy2(source, target)
+        except OSError:
+            continue
+        result["path"] = str(target)
+        changed = True
+    if changed:
+        Path(receipt_path).write_text(json.dumps(receipt, indent=1), encoding="utf-8")
+    return receipt
+
+
 def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="receipt.json", screenshot_dir=None):
     """Run one recipe file through gpui-agent and return its process result, parsed receipt and receipt path."""
     used = placeholders(path)
@@ -2001,8 +2062,9 @@ def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="recei
     if entry.get("yes"):
         args.append("--yes")
     code, stdout, stderr = agent.run(*args, timeout=entry.get("timeout_s", 900))
+    receipt = materialize_explicit_screenshots(first_json(stdout), receipt_path, folder)
     redact_file(receipt_path, log)
-    return code, stdout, stderr, first_json(stdout), receipt_path
+    return code, stdout, stderr, receipt, receipt_path
 
 
 def write_merged_receipt(path, parts, runs, folder):
@@ -2454,6 +2516,10 @@ def run_entry(index, entry, suite, context, agent, log, out):
         result["status"] = status
         log.line("recipe", entry["name"], f"{status}: {note}", 0)
         return result
+    if entry.get("rotate"):
+        if context["target"] != "ios":
+            raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
+        rotate_ios_simulator(entry["rotate"], log)
     path = (suite["_dir"] / file).resolve()
     result["file"] = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
     folder = out / f"{index:02d}-{entry['name']}"
@@ -3164,8 +3230,8 @@ def parse_args(argv):
         raise SuiteError(f"--mock-state needs an absolute path, not {args.mock_state}")
     if args.accounts in ("mock", "test") and args.db:
         raise SuiteError(f"--accounts {args.accounts} runs in rooms mode in its own device folder and cannot take --db")
-    if args.target == "android" and args.accounts == "test":
-        raise SuiteError("--accounts test is not supported on android")
+    if args.accounts == "test" and args.allow_send:
+        raise SuiteError("--accounts test refuses --allow-send: the production-account mode never rehearses a send")
     return args
 
 
@@ -3284,7 +3350,11 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
         ("continue", ("click", "gate-continue"), None),
         ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), code),
-        ("signed in", ("wait-until", "--id", "frame", "--timeout-ms", "30000"), None),
+        ("set PIN page", ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"), None),
+        ("set PIN", ("type", "set-pin-first", "--stdin", "--no-read-back"), TEST_ACCOUNT_DEVICE_PIN),
+        ("set PIN again", ("type", "set-pin-again", "--stdin", "--no-read-back"), TEST_ACCOUNT_DEVICE_PIN),
+        ("set PIN done", ("click", "set-pin-done"), None),
+        ("signed in", ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
         if label == "code" and before_code is not None:
@@ -3313,17 +3383,48 @@ def report_pending_test_sign_in(env, log):
     return "pending, not cancelled: local pending sign-in state removed"
 
 
-def sign_out_test_account(agent, log):
-    """Best-effort test-account cleanup: sign out through the account row before the app stops. Cleanup failure is
-    logged but never hides the run's own failure."""
+def sign_out_test_account(agent, log, form_factor="desktop", target="macos"):
+    """Best-effort test-account cleanup through Settings > Account. An already signed-out gate is success: the
+    suite's own sign-out recipe may have done the cleanup first. Failure stays visible and fails the run."""
+    narrow = form_factor == "phone" or target == "linux"
+    if narrow:
+        first = ("account menu", ("click", "nb-avatar"))
+        rest = [
+            ("settings menu", ("wait-until", "--id", "nb-menu-settings", "--timeout-ms", "5000")),
+            ("open settings", ("click", "nb-menu-settings")),
+        ]
+    else:
+        first = ("account row", ("click", "account-row"))
+        rest = [
+            ("account menu", ("wait-until", "--id", "menu-account", "--timeout-ms", "5000")),
+            ("account settings", ("click", "menu-account")),
+        ]
+    rest += [
+        ("account page", ("wait-until", "--id", "settings-nav-account", "--timeout-ms", "5000")),
+        ("open account page", ("click", "settings-nav-account")),
+        ("sign out row", ("wait-until", "--id", "settings-account-sign-out", "--timeout-ms", "5000")),
+        ("sign out", ("click", "settings-account-sign-out")),
+        ("confirm sign out", ("wait-until", "--id", "settings-sign-out-yes", "--timeout-ms", "5000")),
+        ("confirm yes", ("click", "settings-sign-out-yes")),
+        ("signed out", ("wait-until", "--id", "gate-start", "--timeout-ms", "20000")),
+        ("locked", ("wait-until", "--id", "locked-screen", "--timeout-ms", "5000")),
+    ]
     try:
-        sign_in_step(agent, "account row", "click", "account-row")
-        sign_in_step(agent, "sign out", "click", "menu-logout")
-        sign_in_step(agent, "signed out", "wait-until", "--id", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
+        try:
+            sign_in_step(agent, first[0], *first[1])
+        except SuiteError as first_error:
+            try:
+                sign_in_step(agent, "already signed out", "wait-until", "--id", "gate-start", "--timeout-ms", "1000")
+            except SuiteError:
+                raise first_error from None
+            log.line("sign-in-test", "sign-out", "already signed out", 0)
+            return True
+        for label, args in rest:
+            sign_in_step(agent, label, *args)
         log.line("sign-in-test", "sign-out", "signed out", 0)
         return True
     except SuiteError as error:
-        log.line("sign-in-test", "sign-out", f"not completed: {error}", 0)
+        log.line("sign-in-test", "sign-out", f"not completed: {error}; the account may still be signed in", 0)
         return False
 
 
@@ -3398,6 +3499,7 @@ def run(args):
             raise SuiteError('suite "mock_relay" makes the loopback mock answer a real relay send; pass --allow-send')
         env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
                          database_path=mock_db, test_marker=test_marker, test_run_dir=out, mock_relay=mock_relay)
+        apply_suite_launch_env(env, suite)
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
@@ -3652,10 +3754,6 @@ def run(args):
                     raise SuiteError("the suite cannot run on this host after the rooms-mode database proof:\n  " +
                                      "\n  ".join(problems))
                 prevalidated.update(index for index, _entry in unvalidated)
-            if entry.get("rotate"):
-                if args.target != "ios":
-                    raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
-                rotate_ios_simulator(entry["rotate"], log)
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
@@ -3671,7 +3769,10 @@ def run(args):
     finally:
         try:
             if test_signin_done and window is not None:
-                header["test_sign_out"] = sign_out_test_account(window, log)
+                header["test_sign_out"] = sign_out_test_account(window, log, form_factor=form_factor, target=args.target)
+                if not header["test_sign_out"]:
+                    results.append({"name": "test-account-sign-out", "status": "fail", "ms": 0,
+                                    "note": "the account may still be signed in"})
             stop(proc, log)
             if proc is not None:
                 close_device(args.target, addr, env, log)

@@ -242,6 +242,11 @@ pub struct RoomTick {
     pub key: String,
     pub owner: Option<crate::account_session::OwnerKey>,
     pub epoch: u64,
+    /// Whether the room/account evidence currently makes this send practice.
+    pub practice: bool,
+    /// Whether the room row or stored account carries practice evidence. Evidence is what
+    /// requires a fresh server-confirmed not-practice before a send may proceed.
+    pub practice_evidence: bool,
 }
 
 pub type RoomSource = Arc<dyn Fn() -> Option<RoomTick> + Send + Sync>;
@@ -255,6 +260,8 @@ pub fn fixed_room_source(db: Arc<Mutex<Database>>) -> RoomSource {
             key: FIXED_ROOM_KEY.to_owned(),
             owner: crate::account_session::stored_owner(),
             epoch: crate::session_epoch::current(),
+            practice: false,
+            practice_evidence: false,
         })
     })
 }
@@ -318,7 +325,16 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
             if requeued.should_requeue(&tick.key) {
                 requeue_jobs_left_running(&tick.db);
             }
-            run_queue_tick_until(tick.db.clone(), &stop, &tick.key, tick.owner, tick.epoch).await;
+            run_queue_tick_until(
+                tick.db.clone(),
+                &stop,
+                &tick.key,
+                tick.owner,
+                tick.epoch,
+                tick.practice,
+                tick.practice_evidence,
+            )
+            .await;
         }
         if stopping() {
             break;
@@ -345,6 +361,8 @@ pub async fn run_queue_tick(db: Arc<Mutex<Database>>) {
         FIXED_ROOM_KEY,
         crate::account_session::stored_owner(),
         crate::session_epoch::current(),
+        false,
+        false,
     )
     .await;
 }
@@ -356,6 +374,8 @@ async fn run_queue_tick_until(
     room_key: &str,
     tick_owner: Option<crate::account_session::OwnerKey>,
     tick_epoch: u64,
+    practice: bool,
+    practice_evidence: bool,
 ) {
     // Heartbeat log removed to prevent log spam. Job specific logs are emitted when jobs run.
 
@@ -411,6 +431,8 @@ async fn run_queue_tick_until(
                 room_key,
                 tick_owner.clone(),
                 tick_epoch,
+                practice,
+                practice_evidence,
             )
             .await;
         }
@@ -2713,6 +2735,8 @@ async fn process_submission_queue(
     room_key: &str,
     tick_owner: Option<crate::account_session::OwnerKey>,
     tick_epoch: u64,
+    practice: bool,
+    practice_evidence: bool,
 ) {
     // A build with nowhere to send leaves every queued return as it is: no
     // attempt is counted and none goes back to Draft.
@@ -2826,9 +2850,36 @@ async fn process_submission_queue(
         // a token fetch or a 401 the send meets acts for exactly that session, never whoever
         // signed in since. The token fetch records the credential its access token came from into
         // the same context.
-        let send_context = owner_at_spawn
-            .clone()
-            .map(|owner| crate::account_session::SendContext::new(owner, epoch_at_spawn));
+        // Practice evidence is the only case that needs fresh server proof. With no practice
+        // evidence an ordinary account follows main's path exactly, even while the account server
+        // is unreachable; a lock-out there would be a filing blocker of its own.
+        let mut send_practice = practice;
+        if practice_evidence {
+            let confirmed = match owner_at_spawn.clone() {
+                Some(owner) => {
+                    let database = crate::db::capture_database_path_override();
+                    let device = crate::platform::capture_device_dir_override();
+                    tokio::task::spawn_blocking(move || {
+                        device.run(|| {
+                            database.run(|| {
+                                crate::account_session::confirm_not_practice_for_send(&owner)
+                            })
+                        })
+                    })
+                    .await
+                    .unwrap_or(false)
+                }
+                None => false,
+            };
+            send_practice = !confirmed;
+        }
+        let send_context = owner_at_spawn.clone().map(|owner| {
+            crate::account_session::SendContext::new_with_practice(
+                owner,
+                epoch_at_spawn,
+                send_practice,
+            )
+        });
         spawn_job(cleanup, async move {
             let job = async move {
                 #[cfg(test)]
@@ -4430,7 +4481,16 @@ mod tests {
         };
         let epoch = crate::session_epoch::current() + 1;
         crate::session_epoch::set(epoch);
-        run_queue_tick_until(db, &CronStop::new(), "room-a", Some(owner.clone()), epoch).await;
+        run_queue_tick_until(
+            db,
+            &CronStop::new(),
+            "room-a",
+            Some(owner.clone()),
+            epoch,
+            false,
+            false,
+        )
+        .await;
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
         let answer = loop {
             let answer = EMAIL_JOB_CONTEXTS
@@ -4482,7 +4542,16 @@ mod tests {
         }
         let epoch = crate::session_epoch::current() + 1;
         crate::session_epoch::set(epoch);
-        run_queue_tick_until(db.clone(), &CronStop::new(), "room-a", None, epoch).await;
+        run_queue_tick_until(
+            db.clone(),
+            &CronStop::new(),
+            "room-a",
+            None,
+            epoch,
+            false,
+            false,
+        )
+        .await;
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         assert!(
             EMAIL_JOB_CONTEXTS
@@ -4716,6 +4785,8 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(owner_a.clone()),
                     epoch_a,
+                    false,
+                    false,
                 )
                 .await;
                 // The machine's sign-in transition happens before the spawned task's first poll.
@@ -4755,10 +4826,11 @@ mod tests {
         .await;
     }
 
-    /// Positive control through the same production spawn wiring: with no switch, the transport's
-    /// real AccountTokens ask succeeds once and the queued return is Submitted.
-    #[tokio::test(flavor = "current_thread")]
-    async fn a_send_spawned_without_a_switch_is_submitted_and_fetches_its_context_token() {
+    /// Reader delta red-first: practice evidence may not skip the pre-send `/me` merely because
+    /// the stale stored answer already made the tick practice. The server says this owner is
+    /// ordinary now; the worker must refresh, merge, and build the send.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn practice_evidence_with_an_old_confirmation_is_refreshed_before_the_send() {
         let _queue_turn = queue_transport_test_turn().await;
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
@@ -4770,7 +4842,127 @@ mod tests {
             )],
             async {
                 let _transport = use_token_transport();
-                let stored_a = cron_stored_for("user-a");
+                let mock =
+                    crate::mock_account::MockAccount::start("127.0.0.1:0".parse().unwrap(), true)
+                        .await
+                        .unwrap();
+                let sign_in = {
+                    let url = mock.url();
+                    tokio::task::spawn_blocking(move || {
+                        let mut http = crate::cloud_account::BlockingHttp::new();
+                        let challenge = crate::cloud_account::start_device(
+                            &mut http,
+                            &url,
+                            crate::cloud_account::unix_now(),
+                            "practice-evidence-refresh-test",
+                        )
+                        .unwrap();
+                        let tokens = crate::cloud_account::poll_until(
+                            &mut http,
+                            &challenge,
+                            &mut crate::cloud_account::unix_now,
+                            &mut |_| {},
+                        )
+                        .unwrap();
+                        let (user_id, email, practice) = crate::cloud_account::load_profile(
+                            &mut http,
+                            &url,
+                            &tokens.access_token,
+                        )
+                        .unwrap();
+                        (tokens, user_id, email, practice)
+                    })
+                    .await
+                    .unwrap()
+                };
+                let (tokens, user_id, email, practice) = sign_in;
+                assert!(!practice, "the mock conversion account must be ordinary");
+                let stored = crate::cloud_account::StoredAccount {
+                    server_url: mock.url(),
+                    access_token: tokens.access_token,
+                    refresh_token: tokens.refresh_token,
+                    access_expires_at_unix: crate::cloud_account::unix_now() + 900,
+                    user_id,
+                    email,
+                    offline: false,
+                    last_refresh_unix: 0,
+                    practice_confirmed_at_unix: crate::cloud_account::unix_now() - 3600,
+                    practice: false,
+                };
+                crate::account_session::save_stored(&stored).unwrap();
+                let owner = crate::account_session::OwnerKey::of(&stored).unwrap();
+                crate::account_session::cache_owner(Some(owner.clone()));
+                let epoch = crate::session_epoch::current() + 1;
+                crate::session_epoch::set(epoch);
+                let db = test_db();
+                let (queued, _summary) = stored_queued_2551q(&db);
+                let profile = reviewed_profile();
+                process_submission_queue(
+                    &profile,
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    Some(owner),
+                    epoch,
+                    true,
+                    true,
+                )
+                .await;
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                loop {
+                    let stored = db
+                        .lock()
+                        .unwrap()
+                        .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                        .unwrap()
+                        .unwrap();
+                    if stored.status == FilingStatus::Submitted {
+                        break;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the old-confirmed converted account was not sent: {:?} / {:?}",
+                        stored.status,
+                        stored.last_error
+                    );
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+                wait_for_no_active_jobs().await;
+                assert_eq!(
+                    token_transport_counts(),
+                    (1, 1),
+                    "the refreshed converted account did not reach the test transport exactly once"
+                );
+                assert!(
+                    crate::cloud_account::load_stored_account()
+                        .unwrap()
+                        .unwrap()
+                        .practice_confirmed_at_unix
+                        > 0,
+                    "the pre-send `/me` did not renew the confirmation"
+                );
+            },
+        )
+        .await;
+    }
+
+    /// Positive control through the same production spawn wiring: with no switch, the transport's
+    /// real AccountTokens ask succeeds once and the queued return is Submitted.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_ordinary_account_without_practice_evidence_sends_when_the_account_server_is_unreachable()
+     {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        crate::test_env::async_with_vars_scoped(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            async {
+                let _transport = use_token_transport();
+                let mut stored_a = cron_stored_for("user-a");
+                stored_a.server_url = "http://127.0.0.1:9".to_string();
                 crate::account_session::save_stored(&stored_a).unwrap();
                 let owner_a = crate::account_session::OwnerKey::of(&stored_a).unwrap();
                 crate::account_session::cache_owner(Some(owner_a.clone()));
@@ -4786,6 +4978,8 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(owner_a.clone()),
                     epoch_a,
+                    false,
+                    false,
                 )
                 .await;
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -4869,6 +5063,8 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(owner_a.clone()),
                     epoch_a,
+                    false,
+                    false,
                 )
                 .await;
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -5003,6 +5199,8 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(owner_a),
                     epoch_a,
+                    false,
+                    false,
                 )
                 .await;
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -5076,6 +5274,8 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(key_a.clone()),
                     epoch_a,
+                    false,
+                    false,
                 )
                 .await;
                 tokio::time::sleep(std::time::Duration::from_millis(150)).await;
@@ -5142,6 +5342,8 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(key_a),
                     epoch_a,
+                    false,
+                    false,
                 )
                 .await;
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -5202,6 +5404,8 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(key_a),
                     epoch_a,
+                    false,
+                    false,
                 )
                 .await;
                 wait_for_no_active_jobs().await;
@@ -5265,6 +5469,8 @@ mod tests {
                     FIXED_ROOM_KEY,
                     Some(key_a),
                     epoch_a,
+                    false,
+                    false,
                 )
                 .await;
                 wait_for_no_active_jobs().await;
@@ -5335,6 +5541,8 @@ mod tests {
                 FIXED_ROOM_KEY,
                 None,
                 epoch,
+                false,
+                false,
             ));
         });
         insertion_seen
@@ -5401,6 +5609,8 @@ mod tests {
                 FIXED_ROOM_KEY,
                 None,
                 epoch,
+                false,
+                false,
             ));
         });
         insertion_seen
@@ -5445,6 +5655,8 @@ mod tests {
             "room:this-room",
             crate::account_session::stored_owner(),
             crate::session_epoch::current(),
+            false,
+            false,
         )
         .await;
         // This room's job was not blocked: its key is in the set alongside the other room's.
@@ -6051,6 +6263,8 @@ mod tests {
                     key: fixed_room_key(),
                     owner: crate::account_session::stored_owner(),
                     epoch: crate::session_epoch::current(),
+                    practice: false,
+                    practice_evidence: false,
                 })
             });
             let stop = CronStop::new();
@@ -7772,6 +7986,8 @@ mod tests {
                     FIXED_ROOM_KEY,
                     crate::account_session::stored_owner(),
                     crate::session_epoch::current(),
+                    false,
+                    false,
                 )
                 .await;
             },
@@ -9079,6 +9295,53 @@ mod tests {
             crate::transport::set_practice_account(false);
             crate::relay::reset_submitter_for_test();
         }
+    }
+
+    /// The row-decisive practice scope is the release-shaped CLI's last invariant: with the
+    /// process-wide account flag off, the worker still refuses before the transport trait is
+    /// opened or stored to. The recording transport makes any call a test failure.
+    #[tokio::test]
+    async fn a_practice_room_row_scope_refuses_before_any_transport_call() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _reset = PracticeWorkerReset;
+        crate::transport::set_practice_account(false);
+        let profile = test_profile();
+        let (db, queued, summary) = stored_queued_1601c(&profile);
+        let transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
+        let context = crate::account_session::SendContext::new_with_practice(
+            crate::account_session::OwnerKey {
+                origin: "http://localhost".to_owned(),
+                user_id: "practice-user".to_owned(),
+            },
+            crate::session_epoch::current(),
+            true,
+        );
+
+        crate::account_session::SEND_CONTEXT
+            .scope(context, async {
+                process_queued_1601c_with_transport(&summary, &profile, db.clone(), &transport)
+                    .await;
+            })
+            .await;
+
+        let refused = db
+            .lock()
+            .unwrap()
+            .get_1601c_draft(&queued.tin, queued.taxable_year, queued.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(refused.status, FilingStatus::Draft);
+        assert_eq!(
+            refused.submission_error.as_deref(),
+            Some(
+                "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+            )
+        );
+        assert!(
+            transport.calls().is_empty(),
+            "the practice-room worker reached a transport: {:?}",
+            transport.calls()
+        );
     }
 
     /// Issue #572 at the worker's decision point: a practice account's queued send asks only the ticket endpoint,

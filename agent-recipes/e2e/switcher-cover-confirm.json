@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "iPhone #988 switcher-privacy setup for the queue confirmation state. The recipe drives sign-in, taxpayer creation and a validation-clean filled 2551Q whose business-start-date warning is intentionally unanswered, then stops with Queue this return? open. The TIN is the mock server's approved test root. The app-switcher photograph itself is external because the pinned iOS host lacks system.background/system.foreground (hexuria/nsh-gpui-agent#52).",
+ "description": "iPhone #988 switcher-privacy setup for the queue confirmation state. The recipe drives sign-in, taxpayer creation and a validation-clean filled 2551Q whose business-start-date warning is intentionally unanswered, then ends by asserting the Queue this return? dialog is visibly open. It proves only that open-overlay precondition, not the app-switcher picture. The TIN is the mock server's approved test root. The app-switcher photograph itself is external because the pinned iOS host lacks system.background/system.foreground (hexuria/nsh-gpui-agent#52).",
  "params": {
   "tin": "11111111400000",
   "name": "E2E SMOKE TAXPAYER",

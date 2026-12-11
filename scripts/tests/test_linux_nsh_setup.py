@@ -130,6 +130,15 @@ install_android_runtime
                 self.assertTrue((root / "fresh-tools/runtime/android" / variant / "nsh-ref").is_file(), variant)
             self.assertFalse((root / "work/tools").exists())
 
+    def test_setup_creates_the_tools_folder_before_the_first_docker_run(self):
+        # A tools folder outside $HOME that does not exist yet is created by Docker itself as a root-owned bind
+        # source, and the CLI install as the caller then fails: setup creates it first.
+        source = SCRIPT.read_text()
+        main = source[source.index("main() {"):]
+        self.assertIn('mkdir -p "$TOOLS"', main)
+        self.assertLess(main.index('mkdir -p "$TOOLS"'), main.index("checkout_nsh"))
+        self.assertLess(main.index('mkdir -p "$TOOLS"'), main.index("build_image"))
+
     def test_the_wrapper_is_written_beside_the_tools_folder_it_serves(self):
         # One shared ~/BuwizNsh/nsh2404.sh would be rewritten for every checkout and tools folder.
         with tempfile.TemporaryDirectory() as tmp:
@@ -477,6 +486,72 @@ class WrapperAccountsMockTextTests(unittest.TestCase):
         docker = text[text.index("exec docker run"):]
         self.assertIn("-e EBIR_TEST_FILE_SAVE_PATH", docker)
         self.assertIn("-e EBIR_TEST_FILE_OPEN_PATH", docker)
+
+
+@unittest.skipIf(sys.platform.startswith("win"), "the Linux wrapper test needs Bash")
+class WrapperAccountsTestModeTests(unittest.TestCase):
+    """The exact URL passthrough loop written into the Linux wrapper."""
+
+    def run_url_loop(self, values, mode="bypass"):
+        import shlex
+
+        text = SCRIPT.read_text(encoding="utf-8")
+        start = text.index("urls=()")
+        end = text.index('uid="$(id -u)"', start)
+        loop = text[start:end]
+        assignments = [f"export E2E_ACCOUNTS={shlex.quote(mode)}" if mode is not None else "unset E2E_ACCOUNTS"]
+        for name in ("BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL", "BIR_RELAY_URL"):
+            if name in values:
+                assignments.append(f"export {name}={shlex.quote(values[name])}")
+            else:
+                assignments.append(f"unset {name}")
+        source = ("\n".join(assignments) + "\n" + loop +
+                  "\nfor item in \"${urls[@]}\"; do printf '%s\\n' \"$item\"; done\n")
+        return subprocess.run(["bash", "-euo", "pipefail", "-c", source], text=True, capture_output=True)
+
+    def assert_urls(self, values, expected, mode="bypass"):
+        result = self.run_url_loop(values, mode)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), expected, result.stderr)
+        return result
+
+    def test_test_mode_passes_exactly_the_production_account_hosts(self):
+        for server, account in (("https://api.buwiz.com", "https://account.buwiz.com"),
+                                ("https://api.buwiz.com/", "https://account.buwiz.com/")):
+            with self.subTest(server=server, account=account):
+                result = self.assert_urls(
+                    {"BUWIZ_SERVER_URL": server, "BUWIZ_ACCOUNT_URL": account},
+                    ["-e", "BUWIZ_SERVER_URL", "-e", "BUWIZ_ACCOUNT_URL"], "test")
+                self.assertNotIn("not a local address", result.stderr)
+
+    def test_test_mode_refuses_account_host_lookalikes(self):
+        bad = (
+            "https://xapi.buwiz.com",
+            "https://api.buwiz.com.evil.example",
+            "http://api.buwiz.com",
+            "https://api.buwiz.com:443",
+            "https://user@api.buwiz.com",
+        )
+        for url in bad:
+            with self.subTest(url=url):
+                result = self.assert_urls({"BUWIZ_SERVER_URL": url}, [], "test")
+                self.assertIn("BUWIZ_SERVER_URL is not a local address", result.stderr)
+        result = self.assert_urls({"BUWIZ_ACCOUNT_URL": "https://account.buwiz.com.evil.example"}, [], "test")
+        self.assertIn("BUWIZ_ACCOUNT_URL is not a local address", result.stderr)
+
+    def test_the_relay_never_uses_the_test_account_exception(self):
+        for mode in (None, "bypass", "mock", "test"):
+            with self.subTest(mode=mode):
+                result = self.assert_urls({"BIR_RELAY_URL": "https://api.buwiz.com"}, [], mode)
+                self.assertIn("BIR_RELAY_URL is not a local address", result.stderr)
+
+    def test_outside_test_mode_every_non_local_account_address_is_refused(self):
+        values = {"BUWIZ_SERVER_URL": "https://api.buwiz.com", "BUWIZ_ACCOUNT_URL": "https://account.buwiz.com"}
+        for mode in (None, "bypass", "mock"):
+            with self.subTest(mode=mode):
+                result = self.assert_urls(values, [], mode)
+                self.assertIn("BUWIZ_SERVER_URL is not a local address", result.stderr)
+                self.assertIn("BUWIZ_ACCOUNT_URL is not a local address", result.stderr)
 
 
 if __name__ == "__main__":

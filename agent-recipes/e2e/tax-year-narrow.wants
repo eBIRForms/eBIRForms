@@ -2,18 +2,26 @@
 # without one. Reaches the taxpayer through the header's Search (the narrow palette searches tax profiles only, and
 # the Home tile is not pressable), adds the year the Add year band offers (its picker is a sheet on Android, gap 1),
 # chooses 2551Q in Edit forms, ends on the Forms tab. These steps passed on both as the first half of open-2551q there.
+# The palette search is the taxpayer's $name, not a fixed word. The click on palette-input is the focus: on Android
+# the palette's input opens unfocused, so Enter without it dies and no result navigates; on the desktop it is a harmless refocus.
 # No typing in the forms search: on a phone the software keyboard it raises covers the whole forms list, so a tap on a
 # row lands on the keyboard and selects nothing (#783 — the save then writes "0 added" and the smoke's open-2551q has
 # no forms to open). The Quarterly frequency chip filters without the keyboard, and after the save the forms list shows
 # only the year's forms, so the last wait proves 2551Q really was filed for the year.
 click nb-search
 wait_until palette-input --timeout-ms 5000
-set_value palette-input E2E
+click palette-input
+set_value palette-input $name
 key palette-input Enter
 wait_until tp-tabs-forms --timeout-ms 8000
 click tp-tabs-forms
+wait_until tp-add-year-select-trigger --timeout-ms 5000
+click tp-add-year-select-trigger
+wait_until tp-add-year-select-opt-$year --timeout-ms 5000
+click tp-add-year-select-opt-$year
 wait_until tp-add-year-add --timeout-ms 5000
 click tp-add-year-add
+wait_until tp-years-$year --timeout-ms 5000
 wait_until tp-forms-edit --timeout-ms 5000
 click tp-forms-edit
 wait_until tp-forms-freq-Quarterly --timeout-ms 5000

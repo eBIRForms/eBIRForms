@@ -288,6 +288,30 @@ fn open_room() -> Result<RoomId, HostError> {
     bir_core::db::open_room_id().ok_or_else(|| HostError::new(NO_ROOM))
 }
 
+/// The registration for the session's own practice room when its first owner PIN makes the looked-up room a
+/// used one. Lookup writes no row for practice accounts, and a missing non-practice row is loss/recovery evidence,
+/// never something this verb recreates.
+fn practice_room_registration_for_first_pin(room: &RoomId) -> Option<bir_core::rooms::RoomRecord> {
+    let owner = crate::session::snapshot().owner?;
+    if !owner.practice || *room != bir_core::rooms::room_id_for(&owner.origin, &owner.user_id) {
+        return None;
+    }
+    let email = crate::cloud_account::load_stored()
+        .ok()
+        .flatten()
+        .filter(|stored| stored.user_id == owner.user_id)
+        .and_then(|stored| stored.email);
+    Some(bir_core::rooms::RoomRecord {
+        room_id: room.clone(),
+        origin: owner.origin,
+        user_id: owner.user_id,
+        email,
+        created_at: chrono::Utc::now().to_rfc3339(),
+        from_legacy: false,
+        practice: true,
+    })
+}
+
 /// The typed PIN, wiped from memory when dropped (N5).
 fn pin_text(arguments: &HostArguments) -> Result<Zeroizing<String>, HostError> {
     let typed = arguments.string(0)?;
@@ -520,41 +544,54 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
         return Err(host_error(OwnerPinError::ProofRequired));
     }
     let replacing_existing_pin = owner_pin.is_some() || legacy_pin.is_some();
+    let first_owner_pin = owner_pin.is_none();
     let locks_then = crate::account_gate::room_lock_generation();
     off_the_engine(move || {
+        let registration = first_owner_pin
+            .then(|| practice_room_registration_for_first_pin(&room))
+            .flatten();
         // F2: the lock counter is read again once the hash is made, and held across the write and the unlock, so a
         // lock_now that came after this set was queued means no PIN is stored.
-        owner_lock::set_owner_pin_with(&store, &room, &typed, |write| {
-            if crate::account_gate::room_lock_generation() != locks_then {
-                return Err(OwnerPinError::LockedMeanwhile);
-            }
-            // The proof's check, consumption, generation check and write are one serialized path here:
-            // a lock or a second queued set cannot reuse it. File access itself is outside the owner lock's
-            // threat model: someone who can write this login's device store can already read the room database.
-            if first_pin_required && !first_pin_unlocked_at_start && !take_first_pin_proof(&room) {
-                return Err(OwnerPinError::ProofRequired);
-            }
-            write()?;
-            crate::bir_module::retire_legacy_admin_pin().map_err(|error| {
-                OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
-                    std::io::Error::other(error.to_string()),
-                ))
-            })?;
-            if replacing_existing_pin {
-                crate::account_gate::lock_room_unlocked();
-            } else {
-                crate::account_gate::unlock_room(
-                    locks_then,
-                    crate::account_gate::UnlockSubject::Owner,
-                )
-                .map_err(|error| {
+        owner_lock::set_owner_pin_with_room_registration(
+            &store,
+            &room,
+            &typed,
+            registration.as_ref(),
+            |write| {
+                if crate::account_gate::room_lock_generation() != locks_then {
+                    return Err(OwnerPinError::LockedMeanwhile);
+                }
+                // The proof's check, consumption, generation check and write are one serialized path here:
+                // a lock or a second queued set cannot reuse it. File access itself is outside the owner lock's
+                // threat model: someone who can write this login's device store can already read the room database.
+                if first_pin_required
+                    && !first_pin_unlocked_at_start
+                    && !take_first_pin_proof(&room)
+                {
+                    return Err(OwnerPinError::ProofRequired);
+                }
+                write()?;
+                crate::bir_module::retire_legacy_admin_pin().map_err(|error| {
                     OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
                         std::io::Error::other(error.to_string()),
                     ))
                 })?;
-            }
-            Ok(())
-        })
+                if replacing_existing_pin {
+                    crate::account_gate::lock_room_unlocked();
+                } else {
+                    crate::account_gate::unlock_room(
+                        locks_then,
+                        crate::account_gate::UnlockSubject::Owner,
+                    )
+                    .map_err(|error| {
+                        OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
+                            std::io::Error::other(error.to_string()),
+                        ))
+                    })?;
+                }
+                Ok(())
+            },
+        )
         .map_err(host_error)?;
         Ok(HostValue::Null)
     })
@@ -1070,11 +1107,21 @@ mod tests {
     struct Room {
         _folder: tempfile::TempDir,
         id: RoomId,
+        user: String,
+        practice: bool,
         _turn: bir_core::db::RoomPathTestTurn,
     }
 
     impl Room {
         fn open(user: &str) -> Self {
+            Self::open_with(user, false, true)
+        }
+
+        fn open_practice_without_row(user: &str) -> Self {
+            Self::open_with(user, true, false)
+        }
+
+        fn open_with(user: &str, practice: bool, room_row: bool) -> Self {
             let turn = crate::open_room::room_test_turn();
             // These verbs sit behind the signed-in account gate as production does. The process-wide test
             // bypass is deliberately not assumed here: parallel suites may hide it with a config override.
@@ -1087,39 +1134,61 @@ mod tests {
             let layout = Layout::at(folder.path());
             let id = room_id_for("https://api.buwiz.com", user);
             // device.db first, as on a new install: with rooms/ on disk and no device.db it would be "lost".
-            DeviceStore::open(&layout)
-                .unwrap()
-                .add_room(&RoomRecord {
-                    room_id: id.clone(),
-                    origin: "https://api.buwiz.com".into(),
-                    user_id: user.into(),
-                    email: None,
-                    created_at: "2026-11-27T00:00:00+00:00".into(),
-                    from_legacy: false,
-                })
-                .unwrap();
+            let store = DeviceStore::open(&layout).unwrap();
+            if room_row {
+                store
+                    .add_room(&RoomRecord {
+                        room_id: id.clone(),
+                        origin: "https://api.buwiz.com".into(),
+                        user_id: user.into(),
+                        email: None,
+                        created_at: "2026-11-27T00:00:00+00:00".into(),
+                        from_legacy: false,
+                        practice: false,
+                    })
+                    .unwrap();
+            }
             layout.create_room_dir(&id).unwrap();
             let claimant = bir_core::legacy_claim::Claimant {
                 server_url: "https://api.buwiz.com".into(),
                 user_id: user.into(),
                 email: None,
-                practice: false,
+                practice,
             };
             let _ = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
                 .unwrap()
                 .start(&claimant);
-            crate::session::open_room_in_place_for_test(
+            crate::session::open_room_in_place_for_test_with_practice(
                 &layout,
                 id.clone(),
                 user.into(),
                 "https://api.buwiz.com".into(),
+                practice,
             )
             .unwrap();
             Self {
                 _folder: folder,
                 id,
+                user: user.into(),
+                practice,
                 _turn: turn,
             }
+        }
+
+        /// Close every process-wide session/unlock fact and open the same room again, as a relaunch reads it.
+        fn reopen(&self) {
+            crate::session::close(crate::session::Reason::PageClosed);
+            bir_core::db::set_open_room_database(None);
+            crate::account_gate::lock_room_unlocked();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_room_in_place_for_test_with_practice(
+                &Layout::at(self._folder.path()),
+                self.id.clone(),
+                self.user.clone(),
+                "https://api.buwiz.com".into(),
+                self.practice,
+            )
+            .unwrap();
         }
     }
 
@@ -2421,6 +2490,42 @@ mod tests {
     }
 
     #[test]
+    fn a_practice_first_pin_registers_the_open_room_and_unlocks_after_relaunch() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let room = Room::open_practice_without_row("practice-user-first-pin");
+        let store = bir_core::rooms::device_store_here();
+        assert!(
+            store
+                .with(false, |store| store.room(&room.id))
+                .unwrap()
+                .flatten()
+                .is_none(),
+            "red-first setup: the practice lookup wrote no row"
+        );
+
+        call("set_owner_pin", pin("0817")).unwrap();
+
+        assert!(
+            store
+                .with(false, |store| store.room(&room.id))
+                .unwrap()
+                .flatten()
+                .is_some(),
+            "the first PIN registered the session's own practice room"
+        );
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        room.reopen();
+        assert_eq!(state()["has_pin"], true);
+        assert_eq!(state()["unlocked"], false, "the reopen reads a locked room");
+        assert_eq!(
+            call("verify_owner_pin", pin("0817")).unwrap(),
+            HostValue::Bool(true)
+        );
+    }
+
+    #[test]
     fn closing_the_room_forgets_the_owner_unlock() {
         if crate::test_isolation::isolate() {
             return;
@@ -3485,6 +3590,7 @@ mod tests {
             email: Some("owner@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         })
         .unwrap();

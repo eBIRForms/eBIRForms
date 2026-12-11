@@ -65,6 +65,10 @@ pub struct Session {
     pub server_url: String,
     pub user_id: String,
     pub email: Option<String>,
+    /// The practice bit when this session came from a successful `/me`; token refreshes do not carry one.
+    pub practice: Option<bool>,
+    /// When that `/me` answer was confirmed. Missing proof is zero, never fresh.
+    pub practice_confirmed_at_unix: Option<i64>,
 }
 
 impl std::fmt::Debug for Session {
@@ -89,6 +93,8 @@ impl Session {
             server_url: stored.server_url.clone(),
             user_id: stored.user_id.clone(),
             email: stored.email.clone(),
+            practice: Some(stored.practice),
+            practice_confirmed_at_unix: Some(stored.practice_confirmed_at_unix),
         }
     }
 
@@ -102,7 +108,9 @@ impl Session {
             email: self.email.clone(),
             offline: false,
             last_refresh_unix: unix_now(),
-            practice: false,
+            // A session without `/me` proof is never ordinary evidence.
+            practice_confirmed_at_unix: self.practice_confirmed_at_unix.unwrap_or(0),
+            practice: self.practice.unwrap_or(true),
         }
     }
 }
@@ -144,6 +152,10 @@ impl SessionStore for DesktopStore {
         if session.email.is_some() {
             stored.email = session.email.clone();
         }
+        if let Some(practice) = session.practice {
+            stored.practice = practice;
+            stored.practice_confirmed_at_unix = session.practice_confirmed_at_unix.unwrap_or(0);
+        }
         stored.offline = false;
         stored.last_refresh_unix = unix_now();
         bir_core::account_session::save_stored(&stored).map_err(|error| error.to_string())
@@ -170,6 +182,8 @@ pub fn persist_refresh(
         server_url: trim_origin(origin),
         user_id: String::new(),
         email: None,
+        practice: None,
+        practice_confirmed_at_unix: None,
     })
 }
 
@@ -275,9 +289,15 @@ where
     if tokens.refresh_token.is_empty() {
         return Err("The server did not return a refresh token. Sign in again.".to_string());
     }
-    let (user_id, email, _) =
-        cloud_account::load_profile(&mut http, &api_origin, &tokens.access_token)
-            .map_err(login_error)?;
+    // bir-mcp signs into the app's shared store, so a server that does not answer the practice
+    // bit is not ordinary evidence here: store the fail-closed practice answer.
+    let (user_id, email, practice) = cloud_account::load_profile_with_practice_presence(
+        &mut http,
+        &api_origin,
+        &tokens.access_token,
+    )
+    .map_err(login_error)?;
+    let practice = practice.unwrap_or(true);
     let now = (hooks.now)();
     store.save(&session_from_tokens(
         &api_origin,
@@ -285,6 +305,7 @@ where
         now,
         user_id,
         email,
+        practice,
     ))?;
     emit_line(&mut hooks, &mut lines, "Signed in.".to_string());
     Ok(lines)
@@ -304,6 +325,7 @@ fn session_from_tokens(
     now: i64,
     user_id: String,
     email: Option<String>,
+    practice: bool,
 ) -> Session {
     Session {
         access_token: tokens.access_token,
@@ -312,6 +334,8 @@ fn session_from_tokens(
         server_url: api_origin.to_string(),
         user_id,
         email,
+        practice: Some(practice),
+        practice_confirmed_at_unix: Some(now),
     }
 }
 
@@ -362,6 +386,8 @@ pub(crate) fn exchange_refresh(
             server_url: origin,
             user_id: String::new(),
             email: None,
+            practice: None,
+            practice_confirmed_at_unix: None,
         }),
         Err(CloudError::InvalidGrant) => Err(RefreshError::Rejected),
         Err(CloudError::Network(message)) => Err(RefreshError::Other(format!(
@@ -549,6 +575,7 @@ mod tests {
         device_body: String,
         polls: Mutex<Vec<(u16, String)>>,
         refreshes: Mutex<Vec<(u16, String)>>,
+        me_body: String,
     }
 
     fn serve(script: Script) -> String {
@@ -579,10 +606,7 @@ mod tests {
                         .pop()
                         .unwrap_or((500, "missing refresh".to_string()))
                 } else if request.url() == "/me" {
-                    (
-                        200,
-                        r#"{"user_id":"u","email":"owner@example.test","orgs":[]}"#.to_string(),
-                    )
+                    (200, script.me_body.clone())
                 } else if request.url() == "/api/tax-profiles" {
                     (
                         200,
@@ -632,7 +656,24 @@ mod tests {
             device_body,
             polls: Mutex::new(polls),
             refreshes: Mutex::new(refreshes),
+            me_body: r#"{"user_id":"u","email":"owner@example.test","practice":false,"orgs":[]}"#
+                .to_string(),
         }
+    }
+
+    fn script_with_practice(practice: Option<bool>) -> Script {
+        let mut scripted = script(
+            device_body(0),
+            vec![(200, token_body("access-secret", "refresh-secret"))],
+            Vec::new(),
+        );
+        scripted.me_body = match practice {
+            Some(practice) => format!(
+                r#"{{"user_id":"u","email":"owner@example.test","practice":{practice},"orgs":[]}}"#
+            ),
+            None => r#"{"user_id":"u","email":"owner@example.test","orgs":[]}"#.to_string(),
+        };
+        scripted
     }
 
     fn bare(access_token: &str, refresh_token: &str, expires_at: i64) -> Session {
@@ -643,6 +684,8 @@ mod tests {
             server_url: String::new(),
             user_id: String::new(),
             email: None,
+            practice: None,
+            practice_confirmed_at_unix: None,
         }
     }
 
@@ -716,6 +759,56 @@ mod tests {
         assert_eq!(saved.server_url, origin);
         assert_eq!(saved.user_id, "u");
         assert_eq!(saved.email.as_deref(), Some("owner@example.test"));
+    }
+
+    fn login_to_desktop_store(scripted: Script) -> bir_core::cloud_account::StoredAccount {
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        bir_core::test_env::with_vars(
+            [(
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap()),
+            )],
+            || {
+                let origin = serve(scripted);
+                login(
+                    &origin,
+                    "http://account.example.test",
+                    &DesktopStore,
+                    LoginHooks {
+                        open_browser: |_url: &str| Ok(()),
+                        now: || 1_700_000_000,
+                        sleep: |_duration: Duration| {},
+                        emit: |_: &str| {},
+                    },
+                )
+                .unwrap();
+                bir_core::cloud_account::load_stored_account()
+                    .unwrap()
+                    .unwrap()
+            },
+        )
+    }
+
+    #[test]
+    fn bir_mcp_login_of_a_practice_account_stores_practice_evidence() {
+        let stored = login_to_desktop_store(script_with_practice(Some(true)));
+        assert!(stored.practice, "the practice answer was not stored");
+        assert_eq!(stored.practice_confirmed_at_unix, 1_700_000_000);
+    }
+
+    #[test]
+    fn bir_mcp_login_of_an_ordinary_account_stores_ordinary_with_proof() {
+        let stored = login_to_desktop_store(script_with_practice(Some(false)));
+        assert!(!stored.practice, "the ordinary answer was not stored");
+        assert_eq!(stored.practice_confirmed_at_unix, 1_700_000_000);
+    }
+
+    #[test]
+    fn bir_mcp_login_without_a_practice_answer_fails_closed() {
+        let stored = login_to_desktop_store(script_with_practice(None));
+        assert!(stored.practice, "a missing practice answer became ordinary");
+        assert_eq!(stored.practice_confirmed_at_unix, 1_700_000_000);
     }
 
     #[test]
@@ -973,6 +1066,8 @@ mod tests {
             server_url: "https://example.invalid".to_string(),
             user_id: "Juana Dela Cruz".to_string(),
             email: Some("juana@example.com".to_string()),
+            practice: Some(false),
+            practice_confirmed_at_unix: Some(1),
         };
         let debug = format!("{value:?}");
         for raw in [

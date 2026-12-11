@@ -1,0 +1,129 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-sheet-press-phone",
+  "fingerprint": "fnv1a64:6e8b4b6553666163",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0",
+      "ok": true,
+      "elapsed_ms": 23
+    },
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 848
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2758
+    },
+    {
+      "id": "s2a",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1429
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 767
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 177,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/09-sheet-press/008-s6.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 22
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 776
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2863
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 866,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/09-sheet-press/013-s10.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 172,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/09-sheet-press/014-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1935
+    },
+    {
+      "id": "s11b",
+      "ok": true,
+      "elapsed_ms": 22
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 18
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/09-sheet-press/008-s6.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/09-sheet-press/013-s10.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/09-sheet-press/014-s11.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 12716
+}

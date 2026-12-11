@@ -1431,6 +1431,7 @@ fn lookup_room_id(layout: &Layout, owner: &Owner) -> Result<bir_core::rooms::Roo
                 .and_then(|stored| stored.email.clone()),
             created_at: chrono::Utc::now().to_rfc3339(),
             from_legacy: false,
+            practice: false,
         };
         if let Err(error) = store.add_room(&record) {
             let already = store
@@ -2100,11 +2101,22 @@ pub fn open_room_in_place_for_test(
     user_id: String,
     origin: String,
 ) -> Result<(Arc<Mutex<Database>>, u64), String> {
+    open_room_in_place_for_test_with_practice(layout, room_id, user_id, origin, false)
+}
+
+#[cfg(test)]
+pub fn open_room_in_place_for_test_with_practice(
+    layout: &bir_core::rooms::Layout,
+    room_id: bir_core::rooms::RoomId,
+    user_id: String,
+    origin: String,
+    practice: bool,
+) -> Result<(Arc<Mutex<Database>>, u64), String> {
     let path = layout.room_database(&room_id);
     let owner = Owner {
         origin,
         user_id,
-        practice: false,
+        practice,
     };
     {
         let mut session = locked();
@@ -2844,6 +2856,7 @@ mod tests {
             email: Some(format!("{user_id}@example.test")),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
@@ -3972,6 +3985,7 @@ mod tests {
             email: Some("user-b@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         permit_claim_threads();
@@ -4241,6 +4255,7 @@ mod tests {
                 email: None,
                 created_at: "2026-11-28T00:00:00+00:00".to_owned(),
                 from_legacy: false,
+                practice: false,
             })
             .unwrap();
         drop(store);
@@ -4328,6 +4343,52 @@ mod tests {
         assert!(
             matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
             "no legacy-unlock note: {:?}",
+            migration_state()
+        );
+    }
+
+    /// LB1 with the row a first-pinned practice room can now have: the marked row still is not a real
+    /// account's room, so the next real sign-in opens its own room for the locked legacy file.
+    #[test]
+    fn lb1_a_pinned_practice_room_does_not_hide_the_locked_legacy_file() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        create_device_store(&scratch);
+        locked_legacy_file(&scratch);
+        let practice_origin = "https://buwiz.example.test";
+        let practice_user = "practice-user";
+        let practice_room = bir_core::rooms::room_id_for(practice_origin, practice_user);
+        bir_core::rooms::DeviceStore::open(&scratch.layout)
+            .unwrap()
+            .add_room(&bir_core::rooms::RoomRecord {
+                room_id: practice_room,
+                origin: practice_origin.into(),
+                user_id: practice_user.into(),
+                email: Some("practice@example.test".into()),
+                created_at: "2026-12-06T00:00:00+00:00".into(),
+                from_legacy: false,
+                practice: true,
+            })
+            .unwrap();
+
+        let owner = seed_stored("user-a", false);
+        permit_claim_threads();
+        begin_open(owner.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        let (_, _, room, path) = snapshot().room.expect("the account's room handle");
+        assert_ne!(path, scratch.layout.legacy_database());
+        assert_eq!(
+            room.expect("a room id"),
+            bir_core::rooms::room_id_for(&owner.origin, &owner.user_id)
+        );
+        assert!(
+            matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
+            "the pinned practice room hid the locked legacy file: {:?}",
             migration_state()
         );
     }
@@ -6228,6 +6289,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored_b).unwrap();
@@ -6278,6 +6340,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored_b, 1).expect("B's sign-in persists");
@@ -6328,6 +6391,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored_b, 1).expect("B's sign-in persists");
@@ -6377,6 +6441,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored_b, 1).expect("B's sign-in persists");
@@ -6504,6 +6569,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored_b).unwrap();
@@ -6886,6 +6952,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 100,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         let saved = {
@@ -7254,6 +7321,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored, 1).unwrap();
@@ -8353,6 +8421,7 @@ mod tests {
             email: Some(format!("{user_id}@example.test")),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice,
         };
         bir_core::account_session::save_stored(&stored).unwrap();

@@ -166,6 +166,7 @@ fn locked_account_room_with_filing_pin() -> LegacyRoom {
             email: None,
             created_at: "2026-12-01T00:00:00+00:00".into(),
             from_legacy: true,
+            practice: false,
         })
         .unwrap();
     layout.create_room_dir(&id).unwrap();
@@ -192,6 +193,7 @@ fn open_account_room_with_owner_pin() -> LegacyRoom {
             email: None,
             created_at: "2026-12-01T00:00:00+00:00".into(),
             from_legacy: false,
+            practice: false,
         })
         .unwrap();
     layout.create_room_dir(&id).unwrap();
@@ -279,6 +281,7 @@ fn mark_account_room(room: &LegacyRoom) {
             email: None,
             created_at: "2026-12-01T00:00:00+00:00".into(),
             from_legacy: true,
+            practice: false,
         })
         .unwrap();
     layout.create_room_dir(&id).unwrap();

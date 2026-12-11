@@ -25,8 +25,11 @@ Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google
 | Financial info | Yes | Same | tax amounts and financial fields in filed returns | Required for the relevant return | `crates/bir-core/src/form.rs`; `crates/bir-core/src/bir_xml.rs` |
 | Other personal info / date of birth | Yes | Same | forms that carry birth date | Required only for those forms | `crates/bir-core/src/forms/form_1701q_xml.rs:284` |
 | Diagnostics | Answer only after owner confirms the server relay reachability/outcome record. The app itself has no analytics, crash reporting or remote logging; local logs remain on device | — | — | — | `crates/bir-core/src/logging.rs`; `crates/bir-core/src/log_files.rs:23` |
-| Contacts, camera, microphone, location, precise files/media access | No | No | not requested | — | bundle allows only `INTERNET` and `POST_NOTIFICATIONS` (`scripts/android_bundle.py:31`) |
+| Contacts, camera, microphone, location, precise files/media access | No | No | not requested | — | bundle allows only `INTERNET`, `POST_NOTIFICATIONS`, `ACCESS_NETWORK_STATE` and the app's own receiver permission (`scripts/android_bundle.py:31`) |
 
 ## Declared Android permissions
 
-`android.permission.INTERNET` and `android.permission.POST_NOTIFICATIONS` only (`scripts/android_bundle.py:31`). Do not declare contacts, camera, microphone, location, photos or files access in Play Console.
+`android.permission.INTERNET`, `android.permission.POST_NOTIFICATIONS` and `android.permission.ACCESS_NETWORK_STATE`, plus the app's own `com.buwiz.ebirforms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (`scripts/android_bundle.py:31`). Do not declare contacts, camera, microphone, location, photos or files access in Play Console.
+
+- `ACCESS_NETWORK_STATE` is a normal install-time permission: no prompt, nothing collected. The runtime reads the default network's state to know whether the device is online; the Data safety answers do not change.
+- `com.buwiz.ebirforms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is the app's own signature permission, defined at protection level signature: only another app signed with our own signing key could ever hold it, and no such other app exists. It keeps the app's runtime-registered receivers private to the app on Android 12 and below. The Data safety answers do not change.
