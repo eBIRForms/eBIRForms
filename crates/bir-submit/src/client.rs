@@ -607,7 +607,11 @@ impl Submitter {
             let mut request = self
                 .request(method.clone(), path)
                 .bearer_auth(&access_token)
-                .timeout(std::time::Duration::from_secs(20));
+                .timeout(std::time::Duration::from_secs(if bytes.is_some() {
+                    60
+                } else {
+                    5
+                }));
             if let Some(json) = json {
                 request = request.json(json);
             }

@@ -147,6 +147,15 @@ export function createVerifyDraft() {
     patch({ papers: next, error: null, failure: null });
   }
 
+  /** Remove every paper already uploaded through the phone hand-off, before a kind switch clears the local draft. */
+  async function removeRemotePapers(): Promise<void> {
+    const profileId = state().profileId;
+    if (!profileId) return;
+    for (const paper of papers()) {
+      if (paper.remote) await bir.delete_verification_paper(profileId, paper.kind);
+    }
+  }
+
   function paper(kind: PaperKind): PaperDraft | undefined {
     return state().papers[kind];
   }
@@ -220,6 +229,7 @@ export function createVerifyDraft() {
     setPaper,
     markRemote,
     removePaper,
+    removeRemotePapers,
     paper,
     papers,
     hasAny,

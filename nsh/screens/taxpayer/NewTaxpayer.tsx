@@ -112,6 +112,18 @@ export function NewTaxpayerPage() {
     }
   }
 
+  async function confirmSwitch(): Promise<void> {
+    const pending = switchAsk();
+    if (!pending) return;
+    try {
+      await verifyDraft.removeRemotePapers();
+      pending.apply();
+    } catch (error) {
+      verifyDraft.patch({ error: errorText(error) });
+    }
+    switchAsk.set(null);
+  }
+
   async function create(): Promise<void> {
     const cur = { ...n(), start: start(), submitted: true, error: null };
     n.set(cur);
@@ -320,10 +332,7 @@ export function NewTaxpayerPage() {
               label="Switch"
               variant="danger"
               testID="verify-switch-confirm"
-              onPress={() => {
-                switchAsk()?.apply();
-                switchAsk.set(null);
-              }}
+              onPress={() => void confirmSwitch()}
             />
           </View>
         </View>

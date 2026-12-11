@@ -1,4 +1,5 @@
 import { expect, test } from "nsh/test";
+import { bir } from "../../bir";
 import { createVerifyDraft, requiredPaperKinds, type PaperKind } from "./verification";
 
 const paper = (kind: PaperKind) => ({
@@ -38,4 +39,23 @@ test("clearing the papers starts over while keeping the profile and hand-off row
   draft.hardReset();
   expect(draft.state().profileId).toBe(null);
   expect(draft.state().handoff).toBe(null);
+});
+
+test("a kind switch first deletes only the papers already uploaded through the phone", async () => {
+  const draft = createVerifyDraft();
+  draft.patch({ profileId: "row-1" });
+  draft.setPaper({ ...paper("tin_id"), remote: true, dataBase64: undefined });
+  draft.setPaper(paper("selfie"));
+  const deletes: string[] = [];
+  const fake = bir as unknown as Record<string, unknown>;
+  const real = fake.delete_verification_paper;
+  fake.delete_verification_paper = async (profileId: string, kind: string) => {
+    deletes.push(`${profileId}:${kind}`);
+  };
+  try {
+    await draft.removeRemotePapers();
+  } finally {
+    fake.delete_verification_paper = real;
+  }
+  expect(deletes).toEqual(["row-1:tin_id"]);
 });
