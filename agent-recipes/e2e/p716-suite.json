@@ -20,7 +20,38 @@
   {
    "name": "toolbar-and-keys",
    "file": "p716-toolbar.json",
-   "required": true
+   "required": true,
+   "windows": "p716-toolbar-windows.json",
+   "resolve": {
+    "kb_zoom100": {
+     "keybinding_chords": [
+      "ctrl-0",
+      "cmd-0"
+     ],
+     "before_first_use": true
+    },
+    "kb_plus": {
+     "keybinding_chords": [
+      "ctrl-=",
+      "cmd-="
+     ],
+     "before_first_use": true
+    },
+    "kb_minus": {
+     "keybinding_chords": [
+      "ctrl--",
+      "cmd--"
+     ],
+     "before_first_use": true
+    },
+    "kb_fit": {
+     "keybinding_chords": [
+      "ctrl-shift-0",
+      "cmd-shift-0"
+     ],
+     "before_first_use": true
+    }
+   }
   },
   {
    "name": "form-guide",
