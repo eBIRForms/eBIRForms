@@ -196,12 +196,21 @@
    ]
   },
   {
+   "id": "tin-lit",
+   "op": "wait_until",
+   "target": "fp-highlight-1:0",
+   "timeout_ms": 5000,
+   "needs": [
+    "after-tin"
+   ]
+  },
+  {
    "id": "shot-tin-form",
    "op": "screenshot",
    "path": "guide-click-tin-form.png",
    "target": "form-page",
    "needs": [
-    "after-tin"
+    "tin-lit"
    ]
   },
   {
