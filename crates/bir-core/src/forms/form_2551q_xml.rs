@@ -605,7 +605,7 @@ mod tests {
     }
 
     #[test]
-    fn xml_export_accepts_ten_printable_rows() {
+    fn xml_export_fails_closed_before_ten_printable_rows_can_be_truncated() {
         let mut draft = sample_draft();
         draft.schedule_1 = [
             "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT140", "PT150", "PT160",
@@ -617,11 +617,17 @@ mod tests {
         draft.ensure_required_schedule_attachment_sheets();
         draft.recompute(None);
 
-        let payload = draft
+        let errors = draft
             .to_bir_xml_payload()
-            .expect("XML export succeeds with multiple rows");
-        assert!(!payload.is_empty());
+            .expect_err("the reviewed XML has no fields beyond Schedule 1 row 6");
+
+        assert!(errors.iter().any(|(field, message)| {
+            field == "schedule_1"
+                && message.contains("at most 6")
+                && message.contains("official XML attachment protocol")
+        }));
         assert_eq!(draft.schedule_1.len(), 10);
+        assert_eq!(draft.number_of_attached_sheets, 1);
     }
 
     #[test]
