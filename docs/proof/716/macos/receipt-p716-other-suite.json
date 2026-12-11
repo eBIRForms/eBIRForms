@@ -1,10 +1,10 @@
 {
  "suite": "p716-other-suite",
  "target": "macos",
- "started": "20261211-014056",
- "out": "macos-20261211-014056",
+ "started": "20261211-043607",
+ "out": "macos-20261211-043607",
  "cli_version": "0.5.0",
- "app_commit": "59905f38",
+ "app_commit": "f34a9843",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -30,14 +30,14 @@
   {
    "name": "setup-other-form",
    "status": "pass",
-   "ms": 193,
+   "ms": 282,
    "note": null,
    "file": "agent-recipes/e2e/p716-other-setup.json"
   },
   {
    "name": "other-form",
    "status": "pass",
-   "ms": 4412,
+   "ms": 10060,
    "note": null,
    "file": "agent-recipes/e2e/p716-other.json"
   }

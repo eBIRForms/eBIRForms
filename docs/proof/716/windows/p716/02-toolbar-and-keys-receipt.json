@@ -1,0 +1,326 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:5297e91f3033b941",
+ "session_reused": true,
+ "elapsed_ms": 15004,
+ "recipe": "p716-toolbar-keybindings.json",
+ "steps": [
+  {
+   "id": "open",
+   "ok": true,
+   "elapsed_ms": 421
+  },
+  {
+   "id": "print",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 414
+  },
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 523
+  },
+  {
+   "id": "sheet",
+   "ok": true,
+   "elapsed_ms": 68
+  },
+  {
+   "id": "canvas",
+   "ok": true,
+   "elapsed_ms": 69
+  },
+  {
+   "id": "guide-switch",
+   "ok": true,
+   "elapsed_ms": 66
+  },
+  {
+   "id": "settle-fit",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-fit",
+   "ok": true,
+   "elapsed_ms": 298,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\02-toolbar-and-keys\\shot-fit-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 597
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-100",
+   "ok": true,
+   "elapsed_ms": 282,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\02-toolbar-and-keys\\shot-100-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-in-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 633
+  },
+  {
+   "id": "zoom-in-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 536
+  },
+  {
+   "id": "zoom-in-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 540
+  },
+  {
+   "id": "zoom-in-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 588
+  },
+  {
+   "id": "settle-120",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-120",
+   "ok": true,
+   "elapsed_ms": 297,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\02-toolbar-and-keys\\shot-120-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-out-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 470
+  },
+  {
+   "id": "zoom-out-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 458
+  },
+  {
+   "id": "zoom-out-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 444
+  },
+  {
+   "id": "zoom-out-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 439
+  },
+  {
+   "id": "zoom-out-5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 509
+  },
+  {
+   "id": "zoom-out-6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 524
+  },
+  {
+   "id": "zoom-out-7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 522
+  },
+  {
+   "id": "zoom-out-8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 483
+  },
+  {
+   "id": "settle-80",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-80",
+   "ok": true,
+   "elapsed_ms": 297,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\02-toolbar-and-keys\\shot-80-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-fit",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 470
+  },
+  {
+   "id": "settle-fit-2",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "key-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 279
+  },
+  {
+   "id": "settle-key-100",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-key-100",
+   "ok": true,
+   "elapsed_ms": 299,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\02-toolbar-and-keys\\shot-key-100-explicit.png"
+   }
+  },
+  {
+   "id": "key-plus-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 272
+  },
+  {
+   "id": "key-plus-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 255
+  },
+  {
+   "id": "key-plus-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 321
+  },
+  {
+   "id": "key-plus-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 277
+  },
+  {
+   "id": "settle-key-120",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-key-120",
+   "ok": true,
+   "elapsed_ms": 302,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\02-toolbar-and-keys\\shot-key-120-explicit.png"
+   }
+  },
+  {
+   "id": "key-minus-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 266
+  },
+  {
+   "id": "key-minus-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 273
+  },
+  {
+   "id": "key-minus-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 282
+  },
+  {
+   "id": "key-minus-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 269
+  },
+  {
+   "id": "key-minus-5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 245
+  },
+  {
+   "id": "key-minus-6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 270
+  },
+  {
+   "id": "key-minus-7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 273
+  },
+  {
+   "id": "key-minus-8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 263
+  },
+  {
+   "id": "settle-key-80",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-key-80",
+   "ok": true,
+   "elapsed_ms": 297,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\02-toolbar-and-keys\\shot-key-80-explicit.png"
+   }
+  },
+  {
+   "id": "key-fit",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 261
+  },
+  {
+   "id": "settle-key-fit",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-key-fit",
+   "ok": true,
+   "elapsed_ms": 314,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\02-toolbar-and-keys\\shot-key-fit-explicit.png"
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:b0e36fa5a5b3b946",
+  "fnv1a64:8a92f37e5bf14b95",
+  "fnv1a64:274e1e749687d529",
+  "fnv1a64:a46762f10fb9c473",
+  "fnv1a64:5297e91f3033b941"
+ ],
+ "split": true,
+ "ok": true
+}

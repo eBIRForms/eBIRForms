@@ -2,12 +2,13 @@ driver: gpui-agent-cli 0.5.0
 
 # Proof of #716 on macOS — the 2551Q print preview on the native canvas
 
-- commit proved: 59905f38b09be92f686944e827f9370f2c087f22 (feat/nsh-print-preview). The BEFORE set is main at b02e339a, the merge-base when the proof was first made; main's preview has not changed since.
+- commit proved: f34a984326c028873f5fce326b3763d85bd0149e (feat/nsh-print-preview). The BEFORE set is main at b02e339a, the merge-base when the proof was first made; main's preview has not changed since.
 - date: 2026-12-11
 - machine: Apple Silicon Mac, macOS 26.6.2
 - commands: `just e2e macos p718-suite` (once on main for BEFORE, once on the branch for AFTER), then `just e2e macos p716-suite`, `just e2e macos p716-other-suite`, `just e2e macos p716-video-suite` on the branch. The runner pins the dry-run, test-environment, no-keychain and sign-in-bypass settings; the data is the demo taxpayer only.
-- proved twice: first at 90f9b6ce6, then again at 59905f38b after the window's code changed (it mounts one view of the sheet, and the list of canvas forms lives in Rust). Every suite passed again as written. Of the 23 AFTER pictures 22 came back byte for byte; `shot-form-explicit.png` differs only in the main window's theme button (the setting read System this time, Light the first time). The pictures and receipts here are the second run's; the BEFORE set is the first run's.
-- the other systems: Linux in `linux/README.md`.
+- proved three times: at 90f9b6ce6; at 59905f38b after the window's code changed (it mounts one view of the sheet, and the list of canvas forms lives in Rust); and at f34a98432 after the review's fixes (Fit width on the web view, the Form guide of a page made again, the paper's color and shadow from the theme, a document with running HTML kept on the HTML path). Every suite passed as written each time. The pictures and receipts here are the third run's; the BEFORE set is the first run's.
+- the third run against the second: the three earlier pictures of the other form came back byte for byte. In the 18 pictures of the 2551Q preview the sheet is the same pixel for pixel; only the soft shadow around the paper differs, which is the theme's now. The two pictures of the form page differ in the window's corner pixels and, in one, in how far the lit item's glow had faded. Three pictures are new (Fit width's steps on the other form).
+- the other systems: Linux in `linux/README.md`, Windows in `windows/README.md`.
 
 ## Results
 
@@ -19,15 +20,17 @@ driver: gpui-agent-cli 0.5.0
 | p716-other-suite | setup-other-form, other-form | 2 pass |
 | p716-video-suite | setup-2551q-q2, video | 2 pass |
 
-No recipe file needed any change; every suite passed as written on the first run, both times. `just e2e check` reports 0 problems for each of the four suites.
+No recipe file needed any change; every suite passed as written on the first run, each time. `just e2e check` reports 0 problems for each of the four suites. The other form's recipe grew by 20 steps for the third run: Fit width, the info popover, one step in and one step out.
 
 The same Mac at the same commit:
 
 | what | result |
 |---|---|
-| Rust, the app crate | `only_a_form_the_canvases_draw_is_parsed_for_them` passes; the `sheetdoc` tests: 5 pass, 1 ignored |
-| headless | `PreviewWindow.test.tsx` 14 of 14, `SheetCanvas.test.ts` 7 of 7, `print.test.tsx` 6 of 6; `just nsh-check` clean |
-| real windows | `just nsh-shots print` and `just nsh-shots nshhtml` pass; the print test's "page loads" reads 1 |
+| Rust, the app crate | `cargo test --locked --manifest-path nsh/Cargo.toml --no-fail-fast`: 210 pass, 0 fail, 3 ignored, in 12 test binaries |
+| type check and build | `just nsh-check -v` passes; `just nsh-build` passes and prints no warning |
+| headless | `PreviewWindow.test.tsx` 17 of 17, `print.test.tsx` 7 of 7, `focusBridge.test.ts` 4 of 4, `titles.test.ts` 12 of 12, `controller.test.ts` 23 of 23, `SheetCanvas.test.ts` 7 of 7, `session.test.ts` 29 of 29, `theme.test.ts` 19 of 19 |
+
+The real-window shot tests (`just nsh-shots print`, `just nsh-shots nshhtml`) last ran on this Mac at 59905f38b and passed there, the print test's "page loads" reading 1. They were not run again at f34a98432; the headless `print.test.tsx` presses the same fixture at the same window size.
 
 ## What each picture shows
 
@@ -42,7 +45,7 @@ BEFORE against AFTER, checked at pixel level. `macos/compare/` holds three pictu
 - At 100% the sheet has the same place and the same size in both (665 px wide). Rules, boxes, shading, the barcode, the typed digits and the X marks match.
 - Captions are within about a pixel of the web view's, not identical. Where it shows: a hair of space before the period after "Taxpayer" and before "(From Schedule 1 Item 7)"; the italic notes such as "(attach proof)" sit about a pixel lower; the "T" of "Tax Paid" in Item 16, a run of its own in the sheet, reads a little smaller; some comb ticks are a shade lighter. The sheet's HTML turns kerning off and the kit's canvas has no switch for it, which accounts for the spaces.
 - At Fit width the canvas sheet is 761 px wide and the web view's 747 px: the web view keeps room for its scroll bar.
-- The dark appearance darkens the window around the sheet in both; the paper stays white.
+- The dark appearance darkens the window around the sheet in both; the paper stays white (the theme's `paper` role is white in both appearances).
 
 `macos/` flat — the p716-suite and p716-other-suite shots on the branch:
 
@@ -56,16 +59,23 @@ BEFORE against AFTER, checked at pixel level. `macos/compare/` holds three pictu
 - `shot-outline-explicit.png` — after a drag inside the sheet, the blue hover outline shows around Item 17's amount boxes.
 - `shot-info-explicit.png` — the info popover: sheet facts and the zoom/print shortcuts.
 - `other-shot-fit/100/110-explicit.png` — another form (1701Q): the preview keeps today's rendering and the toolbar has no Form guide switch.
+- `other-shot-fit-info-explicit.png` — the same form at Fit width with the info popover open. It reads "Showing at 112%": the zoom the page is fitted at in this 940-point window.
+- `other-shot-fit-in-explicit.png` — one press of zoom in from Fit width: "Showing at 115%", the next step of five above what was shown, and the sheet is wider than the window's fit.
+- `other-shot-fit-out-explicit.png` — Fit width again, then one press of zoom out: "Showing at 110%", and the sheet is narrower. The recipe waits for each of the two lines by its words, so a wrong number fails the run.
 
 The receipts (`receipt-*.json`, paths stripped) are the runner's own reports.
 
 ## The recording
 
-`media/pr1160-macos.mp4` and `media/pr1160-macos.gif` live on the proof-media/1160 branch (commit 1c86361cc), never here. Recorded at 59905f38b; 14 seconds, cropped to the app's two windows and trimmed to the app's run: the preview opens on the canvas, the zoom buttons run in and out, the Form guide is switched on, a press on the TIN's second group brings the form page to the TIN lit, a press on Item 17 unfolds Part II and lights it, the guide is switched off.
+`media/pr1160-macos.mp4` and `media/pr1160-macos.gif` live on the proof-media/1160 branch (commit 5afbc6ed8), never here. Recorded at f34a98432; 15 seconds, cropped to the app's two windows and trimmed to the app's run: the form page opens, the preview opens on the canvas, the zoom buttons run in and out, the Form guide is switched on, a press on the TIN's second group brings the form page to the TIN lit, a press on Item 17 unfolds Part II and lights it, the guide is switched off. The camera's whole file (23 seconds, with the empty desktop before and after) is beside them as `media/p716-preview-macos-fixes.mp4`.
 
 ## After the proved commit
 
-The commits after 59905f38b on this branch do not change what these pictures show: the merge of main (cd2d8dafb: the ZIP codes and version 1.0.1 of #1168 and a setup script of #1161, nothing under the print preview), and proof and docs files.
+The commits after f34a98432 on this branch are proof and docs files only.
+
+## Not in the pictures
+
+A 2551Q that carries running HTML (BIR's receipt page on a confirmed return, the "Test send: not filed" strip of a test send) keeps the HTML path, whole, and has no Form guide. No recipe reaches such a return, so no picture shows it. What holds it: the app crate's Rust tests read the three real documents (plain, with a receipt, test send) and `PreviewWindow.test.tsx` covers the hand-over from the canvases to the web view and to the drawn pictures.
 
 ## Findings
 
