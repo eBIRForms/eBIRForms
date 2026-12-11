@@ -1,0 +1,110 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-2000-guide",
+  "fingerprint": "fnv1a64:580079fc3169a74e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 24
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 376
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-sheets",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2280
+    },
+    {
+      "id": "lit-sheets",
+      "ok": true,
+      "elapsed_ms": 119,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210622/04-guide-2000/005-lit-sheets.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-amended",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5137
+    },
+    {
+      "id": "lit-amended",
+      "ok": true,
+      "elapsed_ms": 118,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210622/04-guide-2000/007-lit-amended.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-party",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5106
+    },
+    {
+      "id": "lit-party",
+      "ok": true,
+      "elapsed_ms": 127,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210622/04-guide-2000/009-lit-party.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-mode",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5180
+    },
+    {
+      "id": "lit-mode",
+      "ok": true,
+      "elapsed_ms": 156,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210622/04-guide-2000/011-lit-mode.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3462
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210622/04-guide-2000/005-lit-sheets.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210622/04-guide-2000/007-lit-amended.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210622/04-guide-2000/009-lit-party.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210622/04-guide-2000/011-lit-mode.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 22093
+}

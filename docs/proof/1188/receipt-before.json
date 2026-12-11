@@ -1,0 +1,81 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-2000-sheet",
+  "fingerprint": "fnv1a64:66feb64d897aec90",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "open",
+      "ok": true,
+      "elapsed_ms": 21
+    },
+    {
+      "id": "print",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1712
+    },
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 107
+    },
+    {
+      "id": "ready",
+      "ok": true,
+      "elapsed_ms": 540
+    },
+    {
+      "id": "fit-click",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 387
+    },
+    {
+      "id": "settle-fit",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "shot-fit",
+      "ok": true,
+      "elapsed_ms": 150,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210252/03-sheet-2000/007-shot-fit.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 376
+    },
+    {
+      "id": "settle-100",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "shot-100",
+      "ok": true,
+      "elapsed_ms": 104,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210252/03-sheet-2000/010-shot-100.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210252/03-sheet-2000/007-shot-fit.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-210252/03-sheet-2000/010-shot-100.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3404
+}
