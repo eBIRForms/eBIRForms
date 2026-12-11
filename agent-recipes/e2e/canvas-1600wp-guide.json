@@ -1,0 +1,157 @@
+{
+ "v": 1,
+ "name": "canvas-1600wp-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "zoom-fit",
+   "op": "click",
+   "target": "print-zoom-fit"
+  },
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-paper-scroll",
+   "dy": -900,
+   "needs": [
+    "zoom-fit"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "guide-settle",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-amended",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 399,
+    "y": 146
+   },
+   "needs": [
+    "guide-settle"
+   ]
+  },
+  {
+   "id": "wait-amended-hl",
+   "op": "wait_until",
+   "target": "fp-highlight-0:1",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-amended"
+   ]
+  },
+  {
+   "id": "shot-guide-amended",
+   "op": "screenshot",
+   "path": "guide-amended.png",
+   "screenshot": true,
+   "needs": [
+    "wait-amended-hl"
+   ]
+  },
+  {
+   "id": "press-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 566,
+    "y": 146
+   },
+   "needs": [
+    "shot-guide-amended"
+   ]
+  },
+  {
+   "id": "wait-sheets-hl",
+   "op": "wait_until",
+   "target": "fp-highlight-0:2",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-sheets"
+   ]
+  },
+  {
+   "id": "shot-guide-sheets",
+   "op": "screenshot",
+   "path": "guide-sheets.png",
+   "screenshot": true,
+   "needs": [
+    "wait-sheets-hl"
+   ]
+  },
+  {
+   "id": "press-name",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 411,
+    "y": 223
+   },
+   "needs": [
+    "shot-guide-sheets"
+   ]
+  },
+  {
+   "id": "wait-name-hl",
+   "op": "wait_until",
+   "target": "fp-highlight-1:3",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-name"
+   ]
+  },
+  {
+   "id": "shot-guide-name",
+   "op": "screenshot",
+   "path": "guide-name.png",
+   "screenshot": true,
+   "needs": [
+    "wait-name-hl"
+   ]
+  },
+  {
+   "id": "press-tax15a",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 223,
+    "y": 487
+   },
+   "needs": [
+    "shot-guide-name"
+   ]
+  },
+  {
+   "id": "wait-tax15a-hl",
+   "op": "wait_until",
+   "target": "fp-highlight-2:4",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-tax15a"
+   ]
+  },
+  {
+   "id": "shot-guide-tax15a",
+   "op": "screenshot",
+   "path": "guide-tax15a.png",
+   "screenshot": true,
+   "needs": [
+    "wait-tax15a-hl"
+   ]
+  }
+ ]
+}
