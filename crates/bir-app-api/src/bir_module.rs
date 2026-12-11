@@ -4110,7 +4110,12 @@ pub(crate) fn open_print_preview(
     // form number only: a taxpayer's name stays inside the sheet, never in a
     // window or print string that can reach a log.
     let title = print_preview_title(form_code);
-    crate::hooks::hooks().print_preview_request(path.clone(), title, preview_key.to_string(), form_code);
+    crate::hooks::hooks().print_preview_request(
+        path.clone(),
+        title,
+        preview_key.to_string(),
+        form_code,
+    );
     if let Err(error) = std::fs::remove_file(&path)
         && error.kind() != std::io::ErrorKind::NotFound
     {

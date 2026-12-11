@@ -4786,7 +4786,11 @@ fn signed_digits(negative: bool, digits: &str, cents: &str, style: NegativeStyle
     style.sign(digits)
 }
 
-fn right_aligned_slot_values(slots: usize, digits: &str, negative: bool) -> Option<(Vec<String>, bool)> {
+fn right_aligned_slot_values(
+    slots: usize,
+    digits: &str,
+    negative: bool,
+) -> Option<(Vec<String>, bool)> {
     if digits.len() > slots {
         return None;
     }
@@ -4858,13 +4862,7 @@ fn fill_money_joins_with_sheet(
                 *negative && !zero && join.negative_style == NegativeStyle::Parentheses;
             // A zero amount prints unsigned in the boxes, as `signed_digits`
             // documents for the minus style's other paths.
-            (!parenthesized).then(|| {
-                (
-                    *negative && !zero,
-                    raw_peso.clone(),
-                    cents.clone(),
-                )
-            })
+            (!parenthesized).then(|| (*negative && !zero, raw_peso.clone(), cents.clone()))
         });
         for cells in &join.cells {
             let Some(peso_indices) = grouped.get(cells.peso_html_id.as_str()) else {
@@ -4920,11 +4918,7 @@ fn fill_money_joins_with_sheet(
                                 "<span class=\"fi fs fc\" style=\"position:absolute;left:-9pt;top:0.48pt;width:8pt;height:17.28pt;font-size:8.52pt;font-weight:700\">-</span>",
                             );
                         }
-                        replacements.push((
-                            tags[index].start,
-                            tags[index].end,
-                            val,
-                        ));
+                        replacements.push((tags[index].start, tags[index].end, val));
                     }
                     for (offset, &index) in cent_ordered.iter().enumerate() {
                         let ch = cents
@@ -5794,13 +5788,22 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
     let mut max_row = 6;
     for (k, v) in fields {
         if !v.trim().is_empty() {
-            if let Some(r) = k.strip_prefix("txtATCAmt").and_then(|n| n.parse::<usize>().ok()) {
+            if let Some(r) = k
+                .strip_prefix("txtATCAmt")
+                .and_then(|n| n.parse::<usize>().ok())
+            {
                 max_row = max_row.max(r);
             }
-            if let Some(r) = k.strip_prefix("derived:sched1_atc").and_then(|n| n.parse::<usize>().ok()) {
+            if let Some(r) = k
+                .strip_prefix("derived:sched1_atc")
+                .and_then(|n| n.parse::<usize>().ok())
+            {
                 max_row = max_row.max(r);
             }
-            if let Some(r) = k.strip_prefix("drpATC").and_then(|n| n.parse::<usize>().ok()) {
+            if let Some(r) = k
+                .strip_prefix("drpATC")
+                .and_then(|n| n.parse::<usize>().ok())
+            {
                 max_row = max_row.max(r);
             }
         }
@@ -5838,7 +5841,9 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
     let mut cursor = 0;
     while let Some(rel) = new_page[cursor..].find("<rect ") {
         let start = cursor + rel;
-        let Some(end_rel) = new_page[start..].find('>') else { break };
+        let Some(end_rel) = new_page[start..].find('>') else {
+            break;
+        };
         let end = start + end_rel;
         let tag = &new_page[start..=end];
         let rid = attr(tag, "data-rule-id").unwrap_or("");
@@ -5858,7 +5863,9 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
     cursor = 0;
     while let Some(rel) = new_page[cursor..].find("<div ") {
         let start = cursor + rel;
-        let Some(end_rel) = new_page[start..].find('>') else { break };
+        let Some(end_rel) = new_page[start..].find('>') else {
+            break;
+        };
         let end = start + end_rel;
         let tag = &new_page[start..=end];
         let cls = attr(tag, "class").unwrap_or("");
@@ -5965,7 +5972,10 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
             .or_else(|| fields.get(&format!("drpATC{r}")))
             .map(String::as_str)
             .unwrap_or("");
-        let amt = fields.get(&format!("txtATCAmt{r}")).map(String::as_str).unwrap_or("");
+        let amt = fields
+            .get(&format!("txtATCAmt{r}"))
+            .map(String::as_str)
+            .unwrap_or("");
         let mut rate = fields
             .get(&format!("derived:sched1_rate{r}"))
             .or_else(|| fields.get(&format!("txtATCRate{r}")))
@@ -5984,7 +5994,10 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
                 }
             }
         }
-        let due = fields.get(&format!("txtATCDue{r}")).map(String::as_str).unwrap_or("");
+        let due = fields
+            .get(&format!("txtATCDue{r}"))
+            .map(String::as_str)
+            .unwrap_or("");
 
         // ATC (5 slots):
         extra_html.push_str(&format!(
@@ -5992,7 +6005,11 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
         ));
         let atc_chars: Vec<char> = atc.chars().collect();
         for s in 0..5 {
-            let ch = atc_chars.get(s).copied().map(|c| c.to_string()).unwrap_or_default();
+            let ch = atc_chars
+                .get(s)
+                .copied()
+                .map(|c| c.to_string())
+                .unwrap_or_default();
             let slot_left = 0.24 + (s as f64) * 14.18;
             extra_html.push_str(&format!(
                 "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:13.92pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_atc{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
@@ -6015,7 +6032,11 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
         let amt_pad = 12usize.saturating_sub(amt_pesos.len());
         for s in 0..12 {
             let ch = if !amt_pesos.is_empty() && s >= amt_pad {
-                amt_pesos.chars().nth(s - amt_pad).map(|c| c.to_string()).unwrap_or_default()
+                amt_pesos
+                    .chars()
+                    .nth(s - amt_pad)
+                    .map(|c| c.to_string())
+                    .unwrap_or_default()
             } else {
                 String::new()
             };
@@ -6030,7 +6051,11 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
             "<div class=\"c f\" id=\"p2c_amt_c{r}\" style=\"left:292.37pt;top:{row_top:.2}pt;width:28.32pt;height:18.24pt\">"
         ));
         for s in 0..2 {
-            let ch = amt_cents.chars().nth(s).map(|c| c.to_string()).unwrap_or_default();
+            let ch = amt_cents
+                .chars()
+                .nth(s)
+                .map(|c| c.to_string())
+                .unwrap_or_default();
             let slot_left = 0.24 + (s as f64) * 14.16;
             extra_html.push_str(&format!(
                 "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:13.92pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_amt_c{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
@@ -6045,7 +6070,11 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
         ));
         let rate_chars: Vec<char> = rate.chars().collect();
         for s in 0..2 {
-            let ch = rate_chars.get(s).copied().map(|c| c.to_string()).unwrap_or_default();
+            let ch = rate_chars
+                .get(s)
+                .copied()
+                .map(|c| c.to_string())
+                .unwrap_or_default();
             let slot_left = 0.12 + (s as f64) * 14.18;
             extra_html.push_str(&format!(
                 "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:14.04pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_rate{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
@@ -6068,7 +6097,11 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
         let due_pad = 12usize.saturating_sub(due_pesos.len());
         for s in 0..12 {
             let ch = if !due_pesos.is_empty() && s >= due_pad {
-                due_pesos.chars().nth(s - due_pad).map(|c| c.to_string()).unwrap_or_default()
+                due_pesos
+                    .chars()
+                    .nth(s - due_pad)
+                    .map(|c| c.to_string())
+                    .unwrap_or_default()
             } else {
                 String::new()
             };
@@ -6083,7 +6116,11 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
             "<div class=\"c f\" id=\"p2c_due_c{r}\" style=\"left:547.54pt;top:{row_top:.2}pt;width:28.44pt;height:18.24pt\">"
         ));
         for s in 0..2 {
-            let ch = due_cents.chars().nth(s).map(|c| c.to_string()).unwrap_or_default();
+            let ch = due_cents
+                .chars()
+                .nth(s)
+                .map(|c| c.to_string())
+                .unwrap_or_default();
             let slot_left = 0.24 + (s as f64) * 14.16;
             extra_html.push_str(&format!(
                 "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:14.04pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_due_c{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
@@ -11406,9 +11443,19 @@ no bundle
         let doc = filled_document("2551q-2018", &fields).expect("2551q filled");
         assert!(doc.contains("id=\"p2t_row7\""), "Page 2 must contain row 7");
         assert!(doc.contains("id=\"p2t_row8\""), "Page 2 must contain row 8");
-        assert!(doc.contains("id=\"p2c_amt7\""), "Page 2 must contain row 7 amount cell");
-        assert!(doc.contains("id=\"p2c_amt8\""), "Page 2 must contain row 8 amount cell");
-        assert_eq!(doc.matches("class=\"page page-").count(), 2, "must remain a 2-page document");
+        assert!(
+            doc.contains("id=\"p2c_amt7\""),
+            "Page 2 must contain row 7 amount cell"
+        );
+        assert!(
+            doc.contains("id=\"p2c_amt8\""),
+            "Page 2 must contain row 8 amount cell"
+        );
+        assert_eq!(
+            doc.matches("class=\"page page-").count(),
+            2,
+            "must remain a 2-page document"
+        );
     }
 
     #[test]
