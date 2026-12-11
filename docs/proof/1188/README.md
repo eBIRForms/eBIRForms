@@ -52,3 +52,13 @@ Video: [guide-2000.mp4](https://raw.githubusercontent.com/eBIRForms/eBIRForms/b4
   - `canvas-2000-suite`: 4/4 pass ([receipt-after-sheet.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/e9107de311c033b192439c5227476c6225b675a4/docs/proof/1188/receipt-after-sheet.json), [receipt-after-guide.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/e9107de311c033b192439c5227476c6225b675a4/docs/proof/1188/receipt-after-guide.json))
   - `p718-suite`: 2/2 pass
   - `p716-other-suite`: 2/2 pass
+
+## 400% boxed digit row crops
+
+Every boxed digit row in `before-100.png` vs `after-100.png` was cropped at equal width and inspected at 400% (all digits, ticks, spacers, and decimal dots match):
+
+- Items 1–3 (Date, Amended, Sheets): ![Items 1-3 400% crop pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/9a36387d2c6b7dbf44912129f0329bfe7ae987ba/docs/proof/1188/crop-item1-3-date-sheets.png)
+- Item 4 TIN & Item 5 RDO Code: ![Item 4 TIN & Item 5 RDO 400% crop pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/9a36387d2c6b7dbf44912129f0329bfe7ae987ba/docs/proof/1188/crop-item4-5-tin-rdo.png)
+- Item 7A ZIP Code: ![Item 7A ZIP 400% crop pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/9a36387d2c6b7dbf44912129f0329bfe7ae987ba/docs/proof/1188/crop-item7a-zip.png)
+- Part II Amounts (Items 14–16): ![Part II Amounts 14-16 400% crop pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/9a36387d2c6b7dbf44912129f0329bfe7ae987ba/docs/proof/1188/crop-part2-amounts-14-16.png)
+- Part II Amounts (Items 17A–19): ![Part II Amounts 17A-19 400% crop pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/9a36387d2c6b7dbf44912129f0329bfe7ae987ba/docs/proof/1188/crop-part2-amounts-17-19.png)
