@@ -3475,7 +3475,7 @@ fn money_comb_values(
         return rect();
     }
     let signed = signed_digits(negative, &peso, &cents, style);
-    let Some(peso_values) = right_aligned_slot_values(*gap, &signed) else {
+    let Some((peso_values, _)) = right_aligned_slot_values(*gap, &signed, false) else {
         return rect();
     };
     let mut out: Vec<(usize, String)> = ordered[..*gap].iter().copied().zip(peso_values).collect();
@@ -4753,16 +4753,26 @@ fn signed_digits(negative: bool, digits: &str, cents: &str, style: NegativeStyle
     style.sign(digits)
 }
 
-fn right_aligned_slot_values(slots: usize, digits: &str) -> Option<Vec<String>> {
+fn right_aligned_slot_values(slots: usize, digits: &str, negative: bool) -> Option<(Vec<String>, bool)> {
     if digits.len() > slots {
         return None;
     }
     let pad = slots - digits.len();
     let mut values = vec![String::new(); slots];
+    let minus_outside = if negative {
+        if pad > 0 {
+            values[pad - 1] = "-".to_string();
+            false
+        } else {
+            true
+        }
+    } else {
+        false
+    };
     for (offset, ch) in digits.chars().enumerate() {
         values[pad + offset] = ch.to_string();
     }
-    Some(values)
+    Some((values, minus_outside))
 }
 
 #[allow(dead_code)]
@@ -4813,9 +4823,12 @@ fn fill_money_joins_with_sheet(
             let zero = raw_peso.chars().chain(cents.chars()).all(|ch| ch == '0');
             let parenthesized =
                 *negative && !zero && join.negative_style == NegativeStyle::Parentheses;
+            // A zero amount prints unsigned in the boxes, as `signed_digits`
+            // documents for the minus style's other paths.
             (!parenthesized).then(|| {
                 (
-                    signed_digits(*negative, raw_peso, cents, join.negative_style),
+                    *negative && !zero,
+                    raw_peso.clone(),
                     cents.clone(),
                 )
             })
@@ -4859,18 +4872,25 @@ fn fill_money_joins_with_sheet(
                 }
                 None => None,
             };
-            if let (Some((peso, cents)), Some(cent_ordered)) = (&boxes, &cent_ordered) {
-                let peso_values = (cent_ordered.len() == 2)
-                    .then(|| right_aligned_slot_values(peso_ordered.len(), peso))
+            if let (Some((negative, peso, cents)), Some(cent_ordered)) = (&boxes, &cent_ordered) {
+                let slot_result = (cent_ordered.len() == 2)
+                    .then(|| right_aligned_slot_values(peso_ordered.len(), peso, *negative))
                     .flatten()
                     .filter(|_| !forced.contains(&cells.peso_html_id));
-                if let Some(peso_values) = peso_values {
+                if let Some((peso_values, minus_outside)) = slot_result {
                     for (offset, &index) in peso_ordered.iter().enumerate() {
                         let writer = (offset == 0).then_some(value.as_str());
+                        let mut val = set_value(tags[index].tag, &peso_values[offset], writer);
+                        if offset == 0 && minus_outside {
+                            val.insert_str(
+                                0,
+                                "<span class=\"fi fs fc\" style=\"position:absolute;left:-9pt;top:0.48pt;width:8pt;height:17.28pt;font-size:8.52pt;font-weight:700\">-</span>",
+                            );
+                        }
                         replacements.push((
                             tags[index].start,
                             tags[index].end,
-                            set_value(tags[index].tag, &peso_values[offset], writer),
+                            val,
                         ));
                     }
                     for (offset, &index) in cent_ordered.iter().enumerate() {
@@ -4981,9 +5001,9 @@ fn fill_peso_joins_with_sheet(
             let ordered = ordered_comb_indices(&tags, indices);
             let text = match &print {
                 PesoPrint::Boxes(pesos) => {
-                    let fit = right_aligned_slot_values(ordered.len(), pesos)
+                    let fit = right_aligned_slot_values(ordered.len(), pesos, false)
                         .filter(|_| !forced.contains(html_id.as_str()));
-                    if let Some(values) = fit {
+                    if let Some((values, _)) = fit {
                         for (offset, index) in ordered.into_iter().enumerate() {
                             let writer = (offset == 0).then_some(value.as_str());
                             replacements.push((
@@ -5724,11 +5744,332 @@ fn fill_bundle(
     };
     let first = fill_pass(&BTreeSet::new())?;
     let forced = uniform_amount_forced_cells(html, &converted_amount_cells(&first));
-    if forced.is_empty() {
-        return Ok(raise_class_font_floor(&first, &sheet));
+    let finished = if forced.is_empty() {
+        raise_class_font_floor(&first, &sheet)
+    } else {
+        let filled = fill_pass(&forced)?;
+        raise_class_font_floor(&filled, &sheet)
+    };
+    if slug == "2551q-2018" {
+        Ok(expand_2551q_schedule_rows(&finished, fields))
+    } else {
+        Ok(finished)
     }
-    let filled = fill_pass(&forced)?;
-    Ok(raise_class_font_floor(&filled, &sheet))
+}
+
+fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> String {
+    let mut max_row = 6;
+    for (k, v) in fields {
+        if !v.trim().is_empty() {
+            if let Some(r) = k.strip_prefix("txtATCAmt").and_then(|n| n.parse::<usize>().ok()) {
+                max_row = max_row.max(r);
+            }
+            if let Some(r) = k.strip_prefix("derived:sched1_atc").and_then(|n| n.parse::<usize>().ok()) {
+                max_row = max_row.max(r);
+            }
+            if let Some(r) = k.strip_prefix("drpATC").and_then(|n| n.parse::<usize>().ok()) {
+                max_row = max_row.max(r);
+            }
+        }
+    }
+    if max_row <= 6 {
+        return html.to_string();
+    }
+    let max_row = max_row.min(22);
+    let extra = max_row - 6;
+    let pitch = 18.24f64;
+    let delta_y = extra as f64 * pitch;
+
+    let Some((pg_start, pg_end)) = find_page_div_span(html, 2) else {
+        return html.to_string();
+    };
+    let page_html = &html[pg_start..pg_end];
+    let mut new_page = page_html.to_string();
+
+    const SPANNING_IDS: [&str; 10] = [
+        "v64", "v67", "v103", "v182", "v184", "v213", "v215", "v306", "v308", "v339",
+    ];
+    for id in SPANNING_IDS {
+        let needle = format!("data-rule-id=\"{id}\"");
+        if let Some(pos) = new_page.find(&needle) {
+            let tag_start = new_page[..pos].rfind("<rect ").unwrap_or(pos);
+            let tag_end = pos + new_page[pos..].find('>').unwrap_or(0);
+            let tag = &new_page[tag_start..=tag_end];
+            if let Some(h) = attr(tag, "height").and_then(|v| v.parse::<f64>().ok()) {
+                let updated = replace_attr_value(tag, "height", &format!("{:.2}", h + delta_y));
+                new_page.replace_range(tag_start..=tag_end, &updated);
+            }
+        }
+    }
+
+    let mut cursor = 0;
+    while let Some(rel) = new_page[cursor..].find("<rect ") {
+        let start = cursor + rel;
+        let Some(end_rel) = new_page[start..].find('>') else { break };
+        let end = start + end_rel;
+        let tag = &new_page[start..=end];
+        let rid = attr(tag, "data-rule-id").unwrap_or("");
+        if !SPANNING_IDS.contains(&rid) {
+            if let Some(y) = attr(tag, "y").and_then(|v| v.parse::<f64>().ok()) {
+                if y >= 271.40 {
+                    let updated = replace_attr_value(tag, "y", &format!("{:.2}", y + delta_y));
+                    new_page.replace_range(start..=end, &updated);
+                    cursor = start + updated.len();
+                    continue;
+                }
+            }
+        }
+        cursor = end + 1;
+    }
+
+    cursor = 0;
+    while let Some(rel) = new_page[cursor..].find("<div ") {
+        let start = cursor + rel;
+        let Some(end_rel) = new_page[start..].find('>') else { break };
+        let end = start + end_rel;
+        let tag = &new_page[start..=end];
+        let cls = attr(tag, "class").unwrap_or("");
+        if cls.contains('c') || cls.contains('t') {
+            if let Some(top) = style_pt_prop(tag, "top") {
+                if top >= 271.40 {
+                    let updated = replace_style_pt_prop(tag, "top", top + delta_y);
+                    new_page.replace_range(start..=end, &updated);
+                    cursor = start + updated.len();
+                    continue;
+                }
+            }
+        }
+        cursor = end + 1;
+    }
+
+    const ROW_RULES: [(f64, f64, f64, f64, &str); 32] = [
+        (576.1, 10.56, 13.32, 0.48, "#d9d9d9"),
+        (51.24, 10.56, 0.24, 7.44, "#000000"),
+        (65.42, 10.56, 0.24, 7.44, "#000000"),
+        (79.7, 10.56, 0.24, 7.44, "#000000"),
+        (93.74, 10.56, 0.24, 7.44, "#000000"),
+        (122.18, 10.56, 0.24, 7.44, "#000000"),
+        (136.34, 10.56, 0.24, 7.44, "#000000"),
+        (149.9, 10.56, 1.44, 7.44, "#000000"),
+        (164.66, 10.56, 0.24, 7.44, "#000000"),
+        (178.82, 10.56, 0.24, 7.44, "#000000"),
+        (192.5, 10.56, 1.44, 7.44, "#000000"),
+        (207.17, 10.56, 0.24, 7.44, "#000000"),
+        (221.45, 10.56, 0.24, 7.44, "#000000"),
+        (235.01, 10.56, 1.44, 7.44, "#000000"),
+        (249.77, 10.56, 0.24, 7.44, "#000000"),
+        (263.93, 10.56, 0.24, 7.44, "#000000"),
+        (306.53, 10.56, 0.24, 7.44, "#000000"),
+        (320.57, 10.56, 0.24, 7.44, "#000000"),
+        (334.87, 10.56, 0.24, 7.44, "#000000"),
+        (377.35, 10.56, 0.24, 7.44, "#000000"),
+        (391.51, 10.56, 0.24, 7.44, "#000000"),
+        (405.07, 10.56, 1.44, 7.44, "#000000"),
+        (419.95, 10.56, 0.24, 7.44, "#000000"),
+        (433.99, 10.56, 0.24, 7.44, "#000000"),
+        (447.67, 10.56, 1.44, 7.44, "#000000"),
+        (462.46, 10.56, 0.24, 7.44, "#000000"),
+        (476.62, 10.56, 0.24, 7.44, "#000000"),
+        (490.18, 10.56, 1.44, 7.44, "#000000"),
+        (504.94, 10.56, 0.24, 7.44, "#000000"),
+        (519.1, 10.56, 0.24, 7.44, "#000000"),
+        (561.7, 10.56, 0.24, 7.44, "#000000"),
+        (575.86, 10.56, 0.24, 7.44, "#000000"),
+    ];
+
+    let mut extra_svg = String::new();
+    let mut extra_html = String::new();
+    for r in 7..=max_row {
+        let idx = r - 1;
+        let dy = (idx as f64) * pitch;
+        let row_top = 162.26 + dy;
+        let line_y = 162.02 + dy;
+
+        // Five shaded grey columns in Schedule 1 (#d9d9d9)
+        extra_svg.push_str(&format!(
+            "<rect x=\"23.76\" y=\"{:.2}\" width=\"13.20\" height=\"17.76\" fill=\"#d9d9d9\" />\
+             <rect x=\"278.45\" y=\"{:.2}\" width=\"13.68\" height=\"17.76\" fill=\"#d9d9d9\" />\
+             <rect x=\"349.39\" y=\"{:.2}\" width=\"13.68\" height=\"17.76\" fill=\"#d9d9d9\" />\
+             <rect x=\"533.74\" y=\"{:.2}\" width=\"13.56\" height=\"17.76\" fill=\"#d9d9d9\" />\
+             <rect x=\"576.22\" y=\"{:.2}\" width=\"13.20\" height=\"17.76\" fill=\"#d9d9d9\" />",
+            row_top + 0.24,
+            row_top + 0.24,
+            row_top + 0.24,
+            row_top + 0.24,
+            row_top + 0.24,
+        ));
+
+        // Horizontal line
+        extra_svg.push_str(&format!(
+            "<rect x=\"22.32\" y=\"{line_y:.2}\" width=\"568.54\" height=\"0.48\" fill=\"#000000\" />"
+        ));
+        for &(rx, ry_off, rw, rh, fill) in &ROW_RULES {
+            let ry = row_top + ry_off;
+            extra_svg.push_str(&format!(
+                "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" fill=\"{fill}\" />"
+            ));
+        }
+
+        extra_html.push_str(&format!(
+            "<div class=\"t\" id=\"p2t_row{r}\" style=\"left:27.6pt;top:{:.2}pt;font-family:&quot;eBIRForms Arimo&quot;, Arimo;font-size:9pt;font-weight:700;line-height:10.03pt;color:#000000;transform-origin:0 8.015pt\">{r}</div>",
+            row_top + 3.49
+        ));
+        extra_html.push_str(&format!(
+            "<div class=\"t\" style=\"left:351.91pt;top:{:.2}pt;font-family:&quot;eBIRForms Arimo&quot;, Arimo;font-size:9.96pt;font-weight:700;line-height:11.11pt;color:#000000\">%</div>",
+            row_top + 3.49
+        ));
+        extra_html.push_str(&format!(
+            "<div class=\"t\" style=\"left:283.73pt;top:{:.2}pt;font-family:&quot;eBIRForms Arimo&quot;, Arimo;font-size:11.04pt;font-weight:700;line-height:12.31pt;color:#000000\">.</div>",
+            row_top + 5.49
+        ));
+        extra_html.push_str(&format!(
+            "<div class=\"t\" style=\"left:539.02pt;top:{:.2}pt;font-family:&quot;eBIRForms Arimo&quot;, Arimo;font-size:11.04pt;font-weight:700;line-height:12.31pt;color:#000000\">.</div>",
+            row_top + 5.49
+        ));
+
+        let atc = fields
+            .get(&format!("derived:sched1_atc{r}"))
+            .or_else(|| fields.get(&format!("drpATC{r}")))
+            .map(String::as_str)
+            .unwrap_or("");
+        let amt = fields.get(&format!("txtATCAmt{r}")).map(String::as_str).unwrap_or("");
+        let mut rate = fields
+            .get(&format!("derived:sched1_rate{r}"))
+            .or_else(|| fields.get(&format!("txtATCRate{r}")))
+            .map(String::as_str)
+            .unwrap_or("");
+        let formatted_rate;
+        if !atc.trim().is_empty() {
+            if let Ok(rate_num) = rate.parse::<f64>() {
+                if rate_num >= 0.0
+                    && rate_num < 10.0
+                    && rate_num.fract() == 0.0
+                    && !(rate.len() == 2 && rate.bytes().all(|b| b.is_ascii_digit()))
+                {
+                    formatted_rate = format!("0{}", rate_num as u32);
+                    rate = &formatted_rate;
+                }
+            }
+        }
+        let due = fields.get(&format!("txtATCDue{r}")).map(String::as_str).unwrap_or("");
+
+        // ATC (5 slots):
+        extra_html.push_str(&format!(
+            "<div class=\"c f\" id=\"p2c_atc{r}\" style=\"left:37.2pt;top:{row_top:.2}pt;width:70.94pt;height:18.24pt\">"
+        ));
+        let atc_chars: Vec<char> = atc.chars().collect();
+        for s in 0..5 {
+            let ch = atc_chars.get(s).copied().map(|c| c.to_string()).unwrap_or_default();
+            let slot_left = 0.24 + (s as f64) * 14.18;
+            extra_html.push_str(&format!(
+                "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:13.92pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_atc{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
+                html_escape(&ch)
+            ));
+        }
+        extra_html.push_str("</div>");
+
+        // Taxable Amount (12 peso slots + 2 cents slots):
+        let (amt_pesos, amt_cents) = if let Some((p, c)) = amt.split_once('.') {
+            (p.replace(',', ""), c.to_string())
+        } else if !amt.trim().is_empty() {
+            (amt.replace(',', ""), "00".to_string())
+        } else {
+            (String::new(), String::new())
+        };
+        extra_html.push_str(&format!(
+            "<div class=\"c f\" id=\"p2c_amt{r}\" style=\"left:108.14pt;top:{row_top:.2}pt;width:170.07pt;height:18.24pt\">"
+        ));
+        let amt_pad = 12usize.saturating_sub(amt_pesos.len());
+        for s in 0..12 {
+            let ch = if !amt_pesos.is_empty() && s >= amt_pad {
+                amt_pesos.chars().nth(s - amt_pad).map(|c| c.to_string()).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            let slot_left = 0.24 + (s as f64) * 14.16;
+            extra_html.push_str(&format!(
+                "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:13.92pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_amt{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
+                html_escape(&ch)
+            ));
+        }
+        extra_html.push_str("</div>");
+        extra_html.push_str(&format!(
+            "<div class=\"c f\" id=\"p2c_amt_c{r}\" style=\"left:292.37pt;top:{row_top:.2}pt;width:28.32pt;height:18.24pt\">"
+        ));
+        for s in 0..2 {
+            let ch = amt_cents.chars().nth(s).map(|c| c.to_string()).unwrap_or_default();
+            let slot_left = 0.24 + (s as f64) * 14.16;
+            extra_html.push_str(&format!(
+                "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:13.92pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_amt_c{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
+                html_escape(&ch)
+            ));
+        }
+        extra_html.push_str("</div>");
+
+        // Tax Rate (2 slots at left: 320.69pt, width: 28.46pt):
+        extra_html.push_str(&format!(
+            "<div class=\"c f\" id=\"p2c_rate{r}\" style=\"left:320.69pt;top:{row_top:.2}pt;width:28.46pt;height:18.24pt\">"
+        ));
+        let rate_chars: Vec<char> = rate.chars().collect();
+        for s in 0..2 {
+            let ch = rate_chars.get(s).copied().map(|c| c.to_string()).unwrap_or_default();
+            let slot_left = 0.12 + (s as f64) * 14.18;
+            extra_html.push_str(&format!(
+                "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:14.04pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_rate{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
+                html_escape(&ch)
+            ));
+        }
+        extra_html.push_str("</div>");
+
+        // Tax Due (12 peso slots + 2 cents slots):
+        let (due_pesos, due_cents) = if let Some((p, c)) = due.split_once('.') {
+            (p.replace(',', ""), c.to_string())
+        } else if !due.trim().is_empty() {
+            (due.replace(',', ""), "00".to_string())
+        } else {
+            (String::new(), String::new())
+        };
+        extra_html.push_str(&format!(
+            "<div class=\"c f\" id=\"p2c_due{r}\" style=\"left:363.31pt;top:{row_top:.2}pt;width:170.19pt;height:18.24pt\">"
+        ));
+        let due_pad = 12usize.saturating_sub(due_pesos.len());
+        for s in 0..12 {
+            let ch = if !due_pesos.is_empty() && s >= due_pad {
+                due_pesos.chars().nth(s - due_pad).map(|c| c.to_string()).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            let slot_left = 0.24 + (s as f64) * 14.16;
+            extra_html.push_str(&format!(
+                "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:13.92pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_due{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
+                html_escape(&ch)
+            ));
+        }
+        extra_html.push_str("</div>");
+        extra_html.push_str(&format!(
+            "<div class=\"c f\" id=\"p2c_due_c{r}\" style=\"left:547.54pt;top:{row_top:.2}pt;width:28.44pt;height:18.24pt\">"
+        ));
+        for s in 0..2 {
+            let ch = due_cents.chars().nth(s).map(|c| c.to_string()).unwrap_or_default();
+            let slot_left = 0.24 + (s as f64) * 14.16;
+            extra_html.push_str(&format!(
+                "<div class=\"s\" data-slot=\"{s}\" style=\"left:{slot_left:.2}pt;top:0.48pt;width:14.04pt;height:17.28pt\"><span class=\"fi fs fc\" id=\"p2c_due_c{r}-s{s}\" style=\"inset:0.48pt;font-size:8.52pt\">{}</span></div>",
+                html_escape(&ch)
+            ));
+        }
+        extra_html.push_str("</div>");
+    }
+
+    if let Some(svg_close) = new_page.find("</svg>") {
+        new_page.insert_str(svg_close, &extra_svg);
+    }
+    if let Some(page_close) = new_page.rfind("</div>") {
+        new_page.insert_str(page_close, &extra_html);
+    }
+
+    let mut out = html.to_string();
+    out.replace_range(pg_start..pg_end, &new_page);
+    out
 }
 
 #[derive(serde::Deserialize)]
@@ -9127,6 +9468,26 @@ fn is_email_key(name: &str) -> bool {
     name.to_ascii_lowercase().contains("email")
 }
 
+/// Returns true when `parts` (in order, ignoring empty parts) form an exact
+/// non-overlapping partition of `whole`, stripping only whitespace at line
+/// boundaries (so both mid-word character breaks and space breaks match
+/// without inserting or dropping any characters).
+#[cfg(test)]
+fn reconstructs_exact_lines(parts: &[&str], whole: &str) -> bool {
+    let mut rest = whole.trim();
+    for part in parts {
+        let p = part.trim();
+        if p.is_empty() {
+            continue;
+        }
+        let Some(after) = rest.strip_prefix(p) else {
+            return false;
+        };
+        rest = after.trim_start();
+    }
+    rest.is_empty()
+}
+
 #[cfg(test)]
 mod tests {
     /// Writes the (section, column) amount groups of every sheet as a
@@ -10167,9 +10528,10 @@ no bundle
         let doc = super::fill_money_joins(&html, &fields, &joins);
         assert_eq!(
             comb_values(&doc, "p"),
-            vec![String::new(); 8],
-            "no room for '-'"
+            ["1", "2", "3", "4", "5", "6", "7", "8"],
+            "all 8 digits fit in boxes, minus goes outside"
         );
+        assert!(doc.contains("position:absolute;left:-9pt"));
     }
 
     #[test]
@@ -10965,6 +11327,25 @@ no bundle
         assert!(document.contains("data:image/png;base64,"));
         assert!(document.contains("<style>"));
         assert!(!document.contains("href=\"../base.css\""));
+    }
+
+    #[test]
+    fn schedule_1_expands_beyond_six_rows_on_page_2_without_additional_sheets() {
+        let mut fields = BTreeMap::new();
+        for r in 1..=8 {
+            fields.insert(format!("drpATC{r}"), "1".to_string());
+            fields.insert(format!("derived:sched1_atc{r}"), "PT010".to_string());
+            fields.insert(format!("txtATCAmt{r}"), format!("{r},000.00"));
+            fields.insert(format!("txtATCRate{r}"), "3.0".to_string());
+            fields.insert(format!("derived:sched1_rate{r}"), "3".to_string());
+            fields.insert(format!("txtATCDue{r}"), format!("{:.2}", (r as f64) * 30.0));
+        }
+        let doc = filled_document("2551q-2018", &fields).expect("2551q filled");
+        assert!(doc.contains("id=\"p2t_row7\""), "Page 2 must contain row 7");
+        assert!(doc.contains("id=\"p2t_row8\""), "Page 2 must contain row 8");
+        assert!(doc.contains("id=\"p2c_amt7\""), "Page 2 must contain row 7 amount cell");
+        assert!(doc.contains("id=\"p2c_amt8\""), "Page 2 must contain row 8 amount cell");
+        assert_eq!(doc.matches("class=\"page page-").count(), 2, "must remain a 2-page document");
     }
 
     #[test]

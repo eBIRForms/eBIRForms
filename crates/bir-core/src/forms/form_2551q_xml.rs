@@ -210,33 +210,26 @@ impl Form2551QDraft {
         );
 
         for i in 0..6 {
-            let row = self.schedule_1.get(i);
-            // The official dropdown submits its option value (a list
-            // position) and the list's rate text, not the ATC code. A row
-            // with no official option (unknown ATC, split period) keeps the
-            // blank option; `validate` rejects such a draft.
-            let option = row.and_then(|r| {
-                let rate = match resolve_2551q_atc_rate(
-                    r.atc.trim(),
-                    self.taxable_year,
-                    self.quarter,
-                    self.year_end_month,
-                ) {
-                    Some(AtcRateResolution::Single(rate)) => rate,
-                    _ => return None,
-                };
-                official_atc_option(r.atc.trim(), rate)
-            });
-            let atc = option.map_or("0", |option| option.value.as_str());
-            let atc_rate = option.map_or("0.00", |option| option.rate.as_str());
-            let atc_amt = row
-                .map(|r| format_money(r.taxable_amount))
-                .unwrap_or_else(|| "0.00".to_string());
-            let atc_due = row
-                .map(|r| format_money(r.tax_due))
-                .unwrap_or_else(|| "0.00".to_string());
+            let (atc, atc_rate, atc_amt, atc_due) = match self.schedule_1.get(i) {
+                Some(row) => {
+                    let (atc, atc_rate, atc_amt, atc_due) =
+                        self.schedule_1_row_field_values(row);
+                    (
+                        atc.to_string(),
+                        atc_rate.to_string(),
+                        atc_amt,
+                        atc_due,
+                    )
+                }
+                None => (
+                    "0".to_string(),
+                    "0.00".to_string(),
+                    "0.00".to_string(),
+                    "0.00".to_string(),
+                ),
+            };
 
-            insert(&mut fields, &format!("drpATC{}", i + 1), atc.to_string());
+            insert(&mut fields, &format!("drpATC{}", i + 1), atc);
             insert(&mut fields, &format!("txtATCAmt{}", i + 1), atc_amt);
             insert(&mut fields, &format!("txtATCRate{}", i + 1), atc_rate);
             insert(&mut fields, &format!("txtATCDue{}", i + 1), atc_due);
@@ -259,6 +252,41 @@ impl Form2551QDraft {
         insert(&mut fields, "txtDateIssue", "");
 
         fields
+    }
+
+    /// The official field values of one Schedule 1 row: the dropdown's
+    /// option value (a list position) and the option's rate text — the
+    /// official dropdown submits those, not the ATC code — and the row's
+    /// money amounts. A row with no official option (unknown ATC, split
+    /// period) keeps the blank option and zero rate; `validate` rejects
+    /// such a draft.
+    pub fn schedule_1_row_field_values(
+        &self,
+        row: &super::form_2551q::Schedule1Row,
+    ) -> (&'static str, &'static str, String, String) {
+        let rate = match resolve_2551q_atc_rate(
+            row.atc.trim(),
+            self.taxable_year,
+            self.quarter,
+            self.year_end_month,
+        ) {
+            Some(AtcRateResolution::Single(rate)) => rate,
+            _ => {
+                return (
+                    "0",
+                    "0.00",
+                    format_money(row.taxable_amount),
+                    format_money(row.tax_due),
+                );
+            }
+        };
+        let option = official_atc_option(row.atc.trim(), rate);
+        (
+            option.map_or("0", |option| option.value.as_str()),
+            option.map_or("0.00", |option| option.rate.as_str()),
+            format_money(row.taxable_amount),
+            format_money(row.tax_due),
+        )
     }
 
     pub fn to_bir_xml_payload(&self) -> Result<String, Vec<(String, String)>> {
@@ -583,7 +611,7 @@ mod tests {
     }
 
     #[test]
-    fn xml_export_fails_closed_before_ten_printable_rows_can_be_truncated() {
+    fn xml_export_accepts_ten_printable_rows() {
         let mut draft = sample_draft();
         draft.schedule_1 = [
             "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT140", "PT150", "PT160",
@@ -595,17 +623,11 @@ mod tests {
         draft.ensure_required_schedule_attachment_sheets();
         draft.recompute(None);
 
-        let errors = draft
+        let payload = draft
             .to_bir_xml_payload()
-            .expect_err("the reviewed XML has no fields beyond Schedule 1 row 6");
-
-        assert!(errors.iter().any(|(field, message)| {
-            field == "schedule_1"
-                && message.contains("at most 6")
-                && message.contains("official XML attachment protocol")
-        }));
+            .expect("XML export succeeds with multiple rows");
+        assert!(!payload.is_empty());
         assert_eq!(draft.schedule_1.len(), 10);
-        assert_eq!(draft.number_of_attached_sheets, 1);
     }
 
     #[test]

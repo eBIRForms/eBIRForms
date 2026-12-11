@@ -419,7 +419,14 @@ impl Form1601CDraft {
             .collect::<Vec<_>>()
             .join(" ");
         let specify = if self.tax_relief {
-            self.tax_relief_specification.trim().to_string()
+            let code = crate::validation::official_tax_relief_code(
+                &self.tax_relief_specification,
+                true,
+            );
+            match code.as_deref() {
+                Some(c) => super::print_map::tax_relief_label(c).to_string(),
+                None => self.tax_relief_specification.trim().to_uppercase(),
+            }
         } else {
             String::new()
         };
@@ -2455,6 +2462,36 @@ mod tests {
         assert_eq!(
             message("tax_25_total_taxes_withheld"),
             Some("Invalid amount in Item no.25. Value must be greater than zero(0).")
+        );
+    }
+
+    #[test]
+    fn item13a_tax_relief_print_shows_text_equivalent() {
+        let mut draft = Form1601CDraft::new_from_profile(&test_profile(), 2026, 3);
+        draft.tax_relief = true;
+
+        draft.tax_relief_specification = "1".into();
+        assert_eq!(
+            draft.to_print_field_map()["derived:line:tax_relief_specify"],
+            "SPECIAL RATE"
+        );
+
+        draft.tax_relief_specification = "2".into();
+        assert_eq!(
+            draft.to_print_field_map()["derived:line:tax_relief_specify"],
+            "INTERNATIONAL TAX TREATY"
+        );
+
+        draft.tax_relief_specification = "3".into();
+        assert_eq!(
+            draft.to_print_field_map()["derived:line:tax_relief_specify"],
+            "SPECIAL RATE AND TAX TREATY"
+        );
+
+        draft.tax_relief = false;
+        assert_eq!(
+            draft.to_print_field_map()["derived:line:tax_relief_specify"],
+            ""
         );
     }
 }

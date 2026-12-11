@@ -37,6 +37,7 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
+mod sheetdoc;
 #[cfg(any(windows, target_os = "linux"))]
 mod sheets;
 

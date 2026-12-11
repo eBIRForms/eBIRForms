@@ -249,23 +249,89 @@ pub(super) fn fill(
                 tax_due: 0.0,
             });
         }
-        let current = &mut typed.schedule_1[row];
+        let current_amount = typed.schedule_1[row].taxable_amount;
         if choice.trim().is_empty() {
+            let current = &mut typed.schedule_1[row];
             current.atc.clear();
             current.atc_description.clear();
             current.tax_rate = 0.0;
+            current.recompute();
         } else {
             let option = atc_2551q_options()["options"]
                 .as_array()
                 .and_then(|options| options.iter().find(|o| o["value"] == choice))
                 .ok_or_else(|| "Choose an ATC from this return's list.".to_string())?;
             let code = option["code"].as_str().unwrap_or_default();
+            let already_picked = typed
+                .schedule_1
+                .iter()
+                .enumerate()
+                .filter(|(idx, _)| *idx != row)
+                .any(|(_, r)| r.atc.trim().eq_ignore_ascii_case(code));
+            if already_picked {
+                return Err(format!("ATC {code} is already added in another row; combine taxable amounts into one ATC line."));
+            }
             let mut chosen = form_2551q::Schedule1Row::new(code)
                 .ok_or_else(|| format!("ATC {code} is not in this return's list."))?;
-            chosen.taxable_amount = current.taxable_amount;
-            *current = chosen;
+            chosen.taxable_amount = current_amount;
+            chosen.recompute();
+            typed.schedule_1[row] = chosen;
         }
-        current.recompute();
+        typed.recompute(None);
+        *draft = serde_json::to_value(typed).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    // 2551Q Schedule 1 amounts of the repeated rows past the XML's six
+    // slots: rows 1..=6 have amount bindings and write through
+    // `agent::fill_as_user` below. A repeated row starts blank — never with
+    // PT010 assumed — so an amount typed before the ATC is chosen stays a
+    // plain amount on an ATC-less row.
+    if kind == AgentFormKind::Form2551Q
+        && let Some(row) = key
+            .strip_prefix("txtATCAmt")
+            .and_then(|n| n.parse::<usize>().ok())
+            .filter(|n| (7..=22).contains(n))
+            .map(|n| n - 1)
+    {
+        let mut typed: form_2551q::Form2551QDraft =
+            serde_json::from_value(draft.clone()).map_err(|e| e.to_string())?;
+        if typed.item_13_election == form_2551q::Item13Election::EightPercent {
+            return Err("Schedule 1 is disabled while Item 13 is the 8% option.".to_string());
+        }
+        while typed.schedule_1.len() <= row {
+            typed.schedule_1.push(form_2551q::Schedule1Row {
+                atc: String::new(),
+                atc_description: String::new(),
+                taxable_amount: 0.0,
+                tax_rate: 0.0,
+                tax_due: 0.0,
+            });
+        }
+        let amount = match value {
+            Value::Number(n) => n
+                .as_f64()
+                .filter(|amount| amount.is_finite())
+                .ok_or_else(|| format!("`{n}` is not an amount."))?,
+            Value::String(s) => {
+                let text = s.trim();
+                if text.is_empty() {
+                    0.0
+                } else {
+                    text.replace(',', "")
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|amount| amount.is_finite())
+                        .ok_or_else(|| format!("`{text}` is not an amount."))?
+                }
+            }
+            _ => return Err("Taxable amount must be a number.".to_string()),
+        };
+        if amount < 0.0 {
+            return Err("Taxable amount must be non-negative.".to_string());
+        }
+        typed.schedule_1[row].taxable_amount = (amount * 100.0).round() / 100.0;
+        typed.schedule_1[row].recompute();
+        typed.recompute(None);
         *draft = serde_json::to_value(typed).map_err(|e| e.to_string())?;
         return Ok(());
     }
@@ -354,7 +420,7 @@ fn atc_2551q_options() -> &'static Value {
 fn atc_2551q_row(key: &str) -> Option<usize> {
     key.strip_prefix("drpATC")
         .and_then(|n| n.parse::<usize>().ok())
-        .filter(|n| (1..=form_2551q::FORM_2551Q_XML_SCHEDULE_ROW_CAPACITY).contains(n))
+        .filter(|n| (1..=22).contains(n))
         .map(|n| n - 1)
 }
 
@@ -1020,12 +1086,27 @@ fn field_options(kind: AgentFormKind, key: &str, draft: &Value) -> Option<Vec<Va
         "2551Q" if key.starts_with("drpATC") => {
             // The field map holds a 1-based option value, not PT010 etc.
             // In particular PT010 has separate 3% and 1% entries.
+            let this_row = atc_2551q_row(key).unwrap_or(usize::MAX);
+            let already_picked: std::collections::HashSet<String> = draft["schedule_1"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .filter(|(idx, _)| *idx != this_row)
+                .filter_map(|(_, row)| row["atc"].as_str())
+                .filter(|atc| !atc.trim().is_empty())
+                .map(|atc| atc.trim().to_ascii_uppercase())
+                .collect();
             let atcs = atc_2551q_options();
             Some(
                 atcs["options"]
                     .as_array()
                     .expect("ATC options array")
                     .iter()
+                    .filter(|a| {
+                        let code = a["code"].as_str().unwrap_or_default().trim().to_ascii_uppercase();
+                        !already_picked.contains(&code)
+                    })
                     .map(|a| {
                         option(
                             a["value"].as_str().expect("option value"),

@@ -23,7 +23,7 @@ async function opened(target: FormTarget = Q1): Promise<FormSession> {
 
 test("a 2551Q opens: its schema, the profile's locked boxes, a fresh Draft not saved yet", async () => {
   const s = await opened();
-  expect(s.fieldCount()).toBe(85); // PR 3: the Year Ended month+year is one period field
+  expect(s.fieldCount()).toBe(149); // Schedule 1 extends rows up to 22 (16 additional rows * 4 fields)
   expect(s.status()).toBe("Draft");
   expect(s.header().editable).toBe(true);
   expect(s.valueOf("frm2551Qv2018:txtTIN1")).toBe("000");
@@ -186,17 +186,32 @@ test("the to-do list (lib/todo): required-empty boxes and messages count at once
   s.dispose();
 });
 
-test("a radio group: a pick ticks one, and the row re-renders alone", async () => {
+test("a radio group: a pick ticks one, and the row re-renders alone; re-picking unticks", async () => {
   const s = await opened();
   const before = { tin: s.row("1:0")(), part2: s.row("2:0")() };
-  s.pickRadio("frm2551Qv2018:taxRateNA");
+  s.pickRadio("frm2551Qv2018:taxRate1");
   await s.idle();
-  expect(s.valueOf("frm2551Qv2018:taxRateNA")).toBe("true");
-  expect(s.radioSelected(["frm2551Qv2018:taxRate1", "frm2551Qv2018:taxRate2", "frm2551Qv2018:taxRateNA"])()).toBe("frm2551Qv2018:taxRateNA");
-  expect(s.messageOf("1:7")).not.toContain("Choose the applicable Item 13");
+  expect(s.valueOf("frm2551Qv2018:taxRate1")).toBe("true");
+  expect(s.radioSelected(["frm2551Qv2018:taxRate1", "frm2551Qv2018:taxRate2"])()).toBe("frm2551Qv2018:taxRate1");
   // Rows the pick did not change keep the very same info object (their signals did not notify).
   expect(s.row("1:0")()).toBe(before.tin);
   expect(s.row("2:0")()).toBe(before.part2);
+
+  // Re-picking the selected radio unticks it back to unselected
+  s.pickRadio("frm2551Qv2018:taxRate1");
+  await s.idle();
+  expect(s.valueOf("frm2551Qv2018:taxRate1")).toBe("false");
+  expect(s.radioSelected(["frm2551Qv2018:taxRate1", "frm2551Qv2018:taxRate2"])()).toBe(null);
+
+  // Test Item 24 overpayment disposition untick as well
+  s.pickRadio("frm2551Qv2018:overPayment1");
+  await s.idle();
+  expect(s.valueOf("frm2551Qv2018:overPayment1")).toBe("true");
+  s.pickRadio("frm2551Qv2018:overPayment1");
+  await s.idle();
+  expect(s.valueOf("frm2551Qv2018:overPayment1")).toBe("false");
+  expect(s.radioSelected(["frm2551Qv2018:overPayment1", "frm2551Qv2018:overPayment2"])()).toBe(null);
+
   s.dispose();
 });
 

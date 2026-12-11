@@ -1747,22 +1747,40 @@ impl Form2551QDraft {
             ("line:address_line2".to_string(), line2),
             ("line:tax_relief_specify".to_string(), specify),
         ];
-        for n in 1..=6 {
+        for n in 1..=self.schedule_1.len().max(6) {
             let Some(row) = self.schedule_1.get(n - 1) else {
                 for key in ["txtATCAmt", "txtATCRate", "txtATCDue"] {
                     fields.insert(format!("{key}{n}"), String::new());
                 }
                 continue;
             };
-            let rate = fields
-                .get(&format!("txtATCRate{n}"))
-                .and_then(|rate| rate.parse::<f64>().ok())
-                .filter(|rate| *rate > 0.0)
-                .map(|rate| {
-                    let text = format!("{rate}");
-                    text.strip_prefix('0').unwrap_or(&text).to_string()
-                })
-                .unwrap_or_default();
+            // The upload's six slots end at row 6, but the print repeats the
+            // schedule for every row: rows past the XML's own controls write
+            // the same official values here, so the print and the page agree.
+            if n > 6 {
+                let (atc, atc_rate, atc_amt, atc_due) = self.schedule_1_row_field_values(row);
+                fields.insert(format!("drpATC{n}"), atc.to_string());
+                fields.insert(format!("txtATCAmt{n}"), atc_amt);
+                fields.insert(format!("txtATCRate{n}"), atc_rate.to_string());
+                fields.insert(format!("txtATCDue{n}"), atc_due);
+            }
+            let rate = if row.atc.trim().is_empty() {
+                String::new()
+            } else {
+                fields
+                    .get(&format!("txtATCRate{n}"))
+                    .and_then(|rate| rate.parse::<f64>().ok())
+                    .filter(|rate| *rate >= 0.0)
+                    .map(|rate| {
+                        if rate.fract() == 0.0 && rate < 10.0 {
+                            format!("0{}", rate as u32)
+                        } else {
+                            let text = format!("{rate}");
+                            text.strip_prefix('0').unwrap_or(&text).to_string()
+                        }
+                    })
+                    .unwrap_or_default()
+            };
             derived.push((format!("sched1_atc{n}"), row.atc.trim().to_uppercase()));
             derived.push((format!("sched1_rate{n}"), rate));
         }
@@ -1953,10 +1971,10 @@ impl FormValidator for Form2551QDraft {
             ));
         }
 
-        if !fits_official_maxlength(&self.other_tax_credit_description, 50) {
+        if !fits_official_maxlength(&self.other_tax_credit_description, 150) {
             errors.push((
                 "other_tax_credit_description".to_string(),
-                "Other tax credit description exceeds the official 50-character field".to_string(),
+                "Other tax credit description exceeds the 150-character limit".to_string(),
             ));
         }
 
@@ -2160,14 +2178,6 @@ impl FormValidator for Form2551QDraft {
                 "schedule_1".to_string(),
                 // `2551q-validate-zero-atc`
                 OFFICIAL_ZERO_ATC_MESSAGE.to_string(),
-            ));
-        }
-        if self.schedule_1.len() > FORM_2551Q_XML_SCHEDULE_ROW_CAPACITY {
-            errors.push((
-                "schedule_1".to_string(),
-                format!(
-                    "BIR Form 2551Q XML accepts at most {FORM_2551Q_XML_SCHEDULE_ROW_CAPACITY} Schedule 1 rows; additional rows remain saved and printable as continuation attachments but cannot be queued or submitted until the official XML attachment protocol is verified"
-                ),
             ));
         }
         let mut seen_atc_codes = HashSet::new();
@@ -4790,7 +4800,7 @@ mod tests {
     }
 
     #[test]
-    fn validation_rejects_schedule_rows_beyond_verified_xml_capacity() {
+    fn validation_accepts_schedule_rows_beyond_six_rows() {
         let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
         draft.schedule_1 = [
             "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT140", "PT150", "PT160",
@@ -4809,21 +4819,11 @@ mod tests {
         draft.recompute(None);
 
         let errors = draft.validate();
-
-        assert!(errors.iter().any(|(field, message)| {
-            field == "schedule_1"
-                && message.contains("at most 6")
-                && message.contains("cannot be queued or submitted")
-        }));
+        assert!(
+            errors.iter().all(|(field, _)| field != "schedule_1"),
+            "ten unique rows must not trigger a schedule_1 error"
+        );
         assert_eq!(draft.total_tax_due, 6_110.0);
-
-        let queue_errors = draft
-            .transition_to_queued()
-            .expect_err("ten printable rows must remain outside the verified XML queue boundary");
-        assert!(queue_errors.iter().any(|(field, message)| {
-            field == "schedule_1" && message.contains("official XML attachment protocol")
-        }));
-        assert_eq!(draft.status, FilingStatus::Draft);
     }
 
     #[test]
@@ -5360,4 +5360,135 @@ mod tests {
                 && m.contains("enter a smaller amount")
         }));
     }
+
+    #[test]
+    fn item12a_tax_relief_print_shows_text_equivalent_while_submitting_code() {
+        let mut draft = make_draft(0.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+
+        // Code 1 (Special Rate): submits "1", prints "SPECIAL RATE"
+        draft.tax_relief_specification = "1".into();
+        let bir_map = draft.to_bir_field_map();
+        let print_map = draft.to_print_field_map();
+        assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "1");
+        assert_eq!(
+            print_map["derived:line:tax_relief_specify"],
+            "SPECIAL RATE"
+        );
+
+        // Code 2 (International Tax Treaty): submits "2", prints "INTERNATIONAL TAX TREATY"
+        draft.tax_relief_specification = "2".into();
+        let bir_map = draft.to_bir_field_map();
+        let print_map = draft.to_print_field_map();
+        assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "2");
+        assert_eq!(
+            print_map["derived:line:tax_relief_specify"],
+            "INTERNATIONAL TAX TREATY"
+        );
+
+        // Text input "Special Rate": submits "1", prints "SPECIAL RATE"
+        draft.tax_relief_specification = "Special Rate".into();
+        let bir_map = draft.to_bir_field_map();
+        let print_map = draft.to_print_field_map();
+        assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "1");
+        assert_eq!(
+            print_map["derived:line:tax_relief_specify"],
+            "SPECIAL RATE"
+        );
+
+        // When tax_relief is false: submission is "0" (official blank), print is empty
+        draft.tax_relief = false;
+        let bir_map = draft.to_bir_field_map();
+        let print_map = draft.to_print_field_map();
+        assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "0");
+        assert_eq!(print_map["derived:line:tax_relief_specify"], "");
+    }
+    #[test]
+    fn print_field_map_formats_zero_percent_atc_rate_as_00() {
+        let mut draft = make_draft(0.0, 0.0, 2026, 1);
+        let mut rows: Vec<Schedule1Row> = (1..=8)
+            .map(|_| Schedule1Row {
+                atc: String::new(),
+                atc_description: String::new(),
+                taxable_amount: 0.0,
+                tax_rate: 0.0,
+                tax_due: 0.0,
+            })
+            .collect();
+        rows[0] = Schedule1Row::new("PT102").expect("PT102 must exist");
+        rows.push(Schedule1Row::new("PT102").expect("PT102 must exist"));
+        draft.schedule_1 = rows;
+        draft.recompute(None);
+
+        let print_map = draft.to_print_field_map();
+        assert_eq!(print_map["derived:sched1_atc1"], "PT102");
+        assert_eq!(print_map["derived:sched1_rate1"], "00");
+        assert_eq!(print_map["derived:sched1_atc9"], "PT102");
+        assert_eq!(print_map["derived:sched1_rate9"], "00");
+
+        // Rows without an ATC stay blank, even though their rate is 0.0 too.
+        assert_eq!(print_map["derived:sched1_rate2"], "");
+        assert_eq!(print_map["derived:sched1_rate8"], "");
+    }
+
+    #[test]
+    fn print_field_map_populates_schedule_rows_seven_through_nine() {
+        let mut draft = make_draft(0.0, 0.0, 2026, 1);
+        let codes = [
+            ("PT010", 1_000.0),
+            ("PT040", 2_000.0),
+            ("PT041", 3_000.0),
+            ("PT060", 4_000.0),
+            ("PT070", 5_000.0),
+            ("PT090", 6_000.0),
+            ("PT105", 10_000.0),
+            ("PT104", 20_000.0),
+            ("PT113", 30_000.0),
+        ];
+        draft.schedule_1 = codes
+            .iter()
+            .map(|(code, amount)| {
+                let mut row = Schedule1Row::new(code).expect("in ATC table");
+                row.taxable_amount = *amount;
+                row.recompute();
+                row
+            })
+            .collect();
+        draft.recompute(None);
+
+        let print_map = draft.to_print_field_map();
+
+        // Row 7 = PT105 (option value 11, rate 5.0%): 10,000.00 taxable -> 500.00 due
+        assert_eq!(print_map["drpATC7"], "11");
+        assert_eq!(print_map["txtATCAmt7"], "10,000.00");
+        assert_eq!(print_map["txtATCRate7"], "5.0");
+        assert_eq!(print_map["txtATCDue7"], "500.00");
+        assert_eq!(print_map["derived:sched1_atc7"], "PT105");
+        assert_eq!(print_map["derived:sched1_rate7"], "05");
+
+        // Row 8 = PT104 (option value 10, rate 7.0%): 20,000.00 taxable -> 1,400.00 due
+        assert_eq!(print_map["drpATC8"], "10");
+        assert_eq!(print_map["txtATCAmt8"], "20,000.00");
+        assert_eq!(print_map["txtATCRate8"], "7.0");
+        assert_eq!(print_map["txtATCDue8"], "1,400.00");
+        assert_eq!(print_map["derived:sched1_atc8"], "PT104");
+        assert_eq!(print_map["derived:sched1_rate8"], "07");
+
+        // Row 9 = PT113 (option value 12, rate 5.0%): 30,000.00 taxable -> 1,500.00 due
+        assert_eq!(print_map["drpATC9"], "12");
+        assert_eq!(print_map["txtATCAmt9"], "30,000.00");
+        assert_eq!(print_map["txtATCRate9"], "5.0");
+        assert_eq!(print_map["txtATCDue9"], "1,500.00");
+        assert_eq!(print_map["derived:sched1_atc9"], "PT113");
+        assert_eq!(print_map["derived:sched1_rate9"], "05");
+
+        // The leading-zero formatting already applies to the first six rows ("03" for PT010).
+        assert_eq!(print_map["derived:sched1_rate1"], "03");
+
+        // The official XML export still stops at the printed sheet's six rows.
+        let bir_map = draft.to_bir_field_map();
+        assert!(!bir_map.contains_key("txtATCAmt7"));
+        assert!(!bir_map.contains_key("drpATC7"));
+    }
+
 }

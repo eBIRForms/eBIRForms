@@ -5,6 +5,7 @@
 // dev environment (nsh run, every test and shots recipe) they wait for BIR_SHELL_POLL=1.
 import { mount, View } from "nsh";
 import "./theme/fonts";
+import "./theme/sheet-fonts";
 import { doorStatus } from "./bir";
 import { DesktopHost } from "./shell/desktop";
 import { Shell } from "./shell/Shell";
