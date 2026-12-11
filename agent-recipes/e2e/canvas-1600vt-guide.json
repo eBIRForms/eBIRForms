@@ -1,0 +1,173 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1600vt-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -1600
+  },
+  {
+   "id": "fit-first",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "fit-first"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-amended",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 363,
+    "y": 151
+   },
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "lit-amended",
+   "op": "wait_until",
+   "target": "fp-highlight-0:1",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-amended"
+   ]
+  },
+  {
+   "id": "shot-guide-amended",
+   "op": "screenshot",
+   "path": "guide-amended.png",
+   "screenshot": true,
+   "needs": [
+    "lit-amended"
+   ]
+  },
+  {
+   "id": "press-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 719,
+    "y": 152
+   },
+   "needs": [
+    "shot-guide-amended"
+   ]
+  },
+  {
+   "id": "lit-sheets",
+   "op": "wait_until",
+   "target": "fp-highlight-0:3",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-sheets"
+   ]
+  },
+  {
+   "id": "shot-guide-sheets",
+   "op": "screenshot",
+   "path": "guide-sheets.png",
+   "screenshot": true,
+   "needs": [
+    "lit-sheets"
+   ]
+  },
+  {
+   "id": "press-name",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 404,
+    "y": 224
+   },
+   "needs": [
+    "shot-guide-sheets"
+   ]
+  },
+  {
+   "id": "lit-name",
+   "op": "wait_until",
+   "target": "fp-highlight-1:2",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-name"
+   ]
+  },
+  {
+   "id": "shot-guide-name",
+   "op": "screenshot",
+   "path": "guide-name.png",
+   "screenshot": true,
+   "needs": [
+    "lit-name"
+   ]
+  },
+  {
+   "id": "press-remitted",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 586,
+    "y": 543
+   },
+   "needs": [
+    "shot-guide-name"
+   ]
+  },
+  {
+   "id": "lit-remitted",
+   "op": "wait_until",
+   "target": "fp-highlight-2:2",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-remitted"
+   ]
+  },
+  {
+   "id": "shot-guide-remitted",
+   "op": "screenshot",
+   "path": "guide-remitted.png",
+   "screenshot": true,
+   "needs": [
+    "lit-remitted"
+   ]
+  }
+ ]
+}
