@@ -3685,7 +3685,7 @@ pub(crate) fn job_log_tail() -> HostResult {
 }
 
 /// The frozen print-sheet slug each form's painted `PRINT_SLUG` names.
-pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
+pub fn print_slug_for(form_code: &str) -> Option<&'static str> {
     Some(match form_code {
         "0605" => "0605-1999",
         "0619E" => "0619e-2018",
@@ -4080,8 +4080,9 @@ fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Resul
     options.open(path)?.write_all(bytes)
 }
 
-/// `{ path }`. The file is transient: the host reads it synchronously and this
-/// function removes anything still left when the host returns.
+/// `{ path, preview_key }`. The file is transient: the host reads it synchronously and this
+/// function removes anything still left when the host returns. The privacy-safe key lets the
+/// form page recognize the preview window it just opened without putting taxpayer identity in it.
 pub(crate) fn open_print_preview(
     slug: &str,
     form_code: &str,
@@ -4117,6 +4118,7 @@ pub(crate) fn open_print_preview(
     }
     Ok(HostObject::new()
         .field("path", path.display().to_string())
+        .field("preview_key", preview_key)
         .into())
 }
 

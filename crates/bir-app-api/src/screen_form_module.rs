@@ -303,9 +303,9 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { path: string };
+export function screen_form_print(form_code: string, draft: object): { path: string; preview_key: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string; preview_key: string };
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
@@ -611,7 +611,11 @@ fn extend_dynamic_schedule_rows(form: &mut Value, code: &str) {
             .flatten()
             .flat_map(|part| part["items"].as_array_mut().into_iter().flatten())
         {
-            if item.get("keys").and_then(|k| k.get(0)).and_then(|r| r.get(0)).and_then(Value::as_str)
+            if item
+                .get("keys")
+                .and_then(|k| k.get(0))
+                .and_then(|r| r.get(0))
+                .and_then(Value::as_str)
                 != Some("drpATC1")
             {
                 continue;
@@ -3150,8 +3154,7 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     // rows 1..=6, but the page repeats the row family for every draft row, so
     // each shows its ATC, amount, rate and due exactly as the print does.
     if kind == AgentFormKind::Form2551Q
-        && let Ok(typed) =
-            serde_json::from_value::<bir_core::forms::Form2551QDraft>(draft.clone())
+        && let Ok(typed) = serde_json::from_value::<bir_core::forms::Form2551QDraft>(draft.clone())
     {
         for (i, row) in typed.schedule_1.iter().enumerate().skip(6).take(16) {
             let n = i + 1;
@@ -7108,6 +7111,17 @@ fn plan_choice_edits(
                     plain.push((key, ChoiceStep::Fill(value)));
                     continue;
                 }
+                // 1606 and 1706 item 18 are one official radio pair that never
+                // unticks: rows_as_needed writes the false step as a no-op.
+                if unticked
+                    && matches!(
+                        rows_as_needed::cell(kind, &key),
+                        Some(rows_as_needed::Cell::Gate(rows_as_needed::Gate::Overpaid))
+                    )
+                {
+                    plain.push((key, ChoiceStep::Fill(value)));
+                    continue;
+                }
                 // Decision P4-18, judged when the step runs. A box with no
                 // tick of its own to undo (0605's quarter, written by the
                 // host) takes its "false" as the host writes it.
@@ -11034,10 +11048,12 @@ mod tests {
         setup();
         let opened = open("2551Q", 3);
         let rows = opened["options"]["drpATC2"].as_array().unwrap();
-        assert_eq!(rows.len(), 23);
+        assert_eq!(rows.len(), 21);
         for value in ["1", "23"] {
-            let row = rows.iter().find(|o| o["value"] == value).unwrap();
-            assert!(row["label"].as_str().unwrap().contains("PT010"));
+            assert!(
+                rows.iter().all(|o| o["value"] != value),
+                "PT010 is already used in row 1, in both its official rates"
+            );
         }
         // A row other than PT010's takes any official ATC, and a blank
         // choice clears it again.
@@ -11121,7 +11137,9 @@ mod tests {
         // The pickers dedupe across all rows: row 10's list excludes every
         // ATC picked in rows 1-9, while row 7's own list keeps its own ATC
         // and excludes the other eight.
-        let picked = ["PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT105", "PT113", "PT114"];
+        let picked = [
+            "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT105", "PT113", "PT114",
+        ];
         let row10_options = filled["options"]["drpATC10"].as_array().unwrap();
         for code in picked {
             assert!(
@@ -11138,7 +11156,9 @@ mod tests {
                 .any(|o| o["label"].as_str().unwrap_or_default().contains("PT105")),
             "drpATC7 keeps its own PT105"
         );
-        for code in ["PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT113", "PT114"] {
+        for code in [
+            "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT113", "PT114",
+        ] {
             assert!(
                 !row7_options
                     .iter()
@@ -11166,10 +11186,7 @@ mod tests {
         // dedupe sentence, and the row keeps its own ATC.
         let dup = fill("2551Q", &with10["draft"], json!({"drpATC10": "11"}));
         let refusal = dup["rejected"]["drpATC10"].as_str().unwrap_or_default();
-        assert!(
-            refusal.contains("already added in another row"),
-            "{dup}"
-        );
+        assert!(refusal.contains("already added in another row"), "{dup}");
         assert_eq!(dup["draft"]["schedule_1"][9]["atc"], "PT104", "{dup}");
 
         // An amount typed on a fresh row never assumes PT010: the row
@@ -11178,7 +11195,11 @@ mod tests {
         assert_eq!(amount_first["rejected"], json!({}), "{amount_first}");
         let row11 = &amount_first["draft"]["schedule_1"][10];
         assert_eq!(row11["atc"], "", "{row11}");
-        assert_eq!(row11["taxable_amount"].as_f64().unwrap(), 11000.0, "{row11}");
+        assert_eq!(
+            row11["taxable_amount"].as_f64().unwrap(),
+            11000.0,
+            "{row11}"
+        );
 
         // Deleting row 7 moves every row below up whole, and the deleted
         // row's ATC (PT105) is back on the pickers' lists.
@@ -14418,7 +14439,7 @@ mod tests {
     /// six Schedule 1 ATCs (PR 1), 1600PT's 31 and 1600VT's 13 Part II ATC
     /// rows (PR 3), and 2000's three Schedule 1 ATCs and 2553's five row
     /// ATCs, items 14B to 18B (PR 4).
-    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 3 + 5;
+    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 22 + 31 + 13 + 3 + 5;
 
     #[test]
     fn catalog_lists_have_unique_values_across_the_schema() {
@@ -14500,11 +14521,11 @@ mod tests {
         // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2.
         // Table cells are counted apart: the 36 2550M Schedule 1 ATC lists
         // (N03), 1601EQ's 30 and 1601FQ's 41 Part II ATC rows, 1601FQ
-        // Schedule 1's ten lists, 2551Q's six, and the other forms' tables.
+        // Schedule 1's ten lists, 2551Q's twenty-two, and the other forms' tables.
         assert_eq!(supplied, 72);
         assert_eq!(cells, CATALOG_TABLE_CELLS);
         let atc = catalogs::options(AgentFormKind::Form2551Q, &Value::Null);
-        for row in 1..=6 {
+        for row in 1..=22 {
             assert!(
                 atc[format!("drpATC{row}")]
                     .as_array()
@@ -17266,6 +17287,7 @@ mod tests {
 
     /// The window key is the saved draft's id, never the form-and-period or taxpayer identity: two
     /// periods of one form cannot overwrite each other and no TIN-shaped value reaches the host map.
+    /// The print call hands that privacy-safe key back to the page, which registers it with its guide bridge.
     #[test]
     fn a_print_preview_window_is_keyed_by_the_draft_id() {
         setup_taxpayer_filing(&["1601C"]);
@@ -17274,11 +17296,15 @@ mod tests {
         let id = saved["id"].as_i64().expect("saved draft id");
         let open = open_for(TIN, "1601C", 2026, 6);
         assert_eq!(open["draft"]["id"], saved["id"]);
-        call(
+        let printed = call(
             "screen_form_print",
             vec!["1601C".into(), json(open["draft"].clone())],
         )
         .unwrap();
+        assert_eq!(
+            printed["preview_key"],
+            serde_json::json!(format!("draft-{id}"))
+        );
         assert!(
             crate::hooks::hooks().print_preview_has_live(&format!("draft-{id}")),
             "the live preview key is the draft id"
@@ -23375,11 +23401,11 @@ mod tests {
                 );
             }
         }
-        // Schedule 1: its six rows, open in one table.
+        // Schedule 1: its twenty-two rows, open in one table.
         let table = &items[item_index(&items, "drpATC1")];
         assert!(table.table);
-        assert_eq!(table.keys.len(), 24);
-        for row in 1..=6 {
+        assert_eq!(table.keys.len(), 88);
+        for row in 1..=22 {
             for stem in ["drpATC", "txtATCAmt", "txtATCRate", "txtATCDue"] {
                 assert!(table.keys.contains(&format!("{stem}{row}")), "{stem}{row}");
             }

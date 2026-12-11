@@ -266,4 +266,6 @@ export interface ScheduleProps {
   onDeleteRow(row: number): void;
   /** The whole table takes no typing (read-only return). */
   locked: Accessor<boolean>;
+  /** The row a print-preview click lit up (its pulse sequence restarts the fade), or null. */
+  highlightedRow?: Accessor<{ row: number; seq: number } | null>;
 }

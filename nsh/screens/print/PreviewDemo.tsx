@@ -8,6 +8,7 @@ import "../../theme/fonts";
 import "../../theme/sheet-fonts";
 import type { PrintActions, SheetDocument } from "./native";
 import { PreviewWindow } from "./PreviewWindow";
+import { registerFormBridge } from "./focusBridge";
 import { previews } from "./store";
 
 const calls = signal<string[]>([]);
@@ -24,6 +25,7 @@ const SHEET_DOC: SheetDocument = {
       pages: [
         {
           transform: [0.8781, 0, 0, 0.8781, 28.9, -114.1],
+          cells: [{ id: "p1c50", writerKey: "demoField", x: 0, y: 0, w: 612, h: 936 }],
           rules: [{ image: false, x: 40, y: 40, w: 200, h: 2, fill: "#000000", href: "", matrix: [1, 0, 0, 1, 0, 0] }],
           texts: [
             {
@@ -75,6 +77,16 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 function Demo() {
   const mode = ((host.params ?? {}) as { mode?: string }).mode ?? "ok";
+  // The preview's click-to-focus, wired as the form page wires it: the bridge lives in the app's own engine
+  // (a test file's module state never crosses into it), and the focuses are logged with the button calls.
+  registerFormBridge({
+    formCode: "2551Q",
+    resolveCell: (_cellId, writerKey) => (writerKey === "demoField" ? { groupId: "key:demoField", mode: "multi", rowId: "0:0" } : null),
+    focusTarget: (target) => {
+      calls.update((all) => [...all, `focus ${target.rowId}`]);
+      return true;
+    },
+  });
   previews.apply({
     kind: "open",
     key: "2551Q",

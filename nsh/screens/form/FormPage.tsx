@@ -229,9 +229,9 @@ export function FormPage(props: FormPageProps) {
   };
   effect(() => {
     const r = s.reveal();
-    if (r) untracked(() => void reveal(r.row, r.part, r.seq));
+    if (r) untracked(() => void reveal(r.row, r.part, r.seq, r.focusKey, r.scheduleRow, r.fromPreview));
   });
-  async function reveal(row: string | null, part: number, seq: number) {
+  async function reveal(row: string | null, part: number, seq: number, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
     let asked = false;
     let at: number | null = null;
     let scrolls = 0;
@@ -258,7 +258,13 @@ export function FormPage(props: FormPageProps) {
       const to = () => Math.max(0, scrollY + m.pagePosition.y - area.pagePosition.y - (row ? 72 : 0));
       if (row) {
         scrollRef.scrollTo({ y: to(), animated: true });
-        s.focusRow(row);
+        // A preview click's highlight starts its full 5 seconds here, once the row is in view
+        // (the session's own pulse covers a headless session with no page to scroll). The field
+        // key rides along: a click that named one control of a multi-field row pulses just it.
+        if (fromPreview) s.pulsePreviewHighlight(row, scheduleRow, focusKey);
+        // A preview click names the exact control (Item 17's specify box rather than the row's first,
+        // a radio group); anything else focuses the row as a step does.
+        if (!(focusKey && s.focusFieldOnly(focusKey))) s.focusRow(row);
         return;
       }
       // A part: the parts that were open fold as this one opens and its own rows are still being laid out, so the card

@@ -5,7 +5,7 @@ import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { todoRows, type TodoPart } from "../../lib/todo";
 import type { SchemaItem } from "./contract";
-import { dateRanges, onePeriods } from "./schema";
+import { controlGroups, dateRanges, onePeriods } from "./schema";
 import { FormSession, bindError, type FormTarget } from "./session";
 
 // The first form call of a process builds every form's schema; a test's JS call has 2 s on the headless runner, a file's load 10 s.
@@ -606,4 +606,153 @@ test("the three heaviest forms build a session without error", async () => {
     s.dispose();
   }
   expect(counts).toEqual({ "1702RT": 364, "1700": 289, "1701": 379 }); // PR 3: each year-end pair is one period field
+});
+
+test("preview click mapping: the TIN lights its four boxes, split options box alone, unmapped keys give nothing", async () => {
+  const s = await opened();
+  // Page 1's digit groups: multi, the TIN's row, the first box focused.
+  const tin = s.resolvePreviewCell("p1c20", "frm2551Qv2018:txtTIN1");
+  expect(tin).not.toBe(null);
+  expect(tin!.mode).toBe("multi");
+  expect(tin!.groupId.startsWith("tin:")).toBe(true);
+  expect(tin!.focusKey).toBe("frm2551Qv2018:txtTIN1");
+  // Page 2's 14-slot comb: a single box on itself.
+  const comb = s.resolvePreviewCell("p2c5", "derived:tin_digits");
+  expect(comb).not.toBe(null);
+  expect(comb!.mode).toBe("single");
+  expect(comb!.rowId).toBe(tin!.rowId);
+  // Calendar vs Fiscal: single boxes, the same row.
+  const cal = s.resolvePreviewCell("p1c7", "frm2551Qv2018:forThe_1");
+  const fisc = s.resolvePreviewCell("p1c8", "frm2551Qv2018:forThe_2");
+  expect(cal).not.toBe(null);
+  expect(fisc).not.toBe(null);
+  expect(cal!.mode).toBe("single");
+  expect(fisc!.mode).toBe("single");
+  expect(cal!.rowId).toBe(fisc!.rowId);
+  expect(cal!.groupId).not.toBe(fisc!.groupId);
+  // A money amount: peso and cents union on the one key.
+  const money = s.resolvePreviewCell("p1c55", "frm2551Qv2018:txt15");
+  expect(money).not.toBe(null);
+  expect(money!.mode).toBe("union");
+  expect(money!.focusKey).toBe("frm2551Qv2018:txt15");
+  // Nothing on the form page: never a target.
+  expect(s.resolvePreviewCell("p1c0", "")).toBe(null);
+  expect(s.resolvePreviewCell("p1c116", "")).toBe(null);
+  expect(s.resolvePreviewCell("p1c999", "frm2551Qv2018:noSuchBox")).toBe(null);
+  s.dispose();
+  // A disposed session resolves nothing either.
+  expect(s.resolvePreviewCell("p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+});
+
+test("preview click mapping: a field of a multi-field row resolves to its own control, and the pulse carries it", async () => {
+  const s = await opened();
+  // Item 9's row holds the address AND the ZIP: each print cell names its own box, not the row.
+  const zip = s.resolvePreviewCell("p1c35", "frm2551Qv2018:zipCode");
+  expect(zip).not.toBe(null);
+  expect(zip!.rowId).toBe("1:3");
+  expect(zip!.focusKey).toBe("frm2551Qv2018:zipCode");
+  const line1 = s.resolvePreviewCell("p1c32", "derived:address_line1");
+  const line2 = s.resolvePreviewCell("p1c33", "derived:line:address_line2");
+  expect(line1!.focusKey).toBe("frm2551Qv2018:registeredAddress");
+  expect(line2!.focusKey).toBe("frm2551Qv2018:registeredAddress");
+  expect(line1!.rowId).toBe("1:3");
+  // The click's pulse carries the field key: rows.tsx pulses just that control's frame.
+  expect(s.focusPreviewTarget(zip!)).toBe(true);
+  expect(s.rowHighlight("1:3")().seq).toBeGreaterThan(0);
+  expect(s.rowHighlight("1:3")().key).toBe("frm2551Qv2018:zipCode");
+  expect(s.focusPreviewTarget(line1!)).toBe(true);
+  expect(s.rowHighlight("1:3")().key).toBe("frm2551Qv2018:registeredAddress");
+
+  // Item 12's Yes/No charboxes name the radio group; 12A's specify line names its own box, never the radio.
+  const yes = s.resolvePreviewCell("p1c43", "frm2551Qv2018:taxTreaty_1");
+  const no = s.resolvePreviewCell("p1c44", "frm2551Qv2018:taxTreaty_2");
+  expect(yes!.rowId).toBe("1:6");
+  expect(yes!.focusKey).toBe("radio:1:6");
+  expect(no!.focusKey).toBe("radio:1:6");
+  const specify = s.resolvePreviewCell("p1c42", "derived:line:tax_relief_specify");
+  expect(specify).not.toBe(null);
+  expect(specify!.rowId).toBe("1:6");
+  expect(specify!.focusKey).toBe("frm2551Qv2018:txtTaxReliefSpecify");
+  expect(s.focusPreviewTarget(yes!)).toBe(true);
+  expect(s.rowHighlight("1:6")().key).toBe("radio:1:6");
+  expect(s.focusPreviewTarget(specify!)).toBe(true);
+  expect(s.rowHighlight("1:6")().key).toBe("frm2551Qv2018:txtTaxReliefSpecify");
+
+  // Item 17 too: the specify box and its amount are one row of two fields.
+  const specify17 = s.resolvePreviewCell("p1c187", "frm2551Qv2018:txt17Specify");
+  expect(specify17!.focusKey).toBe("frm2551Qv2018:txt17Specify");
+  expect(s.focusPreviewTarget(specify17!)).toBe(true);
+  expect(s.rowHighlight("2:3")().key).toBe("frm2551Qv2018:txt17Specify");
+  s.dispose();
+});
+
+test("preview click mapping: single-control rows pulse as a row (the control layout rows.tsx draws)", async () => {
+  const s = await opened();
+  // rows.tsx decides row vs field from the control layout: one control means the row itself glows.
+  const groupsOf = (rowId: string) => {
+    const [pi, ii] = rowId.split(":").map(Number);
+    return controlGroups(s.schema!.parts[pi].items[ii], rowId);
+  };
+  // The TIN grid, the Year Ended period and a lone money box are each ONE control: a click there is the row's.
+  expect(groupsOf("1:0").length).toBe(1);
+  expect(groupsOf("0:1").length).toBe(1);
+  expect(groupsOf("2:1").length).toBe(1);
+  // Item 9 (address + ZIP), item 12 (radio + specify) and item 17 (specify + amount) draw two controls each.
+  expect(groupsOf("1:3").map((g) => g.keys[0])).toEqual(["frm2551Qv2018:registeredAddress", "frm2551Qv2018:zipCode"]);
+  expect(groupsOf("1:6").map((g) => g.keys[0])).toEqual(["radio:1:6", "frm2551Qv2018:txtTaxReliefSpecify"]);
+  expect(groupsOf("2:3").map((g) => g.keys[0])).toEqual(["frm2551Qv2018:txt17Specify", "frm2551Qv2018:txt17"]);
+  // The tax agent's row: its number box apart from the issue/expiry range.
+  expect(groupsOf("2:12").length).toBe(2);
+  s.dispose();
+});
+
+test("preview click mapping: a click into an Additional-details fold opens the fold and pulses its one box", async () => {
+  // 1602Q's schedule amounts sit in a real "Additional details" fold (row 6:0, four boxes, none gated).
+  // Shut, the box cannot glow or take the keyboard at all, so the click opens the fold first.
+  const s = await opened({ tin: DEMO.tin, formCode: "1602Q", year: 2025, period: 1, mode: "return" });
+  const hit = s.resolvePreviewCell("p2c40", "frm1602Q:txtSched1Amount15");
+  expect(hit).not.toBe(null);
+  expect(hit!.rowId).toBe("6:0");
+  expect(hit!.focusKey).toBe("frm1602Q:txtSched1Amount15");
+  expect(s.moreOpen("6:0")).toBe(false);
+  expect(s.focusPreviewTarget(hit!)).toBe(true);
+  expect(s.moreOpen("6:0")).toBe(true);
+  expect(s.rowHighlight("6:0")().key).toBe("frm1602Q:txtSched1Amount15");
+  s.dispose();
+});
+
+test("preview click mapping: a filled schedule row is a union with its row index, an empty row is nothing", async () => {
+  // A period no other test of this file touches (they share the one database).
+  const s = await opened({ tin: DEMO.tin, formCode: "2551Q", year: 2024, period: 4, mode: "return" });
+  // Row 2 is empty: it is not a row on the form page yet (row 1 starts with PT010 picked).
+  expect(s.resolvePreviewCell("p2c26", "txtATCAmt2")).toBe(null);
+  // Row 1's pre-picked ATC already makes it a row on the form page.
+  expect(s.resolvePreviewCell("p2c15", "txtATCAmt1")).not.toBe(null);
+  s.edit("txtATCAmt1", "10000");
+  await s.idle();
+  const hit = s.resolvePreviewCell("p2c15", "txtATCAmt1");
+  expect(hit).not.toBe(null);
+  expect(hit!.mode).toBe("union");
+  expect(hit!.scheduleRow).toBe(0);
+  expect(hit!.groupId).toBe(`sched:${hit!.rowId}:0`);
+  // The printed ATC cell of the same row lands on the same row.
+  const atc = s.resolvePreviewCell("p2c14", "derived:sched1_atc1");
+  expect(atc).not.toBe(null);
+  expect(atc!.rowId).toBe(hit!.rowId);
+  expect(atc!.scheduleRow).toBe(0);
+  // A click reveals the row, pulses the highlight and names the schedule row.
+  expect(s.focusPreviewTarget(hit!)).toBe(true);
+  const pulse = s.scheduleHighlight();
+  expect(pulse).not.toBe(null);
+  expect(pulse!.row).toBe(0);
+  expect(pulse!.seq).toBeGreaterThan(0);
+  // Only the one schedule row glows: the table's own frame stays unlit.
+  expect(s.rowHighlight(hit!.rowId)().seq).toBe(0);
+  expect(s.reveal()?.row).toBe(hit!.rowId);
+  // A plain field click pulses the row's own highlight instead.
+  const money = s.resolvePreviewCell("p1c55", "frm2551Qv2018:txt15");
+  expect(money).not.toBe(null);
+  expect(s.focusPreviewTarget(money!)).toBe(true);
+  expect(s.rowHighlight(money!.rowId)().seq).toBeGreaterThan(0);
+  s.dispose();
 });

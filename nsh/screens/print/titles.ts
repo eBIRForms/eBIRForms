@@ -48,15 +48,12 @@ export function formIdentity(route: RouteLike): string | null {
   return [target.formCode, target.tin, target.year, target.period, target.mode === "sample" ? "sample" : "return"].join("|");
 }
 
-/** The two ways to size the sheet. */
-export type ZoomMode = "fit" | "100";
-
 /**
- * The script that paints the page's desk (the grey behind the sheets) in `desk` and sizes the sheets: "100" is their size,
- * "fit" the page's width less 48 (24 each side), between 0.3 and 2.5 times. The sheets themselves stay white; their
- * shadow is lighter on a light desk.
+ * The script that paints the page's desk (the grey behind the sheets) in `desk` and sizes the sheets: a number is the
+ * zoom factor (1 is the sheet's size), "fit" the page's width less 48 (24 each side), between 0.3 and 2.5 times. The
+ * sheets themselves stay white; their shadow is lighter on a light desk.
  */
-export function chromeScript(mode: ZoomMode, desk: string, dark: boolean): string {
+export function chromeScript(zoom: "fit" | number, desk: string, dark: boolean): string {
   const shadow = dark ? "0 6px 22px rgba(0,0,0,.6)" : "0 1px 3px rgba(0,0,0,.2),0 6px 18px rgba(0,0,0,.16)";
   const css = `html{background:${desk} !important}.sheet{box-shadow:${shadow} !important}`;
   return (
@@ -64,8 +61,9 @@ export function chromeScript(mode: ZoomMode, desk: string, dark: boolean): strin
     'if(!s){s=document.createElement("style");s.id="preview-chrome";document.head.appendChild(s);}' +
     's.textContent=css;d.style.zoom="1";var sh=document.querySelector(".sheet");' +
     'if(m==="fit"&&sh){var w=sh.getBoundingClientRect().width;if(w>0){d.style.zoom=String(Math.max(0.3,Math.min(2.5,(window.innerWidth-48)/w)));}}' +
+    'else if(typeof m==="number"){d.style.zoom=String(m);}' +
     'return "chrome";})(' +
-    JSON.stringify(mode) +
+    JSON.stringify(zoom) +
     "," +
     JSON.stringify(css) +
     ");"

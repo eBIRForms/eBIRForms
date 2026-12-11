@@ -58,6 +58,20 @@ pub struct FormPage {
     pub texts: Vec<Text>,
     /// `.fi.fs` field values, in document order (they paint over the captions).
     pub fields: Vec<Text>,
+    /// The fillable cells (`.c.f` boxes) with their writer keys, in form-page
+    /// points, for the preview's hover/click hit testing.
+    pub cells: Vec<CellBox>,
+}
+
+/// One fillable cell's hit box and the writer key whose value fills it.
+#[derive(Debug, Clone)]
+pub struct CellBox {
+    pub id: String,
+    pub writer_key: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
 }
 
 /// One `<rect>` or `<image>` of the `.rl` svg layer.
@@ -522,6 +536,19 @@ struct Frame {
     prev_bottom_margin: f64,
     /// The `.page`'s margin (from the `.sheet>.page` rule).
     margin: [f64; 4],
+    /// A `.c.f` cell accepts input (it is a hit-test candidate).
+    is_fillable: bool,
+    /// The cell's `data-cell-kind` (`field`, `label`, `mixed`).
+    cell_kind: String,
+    /// A Rule 6 continuation band's `data-rule6-of` (its origin cell's id).
+    rule6_of: String,
+    /// The first child field span's `data-name` when it is a writer key.
+    stamped_writer_key: String,
+    /// A label cell's input inset `[top, right, bottom, left]` (the specify
+    /// input region inside the caption's box).
+    label_inset: Option<[f64; 4]>,
+    /// A Rule 6 band's child span union, cell-relative `(x, y, w, h)`.
+    band_box: Option<(f64, f64, f64, f64)>,
 }
 
 impl Frame {
@@ -542,6 +569,12 @@ impl Frame {
             cursor_y: 0.0,
             prev_bottom_margin: 0.0,
             margin: [0.0; 4],
+            is_fillable: false,
+            cell_kind: String::new(),
+            rule6_of: String::new(),
+            stamped_writer_key: String::new(),
+            label_inset: None,
+            band_box: None,
         }
     }
 }
@@ -587,6 +620,13 @@ fn page_mut<'a>(doc: &'a mut SheetDoc, sheet: usize, page: usize) -> Option<&'a 
 
 /// Parse the static sheet document into a [`SheetDoc`].
 pub fn parse(html: &str) -> SheetDoc {
+    parse_with_writers(html, &BTreeMap::new())
+}
+
+/// Parse the static sheet document into a [`SheetDoc`], resolving every
+/// fillable cell's writer key through `writers` (cell id -> writer key, from
+/// `bir-print`'s `cell_writer_map`).
+pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> SheetDoc {
     let css = sheet_css(html);
     let body_start = html
         .find("<body")
@@ -639,6 +679,7 @@ pub fn parse(html: &str) -> SheetDoc {
                 Kind::Caption => emit_caption(&mut doc, &css, frame, &stack),
                 Kind::Field => emit_field(&mut doc, &css, frame, &stack),
                 Kind::Page => close_page(&mut doc, frame, fit_transform, fit_origin_raw),
+                Kind::Cell => close_cell(&mut doc, writers, frame),
                 _ => {}
             }
             continue;
@@ -731,7 +772,7 @@ fn open_div(
             sheet_frame.prev_bottom_margin = f.margin[2];
             let sheet_idx = sheet_frame.sheet;
             if let Some(sheet) = doc.sheets.get_mut(sheet_idx) {
-                sheet.pages.push(FormPage { transform: IDENTITY, rules: Vec::new(), texts: Vec::new(), fields: Vec::new() });
+                sheet.pages.push(FormPage { transform: IDENTITY, rules: Vec::new(), texts: Vec::new(), fields: Vec::new(), cells: Vec::new() });
                 f.page = sheet.pages.len() - 1;
             }
         } else {
@@ -745,6 +786,9 @@ fn open_div(
         f.by = style_pt(&f, "top");
         f.bw = style_pt(&f, "width");
         f.bh = style_pt(&f, "height");
+        f.is_fillable = f.classes.iter().any(|c| c == "f");
+        f.cell_kind = attr(list, "data-cell-kind").unwrap_or("").to_owned();
+        f.rule6_of = attr(list, "data-rule6-of").unwrap_or("").to_owned();
         stack.push(f);
     } else if is_slot {
         f.kind = Kind::Slot;
@@ -762,16 +806,57 @@ fn open_div(
 }
 
 /// A `<span>`: a `.fi.fs` field becomes a [`Kind::Field`]; anything else is
-/// a plain box (its text is ignored).
+/// a plain box (its text is ignored). A field span inside a fillable cell
+/// also feeds the cell's hit-box metadata (stamped writer key, the label
+/// cell's input inset, the Rule 6 band's text-area union).
 fn open_span(stack: &mut Vec<Frame>, list: &[(String, String)]) {
     let classes: Vec<String> = attr(list, "class").unwrap_or("").split_whitespace().map(str::to_owned).collect();
     let is_field = classes.iter().any(|c| c == "fi") && classes.iter().any(|c| c == "fs");
     let (sheet, page) = (current_sheet(stack), current_page(stack));
     if is_field {
+        let id = attr(list, "id").unwrap_or("").to_owned();
+        let style = decls(attr(list, "style").unwrap_or(""));
+        if let Some(cell_at) = stack.iter().rposition(|f| f.kind == Kind::Cell) {
+            let in_slot = stack[cell_at + 1..].iter().any(|f| f.kind == Kind::Slot);
+            let cell = &mut stack[cell_at];
+            if cell.is_fillable {
+                if cell.stamped_writer_key.is_empty()
+                    && let Some(name) = attr(list, "data-name")
+                {
+                    if !name.is_empty() && name != id && !looks_like_cell_id(name) {
+                        cell.stamped_writer_key = name.to_owned();
+                    }
+                }
+                if !in_slot {
+                    if cell.cell_kind == "label" && cell.label_inset.is_none() {
+                        if let Some(inset) = style.get("inset") {
+                            cell.label_inset = Some(parse_box(inset));
+                        }
+                    }
+                    if !cell.rule6_of.is_empty() {
+                        let sx = style.get("left").map(|v| pt(v)).unwrap_or(0.0);
+                        let sy = style.get("top").map(|v| pt(v)).unwrap_or(0.0);
+                        let sw = style.get("width").map(|v| pt(v)).unwrap_or(0.0);
+                        let sh = style.get("height").map(|v| pt(v)).unwrap_or(0.0);
+                        if sw > 0.0 && sh > 0.0 {
+                            cell.band_box = Some(match cell.band_box {
+                                Some((x, y, w, h)) => (
+                                    x.min(sx),
+                                    y.min(sy),
+                                    (x + w).max(sx + sw) - x.min(sx),
+                                    (y + h).max(sy + sh) - y.min(sy),
+                                ),
+                                None => (sx, sy, sw, sh),
+                            });
+                        }
+                    }
+                }
+            }
+        }
         stack.push(Frame {
-            id: attr(list, "id").unwrap_or("").to_owned(),
+            id,
             classes,
-            style: decls(attr(list, "style").unwrap_or("")),
+            style,
             overflow: attr(list, "data-overflow-of").is_some(),
             ..Frame::blank(Kind::Field, sheet, page)
         });
@@ -823,6 +908,77 @@ fn close_page(doc: &mut SheetDoc, frame: Frame, fit: Affine, fit_origin_raw: &st
             form.transform = transform;
         }
         sheet.content_bottom = sheet.content_bottom.max(frame.by + frame.bh);
+    }
+}
+
+/// `p1c7`, `p2c15`, `p1c100_clone2` -> true: cell ids are page-indexed
+/// (`p<page>c<n>`), writer keys never are.
+fn looks_like_cell_id(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 3 && b[0] == b'p' && b[1].is_ascii_digit() && b[2] == b'c'
+}
+
+/// 2551Q's expanded Schedule 1 rows (7+) generate cell ids outside
+/// `writer-cells.json`; their writer keys follow the row's official boxes.
+fn dynamic_2551q_writer_key(cell_id: &str) -> Option<String> {
+    let row_key = |prefix: &str, key: &str| {
+        cell_id
+            .strip_prefix(prefix)
+            .and_then(|n| n.parse::<usize>().ok())
+            .filter(|n| *n >= 7)
+            .map(|n| format!("{key}{n}"))
+    };
+    row_key("p2c_atc", "drpATC")
+        .or_else(|| row_key("p2c_amt_c", "txtATCAmt"))
+        .or_else(|| row_key("p2c_amt", "txtATCAmt"))
+        .or_else(|| row_key("p2c_rate", "txtATCRate"))
+        .or_else(|| row_key("p2c_due_c", "txtATCDue"))
+        .or_else(|| row_key("p2c_due", "txtATCDue"))
+}
+
+/// A fillable `.c.f` cell closes: record its hit box and writer key for the
+/// preview's hover/click overlay.
+fn close_cell(doc: &mut SheetDoc, writers: &BTreeMap<String, String>, frame: Frame) {
+    if !frame.is_fillable {
+        return;
+    }
+    let cell_id = if !frame.rule6_of.is_empty() {
+        frame.rule6_of.clone()
+    } else {
+        frame.id.clone()
+    };
+    let (x, y, w, h) = if !frame.rule6_of.is_empty() && frame.band_box.is_some() {
+        let (bx, by, bw, bh) = frame.band_box.unwrap();
+        (frame.bx + bx, frame.by + by, bw, bh)
+    } else if frame.cell_kind == "label" && frame.label_inset.is_some() {
+        let [t, r, b, l] = frame.label_inset.unwrap();
+        (
+            frame.bx + l,
+            frame.by + t,
+            (frame.bw - l - r).max(0.0),
+            (frame.bh - t - b).max(0.0),
+        )
+    } else {
+        (frame.bx, frame.by, frame.bw, frame.bh)
+    };
+    let writer_key = if !frame.stamped_writer_key.is_empty() {
+        frame.stamped_writer_key.clone()
+    } else if let Some(key) = writers.get(&cell_id) {
+        key.clone()
+    } else {
+        dynamic_2551q_writer_key(&cell_id).unwrap_or_default()
+    };
+    if w > 0.0 && h > 0.0 && !cell_id.is_empty() {
+        if let Some(form) = page_mut(doc, frame.sheet, frame.page) {
+            form.cells.push(CellBox {
+                id: cell_id,
+                writer_key,
+                x,
+                y,
+                w,
+                h,
+            });
+        }
     }
 }
 
@@ -1256,4 +1412,88 @@ mod tests {
         let row8 = page2.texts.iter().find(|t| t.text == "8");
         assert!(row8.is_some(), "Page 2 must contain row 8 text");
     }
+
+    /// The preview's hit boxes: a filled 2551Q parses its cells with their writer keys —
+    /// the TIN's digit groups, the split Calendar/Fiscal charboxes (ticked or not), the money
+    /// joins' peso and cent cells, Schedule 1's rows (the printed ones and the expanded rows 7+),
+    /// and Item 17's specify box with the label cut out.
+    #[test]
+    fn parses_2551q_cells_with_writer_keys() {
+        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "full_name": "JUANA SANTOS",
+            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
+            "rdo_code": "039",
+            "line_of_business": "RETAIL",
+            "registered_address": "QUEZON CITY",
+            "zip_code": "1100",
+            "phone": "09123456789",
+            "email": "juana@example.com",
+            "default_form_type": "2551Qv2018",
+            "taxpayer_type": "Individual"
+        })).expect("valid profile");
+        let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 3);
+        for r in 1..=8 {
+            let mut row = bir_core::forms::form_2551q::Schedule1Row::default_pt010();
+            row.taxable_amount = 1000.0 * (r as f64);
+            row.recompute();
+            draft.schedule_1.push(row);
+        }
+        draft.recompute(None);
+        let map = draft.to_print_field_map();
+        let html = bir_print::frozen_html::filled_document("2551q-2018", &map).expect("filled document");
+        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+            "2551q-2018", &html, true,
+        ));
+        let writers = bir_print::frozen_html::cell_writer_map("2551q-2018");
+        assert!(!writers.is_empty(), "2551Q's writer-cells.json must map");
+        let doc = parse_with_writers(&html, &writers);
+        let page1 = &doc.sheets[0].pages[0];
+        let page2 = &doc.sheets[1].pages[0];
+        let key_of = |page: &FormPage, id: &str| -> Option<String> {
+            page.cells.iter().find(|c| c.id == id).map(|c| c.writer_key.clone())
+        };
+
+        // The TIN's four digit groups [3]-[3]-[3]-[5].
+        assert_eq!(key_of(page1, "p1c20").as_deref(), Some("frm2551Qv2018:txtTIN1"));
+        assert_eq!(key_of(page1, "p1c22").as_deref(), Some("frm2551Qv2018:txtTIN2"));
+        assert_eq!(key_of(page1, "p1c24").as_deref(), Some("frm2551Qv2018:txtTIN3"));
+        assert_eq!(key_of(page1, "p1c26").as_deref(), Some("frm2551Qv2018:txtBranchCode"));
+
+        // Calendar vs Fiscal: both boxes, ticked or not.
+        assert_eq!(key_of(page1, "p1c7").as_deref(), Some("frm2551Qv2018:forThe_1"));
+        assert_eq!(key_of(page1, "p1c8").as_deref(), Some("frm2551Qv2018:forThe_2"));
+
+        // Item 15's money join: the peso and the centavo cell share the one writer key.
+        assert_eq!(key_of(page1, "p1c55").as_deref(), Some("frm2551Qv2018:txt15"));
+        assert_eq!(key_of(page1, "p1c57").as_deref(), Some("frm2551Qv2018:txt15"));
+
+        // Schedule 1's row 1 (printed cells) and the expanded rows 7 and 8 (generated ids).
+        assert_eq!(key_of(page2, "p2c14").as_deref(), Some("derived:sched1_atc1"));
+        assert_eq!(key_of(page2, "p2c15").as_deref(), Some("txtATCAmt1"));
+        assert_eq!(key_of(page2, "p2c18").as_deref(), Some("derived:sched1_rate1"));
+        assert_eq!(key_of(page2, "p2c20").as_deref(), Some("txtATCDue1"));
+        assert_eq!(key_of(page2, "p2c_atc7").as_deref(), Some("drpATC7"));
+        assert_eq!(key_of(page2, "p2c_amt7").as_deref(), Some("txtATCAmt7"));
+        assert_eq!(key_of(page2, "p2c_amt_c7").as_deref(), Some("txtATCAmt7"));
+        assert_eq!(key_of(page2, "p2c_rate7").as_deref(), Some("txtATCRate7"));
+        assert_eq!(key_of(page2, "p2c_due7").as_deref(), Some("txtATCDue7"));
+        assert_eq!(key_of(page2, "p2c_due_c7").as_deref(), Some("txtATCDue7"));
+        assert_eq!(key_of(page2, "p2c_atc8").as_deref(), Some("drpATC8"));
+
+        // Item 17's specify box is cut out of its label cell (the label's words are not hit area).
+        let specify = page1.cells.iter().find(|c| c.id == "p1c187").expect("p1c187 cell");
+        assert_eq!(specify.writer_key, "frm2551Qv2018:txt17Specify");
+        let cell = page1.cells.iter().find(|c| c.id == "p1c187").expect("p1c187");
+        assert!(cell.x > 100.0 && cell.w < 400.0, "the specify hit box must be the input region, not the whole label line: {:?}", cell);
+
+        // Every emitted box has a positive size.
+        for sheet in &doc.sheets {
+            for page in &sheet.pages {
+                for c in &page.cells {
+                    assert!(c.w > 0.0 && c.h > 0.0, "cell {} has no area", c.id);
+                }
+            }
+        }
+    }
+
 }

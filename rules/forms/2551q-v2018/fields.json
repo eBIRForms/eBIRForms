@@ -1047,7 +1047,7 @@
                        "default_value":  null,
                        "empty_representation":  "",
                        "constraints":  {
-                                           "max_length":  150
+                                           "max_length":  50
                                        },
                        "enum_values":  [
 
