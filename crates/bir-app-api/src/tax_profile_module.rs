@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bir_core::bir_submit::tins::{AccountTin, AccountTins, Next, TinKind};
+use bir_core::bir_submit::tins::{AccountTin, AccountTins, Next, TinKind, TinStatus};
+use bir_core::bir_submit::verification::{AccountTaxProfile, TaxProfileHandoff, TaxProfilePaper};
 use bir_core::bir_submit::{Submitter, TinKey};
 use bir_core::db::Database;
 use bir_core::forms::agent::AgentFormKind;
@@ -298,6 +299,8 @@ export function revoke_send(tin: string, form: string): void;
 /** Where a TIN stands for sending on the Buwiz account: "activated" sends, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. */
 export type TinState = "activated" | "pending" | "fix" | "not_activated";
 export interface TinStatusRow {
+    /** The account server's row id; null for a local not_activated row. */
+    profile_id: string | null;
     /** 9 digits. */
     tin_root: string;
     /** 5 digits. */
@@ -324,8 +327,71 @@ export interface TinStatusList {
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;
-/** "Activate this TIN to send": adds the tax profile's TIN and branch (14 digits) to the account as not verified, with the profile's kind and registered name. Only from that button, never when a profile is created. The added row (null when the answer could not be read), or throws the refusal's sentence; after one saying the account already holds the TIN, the next account_tins asks the server. */
+/** "Activate this TIN to send": adds the tax profile's TIN and branch (14 digits) to the account as not verified, with the profile's kind and registered name. Only from an explicit activate or verify choice, never as a side effect of a plain profile creation. The added row (null when the answer could not be read), or throws the refusal's sentence; after one saying the account already holds the TIN, the next account_tins asks the server. */
 export function activate_tin(tin_full: string): Promise<TinStatusRow | null>;
+export interface VerificationPaperInput {
+    kind: string;
+    filename: string;
+    content_type: string;
+    /** Standard base64 of the photo or PDF bytes. They stay in memory only. */
+    data_base64: string;
+}
+export interface VerificationInput {
+    /** The account row made by the desktop's phone hand-off, when there is one. */
+    profile_id?: string | null;
+    /** The form's registered name. A hand-off can be made before the local profile exists; create-and-verify ignores this and uses the created profile's own name. */
+    registered_name?: string;
+    /** Personal TIN verification unless true; an individual with Form 2303 chooses true. */
+    business?: boolean;
+    papers?: VerificationPaperInput[];
+}
+export interface VerificationDocument {
+    kind: string;
+    filename: string;
+    content_type: string;
+    size_bytes: number;
+    sha256: string | null;
+}
+export interface VerificationFixReason {
+    code: string;
+    label: string;
+    message: string;
+}
+export interface VerificationProfile {
+    profile_id: string;
+    tin_root: string;
+    branch: string;
+    state: TinState;
+    status: string;
+    message: string | null;
+    required: string[];
+    required_if_company: string[];
+    documents: VerificationDocument[];
+    fix_reasons: VerificationFixReason[];
+    fix_note: string | null;
+}
+export interface VerificationHandoff {
+    url: string | null;
+    state: string | null;
+    expires_at: number | null;
+    received: string[];
+}
+/** Create the account row when needed, add every paper, send it for review and answer the row's detailed verification state. The profile itself has already been created locally; a failure never removes it. Throws the server's sentence. */
+export function create_verify_tin(tin_full: string, input: VerificationInput): Promise<VerificationProfile>;
+/** Read one tax profile's detailed verification state. Throws the server's sentence. */
+export function verification_profile(profile_id: string): Promise<VerificationProfile>;
+/** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */
+export function test_set_verification_state(profile_id: string, state: string, message: string): Promise<VerificationProfile>;
+/** Remove one draft paper. On pending and needs-fix rows a required paper is refused with the server's sentence. */
+export function delete_verification_paper(profile_id: string, kind: string): Promise<null>;
+/** Create the desktop-to-phone hand-off for this TIN, creating the account row first when this TIN does not have one yet. */
+export function create_verification_handoff(tin_full: string, input: VerificationInput & { kinds?: string[] }): Promise<{ profile_id: string; handoff: VerificationHandoff }>;
+/** Poll only this call while the QR is shown. It has the server's hand-off rate limit. */
+export function poll_verification_handoff(profile_id: string): Promise<VerificationHandoff>;
+/** Test-only loopback phone upload through a hand-off link; refuses outside EBIR_TEST_ENV and non-loopback links. */
+export function test_handoff_upload(url: string, kind: string, content_type: string, data_base64: string): Promise<null>;
+/** SVG markup of the QR for text, rendered in Rust because the kit has no QR generator. */
+export function verification_qr_svg(text: string): string;
 "#;
 
 pub fn register(module: HostModule) -> HostModule {
@@ -379,6 +445,14 @@ pub fn register(module: HostModule) -> HostModule {
         .function("revoke_send", revoke_send)
         .async_function("account_tins", account_tins)
         .async_function("activate_tin", activate_tin)
+        .async_function("create_verify_tin", create_verify_tin)
+        .async_function("verification_profile", verification_profile)
+        .async_function("test_set_verification_state", test_set_verification_state)
+        .async_function("delete_verification_paper", delete_verification_paper)
+        .async_function("create_verification_handoff", create_verification_handoff)
+        .async_function("poll_verification_handoff", poll_verification_handoff)
+        .async_function("test_handoff_upload", test_handoff_upload)
+        .function("verification_qr_svg", verification_qr_svg)
 }
 
 // ---------- reference lists ----------
@@ -1956,6 +2030,7 @@ fn tin_state(next: Next) -> &'static str {
 /// (`pinned_account_url`), and only for a row to fix.
 fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
     serde_json::json!({
+        "profile_id": (!row.id.is_empty()).then(|| row.id.clone()),
         "tin_root": row.key.root(),
         "branch": row.key.branch(),
         "state": tin_state(row.next),
@@ -1987,6 +2062,7 @@ fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
             };
             if seen.insert(key.clone()) {
                 rows.push(serde_json::json!({
+                    "profile_id": null,
                     "tin_root": key.root(),
                     "branch": key.branch(),
                     "state": "not_activated",
@@ -2085,6 +2161,449 @@ fn activate_tin(
             Err(error) => Err(HostError::new(error.to_string())),
         },
     )
+}
+
+
+// ---------- optional verification at profile creation (A2/A3) ----------
+
+fn tin_status_name(status: &TinStatus) -> String {
+    match status {
+        TinStatus::Approved => "approved".into(),
+        TinStatus::Unverified => "unverified".into(),
+        TinStatus::Pending => "pending".into(),
+        TinStatus::NeedsFix => "needs_fix".into(),
+        TinStatus::Paused => "paused".into(),
+        TinStatus::TestOnly => "test_only".into(),
+        TinStatus::Other(other) => other.clone(),
+        _ => "unknown".into(),
+    }
+}
+
+fn verification_profile_json(profile: &AccountTaxProfile) -> Value {
+    serde_json::json!({
+        "profile_id": profile.row.id,
+        "tin_root": profile.row.key.root(),
+        "branch": profile.row.key.branch(),
+        "state": tin_state(profile.row.next),
+        "status": tin_status_name(&profile.row.status),
+        "message": profile.row.message,
+        "required": profile.verification.required,
+        "required_if_company": profile.verification.required_if_company,
+        "documents": profile.verification.documents.iter().map(|document| serde_json::json!({
+            "kind": document.kind,
+            "filename": document.filename,
+            "content_type": document.content_type,
+            "size_bytes": document.size_bytes,
+            "sha256": document.sha256,
+        })).collect::<Vec<_>>(),
+        "fix_reasons": profile.verification.fix_reasons.iter().map(|reason| serde_json::json!({
+            "code": reason.code,
+            "label": reason.label,
+            "message": reason.message,
+        })).collect::<Vec<_>>(),
+        "fix_note": profile.verification.fix_note,
+    })
+}
+
+fn verification_handoff_json(handoff: &TaxProfileHandoff) -> Value {
+    serde_json::json!({
+        "url": handoff.url,
+        "state": handoff.state,
+        "expires_at": handoff.expires_at,
+        "received": handoff.received,
+    })
+}
+
+struct VerificationSetup {
+    key: TinKey,
+    registered_name: String,
+    kind: TinKind,
+    profile_id: Option<String>,
+    papers: Vec<TaxProfilePaper>,
+    kinds: Vec<String>,
+}
+
+/// Parse the verify/hand-off input and prove the tax-profile branch is in
+/// this room before any account work starts. Paper bytes enter as base64
+/// because the host boundary carries only plain values; they are decoded to
+/// memory and never written by this layer.
+fn verification_setup(arguments: &HostArguments, require_local: bool) -> Result<VerificationSetup, HostError> {
+    let tin = arguments.string(0)?.to_owned();
+    let key = TinKey::parse(&tin)
+        .filter(|_| tin.chars().filter(char::is_ascii_digit).count() == 14)
+        .ok_or_else(|| HostError::new("Give the tax profile's TIN with its branch: 14 digits."))?;
+    let input = object_argument(arguments, 1)?;
+    let (_, room) = account_room_snapshot()?;
+    let taxpayer = {
+        let db = bir_core::lock_timing::lock(&room)
+            .map_err(|_| HostError::new("database lock poisoned"))?;
+        db.get_taxpayer(key.root())
+            .map_err(host_error)?
+            .filter(|taxpayer| {
+                taxpayer
+                    .branches
+                    .iter()
+                    .any(|branch| branch.branch_code == key.branch())
+            })
+            .map(|found| found.taxpayer)
+    };
+    if require_local && taxpayer.is_none() {
+        return Err(HostError::new("This tax profile is not on this device."));
+    }
+    let input_name = optional_string(&input, "registered_name")?
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty());
+    let registered_name = taxpayer
+        .as_ref()
+        .map(|taxpayer| taxpayer.name.clone())
+        .or(input_name)
+        .ok_or_else(|| HostError::new("Enter the registered name first."))?;
+    let input_business = input.get("business").and_then(Value::as_bool);
+    let business = if taxpayer
+        .as_ref()
+        .is_some_and(|taxpayer| taxpayer.taxpayer_type != TaxpayerType::Individual)
+    {
+        true
+    } else {
+        input_business.unwrap_or(false)
+    };
+    let kind = if business {
+        TinKind::NonIndividual
+    } else {
+        TinKind::Individual
+    };
+    let profile_id = optional_string(&input, "profile_id")?
+        .map(|id| id.trim().to_owned())
+        .filter(|id| !id.is_empty());
+    let mut papers = Vec::new();
+    if let Some(items) = input.get("papers").and_then(Value::as_array) {
+        for item in items {
+            let kind = item
+                .get("kind")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|kind| !kind.is_empty())
+                .ok_or_else(|| HostError::new("Each verification paper needs a kind."))?
+                .to_owned();
+            let encoded = item
+                .get("data_base64")
+                .and_then(Value::as_str)
+                .ok_or_else(|| HostError::new("Each verification paper needs its bytes."))?;
+            let bytes = data_encoding::BASE64
+                .decode(encoded.as_bytes())
+                .map_err(|_| HostError::new("A verification paper's bytes are not readable."))?;
+            let filename = item
+                .get("filename")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or(&kind)
+                .to_owned();
+            let content_type = item
+                .get("content_type")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            papers.push(TaxProfilePaper {
+                kind,
+                filename,
+                content_type,
+                bytes,
+            });
+        }
+    }
+    let kinds = input
+        .get("kinds")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(VerificationSetup {
+        key,
+        registered_name,
+        kind,
+        profile_id,
+        papers,
+        kinds,
+    })
+}
+
+async fn ensure_verification_row(
+    submitter: std::sync::Arc<Submitter>,
+    setup: &VerificationSetup,
+) -> Result<String, bir_core::bir_submit::PaperError> {
+    if let Some(profile_id) = &setup.profile_id {
+        return Ok(profile_id.clone());
+    }
+    // A retry after the first POST landed can find the row it already made;
+    // creating it again would only answer tin_already_added.
+    if let Ok(read) = submitter.account_tins(0).await {
+        if let Some(row) = read.rows.iter().find(|row| row.key == setup.key) {
+            return Ok(row.id.clone());
+        }
+    }
+    let row = submitter
+        .create_account_tax_profile(
+            setup.kind.clone(),
+            &setup.key,
+            &setup.registered_name,
+            None,
+        )
+        .await?;
+    Ok(row.id)
+}
+
+fn create_verify_tin(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let setup = verification_setup(arguments, true)?;
+    if setup.papers.is_empty() && setup.profile_id.is_none() {
+        return Err(HostError::new(
+            "Add the required photos or remove them to create without verifying.",
+        ));
+    }
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    let registered_name = setup.registered_name.clone();
+    on_account_thread(
+        "buwiz-account-create-verify-tin",
+        snap,
+        async move {
+            let profile_id = match ensure_verification_row(submitter.clone(), &setup).await {
+                Ok(id) => id,
+                Err(error) => return Err(error),
+            };
+            submitter
+                .send_account_tax_profile_papers(&profile_id, &registered_name, &setup.papers)
+                .await
+                .map_err(|error| error)
+        },
+        |sent| match sent {
+            Ok(profile) => Ok(crate::bir_module::json(verification_profile_json(&profile))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn verification_profile(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let profile_id = arguments.string(0)?.to_owned();
+    if profile_id.trim().is_empty() {
+        return Err(HostError::new("The account profile id is missing."));
+    }
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-verification-profile",
+        snap,
+        async move { submitter.account_tax_profile(&profile_id).await },
+        |read| match read {
+            Ok(profile) => Ok(crate::bir_module::json(verification_profile_json(&profile))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn test_set_verification_state(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    if !bir_core::db::test_environment() {
+        return Err(HostError::new("test_set_verification_state exists only in the test environment."));
+    }
+    let profile_id = arguments.string(0)?.to_owned();
+    let state = arguments.string(1)?.to_owned();
+    let message = arguments.string(2)?.to_owned();
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-test-verification-state",
+        snap,
+        async move {
+            submitter
+                .test_set_account_tax_profile_state(
+                    &profile_id,
+                    &state,
+                    if message.is_empty() { None } else { Some(message.as_str()) },
+                )
+                .await
+        },
+        |changed| match changed {
+            Ok(profile) => Ok(crate::bir_module::json(verification_profile_json(&profile))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn delete_verification_paper(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let profile_id = arguments.string(0)?.to_owned();
+    let kind = arguments.string(1)?.to_owned();
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-delete-verification-paper",
+        snap,
+        async move {
+            submitter
+                .delete_account_tax_profile_document(&profile_id, &kind)
+                .await
+        },
+        |removed| match removed {
+            Ok(()) => Ok(HostValue::Null),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn create_verification_handoff(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let setup = verification_setup(arguments, false)?;
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-verification-handoff",
+        snap,
+        async move {
+            let profile_id = ensure_verification_row(submitter.clone(), &setup).await?;
+            let handoff = submitter
+                .create_account_tax_profile_handoff(&profile_id, &setup.kinds)
+                .await?;
+            Ok((profile_id, handoff))
+        },
+        |made: Result<(String, TaxProfileHandoff), bir_core::bir_submit::PaperError>| match made {
+            Ok((profile_id, handoff)) => Ok(crate::bir_module::json(serde_json::json!({
+                "profile_id": profile_id,
+                "handoff": verification_handoff_json(&handoff),
+            }))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn poll_verification_handoff(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let profile_id = arguments.string(0)?.to_owned();
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-poll-verification-handoff",
+        snap,
+        async move { submitter.account_tax_profile_handoff(&profile_id).await },
+        |read| match read {
+            Ok(handoff) => Ok(crate::bir_module::json(verification_handoff_json(&handoff))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn loopback_handoff_parts(url: &str) -> Result<(String, String), HostError> {
+    let rest = url
+        .strip_prefix("http://")
+        .ok_or_else(|| HostError::new("The test phone upload only takes a loopback http hand-off link."))?;
+    let (authority, path) = rest
+        .split_once('/')
+        .ok_or_else(|| HostError::new("The hand-off link has no path."))?;
+    let host = authority.split(':').next().unwrap_or_default();
+    if !matches!(host, "127.0.0.1" | "localhost") {
+        return Err(HostError::new("The test phone upload only takes a loopback hand-off link."));
+    }
+    Ok((authority.to_owned(), format!("/{path}")))
+}
+
+fn test_handoff_upload(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    if !bir_core::db::test_environment() {
+        return Err(HostError::new("test_handoff_upload exists only in the test environment."));
+    }
+    let url = arguments.string(0)?.to_owned();
+    let kind = arguments.string(1)?.to_owned();
+    let content_type = arguments.string(2)?.to_owned();
+    let data_base64 = arguments.string(3)?.to_owned();
+    if data_base64.len() > 14 * 1024 * 1024 {
+        return Err(HostError::new("Each photo or PDF can be 10 MB at most."));
+    }
+    let bytes = data_encoding::BASE64
+        .decode(data_base64.as_bytes())
+        .map_err(|_| HostError::new("The test phone paper is not base64."))?;
+    if bytes.len() > bir_core::bir_submit::verification::MAX_PAPER_BYTES {
+        return Err(HostError::new("Each photo or PDF can be 10 MB at most."));
+    }
+    let (authority, path) = loopback_handoff_parts(&url)?;
+    let path = format!("{path}/{kind}");
+    Ok(async move {
+        use std::io::{Read, Write};
+        let stream = std::net::TcpStream::connect(&authority)
+            .map_err(|_| HostError::new("The local hand-off server cannot be reached."));
+        let mut stream = match stream {
+            Ok(stream) => stream,
+            Err(error) => return Err(error),
+        };
+        let request = format!(
+            "PUT {path} HTTP/1.1
+host: {authority}
+content-type: {content_type}
+content-length: {}
+connection: close
+
+",
+            bytes.len()
+        );
+        if stream.write_all(request.as_bytes()).is_err() || stream.write_all(&bytes).is_err() {
+            return Err(HostError::new("The test phone paper could not be written."));
+        }
+        let mut answer = Vec::new();
+        if stream.read_to_end(&mut answer).is_err() {
+            return Err(HostError::new("The local hand-off server did not answer."));
+        }
+        let text = String::from_utf8_lossy(&answer);
+        let status = text
+            .split_whitespace()
+            .nth(1)
+            .and_then(|code| code.parse::<u16>().ok())
+            .unwrap_or(0);
+        if status == 200 {
+            Ok(HostValue::Null)
+        } else {
+            Err(HostError::new(format!("The test phone paper was refused ({status}).")))
+        }
+    })
+}
+
+fn verification_qr_svg(arguments: &HostArguments) -> HostResult {
+    let text = arguments.string(0)?;
+    let qr = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium)
+        .map_err(|_| HostError::new("The phone link is too long for a QR code."))?;
+    let size = qr.size();
+    let border = 4;
+    let view = size + border * 2;
+    let mut path = String::new();
+    for y in 0..size {
+        for x in 0..size {
+            if qr.get_module(x, y) {
+                use std::fmt::Write as _;
+                write!(
+                    path,
+                    "M{},{}h1v1h-1z",
+                    x + border,
+                    y + border
+                )
+                .map_err(|error| HostError::new(error.to_string()))?;
+            }
+        }
+    }
+    Ok(HostValue::Str(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {view} {view}\" shape-rendering=\"crispEdges\"><rect width=\"100%\" height=\"100%\" fill=\"#fff\"/><path fill=\"#000\" d=\"{path}\"/></svg>"
+    )))
 }
 
 /// §A.4: a thread started for a room — the inbox OAuth, verify and check threads — returns its result

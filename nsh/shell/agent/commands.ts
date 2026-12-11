@@ -14,6 +14,12 @@ export type AgentCommand =
   | { op: "review"; message: string }
   /** Boxes the agent filled, to show on the open form: committed as a choice, in the order the agent wrote them. */
   | { op: "choose"; edits: Record<string, string>; clear?: string[] }
+  /** Test-only picker answer for the open TIN-verification draft. */
+  | { op: "verification_paper"; kind: string; filename: string; contentType: string; dataBase64: string }
+  /** Test-only phone upload through the open draft's real loopback hand-off link. */
+  | { op: "verification_phone_paper"; kind: string; contentType: string; dataBase64: string }
+  /** Test-only mock-server state move for verification UI proof. */
+  | { op: "verification_state"; profileId: string; state: string; message: string }
   /** The agent asked the app to shut down. */
   | { op: "quit" };
 
@@ -44,6 +50,10 @@ export interface FrameDeps {
   /** Commit edits on the open page; false when no page can take them. */
   /** `clear`: choice boxes whose answer the fill dropped; the page drops it from its own draft before it saves. */
   choose(edits: Record<string, string>, clear?: string[]): boolean;
+  /** Put a test-only picked paper into the open verification draft; false when none is open. */
+  verificationPaper(kind: string, filename: string, contentType: string, dataBase64: string): boolean;
+  verificationPhonePaper(kind: string, contentType: string, dataBase64: string): Promise<boolean>;
+  verificationState(profileId: string, state: string, message: string): Promise<void>;
   /** The app's quit path (leave hooks first). */
   quit(): Promise<void>;
 }
@@ -88,6 +98,34 @@ export function parseCommand(raw: unknown): AgentCommand | null {
       const clear = Array.isArray(cmd.clear) ? cmd.clear.filter((key): key is string => typeof key === "string") : [];
       return clear.length ? { op: "choose", edits, clear } : { op: "choose", edits };
     }
+    case "verification_paper":
+      return cmd.kind && cmd.data_base64
+        ? {
+            op: "verification_paper",
+            kind: text(cmd.kind),
+            filename: cmd.filename ? text(cmd.filename) : `${text(cmd.kind)}.jpg`,
+            contentType: cmd.content_type ? text(cmd.content_type) : "image/jpeg",
+            dataBase64: text(cmd.data_base64),
+          }
+        : null;
+    case "verification_phone_paper":
+      return cmd.kind && cmd.data_base64
+        ? {
+            op: "verification_phone_paper",
+            kind: text(cmd.kind),
+            contentType: cmd.content_type ? text(cmd.content_type) : "image/jpeg",
+            dataBase64: text(cmd.data_base64),
+          }
+        : null;
+    case "verification_state":
+      return cmd.profile_id && cmd.state
+        ? {
+            op: "verification_state",
+            profileId: text(cmd.profile_id),
+            state: text(cmd.state),
+            message: cmd.message ? text(cmd.message) : "",
+          }
+        : null;
     case "quit":
       return { op: "quit" };
     default:
@@ -123,6 +161,15 @@ export async function applyCommand(cmd: AgentCommand, deps: FrameDeps, state: Ag
       return;
     case "choose":
       await onOpenForm(deps, state, () => void deps.choose(cmd.edits, cmd.clear));
+      return;
+    case "verification_paper":
+      deps.verificationPaper(cmd.kind, cmd.filename, cmd.contentType, cmd.dataBase64);
+      return;
+    case "verification_phone_paper":
+      await deps.verificationPhonePaper(cmd.kind, cmd.contentType, cmd.dataBase64);
+      return;
+    case "verification_state":
+      await deps.verificationState(cmd.profileId, cmd.state, cmd.message);
       return;
     case "quit":
       await deps.quit();

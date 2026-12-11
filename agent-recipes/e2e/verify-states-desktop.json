@@ -1,0 +1,185 @@
+{
+ "v": 1,
+ "name": "verify-states-desktop",
+ "app": "bir-shell",
+ "params": [
+  "paper_png",
+  "profile_id"
+ ],
+ "steps": [
+  {
+   "id": "empty-proof",
+   "op": "assert",
+   "target": "verify-tin",
+   "screenshot": true
+  },
+  {
+   "id": "method-open",
+   "op": "click",
+   "target": "verify-tile-tin_id-add",
+   "needs": [
+    "empty-proof"
+   ]
+  },
+  {
+   "id": "method-proof",
+   "op": "assert",
+   "target": "verify-method",
+   "screenshot": true
+  },
+  {
+   "id": "use-phone",
+   "op": "click",
+   "target": "verify-use-phone"
+  },
+  {
+   "id": "qr-proof",
+   "op": "wait_until",
+   "target": "verify-handoff-qr",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "phone-tin",
+   "op": "invoke",
+   "name": "verification.test_phone_paper",
+   "args": {
+    "kind": "tin_id",
+    "content_type": "image/png",
+    "data_base64": "$paper_png"
+   },
+   "needs": [
+    "qr-proof"
+   ]
+  },
+  {
+   "id": "phone-selfie",
+   "op": "invoke",
+   "name": "verification.test_phone_paper",
+   "args": {
+    "kind": "selfie",
+    "content_type": "image/png",
+    "data_base64": "$paper_png"
+   },
+   "needs": [
+    "phone-tin"
+   ]
+  },
+  {
+   "id": "phone-wait",
+   "op": "wait",
+   "ms": 2500
+  },
+  {
+   "id": "received-proof",
+   "op": "assert",
+   "target": "verify-handoff-received",
+   "screenshot": true
+  },
+  {
+   "id": "handoff-close",
+   "op": "click",
+   "target": "verify-handoff-close"
+  },
+  {
+   "id": "desktop-partial",
+   "op": "assert",
+   "target": "verify-missing-helper",
+   "name": "Add your selfie to verify, or remove the TIN ID photo to create without verifying.",
+   "screenshot": true
+  },
+  {
+   "id": "desktop-disabled-area",
+   "op": "click",
+   "target": "new-tp-save-disabled"
+  },
+  {
+   "id": "desktop-remove-open",
+   "op": "click",
+   "target": "verify-tile-tin_id-remove",
+   "needs": [
+    "desktop-partial"
+   ]
+  },
+  {
+   "id": "desktop-remove-proof",
+   "op": "assert",
+   "target": "verify-remove-dialog",
+   "screenshot": true
+  },
+  {
+   "id": "desktop-remove-cancel",
+   "op": "click",
+   "target": "verify-remove-cancel"
+  },
+  {
+   "id": "desktop-switch-open",
+   "op": "click",
+   "target": "verify-kind-business"
+  },
+  {
+   "id": "desktop-switch-proof",
+   "op": "assert",
+   "target": "verify-switch-dialog",
+   "screenshot": true
+  },
+  {
+   "id": "desktop-switch-cancel",
+   "op": "click",
+   "target": "verify-switch-cancel"
+  },
+  {
+   "id": "desktop-paper-selfie",
+   "op": "invoke",
+   "name": "verification.test_paper",
+   "args": {
+    "kind": "selfie",
+    "filename": "selfie.png",
+    "content_type": "image/png",
+    "data_base64": "$paper_png"
+   },
+   "needs": [
+    "desktop-switch-cancel"
+   ]
+  },
+  {
+   "id": "desktop-all-wait",
+   "op": "wait_until",
+   "target": "verify-tile-selfie-thumb",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "desktop-create",
+   "op": "click",
+   "target": "new-tp-save"
+  },
+  {
+   "id": "desktop-review",
+   "op": "wait_until",
+   "target": "tp-header-tin-status",
+   "timeout_ms": 15000,
+   "screenshot": true
+  },
+  {
+   "id": "desktop-needs-fix",
+   "op": "invoke",
+   "name": "verification.test_state",
+   "args": {
+    "profile_id": "$profile_id",
+    "state": "needs_fix",
+    "message": "The photo is too blurry to read, and the registration document does not show the complete registered name. Retake it in daylight with every edge inside the frame before sending it again."
+   },
+   "needs": [
+    "desktop-review"
+   ]
+  },
+  {
+   "id": "desktop-fix-card",
+   "op": "wait_until",
+   "target": "tp-verification-status",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}

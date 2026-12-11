@@ -34,6 +34,7 @@ pub(crate) mod test_logs;
 #[cfg(test)]
 mod testkit;
 pub mod tins;
+pub mod verification;
 pub mod trust;
 pub mod wire;
 
@@ -43,5 +44,9 @@ pub use client::{
 };
 pub use tins::{
     AccountTin, AccountTins, AddTinError, Next, TinKind, TinStatus, TinsError, TinsRead,
+};
+pub use verification::{
+    AccountTaxProfile, PaperError, TaxProfileDocument, TaxProfileHandoff, TaxProfilePaper,
+    TaxProfileVerification,
 };
 pub use wire::{Blame, TinKey, TinRefusal};

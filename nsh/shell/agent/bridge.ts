@@ -5,6 +5,8 @@ import { bir, drainAgent, startAgent, type AgentStatus } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { startPolls } from "../../lib/poll";
 import { formUi } from "../../screens/form/formUi";
+import { refreshTins } from "../../screens/taxpayer/tins";
+import { agentVerificationPaper, agentVerificationPhonePaper, type PaperKind } from "../../screens/taxpayer/verification";
 import { app, toast } from "../app";
 import { isViewName } from "../routes";
 import { store } from "../store";
@@ -53,6 +55,12 @@ export function frameDeps(): FrameDeps {
     review: (message) => formUi.review(message),
     whenReady: (ref) => formUi.whenReady(ref),
     choose: (edits, clear) => formUi.choose(edits, clear),
+    verificationPaper: (kind, filename, contentType, dataBase64) => agentVerificationPaper(kind as PaperKind, filename, contentType, dataBase64),
+    verificationPhonePaper: (kind, contentType, dataBase64) => agentVerificationPhonePaper(kind as PaperKind, contentType, dataBase64),
+    verificationState: async (profileId, state, message) => {
+      await bir.test_set_verification_state(profileId, state, message);
+      await refreshTins(0);
+    },
     // The door's quit path included: app.quit() hooks, then shutdown, then the run ends.
     quit: () => app.quit(),
   };

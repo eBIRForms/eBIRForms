@@ -13,6 +13,7 @@ publish = false
 # the source from these paths (`cargo metadata` makes them absolute), so relative paths work with nsh check/build/test/run.
 # Never mix sources: a version or source mismatch is a cargo error. See nsh/AGENTS.md and docs/platforms/nsh.md.
 [dependencies]
+nsh-extra = { path = "../../nsh/crates/nsh-extra", features = ["camera"] }
 nsh-global-menu = { path = "modules/global-menu" }
 nsh-core = { path = "../../nsh/crates/nsh-core" }
 

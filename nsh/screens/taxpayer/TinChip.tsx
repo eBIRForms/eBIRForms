@@ -15,7 +15,7 @@ function checkedDate(fetchedAt: number): string {
 }
 
 const TONES = { activated: "success", pending: "warning", fix: "danger", not_activated: "neutral" } as const;
-const LABELS = { activated: "Activated", pending: "Pending", fix: "Fix", not_activated: "Not activated" } as const;
+const LABELS = { activated: "Verified", pending: "In review", fix: "Needs a fix", not_activated: "Not verified" } as const;
 
 /** Opens the row's account-site action, already pinned host-side to the account site. The list is asked again when
  * the app becomes active on the filer's return (the shell's listener), never here: nothing has changed yet at open. */

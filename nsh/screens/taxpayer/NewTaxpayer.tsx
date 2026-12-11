@@ -6,12 +6,16 @@ import { batch, signal, untracked, View } from "nsh";
 import type { Taxpayer } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app, back, go, replace, store, toast } from "../../shell";
-import { DigitCells, Dropdown, Field, FieldCell, FieldGrid, FormActions, PageHeader, Text, TextField } from "../../ui";
+import { bir } from "../../bir";
+import { AppButton, Dialog, DigitCells, Dropdown, Field, FieldCell, FieldGrid, FormActions, PageHeader, Text, TextField } from "../../ui";
 import { SearchPick } from "../form/controls";
 import { startFromChoice } from "./actions";
 import { emptyNewTaxpayer, newTaxpayerErrors, newTaxpayerProblems, startHint, startYear, TAXPAYER_TYPES, type NewTaxpayerDraft } from "./logic";
 import { knownRdo } from "./page";
 import { pickOptions } from "./ProfileTab";
+import { refreshTins } from "./tins";
+import { createVerifyDraft, setFailedVerification, type TaxpayerKind } from "./verification";
+import { VerifyTinSection } from "./VerificationSection";
 
 type TextKey = "name" | "registered_address" | "phone" | "email";
 
@@ -38,6 +42,9 @@ export function NewTaxpayerPage() {
     );
   }
   const n = signal<NewTaxpayerDraft>(emptyNewTaxpayer());
+  const verifyDraft = createVerifyDraft();
+  const verifyBusiness = signal(false);
+  const switchAsk = signal<null | { apply: () => void }>(null);
   untracked(() => app.closePanel());
   // A type change resets "Start from": a setup or a taxpayer of the old type does not fit the new one.
   const set = (patch: Partial<NewTaxpayerDraft>, key?: string) => {
@@ -72,33 +79,89 @@ export function NewTaxpayerPage() {
   const start = () => (startOptions().some((o) => o.value === n().start) ? n().start : "none");
   const year = () => startYear(start(), n().from ? store.taxYears(n().from) : null);
   const chosen = () => (start().startsWith("setup:") ? setups().find((x) => `setup:${x.id}` === start()) ?? null : null);
+  const verifyingKind = () => n().type !== "Individual" || verifyBusiness();
+  const verifyState = () => {
+    if (!verifyDraft.hasAny()) return "none";
+    if (verifyDraft.allRequired(n().type as TaxpayerKind, verifyingKind())) return "all";
+    return "some";
+  };
 
-  function create(): void {
+  function applyType(type: Taxpayer["taxpayer_type"]): void {
+    set({ type, start: "none", from: null });
+    verifyBusiness.set(type !== "Individual");
+    verifyDraft.clear();
+  }
+
+  function askType(type: Taxpayer["taxpayer_type"]): void {
+    if (type === n().type) return;
+    if (verifyDraft.hasAny()) switchAsk.set({ apply: () => applyType(type) });
+    else applyType(type);
+  }
+
+  function askBusiness(business: boolean): void {
+    if (business === verifyBusiness()) return;
+    if (verifyDraft.hasAny()) {
+      switchAsk.set({
+        apply: () => {
+          verifyBusiness.set(business);
+          verifyDraft.clear();
+        },
+      });
+    } else {
+      verifyBusiness.set(business);
+    }
+  }
+
+  async function create(): Promise<void> {
     const cur = { ...n(), start: start(), submitted: true, error: null };
     n.set(cur);
     if (Object.keys(newTaxpayerProblems(cur, store.taxpayers(), knownRdo)).length) return;
     const name = cur.name.trim();
-    try {
-      store.write("create_taxpayer", {
-        tin_root: cur.tin,
-        name,
-        taxpayer_type: cur.type,
-        head_office: {
-          registered_address: cur.registered_address.trim(),
-          zip_code: cur.zip_code.trim(),
-          rdo_code: cur.rdo_code.trim(),
-          phone: cur.phone.trim(),
-          email: cur.email.trim(),
-        },
-      });
-    } catch (e) {
-      const text = errorText(e);
-      if (/\bTIN\b/i.test(text)) n.set({ ...cur, hostErrors: { ...cur.hostErrors, tin: text } });
-      else n.set({ ...cur, error: text });
-      return;
+    // A failed send leaves the just-created local profile in place. Pressing Create and verify again retries
+    // the account work only; it must not create the profile twice.
+    const alreadyCreated = Boolean(verifyDraft.state().failure) && store.taxpayers().some((taxpayer) => taxpayer.tin_root === cur.tin);
+    if (!alreadyCreated) {
+      try {
+        store.write("create_taxpayer", {
+          tin_root: cur.tin,
+          name,
+          taxpayer_type: cur.type,
+          head_office: {
+            registered_address: cur.registered_address.trim(),
+            zip_code: cur.zip_code.trim(),
+            rdo_code: cur.rdo_code.trim(),
+            phone: cur.phone.trim(),
+            email: cur.email.trim(),
+          },
+        });
+      } catch (e) {
+        const text = errorText(e);
+        if (/\bTIN\b/i.test(text)) n.set({ ...cur, hostErrors: { ...cur.hostErrors, tin: text } });
+        else n.set({ ...cur, error: text });
+        return;
+      }
     }
     app.selectTaxpayer(cur.tin, { quiet: true });
     const headTin = `${cur.tin}00000`;
+    if (verifyState() === "all") {
+      verifyDraft.patch({ sending: true, failure: null });
+      try {
+        await bir.create_verify_tin(headTin, verifyDraft.input(verifyingKind()));
+        await refreshTins(0);
+        verifyDraft.patch({ sending: false });
+        setFailedVerification(null);
+        replace("profile");
+        toast(`${name} added and sent for review.`);
+      } catch (e) {
+        const text = errorText(e);
+        verifyDraft.patch({ sending: false, failure: text });
+        // The local profile stands either way. The filled papers stay in this window's memory for a retry on the profile page.
+        setFailedVerification({ draft: verifyDraft, tinFull: headTin, business: verifyingKind() });
+        replace("profile");
+        toast("Couldn't send for review. Try again.", "triangle-alert");
+      }
+      return;
+    }
     if (cur.start !== "none") {
       const y = startYear(cur.start, cur.from ? store.taxYears(cur.from) : null);
       try {
@@ -169,11 +232,13 @@ export function NewTaxpayerPage() {
         actions={
           <FormActions
             testID="new-tp"
-            saveLabel="Create taxpayer"
+            saveLabel={verifyState() === "all" ? "Create and verify" : "Create taxpayer"}
+            saveDisabled={verifyState() === "some" || verifyDraft.state().sending}
+            onSaveDisabledPress={() => verifyDraft.revealMissing()}
             onCancel={() => {
               if (!back()) go("home");
             }}
-            onSave={create}
+            onSave={() => void create()}
           />
         }
       >
@@ -201,7 +266,7 @@ export function NewTaxpayerPage() {
                   width={220}
                   options={TAXPAYER_TYPES.map((x) => ({ value: x, label: x }))}
                   value={n().type}
-                  onChange={(v) => set({ type: v as Taxpayer["taxpayer_type"], start: "none", from: null })}
+                  onChange={(v) => askType(v as Taxpayer["taxpayer_type"])}
                 />
               </View>
             </Field>
@@ -237,7 +302,32 @@ export function NewTaxpayerPage() {
           {text("phone", "Phone")}
           {text("email", "Email", false, "name@example.com")}
         </FieldGrid>
+        <VerifyTinSection
+          draft={verifyDraft}
+          type={n().type as TaxpayerKind}
+          business={verifyBusiness()}
+          tin={n().tin}
+          registeredName={n().name}
+          onBusiness={askBusiness}
+        />
       </FormCard>
+      <Dialog open={switchAsk() !== null} onOpenChange={(open) => !open && switchAsk.set(null)} testID="verify-switch-dialog" width={390}>
+        <View class="gap-4 p-4">
+          <Text variant="emph">Switching clears the photos you added. Switch?</Text>
+          <View class="flex-row justify-end gap-2">
+            <AppButton label="Cancel" variant="ghost" testID="verify-switch-cancel" onPress={() => switchAsk.set(null)} />
+            <AppButton
+              label="Switch"
+              variant="danger"
+              testID="verify-switch-confirm"
+              onPress={() => {
+                switchAsk()?.apply();
+                switchAsk.set(null);
+              }}
+            />
+          </View>
+        </View>
+      </Dialog>
     </View>
   );
 }

@@ -1,0 +1,138 @@
+{
+ "v": 1,
+ "name": "verify-states-phone",
+ "app": "bir-shell",
+ "params": [
+  "paper_png",
+  "profile_id"
+ ],
+ "steps": [
+  {
+   "id": "empty-proof",
+   "op": "assert",
+   "target": "verify-tin",
+   "screenshot": true
+  },
+  {
+   "id": "paper-tin",
+   "op": "invoke",
+   "name": "verification.test_paper",
+   "args": {
+    "kind": "tin_id",
+    "filename": "tin.png",
+    "content_type": "image/png",
+    "data_base64": "$paper_png"
+   },
+   "needs": [
+    "empty-proof"
+   ]
+  },
+  {
+   "id": "tin-filled",
+   "op": "wait_until",
+   "target": "verify-tile-tin_id-thumb",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "phone-partial",
+   "op": "assert",
+   "target": "verify-missing-helper",
+   "name": "Add your selfie to verify, or remove the TIN ID photo to create without verifying.",
+   "screenshot": true
+  },
+  {
+   "id": "phone-disabled-area",
+   "op": "click",
+   "target": "new-tp-save-disabled"
+  },
+  {
+   "id": "phone-remove-open",
+   "op": "click",
+   "target": "verify-tile-tin_id-remove",
+   "needs": [
+    "phone-partial"
+   ]
+  },
+  {
+   "id": "phone-remove-proof",
+   "op": "assert",
+   "target": "verify-remove-dialog",
+   "screenshot": true
+  },
+  {
+   "id": "phone-remove-cancel",
+   "op": "click",
+   "target": "verify-remove-cancel"
+  },
+  {
+   "id": "phone-switch-open",
+   "op": "click",
+   "target": "verify-kind-business"
+  },
+  {
+   "id": "phone-switch-proof",
+   "op": "assert",
+   "target": "verify-switch-dialog",
+   "screenshot": true
+  },
+  {
+   "id": "phone-switch-cancel",
+   "op": "click",
+   "target": "verify-switch-cancel"
+  },
+  {
+   "id": "phone-paper-selfie",
+   "op": "invoke",
+   "name": "verification.test_paper",
+   "args": {
+    "kind": "selfie",
+    "filename": "selfie.png",
+    "content_type": "image/png",
+    "data_base64": "$paper_png"
+   },
+   "needs": [
+    "phone-switch-cancel"
+   ]
+  },
+  {
+   "id": "phone-all-wait",
+   "op": "wait_until",
+   "target": "verify-tile-selfie-thumb",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "phone-create",
+   "op": "click",
+   "target": "new-tp-save"
+  },
+  {
+   "id": "phone-review",
+   "op": "wait_until",
+   "target": "tp-header-tin-status",
+   "timeout_ms": 15000,
+   "screenshot": true
+  },
+  {
+   "id": "phone-needs-fix",
+   "op": "invoke",
+   "name": "verification.test_state",
+   "args": {
+    "profile_id": "$profile_id",
+    "state": "needs_fix",
+    "message": "The photo is too blurry to read, and the registration document does not show the complete registered name. Retake it in daylight with every edge inside the frame before sending it again."
+   },
+   "needs": [
+    "phone-review"
+   ]
+  },
+  {
+   "id": "phone-fix-card",
+   "op": "wait_until",
+   "target": "tp-verification-status",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}
