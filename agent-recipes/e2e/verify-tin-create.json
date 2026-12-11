@@ -41,9 +41,44 @@
    }
   },
   {
-   "name": "verify-states",
-   "desktop": "verify-states-desktop.json",
-   "phone": "verify-states-phone.json",
+   "name": "verify-start",
+   "desktop": "verify-desktop-handoff.json",
+   "phone": "verify-phone-empty.json",
+   "required": true
+  },
+  {
+   "name": "verify-tin-paper",
+   "desktop": "verify-data-phone-tin.json",
+   "phone": "verify-data-paper-tin.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "verify-partial",
+   "desktop": "verify-desktop-partial.json",
+   "phone": "verify-phone-partial.json",
+   "required": true
+  },
+  {
+   "name": "verify-selfie-paper",
+   "file": "verify-data-paper-selfie.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "verify-create-review",
+   "file": "verify-create-review.json",
+   "required": true
+  },
+  {
+   "name": "verify-needs-fix",
+   "file": "verify-data-needs-fix.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "verify-fix-card",
+   "file": "verify-fix-card.json",
    "required": true
   }
  ]

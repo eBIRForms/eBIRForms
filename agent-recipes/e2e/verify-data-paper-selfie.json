@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "name": "verify-data-paper-selfie",
+ "app": "bir-shell",
+ "params": [
+  "paper_png"
+ ],
+ "steps": [
+  {
+   "id": "paper-selfie",
+   "op": "invoke",
+   "name": "verification.test_paper",
+   "args": {
+    "kind": "selfie",
+    "filename": "selfie.png",
+    "content_type": "image/png",
+    "data_base64": "$paper_png"
+   }
+  }
+ ]
+}

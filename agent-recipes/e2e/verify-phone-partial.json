@@ -1,0 +1,71 @@
+{
+ "v": 1,
+ "name": "verify-phone-partial",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "tin-filled",
+   "op": "wait_until",
+   "target": "verify-tile-tin_id-thumb",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "phone-partial",
+   "op": "assert",
+   "target": "verify-missing-helper",
+   "value": "Add your selfie to verify, or remove the TIN ID photo to create without verifying.",
+   "screenshot": true
+  },
+  {
+   "id": "phone-disabled-area",
+   "op": "click",
+   "target": "new-tp-save-disabled"
+  },
+  {
+   "id": "phone-remove-open",
+   "op": "click",
+   "target": "verify-tile-tin_id-remove",
+   "needs": [
+    "phone-partial"
+   ]
+  },
+  {
+   "id": "phone-remove-proof",
+   "op": "assert",
+   "target": "verify-remove-dialog",
+   "screenshot": true
+  },
+  {
+   "id": "phone-remove-cancel",
+   "op": "click",
+   "target": "verify-remove-cancel"
+  },
+  {
+   "id": "phone-remove-kept",
+   "op": "assert",
+   "target": "verify-tile-tin_id-thumb"
+  },
+  {
+   "id": "phone-switch-open",
+   "op": "click",
+   "target": "verify-kind-business"
+  },
+  {
+   "id": "phone-switch-proof",
+   "op": "assert",
+   "target": "verify-switch-dialog",
+   "screenshot": true
+  },
+  {
+   "id": "phone-switch-cancel",
+   "op": "click",
+   "target": "verify-switch-cancel"
+  },
+  {
+   "id": "phone-switch-kept",
+   "op": "assert",
+   "target": "verify-tile-tin_id-thumb"
+  }
+ ]
+}

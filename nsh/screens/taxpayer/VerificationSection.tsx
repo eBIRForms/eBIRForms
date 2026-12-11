@@ -269,20 +269,19 @@ export function VerifyTinSection(props: {
     }
   }
 
-  const tiles = (): JSX.Element[] =>
-    visible().map((kind) => (
-      <PaperTile
-        kind={kind}
-        draft={props.draft}
-        missing={partial() && missing().includes(kind)}
-        testID={`verify-tile-${kind}`}
-        tileRef={(ref) => {
-          refs[kind] = ref;
-        }}
-        onAdd={() => pressTile(kind)}
-        onRemove={() => removeFor.set(kind)}
-      />
-    ));
+  const tile = (kind: PaperKind): JSX.Element => (
+    <PaperTile
+      kind={kind}
+      draft={props.draft}
+      missing={partial() && missing().includes(kind)}
+      testID={`verify-tile-${kind}`}
+      tileRef={(ref) => {
+        refs[kind] = ref;
+      }}
+      onAdd={() => pressTile(kind)}
+      onRemove={() => removeFor.set(kind)}
+    />
+  );
 
   return (
     <View testID="verify-tin" class="mt-6 gap-3 border-t border-border pt-5">
@@ -306,7 +305,9 @@ export function VerifyTinSection(props: {
       <If when={props.type !== "Individual"}>
         <Text variant="meta" tone="fg3" testID="verify-kind-fixed">Business verification</Text>
       </If>
-      <View class="flex-row flex-wrap gap-3">{tiles()}</View>
+      <View class="flex-row flex-wrap gap-3">
+        <Each of={visible()} key={(kind) => kind}>{(kind) => tile(kind())}</Each>
+      </View>
       <If when={!business() && !state().nationalOpen}>
         <AppButton
           label="+ National ID (optional, makes the check stronger)"
