@@ -1,0 +1,152 @@
+{
+ "v": 1,
+ "name": "canvas-0605-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100"
+  },
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -900,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "wait-guide",
+   "op": "wait_until",
+   "target": "print-guide",
+   "timeout_ms": 8000,
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-guide",
+   "needs": [
+    "wait-guide"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 599,
+    "y": 199
+   },
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "lit-sheets",
+   "op": "wait_until",
+   "target": "fp-highlight-0:4",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-sheets"
+   ]
+  },
+  {
+   "id": "press-rdo",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 348,
+    "y": 313
+   },
+   "needs": [
+    "lit-sheets"
+   ]
+  },
+  {
+   "id": "lit-rdo",
+   "op": "wait_until",
+   "target": "fp-highlight-1:1",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-rdo"
+   ]
+  },
+  {
+   "id": "press-manner",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 80,
+    "y": 451
+   },
+   "needs": [
+    "lit-rdo"
+   ]
+  },
+  {
+   "id": "lit-manner",
+   "op": "wait_until",
+   "target": "fp-highlight-2:0",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-manner"
+   ]
+  },
+  {
+   "id": "press-tax19",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 612,
+    "y": 557
+   },
+   "needs": [
+    "lit-manner"
+   ]
+  },
+  {
+   "id": "lit-tax19",
+   "op": "wait_until",
+   "target": "fp-highlight-2:2",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-tax19"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-guide",
+   "needs": [
+    "lit-tax19"
+   ]
+  },
+  {
+   "id": "hover-gone",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "guide-off"
+   ]
+  }
+ ]
+}
