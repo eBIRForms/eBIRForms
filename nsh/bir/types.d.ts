@@ -1129,6 +1129,13 @@ export function migration_state(): {
 };
 /** The transient page's Try again: the claim and the room open run again for the saved sign-in. */
 export function migration_try_again(): void;
+/** "Look again for the first app's data" (the palette action): clears a recorded keychain refusal and
+ *  retries the staging with the person present (the store may prompt, bounded), then re-runs the account
+ *  open so a staged database is claimed or offered. kind: staged (the first app's data was decrypted
+ *  now), present (a legacy file already waits there — nothing of the first app's was staged), none
+ *  (nothing to stage), refused (the key read failed again), error. opened says the account open was
+ *  asked again because evidence waits at the legacy path. */
+export function legacy_first_app_retry(): Promise<{ kind: "staged" | "present" | "none" | "refused" | "busy" | "error"; detail: string; opened: boolean }>;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
 export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
@@ -1139,6 +1146,9 @@ export function legacy_unlock_state(): { offered: boolean; pin: boolean; authent
 export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
+/** Not now: leave the older file exactly where it is and answer nothing — the page is dismissed for
+ *  this open and comes back on a later one, because nothing is written and the note is recomputed at every open. */
+export function legacy_unlock_not_now(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
 export function returns_waiting_count(): number;
 /** The pre-rooms safety copy of the open room's claim, for Settings › Import / Export: kept-until
