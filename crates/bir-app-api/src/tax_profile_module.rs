@@ -2396,9 +2396,40 @@ async fn find_or_create_verification_row(
     {
         return Ok(row.id.clone());
     }
-    let row = submitter
+    let row = match submitter
         .create_account_tax_profile(setup.kind, &setup.key, &setup.registered_name, None)
-        .await?;
+        .await
+    {
+        Ok(row) => row,
+        Err(error) if error.code() == "tin_already_added" => {
+            // The first list read may have failed or raced another add. The
+            // server has the row: read it again and use it instead of failing
+            // a verify whose TIN is already where it needs to be.
+            let read = submitter
+                .account_tins(0)
+                .await
+                .map_err(|error| match error {
+                    bir_core::bir_submit::TinsError::SignedOut => {
+                        bir_core::bir_submit::PaperError::SignedOut
+                    }
+                    bir_core::bir_submit::TinsError::Offline => {
+                        bir_core::bir_submit::PaperError::Offline
+                    }
+                    bir_core::bir_submit::TinsError::Server { code, message } => {
+                        bir_core::bir_submit::PaperError::Other { code, message }
+                    }
+                    other => bir_core::bir_submit::PaperError::Other {
+                        code: "tin_list_unreadable".into(),
+                        message: other.to_string(),
+                    },
+                })?;
+            if let Some(row) = read.rows.iter().find(|row| row.key == setup.key) {
+                return Ok(row.id.clone());
+            }
+            return Err(error);
+        }
+        Err(error) => return Err(error),
+    };
     Ok(row.id)
 }
 
@@ -3092,6 +3123,43 @@ mod tests {
             assert_eq!(read["unreadable_count"], 1);
             assert_eq!(read["unreadable_notice"], "Some invites could not be read.");
             assert_eq!(read["invites"][0]["id"], "invite-1");
+        });
+    }
+
+    /// A failed first list read does not turn an already-added row into a
+    /// failed verify: the create refusal asks for the list again and the row
+    /// it finds is used.
+    #[test]
+    fn create_verify_uses_the_already_added_row_after_a_list_read_failure() {
+        use bir_core::mock_account::TinState;
+        let _turn = crate::open_room::room_test_turn();
+        setup();
+        add_juana();
+        against_the_account(|mock| {
+            let email = "filer@example.test";
+            mock.add_tin(email, "000-123-453-00000", TinState::Unverified);
+            mock.fail_tax_profile_reads(1);
+            let png = data_encoding::BASE64.encode(b"\x89PNG\r\n\x1a\n");
+            let paper = |kind: &str| json!({"kind": kind, "filename": format!("{kind}.png"), "content_type": "image/png", "data_base64": png});
+            let row = call_verb(
+                "create_verify_tin",
+                vec![
+                    json!("00012345300000"),
+                    json!({
+                        "business": false,
+                        "papers": [paper("tin_id"), paper("selfie")],
+                    }),
+                ],
+            )
+            .unwrap_or_else(|error| panic!("create_verify_tin failed: {error}"));
+            assert_eq!(row["status"], "pending");
+            assert_eq!(mock.tax_profile_posts(), 1);
+            let rows = mock.tins_of(email);
+            let right = rows
+                .iter()
+                .find(|(_, tin, _, _)| tin == "000-123-453-00000")
+                .expect("the already-added row");
+            assert_eq!(right.3, TinState::Pending);
         });
     }
 

@@ -182,20 +182,20 @@ export function NewTaxpayerPage() {
       verifyDraft.patch({ sending: true, failure: null });
       try {
         await bir.create_verify_tin(headTin, verifyDraft.input(verifyingKind()));
-        await refreshTins(0);
-        verifyDraft.patch({ sending: false });
-        setFailedVerification(null);
-        if (cur.start !== "none") toast(`${name} added and sent for review.`);
       } catch (e) {
         const text = errorText(e);
         verifyDraft.patch({ sending: false, failure: text });
         // The local profile stands either way. The filled papers stay in this window's memory for a retry on the profile page.
         setFailedVerification({ draft: verifyDraft, tinFull: headTin, business: verifyingKind() });
         replace("profile");
-        toast("Couldn't send for review. Try again.", "triangle-alert");
+        toast(`Couldn't send for review. Try again.${cur.start !== "none" ? " The tax year was not added." : ""}`, "triangle-alert");
         return;
       }
+      await refreshTins(0).catch(() => null);
+      verifyDraft.patch({ sending: false });
+      setFailedVerification(null);
     }
+    let startError: string | null = null;
     if (cur.start !== "none") {
       const y = startYear(cur.start, cur.from ? store.taxYears(cur.from) : null);
       try {
@@ -209,14 +209,20 @@ export function NewTaxpayerPage() {
         }
         app.selectYear(y);
         replace("forms");
+        if (sentForReview) toast(`${name} added and sent for review.`);
         return;
       } catch (e) {
-        toast(`${name} added, but it did not start from your choice: ${errorText(e)}`, "triangle-alert");
+        startError = errorText(e);
       }
     }
     // In place of this form, not after it: the taxpayer exists now, and Back must not return to the form that made it.
     replace("forms", { addYear: true });
-    toast(sentForReview ? `${name} added and sent for review. Add a tax year to choose its forms.` : `${name} added. Add a tax year to choose its forms.`);
+    if (startError) {
+      const added = sentForReview ? `${name} added and sent for review` : `${name} added`;
+      toast(`${added}, but it did not start from your choice: ${startError}`, "triangle-alert");
+    } else {
+      toast(sentForReview ? `${name} added and sent for review. Add a tax year to choose its forms.` : `${name} added. Add a tax year to choose its forms.`);
+    }
   }
 
   const text = (key: TextKey, label: string, full?: boolean, placeholder?: string) => (

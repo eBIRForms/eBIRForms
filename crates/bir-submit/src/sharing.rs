@@ -30,6 +30,15 @@ pub struct AccountInvites {
     pub unreadable_count: usize,
 }
 
+fn unreadable_invite_log(index: usize, row: &Value) -> String {
+    let field = if row["id"].as_str().is_none() {
+        "id"
+    } else {
+        "row"
+    };
+    format!("account invite row {index} unreadable: {field} missing or bad; leaving it out")
+}
+
 impl AccountInvite {
     fn parse(row: &Value) -> Option<Self> {
         Some(Self {
@@ -72,11 +81,12 @@ impl Submitter {
         let mut unreadable_count = 0;
         let invites = items
             .iter()
-            .filter_map(|row| {
+            .enumerate()
+            .filter_map(|(index, row)| {
                 let invite = AccountInvite::parse(row);
                 if invite.is_none() {
                     unreadable_count += 1;
-                    tracing::warn!("account invite row unreadable; leaving it out: {row}");
+                    tracing::warn!("{}", unreadable_invite_log(index, row));
                 }
                 invite
             })
@@ -92,8 +102,21 @@ impl Submitter {
 mod tests {
     use serde_json::json;
 
-    use crate::sharing::AccountInvites;
+    use crate::sharing::{AccountInvites, unreadable_invite_log};
     use crate::testkit::{Answer, serve, submitter};
+
+    #[test]
+    fn the_unreadable_invite_log_names_only_the_index_and_bad_field() {
+        let row = json!({
+            "registered_name":"SANTOS, ANA MARIE",
+            "inviter_email":"owner@example.com"
+        });
+        let line = unreadable_invite_log(3, &row);
+        assert!(line.contains("row 3"));
+        assert!(line.contains("id missing or bad"));
+        assert!(!line.contains("owner@example.com"));
+        assert!(!line.contains("SANTOS"));
+    }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn invites_read_and_a_practice_refusal_is_an_empty_list() {

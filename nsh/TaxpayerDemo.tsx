@@ -59,6 +59,10 @@ interface Params {
   verificationProfileId?: string;
   /** Answer create_verify_tin successfully without an account server. */
   verifyCreateOk?: boolean;
+  /** Throw this sentence from create_verify_tin. */
+  verifyCreateError?: string;
+  /** Throw this sentence from copy_setup_from. */
+  startFromError?: string;
   /** Answer replace_verification_profile first as needs_website, then as deleted/recreated. */
   replaceProfileRetry?: boolean;
   /** Put a failed verification retry for the demo head TIN in window memory after the first paint. */
@@ -120,6 +124,12 @@ function installVerificationFixture(p: Params, bumpVerifyCreateCalls: () => void
       return {};
     };
   }
+  if (p.verifyCreateError) {
+    fake.create_verify_tin = async () => {
+      bumpVerifyCreateCalls();
+      throw new Error(p.verifyCreateError);
+    };
+  }
   if (p.replaceProfileRetry) {
     let calls = 0;
     fake.replace_verification_profile = async () => {
@@ -161,6 +171,12 @@ function Demo() {
   if (p.tins) fakeTins(p.tins, p, (line) => tinsCalls.set([...tinsCalls(), line]));
   const verifyCreateCalls = signal(0);
   installVerificationFixture(p, () => verifyCreateCalls.set(verifyCreateCalls() + 1));
+  if (p.startFromError) {
+    const fake = bir as unknown as Record<string, unknown>;
+    fake.copy_setup_from = () => {
+      throw new Error(p.startFromError);
+    };
+  }
   const ready = signal(!p.savedReturn);
   if (p.savedReturn) {
     const target = p.savedReturn;

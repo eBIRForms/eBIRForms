@@ -283,6 +283,8 @@ struct State {
     invite_rows: HashMap<String, Vec<Value>>,
     /// `GET` and `POST /api/tax-profiles` calls per sign-in (grant session), for their limits.
     profile_reads: HashMap<String, Vec<Instant>>,
+    /// Synthetic `GET /api/tax-profiles` failures a test still owes.
+    profile_read_failures: usize,
     profile_adds: HashMap<String, Vec<Instant>>,
     /// Every `POST /api/tax-profiles` request, answered or refused.
     profile_posts: usize,
@@ -654,6 +656,13 @@ impl MockAccount {
             fix_changed: false,
         });
         id
+    }
+    /// Make the next `count` tax-profile list reads fail as a busy server.
+    pub fn fail_tax_profile_reads(&self, count: usize) {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .profile_read_failures = count;
     }
     /// Put one raw sharing-invite row on `email`'s account, including a malformed one a parser test needs.
     pub fn add_invite_row(&self, email: &str, row: Value) {
@@ -2047,6 +2056,14 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
         Ok(grant) => grant,
         Err(refused) => return refused,
     };
+    if state.profile_read_failures > 0 {
+        state.profile_read_failures -= 1;
+        return api_error(
+            503,
+            "busy",
+            "The account server is busy. Try again in a moment.",
+        );
+    }
     let limit = state.options.tax_profile_reads;
     if let Some(refused) = per_sign_in(
         &mut state.profile_reads,
