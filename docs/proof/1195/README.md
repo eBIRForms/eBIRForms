@@ -15,46 +15,48 @@ driver: gpui-agent-cli 0.5.0
 ## Side-by-side before (HTML) vs after (Canvas)
 
 - Fit width (RMSE `0.1290`):
-  ![Fit width pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/pair-fit.png)
+  ![Fit width pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/pair-fit.png)
 - 100% zoom — Page 1 (RMSE `0.1448`):
-  ![100% Page 1 pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/pair-100-p1.png)
+  ![100% Page 1 pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/pair-100-p1.png)
 - 100% zoom — Page 2 (RMSE `0.0684`):
-  ![100% Page 2 pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/pair-100-p2.png)
+  ![100% Page 2 pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/pair-100-p2.png)
 
 ## 400% equal-width boxed-digit crop pairs (Page 1 & Page 2)
 
 Every boxed digit row matches HTML placement and slot alignment:
 
 - Items 2–5 (Year Ended `12/31/2026`, Amended `Yes`, Sheets `04`, ATC `II030`):
-  ![Items 2-5](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/crop-p1-date-sheets-atc.png)
+  ![Items 2-5](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p1-date-sheets-atc.png)
 - Item 6 TIN (`000-123-453-00000`, branch code `0 0 0 0 0` fixed via `#1197`) & Item 7 RDO (`039`):
-  ![TIN & RDO](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/crop-p1-tin-rdo.png)
+  ![TIN & RDO](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p1-tin-rdo.png)
 - Item 9A ZIP Code (`1100`):
-  ![ZIP](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/crop-p1-zip.png)
+  ![ZIP](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p1-zip.png)
 - Item 10 Contact Number (`09171234567`):
-  ![Contact](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/crop-p1-contact.png)
+  ![Contact](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p1-contact.png)
 - Part II Amounts (Items 13–17: `1,234,567.89`, `15%`, `185,185.18`):
-  ![Part II 13-17](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/crop-p1-amounts-13-17.png)
+  ![Part II 13-17](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p1-amounts-13-17.png)
 - Part II Credits & Total Payable (Items 18A–21: `45,678.90`, `139,506.28`):
-  ![Part II 18A-21](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/crop-p1-amounts-18a-21.png)
+  ![Part II 18A-21](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p1-amounts-18a-21.png)
 - Page 2 Header TIN (`00012345300000`) & Name (`JUANA SANTOS`):
-  ![Page 2 TIN & Name](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/crop-p2-tin-name.png)
+  ![Page 2 TIN & Name](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p2-tin-name.png)
 - Page 2 Schedule 1 Row 1 & Totals (`AYALA LAND INC.`, `2,345,678.90`, `1,111,111.01`, `1,234,567.89`, `45,678.90`):
-  ![Page 2 Schedule 1](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/crop-p2-sched1-row1.png)
+  ![Page 2 Schedule 1](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p2-sched1-row1.png)
+
+- **Page 1 Items 8, 10, 18C captions (, , )**: ![](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p1-captions-8-10-18c.png)
 
 ## Form guide captures
 
 - Page 2 Schedule 1 row 1 (`p2c16`):
-  ![Guide P2 Stock](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/guide-01-p2-stock.png)
+  ![Guide P2 Stock](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/guide-01-p2-stock.png)
 - Page 1 Item 4 Sheets (`p1c12`):
-  ![Guide Sheets](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/guide-02-sheets.png)
+  ![Guide Sheets](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/guide-02-sheets.png)
 - Page 1 Item 8 Seller's Name (`p1c32`):
-  ![Guide Name](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/guide-03-name.png)
+  ![Guide Name](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/guide-03-name.png)
 - Page 1 Item 13 Total Capital Gains (`p1c46`):
-  ![Guide Gains](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/guide-04-gains.png)
+  ![Guide Gains](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/guide-04-gains.png)
 
 ## Receipts
 
-- [Before sheet receipt](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/receipt-before-sheet.json)
-- [After sheet receipt](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/receipt-after-sheet.json)
-- [After guide receipt](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c11ac89aaaa30f96c2fb4d19ff2b27c94ec76654/docs/proof/1195/receipt-after-guide.json)
+- [Before sheet receipt](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/receipt-before-sheet.json)
+- [After sheet receipt](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/receipt-after-sheet.json)
+- [After guide receipt](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/receipt-after-guide.json)
