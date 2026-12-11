@@ -9,7 +9,7 @@
       "id": "profile",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 177,
+      "elapsed_ms": 36,
       "result": {
         "created": true,
         "name": "Juana Santos",
@@ -21,7 +21,7 @@
       "id": "select",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 125,
+      "elapsed_ms": 94,
       "result": {
         "candidates": [
           {
@@ -56,5 +56,5 @@
       }
     }
   ],
-  "elapsed_ms": 381
+  "elapsed_ms": 209
 }

@@ -1,40 +1,46 @@
-// The preview key is privacy-safe, so it is no longer the bare form code: the form page owns the key of the stored
-// return it holds and the keys its print calls returned, and only those resolve through the page's bridge.
+// The preview key is privacy-safe, so it is no longer the bare form code: a form page says which previews are its own
+// (its stored return's, and those its own Prints opened), the page on top answers, and a page that goes takes only
+// its own bridge with it.
 import { expect, test } from "nsh/test";
-import { focusPreviewTarget, noteFormPreviewKey, registerFormBridge, resolvePreviewCell, storedPreviewKey, type PreviewFormBridge, type PreviewTarget } from "./focusBridge";
+import { focusPreviewTarget, registerFormBridge, resolvePreviewCell, storedPreviewKey, type PreviewFormBridge, type PreviewTarget } from "./focusBridge";
 
-test("a privacy-safe preview key registered by the form resolves through its bridge", () => {
-  registerFormBridge({
-    formCode: "2551Q",
-    resolveCell: () => ({ groupId: "g", mode: "single", rowId: "1:1" }),
-    focusTarget: () => true,
-  });
-  try {
-    noteFormPreviewKey("2551Q", "draft-17");
-    noteFormPreviewKey("2551Q", "2551Q-preview-pid-nanos-seq");
-    expect(resolvePreviewCell("draft-17", "c", "k")).not.toBe(null);
-    expect(resolvePreviewCell("2551Q-preview-pid-nanos-seq", "c", "k")).not.toBe(null);
-    expect(resolvePreviewCell("draft-18", "c", "k")).toBe(null);
-    expect(resolvePreviewCell("1601C-draft-17", "c", "k")).toBe(null);
-    expect(focusPreviewTarget("draft-17", { groupId: "g", mode: "single", rowId: "1:1" })).toBe(true);
-  } finally {
-    registerFormBridge(null);
-  }
-});
+const TARGET: PreviewTarget = { groupId: "g", mode: "single", rowId: "1:1" };
 
-test("a new form page does not inherit the previous page's preview keys", () => {
-  noteFormPreviewKey("2551Q", "draft-17");
-  registerFormBridge(null);
-  registerFormBridge({
+/** A 2551Q page that owns the previews of `keys`. Its hover answer carries `name`, and `clicks` counts its clicks. */
+function page(name: string, ...keys: string[]): PreviewFormBridge & { clicks: number } {
+  const made = {
     formCode: "2551Q",
-    resolveCell: () => ({ groupId: "g", mode: "single", rowId: "1:1" }),
-    focusTarget: () => true,
-  });
+    clicks: 0,
+    owns: (previewKey: string) => keys.includes(previewKey),
+    resolveCell: (): PreviewTarget => ({ ...TARGET, groupId: name }),
+    focusTarget: () => {
+      made.clicks += 1;
+      return true;
+    },
+  };
+  return made;
+}
+
+/** Which page a hover on the preview of `previewKey` reaches: its name, or null when none answers. */
+const hover = (previewKey: string) => resolvePreviewCell(previewKey, "c", "k")?.groupId ?? null;
+
+test("a page answers for the previews it owns, and for no other", () => {
+  const a = page("a", "draft-17", "2551Q-preview-pid-nanos-seq");
+  const leave = registerFormBridge(a);
   try {
-    expect(resolvePreviewCell("draft-17", "c", "k")).toBe(null);
+    expect(hover("draft-17")).toBe("a");
+    expect(hover("2551Q-preview-pid-nanos-seq")).toBe("a");
+    expect(hover("draft-18")).toBe(null);
+    expect(hover("1601C-draft-17")).toBe(null);
+    expect(focusPreviewTarget("draft-17", TARGET)).toBe(true);
+    expect(focusPreviewTarget("draft-18", TARGET)).toBe(false);
+    expect(a.clicks).toBe(1);
   } finally {
-    registerFormBridge(null);
+    leave();
   }
+  // The page gone, nothing answers its preview.
+  expect(hover("draft-17")).toBe(null);
+  expect(focusPreviewTarget("draft-17", TARGET)).toBe(false);
 });
 
 test("a stored return's preview key is its row's, as the Rust side names it", () => {
@@ -51,38 +57,88 @@ test("a stored return's preview key is its row's, as the Rust side names it", ()
   expect(storedPreviewKey({ id: 1.5 })).toBe(null);
 });
 
-test("the page of a stored return owns its preview from the moment it opens: left and made again, it needs no second Print", () => {
-  const target: PreviewTarget = { groupId: "g", mode: "single", rowId: "1:1" };
-  const page = (storedKey: string | null): PreviewFormBridge => ({
-    formCode: "2551Q",
-    storedKey: () => storedKey,
-    resolveCell: () => target,
-    focusTarget: () => true,
-  });
+test("the page of a return goes and is made again while its preview stays open: hover and click work at once", () => {
+  const first = page("first", "draft-17");
+  const leaveFirst = registerFormBridge(first);
+  expect(hover("draft-17")).toBe("first");
+  leaveFirst();
+  expect(hover("draft-17")).toBe(null);
+  const second = page("second", "draft-17");
+  const leaveSecond = registerFormBridge(second);
   try {
-    registerFormBridge(page("draft-17"));
-    expect(resolvePreviewCell("draft-17", "c", "k")).not.toBe(null);
-    expect(focusPreviewTarget("draft-17", target)).toBe(true);
-    // Another return's preview is not this page's.
-    expect(resolvePreviewCell("draft-18", "c", "k")).toBe(null);
-    expect(focusPreviewTarget("draft-18", target)).toBe(false);
-    // The page goes while its preview stays open, then is made again: hover and click work at once.
-    registerFormBridge(null);
-    expect(resolvePreviewCell("draft-17", "c", "k")).toBe(null);
-    registerFormBridge(page("draft-17"));
-    expect(resolvePreviewCell("draft-17", "c", "k")).not.toBe(null);
-    expect(focusPreviewTarget("draft-17", target)).toBe(true);
-    // The next page holds another return of the same form: the first one's preview is not its own.
-    registerFormBridge(null);
-    registerFormBridge(page("draft-18"));
-    expect(resolvePreviewCell("draft-17", "c", "k")).toBe(null);
-    // A page with no stored return owns only the previews its own Print opened.
-    registerFormBridge(null);
-    registerFormBridge(page(null));
-    expect(resolvePreviewCell("draft-17", "c", "k")).toBe(null);
-    noteFormPreviewKey("2551Q", "2551Q-preview-pid-nanos-seq");
-    expect(resolvePreviewCell("2551Q-preview-pid-nanos-seq", "c", "k")).not.toBe(null);
+    expect(hover("draft-17")).toBe("second");
+    expect(focusPreviewTarget("draft-17", TARGET)).toBe(true);
+    expect(second.clicks).toBe(1);
+    expect(first.clicks).toBe(0);
   } finally {
-    registerFormBridge(null);
+    leaveSecond();
+  }
+});
+
+test("the new page is made before the old one goes: the old page's leave takes only its own bridge", () => {
+  const old = page("old", "draft-17");
+  const leaveOld = registerFormBridge(old);
+  const next = page("next", "draft-17");
+  const leaveNext = registerFormBridge(next);
+  try {
+    // Both stand: the newest answers.
+    expect(hover("draft-17")).toBe("next");
+    leaveOld();
+    expect(hover("draft-17")).toBe("next");
+    expect(focusPreviewTarget("draft-17", TARGET)).toBe(true);
+    expect(next.clicks).toBe(1);
+    expect(old.clicks).toBe(0);
+    // A second leave of the old page takes nothing more.
+    leaveOld();
+    expect(hover("draft-17")).toBe("next");
+  } finally {
+    leaveOld();
+    leaveNext();
+  }
+  expect(hover("draft-17")).toBe(null);
+});
+
+test("a page opened over another answers while it is on top; closed, the page beneath answers again", () => {
+  const a = page("a", "draft-17");
+  const leaveA = registerFormBridge(a);
+  const b = page("b", "draft-18");
+  const leaveB = registerFormBridge(b);
+  try {
+    // B is the page on screen: its own preview resolves, A's does not while A is beneath.
+    expect(hover("draft-18")).toBe("b");
+    expect(hover("draft-17")).toBe(null);
+    expect(focusPreviewTarget("draft-17", TARGET)).toBe(false);
+    // B closes: A's hover and click resolve again, with no new registration.
+    leaveB();
+    expect(hover("draft-17")).toBe("a");
+    expect(focusPreviewTarget("draft-17", TARGET)).toBe(true);
+    expect(a.clicks).toBe(1);
+    expect(hover("draft-18")).toBe(null);
+  } finally {
+    leaveB();
+    leaveA();
+  }
+  expect(hover("draft-17")).toBe(null);
+});
+
+test("the previews a page owns are its own: the next page of the same form does not take them over", () => {
+  // A Form library sample's page printed: only that page owns the preview its Print opened.
+  const sample = page("sample", "2551Q-preview-pid-nanos-seq");
+  const leaveSample = registerFormBridge(sample);
+  const stored = page("stored", "draft-17");
+  const leaveStored = registerFormBridge(stored);
+  try {
+    // The stored return's page is on top, the sample's page still stands: the sample's preview is not the new page's.
+    expect(hover("2551Q-preview-pid-nanos-seq")).toBe(null);
+    expect(hover("draft-17")).toBe("stored");
+    // The sample's page goes: still not.
+    leaveSample();
+    expect(hover("2551Q-preview-pid-nanos-seq")).toBe(null);
+    expect(focusPreviewTarget("2551Q-preview-pid-nanos-seq", TARGET)).toBe(false);
+    expect(hover("draft-17")).toBe("stored");
+    expect(stored.clicks).toBe(0);
+  } finally {
+    leaveSample();
+    leaveStored();
   }
 });

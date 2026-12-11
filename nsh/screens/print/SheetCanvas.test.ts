@@ -50,7 +50,7 @@ function sheet(): SheetPaper {
 
 const SCALE_SIZE = { width: 600, height: 800 }; // scale 1: display units are the cells' own points
 
-function fakeBridge() {
+function fakeBridge(): () => void {
   const targets: Record<string, PreviewTarget> = {
     tin1: { groupId: "tin:0:1", mode: "multi", rowId: "0:1" },
     tin2: { groupId: "tin:0:1", mode: "multi", rowId: "0:1" },
@@ -64,7 +64,7 @@ function fakeBridge() {
     rate1: { groupId: "sched:2:0:0", mode: "union", rowId: "2:0", scheduleRow: 0 },
     specify: { groupId: "key:specify", mode: "multi", rowId: "3:4" },
   };
-  registerFormBridge({
+  return registerFormBridge({
     formCode: "TEST",
     resolveCell: (_cellId, writerKey) => targets[writerKey] ?? null,
     focusTarget: () => true,
@@ -72,7 +72,7 @@ function fakeBridge() {
 }
 
 test("the TIN's digit groups light up together (multi, one box per group)", () => {
-  fakeBridge();
+  const leave = fakeBridge();
   try {
     const hit = computeHit({ x: 110, y: 105 }, sheet(), SCALE_SIZE, "TEST");
     expect(hit).not.toBe(null);
@@ -81,12 +81,12 @@ test("the TIN's digit groups light up together (multi, one box per group)", () =
     expect(hit!.rects[0]).toEqual({ key: "p1c20-0", x: 100, y: 100, w: 40, h: 18 });
     expect(hit!.rects[3].key).toBe("p1c26-3");
   } finally {
-    registerFormBridge(null);
+    leave();
   }
 });
 
 test("Calendar and Fiscal box individually (single), resolving to the same row", () => {
-  fakeBridge();
+  const leave = fakeBridge();
   try {
     const cal = computeHit({ x: 105, y: 145 }, sheet(), SCALE_SIZE, "TEST");
     expect(cal!.target.mode).toBe("single");
@@ -97,24 +97,24 @@ test("Calendar and Fiscal box individually (single), resolving to the same row",
     expect(fisc!.rects[0].key).toBe("p1c8");
     expect(cal!.target.rowId).toBe(fisc!.target.rowId);
   } finally {
-    registerFormBridge(null);
+    leave();
   }
 });
 
 test("a money join's peso and cent cells share one bounding box (union)", () => {
-  fakeBridge();
+  const leave = fakeBridge();
   try {
     const hit = computeHit({ x: 310, y: 205 }, sheet(), SCALE_SIZE, "TEST");
     expect(hit!.target.mode).toBe("union");
     expect(hit!.rects.length).toBe(1);
     expect(hit!.rects[0]).toEqual({ key: "money:amt-union", x: 100, y: 200, w: 228, h: 18 });
   } finally {
-    registerFormBridge(null);
+    leave();
   }
 });
 
 test("a schedule row is one union box over its cells", () => {
-  fakeBridge();
+  const leave = fakeBridge();
   try {
     const hit = computeHit({ x: 130, y: 305 }, sheet(), SCALE_SIZE, "TEST");
     expect(hit!.target.mode).toBe("union");
@@ -123,23 +123,23 @@ test("a schedule row is one union box over its cells", () => {
     expect(hit!.rects[0].x).toBe(40);
     expect(hit!.rects[0].w).toBe(288);
   } finally {
-    registerFormBridge(null);
+    leave();
   }
 });
 
 test("an unmapped cell (no form counterpart) and a missing bridge give nothing", () => {
-  fakeBridge();
+  const leave = fakeBridge();
   try {
     expect(computeHit({ x: 110, y: 405 }, sheet(), SCALE_SIZE, "TEST")).toBe(null);
     expect(computeHit({ x: 110, y: 105 }, sheet(), SCALE_SIZE, "OTHER")).toBe(null);
   } finally {
-    registerFormBridge(null);
+    leave();
   }
   expect(computeHit({ x: 110, y: 105 }, sheet(), SCALE_SIZE, "TEST")).toBe(null);
 });
 
 test("a Rule 6 cell and its continuation band share the cell id: the boxes' keys are still unique", () => {
-  fakeBridge();
+  const leave = fakeBridge();
   try {
     const hit = computeHit({ x: 110, y: 505 }, sheet(), SCALE_SIZE, "TEST");
     expect(hit).not.toBe(null);
@@ -149,7 +149,7 @@ test("a Rule 6 cell and its continuation band share the cell id: the boxes' keys
     expect(new Set(keys).size).toBe(2);
     expect(keys).toEqual(["p1c187-0", "p1c187-1"]);
   } finally {
-    registerFormBridge(null);
+    leave();
   }
 });
 

@@ -14,7 +14,7 @@
 // The recorded calls are the text under the window (testID pd-log); under it, what the window asked of the Rust side
 // for the sheet (pd-asked: "doc", "sheets"), the page loads it counted (pd-loads), and `Test: a newer document`, which
 // brings the preview's next revision as an edit of the form does.
-import { host, mount, signal, Text, View } from "nsh";
+import { cleanup, host, mount, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import "../../theme/fonts";
 import "../../theme/sheet-fonts";
@@ -106,14 +106,16 @@ function Demo() {
   const mode = ((host.params ?? {}) as { mode?: string }).mode ?? "ok";
   // The preview's click-to-focus, wired as the form page wires it: the bridge lives in the app's own engine
   // (a test file's module state never crosses into it), and the focuses are logged with the button calls.
-  registerFormBridge({
-    formCode: "2551Q",
-    resolveCell: (_cellId, writerKey) => (writerKey === "demoField" ? { groupId: "key:demoField", mode: "multi", rowId: "0:0" } : null),
-    focusTarget: (target) => {
-      calls.update((all) => [...all, `focus ${target.rowId}`]);
-      return true;
-    },
-  });
+  cleanup(
+    registerFormBridge({
+      formCode: "2551Q",
+      resolveCell: (_cellId, writerKey) => (writerKey === "demoField" ? { groupId: "key:demoField", mode: "multi", rowId: "0:0" } : null),
+      focusTarget: (target) => {
+        calls.update((all) => [...all, `focus ${target.rowId}`]);
+        return true;
+      },
+    }),
+  );
   previews.apply({
     kind: "open",
     key: "2551Q",

@@ -2,8 +2,8 @@ driver: gpui-agent-cli 0.5.0
 
 # Proof of #716 on Windows — the 2551Q print preview on the native canvas
 
-- commit proved: f34a984326c028873f5fce326b3763d85bd0149e (feat/nsh-print-preview) for everything below. The BEFORE set is main at b02e339a.
-- date: 2026-12-11
+- commit proved: 20a2f4a96bdcf3e2739437e98b04d5caa33d8390 (feat/nsh-print-preview) for the three suites and every picture below. Rust, the type check, the build and the headless files ran at 96f57eaf5; from there to the proved commit one recipe file changes and nothing else. The BEFORE set is main at b02e339a.
+- date: 2026-12-12
 - system: Windows on x64, one screen of 1600 x 1200 at 96 dpi (scale 100%)
 - commands: `just e2e check <suite>` and `just e2e windows <suite>` for p718-suite (once on main for BEFORE), p716-suite and p716-other-suite. The runner pins the dry-run, test-environment, no-keychain and sign-in-bypass settings; the data is the demo taxpayer only.
 - the other systems: macOS in `../README.md`, Linux in `../linux/README.md`.
@@ -15,13 +15,13 @@ driver: gpui-agent-cli 0.5.0
 | `just e2e check`, the three suites | 0 problems each |
 | p718-suite on main (BEFORE) | setup-2551q, proof: 2 pass |
 | p718-suite | setup-2551q, proof: 2 pass |
-| p716-suite | setup-2551q, toolbar-and-keys, form-guide, outline, info: 5 pass |
+| p716-suite | setup-2551q, toolbar-and-keys, form-guide, outline, info: 5 pass, five runs of five |
 | p716-other-suite | setup-other-form, other-form: 2 pass |
-| Rust, the app crate | `cargo test --manifest-path nsh/Cargo.toml --no-fail-fast`: 206 pass, 0 fail, 2 ignored |
+| Rust, the app crate | `cargo test --locked --manifest-path nsh/Cargo.toml --no-fail-fast`: 214 pass, 0 fail, 2 ignored |
 | type check and build | `nsh check -v` passes; `nsh build` passes and prints no warning |
-| headless | `PreviewWindow.test.tsx` 17 of 17, `print.test.tsx` 7 of 7, `focusBridge.test.ts` 4 of 4, `titles.test.ts` 12 of 12, `controller.test.ts` 23 of 23, `session.test.ts` 29 of 29 |
+| headless | `focusBridge.test.ts` 6 of 6, `session.test.ts` 32 of 32, `SheetCanvas.test.ts` 7 of 7, `print.test.tsx` 7 of 7, `PreviewWindow.test.tsx` 17 of 17, `FormPagePreviewClick.test.tsx` 8 of 8 |
 
-The recipes ran as committed. Two runs were repeated, for the reasons under Findings: p718-suite after the main window was set wide, and p716-suite after the app was given the focus. The pictures and receipts here are the passing runs'.
+The recipes ran as committed, with the test desk set as Findings describes: the main window wide, the app in front at its start, the machine's own pointer resting outside the app's windows. p716-suite passed in each of its five runs; the pictures and receipts here are the first run's. In the five runs the press on Item 17 took 2,291 to 2,305 ms and its lit frame was in the tree 72 to 87 ms later; the press on the TIN took 2,300 to 2,318 ms and Item 6's lit frame followed in 106 to 119 ms.
 
 ## What each picture shows
 
@@ -43,8 +43,9 @@ The preview window is 940 x 1100, the main window 766 x 583.
 - `shot-off-explicit.png` — a press on Item 17's amount boxes with the Form guide off: nothing lights.
 - `shot-on-explicit.png` — the Form guide switched on (blue switch, top right).
 - `shot-form-explicit.png` — the form page after the same press with the guide on: Part II · Total Tax Payable has unfolded and Item 17 is lit.
-- `shot-preview-explicit.png`, `shot-tin-preview-explicit.png` — the preview at those moments. They are the same bytes as `shot-on-explicit.png`: the lit item shows on the form page, not in the preview.
-- `shot-tin-form-explicit.png` — a press on the TIN's second group: the form page shows Item 6 lit.
+- `shot-preview-explicit.png` — the preview at that moment: the blue outline is around Item 17's amount boxes, where the driver's pointer rests after its press.
+- `shot-tin-form-explicit.png` — a press on the TIN's second group, made once the recipe has brought the preview to the front: Part I · Background Information has unfolded and Item 6 is lit. The picture is taken once Item 6's lit frame (`fp-highlight-1:0`) is in the tree.
+- `shot-tin-preview-explicit.png` — the preview at that moment: the outline is around the TIN's four groups.
 - `shot-outline-explicit.png` — after a drag inside the sheet, the blue outline around Item 17's amount boxes.
 - `shot-info-explicit.png` — the info popover: sheet facts, "Showing at 100%", and the shortcuts with Ctrl.
 
@@ -65,6 +66,7 @@ The receipts beside the pictures are the runner's own reports, home paths stripp
 
 - The sheet's text. The kit's canvas lays text out with the system's font collection on Windows, so the canvas names Arial and Times New Roman there, which the sheet's own faces (Arimo, Tinos) are metric-compatible with: places and widths hold, the letter shapes are Arial's. Upstream: longbridge/nsh#5624.
 - The keys. The key op of gpui-agent 0.5.0 cannot give the preview native focus on Windows, where only a text input takes it. The suite runs the toolbar recipe's keybinding variant here (`p716-toolbar-keybindings.json`); the four chords resolved from the app's live keybinding catalog.
-- A keybinding step needs the app to be the window the system has in front. One p716-suite run began while another window had the focus and stopped at `key-100`: "keybinding_unavailable: app not focused (a focused-scope binding needs the OS-focused window; pass activate=true / --activate to bring it to front first)". The same run, repeated as committed, passed 5 of 5.
+- A keybinding step needs the app to be the window the system has in front. Windows does not give the front to a program started from a background shell, and a run that starts so stops at `key-100`: "keybinding_unavailable: app not focused (a focused-scope binding needs the OS-focused window; pass activate=true / --activate to bring it to front first)". For these runs a helper gave the app's first window the front once, at launch, and exited before the toolbar recipe's first key: no input, no pointer move. A picture run on Windows should start the app in front.
+- The driver's pointer and the machine's. On Windows the driver's synthetic pointer is the mouse, so a message the system posts for the machine's own resting pointer can move a hover the driver made or end its press: longbridge/nsh#5723. The form-guide recipe therefore presses the preview's 100% button before its press on the TIN, so that press is made in the window already in front, and then waits for Item 6's lit frame, so a press that did not land fails the run. In these runs the machine's pointer rested in a corner of the screen, outside both windows, and was never moved.
 - The p718 recipe presses the title bar's theme button, which the wide layout has and the phone layout (a main window under 600 points wide) has not. The test machine's stored size for the main window was 584 x 492 when this job began, and that run stopped at `theme1`: "target_gone: tb-theme", after its two light pictures. The driver's viewport op set the window to 850 x 625, and the suite passed 2 of 2 as committed. A picture run on Windows should set the main window's size first.
 - The p718 recipe's dark pictures depend on the theme setting it starts from (#1174). This run started from "System", checked through the driver, and its four pictures are four different pictures, the dark two in the dark appearance.

@@ -29,9 +29,10 @@ use std::collections::BTreeMap;
 #[derive(Debug, Default)]
 pub struct SheetDoc {
     pub sheets: Vec<Sheet>,
-    /// The first words inside a sheet that no caption or field holds: running HTML this parser
-    /// does not lay out (a receipt's email, a continuation table, the "Test send: not filed"
-    /// strip). The canvases would leave such words out, so a document that has them is not drawn
+    /// The first words inside a sheet that the canvases would leave out: running HTML this
+    /// parser does not lay out (a receipt's email, a continuation table, the "Test send: not
+    /// filed" strip), or a caption or a field value it has no place for (a value outside any
+    /// cell or slot, a caption outside every page). A document that has such words is not drawn
     /// on canvases (`print::sheet_document_for`). Never logged: the words can be a taxpayer's.
     pub unread: Option<String>,
 }
@@ -692,6 +693,41 @@ fn page_mut<'a>(doc: &'a mut SheetDoc, sheet: usize, page: usize) -> Option<&'a 
     doc.sheets.get_mut(sheet)?.pages.get_mut(page)
 }
 
+/// Whether the open frames hold a `.sheet`: only what sits in one is on the paper.
+fn in_sheet(stack: &[Frame]) -> bool {
+    stack.iter().any(|f| f.kind == Kind::Sheet)
+}
+
+/// The page a caption or a field paints on: the open `.page` of the open `.sheet` it sits in.
+/// None anywhere else, where a frame's sheet and page are only the document's first.
+fn painting_page<'a>(doc: &'a mut SheetDoc, frame: &Frame, stack: &[Frame]) -> Option<&'a mut FormPage> {
+    if !in_sheet(stack) || !stack.iter().any(|f| f.kind == Kind::Page) {
+        return None;
+    }
+    page_mut(doc, frame.sheet, frame.page)
+}
+
+/// Words of the paper the canvases will not paint: running HTML that no caption or field holds,
+/// or a caption or a field this parser has no place for. The document keeps the first of them,
+/// 60 characters at most (`SheetDoc::unread`).
+fn leave_unread(doc: &mut SheetDoc, words: &str) {
+    if doc.unread.is_none() {
+        let words = words.trim();
+        if !words.is_empty() {
+            doc.unread = Some(words.chars().take(60).collect());
+        }
+    }
+}
+
+/// A caption or a field with no place on a page. On the paper (inside a sheet) the canvases
+/// would leave its words out, so the document reports them unread; outside every sheet it is
+/// not on the paper.
+fn unplaced(doc: &mut SheetDoc, stack: &[Frame], words: &str) {
+    if in_sheet(stack) {
+        leave_unread(doc, words);
+    }
+}
+
 /// Parse the static sheet document into a [`SheetDoc`]. The print path parses with the cell
 /// writer map; this bare form is the tests' shorthand.
 #[cfg(test)]
@@ -730,12 +766,8 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
             if let Some(cap) = capture_of(&stack) {
                 let decoded = decode_entities(&body[at..open]);
                 stack[cap].text.push_str(&decoded);
-            } else if doc.unread.is_none() && stack.iter().any(|f| f.kind == Kind::Sheet) {
-                let words = decode_entities(&body[at..open]);
-                let words = words.trim();
-                if !words.is_empty() {
-                    doc.unread = Some(words.chars().take(60).collect());
-                }
+            } else if doc.unread.is_none() && in_sheet(&stack) {
+                leave_unread(&mut doc, &decode_entities(&body[at..open]));
             }
         }
         if body[open..].starts_with("<!--") {
@@ -1087,7 +1119,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     let x = ax + style.get("left").map(|v| pt(v)).unwrap_or(0.0);
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
     let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
-    let Some(form) = page_mut(doc, frame.sheet, frame.page) else { return };
+    let Some(form) = painting_page(doc, &frame, stack) else { return unplaced(doc, stack, &text) };
     form.texts.push(Text {
         id: frame.id,
         text,
@@ -1116,8 +1148,8 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     }
     // The box: the enclosing slot, or the enclosing cell shrunk by `inset`
     // (a slot's own `inset:0` fills it; `data-overflow-of` uses the sheet's
-    // alternate inset).
-    let Some(anchor) = anchor_of(stack) else { return };
+    // alternate inset). A value outside any cell or slot has no box to sit in.
+    let Some(anchor) = anchor_of(stack) else { return unplaced(doc, stack, &text) };
     let (mut bx, mut by, mut bw, mut bh) = box_of(stack, anchor);
     let has_explicit_w = frame.style.get("width").is_some_and(|v| !v.contains('%'));
     let has_explicit_h = frame.style.get("height").is_some_and(|v| !v.contains('%'));
@@ -1230,7 +1262,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .get("transform-origin")
         .map(|v| parse_origin(v, cw, ch))
         .unwrap_or([cw / 2.0, ch / 2.0]);
-    let Some(form) = page_mut(doc, frame.sheet, frame.page) else { return };
+    let Some(form) = painting_page(doc, &frame, stack) else { return unplaced(doc, stack, &text) };
     form.fields.push(Text {
         id: frame.id,
         text,
@@ -1456,6 +1488,56 @@ mod tests {
         ));
         assert_eq!(receipt.unread.as_deref(), Some("Your return was received by the Bureau of Internal Revenue o"));
         assert!(receipt.sheets[1].flow);
+    }
+
+    /// A caption or a field value the parser has no place for would be missing from the canvases
+    /// too: its words are reported unread like running HTML's, so the document stays with the page.
+    #[test]
+    fn a_caption_or_field_with_no_place_on_a_page_is_reported_unread() {
+        let document = |sheets: &str| {
+            format!(
+                r##"<!doctype html><html><head><style>
+.sheet {{ width:595.28pt;height:840.89pt;padding-top:10pt }}
+</style></head><body>{sheets}</body></html>"##
+            )
+        };
+        let on_page = |inner: &str| {
+            document(&format!(
+                r##"<div class="sheet"><div class="page page-1" style="width:612pt;height:936pt">{inner}</div></div>"##
+            ))
+        };
+        // In its cell the value is a field of the page: read, and drawn.
+        let placed = parse(&on_page(
+            r##"<div class="c f" id="p1c1" style="left:1pt;top:20pt;width:50pt;height:12pt"><span class="fi fs" id="p1c1-i">VALUE</span></div>"##,
+        ));
+        assert_eq!(placed.unread, None);
+        assert_eq!(placed.sheets[0].pages[0].fields[0].text, "VALUE");
+        // The same value outside any `.c` or `.s` box has no box to sit in: not drawn, and reported.
+        let loose = parse(&on_page(r##"<span class="fi fs" id="loose">VALUE</span>"##));
+        assert!(loose.sheets[0].pages[0].fields.is_empty());
+        assert_eq!(loose.unread.as_deref(), Some("VALUE"));
+        // Only the first 60 characters are kept, as for running HTML.
+        let long = parse(&on_page(&format!(r##"<span class="fi fs" id="loose">{}</span>"##, "9".repeat(80))));
+        assert_eq!(long.unread.as_deref(), Some("9".repeat(60).as_str()));
+        // A caption on a sheet but outside every page: no page paints it, and none takes it over.
+        let caption = parse(&document(
+            r##"<div class="sheet"><div class="page page-1" style="width:612pt;height:936pt"></div><div class="t" id="t0" style="left:1pt;top:1pt">Loose caption</div></div>"##,
+        ));
+        assert!(caption.sheets[0].pages[0].texts.is_empty());
+        assert_eq!(caption.unread.as_deref(), Some("Loose caption"));
+        // A value in its cell, the cell on a sheet that has no page.
+        let cell = parse(&document(
+            r##"<div class="sheet"><div class="c f" id="c1" style="left:1pt;top:20pt;width:50pt;height:12pt"><span class="fi fs" id="c1-i">VALUE</span></div></div>"##,
+        ));
+        assert!(cell.sheets[0].pages.is_empty());
+        assert_eq!(cell.unread.as_deref(), Some("VALUE"));
+        // Outside every sheet nothing is on the paper: no sheet's page paints it, nothing is reported.
+        let outside = parse(&document(
+            r##"<div class="sheet"><div class="page page-1" style="width:612pt;height:936pt"></div></div><div class="t" id="t0" style="left:1pt;top:1pt">Not on the paper</div><span class="fi fs" id="loose">VALUE</span>"##,
+        ));
+        assert_eq!(outside.unread, None);
+        assert!(outside.sheets[0].pages[0].texts.is_empty());
+        assert!(outside.sheets[0].pages[0].fields.is_empty());
     }
 
     /// The real documents: a plain 2551Q is read whole; with BIR's receipt page, or sent as a
