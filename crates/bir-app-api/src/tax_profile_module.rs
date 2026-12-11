@@ -2385,9 +2385,16 @@ async fn ensure_verification_row(
     Ok(row.id)
 }
 
+fn practice_verification_refusal(practice: bool) -> Option<HostError> {
+    practice.then(|| HostError::new("This is a practice account: Buwiz never reviews its papers."))
+}
+
 fn create_verify_tin(
     arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    if let Some(refusal) = practice_verification_refusal(bir_core::transport::practice_account()) {
+        return Err(refusal);
+    }
     let setup = verification_setup(arguments, true)?;
     if setup.papers.is_empty() && setup.profile_id.is_none() {
         return Err(HostError::new(
@@ -2571,6 +2578,9 @@ fn test_set_verification_state(
 fn delete_verification_paper(
     arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    if let Some(refusal) = practice_verification_refusal(bir_core::transport::practice_account()) {
+        return Err(refusal);
+    }
     let profile_id = arguments.string(0)?.to_owned();
     let kind = arguments.string(1)?.to_owned();
     let (snap, _) = account_room_snapshot()?;
@@ -2593,6 +2603,9 @@ fn delete_verification_paper(
 fn create_verification_handoff(
     arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    if let Some(refusal) = practice_verification_refusal(bir_core::transport::practice_account()) {
+        return Err(refusal);
+    }
     let setup = verification_setup(arguments, false)?;
     let (snap, _) = account_room_snapshot()?;
     let submitter = account_submitter()?;
@@ -2932,6 +2945,16 @@ mod tests {
                 json!({"tin_root": tin_root, "name": "Juana Santos", "taxpayer_type": "Individual", "head_office": {}}),
             ],
         )
+    }
+
+    #[test]
+    fn a_practice_account_verification_refusal_is_local_and_uses_the_server_sentence() {
+        let refusal = practice_verification_refusal(true).expect("a practice account is refused");
+        assert_eq!(
+            refusal.message(),
+            "This is a practice account: Buwiz never reviews its papers."
+        );
+        assert!(practice_verification_refusal(false).is_none());
     }
 
     #[test]
