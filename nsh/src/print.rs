@@ -3316,7 +3316,7 @@ impl Print {
         #[cfg(target_os = "android")]
         {
             let generation = crate::print_android::generation();
-            let (_, _, sheet) =
+            let (_, _, sheet, _) =
                 snapshot(&key).ok_or("The print preview is no longer available.")?;
             let request = STATE.with(|state| state.borrow().previews[&key].request.clone());
             // PrintManager.print's job name is this string. It must be the
