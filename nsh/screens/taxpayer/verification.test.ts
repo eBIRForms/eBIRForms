@@ -35,6 +35,14 @@ test("a partial draft names the missing paper and the paper to remove", () => {
   expect(draft.partial("Individual", false)).toBe(true);
 });
 
+test("replacing a phone-uploaded paper keeps the server draft removable", () => {
+  const draft = createVerifyDraft();
+  draft.setPaper({ ...paper("tin_id"), remote: true, dataBase64: undefined });
+  draft.setPaper(paper("tin_id"));
+  expect(draft.paper("tin_id")?.remote).toBe(true);
+  expect(draft.paper("tin_id")?.dataBase64).toBe("AAAA");
+});
+
 test("clearing the papers starts over while keeping the profile and hand-off rows", () => {
   const draft = createVerifyDraft();
   draft.setPaper(paper("tin_id"));

@@ -2370,7 +2370,14 @@ async fn ensure_verification_row(
     setup: &VerificationSetup,
 ) -> Result<String, bir_core::bir_submit::PaperError> {
     if let Some(profile_id) = &setup.profile_id {
-        return Ok(profile_id.clone());
+        // A hand-off row belongs to the TIN it was opened for. Editing the TIN
+        // afterwards must never send that row for review under the wrong TIN.
+        match submitter.account_tax_profile(profile_id).await {
+            Ok(row) if row.row.key == setup.key => return Ok(profile_id.clone()),
+            Ok(_) => {}
+            Err(bir_core::bir_submit::PaperError::Server { status: 404, .. }) => {}
+            Err(error) => return Err(error),
+        }
     }
     // A retry after the first POST landed can find the row it already made;
     // creating it again would only answer tin_already_added.
@@ -2955,6 +2962,52 @@ mod tests {
             "This is a practice account: Buwiz never reviews its papers."
         );
         assert!(practice_verification_refusal(false).is_none());
+    }
+
+    /// A phone hand-off row is keyed to the TIN it was opened for. If the
+    /// person edits the TIN afterwards, that row must not be sent for review:
+    /// the new TIN gets its own row instead.
+    #[test]
+    fn create_verify_never_uses_a_handoff_row_of_another_tin() {
+        use bir_core::mock_account::TinState;
+        let _turn = crate::session::test_turn();
+        setup();
+        add_juana();
+        against_the_account(|mock| {
+            let email = "filer@example.test";
+            let wrong_row = mock.add_tin(email, "123-456-788-00000", TinState::Unverified);
+            let png = data_encoding::BASE64.encode(b"\x89PNG\r\n\x1a\n");
+            let paper = |kind: &str| json!({"kind": kind, "filename": format!("{kind}.png"), "content_type": "image/png", "data_base64": png});
+            let row = call_verb(
+                "create_verify_tin",
+                vec![
+                    json!("00012345300000"),
+                    json!({
+                        "business": false,
+                        "profile_id": wrong_row,
+                        "papers": [paper("tin_id"), paper("selfie")],
+                    }),
+                ],
+            )
+            .unwrap_or_else(|error| panic!("create_verify_tin failed: {error}"));
+            assert_eq!(row["tin_root"], "000123453");
+            assert_eq!(row["status"], "pending");
+            let rows = mock.tins_of(email);
+            let wrong = rows
+                .iter()
+                .find(|(_, tin, _, _)| tin == "123-456-788-00000")
+                .expect("the original hand-off row");
+            assert_eq!(
+                wrong.3,
+                TinState::Unverified,
+                "the wrong TIN's row was sent"
+            );
+            let right = rows
+                .iter()
+                .find(|(_, tin, _, _)| tin == "000-123-453-00000")
+                .expect("the edited TIN's row");
+            assert_eq!(right.3, TinState::Pending);
+        });
     }
 
     #[test]

@@ -124,8 +124,12 @@ export function createVerifyDraft() {
   }
 
   function setPaper(paper: PaperDraft): void {
-    revoke(state().papers[paper.kind]);
-    patch({ papers: { ...state().papers, [paper.kind]: paper }, error: null, failure: null });
+    const prior = state().papers[paper.kind];
+    revoke(prior);
+    // A local replacement of a phone-uploaded draft is still the server paper's replacement:
+    // keeping the remote mark lets Remove delete the draft already on the row.
+    const next = prior?.remote ? { ...paper, remote: true } : paper;
+    patch({ papers: { ...state().papers, [paper.kind]: next }, error: null, failure: null });
   }
 
   function markRemote(kind: PaperKind): void {
