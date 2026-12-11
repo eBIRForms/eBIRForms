@@ -103,7 +103,7 @@ export async function refreshTins(maxAge: number): Promise<TinStatusList | null>
   // server read: startup and the room-open hook can otherwise duplicate the
   // pull. A read whose owner differs (a signed-out start overtaken by a
   // sign-in, or an account switch) is never shared.
-  if (inFlight && (maxAge > 0 || (inFlight.maxAge === 0 && inFlight.owner === ownerNowAtAsk))) {
+  if (inFlight && inFlight.owner === ownerNowAtAsk && (maxAge > 0 || inFlight.maxAge === 0)) {
     await inFlight.promise;
     return list();
   }
@@ -118,12 +118,12 @@ export async function refreshTins(maxAge: number): Promise<TinStatusList | null>
     owner = me;
     try {
       const answer = await bir.account_tins(maxAge);
+      // The host may have created or renamed local profiles behind the screen's back, even when a newer read wins the race.
+      if (answer.sync_changed) store.bump();
       // A read started later has the newer truth: an older answer landing after it must not overwrite it.
       if (gen === readGen) {
         list.set(answer);
         error.set(null);
-        // The host may have created or renamed local profiles behind the screen's back.
-        if (answer.sync_changed) store.bump();
       }
       return answer;
     } catch (e) {

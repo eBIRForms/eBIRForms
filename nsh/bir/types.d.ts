@@ -347,6 +347,8 @@ export interface Taxpayer {
     tin_display: string;
     name: string;
     taxpayer_type: "Individual" | "Corporation" | "Partnership" | "Cooperative" | "Estate" | "Trust";
+    /** False for an account-synced profile whose type the server did not say. The stored `taxpayer_type` is then a placeholder until the person chooses one; forms and Activate stay closed. */
+    taxpayer_type_confirmed: boolean;
     birth_date: string | null;
     needs_grouping_review: boolean;
     /** Every branch is archived (set_taxpayer_archived). Archived taxpayers stay listed. */

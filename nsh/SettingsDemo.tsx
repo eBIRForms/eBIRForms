@@ -65,7 +65,7 @@ interface Params {
   jobs?: boolean;
   log?: "mixed" | "long" | "empty" | "error";
   cloud?: "out" | "in" | "practice";
-  tinsfake?: boolean;
+  tinsfake?: boolean | "error";
   import?: "database" | "profile" | "invalid" | "cancelled" | "fail";
   ebir?: "found" | "standard" | "empty" | "wrong" | "cancelled" | "fail" | "importfail" | "slow" | "foundonce";
   status?: "refused" | "invalid";
@@ -413,6 +413,7 @@ function Demo() {
   if (p.tinsfake) {
     swap("account_tins", () => async (maxAge) => {
       note(`account_tins(${maxAge})`);
+      if (p.tinsfake === "error") throw new Error("The account server could not be reached.");
       return { rows: [], complete: true, stale: false, fetched_at: Math.floor(Date.now() / 1000), sync_changed: false };
     });
   }

@@ -252,8 +252,8 @@ pub struct AccountTin {
     pub access_request: Option<AccessRequest>,
     /// A live share on this row, or null (D29).
     pub shared: Option<SharedAccess>,
-    /// S2's one-call details carrier (`include=all,details`), unparsed here.
-    /// The details mapper is deliberately a stub until the S2 server API lands.
+    /// S2's one-call details carrier (`include=all,details`), unparsed here;
+    /// bir-core's details mapper interprets only the fields it owns.
     pub details: Option<Value>,
     pub details_version: Option<u64>,
     /// Unix seconds when the details were last written.

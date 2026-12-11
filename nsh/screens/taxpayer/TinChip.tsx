@@ -76,7 +76,7 @@ function RefusalRow(props: { tinFull: string; testID: string }) {
  * The chip for one TIN root (9 digits) and branch (5 digits). Nothing when there is no list or no row for the pair
  * (an unreadable or incomplete list says nothing on screen; Queue decides then).
  */
-export function TinChip(props: { tinRoot: string; branch: string; tinFull: string; testID?: string; compact?: boolean }): JSX.Element {
+export function TinChip(props: { tinRoot: string; branch: string; tinFull: string; testID?: string; compact?: boolean; typeConfirmed?: boolean }): JSX.Element {
   // Screens read with max_age 60 (the host serves memory younger than that); the refresh points are the shell's.
   void refreshTins(60);
   const id = () => props.testID ?? "tin-chip";
@@ -105,7 +105,7 @@ export function TinChip(props: { tinRoot: string; branch: string; tinFull: strin
                 onPress={() => openAction(row()!.action_url!)}
             />
           </If>
-          <If when={row()!.state === "not_activated"}>
+          <If when={row()!.state === "not_activated" && props.typeConfirmed !== false}>
             <ActivateRow tinFull={props.tinFull} testID={id()} />
           </If>
           <RefusalRow tinFull={props.tinFull} testID={id()} />

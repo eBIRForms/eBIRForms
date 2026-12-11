@@ -40,6 +40,29 @@ type Result<T> = std::result::Result<T, TaxProfileError>;
 /// Reason recorded on a yearly-form entry the user removed from the list.
 const REMOVED_FROM_YEARLY_LIST: &str = "Removed from the yearly form list";
 
+const DELETED_TAXPAYER_ROOT_PREFIX: &str = "deleted_taxpayer_root:";
+
+fn deleted_taxpayer_root_key(root: &str) -> String {
+    format!("{DELETED_TAXPAYER_ROOT_PREFIX}{root}")
+}
+
+/// Whether this device deliberately deleted `root`. Account sync must never
+/// recreate such a root; only a taxpayer created again on this device clears
+/// this record.
+pub(crate) fn taxpayer_root_deleted(
+    conn: &Connection,
+    root: &str,
+) -> std::result::Result<bool, DbError> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            [deleted_taxpayer_root_key(root)],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
 /// D16 conflict policy: the target branch already has a template for the form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TemplateConflictPolicy {
@@ -157,6 +180,11 @@ pub(crate) fn sync_taxpayer_rows(conn: &Connection) -> std::result::Result<(), D
                 .and_then(|value| serde_json::from_value(value.clone()).ok())
                 .flatten(),
             grouping_review: review.needs_review().then_some(review),
+            taxpayer_type_confirmed: source
+                .data
+                .get("taxpayer_type_confirmed")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
         };
         let taxpayer_type = match str_field(&source.data, "taxpayer_type") {
             "" => "Individual",
@@ -353,6 +381,7 @@ fn load_taxpayer(conn: &Connection, root: &str) -> Result<Option<Taxpayer>> {
                 tin_root,
                 name,
                 taxpayer_type: parse_taxpayer_type(&taxpayer_type),
+                taxpayer_type_confirmed: data.taxpayer_type_confirmed,
                 birth_date: data.birth_date,
                 grouping_review: data.grouping_review,
                 created_at,
@@ -449,7 +478,9 @@ fn new_profile_json(
         "taxpayer_type": taxpayer.taxpayer_type,
         "birth_date": taxpayer.birth_date,
     }))?;
-    Ok(serde_json::to_string(&profile)?)
+    let mut value = serde_json::to_value(&profile)?;
+    value["taxpayer_type_confirmed"] = Value::from(taxpayer.taxpayer_type_confirmed);
+    Ok(serde_json::to_string(&value)?)
 }
 
 fn branch_exists(conn: &Connection, tin: &str) -> Result<()> {
@@ -1774,6 +1805,7 @@ impl Database {
         let data = TaxpayerData {
             birth_date: new.birth_date,
             grouping_review: None,
+            taxpayer_type_confirmed: true,
         };
         tx.execute(
             "INSERT INTO taxpayers (tin_root, name, taxpayer_type, data_json)
@@ -1784,6 +1816,10 @@ impl Database {
                 taxpayer_type_str(&new.taxpayer_type)?,
                 serde_json::to_string(&data)?
             ],
+        )?;
+        tx.execute(
+            "DELETE FROM settings WHERE key = ?1",
+            [deleted_taxpayer_root_key(&root)],
         )?;
         let taxpayer = load_taxpayer(&tx, &root)?.expect("inserted above");
         let head_tin = format!("{root}00000");
@@ -1811,12 +1847,14 @@ impl Database {
         }
         if let Some(taxpayer_type) = update.taxpayer_type {
             taxpayer.taxpayer_type = taxpayer_type;
+            taxpayer.taxpayer_type_confirmed = true;
         }
         if let Some(birth_date) = update.birth_date {
             taxpayer.birth_date = birth_date;
         }
         let mut data = load_taxpayer_data(&tx, &root)?;
         data.birth_date = taxpayer.birth_date;
+        data.taxpayer_type_confirmed = taxpayer.taxpayer_type_confirmed;
         tx.execute(
             "UPDATE taxpayers
              SET name = ?2, taxpayer_type = ?3, data_json = ?4, updated_at = datetime('now')
@@ -1835,6 +1873,10 @@ impl Database {
                 serde_json::to_value(&taxpayer.taxpayer_type)?,
             ),
             ("birth_date", serde_json::to_value(taxpayer.birth_date)?),
+            (
+                "taxpayer_type_confirmed",
+                Value::from(taxpayer.taxpayer_type_confirmed),
+            ),
         ];
         for row in load_branch_rows(&tx, &root)? {
             write_profile_keys(&tx, &row.tin, &updates)?;
@@ -2057,7 +2099,10 @@ impl Database {
     }
 
     /// Delete a taxpayer and every branch (each branch exactly as
-    /// [`Database::delete_profile`] deletes it), in one transaction.
+    /// [`Database::delete_profile`] deletes it), in one transaction. The root
+    /// stays recorded on this device so an account sync never recreates it;
+    /// creating the TIN again on this device clears that record. The TIN
+    /// itself stays on the Buwiz account.
     pub fn delete_taxpayer(&self, tin_root: &str) -> Result<()> {
         let root = parse_tin_root(tin_root)?;
         if load_taxpayer(&self.conn, &root)?.is_none() {
@@ -2083,6 +2128,10 @@ impl Database {
             super::profiles::delete_profile_rows(&tx, tin)?;
         }
         tx.execute("DELETE FROM taxpayers WHERE tin_root = ?1", [&root])?;
+        tx.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, '1')",
+            [deleted_taxpayer_root_key(&root)],
+        )?;
         sync_taxpayer_rows(&tx)?;
         tx.commit()?;
         Ok(())

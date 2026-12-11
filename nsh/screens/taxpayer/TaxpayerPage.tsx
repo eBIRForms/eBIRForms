@@ -5,7 +5,7 @@ import type { JSX } from "nsh";
 import { Clipboard, effect, untracked, View } from "nsh";
 import { formatTin } from "../../lib/format";
 import { app, go, toast, type ViewParams } from "../../shell";
-import { AppButton, Avatar, Code, MetaLine, PageHeader, Tabs } from "../../ui";
+import { AppButton, Avatar, Banner, Code, MetaLine, PageHeader, Tabs, Text } from "../../ui";
 import { FormsTab } from "./FormsTab";
 import type { EditableSection } from "./logic";
 import { createPageState, type PageState } from "./page";
@@ -18,6 +18,19 @@ export type TaxpayerTab = "profile" | "forms" | "templates";
 
 const FACTS: readonly string[] = ["tax_classification", "income_tax_election", "eopt_tier", "is_government_withholding_entity", "atc_codes"];
 const EDITABLE: readonly string[] = ["taxpayer", "branch", "address"];
+
+const typeUnconfirmed = () => app.taxpayer()?.taxpayer_type_confirmed === false;
+
+function TypeNeeded() {
+  return (
+    <View testID="tp-type-needed" class="mt-4 w-full max-w-xl gap-3">
+      <Banner testID="tp-type-needed-banner">
+        <Text variant="meta">The Buwiz account did not say this profile's taxpayer type. Choose it before opening forms or activating the TIN.</Text>
+      </Banner>
+      <AppButton testID="tp-type-needed-choose" label="Choose taxpayer type" variant="primary" size="sm" onPress={() => go("profile", { edit: "taxpayer" })} />
+    </View>
+  );
+}
 
 /** The header: avatar, name, "TIN · branch · type", Copy TIN, New return; then the three tabs with their counts. */
 function Header(props: { view: TaxpayerTab }) {
@@ -32,7 +45,7 @@ function Header(props: { view: TaxpayerTab }) {
             parts={[
               <Code tone="fg2" class="font-normal">{tin()}</Code>,
               app.branch()?.name,
-              app.taxpayer()?.taxpayer_type,
+              typeUnconfirmed() ? "Taxpayer type unconfirmed" : app.taxpayer()?.taxpayer_type,
             ]}
           />
         }
@@ -51,7 +64,9 @@ function Header(props: { view: TaxpayerTab }) {
                 );
               }}
             />
-            <AppButton testID="tp-new-return" label="New return" variant="primary" size="sm" icon="plus" onPress={() => app.startNewReturn()} />
+            <If when={!typeUnconfirmed()}>
+              <AppButton testID="tp-new-return" label="New return" variant="primary" size="sm" icon="plus" onPress={() => app.startNewReturn()} />
+            </If>
           </>
         }
       />
@@ -103,7 +118,9 @@ export function TaxpayerPage(props: { view: TaxpayerTab; params?: ViewParams }):
     <View testID={`tp-page-${props.view}`} class="w-full">
       <If when={app.taxpayer() && app.branch()}>
         <Header view={props.view} />
-        {props.view === "forms" ? <FormsTab s={s} /> : props.view === "templates" ? <TemplatesTab s={s} /> : <ProfileTab s={s} />}
+        <If when={props.view === "forms" && typeUnconfirmed()} else={props.view === "forms" ? <FormsTab s={s} /> : props.view === "templates" ? <TemplatesTab s={s} /> : <ProfileTab s={s} />}>
+          <TypeNeeded />
+        </If>
       </If>
     </View>
   );

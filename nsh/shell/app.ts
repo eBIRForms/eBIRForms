@@ -2086,9 +2086,13 @@ async function finishUnlock(): Promise<boolean> {
 /** What runs each time the account room's open is committed: account data that belongs in the room can be pulled then. */
 const accountOpenHooks: (() => void)[] = [];
 
-/** Hears every committed account-room open (launch restore, sign-in and owner proof). */
-function onAccountOpen(hook: () => void): void {
+/** Hears every committed account-room open (launch restore, sign-in and owner proof). Answers the unsubscription. */
+function onAccountOpen(hook: () => void): () => void {
   accountOpenHooks.push(hook);
+  return () => {
+    const at = accountOpenHooks.indexOf(hook);
+    if (at >= 0) accountOpenHooks.splice(at, 1);
+  };
 }
 
 /** What runs each time the account gate comes back (lockCloud): the sign-in flow starts over on its first page. */

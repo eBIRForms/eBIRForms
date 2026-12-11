@@ -56,6 +56,8 @@ interface Params {
   tinsFlipAfterActivate?: FakeTinsKind;
   /** An arbitrary refusal sentence activate_tin throws verbatim (the pass-through test). */
   refusalText?: string;
+  /** Show the demo taxpayer as an account-synced one whose type has not been chosen yet (fixture state only). */
+  typeUnconfirmed?: boolean;
 }
 
 if (/form=/.test(String((host.params as Params)?.start ?? ""))) warmForms();
@@ -108,6 +110,22 @@ function fakeTins(kind: NonNullable<Params["tins"]>, p: Params, readout: (line: 
 function Demo() {
   const p = host.params as Params;
   if (p.demo !== false) seed(p);
+  if (p.typeUnconfirmed) {
+    let confirmed = false;
+    const table = bir as unknown as Record<string, (...args: never[]) => unknown>;
+    const realList = table.list_taxpayers as unknown as () => ReturnType<typeof bir.list_taxpayers>;
+    const realUpdate = table.update_taxpayer as unknown as typeof bir.update_taxpayer;
+    const root = DEMO.tinRoot.replaceAll("-", "");
+    const mark = <T extends { tin_root: string; taxpayer_type_confirmed: boolean }>(taxpayer: T): T => (
+      taxpayer.tin_root === root ? { ...taxpayer, taxpayer_type_confirmed: confirmed } : taxpayer
+    );
+    table.list_taxpayers = (() => realList().map(mark)) as never;
+    table.update_taxpayer = ((tinRoot: string, update: Parameters<typeof bir.update_taxpayer>[1]) => {
+      const updated = realUpdate(tinRoot, update);
+      if (tinRoot === root && update.taxpayer_type) confirmed = true;
+      return mark(updated);
+    }) as never;
+  }
   if (p.sent) show1601CAsSent(p.sent === "dry");
   if (typeof p.google === "boolean") fixGoogle(p.google);
   const tinsCalls = signal<string[]>([]);

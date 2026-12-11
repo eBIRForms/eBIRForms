@@ -16,7 +16,7 @@ import {
 export interface SectionEdit {
   sec: EditableSection;
   values: Record<string, string>;
-  type: Taxpayer["taxpayer_type"];
+  type: Taxpayer["taxpayer_type"] | null;
   inherit: Partial<Record<BranchFieldName, boolean>>;
   touched: string[];
   submitted: boolean;
@@ -94,7 +94,7 @@ export function createPageState() {
     if (sec === "taxpayer") {
       values.name = t.name;
       values.tin = t.tin_root;
-      if (t.taxpayer_type === "Individual") values.birth_date = t.birth_date || "";
+      if (t.taxpayer_type === "Individual" || !t.taxpayer_type_confirmed) values.birth_date = t.birth_date || "";
     } else if (sec === "branch") {
       if (!b.is_head_office) values.code = b.code;
       values.name = b.name;
@@ -115,7 +115,7 @@ export function createPageState() {
     }
     batch(() => {
       setSectionOpen(sec, true);
-      edit.set({ sec, values, type: t.taxpayer_type, inherit, touched: [], submitted: false, tinError: null, yearFields, year, ...opts });
+      edit.set({ sec, values, type: t.taxpayer_type_confirmed ? t.taxpayer_type : null, inherit, touched: [], submitted: false, tinError: null, yearFields, year, ...opts });
     });
   }
 
@@ -165,6 +165,7 @@ export function createPageState() {
     const out: Record<string, string> = {};
     const own = (f: BranchFieldName) => Boolean(b?.is_head_office) || !e.inherit[f];
     if (e.sec === "taxpayer" && e.values.tin.length !== 9) out.tin = TIN_ERROR;
+    if (e.sec === "taxpayer" && !e.type) out.type = "Choose the taxpayer type.";
     if (e.sec === "branch" && e.values.code !== undefined && b && e.values.code !== b.code) {
       if (!/^\d{5}$/.test(e.values.code)) out.code = BRANCH_CODE_ERROR;
       else if (e.values.code === "00000" || t?.branches.some((x) => x.code === e.values.code)) out.code = `Branch ${e.values.code} already exists.`;
@@ -204,16 +205,19 @@ export function createPageState() {
     const e = { ...e0, submitted: true };
     edit.set(e);
     if (Object.keys(problems(e)).length) return;
+    if (e.sec === "taxpayer" && !e.type) return;
     const v = e.values;
     try {
       if (e.sec === "taxpayer") {
+        if (!e.type) return;
+        const chosenType: Taxpayer["taxpayer_type"] = e.type;
         const digits = v.tin;
         let text = "Changes saved";
         // Name and type first, under the TIN they were opened with: the move is the step a TIN in use refuses, and a
         // refusal must not leave a moved TIN with the rest unsaved.
         const update: { name: string; taxpayer_type: Taxpayer["taxpayer_type"]; birth_date?: string | null } = {
           name: v.name.trim() || t.name,
-          taxpayer_type: e.type || t.taxpayer_type,
+          taxpayer_type: chosenType,
         };
         if (v.birth_date !== undefined) {
           const born = v.birth_date.trim() || null;

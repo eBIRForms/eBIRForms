@@ -294,7 +294,7 @@ const toastSpot = () => toastPlace(app.view(), app.layout.narrow(), TOUCH);
 
 export function Shell(props: ShellProps) {
   // D2: the account's TINs are asked at start, each time the room's open is committed, and when the app becomes active (never on a timer).
-  app.onAccountOpen(() => void refreshTinsAfterAccountOpen());
+  cleanup(app.onAccountOpen(() => void refreshTinsAfterAccountOpen()));
   void boot(props.start, { firstRun: props.firstRun === true });
   void refreshTins(0);
   let tinWasFocused = untracked(() => focusedWindow() !== null);

@@ -62,6 +62,8 @@ test("desktop: the first account sign-in sets the device PIN before Home", async
   await app.press("id:set-pin-done");
   await app.waitFor("id:frame", { timeout: 5000 });
   await app.waitUntil(() => hostCalls(app).filter((call) => call === "account_tins(0)").length > before, { timeout: 5000 });
+  await run(app, 500);
+  expect(hostCalls(app).filter((call) => call === "account_tins(0)").length).toBe(before + 1);
 }, 30_000);
 
 test("desktop: Set PIN offers Windows Hello, and accepting enables it once before the room proceeds", async () => {

@@ -75,6 +75,15 @@ for (const { name, size } of SIZES) {
     const before = calls(app).filter((call) => call === "account_tins(0)").length;
     await app.press("id:settings-account-profiles-refresh");
     await app.waitUntil(() => calls(app).filter((call) => call === "account_tins(0)").length > before, { timeout: 5000 });
+    await app.waitFor("text:Done — 0 profiles read.");
+  }, 30_000);
+
+  test(`${name}: Refresh under Tax profiles shows the read's failure next to the button`, async () => {
+    const app = await openSettings(size, { cloud: "in", solo: true, tinsfake: "error" }, "account");
+    await app.waitFor("id:settings-account-profiles-refresh");
+    await app.press("id:settings-account-profiles-refresh");
+    await app.waitFor("text:The account server could not be reached.");
+    expect(app.shows("id:settings-account-profiles-result")).toBe(true);
   }, 30_000);
 
   test(`${name}: Sign out of Buwiz asks once: Cancel changes nothing; confirming signs out and shows the gate`, async () => {

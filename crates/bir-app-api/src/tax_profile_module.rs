@@ -51,6 +51,8 @@ export interface Taxpayer {
     tin_display: string;
     name: string;
     taxpayer_type: "Individual" | "Corporation" | "Partnership" | "Cooperative" | "Estate" | "Trust";
+    /** False for an account-synced profile whose type the server did not say. The stored `taxpayer_type` is then a placeholder until the person chooses one; forms and Activate stay closed. */
+    taxpayer_type_confirmed: boolean;
     birth_date: string | null;
     needs_grouping_review: boolean;
     /** Every branch is archived (set_taxpayer_archived). Archived taxpayers stay listed. */
@@ -550,6 +552,7 @@ fn taxpayer_record(entry: &TaxpayerWithBranches) -> HostValue {
             "taxpayer_type",
             field_string(serde_json::to_value(&taxpayer.taxpayer_type).ok()),
         )
+        .field("taxpayer_type_confirmed", taxpayer.taxpayer_type_confirmed)
         .field(
             "birth_date",
             taxpayer
@@ -1859,6 +1862,11 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+#[cfg(test)]
+static BEFORE_SYNC_WRITE: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
 /// The account verb's one session snapshot and the room that snapshot opened. A test's
 /// thread-local ephemeral slot wins; otherwise this reads the snapshot's own Arc, never a room
 /// re-opened after the snapshot.
@@ -1891,6 +1899,17 @@ fn account_room_snapshot() -> Result<
 /// account verbs do, and answer it to the page. `snap` is the verb start's one snapshot: its
 /// owner and epoch scope the real AccountTokens, and an answer landing after a session change is
 /// refused rather than applied.
+fn ignore_session_epoch_for_fixed_token_test() -> bool {
+    #[cfg(test)]
+    {
+        IGNORE_SESSION_EPOCH_FOR_FIXED_TOKEN_TEST.with(|flag| flag.get())
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
+}
+
 fn on_account_thread<T: Send + 'static>(
     name: &str,
     snap: crate::session::Snap,
@@ -1898,8 +1917,7 @@ fn on_account_thread<T: Send + 'static>(
     answer: impl FnOnce(T) -> HostResult + Send + 'static,
 ) -> Result<std::pin::Pin<Box<dyn std::future::Future<Output = HostResult> + Send>>, HostError> {
     let epoch = snap.epoch;
-    #[cfg(test)]
-    let ignore_session_epoch = IGNORE_SESSION_EPOCH_FOR_FIXED_TOKEN_TEST.with(|flag| flag.get());
+    let ignore_session_epoch = ignore_session_epoch_for_fixed_token_test();
     let context = snap.owner.map(|owner| {
         bir_core::account_session::SendContext::new(
             bir_core::account_session::OwnerKey {
@@ -1925,10 +1943,7 @@ fn on_account_thread<T: Send + 'static>(
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&epoch)
             .map(|hook| hook());
-        #[cfg(test)]
         let session_changed = !ignore_session_epoch && crate::session::snapshot().epoch != epoch;
-        #[cfg(not(test))]
-        let session_changed = crate::session::snapshot().epoch != epoch;
         if session_changed {
             return Err(HostError::new("The signed-in account changed; try again."));
         }
@@ -2029,6 +2044,8 @@ fn account_tins(
     };
     let submitter = account_submitter()?;
     let sync_room = room.clone();
+    let epoch = snap.epoch;
+    let ignore_session_epoch = ignore_session_epoch_for_fixed_token_test();
     on_account_thread(
         "buwiz-account-tins",
         snap,
@@ -2039,12 +2056,30 @@ fn account_tins(
             if !list.stale {
                 match bir_core::lock_timing::lock(&sync_room) {
                     Ok(room) => {
+                        #[cfg(test)]
+                        let before_sync_write = BEFORE_SYNC_WRITE
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .remove(&epoch);
+                        #[cfg(test)]
+                        if let Some(hook) = before_sync_write {
+                            hook();
+                        }
+                        // The outer answer guard is before the room lock; the epoch must be
+                        // read again now that the lock is held, immediately before any write.
+                        if !ignore_session_epoch && crate::session::snapshot().epoch != epoch {
+                            return Err(HostError::new(
+                                "The signed-in account changed; try again.",
+                            ));
+                        }
                         match bir_core::account_profile_sync::sync_account_profiles(
                             &room, &list.rows,
                         ) {
                             Ok(report) => {
-                                sync_changed =
-                                    report.branches_created + report.branches_renamed > 0;
+                                sync_changed = report.branches_created
+                                    + report.branches_renamed
+                                    + report.branches_type_confirmed
+                                    > 0;
                             }
                             Err(error) => {
                                 tracing::warn!(error = %error, "Account tax-profile sync failed; the local room stays usable");
@@ -2092,6 +2127,11 @@ fn activate_tin(
             })
             .ok_or_else(|| HostError::new("This tax profile is not on this device."))?
             .taxpayer;
+        if !taxpayer.taxpayer_type_confirmed {
+            return Err(HostError::new(
+                "Choose this profile's taxpayer type before activating the TIN.",
+            ));
+        }
         let kind = if taxpayer.taxpayer_type == TaxpayerType::Individual {
             TinKind::Individual
         } else {
@@ -4360,6 +4400,69 @@ mod tests {
         });
     }
 
+    /// The epoch is checked again after the room lock is held, immediately
+    /// before sync writes: a session change in that gap leaves the room
+    /// untouched. This uses the real AccountTokens wiring, not the fixed-token
+    /// tests' epoch exemption.
+    #[test]
+    fn account_tins_rechecks_the_epoch_under_the_room_lock_before_sync_writes() {
+        use bir_core::mock_account::{MockAccount, MockOptions, TinState};
+        let _turn = crate::session::test_turn();
+        setup();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let mock = runtime
+            .block_on(MockAccount::start_with(
+                "127.0.0.1:0".parse().unwrap(),
+                MockOptions::default(),
+            ))
+            .unwrap();
+        let email = "filer@example.test";
+        mock.add_tin(email, "000-222-333-00000", TinState::Approved);
+        let access = mock.app_token(email);
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: mock.url(),
+            access_token: access,
+            refresh_token: "refresh-not-needed-while-access-is-valid".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-filer".into(),
+            email: Some(email.into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::session::begin_open(owner, 1, crate::session::OpenWhy::SignIn);
+        let submitter = Submitter::new(
+            bir_core::bir_submit::SubmitConfig::new(&mock.url()).unwrap(),
+            Box::new(bir_core::bir_submit::secrets::MemoryStore::default()),
+            std::sync::Arc::new(bir_core::account_session::AccountTokens),
+        );
+        TEST_ACCOUNT_SUBMITTER
+            .with(|slot| *slot.borrow_mut() = Some(std::sync::Arc::new(submitter)));
+        BEFORE_SYNC_WRITE.lock().unwrap().insert(
+            crate::session::snapshot().epoch,
+            Box::new(|| {
+                crate::session::reset_for_tests();
+            }),
+        );
+        let answer = call_verb("account_tins", vec![json!(0)]);
+        TEST_ACCOUNT_SUBMITTER.with(|slot| slot.borrow_mut().take());
+        crate::session::reset_for_tests();
+        bir_core::account_session::clear_stored();
+        assert_eq!(
+            answer,
+            Err("The signed-in account changed; try again.".to_owned())
+        );
+        with_database(|db| {
+            assert!(db.get_profile("00022233300000").unwrap().is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
+
     /// A list that is not complete says nothing about a TIN missing from it:
     /// no `not_activated` row. A link off the account site was never kept.
     #[test]
@@ -4527,6 +4630,30 @@ mod tests {
             assert!(call_verb("activate_tin", vec![json!("123456788")]).is_err());
             assert_eq!(mock.tax_profile_posts(), 3);
         });
+    }
+
+    /// An account-synced profile whose type the server did not say cannot
+    /// activate: the placeholder type is not a fact the app may post.
+    #[test]
+    fn activate_tin_stays_closed_until_the_type_is_chosen() {
+        let _turn = crate::session::test_turn();
+        setup();
+        add_branch("00001");
+        let handle = database_handle().unwrap();
+        let db = bir_core::lock_timing::lock(&handle).unwrap();
+        db.conn_for_tests()
+            .execute(
+                "UPDATE taxpayers
+                 SET data_json = json_set(data_json, '$.taxpayer_type_confirmed', json('false'))
+                 WHERE tin_root = ?1",
+                [ROOT],
+            )
+            .unwrap();
+        drop(db);
+        assert_eq!(
+            call_verb("activate_tin", vec![json!("12345678800001")]),
+            Err("Choose this profile's taxpayer type before activating the TIN.".into())
+        );
     }
 
     /// The one road to `POST /api/tax-profiles`, outside tests, in the
