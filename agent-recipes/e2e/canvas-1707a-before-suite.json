@@ -22,7 +22,12 @@
    "name": "fill-1707a",
    "file": "canvas-1707a-fill.json",
    "needs_cli": "0.4.1",
-   "required": true
+   "required": true,
+   "may_scroll": {
+    "macos": [
+     "atc-ind"
+    ]
+   }
   },
   {
    "name": "sheet-1707a",
