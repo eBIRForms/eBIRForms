@@ -3158,7 +3158,7 @@ mod tests {
         arm_test_keyring_read(never_answered_keyring_read);
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(ACCOUNT_FILE_NAME);
-        crate::test_env::with_var_scoped(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
+        crate::test_env::with_var(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
             let stored = StoredAccount::from_secrets(&secrets());
             save_stored_account(&stored).unwrap();
             let started = std::time::Instant::now();
