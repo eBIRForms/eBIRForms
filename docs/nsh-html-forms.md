@@ -63,9 +63,11 @@ Only what the pipeline writes — it is not a general HTML parser:
   forms the paper CSS writes (`transform` with margins; `zoom` with auto
   margins on Windows and Android), `.fhN` font classes, `.fi.fs`/`.fc` flex
   alignment, comb `.s` slots, `data-overflow-of` cell insets.
-- Words in a sheet that are in no caption and no field are not laid out. The
-  parser reports the first of them (`SheetDoc::unread`), so nothing is left
-  out without a word: see the first known gap.
+- Words in a sheet that are in no caption and no field are not laid out, and
+  neither is a caption or a field value with no place on a page (a value
+  outside any cell or slot, a caption outside every page). The parser reports
+  the first of such words (`SheetDoc::unread`), so nothing is left out
+  without a word: see the first known gap.
 
 ## Known gaps vs a browser
 
