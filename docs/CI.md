@@ -191,7 +191,9 @@ gh workflow run nsh.yml --repo eBIRForms/eBIRForms --ref feat/x \
 gh workflow run ci.yml --repo eBIRForms/eBIRForms --ref feat/x -f systems=all -f suites=validation
 ```
 
-- `systems`: `all`, or a comma list of `linux`, `windows`, `macos`. The default is `all`.
+- `systems`: `all`, or a comma list of `linux`, `windows`, `macos`. On a branch the default is
+  `linux,windows`; macOS is opt-in there. On `main` the run always uses every system, so `all` is the effective
+  default there.
 - `suites`: `all`, or a comma list of these:
   - `rust`: the workspace Rust tests (`ci.yml` `check`), the app crate's Rust tests and the plain-SQLite core
     tests.

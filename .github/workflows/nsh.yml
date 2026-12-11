@@ -22,7 +22,7 @@ name: NSH app
 #   - a manual run (`gh workflow run nsh.yml`, docs/CI.md): the systems, suites, screen-test filter and shard asked for;
 #   - the nightly run on main: everything on all three systems, split over the same four shards.
 # Only main's runs save caches every branch can read (a cache saved on another ref is read by that ref alone): the
-# dependency builds of ./buwiz-forms/.github/actions/cargo (it saves on refs/heads/main only), the nsh command line, the Linux
+# dependency builds of ./buwiz-forms/.github/actions/cargo (it saves only on refs/heads/main and only when save is true), the nsh command line, the Linux
 # packages and core-plain's rust-cache. So the nightly run and `just ci-main` are what keep them fresh; a push to main
 # no longer runs this workflow.
 on:
@@ -38,9 +38,9 @@ on:
   workflow_dispatch:
     inputs:
       systems:
-        description: "Systems: all, or a comma list of linux, windows, macos"
+        description: "Systems: all, or a comma list of linux, windows, macos (default linux,windows; main always runs all)"
         type: string
-        default: "all"
+        default: "linux,windows"
       suites:
         description: "Suites: all, or a comma list of rust, screens, build, installer, validation"
         type: string
@@ -757,6 +757,7 @@ jobs:
         with:
           cache: buwiz-nsh-app-windows-build
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: "true"
 
       # bir-core builds OpenSSL from source (openssl "vendored"), whose Configure needs Strawberry Perl: Git's perl,
       # which can come first on the path, fails in it. The image ships Strawberry Perl; put it first.

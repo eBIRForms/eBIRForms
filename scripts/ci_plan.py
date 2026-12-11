@@ -310,7 +310,7 @@ def decide(
         chosen = list(suite_systems)
         plan_test_suites(plan, chosen=chosen, seen=seen, reasons=reasons, source="the label")
     elif lane == "manual":
-        chosen = parse_names(systems, SYSTEMS, "all", "system")
+        chosen = parse_names(systems, SYSTEMS, "linux,windows", "system")
         wanted = parse_names(suites, SUITES, "all", "suite")
         if on_main and (chosen != list(SYSTEMS) or wanted != list(SUITES) or screens or shard != "all"):
             # Only main's lead shard saves the dependency cache every branch restores: a run narrowed by hand must

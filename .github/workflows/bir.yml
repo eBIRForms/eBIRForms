@@ -88,6 +88,8 @@ jobs:
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
 
       - name: Build bir
         run: cargo build --locked --release -p bir-cli --bin bir --target ${{ matrix.target }}

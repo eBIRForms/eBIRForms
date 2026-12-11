@@ -36,6 +36,8 @@ jobs:
           components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
 
       - uses: actions/setup-python@v5
         with:
@@ -102,6 +104,8 @@ jobs:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
 
       - uses: actions/checkout@v4
         with:
@@ -288,6 +292,8 @@ jobs:
           targets: x86_64-pc-windows-msvc
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
 
       - uses: actions/checkout@v4
         with:
@@ -371,6 +377,8 @@ jobs:
           targets: x86_64-unknown-linux-gnu
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
 
       - uses: actions/checkout@v4
         with:
