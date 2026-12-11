@@ -1902,7 +1902,7 @@ fn account_submitter() -> Result<std::sync::Arc<Submitter>, HostError> {
     }
     #[cfg(not(test))]
     {
-        bir_core::relay::submitter().map_err(|error| HostError::new(error.to_string()))
+        bir_core::relay::account_submitter().map_err(|error| HostError::new(error.to_string()))
     }
 }
 

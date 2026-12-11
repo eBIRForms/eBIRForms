@@ -167,12 +167,15 @@ pub fn peek_submitter() -> Option<Arc<Submitter>> {
     }
 }
 
-/// The client for the configured Buwiz server, made once per server.
-pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
+fn make_submitter(require_send_trust: bool) -> Result<Arc<Submitter>, TransportError> {
     install_device_key_gate();
     let server = crate::cloud_account::configured_server()
         .map_err(|error| TransportError::Config(error.to_string()))?;
     server_allowed(&server.url, cfg!(debug_assertions))?;
+    let keys = trust_keys();
+    if require_send_trust {
+        trust_keys_allowed(&keys, cfg!(debug_assertions))?;
+    }
     let mut slot = SUBMITTER
         .lock()
         .map_err(|_| TransportError::Config("the relay client is unavailable".into()))?;
@@ -185,8 +188,7 @@ pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
         .map_err(|error| TransportError::Config(error.to_string()))?;
     config.install_id = Some(crate::install_id::install_id());
     config.platform = Some(crate::install_id::platform().to_owned());
-    config.trust_keys = trust_keys();
-    trust_keys_allowed(&config.trust_keys, cfg!(debug_assertions))?;
+    config.trust_keys = keys;
     let store =
         bir_submit::secrets::platform_store(secrets_dir(), !crate::platform::keychain_disabled());
     let submitter = Arc::new(Submitter::new(
@@ -197,6 +199,20 @@ pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
     submitter.set_client("buwiz-forms", env!("CARGO_PKG_VERSION"));
     *slot = Some((server.url, submitter.clone()));
     Ok(submitter)
+}
+
+/// The client for the configured Buwiz server, made once per server. This is
+/// the send path: a development build still needs a test trust key even when
+/// the client already exists for account-only calls.
+pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
+    make_submitter(true)
+}
+
+/// The client for account calls that never seal or upload a return. The
+/// server itself is still confined to this computer in a development build,
+/// but the BIR relay trust key is not part of these calls.
+pub fn account_submitter() -> Result<Arc<Submitter>, TransportError> {
+    make_submitter(false)
 }
 
 fn relay_client_error_for_log(error: &impl std::fmt::Display) -> String {
