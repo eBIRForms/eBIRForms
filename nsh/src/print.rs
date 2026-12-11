@@ -1221,11 +1221,10 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     }
 }
 
-/// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands
-/// (one form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the
-/// documents that come with sheets, and `sheet_document_for` is the one gate: the form, then the
-/// document.
-const CANVAS_FORMS: &[&str] = &["2551Q"];
+/// The forms the preview window's canvases draw, kept sorted (one form at a time:
+/// docs/nsh-html-forms.md). The window draws on canvases exactly the documents that
+/// come with sheets, and `sheet_document_for` is the one gate: the form, then the document.
+const CANVAS_FORMS: &[&str] = &["0605", "2551Q"];
 
 /// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
 /// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
@@ -4456,10 +4455,12 @@ mod tests {
     #[test]
     fn only_a_form_the_canvases_draw_is_parsed_for_them() {
         let html = sheet_doc(&["Juana Santos"]);
-        // 2551Q is drawn on canvases: its document names the form and has the sheets.
-        let drawn = sheet_document_for("2551Q", &html);
-        assert_eq!(drawn.form, "2551Q");
-        assert!(!drawn.sheets.is_empty());
+        // Forms in CANVAS_FORMS are drawn on canvases: their document names the form and has sheets.
+        for form in ["0605", "2551Q"] {
+            let drawn = sheet_document_for(form, &html);
+            assert_eq!(drawn.form, form);
+            assert!(!drawn.sheets.is_empty());
+        }
         // No other form is: a document without sheets, so its window keeps the web view's page or
         // the pictures. The same HTML shows that it is the form that decides.
         for form in ["1701Q", "1601C", "2550Q", "2551M", ""] {
@@ -4467,6 +4468,41 @@ mod tests {
             assert_eq!(kept.form, form);
             assert!(kept.sheets.is_empty(), "{form:?} is not drawn on canvases");
         }
+    }
+
+    #[test]
+    fn sheet_document_for_0605_returns_one_canvas_sheet() {
+        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "full_name": "JUANA SANTOS",
+            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
+            "rdo_code": "039",
+            "line_of_business": "RETAIL",
+            "registered_address": "QUEZON CITY",
+            "zip_code": "1100",
+            "phone": "0287654321",
+            "email": "e2e@example.com",
+            "default_form_type": "0605v1999",
+            "taxpayer_type": "Individual"
+        }))
+        .expect("valid profile");
+        let mut draft =
+            bir_core::forms::form_0605::Form0605Draft::new_from_profile(&profile, 2026, 1);
+        draft.quarter = 2;
+        draft.number_of_sheets = 2;
+        draft.item_19_basic_tax_or_payment = 123_456_789.45;
+        draft.item_20a_surcharge = 12_345.67;
+        draft.item_20b_interest = 6_789.10;
+        draft.item_20c_compromise = 5_000.00;
+        draft.recompute();
+        let map = draft.to_bir_field_map();
+        let html =
+            bir_print::frozen_html::filled_document("0605-1999", &map).expect("filled document");
+        let html = bir_app_api::static_html::staticize(
+            &bir_app_api::print_sheet::prepare_html_for("0605-1999", &html, true),
+        );
+        let doc = sheet_document_for("0605", &html);
+        assert_eq!(doc.form, "0605");
+        assert_eq!(doc.sheets.len(), 1, "0605 has one printed page");
     }
 
     #[test]
