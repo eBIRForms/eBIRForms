@@ -8,13 +8,13 @@
   {
    "id": "win",
    "ok": true,
-   "elapsed_ms": 76
+   "elapsed_ms": 69
   },
   {
    "id": "zoom-100",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 439
+   "elapsed_ms": 462
   },
   {
    "id": "settle-100",
@@ -24,13 +24,13 @@
   {
    "id": "part2-shut",
    "ok": true,
-   "elapsed_ms": 75
+   "elapsed_ms": 67
   },
   {
    "id": "press-off",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 408
+   "elapsed_ms": 422
   },
   {
    "id": "after-off",
@@ -40,26 +40,26 @@
   {
    "id": "still-shut",
    "ok": true,
-   "elapsed_ms": 58
+   "elapsed_ms": 67
   },
   {
    "id": "no-box-off",
    "ok": true,
-   "elapsed_ms": 61
+   "elapsed_ms": 64
   },
   {
    "id": "shot-off",
    "ok": true,
-   "elapsed_ms": 311,
+   "elapsed_ms": 304,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix716-evidence\\03-form-guide\\shot-off-explicit.png"
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\03-form-guide\\shot-off-explicit.png"
    }
   },
   {
    "id": "guide-on",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 415
+   "elapsed_ms": 421
   },
   {
    "id": "after-on",
@@ -69,70 +69,70 @@
   {
    "id": "shot-on",
    "ok": true,
-   "elapsed_ms": 288,
+   "elapsed_ms": 292,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix716-evidence\\03-form-guide\\shot-on-explicit.png"
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\03-form-guide\\shot-on-explicit.png"
    }
   },
   {
    "id": "press-item17",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 2329
+   "elapsed_ms": 2330
   },
   {
    "id": "lit",
    "ok": true,
-   "elapsed_ms": 85
+   "elapsed_ms": 156
   },
   {
    "id": "shot-form",
    "ok": true,
-   "elapsed_ms": 2077,
+   "elapsed_ms": 2096,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix716-evidence\\03-form-guide\\shot-form-explicit.png"
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\03-form-guide\\shot-form-explicit.png"
    }
   },
   {
    "id": "shot-preview",
    "ok": true,
-   "elapsed_ms": 1245,
+   "elapsed_ms": 1155,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix716-evidence\\03-form-guide\\shot-preview-explicit.png"
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\03-form-guide\\shot-preview-explicit.png"
    }
   },
   {
    "id": "field-there",
    "ok": true,
-   "elapsed_ms": 77
+   "elapsed_ms": 123
   },
   {
    "id": "fade",
    "ok": true,
-   "elapsed_ms": 2
+   "elapsed_ms": 3
   },
   {
    "id": "unlit",
    "ok": true,
-   "elapsed_ms": 61
+   "elapsed_ms": 107
   },
   {
    "id": "press-tin",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 438
+   "elapsed_ms": 419
   },
   {
    "id": "after-tin",
    "ok": true,
-   "elapsed_ms": 2
+   "elapsed_ms": 3
   },
   {
    "id": "shot-tin-form",
    "ok": true,
-   "elapsed_ms": 172,
+   "elapsed_ms": 205,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix716-evidence\\03-form-guide\\shot-tin-form-explicit.png"
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\03-form-guide\\shot-tin-form-explicit.png"
    }
   },
   {
@@ -140,25 +140,25 @@
    "ok": true,
    "elapsed_ms": 291,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix716-evidence\\03-form-guide\\shot-tin-preview-explicit.png"
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\03-form-guide\\shot-tin-preview-explicit.png"
    }
   },
   {
    "id": "guide-off",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 429
+   "elapsed_ms": 411
   },
   {
    "id": "after-guide-off",
    "ok": true,
-   "elapsed_ms": 2
+   "elapsed_ms": 3
   },
   {
    "id": "no-box-after",
    "ok": true,
-   "elapsed_ms": 74
+   "elapsed_ms": 146
   }
  ],
- "elapsed_ms": 9434
+ "elapsed_ms": 9633
 }

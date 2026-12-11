@@ -4,8 +4,8 @@ App f34a9843, gpui-agent-cli 0.5.0, host desktop (desktop), features: press, scr
 
 | # | recipe | result | ms | failing step | error / note |
 |---|---|---|---|---|---|
-| 1 | setup-2551q | pass | 290 |  |  |
-| 2 | toolbar-and-keys | pass | 15392 |  |  |
-| 3 | form-guide | pass | 9472 |  |  |
-| 4 | outline | pass | 2751 |  |  |
-| 5 | info | pass | 1311 |  |  |
+| 1 | setup-2551q | pass | 263 |  |  |
+| 2 | toolbar-and-keys | pass | 15226 |  |  |
+| 3 | form-guide | pass | 9676 |  |  |
+| 4 | outline | pass | 2829 |  |  |
+| 5 | info | pass | 1410 |  |  |

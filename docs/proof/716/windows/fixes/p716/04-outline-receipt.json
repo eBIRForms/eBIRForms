@@ -8,60 +8,60 @@
   {
    "id": "win",
    "ok": true,
-   "elapsed_ms": 73
+   "elapsed_ms": 114
   },
   {
    "id": "zoom-100",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 433
+   "elapsed_ms": 431
   },
   {
    "id": "settle-100",
    "ok": true,
-   "elapsed_ms": 2
+   "elapsed_ms": 3
   },
   {
    "id": "guide-on",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 440
+   "elapsed_ms": 423
   },
   {
    "id": "after-on",
    "ok": true,
-   "elapsed_ms": 2
+   "elapsed_ms": 3
   },
   {
    "id": "travel",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 908
+   "elapsed_ms": 884
   },
   {
    "id": "outline",
    "ok": true,
-   "elapsed_ms": 75
+   "elapsed_ms": 115
   },
   {
    "id": "shot-outline",
    "ok": true,
-   "elapsed_ms": 284,
+   "elapsed_ms": 305,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix716-evidence\\04-outline\\shot-outline-explicit.png"
+    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\04-outline\\shot-outline-explicit.png"
    }
   },
   {
    "id": "guide-off",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 426
+   "elapsed_ms": 405
   },
   {
    "id": "no-box-after",
    "ok": true,
-   "elapsed_ms": 77
+   "elapsed_ms": 113
   }
  ],
- "elapsed_ms": 2726
+ "elapsed_ms": 2800
 }
