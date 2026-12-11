@@ -1663,8 +1663,11 @@ fn memory_keyring_write(content: Option<String>) -> bool {
 // ever touching the OS store. Thread-local, because the tests run in parallel threads of one
 // process: one test's armed read never answers another test's call. `None` is disarmed.
 #[cfg(any(test, feature = "test-support"))]
+type TestKeyringRead = fn() -> Option<String>;
+
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
-    static TEST_KEYRING_READ: std::cell::Cell<Option<fn() -> Option<String>>> =
+    static TEST_KEYRING_READ: std::cell::Cell<Option<TestKeyringRead>> =
         const { std::cell::Cell::new(None) };
 }
 
@@ -1701,53 +1704,242 @@ pub fn disarm_memory_keyring() {
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
 }
 
-/// How long the OS keychain may take to answer the sign-in read. A store that is well answers in
-/// milliseconds; this bound only cuts off one that prompts or hangs (a locked login keychain, a
-/// Linux Secret Service prompt), so the account open is never held up for it: the read is treated
-/// as unreadable and the private file answers instead. The helper thread is detached; a store that
-/// never answers leaves it parked inside the OS call, and its late answer is dropped, never used —
-/// by the time it could arrive the file has already spoken for this open.
+/// How long the OS keychain may take to answer the sign-in read, once per process. A healthy
+/// store answers in milliseconds; this bound only cuts off one that prompts or hangs (a locked
+/// login keychain, a Linux Secret Service prompt), so the account open is never held up for it:
+/// the open waits up to 5 seconds once, the read is treated as unreadable and the private file
+/// answers instead. The helper thread is detached; a store that never answers leaves it parked
+/// inside the OS call. The one read is shared process-wide: startup asks for the sign-in more
+/// than once (the presence check, then the load), and later calls reuse the in-flight read within
+/// the same budget instead of stacking another 5-second wait — and another parked thread, and
+/// maybe another prompt — on the first. Once a read has timed out, no other read starts in this
+/// process; if the hung read answers later, its value is used then. A read that answered in time
+/// is never cached: the next call reads the store afresh, because sign-in and sign-out change it.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 const KEYRING_READ_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// One OS keychain read, bounded: `read` runs on a helper thread and its answer is used only when
-/// it arrives within [`KEYRING_READ_TIMEOUT`]. Never park the caller inside the OS call: on macOS a
-/// locked login keychain holds the read in securityd while its prompt waits, and the engine thread
-/// reads the sign-in before the first window exists.
+/// The shared read's outcome: still running, answered, or the helper's read panicked.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+enum KeyringReadState {
+    Running,
+    Done(Option<String>),
+    Failed,
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+struct KeyringReadShared {
+    state: std::sync::Mutex<KeyringReadState>,
+    answered: std::sync::Condvar,
+    timeout_logged: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+struct KeyringReadSlot {
+    shared: std::sync::Arc<KeyringReadShared>,
+    deadline: std::time::Instant,
+}
+
+/// The process-wide in-flight read. It stays after a timeout — never a second OS read — so a
+/// late answer is still picked up; it is cleared the moment an answer (or a failure) is consumed,
+/// because the store may have changed by the next call.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+static KEYRING_READ_SLOT: std::sync::Mutex<Option<KeyringReadSlot>> = std::sync::Mutex::new(None);
+
+// Test builds keep the slot per thread when the seam is armed: the tests run in parallel threads
+// of one process, and one test's hanging read must never be another test's in-flight read. The
+// mechanism is the same code; only where the slot lives differs, and production has no seam.
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static TEST_KEYRING_READ_SLOT: std::cell::RefCell<Option<KeyringReadSlot>> =
+        const { std::cell::RefCell::new(None) };
+    /// Helper threads this thread's calls started: the spawn happens on the caller's thread, so a
+    /// parallel test's reads never count toward this one's — the proof that two calls start one.
+    static TEST_KEYRING_READ_SPAWNS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Start the read on its helper thread — or reuse the one already in flight — and answer what it
+/// says within the budget that is left of it. The slot handling is inside here; the waiting never
+/// holds a lock.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn bounded_keyring_read(read: impl FnOnce() -> Option<String> + Send + 'static) -> Option<String> {
-    let (send, receive) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = send.send(read());
-    });
-    match receive.recv_timeout(KEYRING_READ_TIMEOUT) {
-        Ok(value) => value,
-        Err(error) => {
-            tracing::warn!(
-                "the OS keychain did not answer the sign-in read within {} seconds ({error}); the saved-account file answers instead",
-                KEYRING_READ_TIMEOUT.as_secs()
-            );
-            None
+    fn start(
+        slot: &mut Option<KeyringReadSlot>,
+        read: impl FnOnce() -> Option<String> + Send + 'static,
+    ) -> KeyringReadSlot {
+        let shared = std::sync::Arc::new(KeyringReadShared {
+            state: std::sync::Mutex::new(KeyringReadState::Running),
+            answered: std::sync::Condvar::new(),
+            timeout_logged: std::sync::atomic::AtomicBool::new(false),
+        });
+        let helper = shared.clone();
+        #[cfg(any(test, feature = "test-support"))]
+        if test_keyring_read().is_some() {
+            TEST_KEYRING_READ_SPAWNS.with(|count| count.set(count.get() + 1));
         }
+        std::thread::spawn(move || {
+            // The read is the OS's blocking call; a panic in it is a failed read of its
+            // own kind, never a timeout, and it must not poison the shared state.
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(read));
+            {
+                let mut state = helper
+                    .state
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                *state = match outcome {
+                    Ok(value) => KeyringReadState::Done(value),
+                    Err(_) => KeyringReadState::Failed,
+                };
+            }
+            helper.answered.notify_all();
+        });
+        let created = KeyringReadSlot {
+            shared,
+            deadline: std::time::Instant::now() + KEYRING_READ_TIMEOUT,
+        };
+        *slot = Some(KeyringReadSlot {
+            shared: created.shared.clone(),
+            deadline: created.deadline,
+        });
+        created
+    }
+
+    fn take_in_flight(
+        slot: &mut Option<KeyringReadSlot>,
+        read: impl FnOnce() -> Option<String> + Send + 'static,
+    ) -> KeyringReadSlot {
+        // Any read already started is the one read: a caller reuses it with what is left of its
+        // budget. A finished read cannot linger here — its first caller forgets it when it
+        // consumes the outcome — so the only reusable reads are in-flight or timed-out ones.
+        if let Some(existing) = slot {
+            return KeyringReadSlot {
+                shared: existing.shared.clone(),
+                deadline: existing.deadline,
+            };
+        }
+        start(slot, read)
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    let in_flight = if test_keyring_read().is_some() {
+        TEST_KEYRING_READ_SLOT.with(|slot| {
+            let mut borrowed = slot.borrow_mut();
+            take_in_flight(&mut borrowed, read)
+        })
+    } else {
+        let mut slot = KEYRING_READ_SLOT
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        take_in_flight(&mut slot, read)
+    };
+    #[cfg(not(any(test, feature = "test-support")))]
+    let in_flight = {
+        let mut slot = KEYRING_READ_SLOT
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        take_in_flight(&mut slot, read)
+    };
+
+    let mut state = in_flight
+        .shared
+        .state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    loop {
+        let finished = match &*state {
+            KeyringReadState::Done(value) => Some(Ok(value.clone())),
+            KeyringReadState::Failed => Some(Err(())),
+            KeyringReadState::Running => None,
+        };
+        if let Some(finished) = finished {
+            drop(state);
+            // The read is over: forget it, so the next call reads the store as it is then.
+            forget_keyring_read_slot(&in_flight);
+            return match finished {
+                Ok(value) => value,
+                Err(()) => {
+                    tracing::warn!(
+                        "the OS keychain sign-in read failed; the saved-account file answers instead"
+                    );
+                    None
+                }
+            };
+        }
+        let remaining = in_flight
+            .deadline
+            .saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            drop(state);
+            // The slot stays — no second read ever starts — and a late answer is still used.
+            // Every caller past the budget takes this branch; the log line is the read's, once.
+            if !in_flight
+                .shared
+                .timeout_logged
+                .swap(true, std::sync::atomic::Ordering::SeqCst)
+            {
+                tracing::warn!(
+                    "the OS keychain did not answer the sign-in read within {} seconds; the saved-account file answers instead",
+                    KEYRING_READ_TIMEOUT.as_secs()
+                );
+            }
+            return None;
+        }
+        let (guard, _) = in_flight
+            .shared
+            .answered
+            .wait_timeout(state, remaining)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state = guard;
+    }
+}
+
+/// Forget a finished read, in whichever slot holds it. A timed-out read is never finished (its
+/// helper is still inside the OS), so the one-read-per-process rule survives this untouched.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn forget_keyring_read_slot(finished: &KeyringReadSlot) {
+    let same = |slot: &Option<KeyringReadSlot>| {
+        slot.as_ref()
+            .is_some_and(|held| std::sync::Arc::ptr_eq(&held.shared, &finished.shared))
+    };
+    #[cfg(any(test, feature = "test-support"))]
+    if test_keyring_read().is_some() {
+        TEST_KEYRING_READ_SLOT.with(|slot| {
+            let mut borrowed = slot.borrow_mut();
+            if same(&borrowed) {
+                *borrowed = None;
+            }
+        });
+        return;
+    }
+    let mut slot = KEYRING_READ_SLOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if same(&slot) {
+        *slot = None;
     }
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_load() -> Option<String> {
-    #[cfg(any(test, feature = "test-support"))]
-    if let Some(content) = memory_keyring() {
-        return content.filter(|raw| !raw.trim().is_empty());
-    }
+    // The thread-local test seam answers first: it is strictly narrower than the process-wide
+    // memory keyring (one test's thread, never the process), so a parallel test's armed memory
+    // keychain can never bypass a hanging-read probe.
     #[cfg(any(test, feature = "test-support"))]
     if let Some(read) = test_keyring_read() {
         return bounded_keyring_read(read);
     }
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(content) = memory_keyring() {
+        return content.filter(|raw| !raw.trim().is_empty());
+    }
     if crate::platform::keychain_disabled() {
         return None;
     }
-    bounded_keyring_read(|| {
-        keyring_entry()
-            .ok()
+    // The entry carries no thread-local state of its own — it is the service and account names —
+    // but resolving it here keeps even that construction on the caller's thread; only the
+    // blocking Security-framework read runs on the helper.
+    let entry = keyring_entry().ok();
+    bounded_keyring_read(move || {
+        entry
             .and_then(|entry| entry.get_password().ok())
             .filter(|value| !value.trim().is_empty())
     })
@@ -2764,6 +2956,34 @@ mod tests {
             );
         });
         disarm_test_keyring_read();
+    }
+
+    /// Two calls against a read that never answers share the one read and the one budget: about
+    /// 5 seconds in total — never two stacked 5-second waits — and exactly one helper thread.
+    #[test]
+    fn two_calls_share_the_one_read_and_its_one_budget() {
+        arm_test_keyring_read(never_answered_keyring_read);
+        let spawns_before = TEST_KEYRING_READ_SPAWNS.with(|count| count.get());
+        let started = std::time::Instant::now();
+        let first = keyring_load();
+        let second_started = std::time::Instant::now();
+        let second = keyring_load();
+        let second_elapsed = second_started.elapsed();
+        let elapsed = started.elapsed();
+        disarm_test_keyring_read();
+        let spawns = TEST_KEYRING_READ_SPAWNS.with(|count| count.get()) - spawns_before;
+        assert_eq!(first, None);
+        assert_eq!(second, None);
+        assert!(
+            elapsed >= KEYRING_READ_TIMEOUT
+                && elapsed < KEYRING_READ_TIMEOUT + Duration::from_secs(3),
+            "two calls cost the one budget, not two: {elapsed:?}"
+        );
+        assert!(
+            second_elapsed < Duration::from_secs(1),
+            "the second call does not wait again: {second_elapsed:?}"
+        );
+        assert_eq!(spawns, 1, "exactly one helper thread started");
     }
 
     #[test]
