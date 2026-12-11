@@ -1,0 +1,105 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "canvas-0605-sheet",
+  "fingerprint": "fnv1a64:fef55452eadb25dc",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "print-btn",
+      "ok": true,
+      "elapsed_ms": 24
+    },
+    {
+      "id": "open-print",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 969
+    },
+    {
+      "id": "window",
+      "ok": true,
+      "elapsed_ms": 96
+    },
+    {
+      "id": "sheet",
+      "ok": true,
+      "elapsed_ms": 40
+    },
+    {
+      "id": "zoom-fit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 380
+    },
+    {
+      "id": "settle-fit",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "shot-fit",
+      "ok": true,
+      "elapsed_ms": 84,
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/canvas-0605-before/03-sheet-0605/007-shot-fit.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 378
+    },
+    {
+      "id": "settle-100-top",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "shot-100-top",
+      "ok": true,
+      "elapsed_ms": 91,
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/canvas-0605-before/03-sheet-0605/010-shot-100-top.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-bottom",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 765
+    },
+    {
+      "id": "settle-100-bottom",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "shot-100-bottom",
+      "ok": true,
+      "elapsed_ms": 95,
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/canvas-0605-before/03-sheet-0605/013-shot-100-bottom.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "~/BuwizNsh/evidence/e2e/canvas-0605-before/03-sheet-0605/007-shot-fit.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/canvas-0605-before/03-sheet-0605/010-shot-100-top.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/canvas-0605-before/03-sheet-0605/013-shot-100-bottom.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2934
+}
