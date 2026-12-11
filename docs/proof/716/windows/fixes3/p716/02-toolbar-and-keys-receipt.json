@@ -1,0 +1,326 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:963a9ed148da6144",
+ "session_reused": true,
+ "elapsed_ms": 14727,
+ "recipe": "p716-toolbar-keybindings.json",
+ "steps": [
+  {
+   "id": "open",
+   "ok": true,
+   "elapsed_ms": 436
+  },
+  {
+   "id": "print",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 423
+  },
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 80
+  },
+  {
+   "id": "sheet",
+   "ok": true,
+   "elapsed_ms": 421
+  },
+  {
+   "id": "canvas",
+   "ok": true,
+   "elapsed_ms": 55
+  },
+  {
+   "id": "guide-switch",
+   "ok": true,
+   "elapsed_ms": 53
+  },
+  {
+   "id": "settle-fit",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "shot-fit",
+   "ok": true,
+   "elapsed_ms": 292,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\02-toolbar-and-keys\\shot-fit-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 580
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "shot-100",
+   "ok": true,
+   "elapsed_ms": 284,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\02-toolbar-and-keys\\shot-100-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-in-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 722
+  },
+  {
+   "id": "zoom-in-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 528
+  },
+  {
+   "id": "zoom-in-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 568
+  },
+  {
+   "id": "zoom-in-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 560
+  },
+  {
+   "id": "settle-120",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-120",
+   "ok": true,
+   "elapsed_ms": 307,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\02-toolbar-and-keys\\shot-120-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-out-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 442
+  },
+  {
+   "id": "zoom-out-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 483
+  },
+  {
+   "id": "zoom-out-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 437
+  },
+  {
+   "id": "zoom-out-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 429
+  },
+  {
+   "id": "zoom-out-5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 523
+  },
+  {
+   "id": "zoom-out-6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 482
+  },
+  {
+   "id": "zoom-out-7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 438
+  },
+  {
+   "id": "zoom-out-8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 440
+  },
+  {
+   "id": "settle-80",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "shot-80",
+   "ok": true,
+   "elapsed_ms": 295,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\02-toolbar-and-keys\\shot-80-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-fit",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 446
+  },
+  {
+   "id": "settle-fit-2",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "key-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 277
+  },
+  {
+   "id": "settle-key-100",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "shot-key-100",
+   "ok": true,
+   "elapsed_ms": 271,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\02-toolbar-and-keys\\shot-key-100-explicit.png"
+   }
+  },
+  {
+   "id": "key-plus-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 262
+  },
+  {
+   "id": "key-plus-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 270
+  },
+  {
+   "id": "key-plus-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 271
+  },
+  {
+   "id": "key-plus-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 277
+  },
+  {
+   "id": "settle-key-120",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "shot-key-120",
+   "ok": true,
+   "elapsed_ms": 294,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\02-toolbar-and-keys\\shot-key-120-explicit.png"
+   }
+  },
+  {
+   "id": "key-minus-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 267
+  },
+  {
+   "id": "key-minus-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 260
+  },
+  {
+   "id": "key-minus-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 277
+  },
+  {
+   "id": "key-minus-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 281
+  },
+  {
+   "id": "key-minus-5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 269
+  },
+  {
+   "id": "key-minus-6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 281
+  },
+  {
+   "id": "key-minus-7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 267
+  },
+  {
+   "id": "key-minus-8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 268
+  },
+  {
+   "id": "settle-key-80",
+   "ok": true,
+   "elapsed_ms": 3
+  },
+  {
+   "id": "shot-key-80",
+   "ok": true,
+   "elapsed_ms": 293,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\02-toolbar-and-keys\\shot-key-80-explicit.png"
+   }
+  },
+  {
+   "id": "key-fit",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 262
+  },
+  {
+   "id": "settle-key-fit",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "shot-key-fit",
+   "ok": true,
+   "elapsed_ms": 319,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\02-toolbar-and-keys\\shot-key-fit-explicit.png"
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:b0e36fa5a5b3b946",
+  "fnv1a64:f4ec8e75c2743c0c",
+  "fnv1a64:b211f57b1e6ddc99",
+  "fnv1a64:2e7b6cdf0c86744b",
+  "fnv1a64:963a9ed148da6144"
+ ],
+ "split": true,
+ "ok": true
+}

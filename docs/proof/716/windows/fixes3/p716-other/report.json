@@ -1,0 +1,45 @@
+{
+ "suite": "p716-other-suite",
+ "target": "windows",
+ "started": "20261211-194553",
+ "out": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "20a2f4a9",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-other-form",
+   "status": "pass",
+   "ms": 249,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "other-form",
+   "status": "pass",
+   "ms": 10129,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other.json"
+  }
+ ]
+}
