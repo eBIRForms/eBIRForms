@@ -1221,10 +1221,10 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     }
 }
 
-/// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands (one
-/// form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the documents that
-/// come with sheets, and `sheet_document_for` is the one gate: the form, then the document.
-const CANVAS_FORMS: &[&str] = &["2551Q"];
+/// The forms the preview window's canvases draw: BIR Forms 1603Q and 2551Q, until another form's port
+/// lands (one form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the documents
+/// that come with sheets, and `sheet_document_for` is the one gate: the form, then the document.
+const CANVAS_FORMS: &[&str] = &["1603Q", "2551Q"];
 
 /// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
 /// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
@@ -4471,18 +4471,21 @@ mod tests {
     #[test]
     fn only_a_form_the_canvases_draw_is_parsed_for_them() {
         let html = sheet_doc_in_cells(&["Juana Santos"]);
-        // BIR Form 2551Q is drawn on canvases: its document names the form and has the sheets, the value on its page.
-        let drawn = sheet_document_for("2551Q", &html);
-        assert_eq!(drawn.form, "2551Q");
-        assert!(!drawn.sheets.is_empty());
-        let values: Vec<&str> = drawn
-            .sheets
-            .iter()
-            .flat_map(|sheet| &sheet.pages)
-            .flat_map(|page| &page.fields)
-            .map(|field| field.text.as_str())
-            .collect();
-        assert_eq!(values, ["Juana Santos"]);
+        // BIR Forms 1603Q and 2551Q are drawn on canvases: each document names the form and has the sheets,
+        // the value on its page.
+        for form in ["1603Q", "2551Q"] {
+            let drawn = sheet_document_for(form, &html);
+            assert_eq!(drawn.form, form);
+            assert!(!drawn.sheets.is_empty());
+            let values: Vec<&str> = drawn
+                .sheets
+                .iter()
+                .flat_map(|sheet| &sheet.pages)
+                .flat_map(|page| &page.fields)
+                .map(|field| field.text.as_str())
+                .collect();
+            assert_eq!(values, ["Juana Santos"]);
+        }
         // No other form is: a document without sheets, so its window keeps the web view's page or
         // the pictures. The same HTML shows that it is the form that decides.
         for form in ["1701Q", "1601C", "2550Q", "2551M", ""] {
@@ -4490,6 +4493,40 @@ mod tests {
             assert_eq!(kept.form, form);
             assert!(kept.sheets.is_empty(), "{form:?} is not drawn on canvases");
         }
+    }
+
+    #[test]
+    fn sheet_document_for_1603q_returns_two_canvas_pages() {
+        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "full_name": "JUANA SANTOS",
+            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
+            "rdo_code": "039",
+            "line_of_business": "RETAIL",
+            "registered_address": "QUEZON CITY",
+            "zip_code": "1100",
+            "phone": "09123456789",
+            "email": "e2e@example.com",
+            "default_form_type": "2551Qv2018",
+            "taxpayer_type": "Individual"
+        }))
+        .unwrap();
+        let mut draft = bir_core::forms::form_1603q::Form1603QDraft::new_from_profile(&profile, 2026, 1);
+        draft.is_amended = true;
+        draft.any_tax_withheld = Some(true);
+        draft.number_of_attached_sheets = 2;
+        draft.category = Some(bir_core::forms::form_1603q::Form1603QCategory::Private);
+        draft.monetary_value[0] = 65_000.0;
+        draft.tax_remitted_previous = 5_000.0;
+        draft.recompute();
+        let fields = draft.to_print_field_map();
+        let html = bir_print::frozen_html::filled_document("1603q-2018", &fields).unwrap();
+        let prepared = bir_app_api::print_sheet::prepare_html_for("1603q-2018", &html, true);
+        let static_html = bir_app_api::static_html::staticize(&prepared);
+        let doc = sheet_document_for("1603Q", &static_html);
+        assert_eq!(doc.form, "1603Q");
+        assert_eq!(doc.sheets.len(), 2);
+        assert_eq!(doc.sheets[0].pages.len(), 1);
+        assert_eq!(doc.sheets[1].pages.len(), 1);
     }
 
     #[test]
