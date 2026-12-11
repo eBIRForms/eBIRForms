@@ -789,7 +789,6 @@ fn page_type(
 /// "Not applicable" (`Item13Election::NotApplicable`). Inject that third
 /// radio into the on-screen schema so the page can record it. The upload
 /// map is unchanged.
-#[allow(dead_code)]
 fn inject_2551q_not_applicable(form: &mut Value) {
     let Some(parts) = form["parts"].as_array_mut() else {
         return;
@@ -7097,28 +7096,10 @@ fn plan_choice_edits(
                     plain.push((key, ChoiceStep::Fill(value)));
                     continue;
                 }
-                // 1606 and 1706 item 18 are one official radio pair that never
-                // unticks: rows_as_needed writes the false step as a no-op.
-                if unticked
-                    && matches!(
-                        rows_as_needed::cell(kind, &key),
-                        Some(rows_as_needed::Cell::Gate(rows_as_needed::Gate::Overpaid))
-                    )
-                {
-                    plain.push((key, ChoiceStep::Fill(value)));
-                    continue;
-                }
                 // Decision P4-18, judged when the step runs. A box with no
                 // tick of its own to undo (0605's quarter, written by the
                 // host) takes its "false" as the host writes it.
-                let can_untick = (members >= 3
-                    || def
-                        .box_def(&key)
-                        .and_then(|b| b.group.as_deref())
-                        .and_then(|g| def.box_def(g))
-                        .is_some_and(|g| g.required != "required"))
-                    && !true_option_paths(def, &key).is_empty();
-                if can_untick {
+                if members >= 3 && !true_option_paths(def, &key).is_empty() {
                     plain.push((key, ChoiceStep::Untick));
                 } else {
                     plain.push((key, ChoiceStep::Fill(value)));
