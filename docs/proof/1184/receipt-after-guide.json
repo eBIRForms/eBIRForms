@@ -8,13 +8,13 @@
     {
       "id": "win",
       "ok": true,
-      "elapsed_ms": 26
+      "elapsed_ms": 28
     },
     {
       "id": "guide-on",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 376
+      "elapsed_ms": 392
     },
     {
       "id": "after-on",
@@ -25,14 +25,14 @@
       "id": "press-sheets",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2291
+      "elapsed_ms": 2282
     },
     {
       "id": "lit-sheets",
       "ok": true,
-      "elapsed_ms": 186,
+      "elapsed_ms": 141,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/005-lit-sheets.png",
+        "path": "/tmp/2553-after-merged/04-guide-2553/005-lit-sheets.png",
         "ok": true
       }
     },
@@ -40,14 +40,14 @@
       "id": "press-lob",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 5043
+      "elapsed_ms": 5106
     },
     {
       "id": "lit-lob",
       "ok": true,
-      "elapsed_ms": 109,
+      "elapsed_ms": 113,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/007-lit-lob.png",
+        "path": "/tmp/2553-after-merged/04-guide-2553/007-lit-lob.png",
         "ok": true
       }
     },
@@ -55,14 +55,14 @@
       "id": "press-treaty",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 5129
+      "elapsed_ms": 5100
     },
     {
       "id": "lit-treaty",
       "ok": true,
-      "elapsed_ms": 171,
+      "elapsed_ms": 108,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/009-lit-treaty.png",
+        "path": "/tmp/2553-after-merged/04-guide-2553/009-lit-treaty.png",
         "ok": true
       }
     },
@@ -70,14 +70,14 @@
       "id": "press-20b",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 5075
+      "elapsed_ms": 5158
     },
     {
       "id": "lit-20b",
       "ok": true,
-      "elapsed_ms": 129,
+      "elapsed_ms": 152,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/011-lit-20b.png",
+        "path": "/tmp/2553-after-merged/04-guide-2553/011-lit-20b.png",
         "ok": true
       }
     },
@@ -85,36 +85,36 @@
       "id": "guide-off",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 3270
+      "elapsed_ms": 3337
     },
     {
       "id": "after-off",
       "ok": true,
-      "elapsed_ms": 3
+      "elapsed_ms": 23
     },
     {
       "id": "no-box-after",
       "ok": true,
-      "elapsed_ms": 37
+      "elapsed_ms": 104
     }
   ],
   "screenshots": [
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/005-lit-sheets.png",
+      "path": "/tmp/2553-after-merged/04-guide-2553/005-lit-sheets.png",
       "ok": true
     },
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/007-lit-lob.png",
+      "path": "/tmp/2553-after-merged/04-guide-2553/007-lit-lob.png",
       "ok": true
     },
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/009-lit-treaty.png",
+      "path": "/tmp/2553-after-merged/04-guide-2553/009-lit-treaty.png",
       "ok": true
     },
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/011-lit-20b.png",
+      "path": "/tmp/2553-after-merged/04-guide-2553/011-lit-20b.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 21854
+  "elapsed_ms": 22054
 }

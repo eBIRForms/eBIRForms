@@ -8,23 +8,23 @@
     {
       "id": "open",
       "ok": true,
-      "elapsed_ms": 24
+      "elapsed_ms": 23
     },
     {
       "id": "print",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2094
+      "elapsed_ms": 2075
     },
     {
       "id": "win",
       "ok": true,
-      "elapsed_ms": 67
+      "elapsed_ms": 129
     },
     {
       "id": "sheet",
       "ok": true,
-      "elapsed_ms": 35
+      "elapsed_ms": 28
     },
     {
       "id": "zoom-fit",
@@ -35,14 +35,14 @@
     {
       "id": "settle-fit",
       "ok": true,
-      "elapsed_ms": 2
+      "elapsed_ms": 3
     },
     {
       "id": "shot-fit",
       "ok": true,
-      "elapsed_ms": 166,
+      "elapsed_ms": 135,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/03-sheet-2553/007-shot-fit.png",
+        "path": "/tmp/2553-after-merged/03-sheet-2553/007-shot-fit.png",
         "ok": true
       }
     },
@@ -50,32 +50,32 @@
       "id": "zoom-100",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 418
+      "elapsed_ms": 425
     },
     {
       "id": "settle-100",
       "ok": true,
-      "elapsed_ms": 4
+      "elapsed_ms": 2
     },
     {
       "id": "shot-100",
       "ok": true,
-      "elapsed_ms": 147,
+      "elapsed_ms": 116,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/03-sheet-2553/010-shot-100.png",
+        "path": "/tmp/2553-after-merged/03-sheet-2553/010-shot-100.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/03-sheet-2553/007-shot-fit.png",
+      "path": "/tmp/2553-after-merged/03-sheet-2553/007-shot-fit.png",
       "ok": true
     },
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/03-sheet-2553/010-shot-100.png",
+      "path": "/tmp/2553-after-merged/03-sheet-2553/010-shot-100.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 3337
+  "elapsed_ms": 3315
 }
