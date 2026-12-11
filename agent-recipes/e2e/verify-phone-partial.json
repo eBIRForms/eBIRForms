@@ -4,11 +4,19 @@
  "app": "bir-shell",
  "steps": [
   {
+   "id": "keyboard-hide",
+   "op": "system",
+   "action": "keyboard_hide"
+  },
+  {
    "id": "tin-filled",
    "op": "wait_until",
    "target": "verify-tile-tin_id-thumb",
    "timeout_ms": 5000,
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "keyboard-hide"
+   ]
   },
   {
    "id": "phone-partial",
@@ -37,8 +45,9 @@
   },
   {
    "id": "phone-remove-proof",
-   "op": "assert",
+   "op": "wait_until",
    "target": "verify-remove-dialog",
+   "timeout_ms": 5000,
    "screenshot": true,
    "needs": [
     "phone-remove-open"
@@ -70,8 +79,9 @@
   },
   {
    "id": "phone-switch-proof",
-   "op": "assert",
+   "op": "wait_until",
    "target": "verify-switch-dialog",
+   "timeout_ms": 5000,
    "screenshot": true,
    "needs": [
     "phone-switch-open"

@@ -6,7 +6,7 @@ import { Camera } from "nsh-extra";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { toast } from "../../shell";
-import { AppButton, Dialog, Icon, PressCard, Segmented, Text } from "../../ui";
+import { AppButton, Dialog, Icon, PressCard, PressCell, Segmented, Text } from "../../ui";
 import { TOUCH } from "../../ui/look";
 import {
   PAPER_LABEL,
@@ -39,7 +39,7 @@ function PaperTile(props: {
   const filled = () => Boolean(paper());
   const border = () => (props.missing && !filled() ? "border-danger border-dashed" : filled() ? "border-border" : "border-dashed");
   return (
-    <View ref={props.tileRef} testID={props.testID} class="min-w-0 flex-1" style={{ minWidth: 150 }}>
+    <View ref={props.tileRef} testID={props.testID} class="min-w-0 flex-1" style={{ minWidth: 220 }}>
       <If
         when={filled()}
         else={
@@ -309,13 +309,15 @@ export function VerifyTinSection(props: {
         <Each of={visible()} key={(kind) => kind}>{(kind) => tile(kind())}</Each>
       </View>
       <If when={!business() && !state().nationalOpen}>
-        <AppButton
+        <PressCell
           label="+ National ID (optional, makes the check stronger)"
-          variant="ghost"
-          size="sm"
           testID="verify-national-open"
+          class="items-center justify-center px-2 py-2"
+          style={{ minHeight: 44 }}
           onPress={() => props.draft.patch({ nationalOpen: true })}
-        />
+        >
+          <Text variant="metaStrong" tone="fg2" class="text-center">+ National ID (optional, makes the check stronger)</Text>
+        </PressCell>
       </If>
       <If when={partial()}>
         <Text variant="meta" tone="danger" testID="verify-missing-helper">{props.draft.missingHelper(props.type, business())}</Text>

@@ -57,7 +57,11 @@
    "name": "verify-partial",
    "desktop": "verify-desktop-partial.json",
    "phone": "verify-phone-partial.json",
-   "required": true
+   "required": true,
+   "needs_feature": {
+    "ios": "system.keyboard_hide",
+    "android": "system.keyboard_hide"
+   }
   },
   {
    "name": "verify-tin-paper-after-switch",
