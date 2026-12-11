@@ -799,7 +799,6 @@ pub(crate) fn claim_thread_spawn_count() -> u64 {
 /// replaces it instead of no-oping into a phase nothing will ever commit (item 5).
 static LIVE_CLAIMS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
-/// Whether the epoch's claim thread is still alive.
 /// Whether a same-owner claim thread is live right now — the state in which a Look again must not
 /// start a second claim (the live one is itself on its way through the legacy evidence). The retry
 /// checks this BEFORE staging, so the person gets a try-again answer instead of a silent no-op.
@@ -808,6 +807,7 @@ pub(crate) fn opening_claim_alive() -> bool {
     matches!(session.phase, Phase::Opening { .. }) && claim_thread_alive(session.epoch)
 }
 
+/// Whether the epoch's claim thread is still alive.
 fn claim_thread_alive(epoch: u64) -> bool {
     lock(&LIVE_CLAIMS).contains(&epoch)
 }
@@ -4029,7 +4029,17 @@ mod tests {
         let owner_a = seed_stored("user-a", false);
         create_device_store(&scratch);
         permit_claim_threads();
+        // The pause is cleared by a guard, not only at the test's end: a failing assert
+        // unwinds through the guard, so one failure never leaves every claim thread in the
+        // test binary parked behind a flag nobody clears.
+        struct PauseClear;
+        impl Drop for PauseClear {
+            fn drop(&mut self) {
+                PAUSE_CLAIM.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
         PAUSE_CLAIM.store(true, std::sync::atomic::Ordering::SeqCst);
+        let pause_clear = PauseClear;
         begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
         let spawns_after_first = CLAIM_THREAD_SPAWNS.load(std::sync::atomic::Ordering::SeqCst);
         assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
@@ -4045,7 +4055,7 @@ mod tests {
             "no second claim thread started"
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
-        PAUSE_CLAIM.store(false, std::sync::atomic::Ordering::SeqCst);
+        drop(pause_clear);
         join_claim_threads();
         assert_eq!(snapshot().phase_kind, PhaseKind::Open);
         assert!(

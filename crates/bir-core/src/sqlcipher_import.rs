@@ -161,9 +161,11 @@ pub fn stage_here() -> Result<Staged, ImportError> {
     stage(&source_dir, &layout, bounded_key(OPEN_KEY_TIMEOUT))
 }
 
-/// The retry a person asks for (the menu item, the offer's Add): a recorded refusal is cleared first,
+/// The retry a person asks for (the palette's "Look again"): a recorded refusal is cleared first,
 /// so the key is asked again even though the database is unchanged, and the keychain may take long
-/// enough for the person to answer its prompt.
+/// enough for the person to answer its prompt. It is the ONLY clearer of a refusal: the offer's Add
+/// is about the offered file, so an ordinary open after it still finds the refusal recorded and the
+/// keychain is never prompted for what nobody asked.
 pub fn retry_here() -> Result<Staged, ImportError> {
     let Some((source_dir, layout)) = install() else {
         return Ok(Staged::Nothing);
@@ -244,6 +246,26 @@ pub fn stage(
     if exists(&layout.legacy_database())? {
         return Ok(Staged::LegacyPresent);
     }
+    let source_text = source.to_string_lossy().into_owned();
+    // Stat first, read never when nothing changed: the marker holds the lengths and modification
+    // times of the database AND its WAL, so a match here is the same database — no byte of what can
+    // be a large file is read, nothing is hashed, and the marker is not rewritten. Only when the
+    // metadata differs is the content read and hashed, so a rewrite of the same bytes (or a marker
+    // an older version wrote without the WAL's stat) is still the same database.
+    let main_stat = fs::symlink_metadata(&source)?;
+    let (wal_len_stat, wal_modified_stat) = wal_stat(&source);
+    let marker = read_marker(layout).filter(|marker| marker.source == source_text);
+    if let Some(marker) = &marker
+        && marker.len == main_stat.len()
+        && marker.modified == modified_text(&main_stat)
+        && marker.wal_len == wal_len_stat
+        && marker.wal_modified == wal_modified_stat
+    {
+        return Ok(match marker.outcome {
+            Outcome::Staged => Staged::AlreadyStaged,
+            Outcome::Refused { .. } => Staged::KeyRefused,
+        });
+    }
     // 0.1.x can still be running and writing: the main file and the WAL are read apart, so the main
     // file is re-checked after the WAL is read and the pair read again when it changed. A database
     // that keeps changing is left for the next open, its committed content never half-read.
@@ -258,7 +280,6 @@ pub fn stage(
         tracing::info!("the first app's folder holds a plain database; nothing to decrypt");
         return Ok(Staged::Nothing);
     }
-    let source_text = source.to_string_lossy().into_owned();
     let hashes = std::sync::OnceLock::new();
     let hashes = |bytes: &[u8], wal: &Option<Vec<u8>>| {
         hashes
@@ -285,26 +306,13 @@ pub fn stage(
             outcome,
         }
     };
-    if let Some(marker) = read_marker(layout)
-        && marker.source == source_text
-    {
-        // Lengths and modification times first — a match costs no hashing of what can be a large
-        // database. Only when one differs are the content hashes computed and compared, so a rewrite
-        // of the same bytes is still the same database.
-        let unchanged = if marker.len == meta.len()
-            && marker.modified == modified_text(&meta)
-            && marker.wal_len == wal_len
-            && marker.wal_modified == wal_modified
-        {
-            true
-        } else {
-            let (sha256, wal_sha256) = hashes(&bytes, &wal);
-            marker.sha256 == sha256 && marker.wal_sha256 == wal_sha256
-        };
-        if unchanged {
-            // The same content as before, whatever the modification times say. The refresh write
-            // upgrades an older marker with the WAL's length and time; its failure is only logged —
-            // the content answer stands either way.
+    if let Some(marker) = &marker {
+        let (sha256, wal_sha256) = hashes(&bytes, &wal);
+        if marker.sha256 == sha256 && marker.wal_sha256 == wal_sha256 {
+            // The same content under drifted metadata (a rewrite of the same bytes, or an older
+            // marker without the WAL's stat). The refresh write brings the marker to the current
+            // stat so the next open is stat-only; its failure is only logged — the content answer
+            // stands either way.
             match marker.outcome {
                 Outcome::Staged => {
                     refresh_marker(layout, &fingerprint(Outcome::Staged));
@@ -393,6 +401,17 @@ fn record_refusal(layout: &Layout, fingerprint: &impl Fn(Outcome) -> Marker, err
     }
 }
 
+/// The WAL's length and modification time for the marker's cheap comparison (0 and empty when there
+/// is no WAL): a stat only, never a read.
+fn wal_stat(source: &Path) -> (u64, String) {
+    let mut name = source.as_os_str().to_owned();
+    name.push("-wal");
+    match fs::symlink_metadata(PathBuf::from(name)) {
+        Ok(meta) if meta.is_file() => (meta.len(), modified_text(&meta)),
+        _ => (0, String::new()),
+    }
+}
+
 /// The main file and its WAL as one snapshot, with the WAL's length and modification time for the
 /// marker's cheap comparison (empty when there is no WAL): the main file's stat is re-checked after
 /// the WAL is read and the pair read again when it changed, up to three times. `None`: it kept
@@ -401,17 +420,11 @@ fn record_refusal(layout: &Layout, fingerprint: &impl Fn(Outcome) -> Marker, err
 fn read_snapshot(
     source: &Path,
 ) -> Result<Option<(fs::Metadata, Vec<u8>, Option<Vec<u8>>, u64, String)>, ImportError> {
-    let mut name = source.as_os_str().to_owned();
-    name.push("-wal");
-    let wal_path = PathBuf::from(name);
     for _ in 0..3 {
         let meta = fs::symlink_metadata(source)?;
         let bytes = fs::read(source)?;
         let wal = read_wal(source)?;
-        let (wal_len, wal_modified) = match fs::symlink_metadata(&wal_path) {
-            Ok(meta) if meta.is_file() => (meta.len(), modified_text(&meta)),
-            _ => (0, String::new()),
-        };
+        let (wal_len, wal_modified) = wal_stat(source);
         let after = fs::symlink_metadata(source)?;
         if after.len() == meta.len() && modified_text(&after) == modified_text(&meta) {
             return Ok(Some((meta, bytes, wal, wal_len, wal_modified)));
@@ -965,6 +978,41 @@ mod tests {
             Staged::AlreadyStaged
         );
         assert!(!scratch.layout.legacy_database().exists());
+    }
+
+    /// An unchanged database costs no reading and no marker write: the marker's lengths and
+    /// modification times answer before a byte is read. The source files are made unreadable, so
+    /// any read fails the staging outright, and the marker's own modification time proves it was
+    /// not rewritten.
+    #[test]
+    fn an_unchanged_database_is_not_read_again_and_the_marker_not_rewritten() {
+        let scratch = scratch();
+        stage(&scratch.old, &scratch.layout, fixture_key).unwrap();
+        let aside = scratch.layout.device_dir().join("bir_data.db.claimed");
+        fs::rename(scratch.layout.legacy_database(), &aside).unwrap();
+        let marker = scratch.layout.device_dir().join(MARKER_FILE);
+        let marker_stamped = fs::metadata(&marker).unwrap().modified().unwrap();
+        let mut unreadable = fs::metadata(scratch.old.join(ROOM_DB_FILE))
+            .unwrap()
+            .permissions();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            unreadable.set_mode(0o000);
+        }
+        fs::set_permissions(scratch.old.join(ROOM_DB_FILE), unreadable.clone()).unwrap();
+        fs::set_permissions(scratch.old.join("bir_data.db-wal"), unreadable).unwrap();
+        let never = |_: &Path| -> Result<String, KeyError> { panic!("the key is not asked for") };
+        assert_eq!(
+            stage(&scratch.old, &scratch.layout, never).unwrap(),
+            Staged::AlreadyStaged,
+            "the unchanged answer comes from the stat, with the database itself unreadable"
+        );
+        assert_eq!(
+            fs::metadata(&marker).unwrap().modified().unwrap(),
+            marker_stamped,
+            "an unchanged marker is not rewritten"
+        );
     }
 
     #[test]

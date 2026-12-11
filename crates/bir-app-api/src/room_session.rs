@@ -20,9 +20,11 @@ export function migration_state(): {
 export function migration_try_again(): void;
 /** "Look again for the first app's data" (the palette action): clears a recorded keychain refusal and
  *  retries the staging with the person present (the store may prompt, bounded), then re-runs the account
- *  open so a staged database is claimed or offered. kind: staged (something is or was decrypted there),
- *  none (nothing to stage), refused (the key read failed again), error. */
-export function legacy_first_app_retry(): Promise<{ kind: "staged" | "none" | "refused" | "busy" | "error"; detail: string; opened: boolean }>;
+ *  open so a staged database is claimed or offered. kind: staged (the first app's data was decrypted
+ *  now), present (a legacy file already waits there — nothing of the first app's was staged), none
+ *  (nothing to stage), refused (the key read failed again), error. opened says the account open was
+ *  asked again because evidence waits at the legacy path. */
+export function legacy_first_app_retry(): Promise<{ kind: "staged" | "present" | "none" | "refused" | "busy" | "error"; detail: string; opened: boolean }>;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
 export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
@@ -198,9 +200,11 @@ fn legacy_first_app_retry_work() -> HostResult {
             "staged",
             "the first app's data was found and decrypted".to_owned(),
         ),
-        Staged::AlreadyStaged | Staged::LegacyPresent => {
-            ("staged", "the first app's data is already there".to_owned())
-        }
+        Staged::AlreadyStaged => ("staged", "the first app's data is already there".to_owned()),
+        Staged::LegacyPresent => (
+            "present",
+            "a legacy file is already there; nothing of the first app's was staged".to_owned(),
+        ),
         Staged::KeyRefused => (
             "refused",
             "the key could not be read; nothing was decrypted".to_owned(),
@@ -618,11 +622,10 @@ fn empty_counts() -> HostObject {
 }
 
 fn migration_offer_add() -> HostResult {
-    // The offer's Add is a person's action: a keychain refusal recorded against the first app's
-    // database is cleared, so the encrypted database is asked after again once this file's claim
-    // is done — never on an account open of its own. What it stages waits for the next open, which
-    // the answer's reload reaches.
-    let _ = bir_core::sqlcipher_import::retry_here();
+    // The offer's Add is not the first app's retry: a keychain refusal recorded against the
+    // first app's database is cleared ONLY by the palette's "Look again" (legacy_first_app_retry),
+    // so the next ordinary open after an Add finds the marker as the refusal left it and no
+    // keychain prompt appears that nobody asked for.
     let stored = bir_core::cloud_account::load_stored_account()
         .map_err(|error| HostError::new(error.to_string()))?
         .ok_or_else(|| HostError::new("no one is signed in"))?;
@@ -2238,6 +2241,60 @@ mod tests {
                 .iter()
                 .any(|taxpayer| taxpayer.taxpayer.tin_root == "723456788"),
             "Add did not group the offered profile into the taxpayer list Home reads"
+        );
+    }
+
+    /// Add is not the first app's retry: a keychain refusal recorded against the first app's
+    /// database survives it, and the next ordinary open answers from the marker without ever
+    /// asking the key — no keychain prompt appears that nobody asked for. Only the palette's
+    /// "Look again" clears a refusal.
+    #[test]
+    fn add_leaves_a_first_app_refusal_recorded_and_the_reopen_never_asks_the_key() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        // The first app's encrypted database, its key already refused: a definitive answer is
+        // recorded in the marker against the content's fingerprint. The offered legacy file steps
+        // aside for the recording, since its presence answers the staging before the key is asked.
+        let first_app = scratch.layout.device_dir().join("first-app-source");
+        std::fs::create_dir_all(&first_app).unwrap();
+        std::fs::write(
+            first_app.join("bir_data.db"),
+            b"not a plain database, not readable here",
+        )
+        .unwrap();
+        let aside = scratch.layout.device_dir().join("legacy-aside");
+        std::fs::rename(scratch.layout.legacy_database(), &aside).unwrap();
+        let definitive = |_: &std::path::Path| -> Result<String, bir_core::sqlcipher_import::KeyError> {
+            Err(bir_core::sqlcipher_import::KeyError::Definitive(
+                "the keychain holds no key for it".to_owned(),
+            ))
+        };
+        assert!(matches!(
+            bir_core::sqlcipher_import::stage(&first_app, &scratch.layout, definitive),
+            Err(bir_core::sqlcipher_import::ImportError::Key(_))
+        ));
+        std::fs::rename(&aside, scratch.layout.legacy_database()).unwrap();
+        let marker = scratch.layout.device_dir().join("sqlcipher-import.json");
+        let recorded = std::fs::read(&marker).expect("the refusal is recorded");
+        offer_answer("add").expect("Add answers the offer");
+        assert!(
+            !scratch.layout.legacy_database().is_file(),
+            "the consumed legacy file is set aside, so the next open's staging runs"
+        );
+        assert_eq!(
+            std::fs::read(&marker).unwrap(),
+            recorded,
+            "Add left the first app's refusal recorded"
+        );
+        // The reopen: the marker answers, the key is never asked.
+        let never = |_: &std::path::Path| -> Result<String, bir_core::sqlcipher_import::KeyError> {
+            panic!("the key is not asked for")
+        };
+        assert_eq!(
+            bir_core::sqlcipher_import::stage(&first_app, &scratch.layout, never).unwrap(),
+            bir_core::sqlcipher_import::Staged::KeyRefused
         );
     }
 
