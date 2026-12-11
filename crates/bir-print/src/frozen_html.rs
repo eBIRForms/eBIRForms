@@ -3475,7 +3475,7 @@ fn money_comb_values(
         return rect();
     }
     let signed = signed_digits(negative, &peso, &cents, style);
-    let Some((peso_values, _)) = right_aligned_slot_values(*gap, &signed, false) else {
+    let Some(peso_values) = right_aligned_slot_values(*gap, &signed) else {
         return rect();
     };
     let mut out: Vec<(usize, String)> = ordered[..*gap].iter().copied().zip(peso_values).collect();
@@ -4786,30 +4786,16 @@ fn signed_digits(negative: bool, digits: &str, cents: &str, style: NegativeStyle
     style.sign(digits)
 }
 
-fn right_aligned_slot_values(
-    slots: usize,
-    digits: &str,
-    negative: bool,
-) -> Option<(Vec<String>, bool)> {
+fn right_aligned_slot_values(slots: usize, digits: &str) -> Option<Vec<String>> {
     if digits.len() > slots {
         return None;
     }
     let pad = slots - digits.len();
     let mut values = vec![String::new(); slots];
-    let minus_outside = if negative {
-        if pad > 0 {
-            values[pad - 1] = "-".to_string();
-            false
-        } else {
-            true
-        }
-    } else {
-        false
-    };
     for (offset, ch) in digits.chars().enumerate() {
         values[pad + offset] = ch.to_string();
     }
-    Some((values, minus_outside))
+    Some(values)
 }
 
 #[allow(dead_code)]
@@ -4860,9 +4846,12 @@ fn fill_money_joins_with_sheet(
             let zero = raw_peso.chars().chain(cents.chars()).all(|ch| ch == '0');
             let parenthesized =
                 *negative && !zero && join.negative_style == NegativeStyle::Parentheses;
-            // A zero amount prints unsigned in the boxes, as `signed_digits`
-            // documents for the minus style's other paths.
-            (!parenthesized).then(|| (*negative && !zero, raw_peso.clone(), cents.clone()))
+            (!parenthesized).then(|| {
+                (
+                    signed_digits(*negative, raw_peso, cents, join.negative_style),
+                    cents.clone(),
+                )
+            })
         });
         for cells in &join.cells {
             let Some(peso_indices) = grouped.get(cells.peso_html_id.as_str()) else {
@@ -4903,22 +4892,19 @@ fn fill_money_joins_with_sheet(
                 }
                 None => None,
             };
-            if let (Some((negative, peso, cents)), Some(cent_ordered)) = (&boxes, &cent_ordered) {
-                let slot_result = (cent_ordered.len() == 2)
-                    .then(|| right_aligned_slot_values(peso_ordered.len(), peso, *negative))
+            if let (Some((peso, cents)), Some(cent_ordered)) = (&boxes, &cent_ordered) {
+                let peso_values = (cent_ordered.len() == 2)
+                    .then(|| right_aligned_slot_values(peso_ordered.len(), peso))
                     .flatten()
                     .filter(|_| !forced.contains(&cells.peso_html_id));
-                if let Some((peso_values, minus_outside)) = slot_result {
+                if let Some(peso_values) = peso_values {
                     for (offset, &index) in peso_ordered.iter().enumerate() {
                         let writer = (offset == 0).then_some(value.as_str());
-                        let mut val = set_value(tags[index].tag, &peso_values[offset], writer);
-                        if offset == 0 && minus_outside {
-                            val.insert_str(
-                                0,
-                                "<span class=\"fi fs fc\" style=\"position:absolute;left:-9pt;top:0.48pt;width:8pt;height:17.28pt;font-size:8.52pt;font-weight:700\">-</span>",
-                            );
-                        }
-                        replacements.push((tags[index].start, tags[index].end, val));
+                        replacements.push((
+                            tags[index].start,
+                            tags[index].end,
+                            set_value(tags[index].tag, &peso_values[offset], writer),
+                        ));
                     }
                     for (offset, &index) in cent_ordered.iter().enumerate() {
                         let ch = cents
@@ -5028,9 +5014,9 @@ fn fill_peso_joins_with_sheet(
             let ordered = ordered_comb_indices(&tags, indices);
             let text = match &print {
                 PesoPrint::Boxes(pesos) => {
-                    let fit = right_aligned_slot_values(ordered.len(), pesos, false)
+                    let fit = right_aligned_slot_values(ordered.len(), pesos)
                         .filter(|_| !forced.contains(html_id.as_str()));
-                    if let Some((values, _)) = fit {
+                    if let Some(values) = fit {
                         for (offset, index) in ordered.into_iter().enumerate() {
                             let writer = (offset == 0).then_some(value.as_str());
                             replacements.push((
@@ -10627,10 +10613,9 @@ no bundle
         let doc = super::fill_money_joins(&html, &fields, &joins);
         assert_eq!(
             comb_values(&doc, "p"),
-            ["1", "2", "3", "4", "5", "6", "7", "8"],
-            "all 8 digits fit in boxes, minus goes outside"
+            vec![String::new(); 8],
+            "no room for '-'"
         );
-        assert!(doc.contains("position:absolute;left:-9pt"));
     }
 
     #[test]

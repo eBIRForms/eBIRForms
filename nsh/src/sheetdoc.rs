@@ -1361,16 +1361,13 @@ mod tests {
         ));
         let doc = parse(&html);
         let page = &doc.sheets[0].pages[0];
-        let item19_slots: Vec<&Text> = page
+        let item19 = page
             .fields
             .iter()
-            .filter(|f| f.id.starts_with("p1c71"))
-            .collect();
-        assert_eq!(item19_slots.len(), 12, "Item 19 12-digit negative amount must populate all 12 comb boxes");
-        let minus_outside = page.fields.iter().find(|f| f.text == "-" && f.x < item19_slots[0].x);
-        assert!(minus_outside.is_some(), "minus sign must be placed outside to the left of slot 0");
-        let minus = minus_outside.unwrap();
-        assert!((minus.y - item19_slots[0].y).abs() < 5.0, "minus sign must be on the same vertical line as item 19: {} vs {}", minus.y, item19_slots[0].y);
+            .find(|f| f.text.contains("-299,999,999,999.99"))
+            .expect("Item 19 overwide amount must be present in doc");
+        assert_eq!(item19.align, 2, "overwide amount must be right-aligned");
+        assert!(item19.w > 90.0, "overwide amount must span across both pesos and centavos: got {}", item19.w);
 
         // Test Rule 6 multi-line specify strip (Line 1 in cell, Line 2 and Line 3 on strip)
         draft.other_tax_credit = 500.0;
