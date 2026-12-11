@@ -8,9 +8,9 @@
     {
       "id": "empty-proof",
       "ok": true,
-      "elapsed_ms": 105,
+      "elapsed_ms": 106,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-052428/04-verify-start/001-empty-proof.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/04-verify-start/001-empty-proof.png",
         "ok": true
       }
     },
@@ -18,14 +18,14 @@
       "id": "method-open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 610
+      "elapsed_ms": 603
     },
     {
       "id": "method-proof",
       "ok": true,
-      "elapsed_ms": 138,
+      "elapsed_ms": 140,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-052428/04-verify-start/003-method-proof.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/04-verify-start/003-method-proof.png",
         "ok": true
       }
     },
@@ -33,31 +33,31 @@
       "id": "use-phone",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 422
+      "elapsed_ms": 399
     },
     {
       "id": "qr-proof",
       "ok": true,
-      "elapsed_ms": 161,
+      "elapsed_ms": 152,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-052428/04-verify-start/005-qr-proof.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/04-verify-start/005-qr-proof.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-052428/04-verify-start/001-empty-proof.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/04-verify-start/001-empty-proof.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-052428/04-verify-start/003-method-proof.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/04-verify-start/003-method-proof.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-052428/04-verify-start/005-qr-proof.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/04-verify-start/005-qr-proof.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 1438
+  "elapsed_ms": 1401
 }
