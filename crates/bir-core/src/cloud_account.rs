@@ -1658,6 +1658,33 @@ fn memory_keyring_write(content: Option<String>) -> bool {
     armed
 }
 
+// Test seam for the bounded OS read: when armed, this function answers instead of the real
+// keychain, so a test can prove a read that never answers is cut off inside the bound without
+// ever touching the OS store. Thread-local, because the tests run in parallel threads of one
+// process: one test's armed read never answers another test's call. `None` is disarmed.
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static TEST_KEYRING_READ: std::cell::Cell<Option<fn() -> Option<String>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn test_keyring_read() -> Option<fn() -> Option<String>> {
+    TEST_KEYRING_READ.with(|read| read.get())
+}
+
+/// Arm the substitute OS keychain read for this thread's test;
+/// [`disarm_test_keyring_read`] restores the real one.
+#[cfg(any(test, feature = "test-support"))]
+pub fn arm_test_keyring_read(read: fn() -> Option<String>) {
+    TEST_KEYRING_READ.with(|slot| slot.set(Some(read)));
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn disarm_test_keyring_read() {
+    TEST_KEYRING_READ.with(|slot| slot.set(None));
+}
+
 /// Arm the in-memory keychain (empty) for a test. The test disarms it with
 /// [`disarm_memory_keyring`], or the next arm starts empty again.
 #[cfg(any(test, feature = "test-support"))]
@@ -1674,20 +1701,56 @@ pub fn disarm_memory_keyring() {
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
 }
 
+/// How long the OS keychain may take to answer the sign-in read. A store that is well answers in
+/// milliseconds; this bound only cuts off one that prompts or hangs (a locked login keychain, a
+/// Linux Secret Service prompt), so the account open is never held up for it: the read is treated
+/// as unreadable and the private file answers instead. The helper thread is detached; a store that
+/// never answers leaves it parked inside the OS call, and its late answer is dropped, never used —
+/// by the time it could arrive the file has already spoken for this open.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const KEYRING_READ_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// One OS keychain read, bounded: `read` runs on a helper thread and its answer is used only when
+/// it arrives within [`KEYRING_READ_TIMEOUT`]. Never park the caller inside the OS call: on macOS a
+/// locked login keychain holds the read in securityd while its prompt waits, and the engine thread
+/// reads the sign-in before the first window exists.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn bounded_keyring_read(read: impl FnOnce() -> Option<String> + Send + 'static) -> Option<String> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = send.send(read());
+    });
+    match receive.recv_timeout(KEYRING_READ_TIMEOUT) {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::warn!(
+                "the OS keychain did not answer the sign-in read within {} seconds ({error}); the saved-account file answers instead",
+                KEYRING_READ_TIMEOUT.as_secs()
+            );
+            None
+        }
+    }
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_load() -> Option<String> {
     #[cfg(any(test, feature = "test-support"))]
     if let Some(content) = memory_keyring() {
         return content.filter(|raw| !raw.trim().is_empty());
     }
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(read) = test_keyring_read() {
+        return bounded_keyring_read(read);
+    }
     if crate::platform::keychain_disabled() {
         return None;
     }
-    let entry = keyring_entry().ok()?;
-    match entry.get_password() {
-        Ok(value) if !value.trim().is_empty() => Some(value),
-        _ => None,
-    }
+    bounded_keyring_read(|| {
+        keyring_entry()
+            .ok()
+            .and_then(|entry| entry.get_password().ok())
+            .filter(|value| !value.trim().is_empty())
+    })
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -2650,6 +2713,68 @@ mod tests {
             assert!(load_stored_account().unwrap().is_none());
             assert!(!path.exists());
         });
+    }
+
+    /// The proof machine's locked-keychain hang: the engine thread parked inside
+    /// `SecKeychainFindGenericPassword` before the first window existed, and the open never
+    /// happened. A read that never answers must be cut off inside the bound, so the open goes on
+    /// without it.
+    fn never_answered_keyring_read() -> Option<String> {
+        loop {
+            std::thread::park();
+        }
+    }
+
+    #[test]
+    fn a_keychain_read_that_never_answers_is_cut_off_inside_the_bound() {
+        arm_test_keyring_read(never_answered_keyring_read);
+        let started = std::time::Instant::now();
+        let answer = keyring_load();
+        let elapsed = started.elapsed();
+        disarm_test_keyring_read();
+        assert_eq!(answer, None, "a read that never answers is unreadable");
+        assert!(
+            elapsed >= KEYRING_READ_TIMEOUT,
+            "the caller really waited out the bound, not a quick error: {elapsed:?}"
+        );
+        assert!(
+            elapsed < KEYRING_READ_TIMEOUT + Duration::from_secs(3),
+            "cut off inside the bound: {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn the_saved_account_file_answers_while_the_keychain_hangs() {
+        arm_test_keyring_read(never_answered_keyring_read);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(ACCOUNT_FILE_NAME);
+        crate::test_env::with_var_scoped(ENV_ACCOUNT_FILE, Some(path.to_str().unwrap()), || {
+            let stored = StoredAccount::from_secrets(&secrets());
+            save_stored_account(&stored).unwrap();
+            let started = std::time::Instant::now();
+            let loaded = load_stored_account()
+                .unwrap()
+                .expect("the file answers while the keychain hangs");
+            let elapsed = started.elapsed();
+            disarm_test_keyring_read();
+            assert_eq!(loaded.refresh_token, "refresh-secret");
+            assert!(
+                elapsed < KEYRING_READ_TIMEOUT + Duration::from_secs(3),
+                "the open is not held up for the keychain: {elapsed:?}"
+            );
+        });
+        disarm_test_keyring_read();
+    }
+
+    #[test]
+    fn a_keychain_read_that_answers_in_time_is_used() {
+        fn quick_read() -> Option<String> {
+            Some("quick".into())
+        }
+        arm_test_keyring_read(quick_read);
+        let answer = keyring_load();
+        disarm_test_keyring_read();
+        assert_eq!(answer.as_deref(), Some("quick"));
     }
 
     #[test]
