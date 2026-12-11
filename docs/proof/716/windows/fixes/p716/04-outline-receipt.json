@@ -1,0 +1,67 @@
+{
+ "v": 1,
+ "ok": true,
+ "recipe": "e2e-p716-hover",
+ "fingerprint": "fnv1a64:2bcb5aef33d58213",
+ "session_reused": true,
+ "steps": [
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 73
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 433
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "guide-on",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 440
+  },
+  {
+   "id": "after-on",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "travel",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 908
+  },
+  {
+   "id": "outline",
+   "ok": true,
+   "elapsed_ms": 75
+  },
+  {
+   "id": "shot-outline",
+   "ok": true,
+   "elapsed_ms": 284,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix716-evidence\\04-outline\\shot-outline-explicit.png"
+   }
+  },
+  {
+   "id": "guide-off",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 426
+  },
+  {
+   "id": "no-box-after",
+   "ok": true,
+   "elapsed_ms": 77
+  }
+ ],
+ "elapsed_ms": 2726
+}
