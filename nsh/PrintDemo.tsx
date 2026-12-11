@@ -83,8 +83,6 @@ function Demo() {
         <Text testID="px-title">{`title: ${current()?.title ?? "none"}`}</Text>
         <Text testID="px-loads">{`page loads: ${current()?.loads ?? 0}`}</Text>
         <Text testID="px-key">{`key: ${current()?.key ?? "none"}`}</Text>
-        <Text testID="px-move">{`move ${app.route().seq}`}</Text>
-        <Text testID="px-guide-line">{guide()}</Text>
         <Text testID="px-saved">{saved()}</Text>
         <Text testID="px-read">{read()}</Text>
         <View class="flex-row gap-2">
@@ -96,20 +94,6 @@ function Demo() {
           </Button>
           <Button testID="px-open-q2" onPress={() => app.openReturn({ tin: DEMO.tin, code: "2551Q", year: 2026, period: 2 })}>
             <Text>Test: open the Q2 return</Text>
-          </Button>
-          <Button testID="px-reopen" onPress={() => app.openReturn({ tin: DEMO.tin, code: "2551Q", year: 2026, period: 3, openParts: [0] })}>
-            <Text>Test: open the 2551Q again</Text>
-          </Button>
-          <Button
-            testID="px-guide"
-            onPress={() => {
-              const key = current()?.key;
-              const target = key ? resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1") : null;
-              const clicked = key && target ? focusPreviewTarget(key, target) : false;
-              guide.set(`guide ${++guideAsked} at move ${app.route().seq}: ${target ? `hover ${target.rowId}, click ${clicked}` : "no page answers"}`);
-            }}
-          >
-            <Text>Test: Form guide</Text>
           </Button>
           <Button
             testID="px-switch"
@@ -146,6 +130,24 @@ function Demo() {
           >
             <Text>Test: read PDF</Text>
           </Button>
+        </View>
+        <View class="flex-row items-center gap-2">
+          <Button testID="px-reopen" onPress={() => app.openReturn({ tin: DEMO.tin, code: "2551Q", year: 2026, period: 3, openParts: [0] })}>
+            <Text>Test: open the 2551Q again</Text>
+          </Button>
+          <Button
+            testID="px-guide"
+            onPress={() => {
+              const key = current()?.key;
+              const target = key ? resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1") : null;
+              const clicked = key && target ? focusPreviewTarget(key, target) : false;
+              guide.set(`guide ${++guideAsked} at move ${app.route().seq}: ${target ? `hover ${target.rowId}, click ${clicked}` : "no page answers"}`);
+            }}
+          >
+            <Text>Test: Form guide</Text>
+          </Button>
+          <Text testID="px-move">{`move ${app.route().seq}`}</Text>
+          <Text testID="px-guide-line">{guide()}</Text>
         </View>
       </View>
     </View>
