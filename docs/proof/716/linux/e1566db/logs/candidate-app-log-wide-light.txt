@@ -1,0 +1,42 @@
+2026-12-11T07:47:24.978132Z  INFO bir_core::logging: 🔍 Tracing initialized (developer_mode: false)
+2026-12-11T07:47:24.981650Z  INFO nsh_app_ebirforms::door: eBIRForms started
+2026-12-11T07:47:25.100889Z  INFO bir_core::db::migrations: Applying database migration v1
+2026-12-11T07:47:25.103050Z  INFO bir_core::db::migrations: Applying database migration v2
+2026-12-11T07:47:25.103148Z  INFO bir_core::db::migrations: Applying database migration v3
+2026-12-11T07:47:25.103257Z  INFO bir_core::db::migrations: Applying database migration v4
+2026-12-11T07:47:25.103303Z  INFO bir_core::db::migrations: Applying database migration v5
+2026-12-11T07:47:25.103622Z  INFO bir_core::db::migrations: v5 migration: added period_key column to form_drafts
+2026-12-11T07:47:25.103661Z  INFO bir_core::db::migrations: Applying database migration v6
+2026-12-11T07:47:25.103687Z  INFO bir_core::db::migrations: Applying database migration v7
+2026-12-11T07:47:25.103877Z  INFO bir_core::db::migrations: Applying database migration v8
+2026-12-11T07:47:25.103914Z  INFO bir_core::db::migrations: Applying database migration v9
+2026-12-11T07:47:25.103945Z  INFO bir_core::db::migrations: Applying database migration v10
+2026-12-11T07:47:25.104157Z  INFO bir_core::db::migrations: Applying database migration v11
+2026-12-11T07:47:25.104178Z  INFO bir_core::db::migrations: Applying database migration v12
+2026-12-11T07:47:25.104204Z  INFO bir_core::db::migrations: Applying database migration v13
+2026-12-11T07:47:25.104227Z  INFO bir_core::db::migrations: Applying database migration v14
+2026-12-11T07:47:25.104305Z  INFO bir_core::db::migrations: Applying database migration v15
+2026-12-11T07:47:25.105655Z  INFO bir_core::db::migrations: v15 migration: added 6 missing form-rule state columns
+2026-12-11T07:47:25.105680Z  INFO bir_core::db::migrations: Applying database migration v16
+2026-12-11T07:47:25.106151Z  INFO bir_core::db::migrations: v16 migration: added 2 checked Final Copy proof columns
+2026-12-11T07:47:25.106165Z  INFO bir_core::db::migrations: Applying database migration v17
+2026-12-11T07:47:25.108487Z  INFO bir_core::db::migrations: v17 migration: added 12 exact form-rule identity columns
+2026-12-11T07:47:25.108506Z  INFO bir_core::db::migrations: Applying database migration v18
+2026-12-11T07:47:25.108597Z  INFO bir_core::db::migrations: Applying database migration v19
+2026-12-11T07:47:25.108734Z  INFO bir_core::db::migrations: Applying database migration v20
+2026-12-11T07:47:25.109244Z  INFO bir_core::db::migrations: Applying database migration v21
+2026-12-11T07:47:25.109393Z  INFO bir_core::db::migrations: Applying database migration v22
+2026-12-11T07:47:25.110073Z  INFO bir_core::db::migrations: Applying database migration v23
+2026-12-11T07:47:25.110200Z  INFO bir_core::db::migrations: Applying database migration v24
+2026-12-11T07:47:25.110264Z  INFO bir_core::db::migrations: Applying database migration v25
+2026-12-11T07:47:25.110325Z  INFO bir_core::db::migrations: Applying database migration v26
+2026-12-11T07:47:25.110370Z  INFO bir_core::db::migrations: Applying database migration v27
+2026-12-11T07:47:25.110478Z  INFO bir_core::db::migrations: Applying database migration v28
+2026-12-11T07:47:25.113191Z  INFO bir_core::db::migrations: Applying database migration v29
+2026-12-11T07:47:25.115313Z  INFO bir_core::db::migrations: v11 migration: added 5 missing Forms Set provenance columns
+2026-12-11T07:47:25.116365Z  WARN bir_core::db::google_calendar: Calendar/deadline refresh request was recorded for retry, but its immediate wake was deferred reason="the background worker is not running yet"
+2026-12-11T07:47:25.117659Z  INFO bir_core::background_cron: Background cron engine started
+2026-12-11T07:47:25.153376Z  INFO bir_core::background_cron: Queue explicitly woken up by a wake signal.
+2026-12-11T07:47:25.225853Z  INFO bir_core::install_id: install id: File
+2026-12-11T07:47:27.325707Z  INFO bir_core::background_cron: Queue explicitly woken up by a wake signal.
+2026-12-11T07:47:33.368668Z  INFO bir_core::background_cron: Queue explicitly woken up by a wake signal.
