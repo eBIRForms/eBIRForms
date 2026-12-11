@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-p718-setup",
+  "fingerprint": "fnv1a64:85c2a75011d966a8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "profile",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 42,
+      "result": {
+        "created": true,
+        "name": "Juana Santos",
+        "status": "ok",
+        "tin": "00012345300000"
+      }
+    },
+    {
+      "id": "select",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 45,
+      "result": {
+        "candidates": [
+          {
+            "archived": false,
+            "branch": "00000",
+            "last4": "0000",
+            "name": "Juana Santos",
+            "rdo": "039",
+            "selected": true,
+            "tin": "00012345300000"
+          }
+        ],
+        "selected": {
+          "tin": "00012345300000"
+        },
+        "status": "ok"
+      }
+    },
+    {
+      "id": "open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 151,
+      "result": {
+        "dry_run": null,
+        "form": "2551Q",
+        "period": 1,
+        "send": null,
+        "status": "Draft",
+        "tin": "00012345300000",
+        "year": 2026
+      }
+    }
+  ],
+  "elapsed_ms": 239
+}

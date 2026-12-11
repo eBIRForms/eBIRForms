@@ -1,0 +1,190 @@
+{
+ "v": 1,
+ "ok": false,
+ "recipe": "e2e-p716-toolbar",
+ "fingerprint": "fnv1a64:d83da08e9ebdb523",
+ "session_reused": true,
+ "steps": [
+  {
+   "id": "open",
+   "ok": true,
+   "elapsed_ms": 481
+  },
+  {
+   "id": "print",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 426
+  },
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 523
+  },
+  {
+   "id": "sheet",
+   "ok": true,
+   "elapsed_ms": 87
+  },
+  {
+   "id": "canvas",
+   "ok": true,
+   "elapsed_ms": 96
+  },
+  {
+   "id": "guide-switch",
+   "ok": true,
+   "elapsed_ms": 125
+  },
+  {
+   "id": "settle-fit",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-fit",
+   "ok": true,
+   "elapsed_ms": 301,
+   "result": {
+    "path": "%USERPROFILE%\\proof-logs\\zip1151\\p716main-evidence\\02-toolbar-and-keys\\shot-fit-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 524
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 3
+  },
+  {
+   "id": "shot-100",
+   "ok": true,
+   "elapsed_ms": 285,
+   "result": {
+    "path": "%USERPROFILE%\\proof-logs\\zip1151\\p716main-evidence\\02-toolbar-and-keys\\shot-100-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-in-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 524
+  },
+  {
+   "id": "zoom-in-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 504
+  },
+  {
+   "id": "zoom-in-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 563
+  },
+  {
+   "id": "zoom-in-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 508
+  },
+  {
+   "id": "settle-120",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-120",
+   "ok": true,
+   "elapsed_ms": 311,
+   "result": {
+    "path": "%USERPROFILE%\\proof-logs\\zip1151\\p716main-evidence\\02-toolbar-and-keys\\shot-120-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-out-1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 679
+  },
+  {
+   "id": "zoom-out-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 477
+  },
+  {
+   "id": "zoom-out-3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 479
+  },
+  {
+   "id": "zoom-out-4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 458
+  },
+  {
+   "id": "zoom-out-5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 441
+  },
+  {
+   "id": "zoom-out-6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 487
+  },
+  {
+   "id": "zoom-out-7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 454
+  },
+  {
+   "id": "zoom-out-8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 460
+  },
+  {
+   "id": "settle-80",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-80",
+   "ok": true,
+   "elapsed_ms": 287,
+   "result": {
+    "path": "%USERPROFILE%\\proof-logs\\zip1151\\p716main-evidence\\02-toolbar-and-keys\\shot-80-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-fit",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 473
+  },
+  {
+   "id": "settle-fit-2",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "key-100",
+   "ok": false,
+   "error": "node 2114 cannot receive native focus",
+   "error_code": "host_error",
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 343
+  }
+ ],
+ "elapsed_ms": 10324
+}
