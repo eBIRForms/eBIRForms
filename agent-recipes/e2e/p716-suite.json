@@ -51,7 +51,8 @@
      ],
      "before_first_use": true
     }
-   }
+   },
+   "linux": "p716-toolbar-windows.json"
   },
   {
    "name": "form-guide",
