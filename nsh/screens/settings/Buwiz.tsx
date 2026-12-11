@@ -6,6 +6,7 @@ import { openUrl, signal, View } from "nsh";
 import { AppButton, Card, deviceCopy, Dialog, Line, SettingRow, Text } from "../../ui";
 import { cloud, openAccount, returnsWaitingCount, signIn, signOut } from "./cloud";
 import { accountHint, deletionPageUrl, serverHint, showsServer } from "./logic";
+import { refreshTins } from "../taxpayer/tins";
 
 /** What signing out of Buwiz does, said before it does it ("this device" on touch). */
 export const SIGN_OUT_SENTENCE = "You will go back to the sign-in page. Your drafts and returns stay on this computer.";
@@ -41,6 +42,11 @@ export function BuwizCard() {
       </SettingRow>
       <If when={status().practice}>
         <SettingRow testID="settings-account-practice" title="Practice account" hint="Returns are simulated and never sent to the BIR" />
+      </If>
+      <If when={status().signed_in}>
+        <SettingRow testID="settings-account-profiles" title="Tax profiles" hint={deviceCopy("Update the profiles on this device from your Buwiz account")}>
+          <AppButton testID="settings-account-profiles-refresh" label="Refresh" size="sm" onPress={() => void refreshTins(0)} />
+        </SettingRow>
       </If>
       <If when={status().signed_in}>
         <SettingRow testID="settings-account-delete" title="Delete account" hint="Opens the Buwiz page where you delete this account. You confirm with a code sent to your email.">

@@ -1,0 +1,359 @@
+//! Account tax-profile rows mapped into this device's local tax profiles.
+//!
+//! The network shape stays in `bir-submit::tins`; this module owns the local
+//! conflict rule. S2's details are intentionally read through one stub mapper
+//! (`details_of`) so the versioned details payload can become one more input
+//! without changing the room-bound sync path.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use bir_submit::AccountTin;
+use chrono::NaiveDate;
+use rusqlite::params;
+use serde_json::Value;
+
+use crate::db::{Database, DbError};
+use crate::profile::{TaxpayerProfile, TaxpayerType};
+use crate::tax_profile::{BranchFacts, normalize_branch_code};
+
+/// Details as S2 will carry them. `None` means the server did not say the
+/// field, so the value the user typed on this device wins. Empty strings in
+/// `facts` here mean "not said", not "clear the local value".
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(crate) struct DetailsMapping {
+    taxpayer_type: Option<TaxpayerType>,
+    birth_date: Option<NaiveDate>,
+    line_of_business: Option<String>,
+    facts: BranchFacts,
+}
+
+/// The S2 details mapper, deliberately stubbed until the server's details PR
+/// lands. `include=all,details` already carries the raw payload in
+/// `AccountTin`; nothing here interprets it yet, so current servers and the
+/// first S2 shape cannot erase fields they do not yet know.
+pub(crate) fn details_of(_row: &AccountTin) -> DetailsMapping {
+    DetailsMapping::default()
+}
+
+/// What one server row can say about a local branch.
+#[derive(Clone)]
+struct ProfileSeed {
+    registered_name: String,
+    taxpayer_type: Option<TaxpayerType>,
+    birth_date: Option<NaiveDate>,
+    line_of_business: Option<String>,
+    facts: BranchFacts,
+}
+
+fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
+    let registered_name = row.registered_name.trim();
+    if registered_name.is_empty() {
+        return None;
+    }
+    let details = details_of(row);
+    Some(ProfileSeed {
+        registered_name: registered_name.to_owned(),
+        taxpayer_type: details.taxpayer_type,
+        birth_date: details.birth_date,
+        line_of_business: details.line_of_business,
+        facts: details.facts,
+    })
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AccountProfileSyncReport {
+    pub taxpayers_created: usize,
+    pub branches_created: usize,
+    pub branches_renamed: usize,
+    pub branches_unchanged: usize,
+    pub rows_skipped: usize,
+}
+
+fn profile_json(
+    root: &str,
+    branch_code: &str,
+    seed: &ProfileSeed,
+    taxpayer_type: &TaxpayerType,
+) -> Result<String, DbError> {
+    let profile: TaxpayerProfile = serde_json::from_value(serde_json::json!({
+        "id": null,
+        "full_name": seed.registered_name,
+        "tin": {
+            "segment1": &root[0..3],
+            "segment2": &root[3..6],
+            "segment3": &root[6..9],
+            "branch": branch_code,
+        },
+        "rdo_code": seed.facts.rdo_code,
+        "line_of_business": seed.line_of_business.clone().unwrap_or_default(),
+        "registered_address": seed.facts.registered_address,
+        "zip_code": seed.facts.zip_code,
+        "phone": seed.facts.phone,
+        "email": seed.facts.email,
+        "default_form_type": "",
+        "taxpayer_type": taxpayer_type,
+        "birth_date": seed.birth_date,
+    }))?;
+    Ok(serde_json::to_string(&profile)?)
+}
+
+fn normalized_stored_code(tin: &str) -> Option<String> {
+    tin.get(9..).and_then(|raw| normalize_branch_code(raw).ok())
+}
+
+fn insert_branch(
+    conn: &rusqlite::Connection,
+    root: &str,
+    branch: &str,
+    seed: &ProfileSeed,
+) -> Result<(), DbError> {
+    let taxpayer_type = seed.taxpayer_type.clone().unwrap_or_default();
+    conn.execute(
+        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+        params![
+            format!("{root}{branch}"),
+            profile_json(root, branch, seed, &taxpayer_type)?
+        ],
+    )?;
+    Ok(())
+}
+
+/// Write the server row's registered name onto the branches of this root.
+/// Nothing else in `data_json` is touched: local-only details, credentials,
+/// mail settings and form choices stay exactly as the user typed them.
+fn write_registered_names(
+    conn: &rusqlite::Connection,
+    root: &str,
+    registered_name: &str,
+) -> Result<(usize, usize), DbError> {
+    let rows: Vec<(String, String)> = conn
+        .prepare(
+            "SELECT tin, data_json FROM profiles
+             WHERE length(tin) >= 9 AND substr(tin, 1, 9) = ?1",
+        )?
+        .query_map([root], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut renamed = 0;
+    let mut unchanged = 0;
+    for (tin, data_json) in rows {
+        let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
+            unchanged += 1;
+            continue;
+        };
+        let current = data
+            .get("full_name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if current == registered_name {
+            unchanged += 1;
+            continue;
+        }
+        data["full_name"] = Value::from(registered_name);
+        conn.execute(
+            "UPDATE profiles SET data_json = ?2 WHERE tin = ?1",
+            params![tin, serde_json::to_string(&data)?],
+        )?;
+        renamed += 1;
+    }
+    conn.execute(
+        "UPDATE taxpayers SET name = ?2, updated_at = datetime('now')
+         WHERE tin_root = ?1 AND name <> ?2",
+        params![root, registered_name],
+    )?;
+    Ok((renamed, unchanged))
+}
+
+/// Apply the account's `include=all` rows to this open room only. A row that
+/// disappears from the server never deletes a local profile; a server row
+/// that already exists locally updates only server-owned facts. Fields the
+/// server does not carry yet (address, RDO, ZIP, phone, email and line of
+/// business) are never overwritten.
+pub fn sync_account_profiles(
+    db: &Database,
+    rows: &[AccountTin],
+) -> Result<AccountProfileSyncReport, DbError> {
+    let mut report = AccountProfileSyncReport::default();
+    let mut by_root: BTreeMap<String, BTreeMap<String, &AccountTin>> = BTreeMap::new();
+    let mut seeds = BTreeMap::new();
+    for row in rows {
+        let Some(seed) = seed_of(row) else {
+            report.rows_skipped += 1;
+            continue;
+        };
+        by_root
+            .entry(row.key.root().to_owned())
+            .or_default()
+            .entry(format!("{}{}", row.key.root(), row.key.branch()))
+            .or_insert(row);
+        seeds.insert(format!("{}{}", row.key.root(), row.key.branch()), seed);
+    }
+
+    let tx = db.conn.unchecked_transaction()?;
+    for (root, branches) in by_root {
+        let head_key = format!("{root}00000");
+        let name_row = branches.get(&head_key).or_else(|| branches.values().next());
+        let Some(name_row) = name_row else {
+            continue;
+        };
+        let Some(name_seed) =
+            seeds.get(&format!("{}{}", name_row.key.root(), name_row.key.branch()))
+        else {
+            continue;
+        };
+        let registered_name = name_seed.registered_name.clone();
+
+        let before_taxpayers: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM taxpayers WHERE tin_root = ?1",
+            [&root],
+            |row| row.get(0),
+        )?;
+        let stored: Vec<String> = tx
+            .prepare(
+                "SELECT tin FROM profiles
+                 WHERE length(tin) >= 9 AND substr(tin, 1, 9) = ?1",
+            )?
+            .query_map([&root], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        let existing: BTreeSet<String> = stored
+            .iter()
+            .filter_map(|tin| normalized_stored_code(tin))
+            .collect();
+
+        for (full_tin, row) in &branches {
+            let Some(seed) = seeds.get(full_tin) else {
+                continue;
+            };
+            if existing.contains(row.key.branch()) {
+                report.branches_unchanged += 1;
+                continue;
+            }
+            insert_branch(&tx, &root, row.key.branch(), seed)?;
+            report.branches_created += 1;
+        }
+
+        crate::db::taxpayers::sync_taxpayer_rows(&tx)?;
+        let after_taxpayers: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM taxpayers WHERE tin_root = ?1",
+            [&root],
+            |row| row.get(0),
+        )?;
+        if before_taxpayers == 0 && after_taxpayers == 1 {
+            report.taxpayers_created += 1;
+        }
+        let (renamed, _) = write_registered_names(&tx, &root, &registered_name)?;
+        report.branches_renamed += renamed;
+    }
+    tx.commit()?;
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bir_submit::TinKey;
+
+    fn row(root: &str, branch: &str, name: &str) -> AccountTin {
+        AccountTin {
+            id: None,
+            key: TinKey::parse(&format!("{root}{branch}")).unwrap(),
+            registered_name: name.to_owned(),
+            status: bir_submit::TinStatus::Approved,
+            can_send: true,
+            next: bir_submit::Next::Send,
+            message: None,
+            test_only: false,
+            reasons: Vec::new(),
+            note: None,
+            action_url: None,
+            owned_elsewhere: false,
+            access_request: None,
+            shared: None,
+            details: None,
+            details_version: None,
+            details_updated_at: None,
+        }
+    }
+
+    #[test]
+    fn fresh_sync_creates_two_exact_profiles_and_is_idempotent() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![
+            row("123456789", "00000", "Juan Dela Cruz"),
+            row("223456789", "00000", "Maria Santos"),
+        ];
+        let first = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(first.taxpayers_created, 2);
+        assert_eq!(first.branches_created, 2);
+        assert_eq!(db.list_taxpayers().unwrap().len(), 2);
+        let second = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(second.branches_created, 0);
+        assert_eq!(db.list_taxpayers().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn server_name_updates_but_user_typed_details_win() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        db.create_taxpayer(crate::tax_profile::NewTaxpayer {
+            tin_root: "123456789".into(),
+            name: "Typed Name".into(),
+            taxpayer_type: TaxpayerType::Corporation,
+            birth_date: None,
+            head_office: BranchFacts {
+                rdo_code: "039".into(),
+                registered_address: "Typed address".into(),
+                zip_code: "1100".into(),
+                phone: "09170000000".into(),
+                email: "typed@example.test".into(),
+            },
+        })
+        .unwrap();
+        let rows = vec![row("123456789", "00000", "Server Name")];
+        sync_account_profiles(&db, &rows).unwrap();
+        let branch = db.get_branch("12345678900000").unwrap().unwrap();
+        assert_eq!(branch.name, "Head office");
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.full_name, "Server Name");
+        assert_eq!(profile.registered_address, "Typed address");
+        assert_eq!(profile.rdo_code, "039");
+        assert_eq!(profile.email, "typed@example.test");
+        assert_eq!(profile.taxpayer_type, TaxpayerType::Corporation);
+    }
+
+    #[test]
+    fn missing_server_rows_never_delete_local_profiles() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        db.create_taxpayer(crate::tax_profile::NewTaxpayer {
+            tin_root: "123456789".into(),
+            name: "Local Only".into(),
+            taxpayer_type: TaxpayerType::Individual,
+            birth_date: None,
+            head_office: BranchFacts::default(),
+        })
+        .unwrap();
+        sync_account_profiles(&db, &[]).unwrap();
+        assert!(db.get_branch("12345678900000").unwrap().is_some());
+    }
+
+    #[test]
+    fn a_branch_only_server_row_creates_no_extra_head_office() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![row("123456789", "00002", "Branch Taxpayer")];
+        sync_account_profiles(&db, &rows).unwrap();
+        let taxpayer = db.get_taxpayer("123456789").unwrap().unwrap();
+        assert_eq!(taxpayer.branches.len(), 1);
+        assert_eq!(taxpayer.branches[0].branch_code, "00002");
+        assert!(db.get_branch("12345678900000").unwrap().is_none());
+    }
+
+    #[test]
+    fn details_mapper_is_a_non_destructive_stub() {
+        let parsed = row("123456789", "00000", "Juan Dela Cruz");
+        assert!(details_of(&parsed) == DetailsMapping::default());
+    }
+
+    #[test]
+    fn tin_key_normalizes_legacy_branches_for_server_comparison() {
+        let key = TinKey::parse("123456789001").unwrap();
+        assert_eq!(key.branch(), "00001");
+    }
+}

@@ -1,0 +1,48 @@
+{
+ "suite": "a1-account-profiles",
+ "target": "macos",
+ "started": "20261210-203317",
+ "out": "/Users/devin/BuwizNsh/evidence/e2e/a1-main-proof",
+ "cli_version": "0.5.0",
+ "app_commit": "9a982e96",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261210-203317-06e96382",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261210-203317-06e96382/rooms/8cacb9682d833e7910b33ef3f2229e26/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 4942,
+   "note": null,
+   "file": "agent-recipes/e2e/a1-sign-in-mock.wants"
+  },
+  {
+   "name": "two-profiles-appear",
+   "status": "pass",
+   "ms": 921,
+   "note": null,
+   "file": "agent-recipes/e2e/a1-account-profiles.wants"
+  }
+ ]
+}

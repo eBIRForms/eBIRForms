@@ -46,6 +46,10 @@ interface Params {
   tinsErrorAfter?: number;
   /** After this many reads the fake's sign-in becomes owner B (the account-switch test). */
   tinsOwnerFlipAfter?: number;
+  /** Exact 1-based account_tins read on which the fake's sign-in becomes owner B. */
+  tinsOwnerFlipAtRead?: number;
+  /** First exact 1-based account_tins read that throws. */
+  tinsErrorAtRead?: number;
   /** The fake account_tins answer is delayed this long. */
   tinsDelayMs?: number;
   /** After the first activate_tin call the list comes from this kind (the refusal-persistence test). */
@@ -95,7 +99,8 @@ function fixGoogle(available: boolean) {
 function fakeTins(kind: NonNullable<Params["tins"]>, p: Params, readout: (line: string) => void): void {
   installFakeTins(bir as unknown as Record<string, unknown>, kind, p.activate, readout, {
     errorAfter: p.tinsErrorAfter,
-    ownerFlipAfter: p.tinsOwnerFlipAfter, delayMs: p.tinsDelayMs, flipToAfterActivate: p.tinsFlipAfterActivate,
+    ownerFlipAfter: p.tinsOwnerFlipAfter, ownerFlipAtRead: p.tinsOwnerFlipAtRead, errorAtRead: p.tinsErrorAtRead,
+    delayMs: p.tinsDelayMs, flipToAfterActivate: p.tinsFlipAfterActivate,
     refusalText: p.refusalText,
   });
 }

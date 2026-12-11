@@ -68,6 +68,15 @@ for (const { name, size } of SIZES) {
     for (const gone of ["Prepare, file and print your BIR returns.", "Continue with email", "Enter your email", "Check your email"]) expect(app.texts()).not.toContain(gone);
   }, 60_000);
 
+  test(`${name}: Refresh under Tax profiles asks the account again`, async () => {
+    const app = await openSettings(size, { cloud: "in", solo: true, tinsfake: true }, "account");
+    await app.waitFor(ready);
+    await app.waitFor("id:settings-account-profiles-refresh");
+    const before = calls(app).filter((call) => call === "account_tins(0)").length;
+    await app.press("id:settings-account-profiles-refresh");
+    await app.waitUntil(() => calls(app).filter((call) => call === "account_tins(0)").length > before, { timeout: 5000 });
+  }, 30_000);
+
   test(`${name}: Sign out of Buwiz asks once: Cancel changes nothing; confirming signs out and shows the gate`, async () => {
     const app = await openSettings(size, { cloud: "in", solo: true }, "account");
     await app.waitFor(ready);

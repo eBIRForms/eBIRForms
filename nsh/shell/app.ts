@@ -1979,6 +1979,7 @@ async function accountOpened(start?: string): Promise<void> {
       unlockCloudGate();
       store.bump();
     }
+    for (const hook of accountOpenHooks) hook();
   } catch (error) {
     gateError.set(errorText(error));
     throw error;
@@ -2068,6 +2069,14 @@ async function finishUnlock(): Promise<boolean> {
   gateError.set(null);
   await watchAccountOpen();
   return true;
+}
+
+/** What runs each time the account room's open is committed: account data that belongs in the room can be pulled then. */
+const accountOpenHooks: (() => void)[] = [];
+
+/** Hears every committed account-room open (launch restore, sign-in and owner proof). */
+function onAccountOpen(hook: () => void): void {
+  accountOpenHooks.push(hook);
 }
 
 /** What runs each time the account gate comes back (lockCloud): the sign-in flow starts over on its first page. */
@@ -2263,6 +2272,7 @@ export const app = {
   watchAccountOpen,
   lockCloud,
   onCloudLock,
+  onAccountOpen,
   signOutAfterSetupChange,
   /** The sign-in and setup screens' dev start-route steps (keys the frame does not know). */
   setAccessSteps: (run: ((key: string, value: string) => void) | null) => {

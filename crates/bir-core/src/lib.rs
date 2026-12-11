@@ -37,6 +37,7 @@ macro_rules! impl_pii_format {
     };
 }
 
+pub mod account_profile_sync;
 pub mod account_session;
 pub mod background_cron;
 pub mod bir_xml;

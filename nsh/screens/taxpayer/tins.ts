@@ -8,6 +8,7 @@ import { signal } from "nsh";
 import type { TinStatusList, TinStatusRow } from "../../bir";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
+import { store } from "../../shell/store";
 
 const list = signal<TinStatusList | null>(null);
 const error = signal<string | null>(null);
@@ -15,7 +16,7 @@ const error = signal<string | null>(null);
 const activating = signal<string[]>([]);
 /** The refusal sentence of the last Activate, keyed by the 14-digit TIN, until a retry, a Dismiss or a new owner clears it. */
 const refusals = signal<Record<string, string>>({});
-let inFlight: Promise<void> | null = null;
+let inFlight: { promise: Promise<void>; maxAge: number; owner: string | null } | null = null;
 /** Reads started so far: only the newest may land its answer, its owner and its error. Verified boundary: the
  * tins.test.tsx owner-switch test (an older read answering after a newer one started changes nothing the chips show)
  * and the gate tests' overlapping reads. */
@@ -97,13 +98,18 @@ let ownerNow: string | null = null;
  * answers for another.
  */
 export async function refreshTins(maxAge: number): Promise<TinStatusList | null> {
-  if (inFlight && maxAge > 0) {
-    await inFlight;
+  const ownerNowAtAsk = currentOwner();
+  // Two fresh reads of the same owner's account at the same moment are one
+  // server read: startup and the room-open hook can otherwise duplicate the
+  // pull. A read whose owner differs (a signed-out start overtaken by a
+  // sign-in, or an account switch) is never shared.
+  if (inFlight && (maxAge > 0 || (inFlight.maxAge === 0 && inFlight.owner === ownerNowAtAsk))) {
+    await inFlight.promise;
     return list();
   }
   const gen = ++readGen;
   const run = (async (): Promise<TinStatusList | null> => {
-    const me = currentOwner();
+    const me = ownerNowAtAsk;
     ownerNow = me;
     if (owner !== undefined && me !== owner) {
       list.set(null);
@@ -116,6 +122,8 @@ export async function refreshTins(maxAge: number): Promise<TinStatusList | null>
       if (gen === readGen) {
         list.set(answer);
         error.set(null);
+        // The host may have created or renamed local profiles behind the screen's back.
+        if (answer.sync_changed) store.bump();
       }
       return answer;
     } catch (e) {
@@ -128,12 +136,32 @@ export async function refreshTins(maxAge: number): Promise<TinStatusList | null>
     }
   })();
   const marker = run.then(() => undefined);
-  inFlight = marker;
+  const mine = { promise: marker, maxAge, owner: ownerNowAtAsk };
+  inFlight = mine;
   try {
     return await run;
   } finally {
-    if (inFlight === marker) inFlight = null;
+    if (inFlight === mine) inFlight = null;
   }
+}
+
+
+/** The account room just opened. Startup may already have asked for this same
+ * owner a moment ago; that answer is still the sign-in/launch pull, so only a
+ * missing, stale or other-owner list is asked fresh here. */
+export async function refreshTinsAfterAccountOpen(): Promise<TinStatusList | null> {
+  const me = currentOwner();
+  const kept = list();
+  if (
+    me !== null &&
+    owner === me &&
+    kept &&
+    !kept.stale &&
+    Math.floor(Date.now() / 1000) - kept.fetched_at < 5
+  ) {
+    return kept;
+  }
+  return refreshTins(0);
 }
 
 /** True while this TIN's Activate request runs. */

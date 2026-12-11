@@ -303,6 +303,8 @@ export interface TinStatusRow {
     /** 5 digits. */
     branch: string;
     state: TinState;
+    /** The server's own status word for an account row (`approved`, `unverified`, `pending`, `needs_fix`, `paused`, `rejected`, or a newer word); null for "not_activated". */
+    status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
     /** The row's Verify or Fix page, only on the account site and only for "fix"; open it as it is. */
@@ -321,6 +323,8 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
+    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    sync_changed: boolean;
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;
@@ -1959,6 +1963,7 @@ fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
         "tin_root": row.key.root(),
         "branch": row.key.branch(),
         "state": tin_state(row.next),
+        "status": row.status.as_str(),
         "message": row.message,
         "action_url": row.action_url.as_deref().filter(|_| row.next == Next::Fix),
         "test_only": row.test_only,
@@ -1970,7 +1975,7 @@ fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
 /// The account's rows, one per TIN and branch, then, when the list is
 /// complete, a `not_activated` row for each of `local` the list lacks (a
 /// TIN missing from an incomplete list may be on the account).
-fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
+fn tin_status_list(list: &AccountTins, local: &[(String, String)], sync_changed: bool) -> Value {
     let mut seen = BTreeSet::new();
     let mut rows = Vec::new();
     for row in &list.rows {
@@ -1990,6 +1995,7 @@ fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
                     "tin_root": key.root(),
                     "branch": key.branch(),
                     "state": "not_activated",
+                    "status": null,
                     "message": null,
                     "action_url": null,
                     "test_only": false,
@@ -2004,6 +2010,7 @@ fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
         "complete": list.complete,
         "stale": list.stale,
         "fetched_at": list.fetched_at,
+        "sync_changed": sync_changed,
     })
 }
 
@@ -2021,13 +2028,39 @@ fn account_tins(
         local_branches(&room)?
     };
     let submitter = account_submitter()?;
+    let sync_room = room.clone();
     on_account_thread(
         "buwiz-account-tins",
         snap,
         async move { submitter.account_tins(max_age).await },
         move |read| {
             let list = read.map_err(|error| HostError::new(error.to_string()))?;
-            Ok(crate::bir_module::json(tin_status_list(&list, &local)))
+            let mut sync_changed = false;
+            if !list.stale {
+                match bir_core::lock_timing::lock(&sync_room) {
+                    Ok(room) => {
+                        match bir_core::account_profile_sync::sync_account_profiles(
+                            &room, &list.rows,
+                        ) {
+                            Ok(report) => {
+                                sync_changed =
+                                    report.branches_created + report.branches_renamed > 0;
+                            }
+                            Err(error) => {
+                                tracing::warn!(error = %error, "Account tax-profile sync failed; the local room stays usable");
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        tracing::warn!("Account tax-profile sync skipped: database lock poisoned")
+                    }
+                }
+            }
+            Ok(crate::bir_module::json(tin_status_list(
+                &list,
+                &local,
+                sync_changed,
+            )))
         },
     )
 }
@@ -4303,6 +4336,26 @@ mod tests {
             );
             assert!(rows[5]["message"].is_null());
             assert_eq!(mock.tax_profile_posts(), 0, "a read never adds");
+
+            // A fresh non-stale list creates the missing local profiles inside this
+            // snapshot's room. They are absent from this answer's local rows (the
+            // snapshot was read before the network call), and a second pull is
+            // idempotent.
+            assert_eq!(list["sync_changed"], true);
+            with_database(|db| {
+                for tin in ["00012346000000", "00000000000000", "11111111400000"] {
+                    assert!(
+                        db.get_profile(tin).unwrap().is_some(),
+                        "the account row did not become a local profile: {tin}"
+                    );
+                }
+                let juana = db.get_profile("00012345300000").unwrap().unwrap();
+                assert_eq!(juana.full_name, "SYNTHETIC TAXPAYER");
+                Ok(())
+            })
+            .unwrap();
+            let second = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(second["sync_changed"], false);
         });
     }
 
@@ -4316,7 +4369,7 @@ mod tests {
         ]});
         let list = AccountTins::parse(&body, 7);
         let local = [("123456788".to_owned(), "00001".to_owned())];
-        let shown = tin_status_list(&list, &local);
+        let shown = tin_status_list(&list, &local, false);
         assert_eq!(shown["complete"], false);
         let rows = shown["rows"].as_array().unwrap();
         assert_eq!(rows.len(), 1);
@@ -4326,7 +4379,7 @@ mod tests {
             &json!({"include":"all","profiles":body["profiles"].clone()}),
             7,
         );
-        let rows = tin_status_list(&complete, &local)["rows"].clone();
+        let rows = tin_status_list(&complete, &local, false)["rows"].clone();
         assert_eq!(rows[1]["state"], "not_activated");
         assert_eq!(rows[1]["fetched_at"], 7);
     }

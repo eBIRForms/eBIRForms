@@ -65,6 +65,7 @@ interface Params {
   jobs?: boolean;
   log?: "mixed" | "long" | "empty" | "error";
   cloud?: "out" | "in" | "practice";
+  tinsfake?: boolean;
   import?: "database" | "profile" | "invalid" | "cancelled" | "fail";
   ebir?: "found" | "standard" | "empty" | "wrong" | "cancelled" | "fail" | "importfail" | "slow" | "foundonce";
   status?: "refused" | "invalid";
@@ -409,6 +410,12 @@ function Demo() {
   if (p.jobs) fakeJobs();
   if (p.log) fakeLog(p.log);
   if (p.cloud) fakeCloud(p.cloud);
+  if (p.tinsfake) {
+    swap("account_tins", () => async (maxAge) => {
+      note(`account_tins(${maxAge})`);
+      return { rows: [], complete: true, stale: false, fetched_at: Math.floor(Date.now() / 1000), sync_changed: false };
+    });
+  }
   if (typeof p.waiting === "number") {
     const count = p.waiting;
     swap("returns_waiting_count", () => () => count);

@@ -1,5 +1,6 @@
-// The TIN status chip (D2): one tax profile's TIN and branch against the account's list (tins.ts is the owner). Activated;
-// Pending with the row's message; Fix with the message and its action (opened through the host-pinned account link only);
+// The TIN status chip (D2): one tax profile's TIN and branch against the account's list (tins.ts is the owner). The server's
+// own status word is the label (approved stays the product's "Activated"); Pending with the row's message; a fix row with the
+// message and its action (opened through the host-pinned account link only);
 // Not activated with the "Activate this TIN to send" button; a Test TIN chip when test_only; stale rows say when they were
 // checked. The refusals are the host's own sentences, shown as thrown.
 import { openUrl } from "nsh";
@@ -16,6 +17,21 @@ function checkedDate(fetchedAt: number): string {
 
 const TONES = { activated: "success", pending: "warning", fix: "danger", not_activated: "neutral" } as const;
 const LABELS = { activated: "Activated", pending: "Pending", fix: "Fix", not_activated: "Not activated" } as const;
+const SERVER_LABELS: Record<string, string> = {
+  approved: "Activated",
+  unverified: "Unverified",
+  pending: "Pending",
+  needs_fix: "Needs fix",
+  rejected: "Rejected",
+  paused: "Paused",
+  test_only: "Test only",
+};
+
+/** The server's own state word when one answered; the derived gate label only for a local not-activated row or a server too old to send one. */
+function chipLabel(row: { state: keyof typeof LABELS; status: string | null }): string {
+  if (!row.status) return LABELS[row.state];
+  return SERVER_LABELS[row.status] ?? row.status.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
+}
 
 /** Opens the row's account-site action, already pinned host-side to the account site. The list is asked again when
  * the app becomes active on the filer's return (the shell's listener), never here: nothing has changed yet at open. */
@@ -69,7 +85,7 @@ export function TinChip(props: { tinRoot: string; branch: string; tinFull: strin
     <If when={row()}>
       <View testID={id()} class="gap-1">
         <View class="flex-row flex-wrap items-center gap-1">
-          <Chip testID={`${id()}-state`} label={LABELS[row()!.state]} tone={TONES[row()!.state]} />
+          <Chip testID={`${id()}-state`} label={chipLabel(row()!)} tone={TONES[row()!.state]} />
           <If when={row()!.test_only}>
             <Chip testID={`${id()}-test`} label="Test TIN" tone="accent" />
           </If>

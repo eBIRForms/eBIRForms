@@ -120,6 +120,8 @@ interface Params extends EmailParams {
   ownerBiometricStateMs?: number;
   start?: string;
   firstRun?: boolean;
+  /** Answer and record account_tins without replacing the sign-in fake's cloud status. */
+  tinsfake?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
   clientRoute?: string;
   /** Show the create-probe button and its result (the client-session bit tests). */
@@ -639,6 +641,12 @@ function fakeAccount(p: Params): void {
     h.mac_login = async () => {
       called("mac_login");
       return true;
+    };
+  }
+  if (p.tinsfake) {
+    h.account_tins = async (maxAge: number) => {
+      called(`account_tins(${maxAge})`);
+      return { rows: [], complete: true, stale: false, fetched_at: Math.floor(Date.now() / 1000), sync_changed: false };
     };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));

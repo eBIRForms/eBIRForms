@@ -599,6 +599,8 @@ export interface TinStatusRow {
     /** 5 digits. */
     branch: string;
     state: TinState;
+    /** The server's own status word for an account row (`approved`, `unverified`, `pending`, `needs_fix`, `paused`, `rejected`, or a newer word); null for "not_activated". */
+    status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
     /** The row's Verify or Fix page, only on the account site and only for "fix"; open it as it is. */
@@ -617,6 +619,8 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
+    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    sync_changed: boolean;
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;
