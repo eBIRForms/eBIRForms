@@ -1,0 +1,154 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-1702q-guide",
+  "fingerprint": "fnv1a64:b91d013ac0227b85",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1600
+    },
+    {
+      "id": "fit-first",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 412
+    },
+    {
+      "id": "settle-100",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 377
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-amended",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2287
+    },
+    {
+      "id": "lit-amended",
+      "ok": true,
+      "elapsed_ms": 45
+    },
+    {
+      "id": "shot-guide-amended",
+      "ok": true,
+      "elapsed_ms": 122,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/guide-amended.png"
+      },
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/canvas-1702q-after/04-guide-1702q/009-shot-guide-amended.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-sheets",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5107
+    },
+    {
+      "id": "lit-sheets",
+      "ok": true,
+      "elapsed_ms": 48
+    },
+    {
+      "id": "shot-guide-sheets",
+      "ok": true,
+      "elapsed_ms": 108,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/guide-sheets.png"
+      },
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/canvas-1702q-after/04-guide-1702q/012-shot-guide-sheets.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-name",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5103
+    },
+    {
+      "id": "lit-name",
+      "ok": true,
+      "elapsed_ms": 38
+    },
+    {
+      "id": "shot-guide-name",
+      "ok": true,
+      "elapsed_ms": 121,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/guide-name.png"
+      },
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/canvas-1702q-after/04-guide-1702q/015-shot-guide-name.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-remitted",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5060
+    },
+    {
+      "id": "lit-remitted",
+      "ok": true,
+      "elapsed_ms": 35
+    },
+    {
+      "id": "shot-guide-remitted",
+      "ok": true,
+      "elapsed_ms": 160,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/guide-remitted.png"
+      },
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/canvas-1702q-after/04-guide-1702q/018-shot-guide-remitted.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "~/BuwizNsh/evidence/e2e/canvas-1702q-after/04-guide-1702q/009-shot-guide-amended.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/canvas-1702q-after/04-guide-1702q/012-shot-guide-sheets.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/canvas-1702q-after/04-guide-1702q/015-shot-guide-name.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/canvas-1702q-after/04-guide-1702q/018-shot-guide-remitted.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 21060
+}
