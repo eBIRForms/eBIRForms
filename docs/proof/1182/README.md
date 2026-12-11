@@ -62,3 +62,13 @@ All 3 pairs (`940x1100`) were inspected at full size cell by cell (rules, grey b
 - Form guide recordings (`proof-media/1182` at `942e34bece22f7c7396ccebbad0ac49ae9886596`):
   - [guide-0619f.gif](https://raw.githubusercontent.com/eBIRForms/eBIRForms/942e34bece22f7c7396ccebbad0ac49ae9886596/0619f/guide-0619f.gif) (8.8 s, 395 KB)
   - [guide-0619f.mp4](https://raw.githubusercontent.com/eBIRForms/eBIRForms/942e34bece22f7c7396ccebbad0ac49ae9886596/0619f/guide-0619f.mp4) (8.7 s, 344 KB)
+
+## 400% boxed-digit crop pairs (HTML above, Canvas below)
+
+- Header dates (Items 1–5): ![0619F header dates 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f93fde5355d9e057275aa22a79f04459a5231495/docs/proof/1182/crop-header-dates.png)
+- TIN and RDO (Items 6–7): ![0619F TIN and RDO 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f93fde5355d9e057275aa22a79f04459a5231495/docs/proof/1182/crop-tin-rdo.png)
+- ZIP and Contact Number (Items 9A–10): ![0619F ZIP and contact 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f93fde5355d9e057275aa22a79f04459a5231495/docs/proof/1182/crop-zip-tel.png)
+- Amounts Part II (Items 13–18C): ![0619F amounts 13-18C 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f93fde5355d9e057275aa22a79f04459a5231495/docs/proof/1182/crop-amounts-1.png)
+- Amounts Part II (Items 18B–19): ![0619F amounts 18B-19 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f93fde5355d9e057275aa22a79f04459a5231495/docs/proof/1182/crop-amounts-2.png)
+
+Inspection of all five 400% crops: every digit sits in the matching group, none under a separator, no extra ticks, no missing ticks or digits.
