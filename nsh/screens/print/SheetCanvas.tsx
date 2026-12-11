@@ -72,17 +72,45 @@ function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
     // Caption run: left-aligned at (t.x, baseline). The CSS transform-origin Y is the exact baseline offset.
     cx.textAlign = "left";
     cx.textBaseline = "alphabetic";
-    if (t.letterSpacing && t.letterSpacing !== 0 && t.text.length > 1) {
-      const naturalWidth = cx.measureText(t.text).width;
-      if (naturalWidth > 0) {
-        const targetWidth = Math.max(0, naturalWidth + (t.text.length - 1) * t.letterSpacing);
-        const lsScale = targetWidth / naturalWidth;
-        cx.translate(t.x, 0);
-        cx.scale(lsScale, 1.0);
-        cx.translate(-t.x, 0);
+    const baseY = t.y + t.origin[1];
+    if (t.wordSpacing && Math.abs(t.wordSpacing) > 0.001 && t.text.includes(" ")) {
+      const ls = t.letterSpacing || 0;
+      const spaceAdvance = cx.measureText(" ").width + t.wordSpacing + ls;
+      const words = t.text.split(" ");
+      let cursorX = t.x;
+      for (let i = 0; i < words.length; i++) {
+        const word = words[i];
+        if (word.length > 0) {
+          const nw = cx.measureText(word).width;
+          if (ls !== 0 && word.length > 1 && nw > 0) {
+            const tw = Math.max(0, nw + (word.length - 1) * ls);
+            cx.save();
+            cx.translate(cursorX, 0);
+            cx.scale(tw / nw, 1.0);
+            cx.translate(-cursorX, 0);
+            cx.fillText(word, cursorX, baseY);
+            cx.restore();
+            cursorX += tw + ls;
+          } else {
+            cx.fillText(word, cursorX, baseY);
+            cursorX += nw + ls;
+          }
+        }
+        if (i + 1 < words.length) cursorX += spaceAdvance;
       }
+    } else {
+      if (t.letterSpacing && t.letterSpacing !== 0 && t.text.length > 1) {
+        const naturalWidth = cx.measureText(t.text).width;
+        if (naturalWidth > 0) {
+          const targetWidth = Math.max(0, naturalWidth + (t.text.length - 1) * t.letterSpacing);
+          const lsScale = targetWidth / naturalWidth;
+          cx.translate(t.x, 0);
+          cx.scale(lsScale, 1.0);
+          cx.translate(-t.x, 0);
+        }
+      }
+      cx.fillText(t.text, t.x, baseY);
     }
-    cx.fillText(t.text, t.x, t.y + t.origin[1]);
   }
   cx.restore();
 }
