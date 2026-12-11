@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "description": "tmp camera twin",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "p718-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "cam",
+   "file": "tmp-cam-p718-proof.json",
+   "required": true
+  }
+ ]
+}

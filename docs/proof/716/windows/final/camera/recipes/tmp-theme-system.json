@@ -1,0 +1,68 @@
+{
+ "v": 1,
+ "name": "tmp-theme-system",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "theme1",
+   "op": "click",
+   "target": "tb-theme",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "theme2",
+   "op": "click",
+   "target": "tb-theme",
+   "needs": [
+    "theme1"
+   ]
+  },
+  {
+   "id": "settle-0",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 0,
+   "dy": 280,
+   "needs": [
+    "theme2"
+   ]
+  },
+  {
+   "id": "settle-1",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 0,
+   "dy": -280,
+   "needs": [
+    "settle-0"
+   ]
+  },
+  {
+   "id": "settle-2",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 0,
+   "dy": 280,
+   "needs": [
+    "settle-1"
+   ]
+  },
+  {
+   "id": "settle-3",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 0,
+   "dy": -280,
+   "needs": [
+    "settle-2"
+   ]
+  }
+ ]
+}

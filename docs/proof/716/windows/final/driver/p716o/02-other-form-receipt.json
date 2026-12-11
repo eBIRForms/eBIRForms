@@ -1,0 +1,93 @@
+{
+ "v": 1,
+ "ok": true,
+ "recipe": "e2e-p716-other",
+ "fingerprint": "fnv1a64:cbcad920284cdc9f",
+ "session_reused": true,
+ "steps": [
+  {
+   "id": "open",
+   "ok": true,
+   "elapsed_ms": 430
+  },
+  {
+   "id": "print",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1034
+  },
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 205
+  },
+  {
+   "id": "sheet",
+   "ok": true,
+   "elapsed_ms": 1087
+  },
+  {
+   "id": "no-guide",
+   "ok": true,
+   "elapsed_ms": 63
+  },
+  {
+   "id": "settle-fit",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "shot-fit",
+   "ok": true,
+   "elapsed_ms": 320,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fin716o-evidence\\02-other-form\\shot-fit-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 438
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-100",
+   "ok": true,
+   "elapsed_ms": 319,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fin716o-evidence\\02-other-form\\shot-100-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-in",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 418
+  },
+  {
+   "id": "zoom-in-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 395
+  },
+  {
+   "id": "settle-110",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-110",
+   "ok": true,
+   "elapsed_ms": 303,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fin716o-evidence\\02-other-form\\shot-110-explicit.png"
+   }
+  }
+ ],
+ "elapsed_ms": 5023
+}

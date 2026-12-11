@@ -1,0 +1,71 @@
+{
+ "v": 1,
+ "description": "tmp camera twin p716 combined",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "p718-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "cam-toolbar",
+   "file": "tmp-cam-toolbar.json",
+   "required": true,
+   "resolve": {
+    "kb_zoom100": {
+     "keybinding_chords": [
+      "ctrl-0",
+      "cmd-0"
+     ],
+     "before_first_use": true
+    },
+    "kb_plus": {
+     "keybinding_chords": [
+      "ctrl-=",
+      "cmd-="
+     ],
+     "before_first_use": true
+    },
+    "kb_minus": {
+     "keybinding_chords": [
+      "ctrl--",
+      "cmd--"
+     ],
+     "before_first_use": true
+    },
+    "kb_fit": {
+     "keybinding_chords": [
+      "ctrl-shift-0",
+      "cmd-shift-0"
+     ],
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "cam-guide",
+   "file": "tmp-cam-guide.json",
+   "required": true
+  },
+  {
+   "name": "cam-hover",
+   "file": "tmp-cam-hover.json",
+   "required": false
+  },
+  {
+   "name": "cam-info",
+   "file": "tmp-cam-info.json",
+   "required": true
+  }
+ ]
+}

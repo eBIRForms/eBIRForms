@@ -1,0 +1,256 @@
+{
+ "v": 1,
+ "name": "tmp-cam-info",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1000,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "info",
+   "op": "click",
+   "target": "print-info",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "info-shown",
+   "op": "wait_until",
+   "target": "print-info-summary",
+   "timeout_ms": 5000,
+   "needs": [
+    "info"
+   ]
+  },
+  {
+   "id": "shot-info",
+   "op": "drag",
+   "target": "form-page",
+   "needs": [
+    "info-shown"
+   ],
+   "dx": 4,
+   "dy": 0
+  },
+  {
+   "id": "shot-info-m0",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info"
+   ]
+  },
+  {
+   "id": "shot-info-m1",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m0"
+   ]
+  },
+  {
+   "id": "shot-info-m2",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m1"
+   ]
+  },
+  {
+   "id": "shot-info-m3",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m2"
+   ]
+  },
+  {
+   "id": "shot-info-m4",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m3"
+   ]
+  },
+  {
+   "id": "shot-info-m5",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m4"
+   ]
+  },
+  {
+   "id": "shot-info-m6",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m5"
+   ]
+  },
+  {
+   "id": "shot-info-m7",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m6"
+   ]
+  },
+  {
+   "id": "shot-info-m8",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m7"
+   ]
+  },
+  {
+   "id": "shot-info-m9",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m8"
+   ]
+  },
+  {
+   "id": "shot-info-m10",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m9"
+   ]
+  },
+  {
+   "id": "shot-info-m11",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m10"
+   ]
+  },
+  {
+   "id": "shot-info-m12",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m11"
+   ]
+  },
+  {
+   "id": "shot-info-m13",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m12"
+   ]
+  },
+  {
+   "id": "shot-info-m14",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m13"
+   ]
+  },
+  {
+   "id": "shot-info-m15",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m14"
+   ]
+  },
+  {
+   "id": "shot-info-m16",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m15"
+   ]
+  },
+  {
+   "id": "shot-info-m17",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m16"
+   ]
+  },
+  {
+   "id": "shot-info-m18",
+   "op": "drag",
+   "target": "form-page",
+   "dx": 4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m17"
+   ]
+  },
+  {
+   "id": "shot-info-m19",
+   "op": "drag",
+   "target": "form-page",
+   "dx": -4,
+   "dy": 0,
+   "needs": [
+    "shot-info-m18"
+   ]
+  }
+ ]
+}
