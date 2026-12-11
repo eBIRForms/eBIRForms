@@ -1226,9 +1226,9 @@ const CANVAS_FORMS: &[&str] = &["2551Q"];
 ///
 /// Nor do the canvases draw a document they cannot draw whole. They draw what the parser reads:
 /// captions, fields and rules. A document with other words in a sheet (a confirmed return's receipt
-/// page, a plain continuation table, the "Test send: not filed" strip), or with a flow sheet, whose
-/// height only an HTML layout gives, holds no sheets either: the window shows it as it did before
-/// the canvases, with nothing left out.
+/// page, a plain continuation table, the "Test send: not filed" strip), with a caption or a value the
+/// parser has no place for, or with a flow sheet, whose height only an HTML layout gives, holds no
+/// sheets either: the window shows it as it did before the canvases, with nothing left out.
 fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
     let kept = || SheetDocument {
         sheets: Vec::new(),
