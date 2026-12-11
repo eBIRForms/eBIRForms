@@ -1633,10 +1633,16 @@ fn keyring_entry() -> Result<keyring::Entry, keyring::Error> {
 /// #648 test seam: an in-memory keychain, so tests can exercise the keychain-wins paths
 /// without ever touching the OS keychain. `None` is disarmed (the real backend answers);
 /// `Some(content)` is armed with the entry's content (`None` inside: no entry).
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 static MEMORY_KEYRING: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 fn memory_keyring() -> Option<Option<String>> {
     MEMORY_KEYRING
         .lock()
@@ -1644,7 +1650,10 @@ fn memory_keyring() -> Option<Option<String>> {
         .clone()
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 fn memory_keyring_write(content: Option<String>) -> bool {
     let armed = MEMORY_KEYRING
         .lock()
@@ -1662,59 +1671,84 @@ fn memory_keyring_write(content: Option<String>) -> bool {
 // keychain, so a test can prove a read that never answers is cut off inside the bound without
 // ever touching the OS store. Thread-local, because the tests run in parallel threads of one
 // process: one test's armed read never answers another test's call. `None` is disarmed.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 type TestKeyringRead = fn() -> Option<String>;
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 thread_local! {
     static TEST_KEYRING_READ: std::cell::Cell<Option<TestKeyringRead>> =
         const { std::cell::Cell::new(None) };
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 fn test_keyring_read() -> Option<fn() -> Option<String>> {
     TEST_KEYRING_READ.with(|read| read.get())
 }
 
 /// Arm the substitute OS keychain read for this thread's test;
 /// [`disarm_test_keyring_read`] restores the real one.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 pub fn arm_test_keyring_read(read: fn() -> Option<String>) {
     TEST_KEYRING_READ.with(|slot| slot.set(Some(read)));
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 pub fn disarm_test_keyring_read() {
     TEST_KEYRING_READ.with(|slot| slot.set(None));
 }
 
 /// Arm the in-memory keychain (empty) for a test. The test disarms it with
 /// [`disarm_memory_keyring`], or the next arm starts empty again.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 pub fn arm_memory_keyring() {
     *MEMORY_KEYRING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(None);
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 pub fn disarm_memory_keyring() {
     *MEMORY_KEYRING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
 }
 
-/// How long the OS keychain may take to answer the sign-in read, once per process. A healthy
-/// store answers in milliseconds; this bound only cuts off one that prompts or hangs (a locked
-/// login keychain, a Linux Secret Service prompt), so the account open is never held up for it:
-/// the open waits up to 5 seconds once, the read is treated as unreadable and the private file
-/// answers instead. The helper thread is detached; a store that never answers leaves it parked
-/// inside the OS call. The one read is shared process-wide: startup asks for the sign-in more
-/// than once (the presence check, then the load), and later calls reuse the in-flight read within
-/// the same budget instead of stacking another 5-second wait — and another parked thread, and
-/// maybe another prompt — on the first. Once a read has timed out, no other read starts in this
-/// process; if the hung read answers later, its value is used then. A read that answered in time
-/// is never cached: the next call reads the store afresh, because sign-in and sign-out change it.
+/// How long one OS keychain read may take to answer. A healthy store answers in milliseconds;
+/// this bound only cuts off one that prompts or hangs (a locked login keychain, a Linux Secret
+/// Service prompt), so the account open is never held up for it: each read waits at most 5
+/// seconds, the read is treated as unreadable and the private file answers instead. The helper
+/// thread is detached; a store that never answers leaves it parked inside the OS call. One read
+/// is shared process-wide while it is in flight: startup asks for the sign-in more than once (the
+/// presence check, then the load), and callers reuse the in-flight read within the same budget
+/// instead of stacking another 5-second wait — and another parked thread, and maybe another
+/// prompt — on the first. A read that answered in time is never cached: the next call reads the
+/// store afresh with its own at-most-5-second budget, because sign-in and sign-out change it.
+/// Once a read has timed out, no later read waits: the timed-out read stays the only read for
+/// that keychain generation, and callers answer from the file without waiting again. If it
+/// answers late in the same generation its value is used; if a save or delete has advanced the
+/// generation, the late answer is dropped and the slot cleared, so a later call may read the
+/// changed store again.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 const KEYRING_READ_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -1731,6 +1765,7 @@ struct KeyringReadShared {
     state: std::sync::Mutex<KeyringReadState>,
     answered: std::sync::Condvar,
     timeout_logged: std::sync::atomic::AtomicBool,
+    generation: u64,
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -1739,16 +1774,52 @@ struct KeyringReadSlot {
     deadline: std::time::Instant,
 }
 
-/// The process-wide in-flight read. It stays after a timeout — never a second OS read — so a
-/// late answer is still picked up; it is cleared the moment an answer (or a failure) is consumed,
-/// because the store may have changed by the next call.
+/// Writes move this generation forward. A keychain read captures it when the helper starts; an
+/// answer that arrives after a save or delete belongs to the old store and is never used.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+static KEYRING_WRITE_GENERATION: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
+thread_local! {
+    static TEST_KEYRING_WRITE_GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn keyring_write_generation() -> u64 {
+    #[cfg(any(test, feature = "test-support"))]
+    if test_keyring_read().is_some() {
+        return TEST_KEYRING_WRITE_GENERATION.with(|generation| generation.get());
+    }
+    KEYRING_WRITE_GENERATION.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn bump_keyring_write_generation() {
+    #[cfg(any(test, feature = "test-support"))]
+    if test_keyring_read().is_some() {
+        TEST_KEYRING_WRITE_GENERATION.with(|generation| generation.set(generation.get() + 1));
+        return;
+    }
+    KEYRING_WRITE_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The process-wide in-flight read. It stays after a timeout — never a second OS read for the
+/// same generation — so a late answer can still be judged; it is cleared the moment an answer
+/// (or a failure) is consumed, because the store may have changed by the next call.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 static KEYRING_READ_SLOT: std::sync::Mutex<Option<KeyringReadSlot>> = std::sync::Mutex::new(None);
 
 // Test builds keep the slot per thread when the seam is armed: the tests run in parallel threads
 // of one process, and one test's hanging read must never be another test's in-flight read. The
 // mechanism is the same code; only where the slot lives differs, and production has no seam.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(
+    not(any(target_os = "android", target_os = "ios")),
+    any(test, feature = "test-support")
+))]
 thread_local! {
     static TEST_KEYRING_READ_SLOT: std::cell::RefCell<Option<KeyringReadSlot>> =
         const { std::cell::RefCell::new(None) };
@@ -1770,6 +1841,7 @@ fn bounded_keyring_read(read: impl FnOnce() -> Option<String> + Send + 'static) 
             state: std::sync::Mutex::new(KeyringReadState::Running),
             answered: std::sync::Condvar::new(),
             timeout_logged: std::sync::atomic::AtomicBool::new(false),
+            generation: keyring_write_generation(),
         });
         let helper = shared.clone();
         #[cfg(any(test, feature = "test-support"))]
@@ -1852,8 +1924,16 @@ fn bounded_keyring_read(read: impl FnOnce() -> Option<String> + Send + 'static) 
         };
         if let Some(finished) = finished {
             drop(state);
-            // The read is over: forget it, so the next call reads the store as it is then.
+            // The read is over: forget it, so the next call reads the store as it is then. An
+            // answer from before a save or delete is not that store: drop it, never use it.
+            let stale = in_flight.shared.generation != keyring_write_generation();
             forget_keyring_read_slot(&in_flight);
+            if stale {
+                tracing::debug!(
+                    "the OS keychain sign-in read answered after the keychain changed; the stale answer was dropped"
+                );
+                return None;
+            }
             return match finished {
                 Ok(value) => value,
                 Err(()) => {
@@ -1869,8 +1949,9 @@ fn bounded_keyring_read(read: impl FnOnce() -> Option<String> + Send + 'static) 
             .saturating_duration_since(std::time::Instant::now());
         if remaining.is_zero() {
             drop(state);
-            // The slot stays — no second read ever starts — and a late answer is still used.
-            // Every caller past the budget takes this branch; the log line is the read's, once.
+            // The slot stays — no second read starts for this generation — and a late answer
+            // is used only if the keychain was not written in between. Every caller past the
+            // budget takes this branch; the log line is the read's, once.
             if !in_flight
                 .shared
                 .timeout_logged
@@ -1918,8 +1999,41 @@ fn forget_keyring_read_slot(finished: &KeyringReadSlot) {
     }
 }
 
+/// Drop an already answered read from before a write before the next load chooses its read. The
+/// helper has finished by then, so the fresh read cannot stack a second OS call on it. A stale
+/// read that is still running stays the only read until it answers.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn clear_stale_finished_keyring_read() {
+    let clear = |slot: &mut Option<KeyringReadSlot>| {
+        let stale_finished = slot.as_ref().is_some_and(|held| {
+            held.shared.generation != keyring_write_generation()
+                && matches!(
+                    &*held
+                        .shared
+                        .state
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner()),
+                    KeyringReadState::Done(_) | KeyringReadState::Failed
+                )
+        });
+        if stale_finished {
+            *slot = None;
+        }
+    };
+    #[cfg(any(test, feature = "test-support"))]
+    if test_keyring_read().is_some() {
+        TEST_KEYRING_READ_SLOT.with(|slot| clear(&mut slot.borrow_mut()));
+        return;
+    }
+    let mut slot = KEYRING_READ_SLOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    clear(&mut slot);
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_load() -> Option<String> {
+    clear_stale_finished_keyring_read();
     // The thread-local test seam answers first: it is strictly narrower than the process-wide
     // memory keyring (one test's thread, never the process), so a parallel test's armed memory
     // keychain can never bypass a hanging-read probe.
@@ -1947,6 +2061,7 @@ fn keyring_load() -> Option<String> {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_save(raw: &str) -> bool {
+    bump_keyring_write_generation();
     #[cfg(any(test, feature = "test-support"))]
     if memory_keyring_write(Some(raw.to_owned())) {
         return true;
@@ -1961,6 +2076,7 @@ fn keyring_save(raw: &str) -> bool {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_delete() {
+    bump_keyring_write_generation();
     #[cfg(any(test, feature = "test-support"))]
     if memory_keyring_write(None) {
         return;
@@ -2911,12 +3027,113 @@ mod tests {
     /// `SecKeychainFindGenericPassword` before the first window existed, and the open never
     /// happened. A read that never answers must be cut off inside the bound, so the open goes on
     /// without it.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn never_answered_keyring_read() -> Option<String> {
         loop {
             std::thread::park();
         }
     }
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    static IN_TIME_THEN_HANG_READ_CALLS: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(0);
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn in_time_then_hanging_keyring_read() -> Option<String> {
+        if IN_TIME_THEN_HANG_READ_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            std::thread::sleep(KEYRING_READ_TIMEOUT - Duration::from_millis(500));
+            return Some("in-time".into());
+        }
+        never_answered_keyring_read()
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    type KeyringReadGate = (std::sync::Mutex<bool>, std::sync::Condvar);
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    static SAVE_READ_GATE: KeyringReadGate =
+        (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    static DELETE_READ_GATE: KeyringReadGate =
+        (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    static SAVE_READ_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    static DELETE_READ_CALLS: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(0);
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn wait_on_keyring_gate(gate: &'static KeyringReadGate) {
+        let mut open = gate
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while !*open {
+            open = gate
+                .1
+                .wait(open)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn open_keyring_gate(gate: &'static KeyringReadGate) {
+        *gate
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
+        gate.1.notify_all();
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn save_generation_keyring_read() -> Option<String> {
+        if SAVE_READ_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            wait_on_keyring_gate(&SAVE_READ_GATE);
+            return Some("old-token".into());
+        }
+        Some("new-token".into())
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn delete_generation_keyring_read() -> Option<String> {
+        if DELETE_READ_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            wait_on_keyring_gate(&DELETE_READ_GATE);
+            return Some("old-token".into());
+        }
+        None
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn wait_for_test_keyring_read_answer() {
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            let finished = TEST_KEYRING_READ_SLOT.with(|slot| {
+                slot.borrow().as_ref().is_some_and(|held| {
+                    matches!(
+                        &*held
+                            .shared
+                            .state
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+                        KeyringReadState::Done(_) | KeyringReadState::Failed
+                    )
+                })
+            });
+            if finished {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the released keychain read did not answer"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn a_keychain_read_that_never_answers_is_cut_off_inside_the_bound() {
         arm_test_keyring_read(never_answered_keyring_read);
@@ -2935,6 +3152,7 @@ mod tests {
         );
     }
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn the_saved_account_file_answers_while_the_keychain_hangs() {
         arm_test_keyring_read(never_answered_keyring_read);
@@ -2960,6 +3178,7 @@ mod tests {
 
     /// Two calls against a read that never answers share the one read and the one budget: about
     /// 5 seconds in total — never two stacked 5-second waits — and exactly one helper thread.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn two_calls_share_the_one_read_and_its_one_budget() {
         arm_test_keyring_read(never_answered_keyring_read);
@@ -2986,6 +3205,7 @@ mod tests {
         assert_eq!(spawns, 1, "exactly one helper thread started");
     }
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn a_keychain_read_that_answers_in_time_is_used() {
         fn quick_read() -> Option<String> {
@@ -2995,6 +3215,67 @@ mod tests {
         let answer = keyring_load();
         disarm_test_keyring_read();
         assert_eq!(answer.as_deref(), Some("quick"));
+    }
+
+    /// A read that answers inside its budget is forgotten, so the next read has its own budget:
+    /// the two together may cost nearly twice the bound. Once one read times out, though, the
+    /// second call after it does not wait again (the never-answering tests above prove that half).
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn a_read_that_answers_in_time_does_not_share_its_budget_with_the_next_read() {
+        arm_test_keyring_read(in_time_then_hanging_keyring_read);
+        let started = std::time::Instant::now();
+        let first = keyring_load();
+        let second = keyring_load();
+        let elapsed = started.elapsed();
+        disarm_test_keyring_read();
+        let twice = KEYRING_READ_TIMEOUT + KEYRING_READ_TIMEOUT;
+        assert_eq!(first.as_deref(), Some("in-time"));
+        assert_eq!(second, None);
+        assert!(
+            elapsed >= twice - Duration::from_secs(1),
+            "the second read really had a fresh budget: {elapsed:?}"
+        );
+        assert!(
+            elapsed < twice + Duration::from_secs(2),
+            "two reads each stayed inside their own bound: {elapsed:?}"
+        );
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn a_late_answer_from_before_a_save_is_dropped() {
+        arm_test_keyring_read(save_generation_keyring_read);
+        let first = keyring_load();
+        assert_eq!(first, None, "the first read times out");
+        // The write itself is refused in a test build; its generation bump is the behavior here.
+        keyring_save("new-token");
+        open_keyring_gate(&SAVE_READ_GATE);
+        wait_for_test_keyring_read_answer();
+        let answer = keyring_load();
+        disarm_test_keyring_read();
+        assert_eq!(
+            answer.as_deref(),
+            Some("new-token"),
+            "the pre-save answer is dropped"
+        );
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn a_late_answer_from_before_a_delete_is_dropped() {
+        arm_test_keyring_read(delete_generation_keyring_read);
+        let first = keyring_load();
+        assert_eq!(first, None, "the first read times out");
+        keyring_delete();
+        open_keyring_gate(&DELETE_READ_GATE);
+        wait_for_test_keyring_read_answer();
+        let answer = keyring_load();
+        disarm_test_keyring_read();
+        assert_eq!(
+            answer, None,
+            "the pre-delete answer is dropped and the sign-in stays deleted"
+        );
     }
 
     #[test]
@@ -3182,7 +3463,9 @@ mod tests {
     /// nobody that decodes as nobody — never zero bytes.
     /// #648 seam safety: the in-memory keychain is always disarmed at the end, even when
     /// the test fails — a process-wide setting is restored on every path.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     struct MemoryKeyringReset;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     impl Drop for MemoryKeyringReset {
         fn drop(&mut self) {
             disarm_memory_keyring();
@@ -3222,6 +3505,7 @@ mod tests {
     /// the divergence end-state is the keychain holding the new sign-in and the file,
     /// unchanged, still holding the old one. The server's shared view must follow the
     /// keychain within a bounded time, never stay pinned to the file's old stamp forever.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn the_shared_view_follows_the_keychain_when_the_file_fell_behind() {
         let dir = tempfile::tempdir().unwrap();
@@ -3287,6 +3571,7 @@ mod tests {
     /// after its sign-out (no file either way), so without sign-out invalidating the shared
     /// read's cache it outlives the sign-out by the cache's bounded life. Sign-out invalidates
     /// immediately: the next shared read is signed out at once, never a second later.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn sign_out_invalidates_the_shared_read_cache_at_once() {
         let dir = tempfile::tempdir().unwrap();
