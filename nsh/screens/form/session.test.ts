@@ -6,6 +6,7 @@ import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { todoRows, type TodoPart } from "../../lib/todo";
 import type { SchemaItem } from "./contract";
 import { controlGroups, dateRanges, onePeriods } from "./schema";
+import { focusPreviewTarget, resolvePreviewCell, storedPreviewKey } from "../print/focusBridge";
 import { FormSession, bindError, type FormTarget } from "./session";
 
 // The first form call of a process builds every form's schema; a test's JS call has 2 s on the headless runner, a file's load 10 s.
@@ -627,6 +628,33 @@ test("preview click mapping: the TIN lights its four boxes, split options box al
   s.dispose();
   // A disposed session resolves nothing either.
   expect(s.resolvePreviewCell("p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+});
+
+test("Form guide: the page of a stored return owns its preview as it opens, with no Print; another return's page does not", async () => {
+  // Q1 is stored (the autosave test above): its preview's key is its row's, the one the Rust side gives the preview.
+  const s = await opened();
+  expect(s.isSaved()).toBe(true);
+  const key = storedPreviewKey(s.draft()) ?? "";
+  expect(key).toBe(`draft-${(s.draft() as { id: number }).id}`);
+  // What the preview's canvases ask on a hover, then on a click: the page answers though it pressed no Print.
+  const tin = resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1");
+  expect(tin).not.toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(true);
+  expect(s.rowHighlight(tin!.rowId)().seq).toBeGreaterThan(0);
+  // The page goes while the preview stays open: nothing answers it. Made again, the page answers at once.
+  s.dispose();
+  expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(false);
+  const again = await opened();
+  expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).not.toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(true);
+  expect(again.rowHighlight(tin!.rowId)().seq).toBeGreaterThan(0);
+  again.dispose();
+  // Another return of the same form is another row: Q1's preview is not its page's.
+  const q2 = await opened({ ...Q1, period: 2 });
+  expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(false);
+  q2.dispose();
 });
 
 test("preview click mapping: a field of a multi-field row resolves to its own control, and the pulse carries it", async () => {

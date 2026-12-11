@@ -41,9 +41,9 @@ bir-app-api  print_sheet::prepare_html_for + static_html::staticize
 | File | Role |
 |---|---|
 | `nsh/src/sheetdoc.rs` | Hand-written HTML parser -> `SheetDoc`. Unit tests incl. a real 1604C sheet. |
-| `nsh/src/print.rs` | `SheetDocument`/`SheetPaper`/`SheetFormPage`/`SheetRule`/`SheetText` wire types; `Print.sheet_doc(key)` next to `sheets()`/`drawsSheets()`; `CANVAS_FORMS`, the canvas gate (a form not in it is never parsed: its document has no sheets). |
+| `nsh/src/print.rs` | `SheetDocument`/`SheetPaper`/`SheetFormPage`/`SheetRule`/`SheetText` wire types; `Print.sheet_doc(key)` next to `sheets()`/`drawsSheets()`; `sheet_document_for`, the canvas gate: the form (`CANVAS_FORMS`; a form not in it is never parsed), then the document (one the canvases cannot draw whole, see Known gaps). Either way the document has no sheets. `Print.sheet_page(key)` is the document's page as it is now, for a web view that starts late. |
 | `nsh/screens/print/SheetCanvas.tsx` | `<Canvas>` per sheet; `SHEET_PT` = 4/3 (sheet pt 1/72in -> canvas unit 1/96in). |
-| `nsh/screens/print/PreviewWindow.tsx` | Decides once, from the first `sheetDoc`, what shows the sheet: the canvases (a document with sheets), else the pictures or the WebView as before. Only that one is mounted; `sheetDoc` is refetched per `revision` while the canvases show it. |
+| `nsh/screens/print/PreviewWindow.tsx` | Decides from the first `sheetDoc` what shows the sheet: the canvases (a document with sheets), else the pictures or the WebView as before. Only that one is mounted; `sheetDoc` is refetched per `revision` while the canvases show it. A later document with no sheets hands the preview to the pictures or the WebView, once and for good. |
 | `nsh/screens/print/native.ts` | `PrintActions.sheetDoc?` + type re-exports; `REAL_ACTIONS` wires it. |
 | `nsh/theme/sheet-fonts.ts` + `nsh/theme/fonts/{arimo,tinos}-*.woff2` | The frozen sheets' fonts (Arimo variable, Tinos 400/700), copied from `html-frozen/fonts/`. Imported in `App.tsx`. |
 | `nsh/shots/nshhtml.test.tsx` | Real-window shot test, light + dark. |
@@ -63,9 +63,18 @@ Only what the pipeline writes — it is not a general HTML parser:
   forms the paper CSS writes (`transform` with margins; `zoom` with auto
   margins on Windows and Android), `.fhN` font classes, `.fi.fs`/`.fc` flex
   alignment, comb `.s` slots, `data-overflow-of` cell insets.
+- Words in a sheet that are in no caption and no field are not laid out. The
+  parser reports the first of them (`SheetDoc::unread`), so nothing is left
+  out without a word: see the first known gap.
 
 ## Known gaps vs a browser
 
+- Running HTML is not drawn: a confirmed return's receipt page (BIR's email), a
+  plain continuation table, the "Test send: not filed" strip. A document with
+  such words (`unread`) or with a flow sheet (`.sheet-flow`, whose height only
+  an HTML layout gives) is not drawn on canvases at all: `sheet_document_for`
+  sends it with no sheets, and the window shows it on the HTML path, whole.
+  The Form guide comes with the canvases, so such a preview has none.
 - `word-spacing` is not applied.
 - `font-kerning:none` is not applied: the kit's canvas always kerns, so a caption
   run can end about a pixel short of the web view's (on 2551Q, a hair of space

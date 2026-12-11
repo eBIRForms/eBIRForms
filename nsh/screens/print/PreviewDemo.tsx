@@ -7,6 +7,10 @@
 //   "other-web"  that form where there are no pictures (macOS): the web view shows its page
 //   "no-doc"     the document for the canvases fails: the web view shows the page
 //   "webview"    no document for the canvases at all: the web view shows the page
+//   "words"      the canvases' form whose document, from its second revision on, holds words they cannot draw (a receipt
+//                page, the test-send strip): it comes with no sheets, and the web view takes the preview over from the
+//                document as it is then (pd-asked: "page")
+//   "words-pictures"  the same where the pictures exist (Windows, Linux): the pictures take it over
 // The recorded calls are the text under the window (testID pd-log); under it, what the window asked of the Rust side
 // for the sheet (pd-asked: "doc", "sheets"), the page loads it counted (pd-loads), and `Test: a newer document`, which
 // brings the preview's next revision as an edit of the form does.
@@ -86,6 +90,9 @@ const SHEET_DOC: SheetDocument = {
 /** The document of a form the canvases do not draw: its form, and no sheets. */
 const OTHER_DOC: SheetDocument = { form: "1701Q", sheets: [] };
 
+/** A document of the canvases' form that they cannot draw whole: no sheets either. */
+const WORDS_DOC: SheetDocument = { form: "2551Q", sheets: [] };
+
 /** One sheet as a picture (a 1 x 1 PNG stands in for the page the Rust side draws). */
 const PICTURE: SheetImage = {
   src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -118,6 +125,7 @@ function Demo() {
     revision: 1,
     pages: 4,
     paper: "A4",
+    paperWidth: 595.28,
     sheet: "Folio",
     zoom: 0.8782,
     message: null,
@@ -145,10 +153,16 @@ function Demo() {
           async sheetDoc() {
             asked.update((all) => [...all, "doc"]);
             if (mode === "no-doc") throw new Error("The preview is closed.");
-            return mode === "other" || mode === "other-web" ? OTHER_DOC : SHEET_DOC;
+            if (mode === "other" || mode === "other-web") return OTHER_DOC;
+            const revised = (previews.get("2551Q")?.revision ?? 1) > 1;
+            return (mode === "words" || mode === "words-pictures") && revised ? WORDS_DOC : SHEET_DOC;
+          },
+          sheetPage() {
+            asked.update((all) => [...all, "page"]);
+            return '<html><body><div class="sheet"></div></body></html>';
           },
         }),
-    ...(mode === "pictures" || mode === "other"
+    ...(mode === "pictures" || mode === "other" || mode === "words-pictures"
       ? {
           async sheets() {
             asked.update((all) => [...all, "sheets"]);
@@ -172,6 +186,7 @@ function Demo() {
       revision: now.revision + 1,
       pages: now.pages,
       paper: now.paper,
+      paperWidth: now.paperWidth,
       sheet: now.sheet,
       zoom: now.zoom,
       message: null,

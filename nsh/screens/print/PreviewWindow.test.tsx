@@ -87,6 +87,34 @@ test("the zoom buttons step by 5%, and 100% and Fit width reset", async () => {
   expect(app.shows("id:print-sheet")).toBe(true);
 });
 
+test("Fit width says the percent that shows, and the steps start from it: the web view's page fits its own sheets", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "other-web" } } });
+  await app.waitFor("id:print-sheet");
+  /** Opens the info popover, reads the line, and closes it again with its trigger. */
+  const showing = async (line: string) => {
+    await app.press("id:print-info");
+    await app.waitFor(`text:${line}`);
+    await app.press("id:print-info");
+    await app.waitUntil(() => !app.shows("id:print-info-zoom"));
+  };
+  // The page fits an A4 sheet (793.7 wide) into its own width less 48: 892 / 793.7, not the 100% the toolbar took it for.
+  await showing("Showing at 112%");
+  // So a step moves 5% from what shows: up to the next 5 over, down to the next 5 under.
+  await app.press("id:print-zoom-in");
+  await showing("Showing at 115%");
+  await app.press("id:print-zoom-fit");
+  await app.press("id:print-zoom-out");
+  await showing("Showing at 110%");
+  await app.press("id:print-zoom-fit");
+  await showing("Showing at 112%");
+
+  // The canvases fit their sheets with a 16 point desk each side: 908 / 793.7.
+  const canvases = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  await canvases.waitFor("id:print-sheet-1");
+  await canvases.press("id:print-info");
+  await canvases.waitFor("text:Showing at 114%");
+});
+
 test("the canvas path mounts the sheet's canvases; without sheetDoc the web view shows", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-sheet-1");
@@ -147,6 +175,37 @@ test("a document for the canvases that fails leaves the sheet to the web view, w
   expect(app.shows("id:print-form-guide")).toBe(false);
   expect(app.texts()).toContain("asked: doc");
   expect(app.texts().some((t) => t.startsWith("The sheet did not load"))).toBe(false);
+});
+
+test("a document the canvases cannot draw whole hands the preview to the web view, from the document as it is then", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "words" } } });
+  await app.waitFor("id:print-sheet-1");
+  expect(app.shows("id:print-form-guide")).toBe(true);
+  expect(app.texts()).toContain("asked: doc");
+  // The newer document comes with no sheets (it holds words that are no caption and no field): the canvases and
+  // their Form guide go, and the web view shows the page, read from the Rust side as it is now.
+  await app.press("id:pd-revise");
+  await app.waitFor("text:asked: doc, doc, page");
+  await app.waitUntil(() => !app.shows("id:print-sheet-1"));
+  expect(app.shows("id:print-sheet")).toBe(true);
+  expect(app.shows("id:print-form-guide")).toBe(false);
+  // From here on the page follows by its scripts, as for any form the canvases do not draw: no more questions.
+  await app.press("id:pd-revise");
+  await app.waitFor("text:revision: 3");
+  expect(app.texts()).toContain("asked: doc, doc, page");
+});
+
+test("Windows and Linux: a document the canvases cannot draw whole hands the preview to the pictures", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "windows", host: { params: { mode: "words-pictures" } } });
+  await app.waitFor("id:print-sheet-1");
+  expect(app.shows("id:print-form-guide")).toBe(true);
+  await app.press("id:pd-revise");
+  await app.waitFor("text:asked: doc, doc, sheets");
+  await app.waitUntil(() => !app.shows("id:print-form-guide"));
+  await app.waitFor("id:print-sheet-1");
+  // The pictures follow every revision from here on, and the document is asked no more.
+  await app.press("id:pd-revise");
+  await app.waitFor("text:asked: doc, doc, sheets, sheets");
 });
 
 test("desktop: the Form guide switch is there, off by default, and presses on", async () => {

@@ -29,6 +29,11 @@ use std::collections::BTreeMap;
 #[derive(Debug, Default)]
 pub struct SheetDoc {
     pub sheets: Vec<Sheet>,
+    /// The first words inside a sheet that no caption or field holds: running HTML this parser
+    /// does not lay out (a receipt's email, a continuation table, the "Test send: not filed"
+    /// strip). The canvases would leave such words out, so a document that has them is not drawn
+    /// on canvases (`print::sheet_document_for`). Never logged: the words can be a taxpayer's.
+    pub unread: Option<String>,
 }
 
 /// One `.sheet`: the paper box and the form `.page`s drawn on it.
@@ -43,7 +48,7 @@ pub struct Sheet {
     pub height: f64,
     /// The form pages on the paper, top to bottom.
     pub pages: Vec<FormPage>,
-    /// The lowest laid-out bottom of its pages (for flow sheets' auto height).
+    /// The lowest painted bottom of its pages (for flow sheets' auto height).
     pub content_bottom: f64,
 }
 
@@ -711,10 +716,19 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
     while at < body.len() {
         let Some(found) = body[at..].find('<') else { break };
         let open = at + found;
-        // Text before the tag belongs to the innermost caption/field.
-        if open > at && let Some(cap) = capture_of(&stack) {
-            let decoded = decode_entities(&body[at..open]);
-            stack[cap].text.push_str(&decoded);
+        // Text before the tag belongs to the innermost caption/field. Words in a sheet that
+        // none holds are running HTML: the document says it has them (`SheetDoc::unread`).
+        if open > at {
+            if let Some(cap) = capture_of(&stack) {
+                let decoded = decode_entities(&body[at..open]);
+                stack[cap].text.push_str(&decoded);
+            } else if doc.unread.is_none() && stack.iter().any(|f| f.kind == Kind::Sheet) {
+                let words = decode_entities(&body[at..open]);
+                let words = words.trim();
+                if !words.is_empty() {
+                    doc.unread = Some(words.chars().take(60).collect());
+                }
+            }
         }
         if body[open..].starts_with("<!--") {
             match body[open..].find("-->") {
@@ -951,22 +965,30 @@ fn emit_rule(doc: &mut SheetDoc, stack: &[Frame], image: bool, list: &[(String, 
 /// origin and margins into the form-page -> sheet affine.
 fn close_page(doc: &mut SheetDoc, frame: Frame, fit: &PageFit) {
     let (m, origin) = fit.transform(frame.bw, frame.bh);
-    // visual = pos + O + M*(p - O); the constant term is pos + O - M*O.
-    let m_ox = m[0] * origin[0] + m[2] * origin[1] + m[4];
-    let m_oy = m[1] * origin[0] + m[3] * origin[1] + m[5];
+    // visual = pos + O + L*(p - O) + t, with L the transform's linear part and t its own
+    // translation: the constant term is pos + O + t - L*O.
+    let l_ox = m[0] * origin[0] + m[2] * origin[1];
+    let l_oy = m[1] * origin[0] + m[3] * origin[1];
     let transform = [
         m[0],
         m[1],
         m[2],
         m[3],
-        frame.bx + origin[0] - m_ox,
-        frame.by + origin[1] - m_oy,
+        frame.bx + origin[0] + m[4] - l_ox,
+        frame.by + origin[1] + m[5] - l_oy,
     ];
+    // Where the page's paint ends on the sheet: its box through the fit. A page the fit scales
+    // down ends above its layout box (the paper CSS pulls the next box up by the same amount),
+    // and a flow sheet wraps what is painted.
+    let bottom = [(0.0, 0.0), (frame.bw, 0.0), (0.0, frame.bh), (frame.bw, frame.bh)]
+        .iter()
+        .map(|(x, y)| transform[1] * x + transform[3] * y + transform[5])
+        .fold(f64::MIN, f64::max);
     if let Some(sheet) = doc.sheets.get_mut(frame.sheet) {
         if let Some(form) = sheet.pages.get_mut(frame.page) {
             form.transform = transform;
         }
-        sheet.content_bottom = sheet.content_bottom.max(frame.by + frame.bh);
+        sheet.content_bottom = sheet.content_bottom.max(bottom);
     }
 }
 
@@ -1261,6 +1283,8 @@ mod tests {
 </div></div></body></html>"##;
         let doc = parse(html);
         assert_eq!(doc.sheets.len(), 1);
+        // Every word is a caption's or a field's.
+        assert_eq!(doc.unread, None);
         let sheet = &doc.sheets[0];
         assert_eq!(sheet.label, "Page 1 of 1");
         assert!(!sheet.flow);
@@ -1335,6 +1359,124 @@ mod tests {
         assert!((folio[0][0] - 0.8781).abs() < 1e-9);
         assert!((folio[0][4] - 28.9414).abs() < 1e-9);
         assert!((folio[0][5] - 10.0).abs() < 1e-9);
+    }
+
+    /// One fixed sheet (or a flow sheet) holding one page of `page_h` points under `rule`.
+    fn one_page(sheet_class: &str, rule: &str, page_h: f64) -> SheetDoc {
+        parse(&format!(
+            r##"<!doctype html><html><head><style>
+.sheet {{ width:595.28pt;height:840.89pt;padding-top:10pt }}
+.sheet>.page {{ {rule} }}
+</style></head>
+<body><div class="{sheet_class}"><div class="page page-1" style="width:612pt;height:{page_h}pt"></div></div></body></html>"##
+        ))
+    }
+
+    /// The page's own transform may carry a translation: it moves the page by that much, once,
+    /// whatever the origin. (The paper CSS writes a scale only.)
+    #[test]
+    fn a_page_transform_with_a_translate_moves_the_page_by_it() {
+        let at = |rule: &str| one_page("sheet", rule, 936.0).sheets[0].pages[0].transform;
+        let plain = at("transform:scale(0.5);transform-origin:0 0;margin:0 0 -468pt 144.64pt");
+        let moved = at("transform:translate(7pt,3pt) scale(0.5);transform-origin:0 0;margin:0 0 -468pt 144.64pt");
+        assert!((moved[0] - 0.5).abs() < 1e-9 && (moved[3] - 0.5).abs() < 1e-9, "{moved:?}");
+        assert!((moved[4] - (plain[4] + 7.0)).abs() < 1e-9, "{moved:?} against {plain:?}");
+        assert!((moved[5] - (plain[5] + 3.0)).abs() < 1e-9, "{moved:?} against {plain:?}");
+        // About the page's centre: visual = pos + O + L*(p - O) + t. The page is at (0, 10), O is
+        // (306, 468) and L*O (153, 234), so its corner lands at (0 + 306 + 7 - 153, 10 + 468 + 3 - 234).
+        let centred = at("transform:translate(7pt,3pt) scale(0.5);transform-origin:306pt 468pt;margin:0");
+        assert!((centred[4] - 160.0).abs() < 1e-9, "{centred:?}");
+        assert!((centred[5] - 247.0).abs() < 1e-9, "{centred:?}");
+    }
+
+    /// A flow sheet wraps what its pages paint. A page the fit scales down ends above its layout
+    /// box, so the sheet keeps the paper's height instead of growing by what the scale took off
+    /// (about 114pt for a Folio page), in either form of the fit.
+    #[test]
+    fn a_flow_sheet_wraps_the_scaled_page_not_its_layout_box() {
+        for rule in [
+            "transform:scale(0.8781);transform-origin:0 0;margin:0 0 -114.0984pt 28.9414pt",
+            "zoom:0.8781;margin:0 auto",
+        ] {
+            let doc = one_page("sheet sheet-flow", rule, 936.0);
+            let sheet = &doc.sheets[0];
+            assert!(sheet.flow);
+            // 10 + 936 x 0.8781 = 831.9016, under the paper's 840.89.
+            assert!((sheet.content_bottom - 831.9016).abs() < 1e-6, "{rule}: {}", sheet.content_bottom);
+            assert!((sheet.height - 840.89).abs() < 1e-9, "{rule}: {}", sheet.height);
+            // A longer page grows the sheet to where its paint ends: 10 + 1200 x 0.8781.
+            let long = one_page("sheet sheet-flow", rule, 1200.0);
+            assert!((long.sheets[0].height - 1063.72).abs() < 1e-6, "{rule}: {}", long.sheets[0].height);
+            // A fixed sheet never grows.
+            let fixed = one_page("sheet", rule, 1200.0);
+            assert!((fixed.sheets[0].height - 840.89).abs() < 1e-9, "{rule}: {}", fixed.sheets[0].height);
+        }
+    }
+
+    /// Words no caption or field holds are running HTML this parser does not lay out: the
+    /// document says it has them, so the canvases leave it to the page.
+    #[test]
+    fn words_outside_captions_and_fields_are_reported_unread() {
+        let document = |sheets: &str| {
+            format!(
+                r##"<!doctype html><html><head><style>
+.sheet {{ width:595.28pt;height:840.89pt;padding-top:10pt }}
+</style></head><body><a class="doc-link" href="guide.html">Guide</a>{sheets}</body></html>"##
+            )
+        };
+        // Captions (through their inline tags), fields and the space between tags are read. The
+        // link outside the sheets is not on the paper.
+        let read = parse(&document(
+            r##"<div class="sheet"> <div class="page page-1" style="width:612pt;height:936pt">
+<div class="layer-text"><div class="t" id="p1t0" style="left:1pt;top:1pt">Caption <b>bold</b></div></div>
+<div class="c f" id="p1c1" style="left:1pt;top:20pt;width:50pt;height:12pt"><span class="fi fs" id="p1c1-i">VALUE</span></div>&nbsp;
+</div></div>"##,
+        ));
+        assert_eq!(read.unread, None);
+        assert_eq!(read.sheets[0].pages[0].texts[0].text, "Caption bold");
+        // The strip above a test send's form.
+        let strip = parse(&document(
+            r##"<div class="sheet"><div class="test-send-warning">Test send: not filed.</div><div class="page page-1" style="width:612pt;height:936pt"></div></div>"##,
+        ));
+        assert_eq!(strip.unread.as_deref(), Some("Test send: not filed."));
+        // A receipt's email, on its flow sheet. Only the first words are kept, and only 60 characters.
+        let receipt = parse(&document(
+            r##"<div class="sheet"><div class="page page-1" style="width:612pt;height:936pt"></div></div><div class="sheet sheet-flow"><div class="page page-receipt" style="width:612pt;min-height:936pt;height:auto"><div class="receipt-html"><p>Your return was received by the Bureau of Internal Revenue on the date shown.</p><p>Second</p></div></div></div>"##,
+        ));
+        assert_eq!(receipt.unread.as_deref(), Some("Your return was received by the Bureau of Internal Revenue o"));
+        assert!(receipt.sheets[1].flow);
+    }
+
+    /// The real documents: a plain 2551Q is read whole; with BIR's receipt page, or sent as a
+    /// test, it holds words that are no caption and no field.
+    #[test]
+    fn a_real_2551q_is_read_whole_until_it_carries_a_receipt_or_the_test_send_strip() {
+        let fields = std::collections::BTreeMap::new();
+        let sheets = |html: &str| {
+            parse(&bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+                "2551q-2018", html, true,
+            )))
+        };
+        let plain = sheets(&bir_print::frozen_html::filled_document("2551q-2018", &fields).expect("filled document"));
+        assert_eq!(plain.unread, None);
+        assert!(plain.sheets.len() >= 2 && plain.sheets.iter().all(|sheet| !sheet.flow));
+
+        let receipt = bir_print::frozen_html::ReceiptPage {
+            to: "juana@example.com".to_owned(),
+            body_text: "Your return was received.".to_owned(),
+            ..Default::default()
+        };
+        let confirmed = sheets(
+            &bir_print::frozen_html::filled_document_with_receipt("2551q-2018", &fields, Some(&receipt))
+                .expect("filled document"),
+        );
+        assert!(confirmed.unread.is_some());
+        assert!(confirmed.sheets.last().is_some_and(|sheet| sheet.flow), "the receipt page is a flow sheet");
+
+        let test_send = sheets(
+            &bir_print::frozen_html::filled_document_test_send("2551q-2018", &fields).expect("test-send print"),
+        );
+        assert_eq!(test_send.unread.as_deref(), Some("Test send: not filed. Nothing reached the BIR."));
     }
 
     /// The real 1604C sheet parses to one page with its full census.
@@ -1504,6 +1646,7 @@ mod tests {
         let writers = bir_print::frozen_html::cell_writer_map("2551q-2018");
         assert!(!writers.is_empty(), "2551Q's writer-cells.json must map");
         let doc = parse_with_writers(&html, &writers);
+        assert_eq!(doc.unread, None, "every word of a plain 2551Q is a caption or a field");
         let page1 = &doc.sheets[0].pages[0];
         let page2 = &doc.sheets[1].pages[0];
         let key_of = |page: &FormPage, id: &str| -> Option<String> {

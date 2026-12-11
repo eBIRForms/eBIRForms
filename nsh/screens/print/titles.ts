@@ -48,9 +48,23 @@ export function formIdentity(route: RouteLike): string | null {
   return [target.formCode, target.tin, target.year, target.period, target.mode === "sample" ? "sample" : "return"].join("|");
 }
 
+/** Fit width in the sheet's page: the page's width less this much (24 each side), within these factors of the sheet. */
+const FIT_GUTTER = 48;
+const FIT_MIN = 0.3;
+const FIT_MAX = 2.5;
+
+/**
+ * The zoom factor Fit width gives a sheet `sheetWidth` wide in a page `pageWidth` wide (both in CSS pixels). It is the
+ * sum `chromeScript("fit")` runs in the page, with the same numbers, so the toolbar says the zoom the page shows and
+ * steps from it.
+ */
+export function fitZoom(pageWidth: number, sheetWidth: number): number {
+  return Math.max(FIT_MIN, Math.min(FIT_MAX, (pageWidth - FIT_GUTTER) / sheetWidth));
+}
+
 /**
  * The script that paints the page's desk (the grey behind the sheets) in `desk` and sizes the sheets: a number is the
- * zoom factor (1 is the sheet's size), "fit" the page's width less 48 (24 each side), between 0.3 and 2.5 times. The
+ * zoom factor (1 is the sheet's size), "fit" what `fitZoom` gives the page's width and its first sheet's. The
  * sheets themselves stay white; their shadow is lighter on a light desk.
  */
 export function chromeScript(zoom: "fit" | number, desk: string, dark: boolean): string {
@@ -60,7 +74,7 @@ export function chromeScript(zoom: "fit" | number, desk: string, dark: boolean):
     '(function(m,css){var d=document.documentElement;var s=document.getElementById("preview-chrome");' +
     'if(!s){s=document.createElement("style");s.id="preview-chrome";document.head.appendChild(s);}' +
     's.textContent=css;d.style.zoom="1";var sh=document.querySelector(".sheet");' +
-    'if(m==="fit"&&sh){var w=sh.getBoundingClientRect().width;if(w>0){d.style.zoom=String(Math.max(0.3,Math.min(2.5,(window.innerWidth-48)/w)));}}' +
+    `if(m==="fit"&&sh){var w=sh.getBoundingClientRect().width;if(w>0){d.style.zoom=String(Math.max(${FIT_MIN},Math.min(${FIT_MAX},(window.innerWidth-${FIT_GUTTER})/w)));}}` +
     'else if(typeof m==="number"){d.style.zoom=String(m);}' +
     'return "chrome";})(' +
     JSON.stringify(zoom) +

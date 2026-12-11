@@ -9,7 +9,7 @@ import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
 import { printFlush, type PrintActions, REAL_ACTIONS, type SheetDocument, type SheetImage } from "./native";
 import { SHEET_PT, SheetCanvas } from "./SheetCanvas";
 import { previews } from "./store";
-import { baseName, chromeScript, pageSummary } from "./titles";
+import { baseName, chromeScript, fitZoom, pageSummary } from "./titles";
 
 /** The desk around the sheets, in points. */
 const DESK_PAD = 16;
@@ -41,28 +41,40 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // boxes, clicking scrolls the form page to it with a fading highlight.
   const formGuide = signal(false);
   const interactive = () => platform.desktop && formGuide();
-  // What shows the sheet is decided once, by the first document the Rust side makes for the canvases (sheetDoc: the
-  // HTML->NSH spike, every platform of the real app). It comes with sheets for a form the canvases draw (BIR Form 2551Q
-  // today; one form at a time, docs/nsh-html-forms.md: the gate is the Rust side's) and with none for every other
-  // form, which keeps what it had: the pictures where the app draws them itself (Windows, Linux), a web view showing
+  // What shows the sheet is decided by the first document the Rust side makes for the canvases (sheetDoc: the
+  // HTML->NSH spike, every platform of the real app). It comes with sheets for a document the canvases draw (BIR Form
+  // 2551Q today; one form at a time, docs/nsh-html-forms.md: the gate is the Rust side's) and with none for every
+  // other, which keeps what it had: the pictures where the app draws them itself (Windows, Linux), a web view showing
   // the sheet's page elsewhere (macOS). Until that answer nothing is mounted, so no web view starts and no picture is
-  // drawn for a sheet the canvases show, and its page load is counted once.
+  // drawn for a sheet the canvases show, and its page load is counted once. One change can follow, one way only: a
+  // later document the canvases cannot draw whole (it gained a receipt page, a continuation table or the test-send
+  // strip) comes with no sheets too, and what the form had before the canvases shows the preview from there on.
   const actions = props.actions ?? REAL_ACTIONS;
   const draw = actions.sheets;
   const drawDoc = actions.sheetDoc;
-  /** What shows a form the canvases do not draw. */
+  /** What shows a document the canvases do not draw. */
   const kept: SheetView = draw ? "pictures" : "web";
   const view = signal<SheetView | null>(drawDoc ? null : kept);
   const native = () => view() === "canvas";
   const sheets = signal<SheetImage[]>([]);
   const doc = signal<SheetDocument | null>(null);
+  /** The page of a web view that starts after the canvases: the document as it was then ("": the page the preview opened with). */
+  const page = signal("");
+  /** The preview's document as it is now ("" when it cannot be read: the preview is closing). */
+  const readPage = () => {
+    try {
+      return actions.sheetPage?.(props.previewKey) ?? "";
+    } catch {
+      return "";
+    }
+  };
   let asked = 0;
   let askedDoc = 0;
   let drawnRevision = -1;
   let docRevision = -1;
 
   // The document for the canvases: asked when the window opens and, while the canvases show the sheet, again at every
-  // revision like the pictures. A form they do not draw is asked once. An answer that a newer question overtook is dropped.
+  // revision like the pictures. A document they do not draw ends the asking. An answer that a newer question overtook is dropped.
   effect(() => {
     const revision = info()?.revision;
     const now = view();
@@ -72,15 +84,19 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     void drawDoc(props.previewKey)
       .then((parsed) => {
         if (mine !== askedDoc) return;
-        if (view() !== null) {
-          doc.set(parsed);
-          return;
-        }
         if (parsed.sheets.length === 0) {
+          // The canvases drew this preview until now. A web view then starts from the document as it is, not from the
+          // page the preview opened with: the scripts that came since were never run in a page.
+          if (view() === "canvas") {
+            if (kept === "web") page.set(readPage());
+            loaded.set(false);
+            doc.set(null);
+          }
           view.set(kept);
           return;
         }
         doc.set(parsed);
+        if (view() !== null) return;
         view.set("canvas");
         previews.noteLoad(props.previewKey);
         loaded.set(true);
@@ -122,10 +138,16 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   const currentPct = () => {
     const pct = zoomPct();
     if (pct !== null) return pct;
+    if (width() <= 0) return 100;
+    if (view() === "web") {
+      // The web view's page fits its sheets itself (titles.ts chromeScript): the same sum here, from the paper's width.
+      const paper = (info()?.paperWidth ?? 0) * SHEET_PT;
+      return paper > 0 ? Math.round(fitZoom(width(), paper) * 100) : 100;
+    }
     const first = doc()?.sheets[0];
     const pic = sheets()[0];
     const sheetW = first ? first.width * SHEET_PT : pic?.width;
-    if (!sheetW || width() <= 0) return 100;
+    if (!sheetW) return 100;
     return Math.round((fitWidth(sheetW) / sheetW) * 100);
   };
   /** A 5% step up or down from what shows now: off a fit percent it lands on the next 5 over or under. */
@@ -275,7 +297,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
           trigger={<IconButton testID="print-info" icon="info" tooltip="About this preview" keepsFocus />}
         >
           <Text variant="metaStrong" testID="print-info-summary">{summary()}</Text>
-          <Text variant="meta" tone="fg2">{`Showing at ${currentPct()}%`}</Text>
+          <Text testID="print-info-zoom" variant="meta" tone="fg2">{`Showing at ${currentPct()}%`}</Text>
           <If when={platform.desktop}>
             <View class="gap-1 pt-1">
               <Each of={shortcutLines} key={(line) => line[0]}>
@@ -332,11 +354,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
           <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
             <Each of={sheets().map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
               {(sheet) => (
-                <Image
-                  testID={`print-sheet-${sheet().page}`}
-                  src={sheet().src}
-                  style={{ ...shown(sheet()), backgroundColor: "#ffffff", boxShadow: "0 2px 10px rgba(0,0,0,0.25)" }}
-                />
+                <Image testID={`print-sheet-${sheet().page}`} src={sheet().src} class="bg-paper shadow-md" style={shown(sheet())} />
               )}
             </Each>
           </Scroll>
@@ -345,7 +363,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         <WebView
           ref={web}
           testID="print-sheet"
-          html={info()?.html ?? ""}
+          html={page() || (info()?.html ?? "")}
           scrollable
           style={{ flex: 1 }}
           onLoadStart={() => loaded.set(false)}

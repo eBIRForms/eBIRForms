@@ -131,6 +131,9 @@ pub struct PrintEvent {
     pub pages: u32,
     /// The paper it prints on ("A4").
     pub paper: String,
+    /// The paper's width in points (595.28 for A4): every sheet of the page is that wide, so the
+    /// window works out from it the zoom that Fit width gives a web view's page.
+    pub paper_width: f64,
     /// The size the form page itself is laid out in ("Folio"), before it is scaled onto the paper.
     pub sheet: String,
     /// The scale that fits the form page onto the paper (1 when it already fits).
@@ -146,6 +149,8 @@ pub struct PrintEvent {
 pub(crate) struct PageInfo {
     /// The paper's name ("A4").
     pub paper: String,
+    /// The paper's width in points (595.28 for A4).
+    pub paper_width: f64,
     /// The name of the form page's own size ("Folio").
     pub sheet: String,
     /// The scale of the form page on the paper.
@@ -206,6 +211,8 @@ pub(crate) fn page_info(html: &str) -> PageInfo {
         .unwrap_or(1.0);
     PageInfo {
         paper: size_name(paper.0, paper.1).to_owned(),
+        // As the paper CSS writes it, two decimals: the f32 the rule was read into carries noise.
+        paper_width: (f64::from(paper.0) * 100.0).round() / 100.0,
         sheet: size_name(native.0, native.1).to_owned(),
         zoom,
         pages: html.matches("<div class=\"sheet").count() as u32,
@@ -611,6 +618,7 @@ fn event(
         revision,
         pages: info.pages,
         paper: info.paper,
+        paper_width: info.paper_width,
         sheet: info.sheet,
         zoom: info.zoom,
         message: None,
@@ -1079,8 +1087,9 @@ pub struct SheetImage {
 /// from the same static HTML the page loads.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetDocument {
-    /// One per `.sheet` (one printed page of paper). None for a form the canvases do not draw
-    /// (`CANVAS_FORMS`): the window then shows that form as it did before them.
+    /// One per `.sheet` (one printed page of paper). Empty for a document the canvases do not
+    /// draw (`sheet_document_for`: another form, or a document they cannot draw whole): the window
+    /// then shows it as it did before them.
     pub sheets: Vec<SheetPaper>,
     /// The return's form code ("2551Q").
     pub form: String,
@@ -1205,8 +1214,8 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
 }
 
 /// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands (one
-/// form at a time: docs/nsh-html-forms.md). The canvas gate, and the only one: the window draws on
-/// canvases exactly the documents that come with sheets.
+/// form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the documents that
+/// come with sheets, and `sheet_document_for` is the one gate: the form, then the document.
 const CANVAS_FORMS: &[&str] = &["2551Q"];
 
 /// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
@@ -1214,24 +1223,34 @@ const CANVAS_FORMS: &[&str] = &["2551Q"];
 /// the parsed pages carry their cells' writer keys for the desktop field links. Any other form's
 /// document names the form and holds no sheets: its HTML is not read, so the canvases cost and
 /// change nothing in a preview they do not draw.
+///
+/// Nor do the canvases draw a document they cannot draw whole. They draw what the parser reads:
+/// captions, fields and rules. A document with other words in a sheet (a confirmed return's receipt
+/// page, a plain continuation table, the "Test send: not filed" strip), or with a flow sheet, whose
+/// height only an HTML layout gives, holds no sheets either: the window shows it as it did before
+/// the canvases, with nothing left out.
 fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
+    let kept = || SheetDocument {
+        sheets: Vec::new(),
+        form: form.to_owned(),
+    };
     if !CANVAS_FORMS.contains(&form) {
-        return SheetDocument {
-            sheets: Vec::new(),
-            form: form.to_owned(),
-        };
+        return kept();
     }
     let writers = bir_app_api::print_slug_for(form)
         .map(bir_print::frozen_html::cell_writer_map)
         .unwrap_or_default();
-    let mut doc = sheet_document_for_html(html, &writers);
+    let parsed = crate::sheetdoc::parse_with_writers(html, &writers);
+    if parsed.unread.is_some() || parsed.sheets.iter().any(|sheet| sheet.flow) {
+        return kept();
+    }
+    let mut doc = sheet_document_of(parsed);
     doc.form = form.to_owned();
     doc
 }
 
-/// The static document parsed for the canvas preview (the HTML->NSH spike).
-fn sheet_document_for_html(html: &str, writers: &std::collections::BTreeMap<String, String>) -> SheetDocument {
-    let doc = crate::sheetdoc::parse_with_writers(html, writers);
+/// The parsed sheets as the canvases take them (the HTML->NSH spike).
+fn sheet_document_of(doc: crate::sheetdoc::SheetDoc) -> SheetDocument {
     SheetDocument {
         form: String::new(),
         sheets: doc
@@ -3388,7 +3407,8 @@ impl Print {
     /// Every platform — it is pure parsing of the same static HTML, no web view.
     /// Asked when the window opens: a form the canvases do not draw comes back unparsed, with no
     /// sheets (`CANVAS_FORMS`), and is not asked again; a form they draw is asked again after
-    /// every change of the document.
+    /// every change of the document, until a document comes that they cannot draw whole
+    /// (`sheet_document_for`): it has no sheets either, and the window leaves the canvases.
     pub async fn sheet_doc(key: String) -> Result<SheetDocument, String> {
         let (html, _, _, form) = snapshot(&key).ok_or("The preview is closed.")?;
         // The form decides, and its cell writer map belongs to it: the window's key is the saved
@@ -3400,6 +3420,15 @@ impl Print {
                 tracing::warn!("the preview's document for the canvases failed: {error}");
                 error.to_string()
             })
+    }
+
+    /// The document of `key` as it is now: the page of a web view that starts after the preview opened. The canvases
+    /// drew the preview until a document came that they cannot draw whole (`sheet_document_for`), and the page the
+    /// preview opened with is older than that document.
+    pub fn sheet_page(key: String) -> Result<String, String> {
+        snapshot(&key)
+            .map(|(html, ..)| html)
+            .ok_or_else(|| "The preview is closed.".to_owned())
     }
 
     /// Prints the preview of `key`. macOS: makes the PDF of its document, then shows the system print panel (A4, no
@@ -3721,6 +3750,7 @@ mod tests {
     fn a_folio_sheet_prints_on_a4_scaled_down_to_fit() {
         let info = page_info(&sheet_doc(&["x"]));
         assert_eq!(info.paper, "A4");
+        assert_eq!(info.paper_width, 595.28);
         assert_eq!(info.sheet, "Folio");
         assert_eq!(info.pages, 2);
         // min((595.28 - 20) / 612, (841.89 - 20) / 936) = 0.8782: the height decides.
@@ -4284,6 +4314,7 @@ mod tests {
             (PrintEventKind::Open, "2551Q", 1, 2)
         );
         assert_eq!((open.paper.as_str(), open.sheet.as_str()), ("A4", "Folio"));
+        assert_eq!(open.paper_width, 595.28);
         let file = state.previews["2551Q"].sheet.clone();
         assert_eq!(open.url, url_for(&file));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), html);
@@ -4423,6 +4454,26 @@ mod tests {
             assert_eq!(kept.form, form);
             assert!(kept.sheets.is_empty(), "{form:?} is not drawn on canvases");
         }
+    }
+
+    #[test]
+    fn a_document_the_canvases_cannot_draw_whole_comes_without_sheets() {
+        let html = sheet_doc(&["Juana Santos"]);
+        assert!(!sheet_document_for("2551Q", &html).sheets.is_empty());
+        // The "Test send: not filed" strip is no caption and no field: the canvases would leave it out.
+        let strip = html.replacen(
+            "<div class=\"page",
+            "<div class=\"test-send-warning\">Test send: not filed.</div><div class=\"page",
+            1,
+        );
+        assert_ne!(strip, html);
+        let kept = sheet_document_for("2551Q", &strip);
+        assert_eq!(kept.form, "2551Q");
+        assert!(kept.sheets.is_empty(), "words outside captions and fields");
+        // A flow sheet (a receipt page, a continuation table) grows with running HTML.
+        let flow = html.replacen("<div class=\"sheet\"", "<div class=\"sheet sheet-flow\"", 1);
+        assert_ne!(flow, html);
+        assert!(sheet_document_for("2551Q", &flow).sheets.is_empty(), "a flow sheet");
     }
 
     #[cfg(not(target_os = "android"))]

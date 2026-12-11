@@ -19,7 +19,7 @@
 import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
 import { hasNativePreview, Print, printFlush } from "../print/native";
-import { noteFormPreviewKey, registerFormBridge, type PreviewTarget } from "../print/focusBridge";
+import { noteFormPreviewKey, registerFormBridge, storedPreviewKey, type PreviewTarget } from "../print/focusBridge";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -1185,6 +1185,8 @@ export class FormSession {
     this.takeOpened(r);
     registerFormBridge({
       formCode: this.st.target.formCode,
+      // The stored return's preview is this page's without a Print: one that is still open finds the page made again.
+      storedKey: () => storedPreviewKey(this.st.draft),
       resolveCell: (cellId, writerKey) => this.resolvePreviewCell(cellId, writerKey),
       focusTarget: (target) => this.focusPreviewTarget(target),
     });
@@ -3698,34 +3700,6 @@ export class FormSession {
       s.current = pi;
     }
     this.publish();
-  }
-
-  openPart(pi: number) {
-    const s = this.st;
-    if (!s.openParts.has(pi)) {
-      s.openParts.add(pi);
-      s.current = pi;
-      this.publish();
-    }
-  }
-
-  focusField(k: string): boolean {
-    const id = this.keyIndex.get(k);
-    if (id) {
-      const it = this.items.get(id);
-      if (it) {
-        const pi = this.schema?.parts.findIndex((p) => p.items.some((item) => item === it));
-        if (pi !== undefined && pi >= 0) {
-          this.openPart(pi);
-        }
-      }
-    }
-    const focus = this.focusers.get(k);
-    if (focus) {
-      focus();
-      return true;
-    }
-    return false;
   }
 
   /** Expand all, or Collapse all when every part is open. */

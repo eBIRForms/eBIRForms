@@ -30,6 +30,11 @@ export interface PrintActions {
    * window's canvas: the HTML->NSH spike). Every platform that has `Print.sheetDoc`; absent in a test's own actions.
    */
   sheetDoc?(key: string): Promise<SheetDocument>;
+  /**
+   * The preview's document as it is now: the page of a web view that starts after the preview opened (the canvases
+   * drew it until a document came that they cannot draw whole). Absent in a test's own actions.
+   */
+  sheetPage?(key: string): string;
   /** The person pressed Cancel on a wait for `what` ("Print", "Save as PDF"): the app's log gets a line. */
   stoppedWaiting?(what: string): void;
 }
@@ -40,6 +45,7 @@ export const REAL_ACTIONS: PrintActions = {
   savePdf: (key) => Print.savePdf(key, testing.savePath ?? null),
   stoppedWaiting: (what) => Print.stoppedWaiting(what),
   sheetDoc: (key) => Print.sheetDoc(key),
+  sheetPage: (key) => Print.sheetPage(key),
   ...(Print.drawsSheets() ? { sheets: (key: string) => Print.sheets(key) } : {}),
 };
 

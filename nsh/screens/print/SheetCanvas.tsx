@@ -1,6 +1,6 @@
 // One preview sheet drawn natively: the Rust side's `sheetdoc` parse of the static sheet HTML, painted with a
 // canvas instead of a web view (the HTML->NSH spike).
-import { Canvas, effect, platform, signal, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
+import { Canvas, effect, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
 import type { SheetCell, SheetFormPage, SheetPaper, SheetRule, SheetText } from "./native";
@@ -98,14 +98,14 @@ function drawPage(cx: CanvasRenderingContext2D, page: SheetFormPage) {
   cx.restore();
 }
 
-function drawSheet(cx: CanvasRenderingContext2D, sheet: SheetPaper, size: { width: number; height: number }) {
+function drawSheet(cx: CanvasRenderingContext2D, sheet: SheetPaper, size: { width: number; height: number }, paper: string) {
   cx.save();
   // Scale from sheet points (1/72in) to canvas display units (window points).
   // At 100% zoom, size.width is sheet.width * SHEET_PT (793.7 for A4), so scale = 4/3.
   const scale = size.width / sheet.width;
   cx.scale(scale, scale);
-  // The paper stays white whatever the theme (the web view's page did the same).
-  cx.fillStyle = "#ffffff";
+  // The paper stays white whatever the theme (the web view's page did the same): the theme's `paper`.
+  cx.fillStyle = paper;
   cx.fillRect(0, 0, sheet.width, sheet.height);
   for (const page of sheet.pages) drawPage(cx, page);
   cx.restore();
@@ -240,13 +240,9 @@ export function SheetCanvas(props: {
     <View style={{ position: "relative", width: props.width, height: props.height }}>
       <Canvas
         testID={props.testID}
-        style={{
-          width: props.width,
-          height: props.height,
-          backgroundColor: "#ffffff",
-          boxShadow: "0 2px 10px rgba(0,0,0,0.25)",
-        }}
-        draw={(cx, size) => drawSheet(cx, props.sheet(), size)}
+        class="bg-paper shadow-md"
+        style={{ width: props.width, height: props.height }}
+        draw={(cx, size) => drawSheet(cx, props.sheet(), size, token("paper"))}
         onMouseMove={move}
         onMouseLeave={() => hovered.set(null)}
         onPress={press}
