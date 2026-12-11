@@ -1,0 +1,142 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1707a-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-p2-stock",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 362,
+    "y": 242
+   },
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "lit-p2-stock",
+   "op": "wait_until",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransactionI1-0-highlight",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-p2-stock"
+   ]
+  },
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -1200,
+   "needs": [
+    "lit-p2-stock"
+   ]
+  },
+  {
+   "id": "settle-top",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "press-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 431,
+    "y": 181
+   },
+   "needs": [
+    "settle-top"
+   ]
+  },
+  {
+   "id": "lit-sheets",
+   "op": "wait_until",
+   "target": "fp-highlight-0:3",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-sheets"
+   ]
+  },
+  {
+   "id": "press-name",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 397,
+    "y": 259
+   },
+   "needs": [
+    "lit-sheets"
+   ]
+  },
+  {
+   "id": "lit-name",
+   "op": "wait_until",
+   "target": "fp-highlight-1:2",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-name"
+   ]
+  },
+  {
+   "id": "press-gains",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 581,
+    "y": 418
+   },
+   "needs": [
+    "lit-name"
+   ]
+  },
+  {
+   "id": "lit-gains",
+   "op": "wait_until",
+   "target": "fp-highlight-2:0",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-gains"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "lit-gains"
+   ]
+  }
+ ]
+}
