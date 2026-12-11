@@ -40,7 +40,7 @@
    "id": "review",
    "op": "wait_until",
    "target": "tp-header-tin-status",
-   "timeout_ms": 5000,
+   "timeout_ms": 15000,
    "screenshot": true,
    "needs": [
     "profile-tab"

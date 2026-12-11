@@ -43,7 +43,7 @@ pub use client::{
     CLIENT_HEADER, ClientError, DEFAULT_SERVER_URL, DEVICE_ID, DEVICE_KEY, Note, PendingSend,
     Registered, SendError, Sent, Settled, SubmitConfig, Submitter, TokenSource,
 };
-pub use sharing::AccountInvite;
+pub use sharing::{AccountInvite, AccountInvites};
 pub use tins::{
     AccountTin, AccountTins, AddTinError, Next, TinKind, TinStatus, TinsError, TinsRead,
 };

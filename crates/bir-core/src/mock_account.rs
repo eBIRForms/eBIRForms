@@ -279,6 +279,8 @@ struct State {
     registered_sessions: std::collections::HashSet<String>,
     /// Every account's live TIN claims, oldest first.
     claims: Vec<Claim>,
+    /// Synthetic sharing-invite rows a test puts on an account, by account id.
+    invite_rows: HashMap<String, Vec<Value>>,
     /// `GET` and `POST /api/tax-profiles` calls per sign-in (grant session), for their limits.
     profile_reads: HashMap<String, Vec<Instant>>,
     profile_adds: HashMap<String, Vec<Instant>>,
@@ -652,6 +654,12 @@ impl MockAccount {
             fix_changed: false,
         });
         id
+    }
+    /// Put one raw sharing-invite row on `email`'s account, including a malformed one a parser test needs.
+    pub fn add_invite_row(&self, email: &str, row: Value) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let account = user(&mut state, &email.to_ascii_lowercase()).id;
+        state.invite_rows.entry(account).or_default().push(row);
     }
     /// How many `POST /api/tax-profiles` requests came in, refused or not.
     pub fn tax_profile_posts(&self) -> usize {
@@ -2275,7 +2283,8 @@ fn my_invites(r: &Request, state: &mut State) -> Response {
             "This is a practice account: Buwiz never shares its papers.",
         );
     }
-    json_response(200, json!({"invites":[]}))
+    let rows = state.invite_rows.get(&account).cloned().unwrap_or_default();
+    json_response(200, json!({"invites": rows}))
 }
 
 // ---------- S1 verification papers, send-for-review and hand-off ----------

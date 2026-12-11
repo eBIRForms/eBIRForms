@@ -693,12 +693,20 @@ export interface AccountInvite {
     created_at: number;
     expires_at: number;
 }
+export interface AccountInviteList {
+    /** The readable open invites. */
+    invites: AccountInvite[];
+    /** Rows the server sent that this app could not read. */
+    unreadable_count: number;
+    /** The sentence the invites screen shows when unreadable rows were left out; null when every row read. */
+    unreadable_notice: string | null;
+}
 /** Create the account row when needed, add every paper, send it for review and answer the row's detailed verification state. The profile itself has already been created locally; a failure never removes it. Throws the server's sentence. */
 export function create_verify_tin(tin_full: string, input: VerificationInput): Promise<VerificationProfile>;
 /** Delete the account row named by input.profile_id and add it again with input's employee/business kind. 404, 405 and 409 deletion answers are a My TINs website fallback, never an unhandled error. */
 export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
-/** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. */
-export function account_invites(): Promise<AccountInvite[]>;
+/** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. Rows that cannot be read are counted so the screen says some invites could not be read. */
+export function account_invites(): Promise<AccountInviteList>;
 /** Read one tax profile's detailed verification state. Throws the server's sentence. */
 export function verification_profile(profile_id: string): Promise<VerificationProfile>;
 /** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */

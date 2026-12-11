@@ -400,12 +400,20 @@ export interface AccountInvite {
     created_at: number;
     expires_at: number;
 }
+export interface AccountInviteList {
+    /** The readable open invites. */
+    invites: AccountInvite[];
+    /** Rows the server sent that this app could not read. */
+    unreadable_count: number;
+    /** The sentence the invites screen shows when unreadable rows were left out; null when every row read. */
+    unreadable_notice: string | null;
+}
 /** Create the account row when needed, add every paper, send it for review and answer the row's detailed verification state. The profile itself has already been created locally; a failure never removes it. Throws the server's sentence. */
 export function create_verify_tin(tin_full: string, input: VerificationInput): Promise<VerificationProfile>;
 /** Delete the account row named by input.profile_id and add it again with input's employee/business kind. 404, 405 and 409 deletion answers are a My TINs website fallback, never an unhandled error. */
 export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
-/** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. */
-export function account_invites(): Promise<AccountInvite[]>;
+/** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. Rows that cannot be read are counted so the screen says some invites could not be read. */
+export function account_invites(): Promise<AccountInviteList>;
 /** Read one tax profile's detailed verification state. Throws the server's sentence. */
 export function verification_profile(profile_id: string): Promise<VerificationProfile>;
 /** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */
@@ -2377,28 +2385,10 @@ fn verification_setup(
     })
 }
 
-async fn ensure_verification_row(
+async fn find_or_create_verification_row(
     submitter: std::sync::Arc<Submitter>,
     setup: &VerificationSetup,
 ) -> Result<String, bir_core::bir_submit::PaperError> {
-    if let Some(profile_id) = &setup.profile_id {
-        // A hand-off row belongs to the TIN it was opened for. Editing the TIN
-        // afterwards must never send that row for review under the wrong TIN.
-        match submitter.account_tax_profile(profile_id).await {
-            Ok(row) if row.row.key == setup.key => return Ok(profile_id.clone()),
-            Ok(_) => {
-                // The hand-off row holds the person's papers and belongs to the
-                // old TIN. Never leave it on the account once the TIN changed.
-                match submitter.delete_account_tax_profile(profile_id).await {
-                    Ok(()) => {}
-                    Err(bir_core::bir_submit::PaperError::Server { status: 404, .. }) => {}
-                    Err(error) => return Err(error),
-                }
-            }
-            Err(bir_core::bir_submit::PaperError::Server { status: 404, .. }) => {}
-            Err(error) => return Err(error),
-        }
-    }
     // A retry after the first POST landed can find the row it already made;
     // creating it again would only answer tin_already_added.
     if let Ok(read) = submitter.account_tins(0).await
@@ -2410,6 +2400,36 @@ async fn ensure_verification_row(
         .create_account_tax_profile(setup.kind, &setup.key, &setup.registered_name, None)
         .await?;
     Ok(row.id)
+}
+
+async fn ensure_verification_row(
+    submitter: std::sync::Arc<Submitter>,
+    setup: &VerificationSetup,
+) -> Result<String, bir_core::bir_submit::PaperError> {
+    let mut stale_row = None;
+    if let Some(profile_id) = &setup.profile_id {
+        // A hand-off row belongs to the TIN it was opened for. Editing the TIN
+        // afterwards must never send that row for review under the wrong TIN.
+        match submitter.account_tax_profile(profile_id).await {
+            Ok(row) if row.row.key == setup.key => return Ok(profile_id.clone()),
+            Ok(_) => stale_row = Some(profile_id.clone()),
+            Err(bir_core::bir_submit::PaperError::Server { status: 404, .. }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    // Find or make the right TIN's row first. If that fails, the old row and
+    // the papers it holds stay exactly where the person left them.
+    let row_id = find_or_create_verification_row(submitter.clone(), setup).await?;
+    if let Some(profile_id) = stale_row {
+        // The hand-off row holds the person's papers and belongs to the
+        // old TIN. Never leave it on the account once the TIN changed.
+        match submitter.delete_account_tax_profile(&profile_id).await {
+            Ok(()) => {}
+            Err(bir_core::bir_submit::PaperError::Server { status: 404, .. }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(row_id)
 }
 
 fn practice_verification_refusal(practice: bool) -> Option<HostError> {
@@ -2537,9 +2557,11 @@ fn account_invites(
         snap,
         async move { submitter.account_invites().await },
         |read| match read {
-            Ok(invites) => Ok(crate::bir_module::json(Value::Array(
-                invites.iter().map(invite_json).collect(),
-            ))),
+            Ok(read) => Ok(crate::bir_module::json(serde_json::json!({
+                "invites": read.invites.iter().map(invite_json).collect::<Vec<_>>(),
+                "unreadable_count": read.unreadable_count,
+                "unreadable_notice": (read.unreadable_count > 0).then_some("Some invites could not be read."),
+            }))),
             Err(error) => Err(HostError::new(error.to_string())),
         },
     )
@@ -3052,6 +3074,111 @@ mod tests {
                 .find(|(_, tin, _, _)| tin == "000-123-453-00000")
                 .expect("the edited TIN's row");
             assert_eq!(right.3, TinState::Pending);
+        });
+    }
+
+    /// Unreadable invite rows are counted and the host answer carries the
+    /// exact sentence the invites screen shows, while readable invites still list.
+    #[test]
+    fn account_invites_counts_unreadable_rows_for_the_screen() {
+        let _turn = crate::open_room::room_test_turn();
+        setup();
+        against_the_account(|mock| {
+            let email = "filer@example.test";
+            mock.add_invite_row(email, json!({"registered_name":"missing its id"}));
+            mock.add_invite_row(email, json!({"id":"invite-1"}));
+            let read = call_verb("account_invites", vec![])
+                .unwrap_or_else(|error| panic!("account_invites failed: {error}"));
+            assert_eq!(read["unreadable_count"], 1);
+            assert_eq!(read["unreadable_notice"], "Some invites could not be read.");
+            assert_eq!(read["invites"][0]["id"], "invite-1");
+        });
+    }
+
+    /// If the right TIN's row cannot be created, the old hand-off row is not
+    /// deleted: the person keeps the papers they already sent.
+    #[test]
+    fn create_verify_keeps_the_old_row_when_the_new_row_cannot_be_created() {
+        use bir_core::mock_account::{MAX_UNVERIFIED, TinState};
+        let _turn = crate::open_room::room_test_turn();
+        setup();
+        add_juana();
+        against_the_account(|mock| {
+            let email = "filer@example.test";
+            let wrong_row = mock.add_tin(email, "123-456-788-00000", TinState::Unverified);
+            for n in 0..(MAX_UNVERIFIED - 1) {
+                let root = format!("000200{n:03}");
+                let tin = format!("{}-{}-{}-00000", &root[..3], &root[3..6], &root[6..9]);
+                mock.add_tin(email, &tin, TinState::Unverified);
+            }
+            let png = data_encoding::BASE64.encode(b"\x89PNG\r\n\x1a\n");
+            let paper = |kind: &str| json!({"kind": kind, "filename": format!("{kind}.png"), "content_type": "image/png", "data_base64": png});
+            let error = call_verb(
+                "create_verify_tin",
+                vec![
+                    json!("00012345300000"),
+                    json!({
+                        "business": false,
+                        "profile_id": wrong_row,
+                        "papers": [paper("tin_id"), paper("selfie")],
+                    }),
+                ],
+            )
+            .expect_err("the full unverified list refuses the new row");
+            assert_eq!(
+                error,
+                format!(
+                    "You have {MAX_UNVERIFIED} TINs waiting to be verified. Verify or remove some first."
+                )
+            );
+            let rows = mock.tins_of(email);
+            assert!(
+                rows.iter().any(|(_, tin, _, _)| tin == "123-456-788-00000"),
+                "the old row was deleted although its replacement was never created"
+            );
+            assert!(
+                !rows.iter().any(|(_, tin, _, _)| tin == "000-123-453-00000"),
+                "the refused create still made the new row"
+            );
+        });
+    }
+
+    /// If the new row exists but the old row cannot be deleted, both rows
+    /// remain visible and the new one is not sent for review.
+    #[test]
+    fn create_verify_leaves_both_rows_when_the_old_row_cannot_be_deleted() {
+        use bir_core::mock_account::TinState;
+        let _turn = crate::open_room::room_test_turn();
+        setup();
+        add_juana();
+        against_the_account(|mock| {
+            let email = "filer@example.test";
+            let wrong_row = mock.add_tin(email, "123-456-788-00000", TinState::Approved);
+            let png = data_encoding::BASE64.encode(b"\x89PNG\r\n\x1a\n");
+            let paper = |kind: &str| json!({"kind": kind, "filename": format!("{kind}.png"), "content_type": "image/png", "data_base64": png});
+            let error = call_verb(
+                "create_verify_tin",
+                vec![
+                    json!("00012345300000"),
+                    json!({
+                        "business": false,
+                        "profile_id": wrong_row,
+                        "papers": [paper("tin_id"), paper("selfie")],
+                    }),
+                ],
+            )
+            .expect_err("the active old row refuses deletion");
+            assert_eq!(error, "This TIN cannot be removed while it is active.");
+            let rows = mock.tins_of(email);
+            assert!(
+                rows.iter().any(|(_, tin, _, _)| tin == "123-456-788-00000"),
+                "the undeletable old row disappeared"
+            );
+            let right = rows
+                .iter()
+                .find(|(_, tin, _, _)| tin == "000-123-453-00000")
+                .expect("the new row was created before the deletion");
+            assert_eq!(right.3, TinState::Unverified);
         });
     }
 

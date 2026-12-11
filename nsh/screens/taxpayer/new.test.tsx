@@ -151,8 +151,22 @@ test("desktop: Create and verify still follows the chosen copy start", async () 
   expect(app.texts()).toContain("Create and verify");
   await app.press("id:new-tp-save");
   await app.waitFor("id:tp-form-1701Q");
+  await app.waitFor("text:Verified Copy added and sent for review.");
   expect(app.texts()).toContain("Verified Copy");
   expect(app.texts()).toContain("verify-create-calls:1");
+});
+
+test("desktop: Create and verify with no start says the review and add-year sentences once", async () => {
+  const app = await desk({ verificationPapers: true, verifyCreateOk: true });
+  await app.waitFor("id:new-tp-card");
+  await app.type("id:new-tp-tin", "000111266");
+  await app.type("id:new-tp-name", "Verified Plain");
+  await app.waitFor("id:verify-tile-tin_id-remove");
+  await app.waitFor("id:verify-tile-selfie-remove");
+  await app.press("id:new-tp-save");
+  await app.waitFor("id:tp-add-year");
+  await app.waitFor("text:Verified Plain added and sent for review. Add a tax year to choose its forms.");
+  expect(app.texts()).not.toContain("Verified Plain added. Add a tax year to choose its forms.");
 });
 
 test("desktop: a refused remote kind switch can be retried and then applies", async () => {

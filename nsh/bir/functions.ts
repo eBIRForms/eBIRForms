@@ -587,6 +587,7 @@ export type {
   VerificationHandoff,
   VerificationProfileReplacement,
   AccountInvite,
+  AccountInviteList,
   ScreenFormIndexEntry,
   ScreenFormError,
   ScreenFormStatus,

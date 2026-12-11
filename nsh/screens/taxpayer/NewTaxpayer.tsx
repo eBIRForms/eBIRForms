@@ -177,14 +177,15 @@ export function NewTaxpayerPage() {
     }
     app.selectTaxpayer(cur.tin, { quiet: true });
     const headTin = `${cur.tin}00000`;
-    if (verifyState() === "all") {
+    const sentForReview = verifyState() === "all";
+    if (sentForReview) {
       verifyDraft.patch({ sending: true, failure: null });
       try {
         await bir.create_verify_tin(headTin, verifyDraft.input(verifyingKind()));
         await refreshTins(0);
         verifyDraft.patch({ sending: false });
         setFailedVerification(null);
-        toast(`${name} added and sent for review.`);
+        if (cur.start !== "none") toast(`${name} added and sent for review.`);
       } catch (e) {
         const text = errorText(e);
         verifyDraft.patch({ sending: false, failure: text });
@@ -215,7 +216,7 @@ export function NewTaxpayerPage() {
     }
     // In place of this form, not after it: the taxpayer exists now, and Back must not return to the form that made it.
     replace("forms", { addYear: true });
-    toast(`${name} added. Add a tax year to choose its forms.`);
+    toast(sentForReview ? `${name} added and sent for review. Add a tax year to choose its forms.` : `${name} added. Add a tax year to choose its forms.`);
   }
 
   const text = (key: TextKey, label: string, full?: boolean, placeholder?: string) => (

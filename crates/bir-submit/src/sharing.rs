@@ -21,6 +21,15 @@ pub struct AccountInvite {
     pub expires_at: i64,
 }
 
+/// The readable invites and the count of rows the server sent but this app
+/// could not read. The count reaches the screen; unreadable rows never hide
+/// the readable ones.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AccountInvites {
+    pub invites: Vec<AccountInvite>,
+    pub unreadable_count: usize,
+}
+
 impl AccountInvite {
     fn parse(row: &Value) -> Option<Self> {
         Some(Self {
@@ -49,27 +58,33 @@ impl Submitter {
     /// The open sharing invites addressed to this account. `403
     /// account_practice` is success with no invites: practice accounts exist
     /// for store review and never share or receive shares.
-    pub async fn account_invites(&self) -> Result<Vec<AccountInvite>, PaperError> {
+    pub async fn account_invites(&self) -> Result<AccountInvites, PaperError> {
         if self.login().is_none() {
             return Err(PaperError::SignedOut);
         }
         let body = match self.bearer_get(INVITES_PATH).await.map_err(paper_error) {
             Err(PaperError::Server {
                 status: 403, code, ..
-            }) if code == "account_practice" => return Ok(Vec::new()),
+            }) if code == "account_practice" => return Ok(AccountInvites::default()),
             other => other?,
         };
         let items = body["invites"].as_array().ok_or_else(unreadable)?;
-        Ok(items
+        let mut unreadable_count = 0;
+        let invites = items
             .iter()
             .filter_map(|row| {
                 let invite = AccountInvite::parse(row);
                 if invite.is_none() {
+                    unreadable_count += 1;
                     tracing::warn!("account invite row unreadable; leaving it out: {row}");
                 }
                 invite
             })
-            .collect())
+            .collect();
+        Ok(AccountInvites {
+            invites,
+            unreadable_count,
+        })
     }
 }
 
@@ -77,6 +92,7 @@ impl Submitter {
 mod tests {
     use serde_json::json;
 
+    use crate::sharing::AccountInvites;
     use crate::testkit::{Answer, serve, submitter};
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -104,12 +120,16 @@ mod tests {
             answers.lock().unwrap().remove(0)
         });
         let app = submitter(&url, true, Vec::new());
-        assert_eq!(app.account_invites().await.unwrap(), Vec::new());
-        let invites = app.account_invites().await.unwrap();
-        assert_eq!(invites.len(), 1);
-        assert_eq!(invites[0].id, "invite-1");
-        assert_eq!(invites[0].role, "file");
-        assert_eq!(invites[0].expires_at, 200);
+        assert_eq!(
+            app.account_invites().await.unwrap(),
+            AccountInvites::default()
+        );
+        let read = app.account_invites().await.unwrap();
+        assert_eq!(read.unreadable_count, 1);
+        assert_eq!(read.invites.len(), 1);
+        assert_eq!(read.invites[0].id, "invite-1");
+        assert_eq!(read.invites[0].role, "file");
+        assert_eq!(read.invites[0].expires_at, 200);
         assert_eq!(seen.lock().unwrap().len(), 2);
     }
 }
