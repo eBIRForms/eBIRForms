@@ -1,0 +1,52 @@
+{
+ "suite": "canvas-1600pt-before-suite",
+ "target": "macos",
+ "started": "20261211-150247",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-150247",
+ "cli_version": "0.5.0",
+ "app_commit": "2f2e92e6",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1600pt",
+   "status": "pass",
+   "ms": 172,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-1600pt",
+   "status": "pass",
+   "ms": 10754,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1600pt-fill.json"
+  },
+  {
+   "name": "sheet-1600pt",
+   "status": "pass",
+   "ms": 3551,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1600pt-sheet-macos-web.json"
+  }
+ ]
+}
