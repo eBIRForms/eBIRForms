@@ -176,6 +176,22 @@
    ]
   },
   {
+   "id": "front",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "unlit"
+   ]
+  },
+  {
+   "id": "front-wait",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "front"
+   ]
+  },
+  {
    "id": "press-tin",
    "op": "press",
    "target": "print-sheet-1",
@@ -184,7 +200,7 @@
     "y": 211
    },
    "needs": [
-    "unlit"
+    "front-wait"
    ]
   },
   {
