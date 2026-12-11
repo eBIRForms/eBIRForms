@@ -561,6 +561,9 @@ export class FormSession {
   private focusers = new Map<string, () => void>();
   private fastLane = { drafts: false };
   private periodThen: (() => void) | null = null;
+  /** Radio groups the host had already answered when the return opened (the calendar/fiscal basis and any
+   *  removal-guarded answer): a re-pick keeps main's rules exactly, the re-pick untick is for the filer's own picks. */
+  private seededGroups = new Set<string>();
 
   // Schema indexes (static per session).
   private keyIndex = new Map<string, string>();
@@ -1225,6 +1228,10 @@ export class FormSession {
     s.filedOriginal = r.filed_original || null;
     s.filedOriginalView = r.filed_original_view || null;
     s.values = this.shown(r.values);
+    this.seededGroups = new Set();
+    for (const field of this.fieldOf.values()) {
+      if (field.t === "radio" && s.values[field.k] === "true") this.seededGroups.add(field.grp ?? field.k);
+    }
     if (s.periodSet) {
       s.periodValues = Object.fromEntries([...s.periodParts].map(([k, p]) => [k, p.part === "quarter" ? String(s.values[k] === "true") : String(s.values[k] ?? "")]));
       s.periodAsked = JSON.stringify(s.periodValues);
@@ -1890,8 +1897,17 @@ export class FormSession {
       for (const key of guessed) s.guessed.delete(key);
       this.bumpGuessed();
     }
-    if (on && !period && (!f.r || (f.rg || 0) >= 3) && !guessed.length) return this.choose({ [k]: "false" });
-    if (on && !period && !guessed.length) return;
+    // A group the host had answered when the return opened (the calendar/fiscal basis, any removal-guarded answer)
+    // keeps main's rules exactly: a re-pick unticks only a big optional group, a pair member is re-affirmed. The
+    // re-pick untick is for the filer's own answers in a group the host left open.
+    const seeded = this.seededGroups.has(f.grp ?? f.k);
+    if (seeded) {
+      if (on && !period && (f.rg || 0) >= 3 && !guessed.length) return this.choose({ [k]: "false" });
+      if (on && !period && !f.rg && !guessed.length) return;
+    } else {
+      if (on && !period && (!f.r || (f.rg || 0) >= 3) && !guessed.length) return this.choose({ [k]: "false" });
+      if (on && !period && !guessed.length) return;
+    }
     const edits: Record<string, string> = { [k]: "true" };
     if (f.grp) for (const r of it.f || []) if (r.t === "radio" && r.k !== k && r.grp === f.grp) edits[r.k] = "false";
     this.choose(edits);
