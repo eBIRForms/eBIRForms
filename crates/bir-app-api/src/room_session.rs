@@ -22,7 +22,7 @@ export function migration_try_again(): void;
  *  retries the staging with the person present (the store may prompt, bounded), then re-runs the account
  *  open so a staged database is claimed or offered. kind: staged (something is or was decrypted there),
  *  none (nothing to stage), refused (the key read failed again), error. */
-export function legacy_first_app_retry(): { kind: "staged" | "none" | "refused" | "error"; detail: string };
+export function legacy_first_app_retry(): Promise<{ kind: "staged" | "none" | "refused" | "busy" | "error"; detail: string; opened: boolean }>;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
 export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
@@ -50,7 +50,7 @@ pub fn register(module: HostModule) -> HostModule {
         .function("migration_state", |_| migration_state_value())
         .function("migration_try_again", |_| migration_try_again())
         .function("migration_offer_answer", migration_offer_answer)
-        .function("legacy_first_app_retry", |_| legacy_first_app_retry())
+        .async_function("legacy_first_app_retry", legacy_first_app_retry)
         .function("legacy_unlock_state", |_| legacy_unlock_state())
         .async_function("legacy_unlock_try", legacy_unlock_try)
         .function("legacy_unlock_not_mine", |_| legacy_unlock_not_mine())
@@ -89,13 +89,33 @@ fn migration_state_value() -> HostResult {
         .into())
 }
 
-/// The transient page's Try again: the open begins again for the saved sign-in (§3). The page
-/// re-reads migration_state after it.
 /// The palette action's retry of the first app's staging (§sqlcipher_import): a keychain refusal or
 /// failure is recorded and never re-asked at an account open, so only this person action asks again.
-/// The key read here is bounded too (long enough to answer the store's prompt), the open is re-run
-/// only when something is staged, and the answer says what happened for the toast.
-fn legacy_first_app_retry() -> HostResult {
+/// The key read here is bounded too (long enough to answer the store's prompt) — and that is exactly
+/// why this verb is ASYNC: a sync host call blocks the engine (window repaint, input), and a keychain
+/// prompt can wait a minute. The open is re-run only when something is staged, and the answer says
+/// what happened for the toast.
+fn legacy_first_app_retry(arguments: &HostArguments) -> Result<HostFuture, HostError> {
+    let _ = arguments;
+    let device_override = bir_core::platform::capture_device_dir_override();
+    let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
+    std::thread::Builder::new()
+        .name("legacy-first-app-retry".into())
+        .spawn(move || {
+            let answer = device_override.run(legacy_first_app_retry_work);
+            let _ = sender.send(answer);
+        })
+        .map_err(|error| HostError::new(error.to_string()))?;
+    Ok(Box::pin(async move {
+        receiver.await.unwrap_or_else(|_| {
+            Err(HostError::new(
+                "the first-app retry ended without an answer",
+            ))
+        })
+    }))
+}
+
+fn legacy_first_app_retry_work() -> HostResult {
     if crate::bir_module::owner_pin_lock_up() {
         tracing::warn!("first-app retry refused before the owner room unlock");
         return Err(HostError::new(
@@ -109,12 +129,42 @@ fn legacy_first_app_retry() -> HostResult {
     if !blocked_without_room && crate::account_gate::client_scope()?.is_some() {
         return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
     }
+    // A practice account never picks up real local data — the same gate the automatic staging at
+    // an account open applies. Here the person asked, so the answer says why nothing happens.
+    let stored = bir_core::cloud_account::load_stored_account()
+        .map_err(|error| HostError::new(error.to_string()))?
+        .ok_or_else(|| HostError::new("no one is signed in"))?;
+    if stored.practice {
+        tracing::info!("first-app retry skipped for a practice account");
+        return Ok(HostObject::new()
+            .field("kind", "refused")
+            .field(
+                "detail",
+                "a practice account never picks up the first app's data",
+            )
+            .field("opened", false)
+            .into());
+    }
+    // While the owner's claim thread is alive it is itself on its way through this same evidence:
+    // a second claim would tear its open down underneath it. The staging is not even run — the live
+    // claim runs its own — and the person is asked to try again in a moment.
+    if crate::session::opening_claim_alive() {
+        return Ok(HostObject::new()
+            .field("kind", "busy")
+            .field(
+                "detail",
+                "the account is opening; look again when it is open",
+            )
+            .field("opened", false)
+            .into());
+    }
     let staged = match bir_core::sqlcipher_import::retry_here() {
         Ok(staged) => staged,
         Err(error) => {
             return Ok(HostObject::new()
                 .field("kind", "refused")
                 .field("detail", error.to_string())
+                .field("opened", false)
                 .into());
         }
     };
@@ -123,17 +173,16 @@ fn legacy_first_app_retry() -> HostResult {
         staged,
         Staged::Staged { .. } | Staged::AlreadyStaged | Staged::LegacyPresent
     );
+    let mut opened = false;
     if restage {
-        let stored = bir_core::cloud_account::load_stored_account()
-            .map_err(|error| HostError::new(error.to_string()))?
-            .ok_or_else(|| HostError::new("no one is signed in"))?;
         let owner = crate::session::Owner::of_stored(&stored)
             .ok_or_else(|| HostError::new("the sign-in is not a room owner's"))?;
         // New evidence on disk forces the claim to run again even while this owner's room is
         // already open — the staged data must reach its offer now, not after a relaunch. With
         // nothing at the legacy path (already claimed and set aside) a Try again stays the
-        // no-op the open session expects.
+        // no-op the open session expects, and the toast must not claim anything is opening.
         let evidence = Layout::here().legacy_database().exists();
+        opened = evidence;
         crate::session::begin_open(
             owner,
             crate::bir_module::this_engine(),
@@ -161,9 +210,12 @@ fn legacy_first_app_retry() -> HostResult {
     Ok(HostObject::new()
         .field("kind", kind)
         .field("detail", detail)
+        .field("opened", opened)
         .into())
 }
 
+/// The transient page's Try again: the open begins again for the saved sign-in (§3). The page
+/// re-reads migration_state after it.
 fn migration_try_again() -> HostResult {
     // The one older-data gate: even retrying the migration machinery waits for the owner proof.
     if crate::bir_module::owner_pin_lock_up() {
@@ -2232,7 +2284,10 @@ mod tests {
                 |row| row.get(0),
             )
             .ok();
-        assert!(marked.is_none(), "a dismissal wrote the permanent not-mine mark");
+        assert!(
+            marked.is_none(),
+            "a dismissal wrote the permanent not-mine mark"
+        );
         drop(conn);
         let room = scratch.room.lock().unwrap();
         assert!(room.get_profile_by_tin("72345678800000").unwrap().is_none());

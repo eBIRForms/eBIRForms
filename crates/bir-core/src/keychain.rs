@@ -349,22 +349,35 @@ impl KeychainStore for NativeKeychain {
 pub(crate) struct SecurityCli;
 
 impl SecurityCli {
-    /// The CLI on a helper thread, bounded like the native calls: a `security` process that hangs
-    /// (a locked keychain waiting on a prompt no one answers) is a timeout error, never a blocked
-    /// caller. The parked helper thread writes nothing and ends with the process.
+    /// The CLI, bounded like the native calls — but with the child in hand, not lost on a helper
+    /// thread: a `security` process that does not answer in time (a locked keychain waiting on a
+    /// prompt no one answers) is KILLED and reaped, so a write reported as failed cannot still
+    /// commit when its prompt is answered later, and retries never leave parked `security`
+    /// processes behind.
     fn run(args: &[&str]) -> std::io::Result<std::process::Output> {
-        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
-        bounded(move || {
-            std::process::Command::new("/usr/bin/security")
-                .args(&args)
-                .output()
-        })
-        .unwrap_or_else(|| {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                "the security tool did not answer in time",
-            ))
-        })
+        let mut child = std::process::Command::new("/usr/bin/security")
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()?;
+        let deadline = std::time::Instant::now() + NATIVE_CALL_TIMEOUT;
+        loop {
+            match child.try_wait()? {
+                Some(_) => return child.wait_with_output(),
+                None if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                None => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "the security tool did not answer in time",
+                    ));
+                }
+            }
+        }
     }
 
     fn stderr(output: &std::process::Output) -> String {

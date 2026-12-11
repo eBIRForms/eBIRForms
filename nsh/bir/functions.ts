@@ -171,7 +171,7 @@ export const job_log_tail = (...args: Parameters<typeof Host.job_log_tail>): Ret
   Door.call("job_log_tail", args) as ReturnType<typeof Host.job_log_tail>;
 
 export const legacy_first_app_retry = (...args: Parameters<typeof Host.legacy_first_app_retry>): ReturnType<typeof Host.legacy_first_app_retry> =>
-  Door.call("legacy_first_app_retry", args) as ReturnType<typeof Host.legacy_first_app_retry>;
+  Door.callAsync("legacy_first_app_retry", args) as unknown as ReturnType<typeof Host.legacy_first_app_retry>;
 
 export const legacy_import = (...args: Parameters<typeof Host.legacy_import>): ReturnType<typeof Host.legacy_import> =>
   Door.call("legacy_import", args) as ReturnType<typeof Host.legacy_import>;
@@ -816,7 +816,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "income_tax_election_readiness", kind: "sync" },
   { name: "install_update", kind: "sync" },
   { name: "job_log_tail", kind: "sync" },
-  { name: "legacy_first_app_retry", kind: "sync" },
+  { name: "legacy_first_app_retry", kind: "async" },
   { name: "legacy_import", kind: "sync" },
   { name: "legacy_scan_cancel", kind: "sync" },
   { name: "legacy_scan_folder", kind: "async" },

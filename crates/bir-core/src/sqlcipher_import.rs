@@ -64,6 +64,34 @@ pub enum ImportError {
     Check(String),
 }
 
+/// How a key read failure is answered and remembered. Only a definitive answer is recorded against
+/// the content's fingerprint: an unavailable store is asked again at the next open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyError {
+    /// The store answered and holds no key, or the key file is malformed: definitive — while the
+    /// database is unchanged the store is never asked again (a refusal there can prompt forever).
+    Definitive(String),
+    /// The store could not be asked or gave no answer — a timeout, an unavailable or unreadable
+    /// store, a declined prompt the system does not remember. NOT recorded: the next open asks again,
+    /// so a slow or locked keychain at one open never hides the data from every later one.
+    Unavailable(String),
+}
+
+impl KeyError {
+    /// The failure's text for the error chain.
+    pub fn message(&self) -> &str {
+        match self {
+            KeyError::Definitive(text) | KeyError::Unavailable(text) => text,
+        }
+    }
+}
+
+impl std::fmt::Display for KeyError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(self.message())
+    }
+}
+
 /// What [`stage`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Staged {
@@ -105,6 +133,13 @@ struct Marker {
     sha256: String,
     #[serde(default)]
     wal_sha256: String,
+    /// The WAL's size and modification time, empty when there is no WAL: with the main file's own
+    /// length and modification time they are the cheap first comparison — the content hashes are
+    /// computed only when a time or length differs.
+    #[serde(default)]
+    wal_len: u64,
+    #[serde(default)]
+    wal_modified: String,
     #[serde(default)]
     outcome: Outcome,
 }
@@ -165,9 +200,10 @@ const OPEN_KEY_TIMEOUT: Duration = Duration::from_secs(5);
 const MANUAL_KEY_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// [`read_key`] on a helper thread, bounded: a store that does not answer within `timeout` is an
-/// error, never a blocked caller. The helper thread is detached; a store that never answers leaves
-/// it parked inside the OS call, which writes nothing.
-fn bounded_key(timeout: Duration) -> impl FnOnce(&Path) -> Result<String, String> {
+/// unavailable answer, never a blocked caller — and never a recorded refusal, so the next open asks
+/// again. The helper thread is detached; a store that never answers leaves it parked inside the OS
+/// call, which writes nothing.
+fn bounded_key(timeout: Duration) -> impl FnOnce(&Path) -> Result<String, KeyError> {
     move |source_dir: &Path| {
         let dir = source_dir.to_owned();
         let (send, receive) = std::sync::mpsc::channel();
@@ -176,10 +212,10 @@ fn bounded_key(timeout: Duration) -> impl FnOnce(&Path) -> Result<String, String
         });
         match receive.recv_timeout(timeout) {
             Ok(result) => result,
-            Err(error) => Err(format!(
+            Err(error) => Err(KeyError::Unavailable(format!(
                 "the OS keychain did not answer within {} seconds ({error})",
                 timeout.as_secs()
-            )),
+            ))),
         }
     }
 }
@@ -193,7 +229,7 @@ fn bounded_key(timeout: Duration) -> impl FnOnce(&Path) -> Result<String, String
 pub fn stage(
     source_dir: &Path,
     layout: &Layout,
-    read_key: impl FnOnce(&Path) -> Result<String, String>,
+    read_key: impl FnOnce(&Path) -> Result<String, KeyError>,
 ) -> Result<Staged, ImportError> {
     if same_folder(source_dir, layout.device_dir()) {
         return Ok(Staged::Nothing);
@@ -211,7 +247,7 @@ pub fn stage(
     // 0.1.x can still be running and writing: the main file and the WAL are read apart, so the main
     // file is re-checked after the WAL is read and the pair read again when it changed. A database
     // that keeps changing is left for the next open, its committed content never half-read.
-    let Some((meta, bytes, wal)) = read_snapshot(&source)? else {
+    let Some((meta, bytes, wal, wal_len, wal_modified)) = read_snapshot(&source)? else {
         tracing::info!(
             "the first app's database kept changing while it was read; trying again at the next open"
         );
@@ -223,45 +259,83 @@ pub fn stage(
         return Ok(Staged::Nothing);
     }
     let source_text = source.to_string_lossy().into_owned();
-    let sha256 = hex::encode(Sha256::digest(&bytes));
-    let wal_sha256 = wal
-        .as_ref()
-        .map(|wal| hex::encode(Sha256::digest(wal)))
-        .unwrap_or_default();
-    let fingerprint = |outcome| Marker {
-        source: source_text.clone(),
-        len: meta.len(),
-        modified: modified_text(&meta),
-        sha256: sha256.clone(),
-        wal_sha256: wal_sha256.clone(),
-        outcome,
+    let hashes = std::sync::OnceLock::new();
+    let hashes = |bytes: &[u8], wal: &Option<Vec<u8>>| {
+        hashes
+            .get_or_init(|| {
+                (
+                    hex::encode(Sha256::digest(bytes)),
+                    wal.as_ref()
+                        .map(|wal| hex::encode(Sha256::digest(wal)))
+                        .unwrap_or_default(),
+                )
+            })
+            .clone()
+    };
+    let fingerprint = |outcome| {
+        let (sha256, wal_sha256) = hashes(&bytes, &wal);
+        Marker {
+            source: source_text.clone(),
+            len: meta.len(),
+            modified: modified_text(&meta),
+            sha256,
+            wal_sha256,
+            wal_len,
+            wal_modified: wal_modified.clone(),
+            outcome,
+        }
     };
     if let Some(marker) = read_marker(layout)
         && marker.source == source_text
-        && marker.sha256 == sha256
-        && marker.wal_sha256 == wal_sha256
     {
-        // The same content as before, whatever the modification times say.
-        match marker.outcome {
-            Outcome::Staged => {
-                write_marker(layout, &fingerprint(Outcome::Staged))?;
-                return Ok(Staged::AlreadyStaged);
-            }
-            Outcome::Refused { .. } => {
-                write_marker(layout, &fingerprint(marker.outcome.clone()))?;
-                return Ok(Staged::KeyRefused);
+        // Lengths and modification times first — a match costs no hashing of what can be a large
+        // database. Only when one differs are the content hashes computed and compared, so a rewrite
+        // of the same bytes is still the same database.
+        let unchanged = if marker.len == meta.len()
+            && marker.modified == modified_text(&meta)
+            && marker.wal_len == wal_len
+            && marker.wal_modified == wal_modified
+        {
+            true
+        } else {
+            let (sha256, wal_sha256) = hashes(&bytes, &wal);
+            marker.sha256 == sha256 && marker.wal_sha256 == wal_sha256
+        };
+        if unchanged {
+            // The same content as before, whatever the modification times say. The refresh write
+            // upgrades an older marker with the WAL's length and time; its failure is only logged —
+            // the content answer stands either way.
+            match marker.outcome {
+                Outcome::Staged => {
+                    refresh_marker(layout, &fingerprint(Outcome::Staged));
+                    return Ok(Staged::AlreadyStaged);
+                }
+                Outcome::Refused { .. } => {
+                    refresh_marker(layout, &fingerprint(marker.outcome.clone()));
+                    return Ok(Staged::KeyRefused);
+                }
             }
         }
     }
-    // New or changed content: the key is asked for. Whatever fails from here is recorded against this
-    // fingerprint, except IO errors writing the copy (transient: a full disk, a locked path) — those
-    // are retried at the next open, and the bounded key read is cheap when the credential is there.
+    // New or changed content: the key is asked for. A definitive answer — no key in the store, a
+    // malformed key, content that fails decryption or the integrity check — is recorded against this
+    // fingerprint and never retried while it is unchanged. An unavailable store (a timeout, a store
+    // that cannot be asked) is recorded NOWHERE: the next open asks again, so one slow or locked
+    // keychain never hides the data from every later open. IO errors writing the copy (transient: a
+    // full disk, a locked path) are retried at the next open too.
     let key_text = match read_key(source_dir) {
         Ok(text) => Zeroizing::new(text),
         Err(error) => {
-            let error = ImportError::Key(error);
-            record_refusal(layout, &fingerprint, &error);
-            return Err(error);
+            if matches!(error, KeyError::Definitive(_)) {
+                let error = ImportError::Key(error.message().to_owned());
+                record_refusal(layout, &fingerprint, &error);
+                return Err(error);
+            }
+            tracing::warn!(
+                "the first app's key could not be asked this time ({}); the next open asks again",
+                error.message()
+            );
+            return Err(ImportError::Key(error.message().to_owned()));
         }
     };
     let key = match parse_key(&key_text) {
@@ -280,7 +354,14 @@ pub fn stage(
     };
     match publish(layout, &plain)? {
         Published::Staged => {
-            write_marker(layout, &fingerprint(Outcome::Staged))?;
+            // The copy is already linked into the legacy path: the staging answer stands even when
+            // the marker cannot be written. Without the marker the next open decrypts the same
+            // content again — wasteful, never wrong — so the failure is only logged.
+            if let Err(write) = write_marker(layout, &fingerprint(Outcome::Staged)) {
+                tracing::warn!(
+                    "the first app's staging could not be recorded; the next open decrypts it again: {write}"
+                );
+            }
             Ok(Staged::Staged { source })
         }
         Published::LegacyPresent => Ok(Staged::LegacyPresent),
@@ -289,6 +370,14 @@ pub fn stage(
             record_refusal(layout, &fingerprint, &error);
             Err(error)
         }
+    }
+}
+
+/// A marker rewrite that only refreshes or upgrades what is already recorded: a failure is logged,
+/// never propagated — the answer the marker supported stands either way.
+fn refresh_marker(layout: &Layout, marker: &Marker) {
+    if let Err(write) = write_marker(layout, marker) {
+        tracing::warn!("the first app's marker could not be refreshed: {write}");
     }
 }
 
@@ -304,19 +393,28 @@ fn record_refusal(layout: &Layout, fingerprint: &impl Fn(Outcome) -> Marker, err
     }
 }
 
-/// The main file and its WAL as one snapshot: the main file's stat is re-checked after the WAL is read,
-/// and the pair read again when it changed, up to three times. `None`: it kept changing — nothing is
-/// staged this time, and nothing is recorded, so the next open tries again.
+/// The main file and its WAL as one snapshot, with the WAL's length and modification time for the
+/// marker's cheap comparison (empty when there is no WAL): the main file's stat is re-checked after
+/// the WAL is read and the pair read again when it changed, up to three times. `None`: it kept
+/// changing — nothing is staged this time, and nothing is recorded, so the next open tries again.
+#[allow(clippy::type_complexity)]
 fn read_snapshot(
     source: &Path,
-) -> Result<Option<(fs::Metadata, Vec<u8>, Option<Vec<u8>>)>, ImportError> {
+) -> Result<Option<(fs::Metadata, Vec<u8>, Option<Vec<u8>>, u64, String)>, ImportError> {
+    let mut name = source.as_os_str().to_owned();
+    name.push("-wal");
+    let wal_path = PathBuf::from(name);
     for _ in 0..3 {
         let meta = fs::symlink_metadata(source)?;
         let bytes = fs::read(source)?;
         let wal = read_wal(source)?;
+        let (wal_len, wal_modified) = match fs::symlink_metadata(&wal_path) {
+            Ok(meta) if meta.is_file() => (meta.len(), modified_text(&meta)),
+            _ => (0, String::new()),
+        };
         let after = fs::symlink_metadata(source)?;
         if after.len() == meta.len() && modified_text(&after) == modified_text(&meta) {
-            return Ok(Some((meta, bytes, wal)));
+            return Ok(Some((meta, bytes, wal, wal_len, wal_modified)));
         }
     }
     Ok(None)
@@ -325,7 +423,7 @@ fn read_snapshot(
 /// The first app's key, as it read it: `bir_key.txt` beside the database first (it exists only because the OS store
 /// could not be used), then the OS credential store. Every OS read returns first on
 /// [`crate::platform::keychain_disabled`].
-pub fn read_key(source_dir: &Path) -> Result<String, String> {
+pub fn read_key(source_dir: &Path) -> Result<String, KeyError> {
     if let Ok(text) = fs::read_to_string(source_dir.join(KEY_FILE))
         && text.trim().len() == 64
     {
@@ -336,29 +434,44 @@ pub fn read_key(source_dir: &Path) -> Result<String, String> {
 
 /// macOS: the login keychain, through the Security framework and then the `security` tool, as the first app read it.
 #[cfg(target_os = "macos")]
-fn os_key() -> Result<String, String> {
+fn os_key() -> Result<String, KeyError> {
     use crate::keychain::{Lookup, NativeKeychain, SecurityCli, read_with_fallback};
     match read_with_fallback(&NativeKeychain, &SecurityCli, KEY_SERVICE, KEY_ACCOUNT) {
         Lookup::Found(key) => Ok(key),
-        Lookup::Missing => Err("the keychain holds no key for it".to_owned()),
-        Lookup::Unreadable(error) | Lookup::Unavailable(error) => Err(error),
+        // The store answered and holds no key: the one definitive answer a read can give.
+        Lookup::Missing => Err(KeyError::Definitive(
+            "the keychain holds no key for it".to_owned(),
+        )),
+        // An error answer or a store that cannot be asked at all: neither says anything about the
+        // key, so neither is recorded — the next open asks again.
+        Lookup::Unreadable(error) | Lookup::Unavailable(error) => Err(KeyError::Unavailable(error)),
     }
 }
 
 /// Windows and Linux: the credential store through `keyring` (Credential Manager, Secret Service), as the first app
 /// read it.
 #[cfg(any(target_os = "windows", target_os = "linux"))]
-fn os_key() -> Result<String, String> {
+fn os_key() -> Result<String, KeyError> {
     if crate::platform::keychain_disabled() {
-        return Err("the OS keychain is switched off".to_owned());
+        return Err(KeyError::Unavailable(
+            "the OS keychain is switched off".to_owned(),
+        ));
     }
-    let entry = keyring::Entry::new(KEY_SERVICE, KEY_ACCOUNT).map_err(|error| error.to_string())?;
-    entry.get_password().map_err(|error| error.to_string())
+    let entry = keyring::Entry::new(KEY_SERVICE, KEY_ACCOUNT)
+        .map_err(|error| KeyError::Unavailable(error.to_string()))?;
+    entry.get_password().map_err(|error| match error {
+        keyring::Error::NoEntry => {
+            KeyError::Definitive("the keychain holds no key for it".to_owned())
+        }
+        other => KeyError::Unavailable(other.to_string()),
+    })
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-fn os_key() -> Result<String, String> {
-    Err("the first app did not run on this system".to_owned())
+fn os_key() -> Result<String, KeyError> {
+    Err(KeyError::Definitive(
+        "the first app did not run on this system".to_owned(),
+    ))
 }
 
 fn parse_key(text: &str) -> Result<[u8; 32], ImportError> {
@@ -699,7 +812,7 @@ mod tests {
         parse_key(FIXTURE_KEY).unwrap()
     }
 
-    fn fixture_key(_: &Path) -> Result<String, String> {
+    fn fixture_key(_: &Path) -> Result<String, KeyError> {
         Ok(FIXTURE_KEY.to_owned())
     }
 
@@ -840,7 +953,7 @@ mod tests {
         // The claim renames the legacy file aside after its move.
         let aside = scratch.layout.device_dir().join("bir_data.db.claimed");
         fs::rename(scratch.layout.legacy_database(), &aside).unwrap();
-        let never = |_: &Path| -> Result<String, String> { panic!("the key is not asked for") };
+        let never = |_: &Path| -> Result<String, KeyError> { panic!("the key is not asked for") };
         assert_eq!(
             stage(&scratch.old, &scratch.layout, never).unwrap(),
             Staged::AlreadyStaged
@@ -900,10 +1013,12 @@ mod tests {
 
     #[test]
     fn a_key_that_cannot_be_read_or_is_wrong_stages_nothing() {
-        // Each failure is its own database: a recorded refusal is never retried for unchanged content,
-        // so one scratch answers one failure.
+        // Each definitive failure is its own database: a recorded refusal is never retried for
+        // unchanged content, so one scratch answers one failure.
         for key_answer in [
-            Err("locked".to_owned()),
+            Err(KeyError::Definitive(
+                "the keychain holds no key for it".to_owned(),
+            )),
             Ok("0".repeat(64)),
             Ok("not hex".to_owned()),
         ] {
@@ -914,10 +1029,11 @@ mod tests {
             ));
             assert!(!scratch.layout.legacy_database().exists());
             assert!(!scratch.layout.device_dir().join(PARTIAL_FILE).exists());
-            // The failure is recorded against the content's fingerprint: while the database is unchanged
-            // the key is never asked again, so a refusal cannot prompt on every open.
+            // The definitive failure is recorded against the content's fingerprint: while the database
+            // is unchanged the key is never asked again, so a refusal cannot prompt on every open.
             assert!(scratch.layout.device_dir().join(MARKER_FILE).exists());
-            let never = |_: &Path| -> Result<String, String> { panic!("the key is not asked for") };
+            let never =
+                |_: &Path| -> Result<String, KeyError> { panic!("the key is not asked for") };
             assert_eq!(
                 stage(&scratch.old, &scratch.layout, never).unwrap(),
                 Staged::KeyRefused
@@ -926,7 +1042,9 @@ mod tests {
         // The database changed: the key is asked again, and the right key stages it.
         let scratch = scratch();
         assert!(matches!(
-            stage(&scratch.old, &scratch.layout, |_| Err("locked".to_owned())),
+            stage(&scratch.old, &scratch.layout, |_| Err(
+                KeyError::Definitive("the keychain holds no key for it".to_owned())
+            )),
             Err(ImportError::Key(_))
         ));
         // Unchanged content: still refused, even with the right key offered — the key is not asked at all.
@@ -947,6 +1065,34 @@ mod tests {
         assert_eq!(
             rows(&fs::read(scratch.layout.legacy_database()).unwrap()),
             (40, "Taxpayer 1".to_owned())
+        );
+    }
+
+    /// Finding 3's pinning test: a store that cannot be asked — a timeout, a locked keychain, a
+    /// tool that would not run — is recorded NOWHERE. The next open asks again, and the right key
+    /// stages the same unchanged database then. Only definitive answers are remembered.
+    #[test]
+    fn an_unavailable_keychain_is_not_recorded_and_the_next_open_asks_again() {
+        let scratch = scratch();
+        assert!(matches!(
+            stage(&scratch.old, &scratch.layout, |_| Err(
+                KeyError::Unavailable("the OS keychain did not answer within 5 seconds".to_owned())
+            )),
+            Err(ImportError::Key(_))
+        ));
+        assert!(!scratch.layout.legacy_database().exists());
+        assert!(
+            !scratch.layout.device_dir().join(MARKER_FILE).exists(),
+            "an unavailable store is never recorded as a refusal"
+        );
+        // The next open asks the key again for the same unchanged database and stages it.
+        assert!(matches!(
+            stage(&scratch.old, &scratch.layout, fixture_key),
+            Ok(Staged::Staged { .. })
+        ));
+        assert_eq!(
+            rows(&fs::read(scratch.layout.legacy_database()).unwrap()),
+            (45, "Renamed in the WAL".to_owned())
         );
     }
 
@@ -1050,7 +1196,8 @@ mod tests {
     fn the_snapshot_reads_a_stable_database_and_its_wal() {
         let scratch = scratch();
         let source = scratch.old.join(ROOM_DB_FILE);
-        let (meta, bytes, wal) = read_snapshot(&source).unwrap().unwrap();
+        let (meta, bytes, wal, wal_len, wal_modified) = read_snapshot(&source).unwrap().unwrap();
+        assert!(wal_len > 0 && !wal_modified.is_empty());
         assert_eq!(meta.len() as usize, FIXTURE_DB.len());
         assert_eq!(bytes, FIXTURE_DB);
         assert_eq!(wal.as_deref(), Some(&FIXTURE_WAL[..]));

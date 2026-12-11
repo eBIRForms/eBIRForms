@@ -138,14 +138,20 @@ export const paletteItems = computed<PaletteItem[]>(() => {
       label: "Look again for data from the first eBIRForms app",
       icon: "archive",
       run: () => {
-        try {
-          const answer = legacy_first_app_retry();
-          if (answer.kind === "staged") toast("The first app's data was found. Opening it.", "archive");
-          else if (answer.kind === "none") toast("No data of the first app was found.", "archive");
-          else toast(`The first app's data could not be read: ${answer.detail}`, "triangle-alert");
-        } catch (error) {
-          toast(`The first app's data could not be read: ${error instanceof Error ? error.message : String(error)}`, "triangle-alert");
-        }
+        // The verb is async: its keychain read can wait out a minute-long prompt, and a sync host
+        // call would freeze the engine (repaint, input) for all of it.
+        void (async () => {
+          try {
+            const answer = await legacy_first_app_retry();
+            if (answer.kind === "staged" && answer.opened) toast("The first app's data was found. Opening it.", "archive");
+            else if (answer.kind === "staged") toast("The first app's data is already there.", "archive");
+            else if (answer.kind === "none") toast("No data of the first app was found.", "archive");
+            else if (answer.kind === "busy") toast("The account is opening; look again when it is open.", "archive");
+            else toast(`The first app's data could not be read: ${answer.detail}`, "triangle-alert");
+          } catch (error) {
+            toast(`The first app's data could not be read: ${error instanceof Error ? error.message : String(error)}`, "triangle-alert");
+          }
+        })();
       },
     });
   }

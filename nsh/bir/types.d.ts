@@ -1133,7 +1133,7 @@ export function migration_try_again(): void;
  *  retries the staging with the person present (the store may prompt, bounded), then re-runs the account
  *  open so a staged database is claimed or offered. kind: staged (something is or was decrypted there),
  *  none (nothing to stage), refused (the key read failed again), error. */
-export function legacy_first_app_retry(): { kind: "staged" | "none" | "refused" | "error"; detail: string };
+export function legacy_first_app_retry(): Promise<{ kind: "staged" | "none" | "refused" | "busy" | "error"; detail: string; opened: boolean }>;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
 export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
