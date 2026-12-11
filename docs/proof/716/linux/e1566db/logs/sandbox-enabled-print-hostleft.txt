@@ -1,0 +1,12 @@
+✓ built the Rust crates nsh-app-ebirforms, nsh-global-menu (591ms, 2 warnings: -v shows them)
+✓ built the development host for Linux (566ms, 2 warnings: -v shows them)
+dbus-daemon[10]: [session uid=1000 pid=10] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=1000 pid=135 comm="~/BuwizNsh/target-nsh/debug/nsh-app-nsh" label="unconfined")
+dbus-daemon[10]: [session uid=1000 pid=10] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[166]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=135 comm="~/BuwizNsh/target-nsh/debug/nsh-app-nsh" label="unconfined")
+dbus-daemon[166]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+✗ ~/repos/bf-zip/nsh/shots/print.test.tsx › print preview, wide-light (15.7s)
+    the host left
+✗ ~/repos/bf-zip/nsh/shots/print.test.tsx › print preview, wide-dark (16.1s)
+    the host left
+error 2 tests: 0 passed, 2 failed (32.4s)

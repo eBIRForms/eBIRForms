@@ -1,0 +1,12 @@
+✓ built the Rust crates nsh-app-ebirforms, nsh-global-menu (7.0s, 2 warnings: -v shows them)
+✓ built the development host for Linux (8.4s, 2 warnings: -v shows them)
+dbus-daemon[11]: [session uid=1000 pid=11] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=1000 pid=218 comm="~/BuwizNsh/target-nsh/debug/nsh-app-nsh" label="unconfined")
+dbus-daemon[11]: [session uid=1000 pid=11] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[249]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=218 comm="~/BuwizNsh/target-nsh/debug/nsh-app-nsh" label="unconfined")
+dbus-daemon[249]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+pdf: 2 pages, 127926 bytes, 248112 drawing, size 595x842, name found, text  Republic of the Philippines For BIR BCS/ Department of Finance Use Only Item Bu
+✓ ~/repos/bf-zip/nsh/shots/print.test.tsx › print preview, wide-light (16.2s)
+pdf: 2 pages, 127926 bytes, 248112 drawing, size 595x842, name found, text  Republic of the Philippines For BIR BCS/ Department of Finance Use Only Item Bu
+✓ ~/repos/bf-zip/nsh/shots/print.test.tsx › print preview, wide-dark (16.3s)
+✓ 2 tests: 2 passed, 0 failed (40.9s)

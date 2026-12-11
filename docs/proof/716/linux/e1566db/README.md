@@ -19,3 +19,7 @@ driver: gpui-agent-cli 0.5.0
 - `windows-main/` — the same print shot test on main, for the line-31 comparison (only the first two pictures exist there).
 - `recipes/` — the suites' own shots at e1566db7c, byte-for-byte copies taken live (the driver writes them inside the container's /tmp).
 - the receipts are the runner's report.json of each suite, home paths scrubbed.
+L4 (same day): the print shot test was run once more with WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 in the test run's environment only
+  (never in the product): it passes both looks end to end — Saved appears, the PDF reads 2 pages, 595x842, name found (logs/sandbox-disabled-print-pass.txt,
+  print-wide-*-saved.png and the other print-wide-* pictures in windows/). With the variable unset the host still leaves at the save press, writing nothing to stderr
+  (logs/sandbox-enabled-print-hostleft.txt). In this container unshare --user fails with Operation not permitted: the WebKit sandbox cannot start its namespaces here.
