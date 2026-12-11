@@ -13,14 +13,20 @@
   {
    "id": "create",
    "op": "click",
-   "target": "new-tp-save"
+   "target": "new-tp-save",
+   "needs": [
+    "all-wait"
+   ]
   },
   {
    "id": "review",
    "op": "wait_until",
    "target": "tp-header-tin-status",
    "timeout_ms": 15000,
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "create"
+   ]
   }
  ]
 }

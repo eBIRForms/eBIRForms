@@ -14,7 +14,10 @@
    "id": "fix-card",
    "op": "assert",
    "target": "tp-verification-status",
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "fix-reason"
+   ]
   }
  ]
 }

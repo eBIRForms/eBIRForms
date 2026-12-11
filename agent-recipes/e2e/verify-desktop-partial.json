@@ -13,26 +13,38 @@
   {
    "id": "handoff-close",
    "op": "click",
-   "target": "verify-handoff-close"
+   "target": "verify-handoff-close",
+   "needs": [
+    "received-proof"
+   ]
   },
   {
    "id": "tin-filled",
    "op": "wait_until",
    "target": "verify-tile-tin_id-filename",
    "timeout_ms": 5000,
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "handoff-close"
+   ]
   },
   {
    "id": "desktop-partial",
    "op": "assert",
    "target": "verify-missing-helper",
    "value": "Add your selfie to verify, or remove the TIN ID photo to create without verifying.",
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "tin-filled"
+   ]
   },
   {
    "id": "desktop-disabled-area",
    "op": "click",
-   "target": "new-tp-save-disabled"
+   "target": "new-tp-save-disabled",
+   "needs": [
+    "desktop-partial"
+   ]
   },
   {
    "id": "desktop-remove-open",
@@ -46,38 +58,59 @@
    "id": "desktop-remove-proof",
    "op": "assert",
    "target": "verify-remove-dialog",
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "desktop-remove-open"
+   ]
   },
   {
    "id": "desktop-remove-cancel",
    "op": "click",
-   "target": "verify-remove-cancel"
+   "target": "verify-remove-cancel",
+   "needs": [
+    "desktop-remove-proof"
+   ]
   },
   {
    "id": "desktop-remove-kept",
    "op": "assert",
-   "target": "verify-tile-tin_id-filename"
+   "target": "verify-tile-tin_id-filename",
+   "needs": [
+    "desktop-remove-cancel"
+   ]
   },
   {
    "id": "desktop-switch-open",
    "op": "click",
-   "target": "verify-kind-business"
+   "target": "verify-kind-business",
+   "needs": [
+    "desktop-remove-kept"
+   ]
   },
   {
    "id": "desktop-switch-proof",
    "op": "assert",
    "target": "verify-switch-dialog",
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "desktop-switch-open"
+   ]
   },
   {
    "id": "desktop-switch-cancel",
    "op": "click",
-   "target": "verify-switch-cancel"
+   "target": "verify-switch-cancel",
+   "needs": [
+    "desktop-switch-proof"
+   ]
   },
   {
    "id": "desktop-switch-kept",
    "op": "assert",
-   "target": "verify-tile-tin_id-filename"
+   "target": "verify-tile-tin_id-filename",
+   "needs": [
+    "desktop-switch-cancel"
+   ]
   }
  ]
 }
