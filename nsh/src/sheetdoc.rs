@@ -1798,4 +1798,37 @@ mod tests {
         assert_eq!(texts[1].word_spacing, 0.0);
     }
 
+    #[test]
+    fn parses_1707_whole_with_filled_values() {
+        let mut fields = std::collections::BTreeMap::new();
+        fields.insert("frm1707:txtPg1I4NoOfSheets".to_owned(), "04".to_owned());
+        fields.insert("frm1707:txtPg1I7BuyerName0".to_owned(), "MARIA CLARA".to_owned());
+        fields.insert("frm1707:txtPg1P2I10TaxBase".to_owned(), "2345678.90".to_owned());
+        fields.insert("frm1707:txtPg2P4Sch2NameOfCorpStock1".to_owned(), "AYALA LAND INC.".to_owned());
+        let raw = bir_print::frozen_html::filled_document("1707-2021", &fields)
+            .expect("filled 1707-2021 document");
+        let html = bir_app_api::static_html::staticize(
+            &bir_app_api::print_sheet::prepare_html_for("1707-2021", &raw, true),
+        );
+        let writers = bir_print::frozen_html::cell_writer_map("1707-2021");
+        let doc = parse_with_writers(&html, &writers);
+        assert_eq!(doc.unread, None, "1707 must have no unread words");
+        assert_eq!(doc.sheets.len(), 2, "1707 has two printed pages");
+        assert!(doc.sheets.iter().all(|s| !s.flow), "1707 must have no flow sheets");
+        let page1_text: String = doc.sheets[0].pages[0]
+            .fields
+            .iter()
+            .map(|f| f.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(page1_text.contains("MARIA CLARA"), "page 1 missing buyer: {page1_text}");
+        let page2_text: String = doc.sheets[1].pages[0]
+            .fields
+            .iter()
+            .map(|f| f.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(page2_text.contains("AYALA LAND") || page2_text.contains("A Y A L A"), "page 2 missing schedule 2 stock: {page2_text}");
+    }
+
 }
