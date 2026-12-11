@@ -32,7 +32,7 @@
       "ok": true,
       "elapsed_ms": 186,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/005-lit-sheets.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/005-lit-sheets.png",
         "ok": true
       }
     },
@@ -47,7 +47,7 @@
       "ok": true,
       "elapsed_ms": 109,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/007-lit-lob.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/007-lit-lob.png",
         "ok": true
       }
     },
@@ -62,7 +62,7 @@
       "ok": true,
       "elapsed_ms": 171,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/009-lit-treaty.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/009-lit-treaty.png",
         "ok": true
       }
     },
@@ -77,7 +77,7 @@
       "ok": true,
       "elapsed_ms": 129,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/011-lit-20b.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/011-lit-20b.png",
         "ok": true
       }
     },
@@ -100,19 +100,19 @@
   ],
   "screenshots": [
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/005-lit-sheets.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/005-lit-sheets.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/007-lit-lob.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/007-lit-lob.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/009-lit-treaty.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/009-lit-treaty.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/011-lit-20b.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-203311/04-guide-2553/011-lit-20b.png",
       "ok": true
     }
   ],

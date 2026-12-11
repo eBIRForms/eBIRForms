@@ -2,7 +2,7 @@
  "suite": "canvas-2553-before-suite",
  "target": "linux",
  "started": "20261211-200608",
- "out": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-200608",
+ "out": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-200608",
  "cli_version": "0.5.0",
  "app_commit": "1aabea54",
  "platform": "desktop",
