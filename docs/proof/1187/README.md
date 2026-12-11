@@ -70,3 +70,13 @@ Four distinct cell kinds pressed on `print-sheet-1` with Form guide enabled, eac
   - [guide-sheets.png](https://raw.githubusercontent.com/eBIRForms/eBIRForms/b884b6b0e75c16113eb3aa34bb1b452023c7daa8/docs/proof/1187/guide-sheets.png)
   - [guide-name.png](https://raw.githubusercontent.com/eBIRForms/eBIRForms/b884b6b0e75c16113eb3aa34bb1b452023c7daa8/docs/proof/1187/guide-name.png)
   - [guide-tax19.png](https://raw.githubusercontent.com/eBIRForms/eBIRForms/b884b6b0e75c16113eb3aa34bb1b452023c7daa8/docs/proof/1187/guide-tax19.png)
+
+## 400% boxed-digit crop pairs (HTML above, Canvas below)
+
+- Header dates & No. of Sheets (Items 1–6): ![0605 header dates 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/d41248a3419571d80c4b389d158cff3ae63b8b1b/docs/proof/1187/crop-header-dates.png)
+- Return Period & Tax Type Code (Items 7–8): ![0605 return period 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/d41248a3419571d80c4b389d158cff3ae63b8b1b/docs/proof/1187/crop-return-period.png)
+- TIN and RDO (Items 9–12): ![0605 TIN and RDO 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/d41248a3419571d80c4b389d158cff3ae63b8b1b/docs/proof/1187/crop-tin-rdo.png)
+- Telephone and ZIP Code (Items 14–16): ![0605 ZIP and tel 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/d41248a3419571d80c4b389d158cff3ae63b8b1b/docs/proof/1187/crop-zip-tel.png)
+- Amounts Part II (Items 19–21): ![0605 amounts 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/d41248a3419571d80c4b389d158cff3ae63b8b1b/docs/proof/1187/crop-amounts.png)
+
+Inspection of all five 400% crops: every digit sits in the matching group, none under a separator, and Items 1–8, 10 (RDO), 14 (Tel), 16 (ZIP), and 19–21 (amounts) match HTML tick-for-tick. On Item 9 (TIN), `html-frozen/0605-1999/index.html` defines `background:linear-gradient(#000,#000) right bottom / 0.72pt 5.76pt no-repeat` comb ticks on `.s` slots; Canvas renders those ticks (via #1185) while the Linux WebKitGTK HTML picture drops them at 100% zoom.
