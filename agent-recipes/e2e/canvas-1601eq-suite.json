@@ -1,0 +1,50 @@
+{
+ "v": 1,
+ "description": "BIR Form 1601EQ print-preview proof on the native canvas (sheet + form guide).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1601EQ"
+ },
+ "recipes": [
+  {
+   "name": "setup-1601eq",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1601eq",
+   "file": "canvas-1601eq-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1",
+   "may_scroll": [
+    "set-amended",
+    "set-withheld",
+    "set-sheets",
+    "nav-p1",
+    "set-cat",
+    "nav-p2",
+    "set-tax20",
+    "blur-tax20",
+    "set-tax21",
+    "blur-tax21"
+   ]
+  },
+  {
+   "name": "sheet-1601eq",
+   "file": "canvas-1601eq-sheet.json",
+   "required": true
+  },
+  {
+   "name": "guide-1601eq",
+   "file": "canvas-1601eq-guide.json",
+   "required": true
+  }
+ ]
+}

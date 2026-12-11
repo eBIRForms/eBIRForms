@@ -1,0 +1,127 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1601eq-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "set-amended",
+   "op": "click",
+   "target": "fp-frm1601EQ:optAmend:Y",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-withheld",
+   "op": "click",
+   "target": "fp-frm1601EQ:optWithheld:Y",
+   "needs": [
+    "set-amended"
+   ]
+  },
+  {
+   "id": "set-sheets",
+   "op": "type",
+   "target": "fp-frm1601EQ:txtNoSheets",
+   "text": "2",
+   "key_delay_ms": 25,
+   "needs": [
+    "set-withheld"
+   ]
+  },
+  {
+   "id": "nav-p1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "set-sheets"
+   ]
+  },
+  {
+   "id": "wait-cat",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:optCategory:P",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p1"
+   ]
+  },
+  {
+   "id": "set-cat",
+   "op": "click",
+   "target": "fp-frm1601EQ:optCategory:P",
+   "needs": [
+    "wait-cat"
+   ]
+  },
+  {
+   "id": "nav-p2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "set-cat"
+   ]
+  },
+  {
+   "id": "wait-tax20",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTax20",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p2"
+   ]
+  },
+  {
+   "id": "set-tax20",
+   "op": "type",
+   "target": "fp-frm1601EQ:txtTax20",
+   "text": "12345.67",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-tax20"
+   ]
+  },
+  {
+   "id": "blur-tax20",
+   "op": "key",
+   "target": "fp-frm1601EQ:txtTax20",
+   "key": "Tab",
+   "needs": [
+    "set-tax20"
+   ]
+  },
+  {
+   "id": "set-tax21",
+   "op": "type",
+   "target": "fp-frm1601EQ:txtTax21",
+   "text": "5000",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-tax20"
+   ]
+  },
+  {
+   "id": "blur-tax21",
+   "op": "key",
+   "target": "fp-frm1601EQ:txtTax21",
+   "key": "Tab",
+   "needs": [
+    "set-tax21"
+   ]
+  },
+  {
+   "id": "settled",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "blur-tax21"
+   ]
+  }
+ ]
+}
