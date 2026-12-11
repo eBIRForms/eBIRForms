@@ -1,10 +1,10 @@
 {
  "suite": "p718-suite",
  "target": "macos",
- "started": "20261210-200918",
- "out": "macos-20261210-200918",
+ "started": "20261211-015039",
+ "out": "macos-20261211-015039",
  "cli_version": "0.5.0",
- "app_commit": "90f9b6ce",
+ "app_commit": "59905f38",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -30,14 +30,14 @@
   {
    "name": "setup-2551q",
    "status": "pass",
-   "ms": 225,
+   "ms": 355,
    "note": null,
    "file": "agent-recipes/e2e/p718-setup.json"
   },
   {
    "name": "proof",
    "status": "pass",
-   "ms": 4764,
+   "ms": 4889,
    "note": null,
    "file": "agent-recipes/e2e/p718-proof.json"
   }
