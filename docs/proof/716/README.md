@@ -26,7 +26,13 @@ No recipe file needed any change; every suite passed as written on the first run
 - `shot-fit-light-explicit.png` / `shot-fit-dark-explicit.png` — the sheet at fit-width zoom.
 - `shot-100-light-explicit.png` / `shot-100-dark-explicit.png` — the sheet at 100%.
 
-BEFORE against AFTER, to the eye: the text toolbar ("Fit width / 100%" with the caption "A4 · 2 pages · Folio sheet at 88%", textual Save as PDF and Print buttons) is replaced by the icon toolbar (zoom percentage, fit and magnifier icons on the left; the Form guide switch, info, save and print icons on the right). The canvas sheet is wider at the same window size (fit width 761 px against 747 px in the HTML preview) and its digits sit heavier and more evenly inside their comb boxes, with a typewriter-like weight; the HTML digits are lighter. Barcode, boxes, margins and layout match; dark mode darkens the chrome around the paper-white sheet in both, with the same structure.
+BEFORE against AFTER, checked at pixel level. `macos/compare/` holds three pictures made from the four light shots with ImageMagick (crop, double every pixel, label; nothing redrawn): `fit-light.png` is the two windows side by side; `100-part1.png` and `100-part2.png` are the same rows of the sheet at 100%, the HTML preview above and the canvas below.
+
+- The toolbar: the text toolbar ("Fit width / 100%", the caption "A4 · 2 pages · Folio sheet at 88%", Save as PDF and Print in words) becomes the icon toolbar: 100%, fit width, zoom out and zoom in on the left; the Form guide switch, info, save and print on the right. The caption's facts moved into the info popover.
+- At 100% the sheet has the same place and the same size in both (665 px wide). Rules, boxes, shading, the barcode, the typed digits and the X marks match.
+- Captions are within about a pixel of the web view's, not identical. Where it shows: a hair of space before the period after "Taxpayer" and before "(From Schedule 1 Item 7)"; the italic notes such as "(attach proof)" sit about a pixel lower; the "T" of "Tax Paid" in Item 16, a run of its own in the sheet, reads a little smaller; some comb ticks are a shade lighter. The sheet's HTML turns kerning off and the kit's canvas has no switch for it, which accounts for the spaces.
+- At Fit width the canvas sheet is 761 px wide and the web view's 747 px: the web view keeps room for its scroll bar.
+- The dark appearance darkens the window around the sheet in both; the paper stays white.
 
 `macos/` flat — the p716-suite and p716-other-suite shots on the branch:
 
@@ -46,6 +52,10 @@ The receipts (`receipt-*.json`, paths stripped) are the runner's own reports.
 ## The recording
 
 `media/pr1160-macos.mp4` and `media/pr1160-macos.gif` live on the proof-media/1160 branch, never here. 17 seconds, cropped to the app's two windows: the preview opens on the canvas, the zoom buttons run in and out, the Form guide is switched on, a press on the TIN's second group brings the form page to the TIN lit, a press on Item 17 unfolds Part II and lights it, the guide is switched off.
+
+## After the proved commit
+
+The commits after 90f9b6ce6 on this branch do not change what these pictures show: two docs (694045505), a compile fix in Android-only code (fce759fc9), this folder, and merges of main.
 
 ## Findings
 

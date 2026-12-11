@@ -66,6 +66,9 @@ Only what the pipeline writes — it is not a general HTML parser:
 ## Known gaps vs a browser
 
 - `word-spacing` is not applied.
+- `font-kerning:none` is not applied: the kit's canvas always kerns, so a caption
+  run can end about a pixel short of the web view's (on 2551Q, a hair of space
+  before the period after "Taxpayer"). `docs/proof/716/macos/compare/` shows it.
 - `transform-origin` percentages on `.t` runs fall back to 0 (runs have no
   measurable width at parse time; all frozen forms use absolute point origins).
 - Anything the frozen CSS draws that is not a rect/image/text run (gradients,
