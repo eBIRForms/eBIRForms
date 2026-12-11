@@ -60,6 +60,12 @@
    "required": true
   },
   {
+   "name": "verify-tin-paper-after-switch",
+   "file": "verify-data-paper-tin.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "verify-selfie-paper",
    "file": "verify-data-paper-selfie.json",
    "plane": "data",
