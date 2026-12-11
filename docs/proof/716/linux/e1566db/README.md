@@ -1,0 +1,21 @@
+driver: gpui-agent-cli 0.5.0
+
+# Proof of #716 on Linux — the candidate at e1566db7c (L2)
+
+- commit proved: e1566db7cd45bef6c3ddd20e6906bbe2eae82a26 (proof-review/1160-candidate; 38c2153a1 plus the Windows font-names commit, which does not touch Linux)
+- date: 2026-12-11
+- distribution: as the parent folder's README (Ubuntu 22.04.5 LTS host, the repository's Ubuntu 24.04 build image). Note: `just nsh-shots` is a [macos] recipe in the justfile, so the real-window shots here ran the Linux way the parent folder used: `dbus-run-session -- nsh test shots/<name>.test.tsx --target linux` from the evidence folder, with the workflow's job environment exported.
+
+## Results against the candidate
+
+- Rust: `only_a_form_the_canvases_draw` 1 passed; `sheetdoc` 5 passed, 1 ignored (at 38c2153a1; Linux is unchanged by the top commit).
+- Headless: PreviewWindow.test.tsx 14/14, print.test.tsx 6/6, SheetCanvas.test.ts 7/7 (re-run at e1566db7c). nsh-check clean.
+- Real windows: nshhtml 2/2 pass. print fails LATER than at d8e2d2e27: the "page loads: 1" assertion now passes (the `-100` pictures are written only after it) — it reads 1. Both looks then die at about 14 s with the driver's words **"the host left"** (no assertion text), after the 100% shot and before the Save-as-PDF shot; deterministic across two runs. On main (b02e339ac) the same test does NOT fail there: it fails earlier, at print.test.tsx:31 `expect(preview.state()).not.toBeNull()` — "expected null not to be null" — in both looks.
+- Recipes: no difference from d8e2d2e27 — p718-suite 2 pass; p716-suite fails at toolbar-and-keys step key-100 ("node 2120 cannot receive native focus"), the rest not run; p716-other-suite 2 pass.
+
+## Folders
+
+- `windows/` — the real-window shot tests at e1566db7c (print-* up to `-100`, the run dying before `-saved`; nshhtml-* complete).
+- `windows-main/` — the same print shot test on main, for the line-31 comparison (only the first two pictures exist there).
+- `recipes/` — the suites' own shots at e1566db7c, byte-for-byte copies taken live (the driver writes them inside the container's /tmp).
+- the receipts are the runner's report.json of each suite, home paths scrubbed.
