@@ -2163,7 +2163,6 @@ fn activate_tin(
     )
 }
 
-
 // ---------- optional verification at profile creation (A2/A3) ----------
 
 fn tin_status_name(status: &TinStatus) -> String {
@@ -2227,7 +2226,10 @@ struct VerificationSetup {
 /// this room before any account work starts. Paper bytes enter as base64
 /// because the host boundary carries only plain values; they are decoded to
 /// memory and never written by this layer.
-fn verification_setup(arguments: &HostArguments, require_local: bool) -> Result<VerificationSetup, HostError> {
+fn verification_setup(
+    arguments: &HostArguments,
+    require_local: bool,
+) -> Result<VerificationSetup, HostError> {
     let tin = arguments.string(0)?.to_owned();
     let key = TinKey::parse(&tin)
         .filter(|_| tin.chars().filter(char::is_ascii_digit).count() == 14)
@@ -2348,12 +2350,7 @@ async fn ensure_verification_row(
         }
     }
     let row = submitter
-        .create_account_tax_profile(
-            setup.kind.clone(),
-            &setup.key,
-            &setup.registered_name,
-            None,
-        )
+        .create_account_tax_profile(setup.kind.clone(), &setup.key, &setup.registered_name, None)
         .await?;
     Ok(row.id)
 }
@@ -2414,7 +2411,9 @@ fn test_set_verification_state(
     arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
     if !bir_core::db::test_environment() {
-        return Err(HostError::new("test_set_verification_state exists only in the test environment."));
+        return Err(HostError::new(
+            "test_set_verification_state exists only in the test environment.",
+        ));
     }
     let profile_id = arguments.string(0)?.to_owned();
     let state = arguments.string(1)?.to_owned();
@@ -2429,7 +2428,11 @@ fn test_set_verification_state(
                 .test_set_account_tax_profile_state(
                     &profile_id,
                     &state,
-                    if message.is_empty() { None } else { Some(message.as_str()) },
+                    if message.is_empty() {
+                        None
+                    } else {
+                        Some(message.as_str())
+                    },
                 )
                 .await
         },
@@ -2506,15 +2509,17 @@ fn poll_verification_handoff(
 }
 
 fn loopback_handoff_parts(url: &str) -> Result<(String, String), HostError> {
-    let rest = url
-        .strip_prefix("http://")
-        .ok_or_else(|| HostError::new("The test phone upload only takes a loopback http hand-off link."))?;
+    let rest = url.strip_prefix("http://").ok_or_else(|| {
+        HostError::new("The test phone upload only takes a loopback http hand-off link.")
+    })?;
     let (authority, path) = rest
         .split_once('/')
         .ok_or_else(|| HostError::new("The hand-off link has no path."))?;
     let host = authority.split(':').next().unwrap_or_default();
     if !matches!(host, "127.0.0.1" | "localhost") {
-        return Err(HostError::new("The test phone upload only takes a loopback hand-off link."));
+        return Err(HostError::new(
+            "The test phone upload only takes a loopback hand-off link.",
+        ));
     }
     Ok((authority.to_owned(), format!("/{path}")))
 }
@@ -2523,7 +2528,9 @@ fn test_handoff_upload(
     arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
     if !bir_core::db::test_environment() {
-        return Err(HostError::new("test_handoff_upload exists only in the test environment."));
+        return Err(HostError::new(
+            "test_handoff_upload exists only in the test environment.",
+        ));
     }
     let url = arguments.string(0)?.to_owned();
     let kind = arguments.string(1)?.to_owned();
@@ -2539,42 +2546,46 @@ fn test_handoff_upload(
         return Err(HostError::new("Each photo or PDF can be 10 MB at most."));
     }
     let (authority, path) = loopback_handoff_parts(&url)?;
-    let path = format!("{path}/{kind}");
     Ok(async move {
         use std::io::{Read, Write};
-        let stream = std::net::TcpStream::connect(&authority)
-            .map_err(|_| HostError::new("The local hand-off server cannot be reached."));
-        let mut stream = match stream {
-            Ok(stream) => stream,
-            Err(error) => return Err(error),
-        };
+        fn exchange(authority: &str, request: &[u8], bytes: &[u8]) -> Result<Vec<u8>, HostError> {
+            let mut stream = std::net::TcpStream::connect(authority)
+                .map_err(|_| HostError::new("The local hand-off server cannot be reached."))?;
+            if stream.write_all(request).is_err() || stream.write_all(bytes).is_err() {
+                return Err(HostError::new("The test phone paper could not be written."));
+            }
+            let mut answer = Vec::new();
+            if stream.read_to_end(&mut answer).is_err() {
+                return Err(HostError::new("The local hand-off server did not answer."));
+            }
+            Ok(answer)
+        }
+        fn status(answer: &[u8]) -> u16 {
+            String::from_utf8_lossy(answer)
+                .split_whitespace()
+                .nth(1)
+                .and_then(|code| code.parse::<u16>().ok())
+                .unwrap_or(0)
+        }
+        // Open the one-time link exactly as the phone browser does before its upload.
+        let open = format!("GET {path} HTTP/1.1\r\nhost: {authority}\r\nconnection: close\r\n\r\n");
+        let opened = exchange(&authority, open.as_bytes(), &[])?;
+        if status(&opened) != 200 {
+            return Err(HostError::new("The test phone link did not open."));
+        }
+        let upload_path = format!("{path}/{kind}");
         let request = format!(
-            "PUT {path} HTTP/1.1
-host: {authority}
-content-type: {content_type}
-content-length: {}
-connection: close
-
-",
+            "PUT {upload_path} HTTP/1.1\r\nhost: {authority}\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
             bytes.len()
         );
-        if stream.write_all(request.as_bytes()).is_err() || stream.write_all(&bytes).is_err() {
-            return Err(HostError::new("The test phone paper could not be written."));
-        }
-        let mut answer = Vec::new();
-        if stream.read_to_end(&mut answer).is_err() {
-            return Err(HostError::new("The local hand-off server did not answer."));
-        }
-        let text = String::from_utf8_lossy(&answer);
-        let status = text
-            .split_whitespace()
-            .nth(1)
-            .and_then(|code| code.parse::<u16>().ok())
-            .unwrap_or(0);
+        let answer = exchange(&authority, request.as_bytes(), &bytes)?;
+        let status = status(&answer);
         if status == 200 {
             Ok(HostValue::Null)
         } else {
-            Err(HostError::new(format!("The test phone paper was refused ({status}).")))
+            Err(HostError::new(format!(
+                "The test phone paper was refused ({status})."
+            )))
         }
     })
 }
@@ -2591,13 +2602,8 @@ fn verification_qr_svg(arguments: &HostArguments) -> HostResult {
         for x in 0..size {
             if qr.get_module(x, y) {
                 use std::fmt::Write as _;
-                write!(
-                    path,
-                    "M{},{}h1v1h-1z",
-                    x + border,
-                    y + border
-                )
-                .map_err(|error| HostError::new(error.to_string()))?;
+                write!(path, "M{},{}h1v1h-1z", x + border, y + border)
+                    .map_err(|error| HostError::new(error.to_string()))?;
             }
         }
     }

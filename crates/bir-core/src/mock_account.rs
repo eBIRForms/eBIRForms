@@ -2251,7 +2251,6 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
     json_response(201, json!({"profile": profile}))
 }
 
-
 // ---------- S1 verification papers, send-for-review and hand-off ----------
 
 fn account_is_practice(state: &State, account: &str) -> bool {
@@ -2276,7 +2275,11 @@ fn own_profile(r: &Request, state: &State, id: &str) -> Result<(String, String, 
         .iter()
         .position(|claim| claim.account == account && claim.id == id)
     else {
-        return Err(api_error(404, "not_found", "This tax profile was not found."));
+        return Err(api_error(
+            404,
+            "not_found",
+            "This tax profile was not found.",
+        ));
     };
     Ok((session, account, index))
 }
@@ -2392,11 +2395,7 @@ fn sniff_paper(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-fn write_limited(
-    state: &mut State,
-    session: &str,
-    which: &str,
-) -> Option<Response> {
+fn write_limited(state: &mut State, session: &str, which: &str) -> Option<Response> {
     let (calls, limit, window) = match which {
         "write" => (&mut state.profile_writes, 60, Duration::from_secs(3600)),
         "review" => (&mut state.review_posts, 10, Duration::from_secs(3600)),
@@ -2434,7 +2433,13 @@ fn get_profile(r: &Request, state: &mut State, id: &str) -> Response {
     json_response(200, json!({"profile": profile_answer(r, state, &claim)}))
 }
 
-fn put_document(r: &Request, state: &mut State, id: &str, kind: &str, query: &HashMap<String, String>) -> Response {
+fn put_document(
+    r: &Request,
+    state: &mut State,
+    id: &str,
+    kind: &str,
+    query: &HashMap<String, String>,
+) -> Response {
     let (session, account, index) = match own_profile(r, state, id) {
         Ok(found) => found,
         Err(response) => return response,
@@ -2446,20 +2451,36 @@ fn put_document(r: &Request, state: &mut State, id: &str, kind: &str, query: &Ha
         return api_error(400, "test_tin", TEST_TIN_REFUSED);
     }
     if !profile_is_open(&state.claims[index]) {
-        return api_error(409, "files_locked", "These papers are locked while the row is closed.");
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
     }
     if let Some(refused) = write_limited(state, &session, "write") {
         return refused;
     }
     let claim_kind = state.claims[index].kind.clone();
     if !document_kinds(&claim_kind).contains(&kind) {
-        return api_error(400, "wrong_documents", "This paper does not belong to this kind of TIN.");
+        return api_error(
+            400,
+            "wrong_documents",
+            "This paper does not belong to this kind of TIN.",
+        );
     }
     if r.body.len() > 10 * 1024 * 1024 {
-        return api_error(413, "file_too_big", "Each photo or PDF can be 10 MB at most.");
+        return api_error(
+            413,
+            "file_too_big",
+            "Each photo or PDF can be 10 MB at most.",
+        );
     }
     let Some(content_type) = sniff_paper(&r.body) else {
-        return api_error(400, "file_type", "Use a clear photo or a PDF of the document.");
+        return api_error(
+            400,
+            "file_type",
+            "Use a clear photo or a PDF of the document.",
+        );
     };
     if kind == "selfie" && content_type == "application/pdf" {
         return api_error(400, "file_type", "The selfie must be a photo, not a PDF.");
@@ -2502,7 +2523,11 @@ fn delete_document(r: &Request, state: &mut State, id: &str, kind: &str) -> Resp
         return api_error(400, "test_tin", TEST_TIN_REFUSED);
     }
     if !profile_is_open(&state.claims[index]) {
-        return api_error(409, "files_locked", "These papers are locked while the row is closed.");
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
     }
     if let Some(refused) = write_limited(state, &session, "write") {
         return refused;
@@ -2510,12 +2535,20 @@ fn delete_document(r: &Request, state: &mut State, id: &str, kind: &str) -> Resp
     let claim = &mut state.claims[index];
     let claim_kind = claim.kind.clone();
     if !document_kinds(&claim_kind).contains(&kind) {
-        return api_error(400, "wrong_documents", "This paper does not belong to this kind of TIN.");
+        return api_error(
+            400,
+            "wrong_documents",
+            "This paper does not belong to this kind of TIN.",
+        );
     }
     if matches!(claim.state, TinState::Pending | TinState::NeedsFix { .. })
         && required_kinds(&claim_kind).contains(&kind)
     {
-        return api_error(409, "file_required", "This paper is required. Replace it instead of removing it.");
+        return api_error(
+            409,
+            "file_required",
+            "This paper is required. Replace it instead of removing it.",
+        );
     }
     claim.documents.retain(|held| held.kind != kind);
     claim.fix_changed = true;
@@ -2540,8 +2573,15 @@ fn send_profile_for_review(r: &Request, state: &mut State, id: &str) -> Response
             "You already have a claim for this TIN waiting for review.",
         );
     }
-    if !matches!(state.claims[index].state, TinState::Unverified | TinState::NeedsFix { .. }) {
-        return api_error(409, "files_locked", "These papers are locked while the row is closed.");
+    if !matches!(
+        state.claims[index].state,
+        TinState::Unverified | TinState::NeedsFix { .. }
+    ) {
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
     }
     if let Some(refused) = write_limited(state, &session, "review") {
         return refused;
@@ -2557,7 +2597,11 @@ fn send_profile_for_review(r: &Request, state: &mut State, id: &str) -> Response
     }
     let claim = &mut state.claims[index];
     for required in required_kinds(&claim.kind) {
-        if !claim.documents.iter().any(|document| document.kind == *required) {
+        if !claim
+            .documents
+            .iter()
+            .any(|document| document.kind == *required)
+        {
             let (code, sentence) = match *required {
                 "tin_id" => ("need_tin_id", "Add a photo or PDF of the TIN ID."),
                 "selfie" => ("need_selfie", "Add a selfie."),
@@ -2568,7 +2612,11 @@ fn send_profile_for_review(r: &Request, state: &mut State, id: &str) -> Response
         }
     }
     if matches!(claim.state, TinState::NeedsFix { .. }) && !claim.fix_changed && !name_changed {
-        return api_error(409, "fix_needs_change", "Change a paper or the name before sending it again.");
+        return api_error(
+            409,
+            "fix_needs_change",
+            "Change a paper or the name before sending it again.",
+        );
     }
     claim.state = TinState::Pending;
     claim.fix_changed = false;
@@ -2589,7 +2637,11 @@ fn create_handoff(r: &Request, state: &mut State, id: &str) -> Response {
         return api_error(400, "test_tin", TEST_TIN_REFUSED);
     }
     if !profile_is_open(&state.claims[index]) {
-        return api_error(409, "files_locked", "These papers are locked while the row is closed.");
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
     }
     if let Some(refused) = write_limited(state, &session, "handoff_post") {
         return refused;
@@ -2605,15 +2657,27 @@ fn create_handoff(r: &Request, state: &mut State, id: &str) -> Response {
             .collect(),
         None => required_kinds(&claim.kind)
             .iter()
-            .filter(|kind| !claim.documents.iter().any(|document| document.kind == **kind))
+            .filter(|kind| {
+                !claim
+                    .documents
+                    .iter()
+                    .any(|document| document.kind == **kind)
+            })
             .map(|kind| (*kind).to_owned())
             .collect(),
     };
     if kinds.is_empty() {
-        kinds = required_kinds(&claim.kind).iter().map(|kind| (*kind).to_owned()).collect();
+        kinds = required_kinds(&claim.kind)
+            .iter()
+            .map(|kind| (*kind).to_owned())
+            .collect();
     }
     if kinds.iter().any(|kind| !allowed.contains(&kind.as_str())) {
-        return api_error(400, "wrong_documents", "This paper does not belong to this kind of TIN.");
+        return api_error(
+            400,
+            "wrong_documents",
+            "This paper does not belong to this kind of TIN.",
+        );
     }
     let handoff_token = format!("bwh_{}", token().replace('-', ""));
     let handoff = ClaimHandoff {
@@ -2625,7 +2689,10 @@ fn create_handoff(r: &Request, state: &mut State, id: &str) -> Response {
     };
     state.handoffs.insert(id.to_owned(), handoff);
     let url = format!("{}/handoff/{}", account_origin(r, state), handoff_token);
-    json_response(201, json!({"handoff":{"url":url,"expires_at":unix_now()+600}}))
+    json_response(
+        201,
+        json!({"handoff":{"url":url,"expires_at":unix_now()+600}}),
+    )
 }
 
 fn get_handoff(r: &Request, state: &mut State, id: &str) -> Response {
@@ -2642,11 +2709,14 @@ fn get_handoff(r: &Request, state: &mut State, id: &str) -> Response {
     if handoff.expires_at <= unix_now() && handoff.state != "done" {
         handoff.state = "expired".into();
     }
-    json_response(200, json!({"handoff":{
-        "state": handoff.state,
-        "expires_at": handoff.expires_at,
-        "received": handoff.received,
-    }}))
+    json_response(
+        200,
+        json!({"handoff":{
+            "state": handoff.state,
+            "expires_at": handoff.expires_at,
+            "received": handoff.received,
+        }}),
+    )
 }
 
 /// The unauthenticated phone end of a hand-off. `GET /handoff/{token}`
@@ -2666,13 +2736,17 @@ fn phone_handoff_endpoint(r: &Request, state: &mut State, path: &str) -> Respons
         .find(|(_, handoff)| handoff.token == token)
         .map(|(id, handoff)| (id.clone(), handoff))
     else {
-        return html("<h1>This link no longer works.</h1><p>Make a new one on your computer.</p>".into());
+        return html(
+            "<h1>This link no longer works.</h1><p>Make a new one on your computer.</p>".into(),
+        );
     };
     if handoff.expires_at <= unix_now() && handoff.state != "done" {
         handoff.state = "expired".into();
     }
     if handoff.state == "expired" {
-        return html("<h1>This link no longer works.</h1><p>Make a new one on your computer.</p>".into());
+        return html(
+            "<h1>This link no longer works.</h1><p>Make a new one on your computer.</p>".into(),
+        );
     }
     if r.method == "GET" && kind.is_none() {
         if handoff.state == "waiting" {
@@ -2689,19 +2763,35 @@ fn phone_handoff_endpoint(r: &Request, state: &mut State, path: &str) -> Respons
     }
     let kind = kind.unwrap();
     if !handoff.kinds.iter().any(|allowed| allowed == kind) {
-        return api_error(400, "wrong_documents", "This paper does not belong to this kind of TIN.");
+        return api_error(
+            400,
+            "wrong_documents",
+            "This paper does not belong to this kind of TIN.",
+        );
     }
     let Some(index) = state.claims.iter().position(|claim| claim.id == claim_id) else {
         return api_error(404, "not_found", "This tax profile was not found.");
     };
     if !profile_is_open(&state.claims[index]) {
-        return api_error(409, "files_locked", "These papers are locked while the row is closed.");
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
     }
     if r.body.len() > 10 * 1024 * 1024 {
-        return api_error(413, "file_too_big", "Each photo or PDF can be 10 MB at most.");
+        return api_error(
+            413,
+            "file_too_big",
+            "Each photo or PDF can be 10 MB at most.",
+        );
     }
     let Some(content_type) = sniff_paper(&r.body) else {
-        return api_error(400, "file_type", "Use a clear photo or a PDF of the document.");
+        return api_error(
+            400,
+            "file_type",
+            "Use a clear photo or a PDF of the document.",
+        );
     };
     if kind == "selfie" && content_type == "application/pdf" {
         return api_error(400, "file_type", "The selfie must be a photo, not a PDF.");
@@ -2723,7 +2813,11 @@ fn phone_handoff_endpoint(r: &Request, state: &mut State, path: &str) -> Respons
         if !handoff.received.iter().any(|received| received == kind) {
             handoff.received.push(kind.to_owned());
         }
-        if handoff.kinds.iter().all(|wanted| handoff.received.contains(wanted)) {
+        if handoff
+            .kinds
+            .iter()
+            .all(|wanted| handoff.received.contains(wanted))
+        {
             handoff.state = "done".into();
         }
     }

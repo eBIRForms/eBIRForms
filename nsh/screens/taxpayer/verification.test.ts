@@ -32,7 +32,7 @@ test("clearing the papers starts over while keeping the profile and hand-off row
   draft.setPaper(paper("tin_id"));
   draft.patch({ profileId: "row-1" });
   draft.clear();
-  expect(draft.state().papers).toEqual([]);
+  expect(draft.state().papers).toEqual({});
   expect(draft.state().profileId).toBe("row-1");
   draft.setPaper(paper("tin_id"));
   draft.hardReset();

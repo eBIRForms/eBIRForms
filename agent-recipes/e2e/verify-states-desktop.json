@@ -53,27 +53,10 @@
    ]
   },
   {
-   "id": "phone-selfie",
-   "op": "invoke",
-   "name": "verification.test_phone_paper",
-   "args": {
-    "kind": "selfie",
-    "content_type": "image/png",
-    "data_base64": "$paper_png"
-   },
-   "needs": [
-    "phone-tin"
-   ]
-  },
-  {
-   "id": "phone-wait",
-   "op": "wait",
-   "ms": 2500
-  },
-  {
    "id": "received-proof",
-   "op": "assert",
+   "op": "wait_until",
    "target": "verify-handoff-received",
+   "timeout_ms": 10000,
    "screenshot": true
   },
   {
@@ -85,7 +68,7 @@
    "id": "desktop-partial",
    "op": "assert",
    "target": "verify-missing-helper",
-   "name": "Add your selfie to verify, or remove the TIN ID photo to create without verifying.",
+   "value": "Add your selfie to verify, or remove the TIN ID photo to create without verifying.",
    "screenshot": true
   },
   {

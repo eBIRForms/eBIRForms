@@ -185,7 +185,11 @@ pub enum PaperError {
     #[error("Buwiz can't be reached.")]
     Offline,
     #[error("{message}")]
-    Server { status: u16, code: String, message: String },
+    Server {
+        status: u16,
+        code: String,
+        message: String,
+    },
     #[error("{message}")]
     Other { code: String, message: String },
 }
@@ -215,14 +219,25 @@ impl PaperError {
 fn paper_error(error: ClientError) -> PaperError {
     match error {
         ClientError::SignedOut | ClientError::DeviceRevoked => PaperError::SignedOut,
-        ClientError::Server { status: 401, code, .. } if code == "invalid_token" => {
-            PaperError::SignedOut
-        }
+        ClientError::Server {
+            status: 401, code, ..
+        } if code == "invalid_token" => PaperError::SignedOut,
         ClientError::Network(_) => PaperError::Offline,
-        ClientError::Server { status, code, message }
-        | ClientError::NotATry { status, code, message, .. } => {
-            PaperError::Server { status, code, message }
+        ClientError::Server {
+            status,
+            code,
+            message,
         }
+        | ClientError::NotATry {
+            status,
+            code,
+            message,
+            ..
+        } => PaperError::Server {
+            status,
+            code,
+            message,
+        },
         error @ (ClientError::DeviceKeyMissing | ClientError::InstallInUse) => PaperError::Other {
             code: "device_not_registered".into(),
             message: error.to_string(),
@@ -286,10 +301,15 @@ impl Submitter {
             .await
             .map_err(paper_error);
         if added.as_ref().map_or_else(
-            |error| matches!(
-                error.code(),
-                "tin_already_active" | "tin_already_added" | "claim_already_pending" | "offline"
-            ),
+            |error| {
+                matches!(
+                    error.code(),
+                    "tin_already_active"
+                        | "tin_already_added"
+                        | "claim_already_pending"
+                        | "offline"
+                )
+            },
             |_| true,
         ) {
             self.tins.invalidate();
@@ -367,8 +387,8 @@ impl Submitter {
     }
 
     /// Send the row for review. A `409 claim_already_pending` is success:
-    /// the row is already in review, as the account design says. A missing
-    /// `trade_name` is sent as JSON null, which the server reads as none.
+    /// the row is already in review, as the account design says. A `trade_name`
+    /// left out is unchanged; when sent, empty means none.
     pub async fn send_account_tax_profile_for_review(
         &self,
         id: &str,
@@ -382,11 +402,10 @@ impl Submitter {
         if let Some(registered_name) = registered_name {
             body["registered_name"] = Value::from(registered_name.trim());
         }
-        body["trade_name"] = trade_name
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(Value::from)
-            .unwrap_or(Value::Null);
+        if let Some(trade_name) = trade_name {
+            // A missing field is unchanged; null or "" is explicitly none.
+            body["trade_name"] = Value::from(trade_name.trim());
+        }
         let path = format!("{PROFILE_PATH}/{id}/send-for-review");
         let sent = self
             .bearer_send(reqwest::Method::POST, &path, Some(&body))
@@ -443,7 +462,11 @@ impl Submitter {
             .await
             .map_err(paper_error)?;
         let handoff = TaxProfileHandoff::parse(&answer["handoff"]);
-        handoff.state.clone().map(|_| handoff).ok_or_else(unreadable)
+        handoff
+            .state
+            .clone()
+            .map(|_| handoff)
+            .ok_or_else(unreadable)
     }
 
     /// Test-only mock-server hook: move one row to a review state so UI proof can show it.
@@ -529,18 +552,27 @@ mod tests {
         assert_eq!(profile.verification.required_if_company, ["authority"]);
         assert_eq!(profile.verification.documents[0].kind, "tin_id");
         assert_eq!(profile.verification.fix_reasons[0].code, "blurry");
-        assert_eq!(profile.verification.fix_note.as_deref(), Some("Retake it in daylight."));
+        assert_eq!(
+            profile.verification.fix_note.as_deref(),
+            Some("Retake it in daylight.")
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn claim_already_pending_is_read_back_as_already_in_review() {
         let (url, seen) = serve(|seen| {
             if seen.method == "POST" && seen.path == "/api/tax-profiles/row-1/send-for-review" {
-                Answer::json(409, &json!({"error":{"code":"claim_already_pending","message":"This TIN is already in review."}}))
+                Answer::json(
+                    409,
+                    &json!({"error":{"code":"claim_already_pending","message":"This TIN is already in review."}}),
+                )
             } else if seen.method == "GET" && seen.path == "/api/tax-profiles/row-1" {
                 Answer::json(200, &json!({"profile": detailed("pending")}))
             } else {
-                Answer::json(500, &json!({"error":{"code":"unexpected","message":"Unexpected request."}}))
+                Answer::json(
+                    500,
+                    &json!({"error":{"code":"unexpected","message":"Unexpected request."}}),
+                )
             }
         });
         let app = submitter(&url, true, Vec::new());
@@ -561,12 +593,27 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn paper_writes_are_raw_bytes_and_a_refusal_keeps_the_servers_sentence() {
         let (url, seen) = serve(|seen| {
-            if seen.method == "PUT" && seen.path == "/api/tax-profiles/row-1/documents/tin_id" {
-                Answer::json(200, &json!({"document":{"kind":"tin_id","filename":"id.png","content_type":"image/png","size_bytes":3,"sha256":"abc"}}))
-            } else if seen.method == "DELETE" && seen.path == "/api/tax-profiles/row-1/documents/tin_id" {
-                Answer::json(409, &json!({"error":{"code":"file_required","message":"This paper is required while the row is in review."}}))
+            if seen.method == "PUT"
+                && seen
+                    .path
+                    .starts_with("/api/tax-profiles/row-1/documents/tin_id")
+            {
+                Answer::json(
+                    200,
+                    &json!({"document":{"kind":"tin_id","filename":"id.png","content_type":"image/png","size_bytes":3,"sha256":"abc"}}),
+                )
+            } else if seen.method == "DELETE"
+                && seen.path == "/api/tax-profiles/row-1/documents/tin_id"
+            {
+                Answer::json(
+                    409,
+                    &json!({"error":{"code":"file_required","message":"This paper is required while the row is in review."}}),
+                )
             } else {
-                Answer::json(500, &json!({"error":{"code":"unexpected","message":"Unexpected request."}}))
+                Answer::json(
+                    500,
+                    &json!({"error":{"code":"unexpected","message":"Unexpected request."}}),
+                )
             }
         });
         let app = submitter(&url, true, Vec::new());
@@ -586,7 +633,10 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.code(), "file_required");
-        assert_eq!(error.to_string(), "This paper is required while the row is in review.");
+        assert_eq!(
+            error.to_string(),
+            "This paper is required while the row is in review."
+        );
         let seen = seen.lock().unwrap();
         assert_eq!(seen[0].header("content-type"), Some("image/png"));
         assert_eq!(seen[0].body.as_bytes(), &[1, 2, 3]);

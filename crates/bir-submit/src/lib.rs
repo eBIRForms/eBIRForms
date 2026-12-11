@@ -34,8 +34,8 @@ pub(crate) mod test_logs;
 #[cfg(test)]
 mod testkit;
 pub mod tins;
-pub mod verification;
 pub mod trust;
+pub mod verification;
 pub mod wire;
 
 pub use client::{

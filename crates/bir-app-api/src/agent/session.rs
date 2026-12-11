@@ -1938,7 +1938,10 @@ const INVOKES: &[Invoke] = &[
             .get("kind")
             .and_then(Value::as_str)
             .ok_or("verification.test_paper requires args.kind")?;
-        if !matches!(kind, "tin_id" | "selfie" | "national_id" | "form_2303" | "government_id" | "authority") {
+        if !matches!(
+            kind,
+            "tin_id" | "selfie" | "national_id" | "form_2303" | "government_id" | "authority"
+        ) {
             return Err("verification.test_paper kind is not a verification paper".into());
         }
         let data_base64 = args
@@ -1976,7 +1979,10 @@ const INVOKES: &[Invoke] = &[
             .get("kind")
             .and_then(Value::as_str)
             .ok_or("verification.test_phone_paper requires args.kind")?;
-        if !matches!(kind, "tin_id" | "selfie" | "national_id" | "form_2303" | "government_id" | "authority") {
+        if !matches!(
+            kind,
+            "tin_id" | "selfie" | "national_id" | "form_2303" | "government_id" | "authority"
+        ) {
             return Err("verification.test_phone_paper kind is not a verification paper".into());
         }
         let data_base64 = args
@@ -2014,10 +2020,7 @@ const INVOKES: &[Invoke] = &[
             .and_then(Value::as_str)
             .filter(|text| matches!(*text, "unverified" | "pending" | "needs_fix" | "approved"))
             .ok_or("verification.test_state requires args.state")?;
-        let message = args
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("");
+        let message = args.get("message").and_then(Value::as_str).unwrap_or("");
         session.commands.push(json!({
             "op": "verification_state",
             "profile_id": profile_id,
