@@ -18,6 +18,11 @@ export function migration_state(): {
 };
 /** The transient page's Try again: the claim and the room open run again for the saved sign-in. */
 export function migration_try_again(): void;
+/** "Look again for the first app's data" (the palette action): clears a recorded keychain refusal and
+ *  retries the staging with the person present (the store may prompt, bounded), then re-runs the account
+ *  open so a staged database is claimed or offered. kind: staged (something is or was decrypted there),
+ *  none (nothing to stage), refused (the key read failed again), error. */
+export function legacy_first_app_retry(): { kind: "staged" | "none" | "refused" | "error"; detail: string };
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
 export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
@@ -42,6 +47,7 @@ pub fn register(module: HostModule) -> HostModule {
         .function("migration_state", |_| migration_state_value())
         .function("migration_try_again", |_| migration_try_again())
         .function("migration_offer_answer", migration_offer_answer)
+        .function("legacy_first_app_retry", |_| legacy_first_app_retry())
         .function("legacy_unlock_state", |_| legacy_unlock_state())
         .async_function("legacy_unlock_try", legacy_unlock_try)
         .function("legacy_unlock_not_mine", |_| legacy_unlock_not_mine())
@@ -81,6 +87,70 @@ fn migration_state_value() -> HostResult {
 
 /// The transient page's Try again: the open begins again for the saved sign-in (§3). The page
 /// re-reads migration_state after it.
+/// The palette action's retry of the first app's staging (§sqlcipher_import): a keychain refusal or
+/// failure is recorded and never re-asked at an account open, so only this person action asks again.
+/// The key read here is bounded too (long enough to answer the store's prompt), the open is re-run
+/// only when something is staged, and the answer says what happened for the toast.
+fn legacy_first_app_retry() -> HostResult {
+    if crate::bir_module::owner_pin_lock_up() {
+        tracing::warn!("first-app retry refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before looking for the first app's data",
+        ));
+    }
+    // Owner-only, as Try again is: a client session must never disturb or replace the owner's room.
+    let snapshot = crate::session::snapshot();
+    let blocked_without_room = matches!(snapshot.phase_kind, crate::session::PhaseKind::Blocked)
+        && snapshot.room.is_none();
+    if !blocked_without_room && crate::account_gate::client_scope()?.is_some() {
+        return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+    }
+    let staged = match bir_core::sqlcipher_import::retry_here() {
+        Ok(staged) => staged,
+        Err(error) => {
+            return Ok(HostObject::new()
+                .field("kind", "refused")
+                .field("detail", error.to_string())
+                .into());
+        }
+    };
+    use bir_core::sqlcipher_import::Staged;
+    let restage = matches!(
+        staged,
+        Staged::Staged { .. } | Staged::AlreadyStaged | Staged::LegacyPresent
+    );
+    if restage {
+        let stored = bir_core::cloud_account::load_stored_account()
+            .map_err(|error| HostError::new(error.to_string()))?
+            .ok_or_else(|| HostError::new("no one is signed in"))?;
+        let owner = crate::session::Owner::of_stored(&stored)
+            .ok_or_else(|| HostError::new("the sign-in is not a room owner's"))?;
+        crate::session::begin_open(
+            owner,
+            crate::bir_module::this_engine(),
+            crate::session::OpenWhy::TryAgain,
+        );
+    }
+    let (kind, detail) = match staged {
+        Staged::Staged { .. } => (
+            "staged",
+            "the first app's data was found and decrypted".to_owned(),
+        ),
+        Staged::AlreadyStaged | Staged::LegacyPresent => {
+            ("staged", "the first app's data is already there".to_owned())
+        }
+        Staged::KeyRefused => (
+            "refused",
+            "the key could not be read; nothing was decrypted".to_owned(),
+        ),
+        Staged::Nothing => ("none", "no data of the first app was found".to_owned()),
+    };
+    Ok(HostObject::new()
+        .field("kind", kind)
+        .field("detail", detail)
+        .into())
+}
+
 fn migration_try_again() -> HostResult {
     // The one older-data gate: even retrying the migration machinery waits for the owner proof.
     if crate::bir_module::owner_pin_lock_up() {
@@ -467,6 +537,11 @@ fn empty_counts() -> HostObject {
 }
 
 fn migration_offer_add() -> HostResult {
+    // The offer's Add is a person's action: a keychain refusal recorded against the first app's
+    // database is cleared, so the encrypted database is asked after again once this file's claim
+    // is done — never on an account open of its own. What it stages waits for the next open, which
+    // the answer's reload reaches.
+    let _ = bir_core::sqlcipher_import::retry_here();
     let stored = bir_core::cloud_account::load_stored_account()
         .map_err(|error| HostError::new(error.to_string()))?
         .ok_or_else(|| HostError::new("no one is signed in"))?;

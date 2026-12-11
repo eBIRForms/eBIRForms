@@ -349,10 +349,22 @@ impl KeychainStore for NativeKeychain {
 pub(crate) struct SecurityCli;
 
 impl SecurityCli {
+    /// The CLI on a helper thread, bounded like the native calls: a `security` process that hangs
+    /// (a locked keychain waiting on a prompt no one answers) is a timeout error, never a blocked
+    /// caller. The parked helper thread writes nothing and ends with the process.
     fn run(args: &[&str]) -> std::io::Result<std::process::Output> {
-        std::process::Command::new("/usr/bin/security")
-            .args(args)
-            .output()
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        bounded(move || {
+            std::process::Command::new("/usr/bin/security")
+                .args(&args)
+                .output()
+        })
+        .unwrap_or_else(|| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "the security tool did not answer in time",
+            ))
+        })
     }
 
     fn stderr(output: &std::process::Output) -> String {

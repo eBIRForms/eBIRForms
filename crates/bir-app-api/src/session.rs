@@ -1331,6 +1331,12 @@ fn claim_thread_work(owner: Owner, engine: u64, why: OpenWhy, epoch: u64, guard:
     if PANIC_CLAIM.swap(false, std::sync::atomic::Ordering::SeqCst) {
         panic!("the test's injected claim panic");
     }
+    // Staging the first app's database runs BEFORE the claim's run lock: its keychain read is
+    // bounded and a refusal is recorded, but even a bounded wait must never hold up another
+    // account's open queued behind CLAIM_RUN.
+    if !owner.practice {
+        stage_first_app_database();
+    }
     #[allow(unused_mut)] // test-only force-next-open overrides below
     let (mut target, mut spec) = {
         let _claim_run = lock(&CLAIM_RUN);
@@ -1691,9 +1697,6 @@ fn stage_first_app_database() {
 /// The claim decision (§12.2 item 3, with §7's store-error classification). Everything here runs
 /// on the claim thread, outside SESSION.
 fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
-    if !owner.practice {
-        stage_first_app_database();
-    }
     let layout = Layout::here();
     let Some(stored) = crate::cloud_account::load_stored().ok().flatten() else {
         tracing::warn!("the stored sign-in went away before the claim ran");

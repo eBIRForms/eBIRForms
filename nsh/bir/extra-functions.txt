@@ -25,6 +25,7 @@ legacy_scan_folder
 legacy_scan_standard
 legacy_standard_folders
 list_legacy_filed_returns
+legacy_first_app_retry
 migration_offer_answer
 migration_state
 migration_try_again

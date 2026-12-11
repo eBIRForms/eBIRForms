@@ -18,11 +18,13 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use aes::Aes256;
 use pbkdf2::hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256, Sha512};
+use zeroize::Zeroizing;
 
 use crate::rooms::{Layout, ROOM_DB_FILE};
 
@@ -71,41 +73,123 @@ pub enum Staged {
     LegacyPresent,
     /// This database, unchanged, was staged before.
     AlreadyStaged,
+    /// This database, unchanged, was tried before and its key could not be read or its content not
+    /// decrypted: the refusal is recorded in the marker, and the OS keychain is not asked again while
+    /// the database is unchanged — only a person's action ([`retry_here`]) asks again.
+    KeyRefused,
     /// Decrypted into the device folder's legacy path.
     Staged { source: PathBuf },
 }
 
-/// What was staged last: the earlier database's path, size, modification time and content hash.
+/// What the marker records for one fingerprint of the earlier database.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+enum Outcome {
+    /// Decrypted into the legacy path.
+    #[default]
+    Staged,
+    /// The key could not be read, or the content could not be decrypted or did not pass its check.
+    /// While the database is unchanged the OS keychain is not asked again: a refusal there can prompt
+    /// forever, and an account open must never be held up by it.
+    Refused { reason: String },
+}
+
+/// What was staged or refused last: the earlier database's path, size and modification time, the content
+/// hash of the database AND of its WAL (so transactions that exist only in the WAL are offered again),
+/// and what came of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Marker {
     source: String,
     len: u64,
     modified: String,
     sha256: String,
+    #[serde(default)]
+    wal_sha256: String,
+    #[serde(default)]
+    outcome: Outcome,
 }
+
+/// Two account opens in a row can stage at once (staging deliberately runs outside the claim's run
+/// lock, so it never holds one open up behind another): this serialises them, so two stagings never
+/// write the same partial copy.
+static STAGE_RUN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// [`stage`] for this install: the first app's folder on this system, the device folder of [`Layout::here`], and the
 /// key from where the first app kept it ([`read_key`]). Never in a test build (the tests call [`stage`] with folders
 /// of their own), in single-room mode, with the device-folder seam, or while the debug dev database is chosen: none of
 /// those is an install's own device folder.
 pub fn stage_here() -> Result<Staged, ImportError> {
+    let Some((source_dir, layout)) = install() else {
+        return Ok(Staged::Nothing);
+    };
+    let _run = STAGE_RUN.lock().unwrap_or_else(|error| error.into_inner());
+    stage(&source_dir, &layout, bounded_key(OPEN_KEY_TIMEOUT))
+}
+
+/// The retry a person asks for (the menu item, the offer's Add): a recorded refusal is cleared first,
+/// so the key is asked again even though the database is unchanged, and the keychain may take long
+/// enough for the person to answer its prompt.
+pub fn retry_here() -> Result<Staged, ImportError> {
+    let Some((source_dir, layout)) = install() else {
+        return Ok(Staged::Nothing);
+    };
+    let _run = STAGE_RUN.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(marker) = read_marker(&layout)
+        && matches!(marker.outcome, Outcome::Refused { .. })
+    {
+        let _ = fs::remove_file(layout.device_dir().join(MARKER_FILE));
+    }
+    stage(&source_dir, &layout, bounded_key(MANUAL_KEY_TIMEOUT))
+}
+
+/// This install's staging input, or `None` where staging must never run: a test build (the tests call
+/// [`stage`] with folders of their own), single-room mode, the device-folder seam, or the debug dev
+/// database — none of those is an install's own device folder.
+fn install() -> Option<(PathBuf, Layout)> {
     if cfg!(any(test, feature = "test-support"))
         || crate::db::single_room_database().is_some()
         || crate::platform::device_dir_override().is_some()
         || crate::dev_mode::dev_database_path().is_some()
     {
-        return Ok(Staged::Nothing);
+        return None;
     }
-    let Some(source_dir) = crate::platform::sqlcipher_app_dir() else {
-        return Ok(Staged::Nothing);
-    };
-    stage(&source_dir, &Layout::here(), read_key)
+    crate::platform::sqlcipher_app_dir().map(|source_dir| (source_dir, Layout::here()))
+}
+
+/// How long the OS keychain may take while an account opens. A credential that is there answers in
+/// milliseconds; this bound only cuts off a store that prompts or hangs (a locked login keychain, a
+/// Linux Secret Service prompt), so the account open is never held up for it.
+const OPEN_KEY_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long it may take when a person just asked for the retry: long enough to notice the store's
+/// prompt and answer it.
+const MANUAL_KEY_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// [`read_key`] on a helper thread, bounded: a store that does not answer within `timeout` is an
+/// error, never a blocked caller. The helper thread is detached; a store that never answers leaves
+/// it parked inside the OS call, which writes nothing.
+fn bounded_key(timeout: Duration) -> impl FnOnce(&Path) -> Result<String, String> {
+    move |source_dir: &Path| {
+        let dir = source_dir.to_owned();
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = send.send(read_key(&dir));
+        });
+        match receive.recv_timeout(timeout) {
+            Ok(result) => result,
+            Err(error) => Err(format!(
+                "the OS keychain did not answer within {} seconds ({error})",
+                timeout.as_secs()
+            )),
+        }
+    }
 }
 
 /// Decrypt `<source_dir>/bir_data.db` (and what its WAL committed) into `layout`'s legacy path, when that path is free
-/// and this database was not staged before. `read_key` is asked only when there is something to decrypt. The copy is
-/// written beside the legacy path, checked with `PRAGMA integrity_check`, and only then linked into place without
-/// replacing anything; a failure leaves the device folder as it was.
+/// and this database was not staged before. `read_key` is asked only when there is something new to decrypt: the
+/// marker's fingerprint covers the database AND its WAL, so a change that exists only in the WAL is staged again,
+/// while a recorded refusal or failure for unchanged content is never retried here — only [`retry_here`] retries it.
+/// The copy is written beside the legacy path, checked with `PRAGMA integrity_check`, and only then linked into place
+/// without replacing anything; a failure leaves the device folder as it was.
 pub fn stage(
     source_dir: &Path,
     layout: &Layout,
@@ -115,51 +199,127 @@ pub fn stage(
         return Ok(Staged::Nothing);
     }
     let source = source_dir.join(ROOM_DB_FILE);
-    let meta = match fs::symlink_metadata(&source) {
-        Ok(meta) if meta.is_file() => meta,
+    match fs::symlink_metadata(&source) {
+        Ok(meta) if meta.is_file() => {}
         Ok(_) => return Ok(Staged::Nothing),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Staged::Nothing),
         Err(error) => return Err(error.into()),
-    };
+    }
     if exists(&layout.legacy_database())? {
         return Ok(Staged::LegacyPresent);
     }
-    let source_text = source.to_string_lossy().into_owned();
-    let modified = modified_text(&meta);
-    let marker = read_marker(layout);
-    if marker.as_ref().is_some_and(|marker| {
-        marker.source == source_text && marker.len == meta.len() && marker.modified == modified
-    }) {
-        return Ok(Staged::AlreadyStaged);
-    }
-    let bytes = fs::read(&source)?;
+    // 0.1.x can still be running and writing: the main file and the WAL are read apart, so the main
+    // file is re-checked after the WAL is read and the pair read again when it changed. A database
+    // that keeps changing is left for the next open, its committed content never half-read.
+    let Some((meta, bytes, wal)) = read_snapshot(&source)? else {
+        tracing::info!(
+            "the first app's database kept changing while it was read; trying again at the next open"
+        );
+        return Ok(Staged::Nothing);
+    };
     if bytes.starts_with(SQLITE_HEADER) {
         // A plain file there was never the first app's: it encrypted every database it wrote.
         tracing::info!("the first app's folder holds a plain database; nothing to decrypt");
         return Ok(Staged::Nothing);
     }
-    let staged = Marker {
-        source: source_text,
-        len: meta.len(),
-        modified,
-        sha256: hex::encode(Sha256::digest(&bytes)),
-    };
-    if marker
+    let source_text = source.to_string_lossy().into_owned();
+    let sha256 = hex::encode(Sha256::digest(&bytes));
+    let wal_sha256 = wal
         .as_ref()
-        .is_some_and(|marker| marker.source == staged.source && marker.sha256 == staged.sha256)
+        .map(|wal| hex::encode(Sha256::digest(wal)))
+        .unwrap_or_default();
+    let fingerprint = |outcome| Marker {
+        source: source_text.clone(),
+        len: meta.len(),
+        modified: modified_text(&meta),
+        sha256: sha256.clone(),
+        wal_sha256: wal_sha256.clone(),
+        outcome,
+    };
+    if let Some(marker) = read_marker(layout)
+        && marker.source == source_text
+        && marker.sha256 == sha256
+        && marker.wal_sha256 == wal_sha256
     {
-        // Touched, not changed: the same database, staged before.
-        write_marker(layout, &staged)?;
-        return Ok(Staged::AlreadyStaged);
+        // The same content as before, whatever the modification times say.
+        match marker.outcome {
+            Outcome::Staged => {
+                write_marker(layout, &fingerprint(Outcome::Staged))?;
+                return Ok(Staged::AlreadyStaged);
+            }
+            Outcome::Refused { .. } => {
+                write_marker(layout, &fingerprint(marker.outcome.clone()))?;
+                return Ok(Staged::KeyRefused);
+            }
+        }
     }
-    let wal = read_wal(&source)?;
-    let key = parse_key(&read_key(source_dir).map_err(ImportError::Key)?)?;
-    let plain = decrypt(&bytes, wal.as_deref(), &key)?;
-    if !publish(layout, &plain)? {
-        return Ok(Staged::LegacyPresent);
+    // New or changed content: the key is asked for. Whatever fails from here is recorded against this
+    // fingerprint, except IO errors writing the copy (transient: a full disk, a locked path) — those
+    // are retried at the next open, and the bounded key read is cheap when the credential is there.
+    let key_text = match read_key(source_dir) {
+        Ok(text) => Zeroizing::new(text),
+        Err(error) => {
+            let error = ImportError::Key(error);
+            record_refusal(layout, &fingerprint, &error);
+            return Err(error);
+        }
+    };
+    let key = match parse_key(&key_text) {
+        Ok(key) => key,
+        Err(error) => {
+            record_refusal(layout, &fingerprint, &error);
+            return Err(error);
+        }
+    };
+    let plain = match decrypt(&bytes, wal.as_deref(), &key) {
+        Ok(plain) => plain,
+        Err(error) => {
+            record_refusal(layout, &fingerprint, &error);
+            return Err(error);
+        }
+    };
+    match publish(layout, &plain)? {
+        Published::Staged => {
+            write_marker(layout, &fingerprint(Outcome::Staged))?;
+            Ok(Staged::Staged { source })
+        }
+        Published::LegacyPresent => Ok(Staged::LegacyPresent),
+        Published::CheckFailed(error) => {
+            let error = ImportError::Check(error);
+            record_refusal(layout, &fingerprint, &error);
+            Err(error)
+        }
     }
-    write_marker(layout, &staged)?;
-    Ok(Staged::Staged { source })
+}
+
+/// A refusal or failure worth not repeating: recorded in the marker against the content's fingerprint.
+/// While the database and its WAL are unchanged the keychain is never asked again. IO errors are not
+/// recorded: they are transient and carry no information about the key or the content.
+fn record_refusal(layout: &Layout, fingerprint: &impl Fn(Outcome) -> Marker, error: &ImportError) {
+    let outcome = Outcome::Refused {
+        reason: error.to_string(),
+    };
+    if let Err(write) = write_marker(layout, &fingerprint(outcome)) {
+        tracing::warn!("the refusal of the first app's key could not be recorded: {write}");
+    }
+}
+
+/// The main file and its WAL as one snapshot: the main file's stat is re-checked after the WAL is read,
+/// and the pair read again when it changed, up to three times. `None`: it kept changing — nothing is
+/// staged this time, and nothing is recorded, so the next open tries again.
+fn read_snapshot(
+    source: &Path,
+) -> Result<Option<(fs::Metadata, Vec<u8>, Option<Vec<u8>>)>, ImportError> {
+    for _ in 0..3 {
+        let meta = fs::symlink_metadata(source)?;
+        let bytes = fs::read(source)?;
+        let wal = read_wal(source)?;
+        let after = fs::symlink_metadata(source)?;
+        if after.len() == meta.len() && modified_text(&after) == modified_text(&meta) {
+            return Ok(Some((meta, bytes, wal)));
+        }
+    }
+    Ok(None)
 }
 
 /// The first app's key, as it read it: `bir_key.txt` beside the database first (it exists only because the OS store
@@ -261,7 +421,7 @@ fn page_number(index: usize) -> Result<u32, ImportError> {
 /// ciphertext, IV and little-endian page number.
 struct Codec {
     cipher: Aes256,
-    hmac_key: [u8; 32],
+    hmac_key: Zeroizing<[u8; 32]>,
 }
 
 impl Codec {
@@ -271,8 +431,8 @@ impl Codec {
         for (masked, byte) in hmac_salt.iter_mut().zip(salt) {
             *masked = byte ^ HMAC_SALT_MASK;
         }
-        let mut hmac_key = [0u8; 32];
-        pbkdf2::pbkdf2_hmac::<Sha512>(key, &hmac_salt, HMAC_KDF_ROUNDS, &mut hmac_key);
+        let mut hmac_key = Zeroizing::new([0u8; 32]);
+        pbkdf2::pbkdf2_hmac::<Sha512>(key, &hmac_salt, HMAC_KDF_ROUNDS, hmac_key.as_mut());
         Self {
             cipher: Aes256::new_from_slice(key).expect("AES-256 takes a 32-byte key"),
             hmac_key,
@@ -286,7 +446,7 @@ impl Codec {
         let start = if number == 1 { SALT_SIZE } else { 0 };
         let data_end = PAGE_SIZE - RESERVE;
         let iv_end = data_end + IV_SIZE;
-        let mut mac = <Hmac<Sha512> as Mac>::new_from_slice(&self.hmac_key)
+        let mut mac = <Hmac<Sha512> as Mac>::new_from_slice(&self.hmac_key[..])
             .expect("HMAC takes any key length");
         mac.update(&page[start..iv_end]);
         mac.update(&number.to_le_bytes());
@@ -405,9 +565,19 @@ fn read_wal(source: &Path) -> Result<Option<Vec<u8>>, ImportError> {
     }
 }
 
-/// Write `plain` beside the legacy path, check it, then link it into place. `false`: a legacy file appeared
-/// meanwhile, and it was left as it is.
-fn publish(layout: &Layout, plain: &[u8]) -> Result<bool, ImportError> {
+/// What [`publish`] did. The check's failure is reported apart from IO errors: it says something about
+/// the content (recorded against its fingerprint, not retried), where an IO error is transient.
+enum Published {
+    Staged,
+    /// A legacy file appeared meanwhile, and it was left as it is.
+    LegacyPresent,
+    CheckFailed(String),
+}
+
+/// Write `plain` beside the legacy path, check it, then link it into place. The partial copy is created
+/// owner-only on unix (0o600, as 0.1.0's key file and the account copies are), and the legacy path keeps
+/// the link's or the rename's mode.
+fn publish(layout: &Layout, plain: &[u8]) -> Result<Published, ImportError> {
     let device_dir = layout.device_dir();
     fs::create_dir_all(device_dir)?;
     let partial = device_dir.join(PARTIAL_FILE);
@@ -415,30 +585,34 @@ fn publish(layout: &Layout, plain: &[u8]) -> Result<bool, ImportError> {
         fs::remove_file(&partial)?;
     }
     {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&partial)?;
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&partial)?;
         file.write_all(plain)?;
         file.sync_all()?;
     }
     if let Err(error) = check(&partial) {
         let _ = fs::remove_file(&partial);
-        return Err(error);
+        return Ok(Published::CheckFailed(error.to_string()));
     }
     let legacy = layout.legacy_database();
     // A hard link never replaces a file that is there; where links are not supported, the rename runs only after the
     // path was seen free.
     if fs::hard_link(&partial, &legacy).is_ok() {
         fs::remove_file(&partial)?;
-        return Ok(true);
+        return Ok(Published::Staged);
     }
     if exists(&legacy)? {
         fs::remove_file(&partial)?;
-        return Ok(false);
+        return Ok(Published::LegacyPresent);
     }
     fs::rename(&partial, &legacy)?;
-    Ok(true)
+    Ok(Published::Staged)
 }
 
 /// The staged copy opens read-only (no side files), passes `integrity_check` and has tables.
@@ -472,6 +646,7 @@ fn read_marker(layout: &Layout) -> Option<Marker> {
 }
 
 fn write_marker(layout: &Layout, marker: &Marker) -> Result<(), ImportError> {
+    fs::create_dir_all(layout.device_dir())?;
     let path = layout.device_dir().join(MARKER_FILE);
     let partial = layout.device_dir().join(format!("{MARKER_FILE}.partial"));
     let text = serde_json::to_string_pretty(marker).map_err(std::io::Error::other)?;
@@ -725,27 +900,160 @@ mod tests {
 
     #[test]
     fn a_key_that_cannot_be_read_or_is_wrong_stages_nothing() {
+        // Each failure is its own database: a recorded refusal is never retried for unchanged content,
+        // so one scratch answers one failure.
+        for key_answer in [
+            Err("locked".to_owned()),
+            Ok("0".repeat(64)),
+            Ok("not hex".to_owned()),
+        ] {
+            let scratch = scratch();
+            assert!(matches!(
+                stage(&scratch.old, &scratch.layout, |_| key_answer.clone()),
+                Err(ImportError::Key(_)) | Err(ImportError::Decrypt(_))
+            ));
+            assert!(!scratch.layout.legacy_database().exists());
+            assert!(!scratch.layout.device_dir().join(PARTIAL_FILE).exists());
+            // The failure is recorded against the content's fingerprint: while the database is unchanged
+            // the key is never asked again, so a refusal cannot prompt on every open.
+            assert!(scratch.layout.device_dir().join(MARKER_FILE).exists());
+            let never = |_: &Path| -> Result<String, String> { panic!("the key is not asked for") };
+            assert_eq!(
+                stage(&scratch.old, &scratch.layout, never).unwrap(),
+                Staged::KeyRefused
+            );
+        }
+        // The database changed: the key is asked again, and the right key stages it.
         let scratch = scratch();
         assert!(matches!(
             stage(&scratch.old, &scratch.layout, |_| Err("locked".to_owned())),
             Err(ImportError::Key(_))
         ));
-        assert!(matches!(
-            stage(&scratch.old, &scratch.layout, |_| Ok("0".repeat(64))),
-            Err(ImportError::Decrypt(_))
-        ));
-        assert!(matches!(
-            stage(&scratch.old, &scratch.layout, |_| Ok("not hex".to_owned())),
-            Err(ImportError::Key(_))
-        ));
-        assert!(!scratch.layout.legacy_database().exists());
-        assert!(!scratch.layout.device_dir().join(MARKER_FILE).exists());
-        assert!(!scratch.layout.device_dir().join(PARTIAL_FILE).exists());
-        // The key then found stages it.
+        // Unchanged content: still refused, even with the right key offered — the key is not asked at all.
+        assert_eq!(
+            stage(&scratch.old, &scratch.layout, fixture_key).unwrap(),
+            Staged::KeyRefused
+        );
+        let mut more = FIXTURE_DB.to_vec();
+        more.extend_from_slice(&[0u8; PAGE_SIZE]);
+        fs::write(scratch.old.join(ROOM_DB_FILE), &more).unwrap();
+        fs::remove_file(scratch.old.join("bir_data.db-wal")).unwrap();
+        // The added page is all zeros, which decrypts as never-written; the WAL held the rename, so
+        // without it the rows are the checkpointed ones.
         assert!(matches!(
             stage(&scratch.old, &scratch.layout, fixture_key),
             Ok(Staged::Staged { .. })
         ));
+        assert_eq!(
+            rows(&fs::read(scratch.layout.legacy_database()).unwrap()),
+            (40, "Taxpayer 1".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_change_only_in_the_wal_is_staged_again() {
+        let scratch = scratch();
+        // First staged without the WAL: the checkpointed rows only.
+        let wal = fs::read(scratch.old.join("bir_data.db-wal")).unwrap();
+        fs::remove_file(scratch.old.join("bir_data.db-wal")).unwrap();
+        assert!(matches!(
+            stage(&scratch.old, &scratch.layout, fixture_key),
+            Ok(Staged::Staged { .. })
+        ));
+        assert_eq!(
+            rows(&fs::read(scratch.layout.legacy_database()).unwrap()),
+            (40, "Taxpayer 1".to_owned())
+        );
+        // The claim renames the staged copy aside; then the WAL appears with the main file unchanged.
+        // The fingerprint covers the WAL, so the new content is staged again.
+        let aside = scratch.layout.device_dir().join("bir_data.db.claimed");
+        fs::rename(scratch.layout.legacy_database(), &aside).unwrap();
+        fs::write(scratch.old.join("bir_data.db-wal"), &wal).unwrap();
+        assert!(matches!(
+            stage(&scratch.old, &scratch.layout, fixture_key),
+            Ok(Staged::Staged { .. })
+        ));
+        assert_eq!(
+            rows(&fs::read(scratch.layout.legacy_database()).unwrap()),
+            (45, "Renamed in the WAL".to_owned())
+        );
+    }
+
+    /// The claim path on a copy staged from the fixture. The decrypted copy keeps SQLCipher's 80 zeroed
+    /// reserved bytes on every page, and the claim's probe, safety zip, move and room open had never run on
+    /// such a file. The fixture's own schema is not the app's (its `taxpayers` table predates the app's
+    /// columns), so after staging — the part the fixture is for — the copy is given what a real 0.1.x
+    /// database honestly has: the app's schema and one taxpayer, written by the app's own open. Everything
+    /// the claim then does runs on the reserve-bytes file itself.
+    #[test]
+    fn the_claim_moves_a_staged_copy_with_its_reserved_pages() {
+        use crate::legacy_claim::{Claimant, LegacyClaim, Outcome, Start};
+        let scratch = scratch();
+        stage(&scratch.old, &scratch.layout, fixture_key).unwrap();
+        let legacy = scratch.layout.legacy_database();
+        // The fixture's own table is not the app's schema: a real 0.1.x database never had it. The copy
+        // stays the same reserve-bytes file; only the foreign table leaves it.
+        {
+            let conn = rusqlite::Connection::open(&legacy).unwrap();
+            conn.execute_batch("DROP TABLE taxpayers").unwrap();
+        }
+        // The app's own open writes the schema and one taxpayer into the same file, exactly as a
+        // database of the app's own lineage carries them.
+        {
+            let db = crate::db::Database::open(&legacy).unwrap();
+            crate::legacy_claim::fixtures::taxpayer(&db, "100000001", "The First Taxpayer");
+            db.close().unwrap();
+        }
+        let claim = LegacyClaim::at(scratch.layout.clone()).unwrap();
+        let who = Claimant {
+            server_url: "https://api.buwiz.com".to_owned(),
+            user_id: "user-a".to_owned(),
+            email: Some("user-a@example.test".to_owned()),
+            practice: false,
+        };
+        let outcome = match claim.start(&who) {
+            Start::Ready(ready) => ready.claim(&claim),
+            other => panic!("the staged copy was not a ready claim: {other:?}"),
+        };
+        let room = match outcome {
+            Outcome::Done { room, .. } => room,
+            other => panic!("the claim did not finish the move: {other:?}"),
+        };
+        // The file is in the room with its taxpayer; the original is renamed aside; the safety zip is kept.
+        let room_file = scratch.layout.room_database(&room);
+        assert!(room_file.is_file(), "no room file at {room_file:?}");
+        assert!(!legacy.exists(), "the original was not renamed aside");
+        let zips: Vec<_> = fs::read_dir(scratch.layout.room_dir(&room))
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .filter(|entry| entry.file_name().to_string_lossy().ends_with(".zip"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(!zips.is_empty(), "no safety copy was written");
+        let room_db = crate::db::Database::open(&room_file).unwrap();
+        let names: Vec<String> = room_db
+            .list_taxpayers()
+            .unwrap()
+            .iter()
+            .map(|taxpayer| taxpayer.taxpayer.name.clone())
+            .collect();
+        assert!(
+            names.iter().any(|name| name == "The First Taxpayer"),
+            "the room does not carry the moved taxpayer: {names:?}"
+        );
+        room_db.close().unwrap();
+    }
+
+    #[test]
+    fn the_snapshot_reads_a_stable_database_and_its_wal() {
+        let scratch = scratch();
+        let source = scratch.old.join(ROOM_DB_FILE);
+        let (meta, bytes, wal) = read_snapshot(&source).unwrap().unwrap();
+        assert_eq!(meta.len() as usize, FIXTURE_DB.len());
+        assert_eq!(bytes, FIXTURE_DB);
+        assert_eq!(wal.as_deref(), Some(&FIXTURE_WAL[..]));
     }
 
     #[test]

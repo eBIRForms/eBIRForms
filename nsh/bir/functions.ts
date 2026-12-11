@@ -170,6 +170,9 @@ export const install_update = (...args: Parameters<typeof Host.install_update>):
 export const job_log_tail = (...args: Parameters<typeof Host.job_log_tail>): ReturnType<typeof Host.job_log_tail> =>
   Door.call("job_log_tail", args) as ReturnType<typeof Host.job_log_tail>;
 
+export const legacy_first_app_retry = (...args: Parameters<typeof Host.legacy_first_app_retry>): ReturnType<typeof Host.legacy_first_app_retry> =>
+  Door.call("legacy_first_app_retry", args) as ReturnType<typeof Host.legacy_first_app_retry>;
+
 export const legacy_import = (...args: Parameters<typeof Host.legacy_import>): ReturnType<typeof Host.legacy_import> =>
   Door.call("legacy_import", args) as ReturnType<typeof Host.legacy_import>;
 
@@ -641,6 +644,7 @@ export const bir = {
   income_tax_election_readiness,
   install_update,
   job_log_tail,
+  legacy_first_app_retry,
   legacy_import,
   legacy_scan_cancel,
   legacy_scan_folder,
@@ -808,6 +812,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "income_tax_election_readiness", kind: "sync" },
   { name: "install_update", kind: "sync" },
   { name: "job_log_tail", kind: "sync" },
+  { name: "legacy_first_app_retry", kind: "sync" },
   { name: "legacy_import", kind: "sync" },
   { name: "legacy_scan_cancel", kind: "sync" },
   { name: "legacy_scan_folder", kind: "async" },
