@@ -981,10 +981,16 @@ fn open_span(stack: &mut Vec<Frame>, list: &[(String, String)]) {
     }
 }
 
-/// A `<rect>`/`<path>`/`<image>` of the `.rl` svg becomes a [`Rule`] on the open page.
+/// A `<rect>`/`<path>`/`<image>` of the `.rl` svg becomes a [`Rule`] on the open `.page` of the
+/// open `.sheet`. Outside any page it is not drawn on page 1 and reports the document unread so
+/// the preview keeps the HTML path.
 fn emit_rule(doc: &mut SheetDoc, stack: &[Frame], image: bool, list: &[(String, String)]) {
-    let (sheet, page) = (current_sheet(stack), current_page(stack));
-    let Some(form) = page_mut(doc, sheet, page) else { return };
+    let sheet = stack.iter().rev().find(|f| f.kind == Kind::Sheet).map(|f| f.sheet);
+    let page = stack.iter().rev().find(|f| f.kind == Kind::Page).map(|f| f.page);
+    let Some(form) = sheet.zip(page).and_then(|(s, p)| page_mut(doc, s, p)) else {
+        leave_unread(doc, "rule outside page");
+        return;
+    };
     let num = |name: &str| attr(list, name).map(pt).unwrap_or(0.0);
     let matrix = attr(list, "transform")
         .filter(|t| t.to_ascii_lowercase().starts_with("matrix("))
@@ -1808,6 +1814,27 @@ mod tests {
 
         assert_eq!(page.rules[1].stroke, "#000000");
         assert!((page.rules[1].stroke_width - 0.72).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_rule_outside_any_page_is_reported_unread() {
+        let html = r##"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
+.page{width:612pt;height:936pt}
+.sheet>.page{transform:scale(0.8471);transform-origin:top left}
+</style></head><body>
+<div class="sheet"><div class="page"></div></div>
+<svg class="rl" viewBox="0 0 612 936">
+  <rect x="10" y="20" width="30" height="40" fill="#000000"/>
+  <path d="M0 0L10 10Z" fill="#000000"/>
+</svg>
+</body></html>"##;
+        let doc = parse(html);
+        assert!(doc.unread.is_some(), "a rule outside any page must mark the document unread");
+        assert!(
+            doc.sheets[0].pages[0].rules.is_empty(),
+            "a rule outside any page must not be drawn on page 1"
+        );
     }
 
     #[test]
