@@ -102,6 +102,14 @@ for (const { name, size } of SIZES) {
     expect(app.texts()).not.toContain("Done — 0 profiles read.");
   }, 30_000);
 
+  test(`${name}: an incomplete Tax profiles answer is not reported as a successful refresh`, async () => {
+    const app = await openSettings(size, { cloud: "in", solo: true, tinsfake: "incomplete" }, "account");
+    await app.waitFor("id:settings-account-profiles-refresh");
+    await app.press("id:settings-account-profiles-refresh");
+    await app.waitFor("text:The Buwiz list may be incomplete; showing what was read.");
+    expect(app.texts()).not.toContain("Done — 0 profiles read.");
+  }, 30_000);
+
   test(`${name}: Sign out of Buwiz asks once: Cancel changes nothing; confirming signs out and shows the gate`, async () => {
     const app = await openSettings(size, { cloud: "in", solo: true }, "account");
     await app.waitFor(ready);

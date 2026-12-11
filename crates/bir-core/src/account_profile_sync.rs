@@ -120,57 +120,27 @@ fn normalized_stored_code(tin: &str) -> Option<String> {
     tin.get(9..).and_then(|raw| normalize_branch_code(raw).ok())
 }
 
-fn insert_branch(
-    conn: &rusqlite::Connection,
-    root: &str,
-    branch: &str,
-    seed: &ProfileSeed,
-) -> Result<(), DbError> {
-    let taxpayer_type = seed.taxpayer_type.clone().unwrap_or_default();
-    let taxpayer_type_confirmed = seed.taxpayer_type.is_some();
-    conn.execute(
-        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
-        params![
-            format!("{root}{branch}"),
-            profile_json(root, branch, seed, &taxpayer_type, taxpayer_type_confirmed)?
-        ],
-    )?;
-    Ok(())
+struct ServerTypeDecision {
+    server_type: Option<TaxpayerType>,
+    encoded_type: Option<Value>,
+    apply: bool,
 }
 
 fn server_type_key(root: &str) -> String {
     format!("account_sync_server_taxpayer_type:{root}")
 }
 
-/// Write the server row's owned facts onto the branches of this root. The
-/// registered name always wins by design. A server taxpayer type wins only
-/// when the server's value changed since the last one this device applied;
-/// otherwise a type the person chose here stays untouched. Nothing else in
-/// `data_json` is touched: local-only
-/// details, credentials, mail settings and form choices stay exactly as the
-/// user typed them.
-fn write_server_owned_facts(
+fn decide_server_type(
     conn: &rusqlite::Connection,
     root: &str,
-    registered_name: &str,
     server_type: Option<&TaxpayerType>,
-) -> Result<(usize, usize, usize), DbError> {
-    let rows: Vec<(String, String)> = conn
-        .prepare(
-            "SELECT tin, data_json FROM profiles
-             WHERE length(tin) >= 9 AND substr(tin, 1, 9) = ?1",
-        )?
-        .query_map([root], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut renamed = 0;
-    let mut unchanged = 0;
-    let mut type_confirmed = 0;
+) -> Result<ServerTypeDecision, DbError> {
     let encoded_type = server_type.map(serde_json::to_value).transpose()?;
     let type_name = encoded_type
         .as_ref()
         .and_then(|value| value.as_str())
         .map(str::to_owned);
-    let apply_server_type = if let Some(type_name) = &type_name {
+    let apply = if let Some(type_name) = &type_name {
         let last: Option<String> = conn
             .query_row(
                 "SELECT value FROM settings WHERE key = ?1",
@@ -189,6 +159,94 @@ fn write_server_owned_facts(
     } else {
         false
     };
+    Ok(ServerTypeDecision {
+        server_type: server_type.cloned(),
+        encoded_type,
+        apply,
+    })
+}
+
+fn current_root_type(
+    conn: &rusqlite::Connection,
+    root: &str,
+) -> Result<Option<(TaxpayerType, bool)>, DbError> {
+    conn.query_row(
+        "SELECT taxpayer_type, data_json FROM taxpayers WHERE tin_root = ?1",
+        [root],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+    )
+    .optional()?
+    .map(|(raw_type, data_json)| {
+        let taxpayer_type = serde_json::from_value(Value::String(raw_type)).unwrap_or_default();
+        let confirmed = serde_json::from_str::<Value>(&data_json)
+            .ok()
+            .and_then(|data| data.get("taxpayer_type_confirmed").and_then(Value::as_bool))
+            .unwrap_or(true);
+        Ok((taxpayer_type, confirmed))
+    })
+    .transpose()
+}
+
+fn insert_branch(
+    conn: &rusqlite::Connection,
+    root: &str,
+    branch: &str,
+    seed: &ProfileSeed,
+    type_decision: &ServerTypeDecision,
+    root_type: Option<&(TaxpayerType, bool)>,
+) -> Result<(), DbError> {
+    let (taxpayer_type, taxpayer_type_confirmed) = if type_decision.apply {
+        (
+            type_decision
+                .server_type
+                .clone()
+                .or_else(|| seed.taxpayer_type.clone())
+                .unwrap_or_default(),
+            true,
+        )
+    } else if let Some((taxpayer_type, confirmed)) = root_type {
+        (taxpayer_type.clone(), *confirmed)
+    } else {
+        (
+            seed.taxpayer_type.clone().unwrap_or_default(),
+            seed.taxpayer_type.is_some(),
+        )
+    };
+    conn.execute(
+        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+        params![
+            format!("{root}{branch}"),
+            profile_json(root, branch, seed, &taxpayer_type, taxpayer_type_confirmed)?
+        ],
+    )?;
+    Ok(())
+}
+
+/// Write the server row's owned facts onto the branches of this root. The
+/// registered name always wins by design. A server taxpayer type wins only
+/// when the server's value changed since the last one this device applied;
+/// otherwise a type the person chose here stays untouched. Nothing else in
+/// `data_json` is touched: local-only
+/// details, credentials, mail settings and form choices stay exactly as the
+/// user typed them.
+fn write_server_owned_facts(
+    conn: &rusqlite::Connection,
+    root: &str,
+    registered_name: &str,
+    type_decision: &ServerTypeDecision,
+) -> Result<(usize, usize, usize), DbError> {
+    let rows: Vec<(String, String)> = conn
+        .prepare(
+            "SELECT tin, data_json FROM profiles
+             WHERE length(tin) >= 9 AND substr(tin, 1, 9) = ?1",
+        )?
+        .query_map([root], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut renamed = 0;
+    let mut unchanged = 0;
+    let mut type_confirmed = 0;
+    let encoded_type = &type_decision.encoded_type;
+    let apply_server_type = type_decision.apply;
     for (tin, data_json) in rows {
         let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
             unchanged += 1;
@@ -204,7 +262,7 @@ fn write_server_owned_facts(
             renamed += 1;
             changed = true;
         }
-        if apply_server_type && let Some(encoded_type) = &encoded_type {
+        if apply_server_type && let Some(encoded_type) = encoded_type {
             let confirmed = Value::from(true);
             if object.get("taxpayer_type") != Some(encoded_type)
                 || object.get("taxpayer_type_confirmed") != Some(&confirmed)
@@ -229,7 +287,7 @@ fn write_server_owned_facts(
          WHERE tin_root = ?1 AND name <> ?2",
         params![root, registered_name],
     )?;
-    if apply_server_type && let Some(encoded_type) = &encoded_type {
+    if apply_server_type && let Some(encoded_type) = encoded_type {
         let type_name = encoded_type.as_str().unwrap_or_default().to_owned();
         conn.execute(
             "UPDATE taxpayers
@@ -308,6 +366,13 @@ pub fn sync_account_profiles(
             .iter()
             .filter_map(|tin| normalized_stored_code(tin))
             .collect();
+        let server_type = branches.values().find_map(|row| {
+            seeds
+                .get(&format!("{}{}", row.key.root(), row.key.branch()))
+                .and_then(|seed| seed.taxpayer_type.clone())
+        });
+        let type_decision = decide_server_type(&tx, &root, server_type.as_ref())?;
+        let root_type = current_root_type(&tx, &root)?;
 
         for (full_tin, row) in &branches {
             let Some(seed) = seeds.get(full_tin) else {
@@ -321,7 +386,14 @@ pub fn sync_account_profiles(
                 report.branches_unchanged += 1;
                 continue;
             }
-            insert_branch(&tx, &root, row.key.branch(), seed)?;
+            insert_branch(
+                &tx,
+                &root,
+                row.key.branch(),
+                seed,
+                &type_decision,
+                root_type.as_ref(),
+            )?;
             report.branches_created += 1;
         }
 
@@ -334,13 +406,8 @@ pub fn sync_account_profiles(
         if before_taxpayers == 0 && after_taxpayers == 1 {
             report.taxpayers_created += 1;
         }
-        let server_type = branches.values().find_map(|row| {
-            seeds
-                .get(&format!("{}{}", row.key.root(), row.key.branch()))
-                .and_then(|seed| seed.taxpayer_type.clone())
-        });
         let (renamed, _, type_confirmed) =
-            write_server_owned_facts(&tx, &root, &registered_name, server_type.as_ref())?;
+            write_server_owned_facts(&tx, &root, &registered_name, &type_decision)?;
         report.branches_renamed += renamed;
         report.branches_type_confirmed += type_confirmed;
     }
@@ -619,6 +686,72 @@ mod tests {
         let updated = db.get_taxpayer("123456789").unwrap().unwrap().taxpayer;
         assert_eq!(updated.taxpayer_type, TaxpayerType::Estate);
         assert!(updated.taxpayer_type_confirmed);
+    }
+
+    #[test]
+    fn a_synced_branch_follows_the_roots_chosen_type_when_the_server_type_is_not_applied() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut corp = row("123456789", "00000", "Server Corp");
+        corp.details = Some(serde_json::json!({"taxpayer_type": "corporation"}));
+        sync_account_profiles(&db, std::slice::from_ref(&corp)).unwrap();
+        db.update_taxpayer(
+            "123456789",
+            crate::tax_profile::TaxpayerUpdate {
+                taxpayer_type: Some(TaxpayerType::Partnership),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        sync_account_profiles(&db, std::slice::from_ref(&corp)).unwrap();
+
+        let mut branch = row("123456789", "00001", "Server Corp");
+        branch.details = Some(serde_json::json!({"taxpayer_type": "corporation"}));
+        sync_account_profiles(&db, &[corp, branch]).unwrap();
+
+        let profile = db.get_profile("12345678900001").unwrap().unwrap();
+        assert_eq!(profile.taxpayer_type, TaxpayerType::Partnership);
+        let raw: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM profiles WHERE tin = '12345678900001'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&raw).unwrap()["taxpayer_type_confirmed"],
+            Value::from(true)
+        );
+    }
+
+    #[test]
+    fn creating_a_taxpayer_again_clears_every_branch_tombstone_under_it() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![
+            row("123456789", "00000", "Server Corp"),
+            row("123456789", "00001", "Server Corp"),
+        ];
+        sync_account_profiles(&db, &rows).unwrap();
+        db.delete_profile("12345678900001").unwrap();
+        assert!(
+            crate::db::taxpayers::taxpayer_branch_deleted(&db.conn, "123456789", "00001").unwrap()
+        );
+        db.delete_taxpayer("123456789").unwrap();
+
+        db.create_taxpayer(crate::tax_profile::NewTaxpayer {
+            tin_root: "123456789".into(),
+            name: "Chosen Again".into(),
+            taxpayer_type: TaxpayerType::Individual,
+            birth_date: None,
+            head_office: BranchFacts::default(),
+        })
+        .unwrap();
+        assert!(
+            !crate::db::taxpayers::taxpayer_branch_deleted(&db.conn, "123456789", "00001").unwrap()
+        );
+
+        sync_account_profiles(&db, &rows).unwrap();
+        assert!(db.get_branch("12345678900001").unwrap().is_some());
     }
 
     #[test]

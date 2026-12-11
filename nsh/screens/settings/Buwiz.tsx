@@ -29,6 +29,8 @@ export function BuwizCard() {
       profilesResult.set({ ok: false, text: answer.sync_error });
     } else if (answer?.stale) {
       profilesResult.set({ ok: false, text: "Could not reach Buwiz; showing the last list" });
+    } else if (answer && !answer.complete) {
+      profilesResult.set({ ok: false, text: "The Buwiz list may be incomplete; showing what was read." });
     } else if (answer) {
       const count = answer.rows.length;
       profilesResult.set({ ok: true, text: `Done — ${count} profile${count === 1 ? "" : "s"} read.` });

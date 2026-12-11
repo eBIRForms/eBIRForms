@@ -2037,6 +2037,8 @@ fn tin_status_list(
     })
 }
 
+const ACCOUNT_PROFILE_SYNC_ERROR: &str = "Your Buwiz profiles could not be saved on this device.";
+
 /// `account_tins(max_age)`. Needs the filing data open, as every verb that
 /// reads tax profiles does ([`with_reader`]: signed in to Buwiz); the room
 /// lock adds its owner check here.
@@ -2092,13 +2094,13 @@ fn account_tins(
                             }
                             Err(error) => {
                                 tracing::warn!(error = %error, "Account tax-profile sync failed; the local room stays usable");
-                                sync_error = Some(error.to_string());
+                                sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
                             }
                         }
                     }
                     Err(_) => {
                         tracing::warn!("Account tax-profile sync skipped: database lock poisoned");
-                        sync_error = Some("database lock poisoned".to_owned());
+                        sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
                     }
                 }
             }
@@ -4442,12 +4444,7 @@ mod tests {
 
             let list = call_verb("account_tins", vec![json!(0)]).unwrap();
             assert_eq!(list["sync_changed"], false);
-            assert!(
-                list["sync_error"]
-                    .as_str()
-                    .is_some_and(|error| !error.is_empty()),
-                "the sync failure was not carried in the answer: {list}"
-            );
+            assert_eq!(list["sync_error"], ACCOUNT_PROFILE_SYNC_ERROR);
             assert!(
                 list["rows"]
                     .as_array()

@@ -87,7 +87,8 @@ pub(crate) fn taxpayer_branch_deleted(
 }
 
 /// Record a branch deleted on this device. `delete_taxpayer` deletes branch
-/// rows itself and records the covering root instead.
+/// rows itself and records the covering root instead. A TIN whose suffix is
+/// not a branch code records nothing rather than refusing the delete.
 pub(crate) fn record_deleted_taxpayer_branch(
     conn: &Connection,
     tin: &str,
@@ -98,8 +99,9 @@ pub(crate) fn record_deleted_taxpayer_branch(
     let Some(raw_branch) = tin.get(9..) else {
         return Ok(());
     };
-    let branch =
-        normalize_branch_code(raw_branch).map_err(|error| DbError::Other(error.to_string()))?;
+    let Ok(branch) = normalize_branch_code(raw_branch) else {
+        return Ok(());
+    };
     conn.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, '1')",
         [deleted_taxpayer_branch_key(root, &branch)],
@@ -116,6 +118,37 @@ fn clear_deleted_taxpayer_branch(
     conn.execute(
         "DELETE FROM settings WHERE key = ?1",
         [deleted_taxpayer_branch_key(root, branch)],
+    )?;
+    Ok(())
+}
+
+/// Clear a branch deletion record from a full TIN when that TIN is created
+/// here again. Like the deletion write, an unusable suffix is not an error.
+pub(crate) fn clear_deleted_taxpayer_branch_for_tin(
+    conn: &Connection,
+    tin: &str,
+) -> std::result::Result<(), DbError> {
+    let Some(root) = tin.get(..9) else {
+        return Ok(());
+    };
+    let Some(raw_branch) = tin.get(9..) else {
+        return Ok(());
+    };
+    let Ok(branch) = normalize_branch_code(raw_branch) else {
+        return Ok(());
+    };
+    clear_deleted_taxpayer_branch(conn, root, &branch)
+}
+
+/// Creating a taxpayer again on purpose retires every branch-deletion record
+/// under its root; the root's own recreation is the deliberate local choice.
+fn clear_deleted_taxpayer_branches(
+    conn: &Connection,
+    root: &str,
+) -> std::result::Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM settings WHERE key LIKE ?1",
+        [format!("{DELETED_TAXPAYER_BRANCH_PREFIX}{root}:%")],
     )?;
     Ok(())
 }
@@ -1878,7 +1911,7 @@ impl Database {
             "DELETE FROM settings WHERE key = ?1",
             [deleted_taxpayer_root_key(&root)],
         )?;
-        clear_deleted_taxpayer_branch(&tx, &root, "00000")?;
+        clear_deleted_taxpayer_branches(&tx, &root)?;
         let taxpayer = load_taxpayer(&tx, &root)?.expect("inserted above");
         let head_tin = format!("{root}00000");
         tx.execute(
@@ -2156,8 +2189,7 @@ impl Database {
         Ok(())
     }
 
-    /// Delete a taxpayer and every branch (each branch exactly as
-    /// [`Database::delete_profile`] deletes it), in one transaction. The root
+    /// Delete a taxpayer and every branch in one transaction. The root
     /// stays recorded on this device so an account sync never recreates it;
     /// creating the TIN again on this device clears that record. The TIN
     /// itself stays on the Buwiz account.
