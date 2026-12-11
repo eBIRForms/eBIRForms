@@ -1,10 +1,10 @@
 {
  "suite": "a1-account-profiles",
  "target": "macos",
- "started": "20261211-113438",
- "out": "evidence/e2e/a1-r2-proof-video",
+ "started": "20261211-121234",
+ "out": "evidence/e2e/a1-r2-proof-final",
  "cli_version": "0.5.0",
- "app_commit": "892262a7",
+ "app_commit": "021905c8",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -33,14 +33,14 @@
   {
    "name": "sign-in-mock",
    "status": "pass",
-   "ms": 5218,
+   "ms": 5256,
    "note": null,
    "file": "agent-recipes/e2e/a1-sign-in-mock.wants"
   },
   {
    "name": "two-profiles-appear",
    "status": "pass",
-   "ms": 885,
+   "ms": 942,
    "note": null,
    "file": "agent-recipes/e2e/a1-account-profiles.wants"
   }
