@@ -1,0 +1,45 @@
+{
+ "suite": "p716-video-suite",
+ "target": "macos",
+ "started": "20261211-103224",
+ "out": "macos-20261211-103224",
+ "cli_version": "0.5.0",
+ "app_commit": "55136a8e",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2551q-q2",
+   "status": "pass",
+   "ms": 200,
+   "note": null,
+   "file": "agent-recipes/e2e/p718-setup.json"
+  },
+  {
+   "name": "video",
+   "status": "pass",
+   "ms": 15125,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-video.json"
+  }
+ ]
+}
