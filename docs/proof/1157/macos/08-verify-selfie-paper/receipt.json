@@ -9,11 +9,11 @@
       "id": "paper-selfie",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 46,
+      "elapsed_ms": 36,
       "result": {
         "queued": true
       }
     }
   ],
-  "elapsed_ms": 46
+  "elapsed_ms": 36
 }

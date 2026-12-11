@@ -8,18 +8,18 @@
     {
       "id": "fix-reason",
       "ok": true,
-      "elapsed_ms": 139,
+      "elapsed_ms": 181,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/11-verify-fix-card/001-fix-reason.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/11-verify-fix-card/001-fix-reason.png",
         "ok": true
       }
     },
     {
       "id": "fix-card",
       "ok": true,
-      "elapsed_ms": 141,
+      "elapsed_ms": 118,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/11-verify-fix-card/002-fix-card.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/11-verify-fix-card/002-fix-card.png",
         "ok": true
       }
     },
@@ -27,31 +27,31 @@
       "id": "fix-open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 587
+      "elapsed_ms": 615
     },
     {
       "id": "fix-kind-proof",
       "ok": true,
-      "elapsed_ms": 130,
+      "elapsed_ms": 151,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/11-verify-fix-card/004-fix-kind-proof.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/11-verify-fix-card/004-fix-kind-proof.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/11-verify-fix-card/001-fix-reason.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/11-verify-fix-card/001-fix-reason.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/11-verify-fix-card/002-fix-card.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/11-verify-fix-card/002-fix-card.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/11-verify-fix-card/004-fix-kind-proof.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/11-verify-fix-card/004-fix-kind-proof.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 999
+  "elapsed_ms": 1066
 }

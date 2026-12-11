@@ -8,9 +8,9 @@
     {
       "id": "received-proof",
       "ok": true,
-      "elapsed_ms": 2228,
+      "elapsed_ms": 2242,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/001-received-proof.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/001-received-proof.png",
         "ok": true
       }
     },
@@ -18,23 +18,23 @@
       "id": "handoff-close",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 659
+      "elapsed_ms": 607
     },
     {
       "id": "tin-filled",
       "ok": true,
-      "elapsed_ms": 150,
+      "elapsed_ms": 140,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/003-tin-filled.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/003-tin-filled.png",
         "ok": true
       }
     },
     {
       "id": "desktop-partial",
       "ok": true,
-      "elapsed_ms": 105,
+      "elapsed_ms": 106,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/004-desktop-partial.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/004-desktop-partial.png",
         "ok": true
       }
     },
@@ -42,20 +42,20 @@
       "id": "desktop-disabled-area",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 443
+      "elapsed_ms": 434
     },
     {
       "id": "desktop-remove-open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 652
+      "elapsed_ms": 605
     },
     {
       "id": "desktop-remove-proof",
       "ok": true,
-      "elapsed_ms": 191,
+      "elapsed_ms": 155,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/007-desktop-remove-proof.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/007-desktop-remove-proof.png",
         "ok": true
       }
     },
@@ -63,25 +63,25 @@
       "id": "desktop-remove-cancel",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 599
+      "elapsed_ms": 597
     },
     {
       "id": "desktop-remove-kept",
       "ok": true,
-      "elapsed_ms": 64
+      "elapsed_ms": 53
     },
     {
       "id": "desktop-switch-open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 604
+      "elapsed_ms": 593
     },
     {
       "id": "desktop-switch-proof",
       "ok": true,
-      "elapsed_ms": 153,
+      "elapsed_ms": 122,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/011-desktop-switch-proof.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/011-desktop-switch-proof.png",
         "ok": true
       }
     },
@@ -89,31 +89,31 @@
       "id": "desktop-switch-cancel",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 588
+      "elapsed_ms": 583
     },
     {
       "id": "desktop-switch-kept",
       "ok": true,
-      "elapsed_ms": 54
+      "elapsed_ms": 51
     },
     {
       "id": "desktop-switch-reopen",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 601
+      "elapsed_ms": 622
     },
     {
       "id": "desktop-switch-confirm",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 634
+      "elapsed_ms": 714
     },
     {
       "id": "desktop-switch-business",
       "ok": true,
-      "elapsed_ms": 158,
+      "elapsed_ms": 129,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/016-desktop-switch-business.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/016-desktop-switch-business.png",
         "ok": true
       }
     },
@@ -121,39 +121,39 @@
       "id": "desktop-switch-back",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 423
+      "elapsed_ms": 425
     },
     {
       "id": "desktop-switch-personal",
       "ok": true,
-      "elapsed_ms": 50
+      "elapsed_ms": 51
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/001-received-proof.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/001-received-proof.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/003-tin-filled.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/003-tin-filled.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/004-desktop-partial.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/004-desktop-partial.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/007-desktop-remove-proof.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/007-desktop-remove-proof.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/011-desktop-switch-proof.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/011-desktop-switch-proof.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-073805/06-verify-partial/016-desktop-switch-business.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-090659/06-verify-partial/016-desktop-switch-business.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 8365
+  "elapsed_ms": 8241
 }
