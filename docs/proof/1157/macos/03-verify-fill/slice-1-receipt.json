@@ -9,19 +9,19 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 498
+      "elapsed_ms": 335
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 24
+      "elapsed_ms": 38
     },
     {
       "id": "s3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 368
+      "elapsed_ms": 346
     }
   ],
-  "elapsed_ms": 890
+  "elapsed_ms": 721
 }
