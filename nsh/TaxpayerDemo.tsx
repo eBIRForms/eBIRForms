@@ -39,7 +39,7 @@ interface Params {
   savedReturn?: { formCode: string; year: number; period: number };
   elections?: Record<number, "GraduatedUnspecified" | "EightPercent" | null>;
   /** The account's TIN list the fixture fakes: one state for the demo TIN, "multi" adds the peer, "stale" a stale list, "incomplete" a list without the not_activated rows, "error" a list that cannot be read (signed out). */
-  tins?: "activated" | "pending" | "fix" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error";
+  tins?: "activated" | "pending" | "fix" | "unverified" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error";
   /** The refusal activate_tin throws (the host's own sentence), or "ok" for the added row. */
   activate?: FakeActivateKind;
   /** After this many account_tins reads the fake throws (the good-list-then-error tests). */

@@ -306,6 +306,8 @@ export interface TinStatusRow {
     /** 5 digits. */
     branch: string;
     state: TinState;
+    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused` or a newer word); null for a local not_activated row. */
+    server_status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
     /** The row's Verify or Fix page, only on the account site and only for "fix"; open it as it is. */
@@ -2034,6 +2036,7 @@ fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
         "tin_root": row.key.root(),
         "branch": row.key.branch(),
         "state": tin_state(row.next),
+        "server_status": tin_status_name(&row.status),
         "message": row.message,
         "action_url": row.action_url.as_deref().filter(|_| row.next == Next::Fix),
         "test_only": row.test_only,
@@ -2066,6 +2069,7 @@ fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
                     "tin_root": key.root(),
                     "branch": key.branch(),
                     "state": "not_activated",
+                    "server_status": null,
                     "message": null,
                     "action_url": null,
                     "test_only": false,
@@ -2544,6 +2548,17 @@ fn test_handoff_upload(
         .map_err(|_| HostError::new("The test phone paper is not base64."))?;
     if bytes.len() > bir_core::bir_submit::verification::MAX_PAPER_BYTES {
         return Err(HostError::new("Each photo or PDF can be 10 MB at most."));
+    }
+    if kind
+        .bytes()
+        .any(|byte| !byte.is_ascii_alphanumeric() && byte != b'_')
+        || content_type
+            .bytes()
+            .any(|byte| matches!(byte, b'\r' | b'\n'))
+    {
+        return Err(HostError::new(
+            "The test phone paper's kind or content type is not readable.",
+        ));
     }
     let (authority, path) = loopback_handoff_parts(&url)?;
     Ok(async move {

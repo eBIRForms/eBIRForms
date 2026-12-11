@@ -601,6 +601,8 @@ export interface TinStatusRow {
     /** 5 digits. */
     branch: string;
     state: TinState;
+    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused` or a newer word); null for a local not_activated row. */
+    server_status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
     /** The row's Verify or Fix page, only on the account site and only for "fix"; open it as it is. */

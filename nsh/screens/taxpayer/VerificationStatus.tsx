@@ -7,19 +7,72 @@ import { errorText } from "../../lib/errors";
 import { app, toast } from "../../shell";
 import { AppButton, Card, Dialog, Text } from "../../ui";
 import { failedVerification, paperFromFile, PAPER_LABEL, requiredPaperKinds, setFailedVerification, type PaperKind, type TaxpayerKind } from "./verification";
+import { openAction, ActivateRow, RefusalRow } from "./TinChip";
 import { refreshTins, tinRow } from "./tins";
 
 const MAX_PAPER_BYTES = 10 * 1024 * 1024;
 
+function detailRequiredKinds(detail: VerificationProfile | null, type: string): PaperKind[] {
+  const business = type !== "Individual";
+  const fallback = requiredPaperKinds(type as TaxpayerKind, business);
+  if (!detail) return fallback;
+  const kinds = new Set<PaperKind>((detail.required.length ? detail.required : fallback) as PaperKind[]);
+  if (business) for (const kind of detail.required_if_company) kinds.add(kind as PaperKind);
+  return [...kinds];
+}
+
 function inferredFixKind(detail: VerificationProfile | null, type: string): PaperKind | null {
   if (!detail) return null;
   if (detail.fix_reasons.some((reason) => reason.code === "authority_missing")) return "authority";
-  const business = type !== "Individual";
-  const required = requiredPaperKinds(type as TaxpayerKind, business);
-  const missing = required.filter((kind) => !detail.documents.some((document) => document.kind === kind));
+  const missing = detailRequiredKinds(detail, type).filter((kind) => !detail.documents.some((document) => document.kind === kind));
   return missing.length === 1 ? missing[0] : null;
 }
 
+
+/** The later verification entry for a profile that was created without papers. It is an action card, not a second chip. */
+export function VerificationActionCard(): JSX.Element {
+  void refreshTins(60);
+  const tp = () => app.taxpayer();
+  const br = () => app.branch();
+  const row = () => (tp() && br() ? tinRow(tp()!.tin_root, br()!.code) : undefined);
+  const tinFull = () => (tp() && br() ? `${tp()!.tin_root}${br()!.code}` : "");
+  const serverUnverified = () => row()?.server_status === "unverified";
+  const localUnverified = () => row()?.state === "not_activated" && !row()?.profile_id;
+  return (
+    <If when={serverUnverified() || localUnverified()}>
+      <Card testID="tp-verification-action" class="mt-4 gap-3 py-4">
+        <View class="gap-1" style={{ maxWidth: 300 }}>
+          <Text variant="emph">Not verified</Text>
+          <Text variant="meta" tone="fg2">
+            {serverUnverified()
+              ? "You can still prepare and print. Verify this TIN on your Buwiz account to send returns from the app."
+              : "You can still prepare and print. Activate this TIN to send returns from the app."}
+          </Text>
+          <If when={row()?.message}>
+            <Text variant="meta" tone="fg3">{row()?.message}</Text>
+          </If>
+        </View>
+        <If when={serverUnverified() && row()?.action_url}>
+          <View>
+            <AppButton
+              label="Verify on your account"
+              size="sm"
+              variant="primary"
+              testID="tp-verification-account"
+              onPress={() => openAction(row()!.action_url!)}
+            />
+          </View>
+        </If>
+        <If when={localUnverified()}>
+          <View class="gap-1">
+            <ActivateRow tinFull={tinFull()} testID="tp-verification" />
+            <RefusalRow tinFull={tinFull()} testID="tp-verification" />
+          </View>
+        </If>
+      </Card>
+    </If>
+  );
+}
 
 /** Window-memory retry card after the local profile was created but its papers could not be sent. */
 export function VerificationFailureCard(): JSX.Element {
@@ -162,11 +215,13 @@ export function VerificationStatusCard(): JSX.Element {
     }
   }
 
-  const fixKind = () => inferredFixKind(detail(), app.taxpayer()?.taxpayer_type ?? "Individual");
+  const taxpayerType = () => app.taxpayer()?.taxpayer_type ?? "Individual";
+  const fixKind = () => inferredFixKind(detail(), taxpayerType());
+  const fixKinds = () => detailRequiredKinds(detail(), taxpayerType());
   const reasons = () => detail()?.fix_reasons ?? [];
 
   return (
-    <If when={row()?.state === "fix"}>
+    <If when={row()?.server_status === "needs_fix"}>
       <Card testID="tp-verification-status" class="mt-4 gap-3 py-4">
         <View class="gap-1">
           <Text variant="emph" tone="danger">Needs a fix</Text>
@@ -218,7 +273,7 @@ export function VerificationStatusCard(): JSX.Element {
         <View class="gap-4 p-4">
           <Text variant="emph">Which paper needs replacing?</Text>
           <View class="gap-2">
-            <Each of={requiredPaperKinds((app.taxpayer()?.taxpayer_type ?? "Individual") as TaxpayerKind, app.taxpayer()?.taxpayer_type !== "Individual")} key={(kind) => kind}>
+            <Each of={fixKinds()} key={(kind) => kind}>
               {(kind) => <AppButton label={PAPER_LABEL[kind()]} testID={`tp-verification-fix-${kind()}`} onPress={() => void replacePaper(kind())} />}
             </Each>
           </View>

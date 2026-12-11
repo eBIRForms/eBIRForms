@@ -239,7 +239,7 @@ export function VerifyTinSection(props: {
             props.draft.patch({ handoffError: errorText(error) });
           }
         })();
-      }, 2000);
+      }, 2500);
     } catch (error) {
       props.draft.patch({ handoffError: errorText(error) });
     } finally {
