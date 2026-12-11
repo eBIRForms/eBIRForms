@@ -1,0 +1,204 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:95fc1fa5a1f66715",
+ "session_reused": true,
+ "elapsed_ms": 24078,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/03-verify-fill/slice-2-shots/011-s11.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/03-verify-fill/slice-2-shots/020-s18.png",
+   "ok": true
+  }
+ ],
+ "recipe": "verify-fill-phone.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 719
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 649
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 5
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 5789
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 3500
+  },
+  {
+   "id": "s7a",
+   "ok": true,
+   "elapsed_ms": 13
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2005
+  },
+  {
+   "id": "s8e",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 690
+  },
+  {
+   "id": "s8f",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1065
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "elapsed_ms": 16
+  },
+  {
+   "id": "s9b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 851
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1376,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/03-verify-fill/slice-2-shots/011-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 994
+  },
+  {
+   "id": "s13a",
+   "ok": true,
+   "elapsed_ms": 18
+  },
+  {
+   "id": "s13b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 740
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1761
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1670
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "elapsed_ms": 13
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1405,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/03-verify-fill/slice-2-shots/020-s18.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s19x",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 700
+  },
+  {
+   "id": "s19y",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "verify-scroll",
+   "ok": true,
+   "elapsed_ms": 10,
+   "result": {
+    "found": true,
+    "node": "verify-tin",
+    "revision": null,
+    "steps": 0
+   }
+  },
+  {
+   "id": "verify-visible",
+   "ok": true,
+   "elapsed_ms": 10
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:e75ff1d1259a9a63",
+  "fnv1a64:95fc1fa5a1f66715"
+ ],
+ "split": true,
+ "ok": true
+}
