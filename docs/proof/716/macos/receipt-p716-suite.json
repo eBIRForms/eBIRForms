@@ -1,10 +1,10 @@
 {
  "suite": "p716-suite",
  "target": "macos",
- "started": "20261210-201921",
- "out": "macos-20261210-201921",
+ "started": "20261211-015846",
+ "out": "macos-20261211-015846",
  "cli_version": "0.5.0",
- "app_commit": "90f9b6ce",
+ "app_commit": "59905f38",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -30,35 +30,35 @@
   {
    "name": "setup-2551q",
    "status": "pass",
-   "ms": 283,
+   "ms": 219,
    "note": null,
    "file": "agent-recipes/e2e/p718-setup.json"
   },
   {
    "name": "toolbar-and-keys",
    "status": "pass",
-   "ms": 15172,
+   "ms": 15430,
    "note": null,
    "file": "agent-recipes/e2e/p716-toolbar.json"
   },
   {
    "name": "form-guide",
    "status": "pass",
-   "ms": 13702,
+   "ms": 13621,
    "note": null,
    "file": "agent-recipes/e2e/p716-guide.json"
   },
   {
    "name": "outline",
    "status": "pass",
-   "ms": 2981,
+   "ms": 2927,
    "note": null,
    "file": "agent-recipes/e2e/p716-hover.json"
   },
   {
    "name": "info",
    "status": "pass",
-   "ms": 1129,
+   "ms": 1114,
    "note": null,
    "file": "agent-recipes/e2e/p716-info.json"
   }
