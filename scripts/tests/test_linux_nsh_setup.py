@@ -506,7 +506,7 @@ class WrapperAccountsTestModeTests(unittest.TestCase):
             else:
                 assignments.append(f"unset {name}")
         source = ("\n".join(assignments) + "\n" + loop +
-                  "\nfor item in \"${urls[@]}\"; do printf '%s\\n' \"$item\"; done\n")
+                  "\nfor item in ${urls[@]+\"${urls[@]}\"}; do printf '%s\\n' \"$item\"; done\n")
         return subprocess.run(["bash", "-euo", "pipefail", "-c", source], text=True, capture_output=True)
 
     def assert_urls(self, values, expected, mode="bypass"):

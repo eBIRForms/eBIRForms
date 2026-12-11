@@ -293,7 +293,7 @@ exec docker run --rm -i "${tty[@]}" "${android[@]}" "${git_env[@]}" --network ho
   -e E2E_ANDROID_DEVICE_DIR -e E2E_ANDROID_DEV_ENV \
   -e EBIR_TEST_FILE_SAVE_PATH -e EBIR_TEST_FILE_OPEN_PATH \
   -e CARGO -e NSH_REAL_CARGO \
-  "${urls[@]}" -e BUWIZ_TRUST_KEYS -e BUWIZ_RELAY_SEND \
+  ${urls[@]+"${urls[@]}"} -e BUWIZ_TRUST_KEYS -e BUWIZ_RELAY_SEND \
   -e BUWIZ_CLOUD_ACCOUNT_FILE -e BUWIZ_PENDING_SIGN_IN_FILE \
   "${mounts[@]}" \
   -v /tmp/.X11-unix:/tmp/.X11-unix \
