@@ -27,7 +27,8 @@
   {
    "name": "sheet-1603q",
    "file": "canvas-1603q-sheet.json",
-   "required": true
+   "required": true,
+   "macos": "canvas-1603q-sheet-macos-web.json"
   }
  ]
 }
