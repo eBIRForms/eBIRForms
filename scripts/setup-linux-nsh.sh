@@ -272,10 +272,10 @@ fi
 NSH_EOF
     local mounts=("${MOUNTS[@]}") sdk
     # Kept on --no-android runs too, so they don't break an existing Android setup.
-    mapfile -t sdk < <(sdk_mount); mounts+=("${sdk[@]}")
+    mapfile -t sdk < <(sdk_mount); mounts+=(${sdk[@]+"${sdk[@]}"})
     printf 'mounts=(%s)\n' "$(printf '%q ' "${mounts[@]}")" >> "$out"
     cat >> "$out" <<'NSH_EOF'
-exec docker run --rm -i "${tty[@]}" "${android[@]}" "${git_env[@]}" --network host --security-opt apparmor=unconfined -u "$uid:$(id -g)" \
+exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${android[@]+"${android[@]}"} ${git_env[@]+"${git_env[@]}"} --network host --security-opt apparmor=unconfined -u "$uid:$(id -g)" \
   -e HOME="$HOME" \
   -e PATH="${NSH_TOOLS:-$tools}/bin:$HOME/.cargo/bin:$android_home/platform-tools:/usr/local/bin:/usr/bin:/bin" \
   -e CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}" \
@@ -288,14 +288,14 @@ exec docker run --rm -i "${tty[@]}" "${android[@]}" "${git_env[@]}" --network ho
   -e XDG_SESSION_ID -e DBUS_SYSTEM_BUS_ADDRESS \
   -e DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
   -e BUWIZ_NO_KEYCHAIN=1 -e EBIR_TEST_ENV=1 -e BIR_SFTP_DRY_RUN=1 \
-  "${accounts_env[@]}" -e BIR_DOTENV_SKIP \
+  ${accounts_env[@]+"${accounts_env[@]}"} -e BIR_DOTENV_SKIP \
   -e GPUI_AGENT -e GPUI_AGENT_ADDR -e GPUI_AGENT_TOKEN -e BIR_DATABASE_PATH -e BUWIZ_ANDROID_DEV \
   -e E2E_ANDROID_DEVICE_DIR -e E2E_ANDROID_DEV_ENV \
   -e EBIR_TEST_FILE_SAVE_PATH -e EBIR_TEST_FILE_OPEN_PATH \
   -e CARGO -e NSH_REAL_CARGO \
   ${urls[@]+"${urls[@]}"} -e BUWIZ_TRUST_KEYS -e BUWIZ_RELAY_SEND \
   -e BUWIZ_CLOUD_ACCOUNT_FILE -e BUWIZ_PENDING_SIGN_IN_FILE \
-  "${mounts[@]}" \
+  ${mounts[@]+"${mounts[@]}"} \
   -v /tmp/.X11-unix:/tmp/.X11-unix \
   -v "/run/user/$uid:/run/user/$uid" \
   -w "$app_dir" \

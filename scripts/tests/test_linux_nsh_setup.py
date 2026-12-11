@@ -462,7 +462,7 @@ class WrapperAccountsMockTextTests(unittest.TestCase):
         self.assertIn("-e BIR_AUTH_BYPASS", bypass_branch)
         self.assertNotIn("-e BIR_AUTH_BYPASS=0", bypass_branch)
         docker = text[text.index("exec docker run", at):]
-        self.assertIn('"${accounts_env[@]}"', docker)
+        self.assertIn('${accounts_env[@]+"${accounts_env[@]}"}', docker)
         self.assertIn("-e BIR_DATABASE_PATH", docker)
         self.assertIn("-e XDG_SESSION_ID", docker)
         self.assertIn("-e DBUS_SYSTEM_BUS_ADDRESS", docker)
@@ -479,6 +479,14 @@ class WrapperAccountsMockTextTests(unittest.TestCase):
         self.assertIn("-e BUWIZ_PENDING_SIGN_IN_FILE", docker)
         urls = text[text.index("urls=()"):text.index("uid=", text.index("urls=()"))]
         self.assertIn("BIR_RELAY_URL", urls, "the relay address joins the loopback-only passthrough, never a remote one")
+
+    def test_every_emptyable_array_uses_the_set_u_safe_form_in_the_real_wrapper(self):
+        """bash below 4.4 rejects an empty array under set -u unless the expansion itself is guarded."""
+        text = SCRIPT.read_text(encoding="utf-8")
+        docker = text[text.index("exec docker run"):]
+        for name in ("tty", "android", "git_env", "accounts_env", "urls", "mounts"):
+            self.assertIn('${' + name + '[@]+"${' + name + '[@]}"}', docker)
+        self.assertIn('mounts+=(${sdk[@]+"${sdk[@]}"})', text)
 
     def test_the_file_panel_seams_are_forwarded(self):
         """Without them a Linux Docker import/export never sees the seam path: the proof is vacuous."""
