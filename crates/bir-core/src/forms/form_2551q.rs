@@ -1971,10 +1971,10 @@ impl FormValidator for Form2551QDraft {
             ));
         }
 
-        if !fits_official_maxlength(&self.other_tax_credit_description, 150) {
+        if !fits_official_maxlength(&self.other_tax_credit_description, 50) {
             errors.push((
                 "other_tax_credit_description".to_string(),
-                "Other tax credit description exceeds the 150-character limit".to_string(),
+                "Other tax credit description exceeds the official 50-character field".to_string(),
             ));
         }
 

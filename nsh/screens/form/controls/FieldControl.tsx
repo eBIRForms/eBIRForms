@@ -228,7 +228,7 @@ function TypedBox(props: { p: FieldInput }) {
                       onBlur={() => p.onBlur()}
                       width={widthOf(p)}
                       error={p.box.message?.() || p.box.invalid()}
-                      maxLength={p.field.k?.includes("txt17Specify") ? 150 : p.field.m}
+                      maxLength={p.field.m}
                       placeholder={p.placeholder}
                       keyboardType={kind() === "email" ? "email-address" : kind() === "phone" ? "phone-pad" : undefined}
                       autoCapitalize={kind() === "email" ? "none" : undefined}

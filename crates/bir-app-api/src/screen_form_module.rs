@@ -567,20 +567,6 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     retype_by_binding(form, code);
     if code == "2551Q" {
         inject_2551q_not_applicable(form);
-        for item in form["parts"]
-            .as_array_mut()
-            .into_iter()
-            .flatten()
-            .flat_map(|part| part["items"].as_array_mut().into_iter().flatten())
-        {
-            if let Some(fields) = item["f"].as_array_mut() {
-                for f in fields {
-                    if f["k"] == "frm2551Qv2018:txt17Specify" {
-                        f["m"] = Value::from(150);
-                    }
-                }
-            }
-        }
     }
     mark_radio_groups(form, code);
     rows_dst_pt_vat::mark_calendar_tables(form, code);

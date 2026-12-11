@@ -52,7 +52,7 @@
             { "name": "frm2551Qv2018:txt14", "label": "Total Tax Due", "field_type": { "type": "Currency" } },
             { "name": "frm2551Qv2018:txt15", "label": "Less: Creditable Percentage Tax Withheld", "field_type": { "type": "Currency" } },
             { "name": "frm2551Qv2018:txt16", "label": "Tax Paid in Return Previously Filed", "field_type": { "type": "Currency" } },
-            { "name": "frm2551Qv2018:txt17Specify", "label": "Other Credits/Payments Specify", "field_type": { "type": "Text", "max_length": 150 } },
+            { "name": "frm2551Qv2018:txt17Specify", "label": "Other Credits/Payments Specify", "field_type": { "type": "Text", "max_length": 100 } },
             { "name": "frm2551Qv2018:txt17", "label": "Other Credits/Payments", "field_type": { "type": "Currency" } },
             { "name": "frm2551Qv2018:txt18", "label": "Total Tax Credits/Payments", "field_type": { "type": "Computed", "formula": "frm2551Qv2018:txt15 + frm2551Qv2018:txt16 + frm2551Qv2018:txt17" } },
             { "name": "frm2551Qv2018:txt19", "label": "Tax Still Due / Overpayment", "field_type": { "type": "Computed", "formula": "frm2551Qv2018:txt14 - frm2551Qv2018:txt18" } },
