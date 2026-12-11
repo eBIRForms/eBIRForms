@@ -23,3 +23,8 @@ L4 (same day): the print shot test was run once more with WEBKIT_DISABLE_SANDBOX
   (never in the product): it passes both looks end to end — Saved appears, the PDF reads 2 pages, 595x842, name found (logs/sandbox-disabled-print-pass.txt,
   print-wide-*-saved.png and the other print-wide-* pictures in windows/). With the variable unset the host still leaves at the save press, writing nothing to stderr
   (logs/sandbox-enabled-print-hostleft.txt). In this container unshare --user fails with Operation not permitted: the WebKit sandbox cannot start its namespaces here.
+L5 (same day): the p716 keys variant — Windows's commit 50e7d8569 cherry-picked, plus "linux": "p716-toolbar-windows.json" on the suite's toolbar-and-keys
+  entry (branch proof-review/1160-linux-keys) — makes p716-suite pass on Linux 5 of 5, three runs in a row (just e2e check: 0 problems). The four chords
+  resolved live from the app's keybinding catalog (keymap.66-69), so form guide, outline and info ran on Linux for the first time. recipes-keys/ holds the
+  third run's pictures, byte-for-byte copies taken live: keys-100/120/80/fit.png differ in zoom as the button ones do, guide-*.png show the Form guide
+  switch and the blue field outline on Item 17, and receipt-run1/run2.json are the suite's scrubbed reports of the first two runs.
