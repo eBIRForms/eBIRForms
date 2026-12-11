@@ -1,0 +1,69 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "e2e-money-boxes-phone",
+  "fingerprint": "fnv1a64:aa21a88a6b746aa4",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1547,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261126-233030/06-money-boxes/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1019
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 27
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 812
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 19
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4877
+    },
+    {
+      "id": "s7",
+      "ok": false,
+      "error": "node `fp-frm2551Qv2018:txt16` value: expected \"500.25\", got Some(\"520.01\")",
+      "error_code": "assert_failed",
+      "elapsed_ms": 186,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261126-233030/06-money-boxes/007-s7.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261126-233030/06-money-boxes/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261126-233030/06-money-boxes/007-s7.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 8489
+}

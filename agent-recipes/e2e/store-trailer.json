@@ -1,0 +1,141 @@
+{
+ "v": 1,
+ "description": "Microsoft Store trailer walk (issue #573): one continuous maximized first-page-to-print-preview run at 1920x1080. Invented data only; use scripts/store_trailer_windows.py to record and encode it.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "Sampaguita Trading (Sample)",
+  "address": "1 Sample Street",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "prior": "500.25",
+  "amount": "1234.56",
+  "amount_shown": "1,234.56",
+  "tin_root": "111111114",
+  "year": "2026",
+  "bstart": "01/01/2020",
+  "owner_pin": "1357"
+ },
+ "recipes": [
+  {
+   "name": "store-00-window-trailer",
+   "required": true,
+   "desktop": "store-00-window-trailer.json",
+   "observe": true
+  },
+  {
+   "name": "store-01-signin",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock",
+   "desktop": "store-01-signin.json"
+  },
+  {
+   "name": "store-01-setup",
+   "required": true,
+   "desktop": "store-01-setup-trailer.json"
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up-trailer.wants",
+   "linux": "store-sign-up-linux.wants",
+   "android": "sign-up-android.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   },
+   "phone": "sign-up-phone.json",
+   "known_gap": {
+    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
+   }
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year-trailer.wants",
+   "required": true
+  },
+  {
+   "name": "store-seed-forms",
+   "file": "store-seed-forms.json",
+   "required": true
+  },
+  {
+   "name": "store-seed-facts",
+   "file": "store-seed-facts.json",
+   "required": true,
+   "plane": "data"
+  },
+  {
+   "name": "store-02-main",
+   "required": true,
+   "desktop": "store-02-main.json"
+  },
+  {
+   "name": "store-03-forms",
+   "required": true,
+   "desktop": "store-03-forms.json"
+  },
+  {
+   "name": "store-04-form",
+   "required": true,
+   "desktop": "store-04-form.json"
+  },
+  {
+   "name": "money-boxes",
+   "desktop": "money-boxes-paced.json",
+   "linux": "money-boxes-phone.json",
+   "phone": "money-boxes-paced-phone.json",
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "desktop": [
+     "s5"
+    ],
+    "phone": [
+     "s1",
+     "s14",
+     "s2"
+    ],
+    "android": [
+     "s14",
+     "s2"
+    ],
+    "linux": [
+     "s10"
+    ],
+    "macos": [
+     "s5"
+    ]
+   },
+   "fallback": {
+    "phone": "money-boxes-phone.json",
+    "file": "money-boxes.wants"
+   },
+   "needs_feature": {
+    "ios": "system.keyboard_hide"
+   }
+  },
+  {
+   "name": "store-06-validation",
+   "required": true,
+   "desktop": "store-06-validation.json"
+  },
+  {
+   "name": "store-05-form-totals",
+   "required": true,
+   "desktop": "store-05-form-totals.json"
+  },
+  {
+   "name": "store-07-print",
+   "required": true,
+   "desktop": "store-07-print-trailer.json"
+  }
+ ]
+}

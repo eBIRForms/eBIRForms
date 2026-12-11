@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "name": "client-pin-sign-in-refused-windows",
+ "params": [
+  "client_tin_root",
+  "client_pin"
+ ],
+ "steps": [
+  {
+   "op": "wait_until",
+   "target": "sign-in",
+   "timeout_ms": 10000,
+   "id": "s1"
+  },
+  {
+   "op": "type",
+   "target": "auth-tin",
+   "text": "$client_tin_root",
+   "id": "s2"
+  },
+  {
+   "op": "type",
+   "target": "auth-tp-pin",
+   "text": "$client_pin",
+   "id": "s3"
+  },
+  {
+   "op": "wait_until",
+   "target": "sign-in-error",
+   "name": "Wrong TIN or PIN. Try again.",
+   "timeout_ms": 10000,
+   "id": "s4"
+  },
+  {
+   "op": "assert",
+   "target": "frame",
+   "exists": false,
+   "id": "s5"
+  }
+ ]
+}

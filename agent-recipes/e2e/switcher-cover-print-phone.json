@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "name": "e2e-switcher-cover-print-phone",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "fp-print"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "open-overlay-proven",
+   "op": "assert",
+   "target": "print-native-preview",
+   "screenshot": true
+  }
+ ]
+}

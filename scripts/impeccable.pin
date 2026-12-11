@@ -1,0 +1,33 @@
+# Pins for the impeccable verification CLI and its agent skill, the gpui-agent
+# CLI, and the Linux cargo-binstall helper. The only place these versions live:
+# scripts/setup-impeccable.sh (sourced by setup-linux.sh and setup-macos.sh),
+# scripts/setup-windows.ps1, scripts/lib/prebuilt.sh and scripts/lib/Prebuilt.ps1
+# read this file, and the Devin blueprint uses it through the shell helper. One
+# KEY=value per line, no spaces or trailing comments.
+#
+# IMPECCABLE_VERSION       crates.io version of the `impeccable` CLI
+# IMPECCABLE_SKILL_COMMIT  hexuria/impeccable-rust commit the skill/ files come from
+# GPUI_AGENT_CLI_VERSION   compatibility copy of nsh/kit-pins.toml gpui_agent_version; the helpers prefer the kit file
+# <TOOL>_SHA256_FOR        version whose release archive digests are pinned
+# <TOOL>_SHA256_<target>   sha256 of that release archive, with target dashes as underscores
+# CARGO_BINSTALL_VERSION   prebuilt cargo-binstall the Devin Linux blueprint installs for impeccable's host setup
+# CARGO_BINSTALL_SHA256_*  sha256 of each Linux musl cargo-binstall archive the blueprint may download
+IMPECCABLE_VERSION=0.2.1
+IMPECCABLE_SKILL_COMMIT=6c52a01007b260b71183b7599e8afa0bc26799ed
+GPUI_AGENT_CLI_VERSION=0.5.0
+GPUI_AGENT_CLI_SHA256_FOR=0.5.0
+GPUI_AGENT_CLI_SHA256_aarch64_apple_darwin=a465aeb5b8eb9aa5c0a99483e1c06fd8503ed98ddeb1ba881ffdb90e299f4bf8
+GPUI_AGENT_CLI_SHA256_x86_64_apple_darwin=0af3cdcfefbbc47a99579c3039121e176e829dc0c5728d859f8f44dfe435156e
+GPUI_AGENT_CLI_SHA256_aarch64_unknown_linux_gnu=bbea78362081af7f43fea416ad833888d5e7b5b0fbb886c0dee5f315aa229c0c
+GPUI_AGENT_CLI_SHA256_x86_64_unknown_linux_gnu=622400b4236ebc9313c18b3a9c6946aa5aba873b91873ffe240060bcd5730505
+GPUI_AGENT_CLI_SHA256_x86_64_pc_windows_msvc=ec160594360c672343e6ed3a1adfb26234417ff1dc878c677678eec11222282b
+IMPECCABLE_SHA256_FOR=0.2.1
+IMPECCABLE_SHA256_aarch64_apple_darwin=d37cd96c3f3b6470c10c24bb7688baac72a873bc2abe3a3a5b760bd94f497776
+IMPECCABLE_SHA256_x86_64_apple_darwin=ab6cf8826fecbc191f96ef65a72e79d2b11f6649f623e22abe413e501ad5c62d
+IMPECCABLE_SHA256_aarch64_unknown_linux_musl=43f25a8b642c43d5fd196ebdd4c0850b339fec01842f4bfa392ff0c17e9caf07
+IMPECCABLE_SHA256_x86_64_unknown_linux_musl=a0ed2314cdd8598b213cfe625a5d7f207b48e29fff29b245c732f27de29a296e
+IMPECCABLE_SHA256_x86_64_pc_windows_msvc=38a3671e9e0648ac0193644044c81a3e9400fea93a97b72eda252dfc7f3c4611
+IMPECCABLE_SHA256_aarch64_pc_windows_msvc=26e80c6a0e0a8d4fb9432c2537a336fddd62b9354841b3e79830f9629e956f24
+CARGO_BINSTALL_VERSION=1.24.0
+CARGO_BINSTALL_SHA256_x86_64_unknown_linux_musl=7ffe1832c4bc3148d00f02d51c1d96c9cccdec76a0fa20e6e5692201d78bcc0b
+CARGO_BINSTALL_SHA256_aarch64_unknown_linux_musl=c2c44aba65d402ac43ee821387c49246bc574bde65d3d7f0f7a9e666c5a69f7f

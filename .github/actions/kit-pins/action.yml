@@ -1,0 +1,41 @@
+name: Read kit pins
+description: Reads nsh/kit-pins.toml into step outputs without duplicating its values.
+inputs:
+  file:
+    description: Path to kit-pins.toml in this workspace
+    required: false
+    default: nsh/kit-pins.toml
+outputs:
+  kit_repository:
+    value: ${{ steps.read.outputs.kit_repository }}
+  kit_branch:
+    value: ${{ steps.read.outputs.kit_branch }}
+  kit_version:
+    value: ${{ steps.read.outputs.kit_version }}
+  kit_ref:
+    value: ${{ steps.read.outputs.kit_ref }}
+  plug_repository:
+    value: ${{ steps.read.outputs.plug_repository }}
+  plug_ref:
+    value: ${{ steps.read.outputs.plug_ref }}
+  gpui_agent_version:
+    value: ${{ steps.read.outputs.gpui_agent_version }}
+runs:
+  using: composite
+  steps:
+    - id: read
+      shell: bash
+      run: |
+        set -euo pipefail
+        file="${{ inputs.file }}"
+        [ -f "$file" ] || { echo "::error::$file is missing"; exit 1; }
+        for key in kit_repository kit_branch kit_version kit_ref plug_repository plug_ref gpui_agent_version; do
+          value=$(sed -n "s/^${key} = \"\(.*\)\"$/\1/p" "$file")
+          [ -n "$value" ] || { echo "::error::$file has no $key"; exit 1; }
+          case "$key" in
+            kit_ref|plug_ref)
+              printf '%s' "$value" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::$file $key is not 40 lowercase hex characters"; exit 1; }
+              ;;
+          esac
+          echo "$key=$value" >> "$GITHUB_OUTPUT"
+        done

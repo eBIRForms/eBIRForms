@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "sign-out-mock-phone",
+  "fingerprint": "fnv1a64:82389d0654edcf2f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 730
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 659
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 523
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 936
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 893
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 141,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/14-sign-out/011-s11.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/14-sign-out/011-s11.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3932
+}

@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-desktop-handoff",
+  "fingerprint": "fnv1a64:700ea8fe6db8d5f0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "empty-proof",
+      "ok": true,
+      "elapsed_ms": 224,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/1157/macos-final-332d32c7/04-verify-start/001-empty-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "method-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 595
+    },
+    {
+      "id": "method-proof",
+      "ok": true,
+      "elapsed_ms": 129,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/1157/macos-final-332d32c7/04-verify-start/003-method-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "use-phone",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 368
+    },
+    {
+      "id": "qr-proof",
+      "ok": true,
+      "elapsed_ms": 106,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/1157/macos-final-332d32c7/04-verify-start/005-qr-proof.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/1157/macos-final-332d32c7/04-verify-start/001-empty-proof.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/1157/macos-final-332d32c7/04-verify-start/003-method-proof.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/1157/macos-final-332d32c7/04-verify-start/005-qr-proof.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1424
+}

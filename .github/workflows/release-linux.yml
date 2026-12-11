@@ -1,0 +1,176 @@
+name: Linux Release Packages
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag; the leading v is optional
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional release tag (otherwise the app version plus -pr)
+        type: string
+  # No pull-request trigger: a pull request runs no builds (docs/CI.md). nsh.yml calls this workflow, with an empty
+  # tag and no secrets, in the nightly run of main and in a manual run whose suites include `build`. It only builds,
+  # smoke-tests and keeps the packages as workflow artifacts; release.yml is what publishes them.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-linux-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: '1.99.0'
+  CARGO_INCREMENTAL: '0'
+  # bir-core compiles Google's OAuth client in (option_env!). No build carries it unless the repository variable
+  # STORE_GMAIL is exactly 1 (owner, 2026-11-28: 1.0.0 ships no Google client; the name predates it governing every
+  # build). Gmail sign-in returns after 1.0.0 with native clients that hold no secret, and this switch's
+  # secret-passing "on" branch is removed then.
+  GOOGLE_CLIENT_ID: ${{ vars.STORE_GMAIL == '1' && secrets.GOOGLE_CLIENT_ID || '' }}
+  GOOGLE_CLIENT_SECRET: ${{ vars.STORE_GMAIL == '1' && secrets.GOOGLE_CLIENT_SECRET || '' }}
+  BUWIZ_NO_KEYCHAIN: '1'
+  EBIR_TEST_ENV: '1'
+  BIR_AUTH_BYPASS: '1'
+  BIR_SFTP_DRY_RUN: '1'
+
+jobs:
+  build-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: buwiz-forms
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: buwiz-forms
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+      - name: Check out NSH beside buwiz-forms
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
+          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
+          path: nsh
+          persist-credentials: false
+      - name: Install system dependencies
+        run: |
+          sudo bash scripts/ci/apt_update.sh
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config perl python3 clang libclang-dev \
+            libgtk-4-dev libwebkitgtk-6.0-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            libdbus-1-dev libssl-dev xvfb xauth at-spi2-core libxtst6 rpm zstd
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+      - name: Install huacnlee/cargo
+        uses: ./buwiz-forms/.github/actions/cargo
+        with:
+          cache: buwiz-nsh-release-linux
+          lockfiles: buwiz-forms/nsh/Cargo.lock
+      - name: Cache NSH command line
+        uses: actions/cache@v4
+        id: nsh-cli
+        with:
+          path: ~/BuwizNsh/tools
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
+      - name: Build NSH command line
+        if: steps.nsh-cli.outputs.cache-hit != 'true'
+        working-directory: nsh
+        run: cargo install --locked --path crates/nsh-cli --root "$HOME/BuwizNsh/tools"
+      - name: Put NSH on PATH
+        run: echo "$HOME/BuwizNsh/tools/bin" >> "$GITHUB_PATH"
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check out formgen scripts from buwiz-forms-html
+        uses: actions/checkout@v4
+        with:
+          repository: hexuria/buwiz-forms-html
+          path: buwiz-forms/.ci-html
+          persist-credentials: false
+      - name: Verify frozen HTML and write build identity
+        run: |
+          python3 .ci-html/tools/formgen/freeze_html.py --verify --out html-frozen --index rules/index.json
+          python3 .ci-html/tools/formgen/stamp_frozen_names.py --check-all --html-root html-frozen --rules-root rules/forms --catalog .ci-html/tools/formgen/identity/catalog.json
+          python3 scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision ${{ github.sha }} --out assets/form-renderer-build-identity.json
+      - name: Resolve package version
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          app_version="$(python3 -c 'import json; print(json.load(open("nsh/nsh.json"))["version"])')"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            version="${RELEASE_TAG#v}"
+            test "$version" = "$app_version"
+          else
+            version="${app_version}-pr"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build Linux packages
+        run: packaging/linux/build-packages.sh --version "${{ steps.version.outputs.version }}" --target "${{ matrix.target }}" --out target/release-artifacts
+      - name: Check the Linux packages against STORE_GMAIL
+        # The detector's positive control first (it finds a planted id and secret), then every .tar.gz this job built:
+        # the .deb and .rpm carry the same binary. With the switch off they hold neither; with STORE_GMAIL=1, both.
+        env:
+          GMAIL_BUILT_IN: ${{ vars.STORE_GMAIL == '1' }}
+          HAS_CLIENT: ${{ secrets.GOOGLE_CLIENT_ID != '' && secrets.GOOGLE_CLIENT_SECRET != '' }}
+        run: |
+          python3 scripts/audit_google_client.py --self-test
+          expect=--absent
+          if [ "$GMAIL_BUILT_IN" = true ]; then
+            if [ "$HAS_CLIENT" != true ]; then
+              echo '::error title=Google OAuth client secrets are empty::STORE_GMAIL is 1 but GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is empty. Set both repository secrets, or unset STORE_GMAIL.'
+              exit 1
+            fi
+            expect=--present
+          fi
+          shopt -s nullglob
+          packages=(target/release-artifacts/*.tar.gz)
+          [ "${#packages[@]}" -gt 0 ] || { echo "No .tar.gz in target/release-artifacts" >&2; exit 1; }
+          for package in "${packages[@]}"; do
+            python3 scripts/audit_google_client.py "$expect" "$package"
+          done
+      - name: Smoke test Linux packages
+        timeout-minutes: 60
+        env:
+          # The runners' own mirror: archive.ubuntu.com stalled long enough from them to run out the time limit.
+          SMOKE_APT_MIRROR: http://azure.archive.ubuntu.com/ubuntu
+          # That mirror too has taken over 20 minutes for one container's packages. The containers share their
+          # downloads, so only the first one can be that slow: give it the time.
+          SMOKE_CONTAINER_TIMEOUT: "2400"
+        run: packaging/linux/smoke-test.sh --out target/release-artifacts --arch "${{ matrix.arch }}"
+      - name: Upload smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-smoke-${{ matrix.arch }}
+          path: buwiz-forms/target/linux-smoke/**
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release-${{ matrix.arch }}
+          if-no-files-found: error
+          path: buwiz-forms/target/release-artifacts/*

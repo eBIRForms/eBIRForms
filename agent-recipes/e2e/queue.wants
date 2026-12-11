@@ -1,0 +1,18 @@
+# Smoke 8, pre-send: Queue on the open return, in the dry-run test build only (the default suite never presses it).
+# Queue validates first: a 2551Q on a profile without the business start date and the annual income-tax election
+# stops at its prerequisite banners. So this recipe first records both through the banners' own Set buttons (each
+# opens the profile editor and returns to the form on save). The election is 8%: it makes Item 13 Not applicable
+# for a Q4 non-initial quarter. Then the remaining to-dos are answered in the form itself, and Check must report
+# no problems before the recipe stops with Queue visible and its confirm dialog unopened.
+wait_until fp-pill-list --timeout-ms 8000 --screenshot
+click fp-pill-list --screenshot
+click fp-nav-attention --screenshot
+type fp-frm2551Qv2018:telNo 09170000000
+type fp-txtEmail#occurrence-1 e2e@example.com
+click fp-frm2551Qv2018:taxTreaty_2 --screenshot
+click fp-frm2551Qv2018:taxRateNA --screenshot
+click fp-nav-0 --screenshot
+click fp-check
+wait_until fp-pill-count --timeout-ms 1000 --absent
+wait_until fp-queue --timeout-ms 5000 --screenshot
+wait_until queue-confirm --timeout-ms 1000 --absent

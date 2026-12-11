@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "name": "client-pin-logout-lock-linux",
+ "params": [],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "nb-menu-logout",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s3",
+   "op": "click",
+   "target": "nb-menu-logout"
+  },
+  {
+   "id": "s4",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 5000
+  }
+ ]
+}

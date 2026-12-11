@@ -1,0 +1,48 @@
+{
+ "v": 1,
+ "name": "verify-desktop-handoff",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "empty-proof",
+   "op": "assert",
+   "target": "verify-tin",
+   "screenshot": true
+  },
+  {
+   "id": "method-open",
+   "op": "click",
+   "target": "verify-tile-tin_id-add",
+   "needs": [
+    "empty-proof"
+   ]
+  },
+  {
+   "id": "method-proof",
+   "op": "assert",
+   "target": "verify-method",
+   "screenshot": true,
+   "needs": [
+    "method-open"
+   ]
+  },
+  {
+   "id": "use-phone",
+   "op": "click",
+   "target": "verify-use-phone",
+   "needs": [
+    "method-proof"
+   ]
+  },
+  {
+   "id": "qr-proof",
+   "op": "wait_until",
+   "target": "verify-handoff-qr",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "use-phone"
+   ]
+  }
+ ]
+}

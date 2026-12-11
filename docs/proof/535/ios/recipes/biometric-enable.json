@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "apple-proof-biometric-enable",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "press",
+      "target": "settings-biometric-switch"
+    }
+  ]
+}

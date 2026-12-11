@@ -1,0 +1,19 @@
+{
+  "$schema": "../../schema/v2/index.schema.json",
+  "schema_version": "2.0.0",
+  "snapshots": [
+    {
+      "rule_set_id": "2550q-v2024-p7.9.6.0",
+      "form_code": "2550Q",
+      "form_revision": "2024-04-01",
+      "official_package_version": "7.9.6.0",
+      "source_set_sha256": "b8b1512775773001887bfcaba7d4ee50c504591b3a6ad04e3fd5911012c7365e",
+      "path": "2550q-v2024-p7.9.6.0/rule-set.json",
+      "review_status": "candidate",
+      "profile_states": {
+        "official": "executable",
+        "filing_safe": "unresolved"
+      }
+    }
+  ]
+}
