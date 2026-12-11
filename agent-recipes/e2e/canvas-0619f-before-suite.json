@@ -22,7 +22,12 @@
    "name": "fill-0619f",
    "file": "canvas-0619f-fill.json",
    "required": true,
-   "needs_cli": "0.4.1"
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "windows": [
+     "withheld-yes"
+    ]
+   }
   },
   {
    "name": "sheet-0619f",
