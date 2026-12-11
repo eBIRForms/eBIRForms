@@ -211,11 +211,19 @@ def check(bundle: Path, package: str, version_code: int, target_sdk: int, gmail:
             actions = query.find("action")
             action = actions[0].get("name") if len(actions) == 1 else None
             data = query.find("data")
+            mime_type_attribute = {(ANDROID_NS, "mimeType")}
+            wrong_data_attributes = any(set(element.attributes) != mime_type_attribute for element in data)
             mime_types = {element.get("mimeType") for element in data}
             extra = [element.name for element in query.children if element.name not in {"action", "data"}]
-            if (action not in STORE_INTENT_QUERIES or len(actions) != 1 or extra or
+            if (action not in STORE_INTENT_QUERIES or len(actions) != 1 or extra or wrong_data_attributes or
                     mime_types != STORE_INTENT_QUERIES.get(action, set())):
-                shown = action or "no action"
+                if len(actions) == 1:
+                    shown = action
+                else:
+                    action_names = [element.get("name") or "<unnamed>" for element in actions]
+                    shown = f"{len(actions)} actions ({', '.join(action_names) or 'no names'})"
+                    if not actions:
+                        shown = "no action: " + shown
                 problems.append(f"intent query {shown} is not one of the store's PROCESS_TEXT and IMAGE_CAPTURE queries")
 
     # Every permission the manifest DEFINES is validated, requested or not: the only definition allowed at all is

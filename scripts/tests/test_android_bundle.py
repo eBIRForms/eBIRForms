@@ -388,6 +388,23 @@ class PermissionTests(unittest.TestCase):
         problems = self.check(manifest)
         self.assertTrue(any("no action" in p for p in problems), problems)
 
+    def test_a_process_text_query_with_a_scheme_in_data_is_refused(self):
+        intent = proto_element("intent", {}, [
+            proto_element("action", {"name": "android.intent.action.PROCESS_TEXT"}),
+            proto_element("data", {"mimeType": "text/plain", "scheme": "content"})])
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"], queries=[intent])
+        problems = self.check(manifest)
+        self.assertTrue(any("PROCESS_TEXT and IMAGE_CAPTURE" in p for p in problems), problems)
+
+    def test_an_intent_query_with_two_actions_names_their_count_and_names(self):
+        intent = proto_element("intent", {}, [
+            proto_element("action", {"name": "android.intent.action.PROCESS_TEXT"}),
+            proto_element("action", {"name": "android.media.action.IMAGE_CAPTURE"})])
+        manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"], queries=[intent])
+        problems = self.check(manifest)
+        self.assertTrue(any("2 actions" in p and "android.intent.action.PROCESS_TEXT" in p and
+                            "android.media.action.IMAGE_CAPTURE" in p for p in problems), problems)
+
     def test_a_third_unknown_permission_is_still_refused(self):
         manifest = proto_manifest(uses_permissions=["android.permission.INTERNET", "android.permission.CAMERA"])
         problems = self.check(manifest)

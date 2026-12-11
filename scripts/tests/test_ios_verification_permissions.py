@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CAMERA_PURPOSE = ("eBIRForms uses the camera only when you take a photo of your TIN ID, a government ID, "
                   "Form 2303 or a selfie to send for verification.")
 KIT_CAMERA_DEFAULT = "The app takes photos with the camera."
+# The App Store Connect privacy answers and the Play Data safety answers are kept in step with these declarations by hand, in the store answer sheets outside this repo.
 
 
 class IosVerificationPermissionTests(unittest.TestCase):
