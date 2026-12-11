@@ -22,7 +22,12 @@
    "name": "fill-0605",
    "file": "canvas-0605-fill.json",
    "required": true,
-   "needs_cli": "0.4.1"
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "macos": [
+     "sheets-type"
+    ]
+   }
   },
   {
    "name": "sheet-0605",
