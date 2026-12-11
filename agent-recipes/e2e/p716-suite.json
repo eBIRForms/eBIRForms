@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "Issue #716 proof: BIR Form 2551Q's print preview drawn on the NSH canvas, with the icon toolbar, the preview keys and the Form guide. Data-plane setup creates only the demo taxpayer and opens a scratch 2551Q draft; every later step drives the real windows. The HTML preview these shots are compared with comes from p718-suite run on main.",
+ "description": "Issue #716 proof: BIR Form 2551Q's print preview drawn on the NSH canvas, with the icon toolbar, the preview keys and the Form guide. Data-plane setup creates only the demo taxpayer and opens a scratch 2551Q draft; every later step drives the real windows. The HTML preview these shots are compared with comes from p718-suite run on main. The outline recipe is not required: gpui-agent 0.5.0 hovers an element's centre only, and the sheet's centre is not on a field, so it takes the pointer to a field by a drag inside the sheet.",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",
@@ -25,6 +25,16 @@
   {
    "name": "form-guide",
    "file": "p716-guide.json",
+   "required": true
+  },
+  {
+   "name": "outline",
+   "file": "p716-hover.json",
+   "required": false
+  },
+  {
+   "name": "info",
+   "file": "p716-info.json",
    "required": true
   }
  ]

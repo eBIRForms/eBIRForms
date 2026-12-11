@@ -238,32 +238,6 @@
    "needs": [
     "after-guide-off"
    ]
-  },
-  {
-   "id": "info",
-   "op": "click",
-   "target": "print-info",
-   "needs": [
-    "no-box-after"
-   ]
-  },
-  {
-   "id": "info-shown",
-   "op": "wait_until",
-   "target": "print-info-summary",
-   "timeout_ms": 5000,
-   "needs": [
-    "info"
-   ]
-  },
-  {
-   "id": "shot-info",
-   "op": "screenshot",
-   "path": "toolbar-info.png",
-   "target": "print-window",
-   "needs": [
-    "info-shown"
-   ]
   }
  ]
 }
