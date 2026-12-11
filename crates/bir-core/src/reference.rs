@@ -197,15 +197,23 @@ mod tests {
     ];
 
     fn zip_code(entry: &str) -> u32 {
-        entry[..4].parse().expect("a ZIP entry starts with four digits")
+        entry[..4]
+            .parse()
+            .expect("a ZIP entry starts with four digits")
     }
 
     fn entries_with_code<'a>(entries: &'a [String], code: &str) -> Vec<&'a str> {
-        entries.iter().filter(|entry| entry.starts_with(&format!("{code} - "))).map(String::as_str).collect()
+        entries
+            .iter()
+            .filter(|entry| entry.starts_with(&format!("{code} - ")))
+            .map(String::as_str)
+            .collect()
     }
 
     fn nondecreasing(entries: &[String]) -> bool {
-        entries.windows(2).all(|pair| zip_code(&pair[0]) <= zip_code(&pair[1]))
+        entries
+            .windows(2)
+            .all(|pair| zip_code(&pair[0]) <= zip_code(&pair[1]))
     }
 
     #[test]
@@ -233,19 +241,31 @@ mod tests {
     #[test]
     fn zip_entries_keep_their_reference_order() {
         let entries = get_all_zipcodes();
-        let first_low = entries.iter().position(|entry| zip_code(entry) < 1000).unwrap_or(entries.len());
+        let first_low = entries
+            .iter()
+            .position(|entry| zip_code(entry) < 1000)
+            .unwrap_or(entries.len());
         let (main, low) = entries.split_at(first_low);
         assert!(main.iter().all(|entry| zip_code(entry) >= 1000));
         assert!(low.iter().all(|entry| zip_code(entry) < 1000));
-        assert!(nondecreasing(main), "ZIP entries from 1000 up are not sorted by code");
-        assert!(nondecreasing(low), "ZIP entries below 1000 are not sorted by code");
+        assert!(
+            nondecreasing(main),
+            "ZIP entries from 1000 up are not sorted by code"
+        );
+        assert!(
+            nondecreasing(low),
+            "ZIP entries below 1000 are not sorted by code"
+        );
     }
 
     #[test]
     fn added_zip_entries_are_present() {
         let entries = get_all_zipcodes();
         for expected in REQUIRED_ZIP_ENTRIES {
-            assert!(entries.iter().any(|entry| entry == expected), "missing ZIP entry: {expected}");
+            assert!(
+                entries.iter().any(|entry| entry == expected),
+                "missing ZIP entry: {expected}"
+            );
         }
     }
 
@@ -253,7 +273,10 @@ mod tests {
     fn replaced_zip_entries_are_gone() {
         let entries = get_all_zipcodes();
         for removed in ["3511 - Gonzaga", "1820 - Cogeo"] {
-            assert!(!entries.iter().any(|entry| entry == removed), "replaced ZIP entry remains: {removed}");
+            assert!(
+                !entries.iter().any(|entry| entry == removed),
+                "replaced ZIP entry remains: {removed}"
+            );
         }
     }
 }
