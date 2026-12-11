@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "description": "Issue #716 proof: BIR Form 2551Q's print preview drawn on the NSH canvas, with the icon toolbar, the preview keys and the Form guide. Data-plane setup creates only the demo taxpayer and opens a scratch 2551Q draft; every later step drives the real windows. The HTML preview these shots are compared with comes from p718-suite run on main.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "p718-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "toolbar-and-keys",
+   "file": "p716-toolbar.json",
+   "required": true
+  },
+  {
+   "name": "form-guide",
+   "file": "p716-guide.json",
+   "required": true
+  }
+ ]
+}
