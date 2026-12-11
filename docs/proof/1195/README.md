@@ -42,7 +42,8 @@ Every boxed digit row matches HTML placement and slot alignment:
 - Page 2 Schedule 1 Row 1 & Totals (`AYALA LAND INC.`, `2,345,678.90`, `1,111,111.01`, `1,234,567.89`, `45,678.90`):
   ![Page 2 Schedule 1](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p2-sched1-row1.png)
 
-- **Page 1 Items 8, 10, 18C captions (, , )**: ![](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p1-captions-8-10-18c.png)
+- Page 1 Items 8, 10, 18C captions (`Seller's Name (`, `Contact Number (`, `Total Tax Credits/Payments (`):
+  ![Page 1 Captions 8, 10, 18C](https://raw.githubusercontent.com/eBIRForms/eBIRForms/ad3713545565f819635bf18b7ed16bf55f8ca81a/docs/proof/1195/crop-p1-captions-8-10-18c.png)
 
 ## Form guide captures
 
