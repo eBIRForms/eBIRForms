@@ -179,9 +179,22 @@ mod tests {
         assert_eq!(atc.rate, "5.0");
     }
 
-    /// Entries the ZIP audit adds or corrects. The full audit list joins this
-    /// slice when it arrives.
-    const REQUIRED_ZIP_ENTRIES: &[&str] = &["3513 - Gonzaga"];
+    /// Entries the ZIP audit adds or corrects.
+    const REQUIRED_ZIP_ENTRIES: &[&str] = &[
+        "3513 - Gonzaga",
+        "3507 - Alcala",
+        "3810 - Flora",
+        "6111 - Kabankalan",
+        "6052 - Bantayan",
+        "1640 - Cembo",
+        "1214 - Cembo",
+        "5816 - Sigma",
+        "9518 - Lake Sebu",
+        "7307 - Akbar",
+        "9629 - Mamasapano",
+        "3020 - Meycauayan",
+        "4114 - Dasmariñas",
+    ];
 
     fn zip_code(entry: &str) -> u32 {
         entry[..4].parse().expect("a ZIP entry starts with four digits")
@@ -233,6 +246,14 @@ mod tests {
         let entries = get_all_zipcodes();
         for expected in REQUIRED_ZIP_ENTRIES {
             assert!(entries.iter().any(|entry| entry == expected), "missing ZIP entry: {expected}");
+        }
+    }
+
+    #[test]
+    fn replaced_zip_entries_are_gone() {
+        let entries = get_all_zipcodes();
+        for removed in ["3511 - Gonzaga", "1820 - Cogeo"] {
+            assert!(!entries.iter().any(|entry| entry == removed), "replaced ZIP entry remains: {removed}");
         }
     }
 }
