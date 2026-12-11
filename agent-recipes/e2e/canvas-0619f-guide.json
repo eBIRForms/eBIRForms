@@ -54,8 +54,8 @@
    "op": "press",
    "target": "print-sheet-1",
    "within": {
-    "x": 290,
-    "y": 159
+    "x": 286,
+    "y": 163
    },
    "needs": [
     "after-on"
@@ -85,8 +85,8 @@
    "op": "press",
    "target": "print-sheet-1",
    "within": {
-    "x": 435,
-    "y": 158
+    "x": 422,
+    "y": 161
    },
    "needs": [
     "shot-dueday-print"
@@ -116,8 +116,8 @@
    "op": "press",
    "target": "print-sheet-1",
    "within": {
-    "x": 691,
-    "y": 329
+    "x": 663,
+    "y": 322
    },
    "needs": [
     "shot-amend-print"
@@ -126,7 +126,7 @@
   {
    "id": "lit-category",
    "op": "wait_until",
-   "target": "fp-highlight-1:5",
+   "target": "fp-highlight-1:6",
    "timeout_ms": 4000,
    "screenshot": true,
    "needs": [
@@ -143,24 +143,15 @@
    ]
   },
   {
-   "id": "scroll-lower",
-   "op": "scroll",
-   "target": "print-sheet",
-   "dy": 450,
-   "needs": [
-    "shot-category-print"
-   ]
-  },
-  {
    "id": "press-tax18a",
    "op": "press",
    "target": "print-sheet-1",
    "within": {
-    "x": 628,
-    "y": 563
+    "x": 604,
+    "y": 542
    },
    "needs": [
-    "scroll-lower"
+    "shot-category-print"
    ]
   },
   {
