@@ -1,10 +1,10 @@
 {
  "suite": "p716-video-suite",
  "target": "macos",
- "started": "20261211-043849",
- "out": "macos-20261211-043849",
+ "started": "20261211-105535",
+ "out": "macos-20261211-105535",
  "cli_version": "0.5.0",
- "app_commit": "f34a9843",
+ "app_commit": "20a2f4a9",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -30,14 +30,14 @@
   {
    "name": "setup-2551q-q2",
    "status": "pass",
-   "ms": 209,
+   "ms": 178,
    "note": null,
    "file": "agent-recipes/e2e/p718-setup.json"
   },
   {
    "name": "video",
    "status": "pass",
-   "ms": 15333,
+   "ms": 15217,
    "note": null,
    "file": "agent-recipes/e2e/p716-video.json"
   }
