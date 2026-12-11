@@ -9,6 +9,7 @@ import { toast } from "../../shell";
 import { AppButton, Dialog, Icon, PressCard, PressCell, Segmented, Text } from "../../ui";
 import { TOUCH } from "../../ui/look";
 import {
+  handoffPaperKinds,
   PAPER_LABEL,
   paperFromFile,
   requiredPaperKinds,
@@ -212,7 +213,11 @@ export function VerifyTinSection(props: {
     props.draft.patch({ handoffError: null });
     try {
       const tinFull = `${props.tin.replace(/\D/g, "")}00000`;
-      const kinds = required().filter((paper) => !props.draft.paper(paper));
+      const kinds = handoffPaperKinds(
+        required(),
+        props.draft.papers().map((paper) => paper.kind),
+        kind,
+      );
       const made = await bir.create_verification_handoff(tinFull, {
         ...props.draft.input(business(), props.registeredName.trim()),
         kinds,

@@ -52,6 +52,12 @@ export function visiblePaperKinds(type: TaxpayerKind, business: boolean): PaperK
   return requiredPaperKinds(type, business);
 }
 
+/** The kinds one phone hand-off accepts: every missing required paper, plus the tile it was opened from.
+ * The pressed tile belongs even when it is already filled (a replacement) or optional (National ID). */
+export function handoffPaperKinds(required: PaperKind[], present: PaperKind[], selected: PaperKind): PaperKind[] {
+  return [selected, ...required.filter((kind) => kind !== selected && !present.includes(kind))];
+}
+
 function revoke(paper: PaperDraft | undefined): void {
   if (paper?.previewUrl && !paper.previewUrl.startsWith("blob:never")) {
     try {

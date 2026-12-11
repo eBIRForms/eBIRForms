@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { bir } from "../../bir";
-import { createVerifyDraft, requiredPaperKinds, type PaperKind } from "./verification";
+import { createVerifyDraft, handoffPaperKinds, requiredPaperKinds, type PaperKind } from "./verification";
 
 const paper = (kind: PaperKind) => ({
   kind,
@@ -15,6 +15,13 @@ test("the verification kind decides the required papers", () => {
   expect(requiredPaperKinds("Individual", true)).toEqual(["form_2303", "government_id"]);
   expect(requiredPaperKinds("Corporation", true)).toEqual(["form_2303", "government_id", "authority"]);
   expect(requiredPaperKinds("Trust", true)).toEqual(["form_2303", "government_id", "authority"]);
+});
+
+test("a phone hand-off accepts missing required papers and the tile it was opened from", () => {
+  expect(handoffPaperKinds(["tin_id", "selfie"], [], "tin_id")).toEqual(["tin_id", "selfie"]);
+  expect(handoffPaperKinds(["tin_id", "selfie"], ["tin_id"], "tin_id")).toEqual(["tin_id", "selfie"]);
+  expect(handoffPaperKinds(["tin_id", "selfie"], ["tin_id", "selfie"], "national_id")).toEqual(["national_id"]);
+  expect(handoffPaperKinds(["tin_id", "selfie"], [], "national_id")).toEqual(["national_id", "tin_id", "selfie"]);
 });
 
 test("a partial draft names the missing paper and the paper to remove", () => {
