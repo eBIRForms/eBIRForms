@@ -54,37 +54,12 @@
    ]
   },
   {
-   "id": "manner-wait",
-   "op": "wait_until",
-   "target": "fp-frm0605:itemMannerOfPayment:1",
-   "timeout_ms": 10000,
-   "needs": [
-    "open-part2"
-   ]
-  },
-  {
-   "id": "manner-pick",
-   "op": "click",
-   "target": "fp-frm0605:itemMannerOfPayment:1",
-   "needs": [
-    "manner-wait"
-   ]
-  },
-  {
-   "id": "mode-pick",
-   "op": "click",
-   "target": "fp-frm0605:itemModeOfPayment:3",
-   "needs": [
-    "manner-pick"
-   ]
-  },
-  {
    "id": "tax19-wait",
    "op": "wait_until",
    "target": "fp-frm0605:txtTax19",
    "timeout_ms": 10000,
    "needs": [
-    "mode-pick"
+    "open-part2"
    ]
   },
   {
