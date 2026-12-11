@@ -3089,6 +3089,7 @@ mod tests {
     struct ServeShutdownGuard {
         client: gpui_agent::AgentClient,
         serve: Option<std::thread::JoinHandle<()>>,
+        detached: bool,
     }
 
     impl ServeShutdownGuard {
@@ -3098,6 +3099,7 @@ mod tests {
                     .with_timeout(std::time::Duration::from_secs(3))
                     .with_token("proof-token".to_owned()),
                 serve: Some(serve),
+                detached: false,
             }
         }
 
@@ -3122,6 +3124,7 @@ mod tests {
                     // Dropping the handle detaches the thread. A failed polling assertion must
                     // still report instead of hanging the whole test binary behind join().
                     let _ = self.serve.take();
+                    self.detached = true;
                     eprintln!(
                         "serve thread did not exit within 10 seconds after Shutdown; detaching it"
                     );
@@ -3793,6 +3796,11 @@ mod tests {
             let fast = std::time::Duration::from_millis(1);
             let quiet = std::time::Duration::from_millis(50);
             let fast_window = crate::agent::DRAIN_BUSY_WINDOW;
+            assert_eq!(
+                fast_window,
+                std::time::Duration::from_millis(500),
+                "the production fast-polling window stays 500 ms"
+            );
             let entries_since = |since_start: std::time::Instant| {
                 let all = super::recorded_intervals_for_test()
                     .lock()
@@ -3839,6 +3847,10 @@ mod tests {
 
             serve_guard.shutdown_and_join();
             wait_for_serve_exit(&outcome);
+            assert!(
+                !serve_guard.detached,
+                "the serve thread exited within the shutdown guard's deadline"
+            );
 
             // The uniform check starts after the first request; entries recorded while the
             // client waited for the server to bind are startup records, not request-loop proof.
