@@ -3083,6 +3083,51 @@ mod tests {
         }
     }
 
+    /// A serve under test is stopped even when the assertion that fails is one of the
+    /// polling waits: dropping the guard asks it to shut down and joins its thread.
+    struct ServeShutdownGuard {
+        addr: std::net::SocketAddr,
+        client: Option<gpui_agent::AgentClient>,
+        serve: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl ServeShutdownGuard {
+        fn new(addr: std::net::SocketAddr, serve: std::thread::JoinHandle<()>) -> Self {
+            Self {
+                addr,
+                client: None,
+                serve: Some(serve),
+            }
+        }
+
+        fn client(&mut self) -> &mut gpui_agent::AgentClient {
+            if self.client.is_none() {
+                self.client = Some(
+                    gpui_agent::AgentClient::connect(self.addr)
+                        .with_timeout(std::time::Duration::from_secs(3))
+                        .with_token("proof-token".to_owned()),
+                );
+            }
+            self.client.as_mut().unwrap()
+        }
+
+        fn shutdown_and_join(&mut self) {
+            if self.serve.is_none() {
+                return;
+            }
+            let _ = self.client().expect_ok(gpui_agent::Op::Shutdown);
+            if let Some(serve) = self.serve.take() {
+                let _ = serve.join();
+            }
+        }
+    }
+
+    impl Drop for ServeShutdownGuard {
+        fn drop(&mut self) {
+            self.shutdown_and_join();
+        }
+    }
+
     fn wait_for_serve_exit(
         outcome: &std::sync::Arc<std::sync::Mutex<Option<Result<(), std::process::ExitCode>>>>,
     ) {
@@ -3716,18 +3761,21 @@ mod tests {
             let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
+            let serve = std::thread::spawn(move || {
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
+            let mut serve_guard = ServeShutdownGuard::new(serve_addr.parse().unwrap(), serve);
             rx.recv().unwrap();
             let start = std::time::Instant::now();
-            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
-                .with_timeout(std::time::Duration::from_secs(3))
-                .with_token("proof-token".to_owned());
+            serve_guard.client = Some(
+                gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                    .with_timeout(std::time::Duration::from_secs(3))
+                    .with_token("proof-token".to_owned()),
+            );
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
             loop {
-                if client.expect_ok(Op::Hello).is_ok() {
+                if serve_guard.client().expect_ok(Op::Hello).is_ok() {
                     break;
                 }
                 assert!(
@@ -3736,62 +3784,90 @@ mod tests {
                 );
                 std::thread::sleep(std::time::Duration::from_millis(150));
             }
-            let first_at = std::time::Instant::now();
-            // A quiet spell well past the loop's 500 ms fast window, then one more request.
-            std::thread::sleep(std::time::Duration::from_millis(800));
-            assert!(
-                client.expect_ok(Op::Hello).is_ok(),
-                "positive control: the second request is answered"
-            );
-            let second_at = std::time::Instant::now();
-            // Let the fast window run before the shutdown ends the loop, or there is nothing
-            // to measure in it.
-            std::thread::sleep(std::time::Duration::from_millis(400));
-            let _ = client.expect_ok(Op::Shutdown);
-            wait_for_serve_exit(&outcome);
-
             let fast = std::time::Duration::from_millis(1);
             let quiet = std::time::Duration::from_millis(50);
-            let entries: Vec<(
-                std::time::Instant,
-                Option<std::time::Duration>,
-                std::time::Duration,
-            )> = {
+            let fast_window = std::time::Duration::from_millis(500);
+            let entries_since = |since_start: std::time::Instant| {
                 let all = super::drain_intervals_for_test()
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 all.iter()
-                    .filter(|(at, _, _)| *at >= start)
+                    .filter(|(at, _, _)| *at >= since_start)
                     .cloned()
-                    .collect()
+                    .collect::<Vec<_>>()
             };
+
+            let first_at = std::time::Instant::now();
+            let quiet_deadline = first_at + std::time::Duration::from_secs(10);
+            let quiet_between = loop {
+                if let Some(entry) = entries_since(start).into_iter().find(|(at, since, _)| {
+                    *at >= first_at && since.is_some_and(|since| since >= fast_window)
+                }) {
+                    break entry;
+                }
+                assert!(
+                    std::time::Instant::now() < quiet_deadline,
+                    "the loop never recorded a quiet interval after the first request"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            };
+
             assert!(
-                entries.iter().any(|entry| entry.2 == fast
+                serve_guard.client().expect_ok(Op::Hello).is_ok(),
+                "positive control: the second request is answered"
+            );
+            let second_at = std::time::Instant::now();
+            let fast_deadline = second_at + std::time::Duration::from_secs(10);
+            let fast_after_second = loop {
+                if let Some(entry) = entries_since(start).into_iter().find(|(at, since, _)| {
+                    *at >= second_at && since.is_some_and(|since| since < fast_window)
+                }) {
+                    break entry;
+                }
+                assert!(
+                    std::time::Instant::now() < fast_deadline,
+                    "the loop never recorded a fast interval after the second request"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            };
+
+            serve_guard.shutdown_and_join();
+            wait_for_serve_exit(&outcome);
+
+            let entries = entries_since(start);
+            for (_, since, answer) in &entries {
+                if since.is_some_and(|since| since < fast_window) {
+                    assert_eq!(
+                        *answer, fast,
+                        "every entry inside the fast window uses the fast interval: {entries:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        *answer, quiet,
+                        "every entry outside the fast window uses the quiet interval: {entries:?}"
+                    );
+                }
+            }
+            assert!(
+                entries.iter().any(|entry| *entry == quiet_between
                     && entry.0 >= first_at
-                    && entry.0 <= first_at + std::time::Duration::from_millis(300)),
-                "fast polling right after the first request"
+                    && entry.0 < second_at),
+                "a quiet entry falls between the requests"
             );
             assert!(
-                entries.iter().any(|entry| entry.2 == fast
-                    && entry.0 >= second_at
-                    && entry.0 <= second_at + std::time::Duration::from_millis(300)),
-                "fast polling right after the second request"
-            );
-            let deep_quiet_start = first_at + std::time::Duration::from_millis(600);
-            let deep_quiet: Vec<_> = entries
-                .iter()
-                .filter(|(at, _, _)| {
-                    *at >= deep_quiet_start
-                        && *at <= first_at + std::time::Duration::from_millis(790)
-                })
-                .collect();
-            assert!(
-                !deep_quiet.is_empty(),
-                "the loop kept polling through the quiet spell"
+                entries.iter().any(|(at, since, answer)| {
+                    *at >= first_at
+                        && *at < second_at
+                        && since.is_some_and(|since| since < fast_window)
+                        && *answer == fast
+                }),
+                "a fast entry follows the first request"
             );
             assert!(
-                deep_quiet.iter().all(|(_, _, answer)| *answer == quiet),
-                "deep in the quiet spell every interval is the quiet one: {deep_quiet:?}"
+                entries
+                    .iter()
+                    .any(|entry| *entry == fast_after_second && entry.0 >= second_at),
+                "a fast entry follows the second request"
             );
         });
     }
