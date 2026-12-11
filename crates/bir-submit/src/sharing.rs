@@ -59,10 +59,17 @@ impl Submitter {
             }) if code == "account_practice" => return Ok(Vec::new()),
             other => other?,
         };
-        body["invites"]
-            .as_array()
-            .and_then(|items| items.iter().map(AccountInvite::parse).collect())
-            .ok_or_else(unreadable)
+        let items = body["invites"].as_array().ok_or_else(unreadable)?;
+        Ok(items
+            .iter()
+            .filter_map(|row| {
+                let invite = AccountInvite::parse(row);
+                if invite.is_none() {
+                    tracing::warn!("account invite row unreadable; leaving it out: {row}");
+                }
+                invite
+            })
+            .collect())
     }
 }
 
@@ -86,7 +93,10 @@ mod tests {
         });
         let answers = std::sync::Arc::new(std::sync::Mutex::new(vec![
             Answer::json(403, &practice),
-            Answer::json(200, &json!({"invites":[invite]})),
+            Answer::json(
+                200,
+                &json!({"invites":[{"registered_name":"missing its id"}, invite]}),
+            ),
         ]));
         let (url, seen) = serve(move |seen| {
             assert_eq!(seen.method, "GET");

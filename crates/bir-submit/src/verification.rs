@@ -15,6 +15,29 @@ use crate::tins::{AccountTin, TinStatus};
 pub const MAX_PAPER_BYTES: usize = 10 * 1024 * 1024;
 pub(crate) const PROFILE_PATH: &str = "/api/tax-profiles";
 
+/// Every verification paper kind the account API defines. Keeping this list
+/// client-side also keeps a bad kind out of the document path.
+pub const PAPER_KINDS: [&str; 6] = [
+    "tin_id",
+    "selfie",
+    "national_id",
+    "form_2303",
+    "government_id",
+    "authority",
+];
+
+/// Whether `kind` is one of the API's verification paper kinds.
+pub fn verification_paper_kind(kind: &str) -> bool {
+    PAPER_KINDS.contains(&kind)
+}
+
+fn invalid_paper_kind() -> PaperError {
+    PaperError::Other {
+        code: "wrong_documents".into(),
+        message: "This paper does not belong to TIN verification.".into(),
+    }
+}
+
 /// One paper a profile row holds, as the server lists it (never its bytes).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaxProfileDocument {
@@ -344,6 +367,9 @@ impl Submitter {
         if self.login().is_none() {
             return Err(PaperError::SignedOut);
         }
+        if !verification_paper_kind(&paper.kind) {
+            return Err(invalid_paper_kind());
+        }
         if paper.bytes.len() > MAX_PAPER_BYTES {
             return Err(PaperError::Other {
                 code: "file_too_big".into(),
@@ -375,6 +401,9 @@ impl Submitter {
     ) -> Result<(), PaperError> {
         if self.login().is_none() {
             return Err(PaperError::SignedOut);
+        }
+        if !verification_paper_kind(kind) {
+            return Err(invalid_paper_kind());
         }
         self.bearer_send(
             reqwest::Method::DELETE,
@@ -693,5 +722,35 @@ mod tests {
         let seen = seen.lock().unwrap();
         assert_eq!(seen[0].header("content-type"), Some("image/png"));
         assert_eq!(seen[0].body.as_bytes(), &[1, 2, 3]);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn paper_writes_and_removals_refuse_a_kind_outside_the_api_before_any_call() {
+        let (url, seen) = serve(|_seen| {
+            Answer::json(
+                500,
+                &json!({"error":{"code":"unexpected","message":"Unexpected request."}}),
+            )
+        });
+        let app = submitter(&url, true, Vec::new());
+        let bad_put = app
+            .put_account_tax_profile_document(
+                "row-1",
+                &TaxProfilePaper {
+                    kind: "../selfie".into(),
+                    filename: "id.png".into(),
+                    content_type: "image/png".into(),
+                    bytes: vec![1],
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(bad_put.code(), "wrong_documents");
+        let bad_delete = app
+            .delete_account_tax_profile_document("row-1", "selfie/../../x")
+            .await
+            .unwrap_err();
+        assert_eq!(bad_delete.code(), "wrong_documents");
+        assert!(seen.lock().unwrap().is_empty(), "no call was made");
     }
 }

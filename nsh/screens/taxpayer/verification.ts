@@ -68,7 +68,7 @@ function revoke(paper: PaperDraft | undefined): void {
   }
 }
 
-type PaperSink = { state: () => VerifyState; setPaper: (paper: PaperDraft) => void };
+type PaperSink = { state: () => VerifyState; setPaper: (paper: PaperDraft) => void; patch: (part: Partial<VerifyState>) => void };
 let activePaperSink: PaperSink | null = null;
 
 /** One screen's verification draft. */
@@ -284,6 +284,13 @@ export function agentVerificationPaper(kind: PaperKind, filename: string, conten
   return true;
 }
 
+
+/** Test-only account-row marker for switch-retry tests; the real app gets it only from a hand-off answer. */
+export function agentVerificationProfileId(profileId: string): boolean {
+  if (!activePaperSink) return false;
+  activePaperSink.patch({ profileId });
+  return true;
+}
 
 /** Test-only phone side of the real loopback hand-off: PUT the bytes to the link the open draft shows; polling marks them. */
 export async function agentVerificationPhonePaper(kind: PaperKind, contentType: string, dataBase64: string): Promise<boolean> {

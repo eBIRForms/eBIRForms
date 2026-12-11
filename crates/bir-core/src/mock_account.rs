@@ -289,8 +289,9 @@ struct State {
     review_posts: HashMap<String, Vec<Instant>>,
     handoff_posts: HashMap<String, Vec<Instant>>,
     handoff_reads: HashMap<String, Vec<Instant>>,
-    /// The latest hand-off of each claim id.
-    handoffs: HashMap<String, ClaimHandoff>,
+    /// The latest hand-off of each `(account, claim id)`: ids are deterministic
+    /// in the loopback mock, so the account belongs in the key.
+    handoffs: HashMap<(String, String), ClaimHandoff>,
     /// `POST /api/tickets` calls, answered or refused.
     ticket_posts: usize,
     /// `POST /api/v2/submissions` calls, answered or refused. The practice proof expects zero.
@@ -2478,9 +2479,12 @@ fn delete_profile(r: &Request, state: &mut State, id: &str) -> Response {
             "This TIN cannot be removed while it is active.",
         );
     }
-    let claim_id = state.claims[index].id.clone();
+    let handoff_key = (
+        state.claims[index].account.clone(),
+        state.claims[index].id.clone(),
+    );
     state.claims.remove(index);
-    state.handoffs.remove(&claim_id);
+    state.handoffs.remove(&handoff_key);
     Response {
         status: 204,
         kind: "application/json",
@@ -2643,36 +2647,43 @@ fn send_profile_for_review(r: &Request, state: &mut State, id: &str) -> Response
         return refused;
     }
     let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
-    let mut name_changed = false;
-    if let Some(name) = body.get("registered_name").and_then(Value::as_str) {
-        let name = name.trim();
-        if !name.is_empty() && name != state.claims[index].registered_name {
-            state.claims[index].registered_name = name.to_owned();
-            name_changed = true;
+    let changed_name = body
+        .get("registered_name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && *name != state.claims[index].registered_name)
+        .map(str::to_owned);
+    {
+        let claim = &state.claims[index];
+        for required in required_kinds(&claim.kind) {
+            if !claim
+                .documents
+                .iter()
+                .any(|document| document.kind == *required)
+            {
+                let (code, sentence) = match *required {
+                    "tin_id" => ("need_tin_id", "Add a photo or PDF of the TIN ID."),
+                    "selfie" => ("need_selfie", "Add a selfie."),
+                    "form_2303" => ("need_2303", "Add a photo or PDF of Form 2303."),
+                    _ => ("need_id", "Add a photo or PDF of a government ID."),
+                };
+                return api_error(409, code, sentence);
+            }
+        }
+        if matches!(claim.state, TinState::NeedsFix { .. })
+            && !claim.fix_changed
+            && changed_name.is_none()
+        {
+            return api_error(
+                409,
+                "fix_needs_change",
+                "Change a paper or the name before sending it again.",
+            );
         }
     }
     let claim = &mut state.claims[index];
-    for required in required_kinds(&claim.kind) {
-        if !claim
-            .documents
-            .iter()
-            .any(|document| document.kind == *required)
-        {
-            let (code, sentence) = match *required {
-                "tin_id" => ("need_tin_id", "Add a photo or PDF of the TIN ID."),
-                "selfie" => ("need_selfie", "Add a selfie."),
-                "form_2303" => ("need_2303", "Add a photo or PDF of Form 2303."),
-                _ => ("need_id", "Add a photo or PDF of a government ID."),
-            };
-            return api_error(409, code, sentence);
-        }
-    }
-    if matches!(claim.state, TinState::NeedsFix { .. }) && !claim.fix_changed && !name_changed {
-        return api_error(
-            409,
-            "fix_needs_change",
-            "Change a paper or the name before sending it again.",
-        );
+    if let Some(name) = changed_name {
+        claim.registered_name = name;
     }
     claim.state = TinState::Pending;
     claim.fix_changed = false;
@@ -2743,7 +2754,10 @@ fn create_handoff(r: &Request, state: &mut State, id: &str) -> Response {
         token: handoff_token.clone(),
         kinds,
     };
-    state.handoffs.insert(id.to_owned(), handoff);
+    state.handoffs.insert(
+        (state.claims[index].account.clone(), id.to_owned()),
+        handoff,
+    );
     let url = format!("{}/handoff/{}", account_origin(r, state), handoff_token);
     json_response(
         201,
@@ -2752,14 +2766,14 @@ fn create_handoff(r: &Request, state: &mut State, id: &str) -> Response {
 }
 
 fn get_handoff(r: &Request, state: &mut State, id: &str) -> Response {
-    let (session, _, _) = match own_profile(r, state, id) {
+    let (session, account, _) = match own_profile(r, state, id) {
         Ok(found) => found,
         Err(response) => return response,
     };
     if let Some(refused) = write_limited(state, &session, "handoff_read") {
         return refused;
     }
-    let Some(handoff) = state.handoffs.get_mut(id) else {
+    let Some(handoff) = state.handoffs.get_mut(&(account, id.to_owned())) else {
         return api_error(404, "not_found", "This tax profile has no phone link.");
     };
     if handoff.expires_at <= unix_now() && handoff.state != "done" {
@@ -2786,11 +2800,11 @@ fn phone_handoff_endpoint(r: &Request, state: &mut State, path: &str) -> Respons
         ["", "handoff", token, kind] => (*token, Some(*kind)),
         _ => return oauth(404, "not_found", "no such endpoint"),
     };
-    let Some((claim_id, handoff)) = state
+    let Some(((account, claim_id), handoff)) = state
         .handoffs
         .iter_mut()
         .find(|(_, handoff)| handoff.token == token)
-        .map(|(id, handoff)| (id.clone(), handoff))
+        .map(|(key, handoff)| (key.clone(), handoff))
     else {
         return html(
             "<h1>This link no longer works.</h1><p>Make a new one on your computer.</p>".into(),
@@ -2825,7 +2839,11 @@ fn phone_handoff_endpoint(r: &Request, state: &mut State, path: &str) -> Respons
             "This paper does not belong to this kind of TIN.",
         );
     }
-    let Some(index) = state.claims.iter().position(|claim| claim.id == claim_id) else {
+    let Some(index) = state
+        .claims
+        .iter()
+        .position(|claim| claim.account == account && claim.id == claim_id)
+    else {
         return api_error(404, "not_found", "This tax profile was not found.");
     };
     if !profile_is_open(&state.claims[index]) {
@@ -2865,7 +2883,7 @@ fn phone_handoff_endpoint(r: &Request, state: &mut State, path: &str) -> Respons
     claim.documents.retain(|held| held.kind != kind);
     claim.documents.push(document);
     claim.fix_changed = true;
-    if let Some(handoff) = state.handoffs.get_mut(&claim_id) {
+    if let Some(handoff) = state.handoffs.get_mut(&(account, claim_id)) {
         if !handoff.received.iter().any(|received| received == kind) {
             handoff.received.push(kind.to_owned());
         }
@@ -4733,6 +4751,120 @@ mod tests {
                 refused.to_string(),
                 "Your account has 20 TINs waiting to be verified. Verify or remove one on your account first."
             );
+        }
+
+        /// Two accounts can hold the mock's deterministic row id. A phone upload
+        /// still lands only on the account whose hand-off link was opened.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_phone_handoff_writes_the_row_of_its_own_account() {
+            let server = server(MockOptions::default()).await;
+            let other = "other@example.test";
+            let make = |email: &str| {
+                let url = format!("{}/api/tax-profiles", server.url());
+                let token = server.app_token(email);
+                async move {
+                    raw(
+                        reqwest::Method::POST,
+                        &url,
+                        &token,
+                        Some(json!({"kind":"personal","tin":"00012345500000","registered_name":"SAME ROW"})),
+                    )
+                    .await
+                }
+            };
+            let (_, _, other_created) = make(other).await;
+            let (_, _, owner_created) = make(EMAIL).await;
+            assert_eq!(
+                other_created["profile"]["id"],
+                owner_created["profile"]["id"]
+            );
+            let id = owner_created["profile"]["id"].as_str().unwrap().to_owned();
+            let owner_token = server.app_token(EMAIL);
+            let handoff_url = format!("{}/api/tax-profiles/{id}/handoff", server.url());
+            let (status, _, answer) = raw(
+                reqwest::Method::POST,
+                &handoff_url,
+                &owner_token,
+                Some(json!({"kinds":["tin_id"]})),
+            )
+            .await;
+            assert_eq!(status, 201, "{answer}");
+            let phone = answer["handoff"]["url"].as_str().unwrap().to_owned();
+            // The answer displays the account-site origin, as the real QR link
+            // does. The test phone uses the same loopback path instead.
+            let path = &phone[phone.find("/handoff/").expect("the hand-off path")..];
+            let uploaded = reqwest::Client::new()
+                .put(format!("{}{path}/tin_id", server.url()))
+                .body(b"\x89PNG\r\n\x1a\n".to_vec())
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(uploaded.status(), 200);
+
+            let owner_read = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/tax-profiles/{id}", server.url()),
+                &owner_token,
+                None,
+            )
+            .await
+            .2;
+            let other_read = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/tax-profiles/{id}", server.url()),
+                &server.app_token(other),
+                None,
+            )
+            .await
+            .2;
+            assert_eq!(
+                owner_read["profile"]["verification"]["documents"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                1,
+                "{owner_read}"
+            );
+            assert_eq!(
+                other_read["profile"]["verification"]["documents"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                0,
+                "{other_read}"
+            );
+        }
+
+        /// A refused send-for-review validates first: even a valid name change
+        /// in its body is not stored when a required paper is missing.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_refused_send_for_review_does_not_store_the_new_name() {
+            let server = server(MockOptions::default()).await;
+            let token = server.app_token(EMAIL);
+            let created = raw(
+                reqwest::Method::POST,
+                &format!("{}/api/tax-profiles", server.url()),
+                &token,
+                Some(json!({"kind":"personal","tin":"00012345500000","registered_name":"ORIGINAL NAME"})),
+            )
+            .await
+            .2;
+            let id = created["profile"]["id"].as_str().unwrap();
+            let (status, _, answer) = raw(
+                reqwest::Method::POST,
+                &format!("{}/api/tax-profiles/{id}/send-for-review", server.url()),
+                &token,
+                Some(json!({"registered_name":"CHANGED NAME"})),
+            )
+            .await;
+            assert_eq!(status, 409, "{answer}");
+            assert_eq!(answer["error"]["code"], "need_tin_id");
+            let row = server
+                .tins_of(EMAIL)
+                .into_iter()
+                .find(|(_, tin, _, _)| tin == "000-123-455-00000")
+                .expect("the created row");
+            assert_eq!(row.2, "ORIGINAL NAME");
         }
 
         /// Past 10 adds a sign-in is refused `429 rate_limited` with `Retry-After`, whatever came of the tries.

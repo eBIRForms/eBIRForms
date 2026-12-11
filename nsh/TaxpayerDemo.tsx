@@ -15,6 +15,7 @@ import "./theme/fonts";
 import { bir } from "./bir";
 import { createDemoTaxpayer, DEMO, installFakeTins, warmForms, type FakeActivateKind, type FakeTinsKind } from "./bir/testing";
 import { ProfileExportCard } from "./screens/taxpayer";
+import { agentVerificationPaper, agentVerificationProfileId, createVerifyDraft, setFailedVerification } from "./screens/taxpayer/verification";
 import { Shell } from "./shell/Shell";
 import { store } from "./shell/store";
 import { Text, Toaster } from "./ui";
@@ -52,6 +53,16 @@ interface Params {
   tinsFlipAfterActivate?: FakeTinsKind;
   /** An arbitrary refusal sentence activate_tin throws verbatim (the pass-through test). */
   refusalText?: string;
+  /** Fill the open New tax profile's two personal verification papers after the first paint (the verification navigation tests). */
+  verificationPapers?: boolean;
+  /** Mark that draft with this account-row id after the first paint. */
+  verificationProfileId?: string;
+  /** Answer create_verify_tin successfully without an account server. */
+  verifyCreateOk?: boolean;
+  /** Answer replace_verification_profile first as needs_website, then as deleted/recreated. */
+  replaceProfileRetry?: boolean;
+  /** Put a failed verification retry for the demo head TIN in window memory after the first paint. */
+  verificationFailure?: boolean;
 }
 
 if (/form=/.test(String((host.params as Params)?.start ?? ""))) warmForms();
@@ -100,6 +111,47 @@ function fakeTins(kind: NonNullable<Params["tins"]>, p: Params, readout: (line: 
   });
 }
 
+/** Verification seams inside the app's own bundle: the test file cannot reach the open screen's module state. */
+function installVerificationFixture(p: Params, bumpVerifyCreateCalls: () => void): void {
+  const fake = bir as unknown as Record<string, unknown>;
+  if (p.verifyCreateOk) {
+    fake.create_verify_tin = async () => {
+      bumpVerifyCreateCalls();
+      return {};
+    };
+  }
+  if (p.replaceProfileRetry) {
+    let calls = 0;
+    fake.replace_verification_profile = async () => {
+      calls += 1;
+      return calls === 1
+        ? { deleted: false, profile_id: null, needs_website: true, my_tins_url: null, error: "This TIN cannot be removed while it is active." }
+        : { deleted: true, profile_id: "row-2", needs_website: false, my_tins_url: null, error: null };
+    };
+  }
+  if (p.verificationPapers || p.verificationProfileId || p.verificationFailure) {
+    if (p.verificationFailure) {
+      setTimeout(() => {
+        const draft = createVerifyDraft();
+        draft.setPaper({ kind: "tin_id", filename: "tin.png", contentType: "image/png", size: 4, dataBase64: "AAAA" });
+        setFailedVerification({ draft, tinFull: "00012345300000", business: false });
+      }, 0);
+    }
+    let tries = 0;
+    const inject = () => {
+      tries += 1;
+      let ready = true;
+      if (p.verificationPapers) {
+        ready = agentVerificationPaper("tin_id", "tin.png", "image/png", "AAAA");
+        if (ready) agentVerificationPaper("selfie", "selfie.png", "image/png", "AAAA");
+      }
+      if (ready && p.verificationProfileId) ready = agentVerificationProfileId(p.verificationProfileId);
+      if (!ready && tries < 100) setTimeout(inject, 50);
+    };
+    if (p.verificationPapers || p.verificationProfileId) setTimeout(inject, 0);
+  }
+}
+
 function Demo() {
   const p = host.params as Params;
   if (p.demo !== false) seed(p);
@@ -107,6 +159,8 @@ function Demo() {
   if (typeof p.google === "boolean") fixGoogle(p.google);
   const tinsCalls = signal<string[]>([]);
   if (p.tins) fakeTins(p.tins, p, (line) => tinsCalls.set([...tinsCalls(), line]));
+  const verifyCreateCalls = signal(0);
+  installVerificationFixture(p, () => verifyCreateCalls.set(verifyCreateCalls() + 1));
   const ready = signal(!p.savedReturn);
   if (p.savedReturn) {
     const target = p.savedReturn;
@@ -151,6 +205,7 @@ function Demo() {
     <View class="flex-1">
       <If when={ready()}><Shell start={p.start} polling={false} /></If>
       <View class="absolute top-0 left-0" style={{ pointerEvents: "none", opacity: 0 }}>
+        <If when={p.verifyCreateOk}><Text>{`verify-create-calls:${verifyCreateCalls()}`}</Text></If>
         <Each of={tinsCalls()}>{(t) => <Text>{`tins ${t()}`}</Text>}</Each>
         <Each of={Object.keys(p.elections ?? {})} key={(y) => y}>
           {(y) => <Text>{`Election ${y()}: ${store.yearFacts(DEMO.tin, Number(y()))?.facts.income_tax_election ?? "Not set"}`}</Text>}

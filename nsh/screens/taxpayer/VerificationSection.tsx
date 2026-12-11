@@ -2,10 +2,9 @@
 // desktop file picker and phone hand-off QR. The draft object owns the bytes; this component only drives pickers.
 import type { JSX, ViewRef } from "nsh";
 import { cleanup, Clipboard, Image, Picker, platform, signal, View } from "nsh";
-import { Camera } from "nsh-extra";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { toast } from "../../shell";
+import { systemCameraAvailable, takeSystemCameraPhoto, toast } from "../../shell";
 import { AppButton, Dialog, Icon, PressCard, PressCell, Segmented, Text } from "../../ui";
 import { TOUCH } from "../../ui/look";
 import {
@@ -174,8 +173,8 @@ export function VerifyTinSection(props: {
   async function takeCamera(kind: PaperKind): Promise<void> {
     methodFor.set(null);
     try {
-      if (await Camera.available()) {
-        const photo = await Camera.takePhoto({ maxDimension: 2048, quality: 0.88 });
+      if (await systemCameraAvailable()) {
+        const photo = await takeSystemCameraPhoto({ maxDimension: 2048, quality: 0.88 });
         if (photo?.file) {
           await acceptFile(kind, photo.file, `${kind}.jpg`);
           return;

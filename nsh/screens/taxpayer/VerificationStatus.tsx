@@ -77,7 +77,15 @@ export function VerificationActionCard(): JSX.Element {
 /** Window-memory retry card after the local profile was created but its papers could not be sent. */
 export function VerificationFailureCard(): JSX.Element {
   const busy = signal(false);
-  const failure = () => failedVerification();
+  const openTinFull = () => {
+    const taxpayer = app.taxpayer();
+    const branch = app.branch();
+    return taxpayer && branch ? `${taxpayer.tin_root}${branch.code}` : "";
+  };
+  const failure = () => {
+    const current = failedVerification();
+    return current && current.tinFull === openTinFull() ? current : null;
+  };
 
   async function retry(): Promise<void> {
     const current = failure();

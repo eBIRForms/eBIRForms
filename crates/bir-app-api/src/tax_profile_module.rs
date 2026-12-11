@@ -8,7 +8,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bir_core::bir_submit::tins::{AccountTin, AccountTins, Next, TinKind, TinStatus};
-use bir_core::bir_submit::verification::{AccountTaxProfile, TaxProfileHandoff, TaxProfilePaper};
+use bir_core::bir_submit::verification::{
+    AccountTaxProfile, TaxProfileHandoff, TaxProfilePaper, verification_paper_kind,
+};
 use bir_core::bir_submit::{Submitter, TinKey};
 use bir_core::db::Database;
 use bir_core::forms::agent::AgentFormKind;
@@ -2317,6 +2319,11 @@ fn verification_setup(
                 .filter(|kind| !kind.is_empty())
                 .ok_or_else(|| HostError::new("Each verification paper needs a kind."))?
                 .to_owned();
+            if !verification_paper_kind(&kind) {
+                return Err(HostError::new(
+                    "This paper does not belong to TIN verification.",
+                ));
+            }
             let encoded = item
                 .get("data_base64")
                 .and_then(Value::as_str)
@@ -2344,17 +2351,22 @@ fn verification_setup(
             });
         }
     }
-    let kinds = input
-        .get("kinds")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut kinds = Vec::new();
+    if let Some(items) = input.get("kinds").and_then(Value::as_array) {
+        for item in items {
+            let kind = item
+                .as_str()
+                .map(str::trim)
+                .filter(|kind| !kind.is_empty())
+                .ok_or_else(|| HostError::new("Each verification hand-off kind needs a name."))?;
+            if !verification_paper_kind(kind) {
+                return Err(HostError::new(
+                    "This paper does not belong to TIN verification.",
+                ));
+            }
+            kinds.push(kind.to_owned());
+        }
+    }
     Ok(VerificationSetup {
         key,
         registered_name,
@@ -2374,20 +2386,28 @@ async fn ensure_verification_row(
         // afterwards must never send that row for review under the wrong TIN.
         match submitter.account_tax_profile(profile_id).await {
             Ok(row) if row.row.key == setup.key => return Ok(profile_id.clone()),
-            Ok(_) => {}
+            Ok(_) => {
+                // The hand-off row holds the person's papers and belongs to the
+                // old TIN. Never leave it on the account once the TIN changed.
+                match submitter.delete_account_tax_profile(profile_id).await {
+                    Ok(()) => {}
+                    Err(bir_core::bir_submit::PaperError::Server { status: 404, .. }) => {}
+                    Err(error) => return Err(error),
+                }
+            }
             Err(bir_core::bir_submit::PaperError::Server { status: 404, .. }) => {}
             Err(error) => return Err(error),
         }
     }
     // A retry after the first POST landed can find the row it already made;
     // creating it again would only answer tin_already_added.
-    if let Ok(read) = submitter.account_tins(0).await {
-        if let Some(row) = read.rows.iter().find(|row| row.key == setup.key) {
-            return Ok(row.id.clone());
-        }
+    if let Ok(read) = submitter.account_tins(0).await
+        && let Some(row) = read.rows.iter().find(|row| row.key == setup.key)
+    {
+        return Ok(row.id.clone());
     }
     let row = submitter
-        .create_account_tax_profile(setup.kind.clone(), &setup.key, &setup.registered_name, None)
+        .create_account_tax_profile(setup.kind, &setup.key, &setup.registered_name, None)
         .await?;
     Ok(row.id)
 }
@@ -2422,7 +2442,6 @@ fn create_verify_tin(
             submitter
                 .send_account_tax_profile_papers(&profile_id, &registered_name, &setup.papers)
                 .await
-                .map_err(|error| error)
         },
         |sent| match sent {
             Ok(profile) => Ok(crate::bir_module::json(verification_profile_json(&profile))),
@@ -2471,7 +2490,7 @@ fn replace_verification_profile(
                     answer["deleted"] = Value::Bool(true);
                     match submitter
                         .create_account_tax_profile(
-                            setup.kind.clone(),
+                            setup.kind,
                             &setup.key,
                             &setup.registered_name,
                             None,
@@ -2964,13 +2983,44 @@ mod tests {
         assert!(practice_verification_refusal(false).is_none());
     }
 
+    #[test]
+    fn verification_setup_refuses_a_kind_outside_the_real_api() {
+        let _turn = crate::open_room::room_test_turn();
+        setup();
+        add_juana();
+        against_the_account(|_mock| {
+            let png = data_encoding::BASE64.encode(b"\x89PNG\r\n\x1a\n");
+            let error = call_verb(
+                "create_verify_tin",
+                vec![
+                    json!("00012345300000"),
+                    json!({
+                        "business": false,
+                        "papers": [{"kind":"../selfie","filename":"id.png","content_type":"image/png","data_base64":png}],
+                    }),
+                ],
+            )
+            .expect_err("an unknown paper kind is refused");
+            assert_eq!(error, "This paper does not belong to TIN verification.");
+            let error = call_verb(
+                "create_verification_handoff",
+                vec![
+                    json!("00012345300000"),
+                    json!({"business": false, "kinds": ["selfie", "selfie/../../x"]}),
+                ],
+            )
+            .expect_err("an unknown hand-off kind is refused");
+            assert_eq!(error, "This paper does not belong to TIN verification.");
+        });
+    }
+
     /// A phone hand-off row is keyed to the TIN it was opened for. If the
     /// person edits the TIN afterwards, that row must not be sent for review:
     /// the new TIN gets its own row instead.
     #[test]
     fn create_verify_never_uses_a_handoff_row_of_another_tin() {
         use bir_core::mock_account::TinState;
-        let _turn = crate::session::test_turn();
+        let _turn = crate::open_room::room_test_turn();
         setup();
         add_juana();
         against_the_account(|mock| {
@@ -2993,14 +3043,9 @@ mod tests {
             assert_eq!(row["tin_root"], "000123453");
             assert_eq!(row["status"], "pending");
             let rows = mock.tins_of(email);
-            let wrong = rows
-                .iter()
-                .find(|(_, tin, _, _)| tin == "123-456-788-00000")
-                .expect("the original hand-off row");
-            assert_eq!(
-                wrong.3,
-                TinState::Unverified,
-                "the wrong TIN's row was sent"
+            assert!(
+                !rows.iter().any(|(_, tin, _, _)| tin == "123-456-788-00000"),
+                "the old TIN's hand-off row was removed with its papers"
             );
             let right = rows
                 .iter()

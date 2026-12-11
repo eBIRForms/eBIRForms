@@ -114,8 +114,9 @@ export function NewTaxpayerPage() {
       }
     } catch (error) {
       verifyDraft.patch({ error: errorText(error) });
+    } finally {
+      switching.set(false);
     }
-    switching.set(false);
   }
 
   function askType(type: Taxpayer["taxpayer_type"]): void {
@@ -183,7 +184,6 @@ export function NewTaxpayerPage() {
         await refreshTins(0);
         verifyDraft.patch({ sending: false });
         setFailedVerification(null);
-        replace("profile");
         toast(`${name} added and sent for review.`);
       } catch (e) {
         const text = errorText(e);
@@ -192,8 +192,8 @@ export function NewTaxpayerPage() {
         setFailedVerification({ draft: verifyDraft, tinFull: headTin, business: verifyingKind() });
         replace("profile");
         toast("Couldn't send for review. Try again.", "triangle-alert");
+        return;
       }
-      return;
     }
     if (cur.start !== "none") {
       const y = startYear(cur.start, cur.from ? store.taxYears(cur.from) : null);
