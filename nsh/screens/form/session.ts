@@ -19,7 +19,7 @@
 import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
 import { hasNativePreview, Print, printFlush } from "../print/native";
-import { noteFormPreviewKey, registerFormBridge, storedPreviewKey, type PreviewTarget } from "../print/focusBridge";
+import { registerFormBridge, storedPreviewKey, type PreviewTarget } from "../print/focusBridge";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -46,7 +46,7 @@ import { DATE_ERROR, formatIso, formatLongDate, formatMDY, isTwoDigitDate, oneDa
 import { dateRange } from "./dateRules";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
-import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, radioGroups, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -439,6 +439,8 @@ interface St {
   touched: Set<string>;
   showAll: boolean;
   previewOpen: boolean;
+  /** The keys of the previews this return's own Prints opened (a sample's is random; a stored return's is its row's). */
+  printed: Set<string>;
   overlay: Overlay;
   saveState: SaveState;
   electionReady: IncomeTaxElectionReadiness | null | undefined;
@@ -462,7 +464,7 @@ function freshState(target: FormTarget): St {
     messageKeys: {}, messageCounts: {}, rejected: {}, amountNotes: {}, notesShown: {}, unfixable: new Set(), dirtyBatch: null, boxMessages: {}, boxNotes: {}, formErrors: [], checkable: {}, electionAt: null, electionPick: null, electionSavedAt: null,
     profileRefreshed: false, dateErrors: {}, datesEdited: new Set(), pending: {}, rangeHeld: {}, forget: [], chosenFrom: {}, dirty: false,
     editSeq: 0, queueDropNote: null, validateSeq: 0, checking: false, removal: null, queueWarn: null, openParts: new Set(target.openParts ?? [0]), current: target.openParts?.[0] ?? 0,
-    touched: new Set(), showAll: false, previewOpen: false, overlay: null, saveState: { state: "idle" },
+    touched: new Set(), showAll: false, previewOpen: false, printed: new Set(), overlay: null, saveState: { state: "idle" },
     electionReady: undefined, moreOpen: new Set(),
   };
 }
@@ -557,6 +559,8 @@ export class FormSession {
   private previewDirty = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
+  /** Takes this page's bridge to the print preview away (focusBridge): set once the page has opened a return. */
+  private leaveBridge: (() => void) | null = null;
   private readyWaiters: (() => void)[] = [];
   private focusers = new Map<string, () => void>();
   private fastLane = { drafts: false };
@@ -1183,10 +1187,13 @@ export class FormSession {
     this.reopening = false;
     this.st.loading = false;
     this.takeOpened(r);
-    registerFormBridge({
+    // The page answers the print preview from its first return on: one bridge, whatever return it shows later.
+    this.leaveBridge ??= registerFormBridge({
       formCode: this.st.target.formCode,
-      // The stored return's preview is this page's without a Print: one that is still open finds the page made again.
-      storedKey: () => storedPreviewKey(this.st.draft),
+      // The stored return's preview is this page's without a Print (one that is still open finds the page made again),
+      // and so is a preview that a Print of the return it shows now opened. Both are read from the state of that
+      // return, so a preview of what the page showed before is not its own.
+      owns: (previewKey) => previewKey === storedPreviewKey(this.st.draft) || this.st.printed.has(previewKey),
       resolveCell: (cellId, writerKey) => this.resolvePreviewCell(cellId, writerKey),
       focusTarget: (target) => this.focusPreviewTarget(target),
     });
@@ -3793,16 +3800,11 @@ export class FormSession {
       return { groupId: `tin:${rowId}`, mode: "multi", rowId, focusKey: item.f?.[0]?.k };
     }
 
-    // Split-option charboxes (Calendar vs Fiscal): one box each, the same row on click. The focus key names
-    // the radio's own one-answer group — the first keeps "radio:<rowId>", a further group of a multi-group
-    // item takes the "-g<i>" suffix rows.tsx registers it under.
+    // Split-option charboxes (Calendar vs Fiscal, a row of checkboxes): one box each, the same row on click. The
+    // focus key names the control rows.tsx draws for the box: a radio's one-answer group, a checkbox's own box.
+    const option = splitOptionKey(item, rowId, resolvedKey);
+    if (option) return { groupId: `cell:${cellId}`, mode: "single", rowId, focusKey: option };
     const field = this.fieldOf.get(resolvedKey);
-    if (field && (field.t === "radio" || field.t === "chk") && (item.f || []).filter((f) => f.t === field.t).length > 1) {
-      const groups = radioGroups((item.f || []).filter((f) => f.t === "radio"));
-      const gi = groups.findIndex((g) => g.some((f) => f.k === resolvedKey));
-      const gid = groups.length > 1 && gi > 0 ? `${rowId}-g${gi}` : rowId;
-      return { groupId: `cell:${cellId}`, mode: "single", rowId, focusKey: `radio:${gid}` };
-    }
 
     // Year Ended MM/YYYY and one-date triples light up as one field.
     if (onePeriods(item).some((p) => [p.month.k, p.year.k, p.periodKey].includes(resolvedKey))
@@ -4687,7 +4689,7 @@ export class FormSession {
     if (s.sample) {
       try {
         const printed = bir.screen_form_print_sample(s.target.formCode, s.draft, s.pending, this.unlockedFor(s.pending));
-        noteFormPreviewKey(s.target.formCode, printed.preview_key);
+        s.printed.add(printed.preview_key);
         s.previewOpen = !hasNativePreview;
         if (hasSecondWindow) this.toast("Print preview opened. It follows your edits live.", "printer");
       } catch (e) {
@@ -4699,7 +4701,7 @@ export class FormSession {
     else if (s.editable && !this.ensureSaved()) return;
     try {
       const printed = bir.screen_form_print(s.target.formCode, s.draft!);
-      noteFormPreviewKey(s.target.formCode, printed.preview_key);
+      s.printed.add(printed.preview_key);
       s.previewOpen = !hasNativePreview;
       if (hasSecondWindow) this.toast("Print preview opened. It follows your edits live.", "printer");
     } catch (e) {
@@ -5331,7 +5333,9 @@ export class FormSession {
   /** The page goes: what is typed is flushed and, where autosave may, saved (a refusal is toasted); Undo and timers stop. */
   dispose() {
     if (this.disposed) return;
-    registerFormBridge(null);
+    // Only this page's bridge goes: a page beneath, or one made before this one went, keeps its own.
+    this.leaveBridge?.();
+    this.leaveBridge = null;
     this.retireRemovalUndo();
     this.leaveFocusedNow();
     const failed = this.finish();
