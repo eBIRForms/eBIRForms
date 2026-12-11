@@ -737,8 +737,9 @@ test("preview click mapping: a tick box among several names its own control, a r
   // Each answer is a key of the very control rows.tsx draws for that box: the focus and the pulse go by these keys.
   const controls = controlGroups(item, "3:2");
   for (const key of ["chkA", "chkB", "pickA", "pickB"]) {
-    const control = controls.find((c) => c.members.includes(key));
-    expect(control?.keys ?? []).toContain(splitOptionKey(item, "3:2", key));
+    const named = splitOptionKey(item, "3:2", key) ?? "";
+    expect(named).not.toBe("");
+    expect(controls.find((c) => c.members.includes(key))?.keys ?? []).toContain(named);
   }
   // A text box, a key the item does not have, and a lone tick box are no split options.
   expect(splitOptionKey(item, "3:2", "note")).toBe(null);
