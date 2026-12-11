@@ -49,6 +49,8 @@ interface Params {
   tinsOwnerFlipAfter?: number;
   /** The fake account_tins answer is delayed this long. */
   tinsDelayMs?: number;
+  /** The fake account_tins read never answers. */
+  tinsNeverAnswer?: boolean;
   /** After the first activate_tin call the list comes from this kind (the refusal-persistence test). */
   tinsFlipAfterActivate?: FakeTinsKind;
   /** An arbitrary refusal sentence activate_tin throws verbatim (the pass-through test). */
@@ -110,7 +112,7 @@ function fixGoogle(available: boolean) {
 function fakeTins(kind: NonNullable<Params["tins"]>, p: Params, readout: (line: string) => void): void {
   installFakeTins(bir as unknown as Record<string, unknown>, kind, p.activate, readout, {
     errorAfter: p.tinsErrorAfter,
-    ownerFlipAfter: p.tinsOwnerFlipAfter, delayMs: p.tinsDelayMs, flipToAfterActivate: p.tinsFlipAfterActivate,
+    ownerFlipAfter: p.tinsOwnerFlipAfter, delayMs: p.tinsDelayMs, neverAnswer: p.tinsNeverAnswer, flipToAfterActivate: p.tinsFlipAfterActivate,
     refusalText: p.refusalText,
   });
 }

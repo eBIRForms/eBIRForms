@@ -182,6 +182,24 @@ test("desktop: a successful send stays successful when the review list cannot be
   expect(app.texts()).not.toContain("Couldn't send for review. Try again.");
 });
 
+test("desktop: a successful send does not wait for the review list before Start from runs", async () => {
+  const app = await desk({ peer: true, verificationPapers: true, verifyCreateOk: true, tins: "error", tinsNeverAnswer: true });
+  await app.waitFor("id:new-tp-card");
+  await app.type("id:new-tp-tin", "000111320");
+  await app.type("id:new-tp-name", "Verified Immediate Copy");
+  await app.waitFor("id:verify-tile-tin_id-remove");
+  await app.waitFor("id:verify-tile-selfie-remove");
+  await app.press("id:new-tp-start-trigger");
+  await app.press("text:Same as a taxpayer I have…");
+  await app.press("id:new-tp-from-trigger");
+  await app.press("text:Sample Person");
+  await app.press("id:new-tp-save");
+  await app.waitFor("id:tp-form-1701Q");
+  await app.waitFor("text:Verified Immediate Copy added and sent for review.");
+  expect(app.texts()).toContain("verify-create-calls:1");
+  expect(app.texts()).toContain("tins account_tins(0)");
+});
+
 test("desktop: a failed copy start after a verified create is one toast", async () => {
   const app = await desk({ peer: true, verificationPapers: true, verifyCreateOk: true, startFromError: "The copy could not be applied." });
   await app.waitFor("id:new-tp-card");

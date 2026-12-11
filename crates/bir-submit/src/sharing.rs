@@ -30,13 +30,8 @@ pub struct AccountInvites {
     pub unreadable_count: usize,
 }
 
-fn unreadable_invite_log(index: usize, row: &Value) -> String {
-    let field = if row["id"].as_str().is_none() {
-        "id"
-    } else {
-        "row"
-    };
-    format!("account invite row {index} unreadable: {field} missing or bad; leaving it out")
+fn unreadable_invite_log(index: usize) -> String {
+    format!("account invite row {index} unreadable: id missing or bad; leaving it out")
 }
 
 impl AccountInvite {
@@ -86,7 +81,7 @@ impl Submitter {
                 let invite = AccountInvite::parse(row);
                 if invite.is_none() {
                     unreadable_count += 1;
-                    tracing::warn!("{}", unreadable_invite_log(index, row));
+                    tracing::warn!("{}", unreadable_invite_log(index));
                 }
                 invite
             })
@@ -107,11 +102,7 @@ mod tests {
 
     #[test]
     fn the_unreadable_invite_log_names_only_the_index_and_bad_field() {
-        let row = json!({
-            "registered_name":"SANTOS, ANA MARIE",
-            "inviter_email":"owner@example.com"
-        });
-        let line = unreadable_invite_log(3, &row);
+        let line = unreadable_invite_log(3);
         assert!(line.contains("row 3"));
         assert!(line.contains("id missing or bad"));
         assert!(!line.contains("owner@example.com"));

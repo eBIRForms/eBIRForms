@@ -11,7 +11,7 @@ use bir_core::bir_submit::tins::{AccountTin, AccountTins, Next, TinKind, TinStat
 use bir_core::bir_submit::verification::{
     AccountTaxProfile, TaxProfileHandoff, TaxProfilePaper, verification_paper_kind,
 };
-use bir_core::bir_submit::{Submitter, TinKey};
+use bir_core::bir_submit::{PaperError, Submitter, TinKey, TinsError};
 use bir_core::db::Database;
 use bir_core::forms::agent::AgentFormKind;
 use bir_core::forms::agent::carry;
@@ -2385,6 +2385,22 @@ fn verification_setup(
     })
 }
 
+fn verification_reread_error(error: TinsError) -> PaperError {
+    match error {
+        TinsError::SignedOut => PaperError::SignedOut,
+        TinsError::Offline => PaperError::Offline,
+        TinsError::Server { code, message } => PaperError::Other { code, message },
+        TinsError::Banned => PaperError::Other {
+            code: "account_banned".into(),
+            message: TinsError::Banned.to_string(),
+        },
+        TinsError::RateLimited { until } => PaperError::Other {
+            code: "rate_limited".into(),
+            message: TinsError::RateLimited { until }.to_string(),
+        },
+    }
+}
+
 async fn find_or_create_verification_row(
     submitter: std::sync::Arc<Submitter>,
     setup: &VerificationSetup,
@@ -2408,21 +2424,7 @@ async fn find_or_create_verification_row(
             let read = submitter
                 .account_tins(0)
                 .await
-                .map_err(|error| match error {
-                    bir_core::bir_submit::TinsError::SignedOut => {
-                        bir_core::bir_submit::PaperError::SignedOut
-                    }
-                    bir_core::bir_submit::TinsError::Offline => {
-                        bir_core::bir_submit::PaperError::Offline
-                    }
-                    bir_core::bir_submit::TinsError::Server { code, message } => {
-                        bir_core::bir_submit::PaperError::Other { code, message }
-                    }
-                    other => bir_core::bir_submit::PaperError::Other {
-                        code: "tin_list_unreadable".into(),
-                        message: other.to_string(),
-                    },
-                })?;
+                .map_err(verification_reread_error)?;
             if let Some(row) = read.rows.iter().find(|row| row.key == setup.key) {
                 return Ok(row.id.clone());
             }
@@ -3034,6 +3036,19 @@ mod tests {
             "This is a practice account: Buwiz never reviews its papers."
         );
         assert!(practice_verification_refusal(false).is_none());
+    }
+
+    #[test]
+    fn verification_reread_error_keeps_ban_and_rate_limit_codes() {
+        let banned = verification_reread_error(TinsError::Banned);
+        assert_eq!(banned.code(), "account_banned");
+        assert_eq!(banned.to_string(), "This Buwiz account is banned.");
+        let limited = verification_reread_error(TinsError::RateLimited { until: 123 });
+        assert_eq!(limited.code(), "rate_limited");
+        assert_eq!(
+            limited.to_string(),
+            "Buwiz asked to wait before your TINs are read again."
+        );
     }
 
     #[test]

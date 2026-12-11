@@ -191,7 +191,6 @@ export function NewTaxpayerPage() {
         toast(`Couldn't send for review. Try again.${cur.start !== "none" ? " The tax year was not added." : ""}`, "triangle-alert");
         return;
       }
-      await refreshTins(0).catch(() => null);
       verifyDraft.patch({ sending: false });
       setFailedVerification(null);
     }
@@ -209,7 +208,10 @@ export function NewTaxpayerPage() {
         }
         app.selectYear(y);
         replace("forms");
-        if (sentForReview) toast(`${name} added and sent for review.`);
+        if (sentForReview) {
+          void refreshTins(0).catch(() => null);
+          toast(`${name} added and sent for review.`);
+        }
         return;
       } catch (e) {
         startError = errorText(e);
@@ -217,6 +219,7 @@ export function NewTaxpayerPage() {
     }
     // In place of this form, not after it: the taxpayer exists now, and Back must not return to the form that made it.
     replace("forms", { addYear: true });
+    if (sentForReview) void refreshTins(0).catch(() => null);
     if (startError) {
       const added = sentForReview ? `${name} added and sent for review` : `${name} added`;
       toast(`${added}, but it did not start from your choice: ${startError}`, "triangle-alert");

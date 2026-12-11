@@ -94,7 +94,7 @@ export function installFakeTins(
   kind: FakeTinsKind,
   activateKind: FakeActivateKind | undefined,
   readout: (line: string) => void,
-  opts: { errorAfter?: number; ownerFlipAfter?: number; refusalText?: string; delayMs?: number; flipToAfterActivate?: FakeTinsKind } = {},
+  opts: { errorAfter?: number; ownerFlipAfter?: number; refusalText?: string; delayMs?: number; neverAnswer?: boolean; flipToAfterActivate?: FakeTinsKind } = {},
 ): void {
   const now = Math.floor(Date.now() / 1000);
   const root = DEMO.tinRoot.replaceAll("-", "");
@@ -133,6 +133,7 @@ export function installFakeTins(
   });
   bir.account_tins = async (maxAge: number) => {
     readout(`account_tins(${maxAge})`);
+    if (opts.neverAnswer) await new Promise(() => {});
     if (opts.delayMs) await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
     reads += 1;
     const k = flipped && opts.flipToAfterActivate ? opts.flipToAfterActivate : kind;
