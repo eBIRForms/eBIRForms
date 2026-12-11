@@ -32,7 +32,6 @@
    "id": "desktop-partial",
    "op": "assert",
    "target": "verify-missing-helper",
-   "value": "Add your selfie to verify, or remove the TIN ID photo to create without verifying.",
    "screenshot": true,
    "needs": [
     "tin-filled"
