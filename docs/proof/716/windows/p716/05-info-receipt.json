@@ -8,38 +8,38 @@
   {
    "id": "win",
    "ok": true,
-   "elapsed_ms": 112
+   "elapsed_ms": 93
   },
   {
    "id": "zoom-100",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 412
+   "elapsed_ms": 408
   },
   {
    "id": "settle-100",
    "ok": true,
-   "elapsed_ms": 4
+   "elapsed_ms": 3
   },
   {
    "id": "info",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 425
+   "elapsed_ms": 431
   },
   {
    "id": "info-shown",
    "ok": true,
-   "elapsed_ms": 117
+   "elapsed_ms": 96
   },
   {
    "id": "shot-info",
    "ok": true,
-   "elapsed_ms": 310,
+   "elapsed_ms": 288,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix716w2-evidence\\05-info\\shot-info-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\05-info\\shot-info-explicit.png"
    }
   }
  ],
- "elapsed_ms": 1382
+ "elapsed_ms": 1321
 }

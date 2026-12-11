@@ -1226,9 +1226,9 @@ const CANVAS_FORMS: &[&str] = &["0619F", "2551Q"];
 ///
 /// Nor do the canvases draw a document they cannot draw whole. They draw what the parser reads:
 /// captions, fields and rules. A document with other words in a sheet (a confirmed return's receipt
-/// page, a plain continuation table, the "Test send: not filed" strip), or with a flow sheet, whose
-/// height only an HTML layout gives, holds no sheets either: the window shows it as it did before
-/// the canvases, with nothing left out.
+/// page, a plain continuation table, the "Test send: not filed" strip), with a caption or a value the
+/// parser has no place for, or with a flow sheet, whose height only an HTML layout gives, holds no
+/// sheets either: the window shows it as it did before the canvases, with nothing left out.
 fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
     let kept = || SheetDocument {
         sheets: Vec::new(),
@@ -3563,11 +3563,27 @@ mod tests {
 
     /// A filled sheet as the host functions hand it over: a Folio form of two pages, prepared and made static.
     fn sheet_doc(fields: &[&str]) -> String {
+        sheet_doc_with(fields, |_, input| input)
+    }
+
+    /// The same sheet with each value in a cell of its page, where a print sheet holds its values: a document the
+    /// canvases draw whole.
+    fn sheet_doc_in_cells(fields: &[&str]) -> String {
+        sheet_doc_with(fields, |i, input| {
+            let top = 36 + 18 * i;
+            format!(
+                "<div class=\"c f\" id=\"c{i}\" style=\"left:36pt;top:{top}pt;width:288pt;height:14pt\">{input}</div>"
+            )
+        })
+    }
+
+    /// The sheet of `fields`, each value's input where `place` puts it on the first page.
+    fn sheet_doc_with(fields: &[&str], place: impl Fn(usize, String) -> String) -> String {
         let inputs: String = fields
             .iter()
             .enumerate()
             .map(|(i, value)| {
-                format!("<input type=\"text\" class=\"fi fh4\" id=\"f{i}\" value=\"{value}\">")
+                place(i, format!("<input type=\"text\" class=\"fi fh4\" id=\"f{i}\" value=\"{value}\">"))
             })
             .collect();
         let raw = format!(
@@ -4442,12 +4458,20 @@ mod tests {
 
     #[test]
     fn only_a_form_the_canvases_draw_is_parsed_for_them() {
-        let html = sheet_doc(&["Juana Santos"]);
-        // Forms in CANVAS_FORMS are drawn on canvases: their document names the form and has sheets.
+        let html = sheet_doc_in_cells(&["Juana Santos"]);
+        // Forms in CANVAS_FORMS are drawn on canvases: their document names the form and has sheets, the value on its page.
         for form in ["0619F", "2551Q"] {
             let drawn = sheet_document_for(form, &html);
             assert_eq!(drawn.form, form);
             assert!(!drawn.sheets.is_empty(), "{form:?} must be drawn on canvases");
+            let values: Vec<&str> = drawn
+                .sheets
+                .iter()
+                .flat_map(|sheet| &sheet.pages)
+                .flat_map(|page| &page.fields)
+                .map(|field| field.text.as_str())
+                .collect();
+            assert_eq!(values, ["Juana Santos"]);
         }
         // No other form is: a document without sheets, so its window keeps the web view's page or
         // the pictures. The same HTML shows that it is the form that decides.
@@ -4496,8 +4520,11 @@ mod tests {
 
     #[test]
     fn a_document_the_canvases_cannot_draw_whole_comes_without_sheets() {
-        let html = sheet_doc(&["Juana Santos"]);
+        let html = sheet_doc_in_cells(&["Juana Santos"]);
         assert!(!sheet_document_for("2551Q", &html).sheets.is_empty());
+        // A value outside any cell has no box on its page: the canvases would leave it out.
+        let loose = sheet_doc(&["Juana Santos"]);
+        assert!(sheet_document_for("2551Q", &loose).sheets.is_empty(), "a value with no place on its page");
         // The "Test send: not filed" strip is no caption and no field: the canvases would leave it out.
         let strip = html.replacen(
             "<div class=\"page",

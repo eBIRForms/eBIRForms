@@ -8,28 +8,28 @@
   {
    "id": "open",
    "ok": true,
-   "elapsed_ms": 947
+   "elapsed_ms": 418
   },
   {
    "id": "print",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 398
+   "elapsed_ms": 395
   },
   {
    "id": "win",
    "ok": true,
-   "elapsed_ms": 543
+   "elapsed_ms": 235
   },
   {
    "id": "sheet",
    "ok": true,
-   "elapsed_ms": 1683
+   "elapsed_ms": 1237
   },
   {
    "id": "no-guide",
    "ok": true,
-   "elapsed_ms": 52
+   "elapsed_ms": 60
   },
   {
    "id": "settle-fit",
@@ -39,41 +39,41 @@
   {
    "id": "shot-fit",
    "ok": true,
-   "elapsed_ms": 331,
+   "elapsed_ms": 329,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fixo-evidence\\02-other-form\\shot-fit-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-fit-explicit.png"
    }
   },
   {
    "id": "zoom-100",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 496
+   "elapsed_ms": 465
   },
   {
    "id": "settle-100",
    "ok": true,
-   "elapsed_ms": 3
+   "elapsed_ms": 2
   },
   {
    "id": "shot-100",
    "ok": true,
-   "elapsed_ms": 428,
+   "elapsed_ms": 302,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fixo-evidence\\02-other-form\\shot-100-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-100-explicit.png"
    }
   },
   {
    "id": "zoom-in",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 509
+   "elapsed_ms": 517
   },
   {
    "id": "zoom-in-2",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 598
+   "elapsed_ms": 544
   },
   {
    "id": "settle-110",
@@ -83,68 +83,68 @@
   {
    "id": "shot-110",
    "ok": true,
-   "elapsed_ms": 575,
+   "elapsed_ms": 303,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fixo-evidence\\02-other-form\\shot-110-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-110-explicit.png"
    }
   },
   {
    "id": "fit",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 421
+   "elapsed_ms": 439
   },
   {
    "id": "fit-info",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 407
+   "elapsed_ms": 572
   },
   {
    "id": "fit-info-shown",
    "ok": true,
-   "elapsed_ms": 65
+   "elapsed_ms": 67
   },
   {
    "id": "settle-fit-info",
    "ok": true,
-   "elapsed_ms": 1
+   "elapsed_ms": 2
   },
   {
    "id": "shot-fit-info",
    "ok": true,
-   "elapsed_ms": 334,
+   "elapsed_ms": 296,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fixo-evidence\\02-other-form\\shot-fit-info-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-fit-info-explicit.png"
    }
   },
   {
    "id": "fit-info-close",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 438
+   "elapsed_ms": 418
   },
   {
    "id": "fit-info-gone",
    "ok": true,
-   "elapsed_ms": 70
+   "elapsed_ms": 63
   },
   {
    "id": "fit-in",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 509
+   "elapsed_ms": 506
   },
   {
    "id": "fit-in-info",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 428
+   "elapsed_ms": 419
   },
   {
    "id": "fit-in-says",
    "ok": true,
-   "elapsed_ms": 60
+   "elapsed_ms": 68
   },
   {
    "id": "settle-fit-in",
@@ -154,58 +154,58 @@
   {
    "id": "shot-fit-in",
    "ok": true,
-   "elapsed_ms": 329,
+   "elapsed_ms": 316,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fixo-evidence\\02-other-form\\shot-fit-in-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-fit-in-explicit.png"
    }
   },
   {
    "id": "fit-in-close",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 425
+   "elapsed_ms": 403
   },
   {
    "id": "fit-in-gone",
    "ok": true,
-   "elapsed_ms": 70
+   "elapsed_ms": 63
   },
   {
    "id": "fit-again",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 413
+   "elapsed_ms": 432
   },
   {
    "id": "fit-out",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 407
+   "elapsed_ms": 389
   },
   {
    "id": "fit-out-info",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 423
+   "elapsed_ms": 424
   },
   {
    "id": "fit-out-says",
    "ok": true,
-   "elapsed_ms": 60
+   "elapsed_ms": 70
   },
   {
    "id": "settle-fit-out",
    "ok": true,
-   "elapsed_ms": 1
+   "elapsed_ms": 2
   },
   {
    "id": "shot-fit-out",
    "ok": true,
-   "elapsed_ms": 313,
+   "elapsed_ms": 307,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fixo-evidence\\02-other-form\\shot-fit-out-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-fit-out-explicit.png"
    }
   }
  ],
- "elapsed_ms": 11760
+ "elapsed_ms": 10084
 }

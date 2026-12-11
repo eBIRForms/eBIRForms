@@ -412,6 +412,23 @@ export function radioGroups(radios: SchemaField[]): SchemaField[][] {
   return order.map((key) => byKey.get(key) as SchemaField[]);
 }
 
+/**
+ * The control a preview click on the tick box `key` names, when the item draws several tick boxes of that kind (the
+ * split options the sheet prints as one box each: Calendar and Fiscal, a row of checkboxes). A radio's control is its
+ * one-answer group ("radio:<rowId>", a further group of a multi-group item "radio:<rowId>-g<i>", as rows.tsx registers
+ * them); a checkbox is a box of its own, by its own key. Null for any other key: no split option.
+ */
+export function splitOptionKey(it: SchemaItem, rowId: string, key: string): string | null {
+  const fs = it.f || [];
+  const field = fs.find((f) => f.k === key);
+  if (!field || (field.t !== "radio" && field.t !== "chk")) return null;
+  if (fs.filter((f) => f.t === field.t).length < 2) return null;
+  if (field.t === "chk") return key;
+  const groups = radioGroups(fs.filter((f) => f.t === "radio"));
+  const gi = groups.findIndex((g) => g.some((f) => f.k === key));
+  return `radio:${groups.length > 1 && gi > 0 ? `${rowId}-g${gi}` : rowId}`;
+}
+
 /** One visual control a row draws (rows.tsx's layout): a box, a radio group, a period, a date, a range, the TIN grid. */
 export interface ControlGroup {
   /** The keys a preview-click pulse can name for this control: a box's own key, a radio group's focus key
