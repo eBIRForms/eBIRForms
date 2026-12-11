@@ -53,3 +53,18 @@ Video: [guide-1604c.mp4](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f
   - `canvas-1604c-suite`: 4/4 pass ([receipt-after-sheet.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/9480ddfa5edc8c6e6f662fb0312b87dd52ea6fc2/docs/proof/1186/receipt-after-sheet.json), [receipt-after-guide.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/9480ddfa5edc8c6e6f662fb0312b87dd52ea6fc2/docs/proof/1186/receipt-after-guide.json))
   - `p718-suite`: 2/2 pass
   - `p716-other-suite`: 2/2 pass
+
+## Equal-Width 400% Boxed-Digit Crop Pairs
+
+- **Item 1 For the Year (`2026`)**:
+  ![Item 1 Year 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/91beb6ac08bc68698843bf027f1ce710293f2dcb/docs/proof/1186/crop-item1-year.png)
+- **Item 4 TIN (`000 / 123 / 453 / 00000`)**:
+  ![Item 4 TIN 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/91beb6ac08bc68698843bf027f1ce710293f2dcb/docs/proof/1186/crop-item4-tin.png)
+- **Item 5 RDO Code (`039`)**:
+  ![Item 5 RDO 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/91beb6ac08bc68698843bf027f1ce710293f2dcb/docs/proof/1186/crop-item5-rdo.png)
+- **Item 7A ZIP Code (`1100`)**:
+  ![Item 7A ZIP 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/91beb6ac08bc68698843bf027f1ce710293f2dcb/docs/proof/1186/crop-item7a-zip.png)
+- **Item 12 Overremittance Amount (`12,345.67`)**:
+  ![Item 12 Amount 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/91beb6ac08bc68698843bf027f1ce710293f2dcb/docs/proof/1186/crop-item12-amount.png)
+- **Part II January Month Row**:
+  ![Part II January Row 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/91beb6ac08bc68698843bf027f1ce710293f2dcb/docs/proof/1186/crop-part2-month-row.png)
