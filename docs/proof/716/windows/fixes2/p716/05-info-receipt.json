@@ -1,0 +1,45 @@
+{
+ "v": 1,
+ "ok": true,
+ "recipe": "e2e-p716-info",
+ "fingerprint": "fnv1a64:ee78c647f0c86672",
+ "session_reused": true,
+ "steps": [
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 108
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 392
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 3
+  },
+  {
+   "id": "info",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 443
+  },
+  {
+   "id": "info-shown",
+   "ok": true,
+   "elapsed_ms": 113
+  },
+  {
+   "id": "shot-info",
+   "ok": true,
+   "elapsed_ms": 291,
+   "result": {
+    "path": "~\\proof-logs\\zip1151\\fix2-716e-evidence\\05-info\\shot-info-explicit.png"
+   }
+  }
+ ],
+ "elapsed_ms": 1352
+}
