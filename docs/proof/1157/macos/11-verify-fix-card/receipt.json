@@ -8,18 +8,18 @@
     {
       "id": "fix-reason",
       "ok": true,
-      "elapsed_ms": 144,
+      "elapsed_ms": 128,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/11-verify-fix-card/001-fix-reason.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/11-verify-fix-card/001-fix-reason.png",
         "ok": true
       }
     },
     {
       "id": "fix-card",
       "ok": true,
-      "elapsed_ms": 128,
+      "elapsed_ms": 121,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/11-verify-fix-card/002-fix-card.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/11-verify-fix-card/002-fix-card.png",
         "ok": true
       }
     },
@@ -27,31 +27,31 @@
       "id": "fix-open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 602
+      "elapsed_ms": 562
     },
     {
       "id": "fix-kind-proof",
       "ok": true,
-      "elapsed_ms": 140,
+      "elapsed_ms": 158,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/11-verify-fix-card/004-fix-kind-proof.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/11-verify-fix-card/004-fix-kind-proof.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/11-verify-fix-card/001-fix-reason.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/11-verify-fix-card/001-fix-reason.png",
       "ok": true
     },
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/11-verify-fix-card/002-fix-card.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/11-verify-fix-card/002-fix-card.png",
       "ok": true
     },
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/11-verify-fix-card/004-fix-kind-proof.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/11-verify-fix-card/004-fix-kind-proof.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 1016
+  "elapsed_ms": 971
 }
