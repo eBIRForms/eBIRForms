@@ -8,30 +8,30 @@
     {
       "id": "s1",
       "ok": true,
-      "elapsed_ms": 6
+      "elapsed_ms": 9
     },
     {
       "id": "s2",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 719
+      "elapsed_ms": 745
     },
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 7
+      "elapsed_ms": 10
     },
     {
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 649
+      "elapsed_ms": 662
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 5
+      "elapsed_ms": 6
     }
   ],
-  "elapsed_ms": 1388
+  "elapsed_ms": 1434
 }

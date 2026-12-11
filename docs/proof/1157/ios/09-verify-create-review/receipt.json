@@ -8,9 +8,9 @@
     {
       "id": "all-wait",
       "ok": true,
-      "elapsed_ms": 125,
+      "elapsed_ms": 111,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/09-verify-create-review/001-all-wait.png",
+        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/09-verify-create-review/001-all-wait.png",
         "ok": true
       }
     },
@@ -18,27 +18,27 @@
       "id": "create",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 976
+      "elapsed_ms": 429
     },
     {
       "id": "review",
       "ok": true,
-      "elapsed_ms": 143,
+      "elapsed_ms": 252,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/09-verify-create-review/003-review.png",
+        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/09-verify-create-review/003-review.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/09-verify-create-review/001-all-wait.png",
+      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/09-verify-create-review/001-all-wait.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/09-verify-create-review/003-review.png",
+      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/09-verify-create-review/003-review.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 1245
+  "elapsed_ms": 794
 }

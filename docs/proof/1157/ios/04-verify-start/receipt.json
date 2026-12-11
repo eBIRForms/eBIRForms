@@ -8,18 +8,18 @@
     {
       "id": "empty-proof",
       "ok": true,
-      "elapsed_ms": 159,
+      "elapsed_ms": 142,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/04-verify-start/001-empty-proof.png",
+        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/04-verify-start/001-empty-proof.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-332d32c7/04-verify-start/001-empty-proof.png",
+      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/04-verify-start/001-empty-proof.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 159
+  "elapsed_ms": 142
 }

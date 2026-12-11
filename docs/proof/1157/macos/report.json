@@ -1,10 +1,10 @@
 {
  "suite": "verify-tin-create",
  "target": "macos",
- "started": "20261211-005550",
- "out": "/Users/devin/BuwizNsh/evidence/1157/macos-final-332d32c7",
+ "started": "20261211-031344",
+ "out": "/Users/devin/BuwizNsh/evidence/1157/macos-final-7a93c2d5",
  "cli_version": "0.6.0",
- "app_commit": "332d32c7",
+ "app_commit": "7a93c2d5",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -27,83 +27,83 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261211-005550-3e22f0d6",
- "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261211-005550-3e22f0d6/rooms/bbcdee47b5d62f121d6146d97eca2f14/bir_data.db",
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261211-031344-4179dd65",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261211-031344-4179dd65/rooms/4d1fd7cfc2eed9f27cf5fc20e9176849/bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock-fresh",
    "status": "pass",
-   "ms": 4836,
+   "ms": 5250,
    "note": null,
    "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
   },
   {
    "name": "setup-start",
    "status": "pass",
-   "ms": 567,
+   "ms": 1482,
    "note": null,
    "file": "agent-recipes/e2e/setup-start.wants"
   },
   {
    "name": "verify-fill",
    "status": "pass",
-   "ms": 7861,
+   "ms": 7719,
    "note": null,
    "file": "agent-recipes/e2e/verify-fill-desktop.wants"
   },
   {
    "name": "verify-start",
    "status": "pass",
-   "ms": 1447,
+   "ms": 1355,
    "note": null,
    "file": "agent-recipes/e2e/verify-desktop-handoff.json"
   },
   {
    "name": "verify-tin-paper",
    "status": "pass",
-   "ms": 67,
+   "ms": 73,
    "note": null,
    "file": "agent-recipes/e2e/verify-data-phone-tin.json"
   },
   {
    "name": "verify-partial",
    "status": "pass",
-   "ms": 8016,
+   "ms": 7988,
    "note": null,
    "file": "agent-recipes/e2e/verify-desktop-partial.json"
   },
   {
    "name": "verify-tin-paper-after-switch",
    "status": "pass",
-   "ms": 89,
+   "ms": 59,
    "note": null,
    "file": "agent-recipes/e2e/verify-data-paper-tin.json"
   },
   {
    "name": "verify-selfie-paper",
    "status": "pass",
-   "ms": 67,
+   "ms": 81,
    "note": null,
    "file": "agent-recipes/e2e/verify-data-paper-selfie.json"
   },
   {
    "name": "verify-create-review",
    "status": "pass",
-   "ms": 1859,
+   "ms": 1913,
    "note": null,
    "file": "agent-recipes/e2e/verify-create-review.json"
   },
   {
    "name": "verify-needs-fix",
    "status": "pass",
-   "ms": 60,
+   "ms": 93,
    "note": null,
    "file": "agent-recipes/e2e/verify-data-needs-fix.json"
   },
   {
    "name": "verify-fix-card",
    "status": "pass",
-   "ms": 1087,
+   "ms": 1245,
    "note": null,
    "file": "agent-recipes/e2e/verify-fix-card.json"
   }
