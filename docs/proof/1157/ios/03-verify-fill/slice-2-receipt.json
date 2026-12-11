@@ -67,7 +67,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 1317,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/011-s11.png",
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/011-s11.png",
         "ok": true
       }
     },
@@ -121,7 +121,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 1350,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/020-s18.png",
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/020-s18.png",
         "ok": true
       }
     },
@@ -160,11 +160,11 @@
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/011-s11.png",
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/011-s11.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/020-s18.png",
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/020-s18.png",
       "ok": true
     }
   ],

@@ -10,7 +10,7 @@
       "ok": true,
       "elapsed_ms": 139,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/001-fix-reason.png",
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/001-fix-reason.png",
         "ok": true
       }
     },
@@ -19,7 +19,7 @@
       "ok": true,
       "elapsed_ms": 133,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/002-fix-card.png",
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/002-fix-card.png",
         "ok": true
       }
     },
@@ -34,22 +34,22 @@
       "ok": true,
       "elapsed_ms": 126,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/004-fix-kind-proof.png",
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/004-fix-kind-proof.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/001-fix-reason.png",
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/001-fix-reason.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/002-fix-card.png",
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/002-fix-card.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/004-fix-kind-proof.png",
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/004-fix-kind-proof.png",
       "ok": true
     }
   ],

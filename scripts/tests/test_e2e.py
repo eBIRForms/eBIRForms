@@ -3078,6 +3078,41 @@ class FileTests(unittest.TestCase):
                 "buwiz-cloud-account.json", "buwiz-pending-sign-in.json", "e2e.db.buwiz-cloud-account.json",
                 "e2e.db.buwiz-pending-sign-in.json", "receipt.json"])
 
+    def test_files_other_programs_wrote_carry_no_machine_home(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            home = folder / "machine-home"
+            evidence = home / "evidence"
+            evidence.mkdir(parents=True)
+            receipt = write(folder, "receipt.json", json.dumps({"screenshot": {"path": str(evidence / "shot.png")}}))
+            with mock.patch.object(E2E.Path, "home", return_value=home):
+                E2E.redact_file(receipt, E2E.RunLog(None, echo=False))
+                suffix = os.sep + "evidence" + os.sep + "shot.png"
+                self.assertEqual(E2E.portable_home_text(str(evidence / "shot.png")),
+                                 ("%USERPROFILE%" if os.name == "nt" else "$HOME") + suffix)
+            self.assertNotIn(str(home), receipt.read_text(encoding="utf-8"))
+            self.assertIn(("USERPROFILE" if os.name == "nt" else "HOME"), receipt.read_text(encoding="utf-8"))
+
+    def test_report_json_carries_no_machine_home_and_report_md_keeps_relative_links(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            home = folder / "machine-home"
+            out = home / "evidence" / "run"
+            shot = out / "01-a" / "failure.png"
+            shot.parent.mkdir(parents=True)
+            shot.write_bytes(b"png")
+            header = {"suite": "smoke", "target": "macos", "features": ["press"], "out": str(out)}
+            results = [{"name": "a", "status": "fail", "ms": 1, "error": f"see {out}", "screenshot": str(shot)}]
+            with mock.patch.object(E2E.Path, "home", return_value=home):
+                E2E.write_report(out, header, results)
+            replacement = "%USERPROFILE%" if os.name == "nt" else "$HOME"
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["out"], replacement + os.sep + "evidence" + os.sep + "run")
+            self.assertEqual(report["recipes"][0]["screenshot"],
+                             replacement + os.sep + "evidence" + os.sep + "run" + os.sep + "01-a" + os.sep + "failure.png")
+            self.assertIn("[screenshot](01-a/failure.png)", (out / "report.md").read_text(encoding="utf-8"))
+            self.assertNotIn(str(home), (out / "report.md").read_text(encoding="utf-8"))
+
     def test_the_mock_scratch_folder_takes_the_device_store_with_it(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / "agents" / "e2e-macos-20261128-010203-u"

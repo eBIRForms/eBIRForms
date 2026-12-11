@@ -10,7 +10,7 @@
       "ok": true,
       "elapsed_ms": 104,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/001-empty-proof.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/001-empty-proof.png",
         "ok": true
       }
     },
@@ -25,7 +25,7 @@
       "ok": true,
       "elapsed_ms": 141,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/003-method-proof.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/003-method-proof.png",
         "ok": true
       }
     },
@@ -40,22 +40,22 @@
       "ok": true,
       "elapsed_ms": 142,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/005-qr-proof.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/005-qr-proof.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/001-empty-proof.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/001-empty-proof.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/003-method-proof.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/003-method-proof.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/005-qr-proof.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011/04-verify-start/005-qr-proof.png",
       "ok": true
     }
   ],

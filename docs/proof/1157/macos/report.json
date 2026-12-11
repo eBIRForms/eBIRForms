@@ -2,7 +2,7 @@
  "suite": "verify-tin-create",
  "target": "macos",
  "started": "20261211-104011",
- "out": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261211-104011",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-104011",
  "cli_version": "0.6.0",
  "app_commit": "7d40e8af",
  "platform": "desktop",
@@ -27,8 +27,8 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261211-104011-afbebd1c",
- "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261211-104011-afbebd1c/rooms/eed460fc0068ecd1b91d0333ab80025b/bir_data.db",
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261211-104011-afbebd1c",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261211-104011-afbebd1c/rooms/eed460fc0068ecd1b91d0333ab80025b/bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock-fresh",

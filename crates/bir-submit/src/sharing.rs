@@ -10,7 +10,7 @@ use crate::verification::{PaperError, paper_error};
 pub(crate) const INVITES_PATH: &str = "/api/invites";
 
 /// One open invite addressed to the caller's proven sign-in address.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AccountInvite {
     pub id: String,
     pub tin_masked: String,
@@ -19,6 +19,20 @@ pub struct AccountInvite {
     pub inviter_email: String,
     pub created_at: i64,
     pub expires_at: i64,
+}
+
+impl std::fmt::Debug for AccountInvite {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccountInvite")
+            .field("id", &self.id)
+            .field("tin_masked", &"•••")
+            .field("registered_name", &"•••")
+            .field("role", &self.role)
+            .field("inviter_email", &"•••")
+            .field("created_at", &self.created_at)
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
 }
 
 /// The readable invites and the count of rows the server sent but this app
@@ -97,7 +111,7 @@ impl Submitter {
 mod tests {
     use serde_json::json;
 
-    use crate::sharing::{AccountInvites, unreadable_invite_log};
+    use crate::sharing::{AccountInvite, AccountInvites, unreadable_invite_log};
     use crate::testkit::{Answer, serve, submitter};
 
     #[test]
@@ -107,6 +121,25 @@ mod tests {
         assert!(line.contains("id missing or bad"));
         assert!(!line.contains("owner@example.com"));
         assert!(!line.contains("SANTOS"));
+    }
+
+    #[test]
+    fn an_invite_debug_masks_the_taxpayer_and_inviter() {
+        let invite = AccountInvite {
+            id: "invite-1".into(),
+            tin_masked: "***-***-789-00000".into(),
+            registered_name: "SANTOS, ANA MARIE".into(),
+            role: "file".into(),
+            inviter_email: "owner@example.com".into(),
+            created_at: 100,
+            expires_at: 200,
+        };
+        let debug = format!("{invite:?}");
+        assert!(debug.contains("invite-1"));
+        assert!(debug.contains("file"));
+        assert!(!debug.contains("789"));
+        assert!(!debug.contains("SANTOS"));
+        assert!(!debug.contains("owner@example.com"));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

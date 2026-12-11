@@ -16,7 +16,7 @@
       "ok": true,
       "elapsed_ms": 126,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/002-tin-filled.png",
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/002-tin-filled.png",
         "ok": true
       }
     },
@@ -25,7 +25,7 @@
       "ok": true,
       "elapsed_ms": 113,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/003-phone-partial.png",
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/003-phone-partial.png",
         "ok": true
       }
     },
@@ -46,7 +46,7 @@
       "ok": true,
       "elapsed_ms": 124,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/006-phone-remove-proof.png",
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/006-phone-remove-proof.png",
         "ok": true
       }
     },
@@ -72,7 +72,7 @@
       "ok": true,
       "elapsed_ms": 121,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/010-phone-switch-proof.png",
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/010-phone-switch-proof.png",
         "ok": true
       }
     },
@@ -90,19 +90,19 @@
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/002-tin-filled.png",
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/002-tin-filled.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/003-phone-partial.png",
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/003-phone-partial.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/006-phone-remove-proof.png",
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/006-phone-remove-proof.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/010-phone-switch-proof.png",
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/010-phone-switch-proof.png",
       "ok": true
     }
   ],
