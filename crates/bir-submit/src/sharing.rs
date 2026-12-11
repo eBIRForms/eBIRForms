@@ -1,0 +1,105 @@
+//! Sharing invites addressed to the signed-in account (`GET /api/invites`).
+//! A practice account's 403 is an empty list, because store reviewers must
+//! never see an error for a screen that simply has nothing shared to it.
+
+use serde_json::Value;
+
+use crate::client::Submitter;
+use crate::verification::{PaperError, paper_error};
+
+pub(crate) const INVITES_PATH: &str = "/api/invites";
+
+/// One open invite addressed to the caller's proven sign-in address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountInvite {
+    pub id: String,
+    pub tin_masked: String,
+    pub registered_name: String,
+    pub role: String,
+    pub inviter_email: String,
+    pub created_at: i64,
+    pub expires_at: i64,
+}
+
+impl AccountInvite {
+    fn parse(row: &Value) -> Option<Self> {
+        Some(Self {
+            id: row["id"].as_str()?.to_owned(),
+            tin_masked: row["tin_masked"].as_str().unwrap_or_default().to_owned(),
+            registered_name: row["registered_name"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            role: row["role"].as_str().unwrap_or_default().to_owned(),
+            inviter_email: row["inviter_email"].as_str().unwrap_or_default().to_owned(),
+            created_at: row["created_at"].as_i64().unwrap_or(0),
+            expires_at: row["expires_at"].as_i64().unwrap_or(0),
+        })
+    }
+}
+
+fn unreadable() -> PaperError {
+    PaperError::Other {
+        code: "unreadable".into(),
+        message: "Buwiz answered in a way eBIRForms could not read.".into(),
+    }
+}
+
+impl Submitter {
+    /// The open sharing invites addressed to this account. `403
+    /// account_practice` is success with no invites: practice accounts exist
+    /// for store review and never share or receive shares.
+    pub async fn account_invites(&self) -> Result<Vec<AccountInvite>, PaperError> {
+        if self.login().is_none() {
+            return Err(PaperError::SignedOut);
+        }
+        let body = match self.bearer_get(INVITES_PATH).await.map_err(paper_error) {
+            Err(PaperError::Server {
+                status: 403, code, ..
+            }) if code == "account_practice" => return Ok(Vec::new()),
+            other => other?,
+        };
+        body["invites"]
+            .as_array()
+            .and_then(|items| items.iter().map(AccountInvite::parse).collect())
+            .ok_or_else(unreadable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::testkit::{Answer, serve, submitter};
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn invites_read_and_a_practice_refusal_is_an_empty_list() {
+        let practice = json!({"error":{"code":"account_practice","message":"This is a practice account: Buwiz never shares its papers."}});
+        let invite = json!({
+            "id":"invite-1",
+            "tin_masked":"***-***-789-00000",
+            "registered_name":"SANTOS, ANA MARIE",
+            "role":"file",
+            "inviter_email":"owner@example.com",
+            "created_at":100,
+            "expires_at":200,
+        });
+        let answers = std::sync::Arc::new(std::sync::Mutex::new(vec![
+            Answer::json(403, &practice),
+            Answer::json(200, &json!({"invites":[invite]})),
+        ]));
+        let (url, seen) = serve(move |seen| {
+            assert_eq!(seen.method, "GET");
+            assert_eq!(seen.path, "/api/invites");
+            answers.lock().unwrap().remove(0)
+        });
+        let app = submitter(&url, true, Vec::new());
+        assert_eq!(app.account_invites().await.unwrap(), Vec::new());
+        let invites = app.account_invites().await.unwrap();
+        assert_eq!(invites.len(), 1);
+        assert_eq!(invites[0].id, "invite-1");
+        assert_eq!(invites[0].role, "file");
+        assert_eq!(invites[0].expires_at, 200);
+        assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+}

@@ -673,8 +673,32 @@ export interface VerificationHandoff {
     expires_at: number | null;
     received: string[];
 }
+export interface VerificationProfileReplacement {
+    /** The old account row was deleted. */
+    deleted: boolean;
+    /** The replacement row's id when it was made; null when deletion failed or the replacement create did. */
+    profile_id: string | null;
+    /** The row could not be deleted through the API: remove it on My TINs, then switch again. */
+    needs_website: boolean;
+    my_tins_url: string | null;
+    /** The server's sentence, or the local failure sentence. */
+    error: string | null;
+}
+export interface AccountInvite {
+    id: string;
+    tin_masked: string;
+    registered_name: string;
+    role: string;
+    inviter_email: string;
+    created_at: number;
+    expires_at: number;
+}
 /** Create the account row when needed, add every paper, send it for review and answer the row's detailed verification state. The profile itself has already been created locally; a failure never removes it. Throws the server's sentence. */
 export function create_verify_tin(tin_full: string, input: VerificationInput): Promise<VerificationProfile>;
+/** Delete the account row named by input.profile_id and add it again with input's employee/business kind. 404, 405 and 409 deletion answers are a My TINs website fallback, never an unhandled error. */
+export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
+/** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. */
+export function account_invites(): Promise<AccountInvite[]>;
 /** Read one tax profile's detailed verification state. Throws the server's sentence. */
 export function verification_profile(profile_id: string): Promise<VerificationProfile>;
 /** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */

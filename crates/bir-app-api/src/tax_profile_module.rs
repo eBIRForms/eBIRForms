@@ -378,8 +378,32 @@ export interface VerificationHandoff {
     expires_at: number | null;
     received: string[];
 }
+export interface VerificationProfileReplacement {
+    /** The old account row was deleted. */
+    deleted: boolean;
+    /** The replacement row's id when it was made; null when deletion failed or the replacement create did. */
+    profile_id: string | null;
+    /** The row could not be deleted through the API: remove it on My TINs, then switch again. */
+    needs_website: boolean;
+    my_tins_url: string | null;
+    /** The server's sentence, or the local failure sentence. */
+    error: string | null;
+}
+export interface AccountInvite {
+    id: string;
+    tin_masked: string;
+    registered_name: string;
+    role: string;
+    inviter_email: string;
+    created_at: number;
+    expires_at: number;
+}
 /** Create the account row when needed, add every paper, send it for review and answer the row's detailed verification state. The profile itself has already been created locally; a failure never removes it. Throws the server's sentence. */
 export function create_verify_tin(tin_full: string, input: VerificationInput): Promise<VerificationProfile>;
+/** Delete the account row named by input.profile_id and add it again with input's employee/business kind. 404, 405 and 409 deletion answers are a My TINs website fallback, never an unhandled error. */
+export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
+/** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. */
+export function account_invites(): Promise<AccountInvite[]>;
 /** Read one tax profile's detailed verification state. Throws the server's sentence. */
 export function verification_profile(profile_id: string): Promise<VerificationProfile>;
 /** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */
@@ -448,6 +472,8 @@ pub fn register(module: HostModule) -> HostModule {
         .async_function("account_tins", account_tins)
         .async_function("activate_tin", activate_tin)
         .async_function("create_verify_tin", create_verify_tin)
+        .async_function("replace_verification_profile", replace_verification_profile)
+        .async_function("account_invites", account_invites)
         .async_function("verification_profile", verification_profile)
         .async_function("test_set_verification_state", test_set_verification_state)
         .async_function("delete_verification_paper", delete_verification_paper)
@@ -2386,6 +2412,101 @@ fn create_verify_tin(
         },
         |sent| match sent {
             Ok(profile) => Ok(crate::bir_module::json(verification_profile_json(&profile))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn my_tins_url() -> String {
+    bir_core::cloud_account::configured_account()
+        .map(|server| format!("{}/tins", server.url.trim_end_matches('/')))
+        .unwrap_or_else(|_| "https://account.buwiz.com/tins".into())
+}
+
+fn paper_status(error: &bir_core::bir_submit::PaperError) -> Option<u16> {
+    match error {
+        bir_core::bir_submit::PaperError::Server { status, .. } => Some(*status),
+        _ => None,
+    }
+}
+
+fn replace_verification_profile(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let setup = verification_setup(arguments, false)?;
+    let profile_id = setup
+        .profile_id
+        .clone()
+        .filter(|id| !id.trim().is_empty())
+        .ok_or_else(|| HostError::new("The account profile id is missing."))?;
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-replace-verification-profile",
+        snap,
+        async move {
+            let mut answer = serde_json::json!({
+                "deleted": false,
+                "profile_id": Value::Null,
+                "needs_website": false,
+                "my_tins_url": Value::Null,
+                "error": Value::Null,
+            });
+            match submitter.delete_account_tax_profile(&profile_id).await {
+                Ok(()) => {
+                    answer["deleted"] = Value::Bool(true);
+                    match submitter
+                        .create_account_tax_profile(
+                            setup.kind.clone(),
+                            &setup.key,
+                            &setup.registered_name,
+                            None,
+                        )
+                        .await
+                    {
+                        Ok(row) => answer["profile_id"] = Value::from(row.id),
+                        Err(error) => answer["error"] = Value::from(error.to_string()),
+                    }
+                }
+                Err(error) => {
+                    if matches!(paper_status(&error), Some(404 | 405 | 409)) {
+                        answer["needs_website"] = Value::Bool(true);
+                        answer["my_tins_url"] = Value::from(my_tins_url());
+                    }
+                    answer["error"] = Value::from(error.to_string());
+                }
+            }
+            answer
+        },
+        |answer| Ok(crate::bir_module::json(answer)),
+    )
+}
+
+fn invite_json(invite: &bir_core::bir_submit::AccountInvite) -> Value {
+    serde_json::json!({
+        "id": invite.id,
+        "tin_masked": invite.tin_masked,
+        "registered_name": invite.registered_name,
+        "role": invite.role,
+        "inviter_email": invite.inviter_email,
+        "created_at": invite.created_at,
+        "expires_at": invite.expires_at,
+    })
+}
+
+fn account_invites(
+    _arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-invites",
+        snap,
+        async move { submitter.account_invites().await },
+        |read| match read {
+            Ok(invites) => Ok(crate::bir_module::json(Value::Array(
+                invites.iter().map(invite_json).collect(),
+            ))),
             Err(error) => Err(HostError::new(error.to_string())),
         },
     )

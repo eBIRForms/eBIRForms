@@ -2,7 +2,7 @@
 // for the type, or a copy of a taxpayer I have), the head office's address and contact. A field shows its error once
 // it was left (the TIN once all 9 digits are in), every field after the first Create, and what the host answered.
 import type { JSX } from "nsh";
-import { batch, signal, untracked, View } from "nsh";
+import { batch, openUrl, signal, untracked, View } from "nsh";
 import type { Taxpayer } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app, back, go, replace, store, toast } from "../../shell";
@@ -44,7 +44,8 @@ export function NewTaxpayerPage() {
   const n = signal<NewTaxpayerDraft>(emptyNewTaxpayer());
   const verifyDraft = createVerifyDraft();
   const verifyBusiness = signal(false);
-  const switchAsk = signal<null | { apply: () => void }>(null);
+  const switchAsk = signal<null | { apply: () => void; business: boolean }>(null);
+  const switching = signal(false);
   untracked(() => app.closePanel());
   // A type change resets "Start from": a setup or a taxpayer of the old type does not fit the new one.
   const set = (patch: Partial<NewTaxpayerDraft>, key?: string) => {
@@ -92,35 +93,55 @@ export function NewTaxpayerPage() {
     verifyDraft.clear();
   }
 
+  async function performSwitch(pending: { apply: () => void; business: boolean }): Promise<void> {
+    if (switching()) return;
+    switching.set(true);
+    try {
+      const replacement = await verifyDraft.replaceRemoteProfile(`${n().tin}00000`, pending.business, n().name);
+      if (replacement && !replacement.deleted) {
+        if (replacement.needs_website && replacement.my_tins_url) void openUrl(replacement.my_tins_url);
+        verifyDraft.patch({
+          error: replacement.needs_website
+            ? "Remove the old TIN row on My TINs, then switch again."
+            : replacement.error ?? "The old TIN row could not be removed.",
+        });
+        return;
+      }
+      const replacementError = replacement?.error ?? null;
+      pending.apply();
+      if (replacementError) {
+        verifyDraft.patch({ error: `The old TIN row was removed, but its replacement was not made: ${replacementError}` });
+      }
+    } catch (error) {
+      verifyDraft.patch({ error: errorText(error) });
+    }
+    switching.set(false);
+  }
+
   function askType(type: Taxpayer["taxpayer_type"]): void {
     if (type === n().type) return;
-    if (verifyDraft.hasAny()) switchAsk.set({ apply: () => applyType(type) });
-    else applyType(type);
+    const pending = { apply: () => applyType(type), business: type !== "Individual" };
+    if (verifyDraft.hasAny()) switchAsk.set(pending);
+    else void performSwitch(pending);
   }
 
   function askBusiness(business: boolean): void {
     if (business === verifyBusiness()) return;
-    if (verifyDraft.hasAny()) {
-      switchAsk.set({
-        apply: () => {
-          verifyBusiness.set(business);
-          verifyDraft.clear();
-        },
-      });
-    } else {
-      verifyBusiness.set(business);
-    }
+    const pending = {
+      apply: () => {
+        verifyBusiness.set(business);
+        verifyDraft.clear();
+      },
+      business,
+    };
+    if (verifyDraft.hasAny()) switchAsk.set(pending);
+    else void performSwitch(pending);
   }
 
   async function confirmSwitch(): Promise<void> {
     const pending = switchAsk();
     if (!pending) return;
-    try {
-      await verifyDraft.removeRemotePapers();
-      pending.apply();
-    } catch (error) {
-      verifyDraft.patch({ error: errorText(error) });
-    }
+    await performSwitch(pending);
     switchAsk.set(null);
   }
 

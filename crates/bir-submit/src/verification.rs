@@ -216,7 +216,7 @@ impl PaperError {
     }
 }
 
-fn paper_error(error: ClientError) -> PaperError {
+pub(crate) fn paper_error(error: ClientError) -> PaperError {
     match error {
         ClientError::SignedOut | ClientError::DeviceRevoked => PaperError::SignedOut,
         ClientError::Server {
@@ -383,6 +383,30 @@ impl Submitter {
         )
         .await
         .map_err(paper_error)?;
+        Ok(())
+    }
+
+    /// Delete the caller's own tax-profile row. Papers, phone links and
+    /// sharing asks go with it; the server answers 204 for the statuses it
+    /// allows and 409 `claim_not_deletable` for the others. A deletion or a
+    /// 404 (which can mean another account's row) makes the next TIN list
+    /// read ask the server.
+    pub async fn delete_account_tax_profile(&self, id: &str) -> Result<(), PaperError> {
+        if self.login().is_none() {
+            return Err(PaperError::SignedOut);
+        }
+        let deleted = self
+            .bearer_send(
+                reqwest::Method::DELETE,
+                &format!("{PROFILE_PATH}/{id}"),
+                None,
+            )
+            .await
+            .map_err(paper_error);
+        if deleted.is_ok() || matches!(&deleted, Err(PaperError::Server { status: 404, .. })) {
+            self.tins.invalidate();
+        }
+        deleted?;
         Ok(())
     }
 
@@ -588,6 +612,35 @@ mod tests {
         assert_eq!(seen[0].path, "/api/tax-profiles/row-1/send-for-review");
         assert_eq!(seen[1].method, "GET");
         assert_eq!(seen[1].path, "/api/tax-profiles/row-1");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn row_deletion_accepts_204_and_keeps_claim_not_deletable() {
+        let answers = std::sync::Arc::new(std::sync::Mutex::new(vec![
+            Answer {
+                status: 204,
+                headers: Vec::new(),
+                body: String::new(),
+            },
+            Answer::json(
+                409,
+                &json!({"error":{"code":"claim_not_deletable","message":"This TIN cannot be removed while it is active."}}),
+            ),
+        ]));
+        let (url, seen) = serve(move |seen| {
+            assert_eq!(seen.method, "DELETE");
+            assert_eq!(seen.path, "/api/tax-profiles/row-1");
+            answers.lock().unwrap().remove(0)
+        });
+        let app = submitter(&url, true, Vec::new());
+        app.delete_account_tax_profile("row-1").await.unwrap();
+        let error = app.delete_account_tax_profile("row-1").await.unwrap_err();
+        assert_eq!(error.code(), "claim_not_deletable");
+        assert_eq!(
+            error.to_string(),
+            "This TIN cannot be removed while it is active."
+        );
+        assert_eq!(seen.lock().unwrap().len(), 2);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -1226,6 +1226,7 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
         ("POST", "/api/devices") => register_device(r, state, &value),
         ("GET", "/api/tax-profiles") => tax_profiles(r, state, &query),
         ("POST", "/api/tax-profiles") => add_tax_profile(r, state),
+        ("GET", "/api/invites") => my_invites(r, state),
         _ => tax_profile_endpoint(r, state, path, &query),
     }
 }
@@ -2251,6 +2252,31 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
     json_response(201, json!({"profile": profile}))
 }
 
+/// `GET /api/invites`. This loopback mock has no sharing invitations yet;
+/// the important contract is that practice accounts are refused exactly as
+/// the server does, so the app can show that refusal as an empty list.
+fn my_invites(r: &Request, state: &mut State) -> Response {
+    let (_, account, scope) = match api_bearer(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    if scope != SCOPE_APP {
+        return api_error(
+            403,
+            "insufficient_scope",
+            "only the Buwiz BIR app can file returns",
+        );
+    }
+    if account_is_practice(state, &account) {
+        return api_error(
+            403,
+            "account_practice",
+            "This is a practice account: Buwiz never shares its papers.",
+        );
+    }
+    json_response(200, json!({"invites":[]}))
+}
+
 // ---------- S1 verification papers, send-for-review and hand-off ----------
 
 fn account_is_practice(state: &State, account: &str) -> bool {
@@ -2431,6 +2457,36 @@ fn get_profile(r: &Request, state: &mut State, id: &str) -> Response {
     }
     let claim = state.claims[index].clone();
     json_response(200, json!({"profile": profile_answer(r, state, &claim)}))
+}
+
+/// `DELETE /api/tax-profiles/{id}`: the owner's own row goes away with its
+/// papers and phone link. The mock has only live states, so the deletable
+/// set here is unverified, pending and needs-fix; approved or paused rows
+/// answer the server's conflict.
+fn delete_profile(r: &Request, state: &mut State, id: &str) -> Response {
+    let (_, _, index) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    if !matches!(
+        state.claims[index].state,
+        TinState::Unverified | TinState::Pending | TinState::NeedsFix { .. }
+    ) {
+        return api_error(
+            409,
+            "claim_not_deletable",
+            "This TIN cannot be removed while it is active.",
+        );
+    }
+    let claim_id = state.claims[index].id.clone();
+    state.claims.remove(index);
+    state.handoffs.remove(&claim_id);
+    Response {
+        status: 204,
+        kind: "application/json",
+        body: String::new(),
+        headers: vec![],
+    }
 }
 
 fn put_document(
@@ -2865,6 +2921,7 @@ fn tax_profile_endpoint(
     let parts: Vec<&str> = rest.split('/').collect();
     match (r.method.as_str(), parts.as_slice()) {
         ("GET", [id]) => get_profile(r, state, id),
+        ("DELETE", [id]) => delete_profile(r, state, id),
         ("PUT", [id, "documents", kind]) => put_document(r, state, id, kind, query),
         ("DELETE", [id, "documents", kind]) => delete_document(r, state, id, kind),
         ("POST", [id, "send-for-review"]) => send_profile_for_review(r, state, id),

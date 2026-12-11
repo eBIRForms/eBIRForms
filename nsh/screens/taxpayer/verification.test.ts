@@ -41,21 +41,29 @@ test("clearing the papers starts over while keeping the profile and hand-off row
   expect(draft.state().handoff).toBe(null);
 });
 
-test("a kind switch first deletes only the papers already uploaded through the phone", async () => {
+test("a kind switch replaces the account row and keeps the replacement id", async () => {
   const draft = createVerifyDraft();
   draft.patch({ profileId: "row-1" });
   draft.setPaper({ ...paper("tin_id"), remote: true, dataBase64: undefined });
-  draft.setPaper(paper("selfie"));
-  const deletes: string[] = [];
+  const calls: unknown[] = [];
   const fake = bir as unknown as Record<string, unknown>;
-  const real = fake.delete_verification_paper;
-  fake.delete_verification_paper = async (profileId: string, kind: string) => {
-    deletes.push(`${profileId}:${kind}`);
+  const real = fake.replace_verification_profile;
+  fake.replace_verification_profile = async (tin: string, input: unknown) => {
+    calls.push([tin, input]);
+    return { deleted: true, profile_id: "row-2", needs_website: false, my_tins_url: null, error: null };
   };
   try {
-    await draft.removeRemotePapers();
+    const replacement = await draft.replaceRemoteProfile("12345678800000", true, "E2E VERIFY TAXPAYER");
+    expect(replacement?.profile_id).toBe("row-2");
   } finally {
-    fake.delete_verification_paper = real;
+    fake.replace_verification_profile = real;
   }
-  expect(deletes).toEqual(["row-1:tin_id"]);
+  expect(draft.state().profileId).toBe("row-2");
+  expect(draft.state().handoff).toBe(null);
+  expect(calls).toEqual([
+    [
+      "12345678800000",
+      { profile_id: "row-1", business: true, registered_name: "E2E VERIFY TAXPAYER", papers: [] },
+    ],
+  ]);
 });

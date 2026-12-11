@@ -110,6 +110,49 @@
    "needs": [
     "desktop-switch-cancel"
    ]
+  },
+  {
+   "id": "desktop-switch-reopen",
+   "op": "click",
+   "target": "verify-kind-business",
+   "needs": [
+    "desktop-switch-kept"
+   ]
+  },
+  {
+   "id": "desktop-switch-confirm",
+   "op": "click",
+   "target": "verify-switch-confirm",
+   "needs": [
+    "desktop-switch-reopen"
+   ]
+  },
+  {
+   "id": "desktop-switch-business",
+   "op": "wait_until",
+   "target": "verify-tile-form_2303",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "desktop-switch-confirm"
+   ]
+  },
+  {
+   "id": "desktop-switch-back",
+   "op": "click",
+   "target": "verify-kind-employee",
+   "needs": [
+    "desktop-switch-business"
+   ]
+  },
+  {
+   "id": "desktop-switch-personal",
+   "op": "wait_until",
+   "target": "verify-tile-tin_id",
+   "timeout_ms": 10000,
+   "needs": [
+    "desktop-switch-back"
+   ]
   }
  ]
 }

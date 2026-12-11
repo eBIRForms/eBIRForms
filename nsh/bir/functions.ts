@@ -5,6 +5,9 @@
 import { Door } from "ebirforms/native";
 import type * as Host from "./types";
 
+export const account_invites = (...args: Parameters<typeof Host.account_invites>): ReturnType<typeof Host.account_invites> =>
+  Door.callAsync("account_invites", args) as unknown as ReturnType<typeof Host.account_invites>;
+
 export const account_tins = (...args: Parameters<typeof Host.account_tins>): ReturnType<typeof Host.account_tins> =>
   Door.callAsync("account_tins", args) as unknown as ReturnType<typeof Host.account_tins>;
 
@@ -286,6 +289,9 @@ export const record_income_tax_election = (...args: Parameters<typeof Host.recor
 
 export const record_screen_log = (...args: Parameters<typeof Host.record_screen_log>): ReturnType<typeof Host.record_screen_log> =>
   Door.call("record_screen_log", args) as ReturnType<typeof Host.record_screen_log>;
+
+export const replace_verification_profile = (...args: Parameters<typeof Host.replace_verification_profile>): ReturnType<typeof Host.replace_verification_profile> =>
+  Door.callAsync("replace_verification_profile", args) as unknown as ReturnType<typeof Host.replace_verification_profile>;
 
 export const resolve_unknown_send = (...args: Parameters<typeof Host.resolve_unknown_send>): ReturnType<typeof Host.resolve_unknown_send> =>
   Door.call("resolve_unknown_send", args) as ReturnType<typeof Host.resolve_unknown_send>;
@@ -579,6 +585,8 @@ export type {
   VerificationFixReason,
   VerificationProfile,
   VerificationHandoff,
+  VerificationProfileReplacement,
+  AccountInvite,
   ScreenFormIndexEntry,
   ScreenFormError,
   ScreenFormStatus,
@@ -616,6 +624,7 @@ export type {
 
 /** Every wrapper above, for bir.system_info()-style calls. */
 export const bir = {
+  account_invites,
   account_tins,
   activate_tin,
   add_tax_year,
@@ -710,6 +719,7 @@ export const bir = {
   queue_form_draft,
   record_income_tax_election,
   record_screen_log,
+  replace_verification_profile,
   resolve_unknown_send,
   returns_waiting_count,
   revoke_send,
@@ -791,6 +801,7 @@ export const bir = {
 
 /** The names of the wrapped functions, with their kind, for tests. */
 export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
+  { name: "account_invites", kind: "async" },
   { name: "account_tins", kind: "async" },
   { name: "activate_tin", kind: "async" },
   { name: "add_tax_year", kind: "sync" },
@@ -885,6 +896,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "queue_form_draft", kind: "sync" },
   { name: "record_income_tax_election", kind: "sync" },
   { name: "record_screen_log", kind: "sync" },
+  { name: "replace_verification_profile", kind: "async" },
   { name: "resolve_unknown_send", kind: "sync" },
   { name: "returns_waiting_count", kind: "sync" },
   { name: "revoke_send", kind: "sync" },

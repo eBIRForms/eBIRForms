@@ -2,7 +2,7 @@
 // module's signals and object URLs, never on disk; the host receives them as base64 only when Create and verify runs.
 import { signal, untracked } from "nsh";
 import { Buffer } from "buffer";
-import { bir, type VerificationHandoff, type VerificationInput, type VerificationPaperInput } from "../../bir";
+import { bir, type VerificationHandoff, type VerificationInput, type VerificationPaperInput, type VerificationProfileReplacement } from "../../bir";
 
 export type PaperKind = "tin_id" | "selfie" | "national_id" | "form_2303" | "government_id" | "authority";
 export type TaxpayerKind = "Individual" | "Corporation" | "Partnership" | "Cooperative" | "Estate" | "Trust";
@@ -147,13 +147,25 @@ export function createVerifyDraft() {
     patch({ papers: next, error: null, failure: null });
   }
 
-  /** Remove every paper already uploaded through the phone hand-off, before a kind switch clears the local draft. */
-  async function removeRemotePapers(): Promise<void> {
+  /** Delete the pre-create account row and add it again with the switched employee/business kind. */
+  async function replaceRemoteProfile(tinFull: string, business: boolean, registeredName: string): Promise<VerificationProfileReplacement | null> {
     const profileId = state().profileId;
-    if (!profileId) return;
-    for (const paper of papers()) {
-      if (paper.remote) await bir.delete_verification_paper(profileId, paper.kind);
+    if (!profileId) return null;
+    const replacement = await bir.replace_verification_profile(tinFull, {
+      profile_id: profileId,
+      business,
+      registered_name: registeredName,
+      papers: [],
+    });
+    if (replacement.deleted) {
+      patch({
+        profileId: replacement.profile_id,
+        handoff: null,
+        handoffQrUrl: null,
+        handoffError: null,
+      });
     }
+    return replacement;
   }
 
   function paper(kind: PaperKind): PaperDraft | undefined {
@@ -229,7 +241,7 @@ export function createVerifyDraft() {
     setPaper,
     markRemote,
     removePaper,
-    removeRemotePapers,
+    replaceRemoteProfile,
     paper,
     papers,
     hasAny,

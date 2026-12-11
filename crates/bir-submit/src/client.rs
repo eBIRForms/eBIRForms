@@ -622,6 +622,9 @@ impl Submitter {
                 request = request.body(bytes.clone());
             }
             let response = request.send().await?;
+            if response.status() == reqwest::StatusCode::NO_CONTENT {
+                return Ok(Value::Null);
+            }
             match self.ok_json(response).await {
                 Err(ClientError::Server {
                     status: 401, code, ..
