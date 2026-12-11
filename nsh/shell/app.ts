@@ -1356,6 +1356,10 @@ function startNewReturn(code?: string): void {
   const b = branch();
   const t = taxpayer();
   if (!b || !t) return;
+  if (t.taxpayer_type_confirmed === false) {
+    go("profile", { edit: "taxpayer" });
+    return void toast("Choose the taxpayer type before opening forms.");
+  }
   if (!years().length) return void toast(`${b.name} has no tax year yet. Add one to choose the forms it files.`);
   const forms = yearForms();
   if (!forms.length) return void toast(`No forms for ${year()} yet. Choose them under Forms first.`);

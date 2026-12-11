@@ -118,7 +118,7 @@ export function TaxpayerPage(props: { view: TaxpayerTab; params?: ViewParams }):
     <View testID={`tp-page-${props.view}`} class="w-full">
       <If when={app.taxpayer() && app.branch()}>
         <Header view={props.view} />
-        <If when={props.view === "forms" && typeUnconfirmed()} else={props.view === "forms" ? <FormsTab s={s} /> : props.view === "templates" ? <TemplatesTab s={s} /> : <ProfileTab s={s} />}>
+        <If when={(props.view === "forms" || props.view === "templates") && typeUnconfirmed()} else={props.view === "forms" ? <FormsTab s={s} /> : props.view === "templates" ? <TemplatesTab s={s} /> : <ProfileTab s={s} />}>
           <TypeNeeded />
         </If>
       </If>

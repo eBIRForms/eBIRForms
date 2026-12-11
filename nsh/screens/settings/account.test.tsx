@@ -86,6 +86,22 @@ for (const { name, size } of SIZES) {
     expect(app.shows("id:settings-account-profiles-result")).toBe(true);
   }, 30_000);
 
+  test(`${name}: a stale Tax profiles answer is not reported as a successful refresh`, async () => {
+    const app = await openSettings(size, { cloud: "in", solo: true, tinsfake: "stale" }, "account");
+    await app.waitFor("id:settings-account-profiles-refresh");
+    await app.press("id:settings-account-profiles-refresh");
+    await app.waitFor("text:Could not reach Buwiz; showing the last list");
+    expect(app.texts()).not.toContain("Done — 0 profiles read.");
+  }, 30_000);
+
+  test(`${name}: a Tax profiles sync failure is shown next to Refresh`, async () => {
+    const app = await openSettings(size, { cloud: "in", solo: true, tinsfake: "sync_error" }, "account");
+    await app.waitFor("id:settings-account-profiles-refresh");
+    await app.press("id:settings-account-profiles-refresh");
+    await app.waitFor("text:A synced profile could not be written.");
+    expect(app.texts()).not.toContain("Done — 0 profiles read.");
+  }, 30_000);
+
   test(`${name}: Sign out of Buwiz asks once: Cancel changes nothing; confirming signs out and shows the gate`, async () => {
     const app = await openSettings(size, { cloud: "in", solo: true }, "account");
     await app.waitFor(ready);

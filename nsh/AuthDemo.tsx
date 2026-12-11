@@ -646,7 +646,7 @@ function fakeAccount(p: Params): void {
   if (p.tinsfake) {
     h.account_tins = async (maxAge: number) => {
       called(`account_tins(${maxAge})`);
-      return { rows: [], complete: true, stale: false, fetched_at: Math.floor(Date.now() / 1000), sync_changed: false };
+      return { rows: [], complete: true, stale: false, fetched_at: Math.floor(Date.now() / 1000), sync_changed: false, sync_error: null };
     };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));

@@ -623,6 +623,8 @@ export interface TinStatusList {
     fetched_at: number;
     /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
     sync_changed: boolean;
+    /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
+    sync_error: string | null;
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;

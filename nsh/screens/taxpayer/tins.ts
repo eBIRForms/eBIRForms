@@ -16,11 +16,13 @@ const error = signal<string | null>(null);
 const activating = signal<string[]>([]);
 /** The refusal sentence of the last Activate, keyed by the 14-digit TIN, until a retry, a Dismiss or a new owner clears it. */
 const refusals = signal<Record<string, string>>({});
-let inFlight: { promise: Promise<void>; maxAge: number; owner: string | null } | null = null;
+let inFlight: { promise: Promise<TinStatusList | null>; maxAge: number; owner: string | null; changeGen: number } | null = null;
 /** Reads started so far: only the newest may land its answer, its owner and its error. Verified boundary: the
  * tins.test.tsx owner-switch test (an older read answering after a newer one started changes nothing the chips show)
  * and the gate tests' overlapping reads. */
 let readGen = 0;
+/** Account-list writes made through this module. A read started before one can carry the pre-write truth, so it is never joined after it. */
+let changeGen = 0;
 
 /** The list as last read, or null when there is none yet (never read, signed out, unreadable). */
 export function tinsList(): TinStatusList | null {
@@ -99,13 +101,13 @@ let ownerNow: string | null = null;
  */
 export async function refreshTins(maxAge: number): Promise<TinStatusList | null> {
   const ownerNowAtAsk = currentOwner();
+  const changeAtAsk = changeGen;
   // Two fresh reads of the same owner's account at the same moment are one
   // server read: startup and the room-open hook can otherwise duplicate the
   // pull. A read whose owner differs (a signed-out start overtaken by a
   // sign-in, or an account switch) is never shared.
-  if (inFlight && inFlight.owner === ownerNowAtAsk && (maxAge > 0 || inFlight.maxAge === 0)) {
-    await inFlight.promise;
-    return list();
+  if (inFlight && inFlight.owner === ownerNowAtAsk && inFlight.changeGen === changeAtAsk && (maxAge > 0 || inFlight.maxAge === 0)) {
+    return inFlight.promise;
   }
   const gen = ++readGen;
   const run = (async (): Promise<TinStatusList | null> => {
@@ -135,8 +137,7 @@ export async function refreshTins(maxAge: number): Promise<TinStatusList | null>
       return null;
     }
   })();
-  const marker = run.then(() => undefined);
-  const mine = { promise: marker, maxAge, owner: ownerNowAtAsk };
+  const mine = { promise: run, maxAge, owner: ownerNowAtAsk, changeGen: changeAtAsk };
   inFlight = mine;
   try {
     return await run;
@@ -198,6 +199,9 @@ export async function activateTin(tinFull: string): Promise<TinStatusRow | null>
   } catch (e) {
     thrown = errorText(e);
   }
+  // Whether the activation was added or the server said it already held the
+  // TIN, reads started before this point can carry the pre-change truth.
+  changeGen += 1;
   await refreshTins(0);
   activating.set(activating().filter((tin) => tin !== tinFull));
   if (thrown) refusals.set({ ...refusals(), [tinFull]: thrown });

@@ -25,7 +25,11 @@ export function BuwizCard() {
     profilesBusy.set(true);
     profilesResult.set({ ok: true, text: "Refreshing…" });
     const answer = await refreshTins(0);
-    if (answer) {
+    if (answer?.sync_error) {
+      profilesResult.set({ ok: false, text: answer.sync_error });
+    } else if (answer?.stale) {
+      profilesResult.set({ ok: false, text: "Could not reach Buwiz; showing the last list" });
+    } else if (answer) {
       const count = answer.rows.length;
       profilesResult.set({ ok: true, text: `Done — ${count} profile${count === 1 ? "" : "s"} read.` });
     } else {

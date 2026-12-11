@@ -327,6 +327,8 @@ export interface TinStatusList {
     fetched_at: number;
     /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
     sync_changed: boolean;
+    /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
+    sync_error: string | null;
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;
@@ -1895,10 +1897,6 @@ fn account_room_snapshot() -> Result<
     crate::bir_module::open_database_slot_for(&snap).map(|handle| (snap, handle))
 }
 
-/// Run the client's `work` on a thread and a runtime of its own, as the
-/// account verbs do, and answer it to the page. `snap` is the verb start's one snapshot: its
-/// owner and epoch scope the real AccountTokens, and an answer landing after a session change is
-/// refused rather than applied.
 fn ignore_session_epoch_for_fixed_token_test() -> bool {
     #[cfg(test)]
     {
@@ -1910,6 +1908,10 @@ fn ignore_session_epoch_for_fixed_token_test() -> bool {
     }
 }
 
+/// Run the client's `work` on a thread and a runtime of its own, as the
+/// account verbs do, and answer it to the page. `snap` is the verb start's one snapshot: its
+/// owner and epoch scope the real AccountTokens, and an answer landing after a session change is
+/// refused rather than applied.
 fn on_account_thread<T: Send + 'static>(
     name: &str,
     snap: crate::session::Snap,
@@ -1990,7 +1992,12 @@ fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
 /// The account's rows, one per TIN and branch, then, when the list is
 /// complete, a `not_activated` row for each of `local` the list lacks (a
 /// TIN missing from an incomplete list may be on the account).
-fn tin_status_list(list: &AccountTins, local: &[(String, String)], sync_changed: bool) -> Value {
+fn tin_status_list(
+    list: &AccountTins,
+    local: &[(String, String)],
+    sync_changed: bool,
+    sync_error: Option<&str>,
+) -> Value {
     let mut seen = BTreeSet::new();
     let mut rows = Vec::new();
     for row in &list.rows {
@@ -2026,6 +2033,7 @@ fn tin_status_list(list: &AccountTins, local: &[(String, String)], sync_changed:
         "stale": list.stale,
         "fetched_at": list.fetched_at,
         "sync_changed": sync_changed,
+        "sync_error": sync_error,
     })
 }
 
@@ -2053,6 +2061,7 @@ fn account_tins(
         move |read| {
             let list = read.map_err(|error| HostError::new(error.to_string()))?;
             let mut sync_changed = false;
+            let mut sync_error: Option<String> = None;
             if !list.stale {
                 match bir_core::lock_timing::lock(&sync_room) {
                     Ok(room) => {
@@ -2083,11 +2092,13 @@ fn account_tins(
                             }
                             Err(error) => {
                                 tracing::warn!(error = %error, "Account tax-profile sync failed; the local room stays usable");
+                                sync_error = Some(error.to_string());
                             }
                         }
                     }
                     Err(_) => {
-                        tracing::warn!("Account tax-profile sync skipped: database lock poisoned")
+                        tracing::warn!("Account tax-profile sync skipped: database lock poisoned");
+                        sync_error = Some("database lock poisoned".to_owned());
                     }
                 }
             }
@@ -2095,6 +2106,7 @@ fn account_tins(
                 &list,
                 &local,
                 sync_changed,
+                sync_error.as_deref(),
             )))
         },
     )
@@ -4400,6 +4412,53 @@ mod tests {
         });
     }
 
+    /// A local sync failure does not turn the account read into a failure,
+    /// but the answer carries it so a manual Refresh cannot call the pull a
+    /// success.
+    #[test]
+    fn account_tins_reports_a_sync_failure_in_the_answer() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute(
+                        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+                        rusqlite::params![
+                            "00022233300001",
+                            rusqlite::types::Value::Blob(vec![255]),
+                        ],
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], false);
+            assert!(
+                list["sync_error"]
+                    .as_str()
+                    .is_some_and(|error| !error.is_empty()),
+                "the sync failure was not carried in the answer: {list}"
+            );
+            assert!(
+                list["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["tin_root"] == "000222333"),
+                "the account row itself still answers: {list}"
+            );
+        });
+    }
+
     /// The epoch is checked again after the room lock is held, immediately
     /// before sync writes: a session change in that gap leaves the room
     /// untouched. This uses the real AccountTokens wiring, not the fixed-token
@@ -4473,7 +4532,7 @@ mod tests {
         ]});
         let list = AccountTins::parse(&body, 7);
         let local = [("123456788".to_owned(), "00001".to_owned())];
-        let shown = tin_status_list(&list, &local, false);
+        let shown = tin_status_list(&list, &local, false, None);
         assert_eq!(shown["complete"], false);
         let rows = shown["rows"].as_array().unwrap();
         assert_eq!(rows.len(), 1);
@@ -4483,7 +4542,7 @@ mod tests {
             &json!({"include":"all","profiles":body["profiles"].clone()}),
             7,
         );
-        let rows = tin_status_list(&complete, &local, false)["rows"].clone();
+        let rows = tin_status_list(&complete, &local, false, None)["rows"].clone();
         assert_eq!(rows[1]["state"], "not_activated");
         assert_eq!(rows[1]["fetched_at"], 7);
     }

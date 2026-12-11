@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bir_submit::AccountTin;
 use chrono::NaiveDate;
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 
 use crate::db::{Database, DbError};
@@ -138,10 +138,15 @@ fn insert_branch(
     Ok(())
 }
 
+fn server_type_key(root: &str) -> String {
+    format!("account_sync_server_taxpayer_type:{root}")
+}
+
 /// Write the server row's owned facts onto the branches of this root. The
-/// registered name always wins by design. A server taxpayer type wins when
-/// the details payload carries one; when it does not, a locally chosen type
-/// stays untouched. Nothing else in `data_json` is touched: local-only
+/// registered name always wins by design. A server taxpayer type wins only
+/// when the server's value changed since the last one this device applied;
+/// otherwise a type the person chose here stays untouched. Nothing else in
+/// `data_json` is touched: local-only
 /// details, credentials, mail settings and form choices stay exactly as the
 /// user typed them.
 fn write_server_owned_facts(
@@ -161,6 +166,29 @@ fn write_server_owned_facts(
     let mut unchanged = 0;
     let mut type_confirmed = 0;
     let encoded_type = server_type.map(serde_json::to_value).transpose()?;
+    let type_name = encoded_type
+        .as_ref()
+        .and_then(|value| value.as_str())
+        .map(str::to_owned);
+    let apply_server_type = if let Some(type_name) = &type_name {
+        let last: Option<String> = conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                [server_type_key(root)],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let changed = last.as_deref() != Some(type_name.as_str());
+        if changed {
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                params![server_type_key(root), type_name],
+            )?;
+        }
+        changed
+    } else {
+        false
+    };
     for (tin, data_json) in rows {
         let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
             unchanged += 1;
@@ -176,7 +204,7 @@ fn write_server_owned_facts(
             renamed += 1;
             changed = true;
         }
-        if let Some(encoded_type) = &encoded_type {
+        if apply_server_type && let Some(encoded_type) = &encoded_type {
             let confirmed = Value::from(true);
             if object.get("taxpayer_type") != Some(encoded_type)
                 || object.get("taxpayer_type_confirmed") != Some(&confirmed)
@@ -201,7 +229,7 @@ fn write_server_owned_facts(
          WHERE tin_root = ?1 AND name <> ?2",
         params![root, registered_name],
     )?;
-    if let Some(encoded_type) = &encoded_type {
+    if apply_server_type && let Some(encoded_type) = &encoded_type {
         let type_name = encoded_type.as_str().unwrap_or_default().to_owned();
         conn.execute(
             "UPDATE taxpayers
@@ -223,7 +251,9 @@ fn write_server_owned_facts(
 /// server does not carry yet (address, RDO, ZIP, phone, email and line of
 /// business) are never overwritten. A root deleted on this device stays
 /// deleted: sync skips it until the person creates that TIN again on this
-/// device; the TIN itself remains on the Buwiz account.
+/// device. One branch deleted on this device likewise stays deleted until
+/// that branch is created here again. The TIN itself remains on the Buwiz
+/// account.
 pub fn sync_account_profiles(
     db: &Database,
     rows: &[AccountTin],
@@ -283,6 +313,10 @@ pub fn sync_account_profiles(
             let Some(seed) = seeds.get(full_tin) else {
                 continue;
             };
+            if crate::db::taxpayers::taxpayer_branch_deleted(&tx, &root, row.key.branch())? {
+                report.rows_skipped += 1;
+                continue;
+            }
             if existing.contains(row.key.branch()) {
                 report.branches_unchanged += 1;
                 continue;
@@ -520,8 +554,71 @@ mod tests {
         sync_account_profiles(&db, &[corp]).unwrap();
         let synced = db.get_taxpayer("123456789").unwrap().unwrap().taxpayer;
         assert_eq!(synced.name, "Server Corp");
-        assert_eq!(synced.taxpayer_type, TaxpayerType::Corporation);
+        // The server type did not change since this device last applied it,
+        // so the type chosen while creating the TIN again stays local-owned.
+        assert_eq!(synced.taxpayer_type, TaxpayerType::Individual);
         assert!(synced.taxpayer_type_confirmed);
+    }
+
+    #[test]
+    fn a_branch_deleted_on_this_device_stays_deleted_until_created_here_again() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![
+            row("123456789", "00000", "Server Corp"),
+            row("123456789", "00001", "Server Corp"),
+        ];
+        sync_account_profiles(&db, &rows).unwrap();
+        db.delete_profile("12345678900001").unwrap();
+
+        let skipped = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(skipped.rows_skipped, 1);
+        assert!(db.get_branch("12345678900001").unwrap().is_none());
+        assert!(
+            crate::db::taxpayers::taxpayer_branch_deleted(&db.conn, "123456789", "00001").unwrap()
+        );
+
+        db.create_branch(
+            "123456789",
+            crate::tax_profile::NewBranch {
+                branch_code: "00001".into(),
+                name: "Chosen again".into(),
+                fields: std::collections::BTreeMap::new(),
+            },
+        )
+        .unwrap();
+        assert!(
+            !crate::db::taxpayers::taxpayer_branch_deleted(&db.conn, "123456789", "00001").unwrap()
+        );
+        sync_account_profiles(&db, &rows).unwrap();
+        assert!(db.get_branch("12345678900001").unwrap().is_some());
+    }
+
+    #[test]
+    fn a_type_chosen_here_wins_until_the_servers_type_itself_changes() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut corp = row("123456789", "00000", "Server Corp");
+        corp.details = Some(serde_json::json!({"taxpayer_type": "corporation"}));
+        sync_account_profiles(&db, std::slice::from_ref(&corp)).unwrap();
+
+        db.update_taxpayer(
+            "123456789",
+            crate::tax_profile::TaxpayerUpdate {
+                taxpayer_type: Some(TaxpayerType::Partnership),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        sync_account_profiles(&db, std::slice::from_ref(&corp)).unwrap();
+        let kept = db.get_taxpayer("123456789").unwrap().unwrap().taxpayer;
+        assert_eq!(kept.taxpayer_type, TaxpayerType::Partnership);
+        assert!(kept.taxpayer_type_confirmed);
+
+        let mut changed = row("123456789", "00000", "Server Corp");
+        changed.details = Some(serde_json::json!({"taxpayer_type": "estate"}));
+        sync_account_profiles(&db, &[changed]).unwrap();
+        let updated = db.get_taxpayer("123456789").unwrap().unwrap().taxpayer;
+        assert_eq!(updated.taxpayer_type, TaxpayerType::Estate);
+        assert!(updated.taxpayer_type_confirmed);
     }
 
     #[test]

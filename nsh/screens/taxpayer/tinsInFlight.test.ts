@@ -45,9 +45,9 @@ test("an owner switch does not share an in-flight read, and the losing sync answ
     reads += 1;
     if (reads === 1) {
       await firstGate;
-      return { rows: [row("111111111")], complete: true, stale: false, fetched_at: Math.floor(Date.now() / 1000), sync_changed: true };
+      return { rows: [row("111111111")], complete: true, stale: false, fetched_at: Math.floor(Date.now() / 1000), sync_changed: true, sync_error: null };
     }
-    return { rows: [row("222222222")], complete: true, stale: false, fetched_at: Math.floor(Date.now() / 1000), sync_changed: false };
+    return { rows: [row("222222222")], complete: true, stale: false, fetched_at: Math.floor(Date.now() / 1000), sync_changed: false, sync_error: null };
   };
 
   const first = refreshTins(0);

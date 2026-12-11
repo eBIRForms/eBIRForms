@@ -786,6 +786,7 @@ impl Database {
             ));
         }
         let tx = self.conn.unchecked_transaction()?;
+        super::taxpayers::record_deleted_taxpayer_branch(&tx, tin)?;
         delete_profile_rows(&tx, tin)?;
         super::taxpayers::sync_taxpayer_rows(&tx)?;
         tx.commit()?;

@@ -146,8 +146,8 @@ export function installFakeTins(
       (opts.errorAtRead !== undefined && reads >= opts.errorAtRead)
     ) throw new Error("Sign in to Buwiz to see your TINs.");
     // An incomplete list still carries the rows it has: completeness is its own fact, and the gate must read it.
-    if (k === "incomplete") return { rows: [{ ...base, state: "not_activated", status: null, message: null }], complete: false, stale: false, fetched_at: now, sync_changed: false };
-    return { rows: rows(), complete: true, stale: k === "stale", fetched_at: now, sync_changed: false };
+    if (k === "incomplete") return { rows: [{ ...base, state: "not_activated", status: null, message: null }], complete: false, stale: false, fetched_at: now, sync_changed: false, sync_error: null };
+    return { rows: rows(), complete: true, stale: k === "stale", fetched_at: now, sync_changed: false, sync_error: null };
   };
   bir.activate_tin = async (tinFull: string) => {
     readout(`activate_tin(${tinFull})`);

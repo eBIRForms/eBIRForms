@@ -41,9 +41,14 @@ type Result<T> = std::result::Result<T, TaxProfileError>;
 const REMOVED_FROM_YEARLY_LIST: &str = "Removed from the yearly form list";
 
 const DELETED_TAXPAYER_ROOT_PREFIX: &str = "deleted_taxpayer_root:";
+const DELETED_TAXPAYER_BRANCH_PREFIX: &str = "deleted_taxpayer_branch:";
 
 fn deleted_taxpayer_root_key(root: &str) -> String {
     format!("{DELETED_TAXPAYER_ROOT_PREFIX}{root}")
+}
+
+fn deleted_taxpayer_branch_key(root: &str, branch: &str) -> String {
+    format!("{DELETED_TAXPAYER_BRANCH_PREFIX}{root}:{branch}")
 }
 
 /// Whether this device deliberately deleted `root`. Account sync must never
@@ -61,6 +66,58 @@ pub(crate) fn taxpayer_root_deleted(
         )
         .optional()?
         .is_some())
+}
+
+/// Whether this device deliberately deleted one branch of `root`. Account
+/// sync must never recreate that branch; only creating the branch again on
+/// this device clears this record.
+pub(crate) fn taxpayer_branch_deleted(
+    conn: &Connection,
+    root: &str,
+    branch: &str,
+) -> std::result::Result<bool, DbError> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            [deleted_taxpayer_branch_key(root, branch)],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// Record a branch deleted on this device. `delete_taxpayer` deletes branch
+/// rows itself and records the covering root instead.
+pub(crate) fn record_deleted_taxpayer_branch(
+    conn: &Connection,
+    tin: &str,
+) -> std::result::Result<(), DbError> {
+    let Some(root) = tin.get(..9) else {
+        return Ok(());
+    };
+    let Some(raw_branch) = tin.get(9..) else {
+        return Ok(());
+    };
+    let branch =
+        normalize_branch_code(raw_branch).map_err(|error| DbError::Other(error.to_string()))?;
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, '1')",
+        [deleted_taxpayer_branch_key(root, &branch)],
+    )?;
+    Ok(())
+}
+
+/// Clear the device-local deletion record when a branch is created here again.
+fn clear_deleted_taxpayer_branch(
+    conn: &Connection,
+    root: &str,
+    branch: &str,
+) -> std::result::Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM settings WHERE key = ?1",
+        [deleted_taxpayer_branch_key(root, branch)],
+    )?;
+    Ok(())
 }
 
 /// D16 conflict policy: the target branch already has a template for the form.
@@ -1821,6 +1878,7 @@ impl Database {
             "DELETE FROM settings WHERE key = ?1",
             [deleted_taxpayer_root_key(&root)],
         )?;
+        clear_deleted_taxpayer_branch(&tx, &root, "00000")?;
         let taxpayer = load_taxpayer(&tx, &root)?.expect("inserted above");
         let head_tin = format!("{root}00000");
         tx.execute(
@@ -2235,6 +2293,7 @@ impl Database {
             }
         }
         let tin = format!("{root}{code}");
+        clear_deleted_taxpayer_branch(&tx, &root, &code)?;
         let settings = BranchSettings {
             name: Some(name),
             inherited,
