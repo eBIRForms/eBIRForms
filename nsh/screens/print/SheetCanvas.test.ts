@@ -1,8 +1,9 @@
 // computeHit's grouping: what the hover overlay draws for a mapped cell (union, multi, single),
 // and nothing for a cell with no counterpart on the form page. A fake bridge stands in for the
-// form page; the sheet is two form pages' worth of cells on one sheet.
+// form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
+// a canvas is given for the sheet's own, per system.
 import { expect, test } from "nsh/test";
-import { computeHit } from "./SheetCanvas";
+import { canvasFamily, computeHit } from "./SheetCanvas";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetPaper } from "./native";
 
@@ -150,4 +151,17 @@ test("a Rule 6 cell and its continuation band share the cell id: the boxes' keys
   } finally {
     registerFormBridge(null);
   }
+});
+
+test("a canvas is given the sheet's own faces, and on Windows the installed faces they are metric-compatible with", () => {
+  // Registered with the app, and found by the canvas, on these.
+  for (const os of ["macos", "linux", "ios", "android"]) {
+    expect(canvasFamily("Arimo", os)).toBe("Arimo");
+    expect(canvasFamily("Tinos", os)).toBe("Tinos");
+  }
+  // The Windows canvas reads the system's fonts only: the faces Arimo and Tinos were drawn to match.
+  expect(canvasFamily("Arimo", "windows")).toBe("Arial");
+  expect(canvasFamily("Tinos", "windows")).toBe("Times New Roman");
+  // Any other family is named as it is.
+  expect(canvasFamily("Consolas", "windows")).toBe("Consolas");
 });

@@ -1,12 +1,26 @@
 // One preview sheet drawn natively: the Rust side's `sheetdoc` parse of the static sheet HTML, painted with a
 // canvas instead of a web view (the HTML->NSH spike).
-import { Canvas, effect, signal, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
+import { Canvas, effect, platform, signal, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
 import type { SheetCell, SheetFormPage, SheetPaper, SheetRule, SheetText } from "./native";
 
 /** Sheet points (1/72in) to canvas units (1/96in, 1pt = 4/3 units on screen at 100%). */
 export const SHEET_PT = 4 / 3;
+
+/**
+ * The family a canvas is given for one of the sheet's faces. The sheets are set in Arimo and Tinos, which
+ * theme/sheet-fonts registers with the app. On Windows the kit's canvas takes its fonts from the system's own
+ * collection alone: a registered face is not found there, and the text falls to Segoe UI. So on Windows the canvas
+ * is given the installed faces those two are metric-compatible with, Arial and Times New Roman: every run keeps
+ * its width and its place (docs/nsh-html-forms.md, Known gaps).
+ */
+export function canvasFamily(family: string, os: string): string {
+  if (os !== "windows") return family;
+  if (family === "Arimo") return "Arial";
+  if (family === "Tinos") return "Times New Roman";
+  return family;
+}
 
 const AFFINE = (m: number[]) => [m[0] ?? 0, m[1] ?? 0, m[2] ?? 0, m[3] ?? 0, m[4] ?? 0, m[5] ?? 0] as const;
 
@@ -33,7 +47,7 @@ function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
   cx.transform(a, b, c, d, e, f);
   cx.translate(-ox, -oy);
   // Use "px" so CanvasFont does not multiply by 4/3: the canvas's scale already scales sheet points to display units.
-  cx.font = `${t.italic ? "italic " : ""}${t.weight} ${t.size}px "${t.family}"`;
+  cx.font = `${t.italic ? "italic " : ""}${t.weight} ${t.size}px "${canvasFamily(t.family, platform.os)}"`;
   cx.fillStyle = t.color;
   if (t.w > 0 && t.h > 0) {
     // Field value: clipped to its content box, vertically centered

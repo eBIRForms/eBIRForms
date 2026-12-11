@@ -70,6 +70,12 @@ Only what the pipeline writes — it is not a general HTML parser:
 - `font-kerning:none` is not applied: the kit's canvas always kerns, so a caption
   run can end about a pixel short of the web view's (on 2551Q, a hair of space
   before the period after "Taxpayer"). `docs/proof/716/macos/compare/` shows it.
+- On Windows the kit's canvas (0.8.1) lays text out with the system's font
+  collection only, so the faces the app registers (Arimo, Tinos) are not found
+  there and the text falls to Segoe UI. `SheetCanvas.tsx` (`canvasFamily`)
+  names Arial and Times New Roman on Windows, the installed faces Arimo and
+  Tinos are metric-compatible with: places and widths hold, the letter shapes
+  are Arial's. Drop the mapping when the kit's canvas reads registered fonts.
 - `transform-origin` percentages on `.t` runs fall back to 0 (runs have no
   measurable width at parse time; all frozen forms use absolute point origins).
 - Anything the frozen CSS draws that is not a rect/image/text run (gradients,
