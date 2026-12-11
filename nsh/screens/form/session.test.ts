@@ -23,7 +23,7 @@ async function opened(target: FormTarget = Q1): Promise<FormSession> {
 
 test("a 2551Q opens: its schema, the profile's locked boxes, a fresh Draft not saved yet", async () => {
   const s = await opened();
-  expect(s.fieldCount()).toBe(149); // Schedule 1 extends rows up to 22 (16 additional rows * 4 fields)
+  expect(s.fieldCount()).toBe(85); // PR 3: the Year Ended month+year is one period field
   expect(s.status()).toBe("Draft");
   expect(s.header().editable).toBe(true);
   expect(s.valueOf("frm2551Qv2018:txtTIN1")).toBe("000");

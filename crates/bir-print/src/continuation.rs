@@ -230,9 +230,6 @@ pub fn detect_overflow(
     slug: &str,
     fields: &BTreeMap<String, String>,
 ) -> Result<OverflowReport, String> {
-    if slug == "2551q-2018" {
-        return Ok(OverflowReport::default());
-    }
     let Some(wc_json) = frozen_html::writer_cells_json(slug) else {
         return Ok(OverflowReport::default());
     };
@@ -4122,50 +4119,6 @@ mod tests {
             out.push(' ');
             out.push_str(&html[content_start..content_start + close]);
             pos = content_start + close + 5;
-        }
-        // 3. Span-comb characters: 2551Q's expanded Schedule 1 rows (7+)
-        //    render one character per `<span id="{cell}-s{slot}">` rather than
-        //    `<input>` combs, so consecutive same-cell span chars join into
-        //    their cell's token the same way input combs do.
-        let mut span_buf = String::new();
-        let mut last_prefix = String::new();
-        pos = 0;
-        while let Some(rel) = html[pos..].find("<span ") {
-            let start = pos + rel;
-            let Some(end_rel) = html[start..].find('>') else {
-                break;
-            };
-            let tag = &html[start..=start + end_rel];
-            let content_start = start + end_rel + 1;
-            let Some(close) = html[content_start..].find("</span>") else {
-                break;
-            };
-            let text = html[content_start..content_start + close].trim();
-            pos = content_start + close + 7;
-            if text.is_empty() {
-                continue;
-            }
-            let id = extract_attr(tag, "id").unwrap_or_default();
-            let prefix = id
-                .rsplit_once("-s")
-                .filter(|(_, slot)| !slot.is_empty() && slot.bytes().all(|b| b.is_ascii_digit()))
-                .map(|(prefix, _)| prefix)
-                .unwrap_or("");
-            if !prefix.is_empty() && prefix == last_prefix {
-                span_buf.push_str(text);
-            } else {
-                if !span_buf.is_empty() {
-                    out.push(' ');
-                    out.push_str(&span_buf);
-                    span_buf.clear();
-                }
-                last_prefix = prefix.to_string();
-                span_buf.push_str(text);
-            }
-        }
-        if !span_buf.is_empty() {
-            out.push(' ');
-            out.push_str(&span_buf);
         }
         out.to_ascii_uppercase()
     }

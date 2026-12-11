@@ -920,24 +920,6 @@ fn looks_like_cell_id(s: &str) -> bool {
     b.len() >= 3 && b[0] == b'p' && b[1].is_ascii_digit() && b[2] == b'c'
 }
 
-/// 2551Q's expanded Schedule 1 rows (7+) generate cell ids outside
-/// `writer-cells.json`; their writer keys follow the row's official boxes.
-fn dynamic_2551q_writer_key(cell_id: &str) -> Option<String> {
-    let row_key = |prefix: &str, key: &str| {
-        cell_id
-            .strip_prefix(prefix)
-            .and_then(|n| n.parse::<usize>().ok())
-            .filter(|n| *n >= 7)
-            .map(|n| format!("{key}{n}"))
-    };
-    row_key("p2c_atc", "drpATC")
-        .or_else(|| row_key("p2c_amt_c", "txtATCAmt"))
-        .or_else(|| row_key("p2c_amt", "txtATCAmt"))
-        .or_else(|| row_key("p2c_rate", "txtATCRate"))
-        .or_else(|| row_key("p2c_due_c", "txtATCDue"))
-        .or_else(|| row_key("p2c_due", "txtATCDue"))
-}
-
 /// A fillable `.c.f` cell closes: record its hit box and writer key for the
 /// preview's hover/click overlay.
 fn close_cell(doc: &mut SheetDoc, writers: &BTreeMap<String, String>, frame: Frame) {
@@ -965,10 +947,8 @@ fn close_cell(doc: &mut SheetDoc, writers: &BTreeMap<String, String>, frame: Fra
     };
     let writer_key = if !frame.stamped_writer_key.is_empty() {
         frame.stamped_writer_key.clone()
-    } else if let Some(key) = writers.get(&cell_id) {
-        key.clone()
     } else {
-        dynamic_2551q_writer_key(&cell_id).unwrap_or_default()
+        writers.get(&cell_id).cloned().unwrap_or_default()
     };
     if w > 0.0 && h > 0.0 && !cell_id.is_empty() {
         if let Some(form) = page_mut(doc, frame.sheet, frame.page) {
@@ -1389,33 +1369,12 @@ mod tests {
         for i in 1..specify_runs.len() {
             assert!(specify_runs[i].y > specify_runs[i - 1].y, "continuation lines must be placed below previous lines: {} vs {}", specify_runs[i].y, specify_runs[i - 1].y);
         }
-
-        // Test Schedule 1 expansion beyond 6 rows stays on Page 2
-        draft.schedule_1.clear();
-        for r in 1..=8 {
-            let mut row = bir_core::forms::form_2551q::Schedule1Row::default_pt010();
-            row.taxable_amount = 1000.0 * (r as f64);
-            row.recompute();
-            draft.schedule_1.push(row);
-        }
-        draft.recompute(None);
-        let map = draft.to_print_field_map();
-        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
-            .expect("filled document");
-        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            "2551q-2018", &html, true,
-        ));
-        let doc = parse(&html);
-        assert_eq!(doc.sheets.len(), 2, "2551Q must remain 2 sheets");
-        let page2 = &doc.sheets[1].pages[0];
-        let row8 = page2.texts.iter().find(|t| t.text == "8");
-        assert!(row8.is_some(), "Page 2 must contain row 8 text");
     }
 
     /// The preview's hit boxes: a filled 2551Q parses its cells with their writer keys —
     /// the TIN's digit groups, the split Calendar/Fiscal charboxes (ticked or not), the money
-    /// joins' peso and cent cells, Schedule 1's rows (the printed ones and the expanded rows 7+),
-    /// and Item 17's specify box with the label cut out.
+    /// joins' peso and cent cells, Schedule 1's printed rows, and Item 17's specify box with
+    /// the label cut out.
     #[test]
     fn parses_2551q_cells_with_writer_keys() {
         let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
@@ -1431,11 +1390,9 @@ mod tests {
             "taxpayer_type": "Individual"
         })).expect("valid profile");
         let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 3);
-        for r in 1..=8 {
-            let mut row = bir_core::forms::form_2551q::Schedule1Row::default_pt010();
-            row.taxable_amount = 1000.0 * (r as f64);
+        for row in draft.schedule_1.iter_mut() {
+            row.taxable_amount = 1000.0;
             row.recompute();
-            draft.schedule_1.push(row);
         }
         draft.recompute(None);
         let map = draft.to_print_field_map();
@@ -1466,18 +1423,11 @@ mod tests {
         assert_eq!(key_of(page1, "p1c55").as_deref(), Some("frm2551Qv2018:txt15"));
         assert_eq!(key_of(page1, "p1c57").as_deref(), Some("frm2551Qv2018:txt15"));
 
-        // Schedule 1's row 1 (printed cells) and the expanded rows 7 and 8 (generated ids).
+        // Schedule 1's row 1 (printed cells).
         assert_eq!(key_of(page2, "p2c14").as_deref(), Some("derived:sched1_atc1"));
         assert_eq!(key_of(page2, "p2c15").as_deref(), Some("txtATCAmt1"));
         assert_eq!(key_of(page2, "p2c18").as_deref(), Some("derived:sched1_rate1"));
         assert_eq!(key_of(page2, "p2c20").as_deref(), Some("txtATCDue1"));
-        assert_eq!(key_of(page2, "p2c_atc7").as_deref(), Some("drpATC7"));
-        assert_eq!(key_of(page2, "p2c_amt7").as_deref(), Some("txtATCAmt7"));
-        assert_eq!(key_of(page2, "p2c_amt_c7").as_deref(), Some("txtATCAmt7"));
-        assert_eq!(key_of(page2, "p2c_rate7").as_deref(), Some("txtATCRate7"));
-        assert_eq!(key_of(page2, "p2c_due7").as_deref(), Some("txtATCDue7"));
-        assert_eq!(key_of(page2, "p2c_due_c7").as_deref(), Some("txtATCDue7"));
-        assert_eq!(key_of(page2, "p2c_atc8").as_deref(), Some("drpATC8"));
 
         // Item 17's specify box is cut out of its label cell (the label's words are not hit area).
         let specify = page1.cells.iter().find(|c| c.id == "p1c187").expect("p1c187 cell");

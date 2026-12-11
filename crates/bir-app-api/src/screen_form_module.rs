@@ -590,35 +590,6 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
 /// printed rows; row 13 stays visible only so a write there is refused with
 /// the cap sentence instead of silently doing nothing.
 fn extend_dynamic_schedule_rows(form: &mut Value, code: &str) {
-    if code == "2551Q" {
-        for item in form["parts"]
-            .as_array_mut()
-            .into_iter()
-            .flatten()
-            .flat_map(|part| part["items"].as_array_mut().into_iter().flatten())
-        {
-            if item
-                .get("keys")
-                .and_then(|k| k.get(0))
-                .and_then(|r| r.get(0))
-                .and_then(Value::as_str)
-                != Some("drpATC1")
-            {
-                continue;
-            }
-            let keys = item["keys"].as_array_mut().unwrap();
-            for row in 7..=22 {
-                keys.push(json!([
-                    format!("drpATC{row}"),
-                    format!("txtATCAmt{row}"),
-                    format!("txtATCRate{row}"),
-                    format!("txtATCDue{row}")
-                ]));
-            }
-            item["rows"] = Value::from(22);
-        }
-        return;
-    }
     if code != "2200A" {
         return;
     }
@@ -3135,21 +3106,6 @@ fn errors_json(kind: AgentFormKind, errors: &[(String, String)]) -> Value {
 /// page shows (`txtEmail#occurrence-1`) with its official key's value.
 fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     let mut map = agent::field_map(kind, draft)?;
-    // 2551Q Schedule 1 rows past the XML's six slots: the upload writes only
-    // rows 1..=6, but the page repeats the row family for every draft row, so
-    // each shows its ATC, amount, rate and due exactly as the print does.
-    if kind == AgentFormKind::Form2551Q
-        && let Ok(typed) = serde_json::from_value::<bir_core::forms::Form2551QDraft>(draft.clone())
-    {
-        for (i, row) in typed.schedule_1.iter().enumerate().skip(6).take(16) {
-            let n = i + 1;
-            let (atc, atc_rate, atc_amt, atc_due) = typed.schedule_1_row_field_values(row);
-            map.insert(format!("drpATC{n}"), atc.to_string());
-            map.insert(format!("txtATCAmt{n}"), atc_amt);
-            map.insert(format!("txtATCRate{n}"), atc_rate.to_string());
-            map.insert(format!("txtATCDue{n}"), atc_due);
-        }
-    }
     // PR 9's forms: what the draft keeps where the field map cuts it.
     rows_as_needed::values(kind, draft, &mut map);
     // A row family's row the upload leaves out still shows what the draft
@@ -5297,20 +5253,6 @@ fn screen_form_use_profile(arguments: &HostArguments) -> HostResult {
 /// names a concrete row (`/schedule/0/amount`). Custom row editors often have
 /// no binding; their rows are located by the probe below.
 fn row_location_from_binding(kind: AgentFormKind, key: &str) -> Option<(String, usize)> {
-    // 2551Q's Schedule 1 row family repeats past the six probed bindings:
-    // rows 7..=22 have no static binding, but their boxes write the same
-    // rows, so a blank row's deletion finds its backing row here.
-    if kind == AgentFormKind::Form2551Q {
-        for prefix in ["drpATC", "txtATCAmt", "txtATCRate", "txtATCDue"] {
-            if let Some(n) = key
-                .strip_prefix(prefix)
-                .and_then(|rest| rest.parse::<usize>().ok())
-                .filter(|n| (1..=22).contains(n))
-            {
-                return Some(("/schedule_1".to_string(), n - 1));
-            }
-        }
-    }
     let def = kind.definition();
     let bound = def.bindings.get(key)?;
     let paths: Vec<&str> = match &bound.binding {
@@ -6529,16 +6471,21 @@ fn apply_screen_edits_here(
 /// Whether a 2551Q key is one of the money boxes covered by the official
 /// cent normalization and the amount-limit entry check.
 fn is_2551q_amount_entry_key(key: &str) -> bool {
-    key.starts_with("txtATCAmt")
-        || matches!(
-            key,
-            "frm2551Qv2018:txt15"
-                | "frm2551Qv2018:txt16"
-                | "frm2551Qv2018:txt17"
-                | "frm2551Qv2018:txt20"
-                | "frm2551Qv2018:txt21"
-                | "frm2551Qv2018:txt22"
-        )
+    matches!(
+        key,
+        "txtATCAmt1"
+            | "txtATCAmt2"
+            | "txtATCAmt3"
+            | "txtATCAmt4"
+            | "txtATCAmt5"
+            | "txtATCAmt6"
+            | "frm2551Qv2018:txt15"
+            | "frm2551Qv2018:txt16"
+            | "frm2551Qv2018:txt17"
+            | "frm2551Qv2018:txt20"
+            | "frm2551Qv2018:txt21"
+            | "frm2551Qv2018:txt22"
+    )
 }
 
 /// The value a 2551Q money box holds once the official page's blur formatting
@@ -6589,7 +6536,10 @@ fn form_2551q_amount_refusal(kind: AgentFormKind, key: &str, value: &Value) -> O
     if !amount.is_finite() {
         return None;
     }
-    if key.starts_with("txtATCAmt") {
+    if matches!(
+        key,
+        "txtATCAmt1" | "txtATCAmt2" | "txtATCAmt3" | "txtATCAmt4" | "txtATCAmt5" | "txtATCAmt6"
+    ) {
         if !bir_core::forms::form_2551q::fits_taxable_amount_input(amount.abs()) {
             return Some(bir_core::forms::form_2551q::taxable_amount_limit_message(
                 None,
@@ -11015,12 +10965,10 @@ mod tests {
         setup();
         let opened = open("2551Q", 3);
         let rows = opened["options"]["drpATC2"].as_array().unwrap();
-        assert_eq!(rows.len(), 21);
+        assert_eq!(rows.len(), 23);
         for value in ["1", "23"] {
-            assert!(
-                rows.iter().all(|o| o["value"] != value),
-                "PT010 is already used in row 1, in both its official rates"
-            );
+            let row = rows.iter().find(|o| o["value"] == value).unwrap();
+            assert!(row["label"].as_str().unwrap().contains("PT010"));
         }
         // A row other than PT010's takes any official ATC, and a blank
         // choice clears it again.
@@ -11044,150 +10992,6 @@ mod tests {
         let cleared = fill("2551Q", &filled["draft"], json!({"drpATC2": ""}));
         assert!(cleared["rejected"].get("drpATC2").is_none(), "{cleared}");
         assert_eq!(cleared["draft"]["schedule_1"][1]["atc"], "");
-    }
-
-    /// 2551Q Schedule 1 rows past the printed sheet's six slots fill, show,
-    /// dedupe, reject duplicates and delete exactly like the first six.
-    #[test]
-    fn rows_2551q_seven_through_ten_fill_show_dedupe_and_delete() {
-        setup();
-        let opened = open("2551Q", 3);
-        // Rows 1-9 take nine distinct ATCs. Rows 7-9 (PT105, PT113, PT114)
-        // sit past the XML's six slots, so only the repeated-row paths can
-        // write and show them.
-        let filled = fill(
-            "2551Q",
-            &opened["draft"],
-            json!({
-                "drpATC1": "1",
-                "txtATCAmt1": "1000",
-                "drpATC2": "2",
-                "txtATCAmt2": "2000",
-                "drpATC3": "3",
-                "txtATCAmt3": "3000",
-                "drpATC4": "4",
-                "txtATCAmt4": "4000",
-                "drpATC5": "5",
-                "txtATCAmt5": "5000",
-                "drpATC6": "6",
-                "txtATCAmt6": "6000",
-                "drpATC7": "11",
-                "txtATCAmt7": "7000",
-                "drpATC8": "12",
-                "txtATCAmt8": "8000",
-                "drpATC9": "13",
-                "txtATCAmt9": "9000",
-            }),
-        );
-        assert_eq!(filled["rejected"], json!({}), "{filled}");
-        assert_eq!(
-            filled["draft"]["schedule_1"].as_array().unwrap().len(),
-            9,
-            "{filled}"
-        );
-
-        // The screen's values show rows 7-9 with the official formatting.
-        let values = &filled["values"];
-        assert_eq!(values["drpATC7"], "11", "{values}");
-        assert_eq!(values["txtATCAmt7"], "7,000.00", "{values}");
-        assert_eq!(values["txtATCRate7"], "5.0", "{values}");
-        assert_eq!(values["txtATCDue7"], "350.00", "{values}");
-        assert_eq!(values["drpATC8"], "12", "{values}");
-        assert_eq!(values["txtATCAmt8"], "8,000.00", "{values}");
-        assert_eq!(values["txtATCRate8"], "5.0", "{values}");
-        assert_eq!(values["txtATCDue8"], "400.00", "{values}");
-        assert_eq!(values["drpATC9"], "13", "{values}");
-        assert_eq!(values["txtATCAmt9"], "9,000.00", "{values}");
-        assert_eq!(values["txtATCRate9"], "1.0", "{values}");
-        assert_eq!(values["txtATCDue9"], "90.00", "{values}");
-
-        // The pickers dedupe across all rows: row 10's list excludes every
-        // ATC picked in rows 1-9, while row 7's own list keeps its own ATC
-        // and excludes the other eight.
-        let picked = [
-            "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT105", "PT113", "PT114",
-        ];
-        let row10_options = filled["options"]["drpATC10"].as_array().unwrap();
-        for code in picked {
-            assert!(
-                !row10_options
-                    .iter()
-                    .any(|o| o["label"].as_str().unwrap_or_default().contains(code)),
-                "drpATC10 must not offer already-picked {code}"
-            );
-        }
-        let row7_options = filled["options"]["drpATC7"].as_array().unwrap();
-        assert!(
-            row7_options
-                .iter()
-                .any(|o| o["label"].as_str().unwrap_or_default().contains("PT105")),
-            "drpATC7 keeps its own PT105"
-        );
-        for code in [
-            "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT113", "PT114",
-        ] {
-            assert!(
-                !row7_options
-                    .iter()
-                    .any(|o| o["label"].as_str().unwrap_or_default().contains(code)),
-                "drpATC7 must not offer another row's {code}"
-            );
-        }
-
-        // Row 10 (PT104, 7%) fills through the repeated-row paths too.
-        let with10 = fill(
-            "2551Q",
-            &filled["draft"],
-            json!({
-                "drpATC10": "10",
-                "txtATCAmt10": "50000",
-            }),
-        );
-        assert_eq!(with10["rejected"], json!({}), "{with10}");
-        assert_eq!(with10["values"]["drpATC10"], "10", "{with10}");
-        assert_eq!(with10["values"]["txtATCAmt10"], "50,000.00", "{with10}");
-        assert_eq!(with10["values"]["txtATCRate10"], "7.0", "{with10}");
-        assert_eq!(with10["values"]["txtATCDue10"], "3,500.00", "{with10}");
-
-        // Picking an ATC another row already has is refused with the
-        // dedupe sentence, and the row keeps its own ATC.
-        let dup = fill("2551Q", &with10["draft"], json!({"drpATC10": "11"}));
-        let refusal = dup["rejected"]["drpATC10"].as_str().unwrap_or_default();
-        assert!(refusal.contains("already added in another row"), "{dup}");
-        assert_eq!(dup["draft"]["schedule_1"][9]["atc"], "PT104", "{dup}");
-
-        // An amount typed on a fresh row never assumes PT010: the row
-        // stays ATC-less until the picker chooses one.
-        let amount_first = fill("2551Q", &with10["draft"], json!({"txtATCAmt11": "11000"}));
-        assert_eq!(amount_first["rejected"], json!({}), "{amount_first}");
-        let row11 = &amount_first["draft"]["schedule_1"][10];
-        assert_eq!(row11["atc"], "", "{row11}");
-        assert_eq!(
-            row11["taxable_amount"].as_f64().unwrap(),
-            11000.0,
-            "{row11}"
-        );
-
-        // Deleting row 7 moves every row below up whole, and the deleted
-        // row's ATC (PT105) is back on the pickers' lists.
-        let removed = remove_row(
-            "2551Q",
-            &with10["draft"],
-            &["drpATC7", "txtATCAmt7", "txtATCRate7", "txtATCDue7"],
-        );
-        let rows = removed["draft"]["schedule_1"].as_array().unwrap();
-        assert_eq!(rows.len(), 9, "{removed}");
-        assert_eq!(rows[6]["atc"], "PT113", "{removed}");
-        assert_eq!(rows[7]["atc"], "PT114", "{removed}");
-        assert_eq!(rows[8]["atc"], "PT104", "{removed}");
-        assert!(removed["removes"].is_null(), "{removed}");
-        let after_options = removed["options"]["drpATC7"].as_array().unwrap();
-        assert!(
-            after_options
-                .iter()
-                .any(|o| o["label"].as_str().unwrap_or_default().contains("PT105")),
-            "PT105 is back on the list after its row is deleted: {after_options:?}"
-        );
     }
 
     #[test]
@@ -14406,7 +14210,7 @@ mod tests {
     /// six Schedule 1 ATCs (PR 1), 1600PT's 31 and 1600VT's 13 Part II ATC
     /// rows (PR 3), and 2000's three Schedule 1 ATCs and 2553's five row
     /// ATCs, items 14B to 18B (PR 4).
-    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 22 + 31 + 13 + 3 + 5;
+    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 3 + 5;
 
     #[test]
     fn catalog_lists_have_unique_values_across_the_schema() {
@@ -14488,11 +14292,11 @@ mod tests {
         // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2.
         // Table cells are counted apart: the 36 2550M Schedule 1 ATC lists
         // (N03), 1601EQ's 30 and 1601FQ's 41 Part II ATC rows, 1601FQ
-        // Schedule 1's ten lists, 2551Q's twenty-two, and the other forms' tables.
+        // Schedule 1's ten lists, 2551Q's six, and the other forms' tables.
         assert_eq!(supplied, 72);
         assert_eq!(cells, CATALOG_TABLE_CELLS);
         let atc = catalogs::options(AgentFormKind::Form2551Q, &Value::Null);
-        for row in 1..=22 {
+        for row in 1..=6 {
             assert!(
                 atc[format!("drpATC{row}")]
                     .as_array()
@@ -23368,11 +23172,11 @@ mod tests {
                 );
             }
         }
-        // Schedule 1: its twenty-two rows, open in one table.
+        // Schedule 1: its six rows, open in one table.
         let table = &items[item_index(&items, "drpATC1")];
         assert!(table.table);
-        assert_eq!(table.keys.len(), 88);
-        for row in 1..=22 {
+        assert_eq!(table.keys.len(), 24);
+        for row in 1..=6 {
             for stem in ["drpATC", "txtATCAmt", "txtATCRate", "txtATCDue"] {
                 assert!(table.keys.contains(&format!("{stem}{row}")), "{stem}{row}");
             }
