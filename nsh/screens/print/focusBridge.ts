@@ -21,24 +21,24 @@ export interface PreviewTarget {
 export interface PreviewFormBridge {
   formCode: string;
   /**
-   * The preview key of the stored return the page holds now (`storedPreviewKey` of its draft), or null while it holds
-   * none. Asked at every hover and click, so the page owns that preview from the moment it opens: a preview that
-   * outlived the page that opened it (the same return shown again by another move) finds the page made again, with
-   * no second Print.
+   * Whether the preview of `previewKey` is this page's: the stored return's it holds now (`storedPreviewKey` of its
+   * draft), or one a Print of that return opened. Asked at every hover and click, so the page owns its stored return's
+   * preview from the moment it opens (one that outlived the page that opened it finds the page made again, with no
+   * second Print), and stops owning a preview as soon as it shows another return.
    */
-  storedKey?(): string | null;
+  owns?(previewKey: string): boolean;
   resolveCell(cellId: string, writerKey: string): PreviewTarget | null;
   focusTarget(target: PreviewTarget): boolean;
 }
 
-let activeBridge: PreviewFormBridge | null = null;
-const previewKeys = new Map<string, Set<string>>();
+/** The form pages that have registered and not gone, oldest first. The last is the page on top: it alone answers. */
+const pages: PreviewFormBridge[] = [];
 
 /**
  * The key the Rust side gives the preview of a stored return: "draft-" and the row's id, the row being the draft's own
  * or, for an amendment not saved yet, the filed return it was copied from (bir-app-api
  * `print_preview_key_for_host_draft`: the same rule, in the same order). Null for a draft with no stored row (a Form
- * library sample): its key is random, and the page learns it only from its own Print (`noteFormPreviewKey`).
+ * library sample): its key is random, and the page learns it only as the answer of its own Print.
  */
 export function storedPreviewKey(draft: unknown): string | null {
   const row = (value: unknown) => (typeof value === "number" && Number.isInteger(value) ? value : null);
@@ -48,38 +48,44 @@ export function storedPreviewKey(draft: unknown): string | null {
   return id === null ? null : `draft-${id}`;
 }
 
-/** The print call's privacy-safe key belongs to `formCode`'s page. The key is random or a database draft id:
- *  it carries no taxpayer identity, and the page gets it as the answer of the print call it made. */
-export function noteFormPreviewKey(formCode: string, previewKey: string): void {
-  const keys = previewKeys.get(formCode) ?? new Set<string>();
-  keys.add(previewKey);
-  previewKeys.set(formCode, keys);
-}
-
-/** The preview of `previewKey` is the page's: its stored return's, or one its own Print opened. */
+/** The preview of `previewKey` is the page's: the page says so, or the key is its bare form code (a test fixture's). */
 function ownsPreviewKey(bridge: PreviewFormBridge, previewKey: string): boolean {
-  if (previewKey === bridge.formCode || previewKey === bridge.storedKey?.()) return true;
-  return previewKeys.get(bridge.formCode)?.has(previewKey) === true;
+  return previewKey === bridge.formCode || bridge.owns?.(previewKey) === true;
 }
 
-/** The form page registers its bridge as it opens, and clears it on dispose (the keys its prints noted go with it). */
-export function registerFormBridge(bridge: PreviewFormBridge | null) {
-  activeBridge = bridge;
-  if (!bridge) previewKeys.clear();
+/** The page that answers the preview of `previewKey`: the one on top, when that preview is its own. */
+function pageFor(previewKey: string): PreviewFormBridge | null {
+  const top = pages[pages.length - 1];
+  return top && ownsPreviewKey(top, previewKey) ? top : null;
+}
+
+/**
+ * The form page registers its bridge as it opens, and takes it away as it goes with the function this returns: its
+ * own bridge and no other page's. While several pages stand (one opened over another, or a page made before the one
+ * it replaces has gone) the newest answers; when it goes, the page beneath answers again. Which previews a page owns
+ * is the page's own answer (`owns`), so nothing one page noted is ever another's.
+ */
+export function registerFormBridge(bridge: PreviewFormBridge): () => void {
+  pages.push(bridge);
+  let standing = true;
+  return () => {
+    if (!standing) return;
+    standing = false;
+    const at = pages.lastIndexOf(bridge);
+    if (at >= 0) pages.splice(at, 1);
+  };
 }
 
 /** What a hovered preview cell maps to on the form page, or null when the cell has no
- *  counterpart there (or no form page is open on this form). */
+ *  counterpart there (or the page on top is not this preview's). */
 export function resolvePreviewCell(previewKey: string, cellId: string, writerKey: string): PreviewTarget | null {
-  if (!activeBridge || !ownsPreviewKey(activeBridge, previewKey)) return null;
-  return activeBridge.resolveCell(cellId, writerKey);
+  return pageFor(previewKey)?.resolveCell(cellId, writerKey) ?? null;
 }
 
 /** A click on a mapped preview cell: the form page scrolls to, highlights and focuses the
  *  target, and the main window comes forward. */
 export function focusPreviewTarget(previewKey: string, target: PreviewTarget): boolean {
-  if (!activeBridge || !ownsPreviewKey(activeBridge, previewKey)) return false;
-  const ok = activeBridge.focusTarget(target);
+  const ok = pageFor(previewKey)?.focusTarget(target) === true;
   if (ok) {
     try {
       Window.get("main")?.focus();

@@ -8,23 +8,23 @@
   {
    "id": "open",
    "ok": true,
-   "elapsed_ms": 398
+   "elapsed_ms": 419
   },
   {
    "id": "print",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 442
+   "elapsed_ms": 440
   },
   {
    "id": "win",
    "ok": true,
-   "elapsed_ms": 87
+   "elapsed_ms": 91
   },
   {
    "id": "sheet",
    "ok": true,
-   "elapsed_ms": 465
+   "elapsed_ms": 367
   },
   {
    "id": "settle-fit",
@@ -34,16 +34,16 @@
   {
    "id": "shot-fit-light",
    "ok": true,
-   "elapsed_ms": 291,
+   "elapsed_ms": 314,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix718w-evidence\\02-proof\\shot-fit-light-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p718-evidence\\02-proof\\shot-fit-light-explicit.png"
    }
   },
   {
    "id": "zoom-100",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 605
+   "elapsed_ms": 616
   },
   {
    "id": "settle-100",
@@ -53,16 +53,16 @@
   {
    "id": "shot-100-light",
    "ok": true,
-   "elapsed_ms": 310,
+   "elapsed_ms": 294,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix718w-evidence\\02-proof\\shot-100-light-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p718-evidence\\02-proof\\shot-100-light-explicit.png"
    }
   },
   {
    "id": "zoom-fit-back",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 437
+   "elapsed_ms": 454
   },
   {
    "id": "settle-fit2",
@@ -73,7 +73,7 @@
    "id": "theme1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 435
+   "elapsed_ms": 424
   },
   {
    "id": "theme1w",
@@ -84,7 +84,7 @@
    "id": "theme2",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 449
+   "elapsed_ms": 469
   },
   {
    "id": "settle-dark",
@@ -94,16 +94,16 @@
   {
    "id": "shot-fit-dark",
    "ok": true,
-   "elapsed_ms": 316,
+   "elapsed_ms": 324,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix718w-evidence\\02-proof\\shot-fit-dark-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p718-evidence\\02-proof\\shot-fit-dark-explicit.png"
    }
   },
   {
    "id": "zoom-100-dark",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 456
+   "elapsed_ms": 451
   },
   {
    "id": "settle-100-dark",
@@ -113,17 +113,17 @@
   {
    "id": "shot-100-dark",
    "ok": true,
-   "elapsed_ms": 340,
+   "elapsed_ms": 312,
    "result": {
-    "path": "~\\proof-logs\\zip1151\\fix718w-evidence\\02-proof\\shot-100-dark-explicit.png"
+    "path": "<home>\\proof-logs\\zip1151\\w5-p718-evidence\\02-proof\\shot-100-dark-explicit.png"
    }
   },
   {
    "id": "theme-back",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 546
+   "elapsed_ms": 474
   }
  ],
- "elapsed_ms": 5596
+ "elapsed_ms": 5468
 }
