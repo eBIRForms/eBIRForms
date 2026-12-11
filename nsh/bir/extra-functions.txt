@@ -18,6 +18,7 @@ cloud_account_email_verify
 get_form_draft
 legacy_import
 legacy_unlock_not_mine
+legacy_unlock_not_now
 legacy_unlock_try
 legacy_unlock_state
 legacy_scan_cancel

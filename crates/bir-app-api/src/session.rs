@@ -45,6 +45,10 @@ pub enum OpenWhy {
     Launch,
     SignIn,
     TryAgain,
+    /// The palette's "Look again for data from the first eBIRForms app" after it staged the
+    /// legacy database: unlike a plain Try again there IS new evidence on disk, so the same-owner
+    /// no-op (X1) does not apply — the claim must run now, in this open, not after a relaunch.
+    LookAgain,
 }
 
 /// What the open room has to tell the page beyond being open (§1: the migration note derives
@@ -650,12 +654,16 @@ pub fn begin_open(owner: Owner, engine: u64, why: OpenWhy) {
     if same_owner_open(&session, &owner) {
         // Item 5: a same-owner Opening whose claim thread is GONE is stale — nothing will ever
         // commit it. Try again replaces it; any other same-owner phase is still a no-op (X1).
+        // The exception is Look again: the retry just staged the first app's database, evidence
+        // this open has never claimed, so the claim runs again now.
         let stale_opening =
             matches!(session.phase, Phase::Opening { .. }) && !claim_thread_alive(session.epoch);
-        if !stale_opening {
+        if !stale_opening && !matches!(why, OpenWhy::LookAgain) {
             return;
         }
-        tracing::info!("a stale same-owner Opening is replaced: its claim thread is gone");
+        if stale_opening {
+            tracing::info!("a stale same-owner Opening is replaced: its claim thread is gone");
+        }
     }
     let (spawn, outcome) = begin_open_locked(&mut session, owner.clone(), engine, why);
     drop(session);
@@ -3912,6 +3920,60 @@ mod tests {
             claim_record(&scratch).step,
             bir_core::legacy_claim::Step::Done,
             "A's finish did not stand"
+        );
+    }
+
+    /// The palette retry's Look again (the #1150 macOS proof's defect): the first open timed the
+    /// keychain out and opened the room plain; the retry then staged the first app's database
+    /// while this owner's room is already open. The same-owner no-op must not swallow that: the
+    /// claim runs again in this same open and the offer arrives now, not after a relaunch.
+    #[test]
+    fn look_again_reruns_the_claim_in_the_open_session_and_reaches_the_offer() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        create_device_store(&scratch);
+        let room_id = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
+        let room_file = scratch.layout.room_database(&room_id);
+        std::fs::create_dir_all(room_file.parent().unwrap()).unwrap();
+        let room_db = Database::open(&room_file).unwrap();
+        add_legacy_taxpayer(&room_db, "123456788", "Owner Trading");
+        room_db.close().unwrap();
+
+        permit_claim_threads();
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        assert!(migration_state().is_none(), "no legacy data yet: a plain open");
+
+        // A plain Try again stays the no-op X1 rules: nothing new on disk, nothing reruns.
+        begin_open(owner_a.clone(), 1, OpenWhy::TryAgain);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        assert!(migration_state().is_none(), "a plain try-again must not disturb the open room");
+
+        // The retry stages the first app's database beside the open room.
+        let legacy_db = Database::open(scratch.layout.legacy_database()).unwrap();
+        add_legacy_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        assert!(scratch.layout.legacy_database().is_file());
+
+        begin_open(owner_a.clone(), 1, OpenWhy::LookAgain);
+        join_claim_threads();
+        assert_eq!(
+            snapshot().phase_kind,
+            PhaseKind::Open,
+            "the same owner's room opens again"
+        );
+        let (_, _, opened_room, _) = snapshot().room.expect("the room open");
+        assert_eq!(opened_room, Some(room_id), "the open room is still the owner's own");
+        assert!(
+            matches!(migration_state(), Some(MigrationState::Offered)),
+            "the staged data reached its offer in this open: {:?}",
+            migration_state()
         );
     }
 

@@ -33,6 +33,9 @@ export function legacy_unlock_state(): { offered: boolean; pin: boolean; authent
 export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
+/** Not now: leave the older file exactly where it is and answer nothing — the page is dismissed for
+ *  this open and comes back on a later one, because nothing is written and the note is recomputed at every open. */
+export function legacy_unlock_not_now(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
 export function returns_waiting_count(): number;
 /** The pre-rooms safety copy of the open room's claim, for Settings › Import / Export: kept-until
@@ -51,6 +54,7 @@ pub fn register(module: HostModule) -> HostModule {
         .function("legacy_unlock_state", |_| legacy_unlock_state())
         .async_function("legacy_unlock_try", legacy_unlock_try)
         .function("legacy_unlock_not_mine", |_| legacy_unlock_not_mine())
+        .function("legacy_unlock_not_now", |_| legacy_unlock_not_now())
         .function("returns_waiting_count", |_| returns_waiting_count())
         .function("safety_copy_status", |_| safety_copy_status())
 }
@@ -125,10 +129,19 @@ fn legacy_first_app_retry() -> HostResult {
             .ok_or_else(|| HostError::new("no one is signed in"))?;
         let owner = crate::session::Owner::of_stored(&stored)
             .ok_or_else(|| HostError::new("the sign-in is not a room owner's"))?;
+        // New evidence on disk forces the claim to run again even while this owner's room is
+        // already open — the staged data must reach its offer now, not after a relaunch. With
+        // nothing at the legacy path (already claimed and set aside) a Try again stays the
+        // no-op the open session expects.
+        let evidence = Layout::here().legacy_database().exists();
         crate::session::begin_open(
             owner,
             crate::bir_module::this_engine(),
-            crate::session::OpenWhy::TryAgain,
+            if evidence {
+                crate::session::OpenWhy::LookAgain
+            } else {
+                crate::session::OpenWhy::TryAgain
+            },
         );
     }
     let (kind, detail) = match staged {
@@ -526,6 +539,22 @@ fn legacy_unlock_not_mine() -> HostResult {
     Ok(HostValue::Null)
 }
 
+/// "Not now" (leave it locked): no answer is written, nothing is moved or marked — the note is
+/// cleared for this open and the page returns on a later one, exactly as the offer page's Not now
+/// leaves an unlocked file for the next launch. The file never changes here.
+fn legacy_unlock_not_now() -> HostResult {
+    // The one older-data gate, as not-mine's: even a dismissal waits for the owner proof.
+    if crate::bir_module::owner_pin_lock_up() {
+        tracing::warn!("older data not-now refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
+    crate::session::clear_offer_note();
+    crate::session::post_menu_notice();
+    Ok(HostValue::Null)
+}
+
 /// §A.3.6 Add: reconstruct the offer from the files, import it into the account room open now and
 /// set the legacy file aside. The offer object is never kept across calls: a stale answer cannot
 /// act on a file that changed underneath it.
@@ -798,9 +827,9 @@ mod tests {
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
     use super::{
-        claim_read_error, legacy_unlock_not_mine, legacy_unlock_state, legacy_unlock_try,
-        legacy_unlock_try_work, migration_try_again, offer_answer_error, register,
-        unlock_after_legacy_success,
+        claim_read_error, legacy_unlock_not_mine, legacy_unlock_not_now, legacy_unlock_state,
+        legacy_unlock_try, legacy_unlock_try_work, migration_try_again, offer_answer_error,
+        register, unlock_after_legacy_success,
     };
 
     /// The OS proof is held open inside the verb. The synchronous host call must already have returned a
@@ -2176,6 +2205,56 @@ mod tests {
         assert!(crate::session::migration_state().is_none());
         let room = scratch.room.lock().unwrap();
         assert!(room.get_profile_by_tin("72345678800000").unwrap().is_none());
+    }
+
+    /// Not now is a dismissal, never an answer: the file is untouched byte for byte, no not-mine
+    /// mark is written, the note ends for this open — and the same file is offered again, so the
+    /// page can come back on a later open.
+    #[test]
+    fn not_now_leaves_the_file_and_the_offer_alive() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        let before = std::fs::read(scratch.layout.legacy_database()).unwrap();
+        legacy_unlock_not_now().expect("Not now dismisses the page");
+        assert_eq!(
+            std::fs::read(scratch.layout.legacy_database()).unwrap(),
+            before,
+            "the file changed underneath a dismissal"
+        );
+        assert!(crate::session::migration_state().is_none());
+        let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        let marked: Option<String> = conn
+            .query_row(
+                "SELECT value FROM migration WHERE key = ?1",
+                rusqlite::params![bir_core::legacy_claim::NOT_MINE_KEY],
+                |row| row.get(0),
+            )
+            .ok();
+        assert!(marked.is_none(), "a dismissal wrote the permanent not-mine mark");
+        drop(conn);
+        let room = scratch.room.lock().unwrap();
+        assert!(room.get_profile_by_tin("72345678800000").unwrap().is_none());
+        drop(room);
+        // Positive control: nothing was answered, so the same file still starts as an offer.
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .expect("signed in");
+        let claimant = bir_core::legacy_claim::Claimant {
+            server_url: stored.server_url,
+            user_id: stored.user_id,
+            email: stored.email,
+            practice: stored.practice,
+        };
+        let claim = bir_core::legacy_claim::LegacyClaim::at(scratch.layout.clone()).unwrap();
+        assert!(
+            matches!(
+                claim.start(&claimant),
+                bir_core::legacy_claim::Start::Offer(_)
+            ),
+            "the offer did not survive a mere dismissal"
+        );
     }
 
     /// Positive control for the absence proofs: the same reappeared file is still detected and

@@ -191,6 +191,9 @@ export const legacy_standard_folders = (...args: Parameters<typeof Host.legacy_s
 export const legacy_unlock_not_mine = (...args: Parameters<typeof Host.legacy_unlock_not_mine>): ReturnType<typeof Host.legacy_unlock_not_mine> =>
   Door.call("legacy_unlock_not_mine", args) as ReturnType<typeof Host.legacy_unlock_not_mine>;
 
+export const legacy_unlock_not_now = (...args: Parameters<typeof Host.legacy_unlock_not_now>): ReturnType<typeof Host.legacy_unlock_not_now> =>
+  Door.call("legacy_unlock_not_now", args) as ReturnType<typeof Host.legacy_unlock_not_now>;
+
 export const legacy_unlock_state = (...args: Parameters<typeof Host.legacy_unlock_state>): ReturnType<typeof Host.legacy_unlock_state> =>
   Door.call("legacy_unlock_state", args) as ReturnType<typeof Host.legacy_unlock_state>;
 
@@ -651,6 +654,7 @@ export const bir = {
   legacy_scan_standard,
   legacy_standard_folders,
   legacy_unlock_not_mine,
+  legacy_unlock_not_now,
   legacy_unlock_state,
   legacy_unlock_try,
   list_background_jobs,
@@ -819,6 +823,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "legacy_scan_standard", kind: "sync" },
   { name: "legacy_standard_folders", kind: "sync" },
   { name: "legacy_unlock_not_mine", kind: "sync" },
+  { name: "legacy_unlock_not_now", kind: "sync" },
   { name: "legacy_unlock_state", kind: "sync" },
   { name: "legacy_unlock_try", kind: "async" },
   { name: "list_background_jobs", kind: "sync" },

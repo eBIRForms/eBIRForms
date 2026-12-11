@@ -1144,6 +1144,9 @@ export function legacy_unlock_state(): { offered: boolean; pin: boolean; authent
 export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
+/** Not now: leave the older file exactly where it is and answer nothing — the page is dismissed for
+ *  this open and comes back on a later one, because nothing is written and the note is recomputed at every open. */
+export function legacy_unlock_not_now(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
 export function returns_waiting_count(): number;
 /** The pre-rooms safety copy of the open room's claim, for Settings › Import / Export: kept-until
