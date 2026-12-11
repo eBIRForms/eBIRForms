@@ -1,9 +1,10 @@
 # Migrating frozen HTML sheets to native NSH drawing
 
-The print preview no longer needs a web view to show a filled sheet. The same
-static HTML the preview always generated is now parsed in Rust and painted with
-an NSH `<Canvas>` — proven on BIR Form 2551Q (Q3 2026) in the real app
-(`spike/nsh-html` worktree). This page is the recipe for the remaining forms.
+BIR Form 2551Q's print preview no longer needs a web view to show a filled
+sheet. The same static HTML the preview always generated is parsed in Rust and
+painted with an NSH `<Canvas>` (pull request #1160). Every other form still
+shows the HTML preview, and that path stays. This page is the recipe for the
+remaining forms.
 
 ## What moved and what did not
 
@@ -74,8 +75,10 @@ Only what the pipeline writes — it is not a general HTML parser:
 ## Migrating another form
 
 The parser is generic: **no per-form code is needed** for a form whose sheet
-HTML the pipeline already emits. For each new form (or after the frozen HTML
-changes):
+HTML the pipeline already emits. What a port adds is the form's code to the
+canvas gate (`native()` in `screens/print/PreviewWindow.tsx`, 2551Q only
+today): until then that form's preview stays on the HTML path. For each new
+form (or after the frozen HTML changes):
 
 1. `cargo test -p nsh-app-ebirforms sheetdoc` — the parser tests include a real
    sheet; add a dump of the new form's static HTML as a fixture if its markup
