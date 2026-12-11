@@ -618,7 +618,9 @@ fn page_mut<'a>(doc: &'a mut SheetDoc, sheet: usize, page: usize) -> Option<&'a 
     doc.sheets.get_mut(sheet)?.pages.get_mut(page)
 }
 
-/// Parse the static sheet document into a [`SheetDoc`].
+/// Parse the static sheet document into a [`SheetDoc`]. The print path parses with the cell
+/// writer map; this bare form is the tests' shorthand.
+#[cfg(test)]
 pub fn parse(html: &str) -> SheetDoc {
     parse_with_writers(html, &BTreeMap::new())
 }
