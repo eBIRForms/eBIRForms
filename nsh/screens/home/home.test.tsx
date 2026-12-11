@@ -13,7 +13,8 @@ const SIZES = [
 ] as const;
 const asking = (params: Record<string, unknown> = {}) => ({ host: { params } });
 /** A clock that stands still at the 5th of November of this year: the 1601C of October (due the 10th) is a week away. */
-const NOV_5 = () => ({ clock: { time: new Date(new Date().getFullYear(), 10, 5, 9, 0) } });
+const NOV_5_TIME = () => new Date(new Date().getFullYear(), 10, 5, 9, 0);
+const NOV_5 = () => ({ clock: { time: NOV_5_TIME() } });
 /** The "when" of a deadline row: a chip or a plain line. Only the wide rows have it. */
 const WHEN = /^(In \d+ days?|Due today|Today)$/;
 
@@ -33,9 +34,9 @@ const dueRows = (app: App) => app.count("id:home-due >> role:button");
 
 for (const { name, size } of SIZES) {
   test(`${name}: the dashboard greets, shows the four tiles, the strip, the open deadlines and each taxpayer`, async () => {
-    const app = await open(ENTRY, { ...size, ...asking() });
+    const app = await open(ENTRY, { ...size, ...NOV_5(), ...asking() });
     await app.waitFor("id:home-dashboard", { timeout: 30000 });
-    const now = new Date();
+    const now = NOV_5_TIME();
     const h = now.getHours();
     const texts = app.texts();
     expect(texts).toContain(h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
@@ -66,7 +67,7 @@ test("phone: the rows are compact, with no when column and no code column", asyn
 });
 
 test("desktop at 700 points: the taxpayer and filed rows take their compact forms (so no button is clipped), the deadline rows keep the when column", async () => {
-  const app = await open(ENTRY, { width: 700, height: 900, platform: "macos", ...asking({ queued: true }) });
+  const app = await open(ENTRY, { width: 700, height: 900, platform: "macos", ...NOV_5(), ...asking({ queued: true }) });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   const texts = app.texts();
   expect(texts.includes("000-123-453")).toBe(false); // the wide taxpayer row's TIN line
@@ -265,7 +266,7 @@ for (const { name, size } of SIZES) {
   }, 120_000);
 
   test(`${name}: each taxpayer's button opens the next deadline's return`, async () => {
-    const app = await open(ENTRY, { ...size, ...asking({ second: true, branch: true }) });
+    const app = await open(ENTRY, { ...size, ...NOV_5(), ...asking({ second: true, branch: true }) });
     await app.waitFor("id:home-dashboard", { timeout: 30000 });
     expect(app.shows("id:home-tp-000123453")).toBe(true);
     expect(app.shows("id:home-tp-000111225")).toBe(true);
