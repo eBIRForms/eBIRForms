@@ -19,7 +19,7 @@ import { StackRow } from "../settings/parts";
 import { askClientPinRemove, askClientPinWrite, cancelClientPinWrite, clientHandoffEnabled, confirmClientPinWrite, security } from "../settings/securityState";
 import { canRemove, deleteTaxpayer, setGrant, setSectionOpen, shared, toggleArchive } from "./actions";
 import { ReplaceBanner } from "./Banners";
-import { TinChip } from "./TinChip";
+import { VerificationActionCard, VerificationFailureCard, VerificationStatusCard } from "./VerificationStatus";
 import { FactsBody, factsSummary } from "./Facts";
 import { InboxBody } from "./Inbox";
 import {
@@ -99,9 +99,6 @@ function TaxpayerRead(props: { s: PageState }) {
           <ReadCell label="Birth date" value={t()?.birth_date ? shownDate(t()?.birth_date) : null} flag={flag("birth_date")} />
         </If>
       </FieldGrid>
-      <If when={t() && app.branch()}>
-        <TinChip testID="tp-tin-status" tinRoot={t()!.tin_root} branch={app.branch()!.code} tinFull={`${t()!.tin_root}${app.branch()!.code}`} />
-      </If>
     </View>
   );
 }
@@ -619,6 +616,9 @@ export function ProfileTab(props: { s: PageState }) {
         </View>
       </If>
       <ReplaceBanner />
+      <VerificationActionCard />
+      <VerificationFailureCard />
+      <VerificationStatusCard />
       <DisclosureGroup testID="tp-profile">
         <Disclosure
           testID="tp-sec-taxpayer"

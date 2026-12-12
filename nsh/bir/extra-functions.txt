@@ -72,3 +72,17 @@ prove_device_owner
 cloud_pin_reset_start
 cloud_pin_reset_verify
 cloud_pin_reset_cancel
+
+# #1157: optional TIN verification at tax-profile creation and the desktop phone hand-off.
+create_verify_tin
+verification_profile
+test_set_verification_state
+delete_verification_paper
+create_verification_handoff
+poll_verification_handoff
+test_handoff_upload
+verification_qr_svg
+replace_verification_profile
+
+# D41/S3 foundation: the practice-account invite read is an empty list, never a reviewer-facing error.
+account_invites

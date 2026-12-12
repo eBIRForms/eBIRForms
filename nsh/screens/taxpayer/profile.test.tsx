@@ -31,6 +31,19 @@ test("desktop: the header names the taxpayer, copies the TIN, and the tabs count
   await app.waitFor("id:new-return");
 });
 
+test("desktop: a failed verification retry shows only on its own taxpayer", async () => {
+  const app = await desk({ peer: true, verificationFailure: true });
+  await app.waitFor("id:tp-page-profile");
+  await app.waitFor("id:tp-verification-failure");
+  await app.press("id:context-pill");
+  await app.press("id:panel-tp-000111233");
+  await app.waitFor("text:Sample Person");
+  await app.waitFor("id:tp-verification-failure", { state: "gone" });
+  await app.press("id:panel-tp-000123453");
+  await app.waitFor("text:Juana Santos");
+  await app.waitFor("id:tp-verification-failure");
+});
+
 test("desktop: editing the taxpayer saves the name, shows a bad date once left, and moves the TIN", async () => {
   const app = await desk();
   await app.waitFor("id:tp-sec-taxpayer-edit");

@@ -11,6 +11,7 @@ import type { EditableSection } from "./logic";
 import { createPageState, type PageState } from "./page";
 import { ProfileTab } from "./ProfileTab";
 import { TemplatesTab } from "./TemplatesTab";
+import { TinChip } from "./TinChip";
 import type { FactName } from "../../lib/facts";
 
 /** The view this page shows. */
@@ -38,6 +39,9 @@ function Header(props: { view: TaxpayerTab }) {
         }
         actions={
           <>
+            <If when={app.taxpayer() && app.branch()}>
+              <TinChip compact testID="tp-header-tin-status" tinRoot={app.taxpayer()!.tin_root} branch={app.branch()!.code} tinFull={`${app.taxpayer()!.tin_root}${app.branch()!.code}`} />
+            </If>
             <AppButton
               testID="tp-copy-tin"
               label="Copy TIN"
