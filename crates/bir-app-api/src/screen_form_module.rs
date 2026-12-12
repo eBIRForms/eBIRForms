@@ -4720,6 +4720,7 @@ const NUMBERED_FORMS: [&str; 8] = [
 /// every-form print checks pass it by. The ONLY entries allowed; landing a
 /// form's sheet means removing its row here, which turns the guards back on
 /// for it.
+#[cfg(test)]
 pub(crate) const PRINT_SHEET_REVIEWED_ABSENT: &[(&str, &str)] = &[(
     "2307",
     "the certificate's frozen print sheet is step 2 of the job that added the form",
@@ -4727,6 +4728,7 @@ pub(crate) const PRINT_SHEET_REVIEWED_ABSENT: &[(&str, &str)] = &[(
 
 /// The forms whose period is never a match key, with the reviewed reason.
 /// The ONLY entries allowed out of the transaction-date classification.
+#[cfg(test)]
 const PERIOD_NEVER_MATCHES_REVIEWED: &[(&str, &str)] = &[(
     "2307",
     "a certificate is matched by its entry number, never by its period (a_certificate_never_matches_by_its_period)",

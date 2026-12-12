@@ -1,1831 +1,350 @@
 {
-  "bindings": {
-    "frm2307:txtBusATC1": {
-      "path": "/business_rows/0/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusATC10": {
-      "path": "/business_rows/9/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusATC2": {
-      "path": "/business_rows/1/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusATC3": {
-      "path": "/business_rows/2/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusATC4": {
-      "path": "/business_rows/3/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusATC5": {
-      "path": "/business_rows/4/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusATC6": {
-      "path": "/business_rows/5/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusATC7": {
-      "path": "/business_rows/6/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusATC8": {
-      "path": "/business_rows/7/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusATC9": {
-      "path": "/business_rows/8/atc",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc1": {
-      "path": "/business_rows/0/description",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc10": {
-      "path": "/business_rows/9/description",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc2": {
-      "path": "/business_rows/1/description",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc3": {
-      "path": "/business_rows/2/description",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc4": {
-      "path": "/business_rows/3/description",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc5": {
-      "path": "/business_rows/4/description",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc6": {
-      "path": "/business_rows/5/description",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc7": {
-      "path": "/business_rows/6/description",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc8": {
-      "path": "/business_rows/7/description",
-      "type": "text"
-    },
-    "frm2307:txtBusDesc9": {
-      "path": "/business_rows/8/description",
-      "type": "text"
-    },
-    "frm2307:txtBusMonth11": {
-      "nullable": true,
-      "path": "/business_rows/0/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth110": {
-      "nullable": true,
-      "path": "/business_rows/9/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth12": {
-      "nullable": true,
-      "path": "/business_rows/1/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth13": {
-      "nullable": true,
-      "path": "/business_rows/2/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth14": {
-      "nullable": true,
-      "path": "/business_rows/3/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth15": {
-      "nullable": true,
-      "path": "/business_rows/4/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth16": {
-      "nullable": true,
-      "path": "/business_rows/5/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth17": {
-      "nullable": true,
-      "path": "/business_rows/6/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth18": {
-      "nullable": true,
-      "path": "/business_rows/7/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth19": {
-      "nullable": true,
-      "path": "/business_rows/8/month1",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth21": {
-      "nullable": true,
-      "path": "/business_rows/0/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth210": {
-      "nullable": true,
-      "path": "/business_rows/9/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth22": {
-      "nullable": true,
-      "path": "/business_rows/1/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth23": {
-      "nullable": true,
-      "path": "/business_rows/2/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth24": {
-      "nullable": true,
-      "path": "/business_rows/3/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth25": {
-      "nullable": true,
-      "path": "/business_rows/4/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth26": {
-      "nullable": true,
-      "path": "/business_rows/5/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth27": {
-      "nullable": true,
-      "path": "/business_rows/6/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth28": {
-      "nullable": true,
-      "path": "/business_rows/7/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth29": {
-      "nullable": true,
-      "path": "/business_rows/8/month2",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth31": {
-      "nullable": true,
-      "path": "/business_rows/0/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth310": {
-      "nullable": true,
-      "path": "/business_rows/9/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth32": {
-      "nullable": true,
-      "path": "/business_rows/1/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth33": {
-      "nullable": true,
-      "path": "/business_rows/2/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth34": {
-      "nullable": true,
-      "path": "/business_rows/3/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth35": {
-      "nullable": true,
-      "path": "/business_rows/4/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth36": {
-      "nullable": true,
-      "path": "/business_rows/5/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth37": {
-      "nullable": true,
-      "path": "/business_rows/6/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth38": {
-      "nullable": true,
-      "path": "/business_rows/7/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusMonth39": {
-      "nullable": true,
-      "path": "/business_rows/8/month3",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax1": {
-      "nullable": true,
-      "path": "/business_rows/0/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax10": {
-      "nullable": true,
-      "path": "/business_rows/9/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax2": {
-      "nullable": true,
-      "path": "/business_rows/1/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax3": {
-      "nullable": true,
-      "path": "/business_rows/2/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax4": {
-      "nullable": true,
-      "path": "/business_rows/3/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax5": {
-      "nullable": true,
-      "path": "/business_rows/4/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax6": {
-      "nullable": true,
-      "path": "/business_rows/5/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax7": {
-      "nullable": true,
-      "path": "/business_rows/6/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax8": {
-      "nullable": true,
-      "path": "/business_rows/7/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtBusTax9": {
-      "nullable": true,
-      "path": "/business_rows/8/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpATC1": {
-      "path": "/expanded_rows/0/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpATC10": {
-      "path": "/expanded_rows/9/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpATC2": {
-      "path": "/expanded_rows/1/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpATC3": {
-      "path": "/expanded_rows/2/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpATC4": {
-      "path": "/expanded_rows/3/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpATC5": {
-      "path": "/expanded_rows/4/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpATC6": {
-      "path": "/expanded_rows/5/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpATC7": {
-      "path": "/expanded_rows/6/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpATC8": {
-      "path": "/expanded_rows/7/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpATC9": {
-      "path": "/expanded_rows/8/atc",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc1": {
-      "path": "/expanded_rows/0/description",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc10": {
-      "path": "/expanded_rows/9/description",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc2": {
-      "path": "/expanded_rows/1/description",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc3": {
-      "path": "/expanded_rows/2/description",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc4": {
-      "path": "/expanded_rows/3/description",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc5": {
-      "path": "/expanded_rows/4/description",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc6": {
-      "path": "/expanded_rows/5/description",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc7": {
-      "path": "/expanded_rows/6/description",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc8": {
-      "path": "/expanded_rows/7/description",
-      "type": "text"
-    },
-    "frm2307:txtExpDesc9": {
-      "path": "/expanded_rows/8/description",
-      "type": "text"
-    },
-    "frm2307:txtExpMonth11": {
-      "nullable": true,
-      "path": "/expanded_rows/0/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth110": {
-      "nullable": true,
-      "path": "/expanded_rows/9/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth12": {
-      "nullable": true,
-      "path": "/expanded_rows/1/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth13": {
-      "nullable": true,
-      "path": "/expanded_rows/2/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth14": {
-      "nullable": true,
-      "path": "/expanded_rows/3/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth15": {
-      "nullable": true,
-      "path": "/expanded_rows/4/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth16": {
-      "nullable": true,
-      "path": "/expanded_rows/5/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth17": {
-      "nullable": true,
-      "path": "/expanded_rows/6/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth18": {
-      "nullable": true,
-      "path": "/expanded_rows/7/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth19": {
-      "nullable": true,
-      "path": "/expanded_rows/8/month1",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth21": {
-      "nullable": true,
-      "path": "/expanded_rows/0/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth210": {
-      "nullable": true,
-      "path": "/expanded_rows/9/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth22": {
-      "nullable": true,
-      "path": "/expanded_rows/1/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth23": {
-      "nullable": true,
-      "path": "/expanded_rows/2/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth24": {
-      "nullable": true,
-      "path": "/expanded_rows/3/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth25": {
-      "nullable": true,
-      "path": "/expanded_rows/4/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth26": {
-      "nullable": true,
-      "path": "/expanded_rows/5/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth27": {
-      "nullable": true,
-      "path": "/expanded_rows/6/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth28": {
-      "nullable": true,
-      "path": "/expanded_rows/7/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth29": {
-      "nullable": true,
-      "path": "/expanded_rows/8/month2",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth31": {
-      "nullable": true,
-      "path": "/expanded_rows/0/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth310": {
-      "nullable": true,
-      "path": "/expanded_rows/9/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth32": {
-      "nullable": true,
-      "path": "/expanded_rows/1/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth33": {
-      "nullable": true,
-      "path": "/expanded_rows/2/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth34": {
-      "nullable": true,
-      "path": "/expanded_rows/3/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth35": {
-      "nullable": true,
-      "path": "/expanded_rows/4/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth36": {
-      "nullable": true,
-      "path": "/expanded_rows/5/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth37": {
-      "nullable": true,
-      "path": "/expanded_rows/6/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth38": {
-      "nullable": true,
-      "path": "/expanded_rows/7/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpMonth39": {
-      "nullable": true,
-      "path": "/expanded_rows/8/month3",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax1": {
-      "nullable": true,
-      "path": "/expanded_rows/0/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax10": {
-      "nullable": true,
-      "path": "/expanded_rows/9/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax2": {
-      "nullable": true,
-      "path": "/expanded_rows/1/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax3": {
-      "nullable": true,
-      "path": "/expanded_rows/2/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax4": {
-      "nullable": true,
-      "path": "/expanded_rows/3/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax5": {
-      "nullable": true,
-      "path": "/expanded_rows/4/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax6": {
-      "nullable": true,
-      "path": "/expanded_rows/5/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax7": {
-      "nullable": true,
-      "path": "/expanded_rows/6/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax8": {
-      "nullable": true,
-      "path": "/expanded_rows/7/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtExpTax9": {
-      "nullable": true,
-      "path": "/expanded_rows/8/tax_withheld",
-      "type": "amount"
-    },
-    "frm2307:txtPayeeAddress": {
-      "path": "/payee_registered_address",
-      "type": "text"
-    },
-    "frm2307:txtPayeeBranchCode": {
-      "path": "/payee_tin_branch",
-      "type": "text"
-    },
-    "frm2307:txtPayeeForeignAddress": {
-      "path": "/payee_foreign_address",
-      "type": "text"
-    },
-    "frm2307:txtPayeeName": {
-      "path": "/payee_name",
-      "type": "text"
-    },
-    "frm2307:txtPayeeSignatoryName": {
-      "path": "/payee_signatory/name",
-      "type": "text"
-    },
-    "frm2307:txtPayeeSignatoryTIN": {
-      "path": "/payee_signatory/tin",
-      "type": "text"
-    },
-    "frm2307:txtPayeeSignatoryTitle": {
-      "path": "/payee_signatory/title_or_designation",
-      "type": "text"
-    },
-    "frm2307:txtPayeeTIN1": {
-      "path": "/payee_tin1",
-      "type": "text"
-    },
-    "frm2307:txtPayeeTIN2": {
-      "path": "/payee_tin2",
-      "type": "text"
-    },
-    "frm2307:txtPayeeTIN3": {
-      "path": "/payee_tin3",
-      "type": "text"
-    },
-    "frm2307:txtPayeeZip": {
-      "path": "/payee_zip_code",
-      "type": "text"
-    },
-    "frm2307:txtPayorAddress": {
-      "lock": "profile",
-      "path": "/payor_registered_address",
-      "type": "text"
-    },
-    "frm2307:txtPayorName": {
-      "lock": "profile",
-      "path": "/payor_name",
-      "type": "text"
-    },
-    "frm2307:txtPayorSignatoryName": {
-      "path": "/payor_signatory/name",
-      "type": "text"
-    },
-    "frm2307:txtPayorSignatoryTIN": {
-      "path": "/payor_signatory/tin",
-      "type": "text"
-    },
-    "frm2307:txtPayorSignatoryTitle": {
-      "path": "/payor_signatory/title_or_designation",
-      "type": "text"
-    },
-    "frm2307:txtPayorZip": {
-      "lock": "profile",
-      "path": "/payor_zip_code",
-      "type": "text"
-    },
-    "frm2307:txtPeriodFromDay": {
-      "nullable": true,
-      "path": "/period_from_day",
-      "type": "whole"
-    },
-    "frm2307:txtPeriodFromMonth": {
-      "nullable": true,
-      "path": "/period_from_month",
-      "type": "whole"
-    },
-    "frm2307:txtPeriodFromYear": {
-      "nullable": true,
-      "path": "/period_from_year",
-      "type": "whole"
-    },
-    "frm2307:txtPeriodToDay": {
-      "nullable": true,
-      "path": "/period_to_day",
-      "type": "whole"
-    },
-    "frm2307:txtPeriodToMonth": {
-      "nullable": true,
-      "path": "/period_to_month",
-      "type": "whole"
-    },
-    "frm2307:txtPeriodToYear": {
-      "nullable": true,
-      "path": "/period_to_year",
-      "type": "whole"
-    }
-  },
-  "boxes": [
-    {
-      "item": "1",
-      "key": "frm2307:txtPeriodFromMonth",
-      "kind": "text",
-      "label": "Period From month",
-      "required": "optional"
-    },
-    {
-      "item": "1",
-      "key": "frm2307:txtPeriodFromDay",
-      "kind": "text",
-      "label": "Period From day",
-      "required": "optional"
-    },
-    {
-      "item": "1",
-      "key": "frm2307:txtPeriodFromYear",
-      "kind": "text",
-      "label": "Period From year",
-      "required": "optional"
-    },
-    {
-      "item": "1",
-      "key": "frm2307:txtPeriodToMonth",
-      "kind": "text",
-      "label": "Period To month",
-      "required": "optional"
-    },
-    {
-      "item": "1",
-      "key": "frm2307:txtPeriodToDay",
-      "kind": "text",
-      "label": "Period To day",
-      "required": "optional"
-    },
-    {
-      "item": "1",
-      "key": "frm2307:txtPeriodToYear",
-      "kind": "text",
-      "label": "Period To year",
-      "required": "optional"
-    },
-    {
-      "item": "2",
-      "key": "frm2307:txtPayeeTIN1",
-      "kind": "text",
-      "label": "Payee TIN segment 1",
-      "required": "required"
-    },
-    {
-      "item": "2",
-      "key": "frm2307:txtPayeeTIN2",
-      "kind": "text",
-      "label": "Payee TIN segment 2",
-      "required": "required"
-    },
-    {
-      "item": "2",
-      "key": "frm2307:txtPayeeTIN3",
-      "kind": "text",
-      "label": "Payee TIN segment 3",
-      "required": "required"
-    },
-    {
-      "item": "2",
-      "key": "frm2307:txtPayeeBranchCode",
-      "kind": "text",
-      "label": "Payee TIN branch code",
-      "required": "optional"
-    },
-    {
-      "item": "3",
-      "key": "frm2307:txtPayeeName",
-      "kind": "text",
-      "label": "Payee's Name (Last Name, First Name, Middle Name for individuals)",
-      "required": "required"
-    },
-    {
-      "item": "4",
-      "key": "frm2307:txtPayeeAddress",
-      "kind": "text",
-      "label": "Payee's registered address",
-      "required": "required"
-    },
-    {
-      "item": "4A",
-      "key": "frm2307:txtPayeeZip",
-      "kind": "text",
-      "label": "Payee's ZIP code",
-      "required": "required"
-    },
-    {
-      "item": "5",
-      "key": "frm2307:txtPayeeForeignAddress",
-      "kind": "text",
-      "label": "Payee's foreign address (if a non-resident alien or foreign corporation)",
-      "required": "optional"
-    },
-    {
-      "item": "6",
-      "key": "frm2307:txtPayorTIN1",
-      "kind": "text",
-      "label": "Payor TIN segment 1",
-      "required": "required"
-    },
-    {
-      "item": "6",
-      "key": "frm2307:txtPayorTIN2",
-      "kind": "text",
-      "label": "Payor TIN segment 2",
-      "required": "required"
-    },
-    {
-      "item": "6",
-      "key": "frm2307:txtPayorTIN3",
-      "kind": "text",
-      "label": "Payor TIN segment 3",
-      "required": "required"
-    },
-    {
-      "item": "6",
-      "key": "frm2307:txtPayorBranchCode",
-      "kind": "text",
-      "label": "Payor TIN branch code",
-      "required": "required"
-    },
-    {
-      "item": "7",
-      "key": "frm2307:txtPayorName",
-      "kind": "text",
-      "label": "Payor's Name",
-      "required": "required"
-    },
-    {
-      "item": "8",
-      "key": "frm2307:txtPayorAddress",
-      "kind": "text",
-      "label": "Payor's registered address",
-      "required": "required"
-    },
-    {
-      "item": "8A",
-      "key": "frm2307:txtPayorZip",
-      "kind": "text",
-      "label": "Payor's ZIP code",
-      "required": "required"
-    },
-    {
-      "key": "frm2307:txtExpDesc1",
-      "kind": "text",
-      "label": "Expanded withholding tax row 1: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC1",
-      "kind": "text",
-      "label": "Expanded withholding tax row 1: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth11",
-      "kind": "text",
-      "label": "Expanded withholding tax row 1: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth21",
-      "kind": "text",
-      "label": "Expanded withholding tax row 1: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth31",
-      "kind": "text",
-      "label": "Expanded withholding tax row 1: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal1",
-      "kind": "text",
-      "label": "Expanded withholding tax row 1: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax1",
-      "kind": "text",
-      "label": "Expanded withholding tax row 1: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpDesc2",
-      "kind": "text",
-      "label": "Expanded withholding tax row 2: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC2",
-      "kind": "text",
-      "label": "Expanded withholding tax row 2: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth12",
-      "kind": "text",
-      "label": "Expanded withholding tax row 2: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth22",
-      "kind": "text",
-      "label": "Expanded withholding tax row 2: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth32",
-      "kind": "text",
-      "label": "Expanded withholding tax row 2: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal2",
-      "kind": "text",
-      "label": "Expanded withholding tax row 2: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax2",
-      "kind": "text",
-      "label": "Expanded withholding tax row 2: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpDesc3",
-      "kind": "text",
-      "label": "Expanded withholding tax row 3: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC3",
-      "kind": "text",
-      "label": "Expanded withholding tax row 3: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth13",
-      "kind": "text",
-      "label": "Expanded withholding tax row 3: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth23",
-      "kind": "text",
-      "label": "Expanded withholding tax row 3: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth33",
-      "kind": "text",
-      "label": "Expanded withholding tax row 3: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal3",
-      "kind": "text",
-      "label": "Expanded withholding tax row 3: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax3",
-      "kind": "text",
-      "label": "Expanded withholding tax row 3: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpDesc4",
-      "kind": "text",
-      "label": "Expanded withholding tax row 4: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC4",
-      "kind": "text",
-      "label": "Expanded withholding tax row 4: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth14",
-      "kind": "text",
-      "label": "Expanded withholding tax row 4: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth24",
-      "kind": "text",
-      "label": "Expanded withholding tax row 4: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth34",
-      "kind": "text",
-      "label": "Expanded withholding tax row 4: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal4",
-      "kind": "text",
-      "label": "Expanded withholding tax row 4: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax4",
-      "kind": "text",
-      "label": "Expanded withholding tax row 4: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpDesc5",
-      "kind": "text",
-      "label": "Expanded withholding tax row 5: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC5",
-      "kind": "text",
-      "label": "Expanded withholding tax row 5: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth15",
-      "kind": "text",
-      "label": "Expanded withholding tax row 5: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth25",
-      "kind": "text",
-      "label": "Expanded withholding tax row 5: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth35",
-      "kind": "text",
-      "label": "Expanded withholding tax row 5: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal5",
-      "kind": "text",
-      "label": "Expanded withholding tax row 5: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax5",
-      "kind": "text",
-      "label": "Expanded withholding tax row 5: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpDesc6",
-      "kind": "text",
-      "label": "Expanded withholding tax row 6: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC6",
-      "kind": "text",
-      "label": "Expanded withholding tax row 6: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth16",
-      "kind": "text",
-      "label": "Expanded withholding tax row 6: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth26",
-      "kind": "text",
-      "label": "Expanded withholding tax row 6: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth36",
-      "kind": "text",
-      "label": "Expanded withholding tax row 6: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal6",
-      "kind": "text",
-      "label": "Expanded withholding tax row 6: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax6",
-      "kind": "text",
-      "label": "Expanded withholding tax row 6: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpDesc7",
-      "kind": "text",
-      "label": "Expanded withholding tax row 7: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC7",
-      "kind": "text",
-      "label": "Expanded withholding tax row 7: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth17",
-      "kind": "text",
-      "label": "Expanded withholding tax row 7: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth27",
-      "kind": "text",
-      "label": "Expanded withholding tax row 7: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth37",
-      "kind": "text",
-      "label": "Expanded withholding tax row 7: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal7",
-      "kind": "text",
-      "label": "Expanded withholding tax row 7: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax7",
-      "kind": "text",
-      "label": "Expanded withholding tax row 7: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpDesc8",
-      "kind": "text",
-      "label": "Expanded withholding tax row 8: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC8",
-      "kind": "text",
-      "label": "Expanded withholding tax row 8: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth18",
-      "kind": "text",
-      "label": "Expanded withholding tax row 8: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth28",
-      "kind": "text",
-      "label": "Expanded withholding tax row 8: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth38",
-      "kind": "text",
-      "label": "Expanded withholding tax row 8: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal8",
-      "kind": "text",
-      "label": "Expanded withholding tax row 8: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax8",
-      "kind": "text",
-      "label": "Expanded withholding tax row 8: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpDesc9",
-      "kind": "text",
-      "label": "Expanded withholding tax row 9: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC9",
-      "kind": "text",
-      "label": "Expanded withholding tax row 9: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth19",
-      "kind": "text",
-      "label": "Expanded withholding tax row 9: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth29",
-      "kind": "text",
-      "label": "Expanded withholding tax row 9: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth39",
-      "kind": "text",
-      "label": "Expanded withholding tax row 9: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal9",
-      "kind": "text",
-      "label": "Expanded withholding tax row 9: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax9",
-      "kind": "text",
-      "label": "Expanded withholding tax row 9: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpDesc10",
-      "kind": "text",
-      "label": "Expanded withholding tax row 10: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpATC10",
-      "kind": "text",
-      "label": "Expanded withholding tax row 10: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth110",
-      "kind": "text",
-      "label": "Expanded withholding tax row 10: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth210",
-      "kind": "text",
-      "label": "Expanded withholding tax row 10: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtExpMonth310",
-      "kind": "text",
-      "label": "Expanded withholding tax row 10: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotal10",
-      "kind": "text",
-      "label": "Expanded withholding tax row 10: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtExpTax10",
-      "kind": "text",
-      "label": "Expanded withholding tax row 10: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotalMonth1",
-      "kind": "text",
-      "label": "Expanded withholding tax total: month 1 of the quarter",
-      "required": "computed"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotalMonth2",
-      "kind": "text",
-      "label": "Expanded withholding tax total: month 2 of the quarter",
-      "required": "computed"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotalMonth3",
-      "kind": "text",
-      "label": "Expanded withholding tax total: month 3 of the quarter",
-      "required": "computed"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpGrandTotal",
-      "kind": "text",
-      "label": "Expanded withholding tax total: total",
-      "required": "computed"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtExpTotalTax",
-      "kind": "text",
-      "label": "Expanded withholding tax total: tax withheld",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusDesc1",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 1: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC1",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 1: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth11",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 1: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth21",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 1: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth31",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 1: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal1",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 1: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax1",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 1: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusDesc2",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 2: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC2",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 2: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth12",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 2: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth22",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 2: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth32",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 2: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal2",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 2: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax2",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 2: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusDesc3",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 3: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC3",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 3: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth13",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 3: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth23",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 3: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth33",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 3: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal3",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 3: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax3",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 3: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusDesc4",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 4: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC4",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 4: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth14",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 4: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth24",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 4: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth34",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 4: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal4",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 4: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax4",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 4: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusDesc5",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 5: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC5",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 5: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth15",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 5: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth25",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 5: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth35",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 5: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal5",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 5: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax5",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 5: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusDesc6",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 6: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC6",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 6: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth16",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 6: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth26",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 6: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth36",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 6: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal6",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 6: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax6",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 6: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusDesc7",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 7: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC7",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 7: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth17",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 7: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth27",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 7: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth37",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 7: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal7",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 7: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax7",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 7: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusDesc8",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 8: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC8",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 8: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth18",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 8: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth28",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 8: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth38",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 8: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal8",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 8: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax8",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 8: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusDesc9",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 9: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC9",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 9: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth19",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 9: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth29",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 9: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth39",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 9: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal9",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 9: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax9",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 9: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusDesc10",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 10: description of income payment",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusATC10",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 10: ATC",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth110",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 10: amount month 1 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth210",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 10: amount month 2 of the quarter",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtBusMonth310",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 10: amount month 3 of the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotal10",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 10: total",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtBusTax10",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) row 10: tax withheld for the quarter",
-      "required": "optional"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotalMonth1",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) total: month 1 of the quarter",
-      "required": "computed"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotalMonth2",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) total: month 2 of the quarter",
-      "required": "computed"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotalMonth3",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) total: month 3 of the quarter",
-      "required": "computed"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusGrandTotal",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) total: total",
-      "required": "computed"
-    },
-    {
-      "computed": true,
-      "key": "frm2307:txtBusTotalTax",
-      "kind": "text",
-      "label": "Withholding of business tax (government & private) total: tax withheld",
-      "required": "computed"
-    },
-    {
-      "key": "frm2307:txtPayorSignatoryName",
-      "kind": "text",
-      "label": "signature over printed name of Payor/Authorized Representative/Tax Agent",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayorSignatoryTitle",
-      "kind": "text",
-      "label": "Payor title or designation",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayorSignatoryTIN",
-      "kind": "text",
-      "label": "Payor signatory TIN",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayorSignatoryTaxAgentNo",
-      "kind": "text",
-      "label": "Payor tax agent accreditation or attorney roll number",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayorSignatoryDateIssue",
-      "kind": "text",
-      "label": "Payor tax agent accreditation date of issue",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayorSignatoryDateExpiry",
-      "kind": "text",
-      "label": "Payor tax agent accreditation date of expiry",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayeeSignatoryName",
-      "kind": "text",
-      "label": "signature over printed name of Payee/Authorized Representative/Tax Agent",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayeeSignatoryTitle",
-      "kind": "text",
-      "label": "Payee title or designation",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayeeSignatoryTIN",
-      "kind": "text",
-      "label": "Payee signatory TIN",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayeeSignatoryTaxAgentNo",
-      "kind": "text",
-      "label": "Payee tax agent accreditation or attorney roll number",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayeeSignatoryDateIssue",
-      "kind": "text",
-      "label": "Payee tax agent accreditation date of issue",
-      "required": "optional"
-    },
-    {
-      "key": "frm2307:txtPayeeSignatoryDateExpiry",
-      "kind": "text",
-      "label": "Payee tax agent accreditation date of expiry",
-      "required": "optional"
-    }
-  ],
-  "form_code": "2307",
-  "package": "2307-v2018",
-  "rows": {},
-  "unmapped": {
-    "frm2307:txtPayeeSignatoryDateExpiry": "not written by this app's page, as on the other forms",
-    "frm2307:txtPayeeSignatoryDateIssue": "not written by this app's page, as on the other forms",
-    "frm2307:txtPayeeSignatoryTaxAgentNo": "not written by this app's page, as on the other forms",
-    "frm2307:txtPayorBranchCode": "derived by the app: changes with /tin but never shows one field's value",
-    "frm2307:txtPayorSignatoryDateExpiry": "not written by this app's page, as on the other forms",
-    "frm2307:txtPayorSignatoryDateIssue": "not written by this app's page, as on the other forms",
-    "frm2307:txtPayorSignatoryTaxAgentNo": "not written by this app's page, as on the other forms",
-    "frm2307:txtPayorTIN1": "derived by the app: changes with /tin but never shows one field's value",
-    "frm2307:txtPayorTIN2": "derived by the app: changes with /tin but never shows one field's value",
-    "frm2307:txtPayorTIN3": "derived by the app: changes with /tin but never shows one field's value"
-  }
+"bindings": {
+"frm2307:txtBusATC1": {"path":"/business_rows/0/atc","type":"text"},
+"frm2307:txtBusATC10": {"path":"/business_rows/9/atc","type":"text"},
+"frm2307:txtBusATC2": {"path":"/business_rows/1/atc","type":"text"},
+"frm2307:txtBusATC3": {"path":"/business_rows/2/atc","type":"text"},
+"frm2307:txtBusATC4": {"path":"/business_rows/3/atc","type":"text"},
+"frm2307:txtBusATC5": {"path":"/business_rows/4/atc","type":"text"},
+"frm2307:txtBusATC6": {"path":"/business_rows/5/atc","type":"text"},
+"frm2307:txtBusATC7": {"path":"/business_rows/6/atc","type":"text"},
+"frm2307:txtBusATC8": {"path":"/business_rows/7/atc","type":"text"},
+"frm2307:txtBusATC9": {"path":"/business_rows/8/atc","type":"text"},
+"frm2307:txtBusDesc1": {"path":"/business_rows/0/description","type":"text"},
+"frm2307:txtBusDesc10": {"path":"/business_rows/9/description","type":"text"},
+"frm2307:txtBusDesc2": {"path":"/business_rows/1/description","type":"text"},
+"frm2307:txtBusDesc3": {"path":"/business_rows/2/description","type":"text"},
+"frm2307:txtBusDesc4": {"path":"/business_rows/3/description","type":"text"},
+"frm2307:txtBusDesc5": {"path":"/business_rows/4/description","type":"text"},
+"frm2307:txtBusDesc6": {"path":"/business_rows/5/description","type":"text"},
+"frm2307:txtBusDesc7": {"path":"/business_rows/6/description","type":"text"},
+"frm2307:txtBusDesc8": {"path":"/business_rows/7/description","type":"text"},
+"frm2307:txtBusDesc9": {"path":"/business_rows/8/description","type":"text"},
+"frm2307:txtBusMonth11": {"nullable":true,"path":"/business_rows/0/month1","type":"amount"},
+"frm2307:txtBusMonth110": {"nullable":true,"path":"/business_rows/9/month1","type":"amount"},
+"frm2307:txtBusMonth12": {"nullable":true,"path":"/business_rows/1/month1","type":"amount"},
+"frm2307:txtBusMonth13": {"nullable":true,"path":"/business_rows/2/month1","type":"amount"},
+"frm2307:txtBusMonth14": {"nullable":true,"path":"/business_rows/3/month1","type":"amount"},
+"frm2307:txtBusMonth15": {"nullable":true,"path":"/business_rows/4/month1","type":"amount"},
+"frm2307:txtBusMonth16": {"nullable":true,"path":"/business_rows/5/month1","type":"amount"},
+"frm2307:txtBusMonth17": {"nullable":true,"path":"/business_rows/6/month1","type":"amount"},
+"frm2307:txtBusMonth18": {"nullable":true,"path":"/business_rows/7/month1","type":"amount"},
+"frm2307:txtBusMonth19": {"nullable":true,"path":"/business_rows/8/month1","type":"amount"},
+"frm2307:txtBusMonth21": {"nullable":true,"path":"/business_rows/0/month2","type":"amount"},
+"frm2307:txtBusMonth210": {"nullable":true,"path":"/business_rows/9/month2","type":"amount"},
+"frm2307:txtBusMonth22": {"nullable":true,"path":"/business_rows/1/month2","type":"amount"},
+"frm2307:txtBusMonth23": {"nullable":true,"path":"/business_rows/2/month2","type":"amount"},
+"frm2307:txtBusMonth24": {"nullable":true,"path":"/business_rows/3/month2","type":"amount"},
+"frm2307:txtBusMonth25": {"nullable":true,"path":"/business_rows/4/month2","type":"amount"},
+"frm2307:txtBusMonth26": {"nullable":true,"path":"/business_rows/5/month2","type":"amount"},
+"frm2307:txtBusMonth27": {"nullable":true,"path":"/business_rows/6/month2","type":"amount"},
+"frm2307:txtBusMonth28": {"nullable":true,"path":"/business_rows/7/month2","type":"amount"},
+"frm2307:txtBusMonth29": {"nullable":true,"path":"/business_rows/8/month2","type":"amount"},
+"frm2307:txtBusMonth31": {"nullable":true,"path":"/business_rows/0/month3","type":"amount"},
+"frm2307:txtBusMonth310": {"nullable":true,"path":"/business_rows/9/month3","type":"amount"},
+"frm2307:txtBusMonth32": {"nullable":true,"path":"/business_rows/1/month3","type":"amount"},
+"frm2307:txtBusMonth33": {"nullable":true,"path":"/business_rows/2/month3","type":"amount"},
+"frm2307:txtBusMonth34": {"nullable":true,"path":"/business_rows/3/month3","type":"amount"},
+"frm2307:txtBusMonth35": {"nullable":true,"path":"/business_rows/4/month3","type":"amount"},
+"frm2307:txtBusMonth36": {"nullable":true,"path":"/business_rows/5/month3","type":"amount"},
+"frm2307:txtBusMonth37": {"nullable":true,"path":"/business_rows/6/month3","type":"amount"},
+"frm2307:txtBusMonth38": {"nullable":true,"path":"/business_rows/7/month3","type":"amount"},
+"frm2307:txtBusMonth39": {"nullable":true,"path":"/business_rows/8/month3","type":"amount"},
+"frm2307:txtBusTax1": {"nullable":true,"path":"/business_rows/0/tax_withheld","type":"amount"},
+"frm2307:txtBusTax10": {"nullable":true,"path":"/business_rows/9/tax_withheld","type":"amount"},
+"frm2307:txtBusTax2": {"nullable":true,"path":"/business_rows/1/tax_withheld","type":"amount"},
+"frm2307:txtBusTax3": {"nullable":true,"path":"/business_rows/2/tax_withheld","type":"amount"},
+"frm2307:txtBusTax4": {"nullable":true,"path":"/business_rows/3/tax_withheld","type":"amount"},
+"frm2307:txtBusTax5": {"nullable":true,"path":"/business_rows/4/tax_withheld","type":"amount"},
+"frm2307:txtBusTax6": {"nullable":true,"path":"/business_rows/5/tax_withheld","type":"amount"},
+"frm2307:txtBusTax7": {"nullable":true,"path":"/business_rows/6/tax_withheld","type":"amount"},
+"frm2307:txtBusTax8": {"nullable":true,"path":"/business_rows/7/tax_withheld","type":"amount"},
+"frm2307:txtBusTax9": {"nullable":true,"path":"/business_rows/8/tax_withheld","type":"amount"},
+"frm2307:txtExpATC1": {"path":"/expanded_rows/0/atc","type":"text"},
+"frm2307:txtExpATC10": {"path":"/expanded_rows/9/atc","type":"text"},
+"frm2307:txtExpATC2": {"path":"/expanded_rows/1/atc","type":"text"},
+"frm2307:txtExpATC3": {"path":"/expanded_rows/2/atc","type":"text"},
+"frm2307:txtExpATC4": {"path":"/expanded_rows/3/atc","type":"text"},
+"frm2307:txtExpATC5": {"path":"/expanded_rows/4/atc","type":"text"},
+"frm2307:txtExpATC6": {"path":"/expanded_rows/5/atc","type":"text"},
+"frm2307:txtExpATC7": {"path":"/expanded_rows/6/atc","type":"text"},
+"frm2307:txtExpATC8": {"path":"/expanded_rows/7/atc","type":"text"},
+"frm2307:txtExpATC9": {"path":"/expanded_rows/8/atc","type":"text"},
+"frm2307:txtExpDesc1": {"path":"/expanded_rows/0/description","type":"text"},
+"frm2307:txtExpDesc10": {"path":"/expanded_rows/9/description","type":"text"},
+"frm2307:txtExpDesc2": {"path":"/expanded_rows/1/description","type":"text"},
+"frm2307:txtExpDesc3": {"path":"/expanded_rows/2/description","type":"text"},
+"frm2307:txtExpDesc4": {"path":"/expanded_rows/3/description","type":"text"},
+"frm2307:txtExpDesc5": {"path":"/expanded_rows/4/description","type":"text"},
+"frm2307:txtExpDesc6": {"path":"/expanded_rows/5/description","type":"text"},
+"frm2307:txtExpDesc7": {"path":"/expanded_rows/6/description","type":"text"},
+"frm2307:txtExpDesc8": {"path":"/expanded_rows/7/description","type":"text"},
+"frm2307:txtExpDesc9": {"path":"/expanded_rows/8/description","type":"text"},
+"frm2307:txtExpMonth11": {"nullable":true,"path":"/expanded_rows/0/month1","type":"amount"},
+"frm2307:txtExpMonth110": {"nullable":true,"path":"/expanded_rows/9/month1","type":"amount"},
+"frm2307:txtExpMonth12": {"nullable":true,"path":"/expanded_rows/1/month1","type":"amount"},
+"frm2307:txtExpMonth13": {"nullable":true,"path":"/expanded_rows/2/month1","type":"amount"},
+"frm2307:txtExpMonth14": {"nullable":true,"path":"/expanded_rows/3/month1","type":"amount"},
+"frm2307:txtExpMonth15": {"nullable":true,"path":"/expanded_rows/4/month1","type":"amount"},
+"frm2307:txtExpMonth16": {"nullable":true,"path":"/expanded_rows/5/month1","type":"amount"},
+"frm2307:txtExpMonth17": {"nullable":true,"path":"/expanded_rows/6/month1","type":"amount"},
+"frm2307:txtExpMonth18": {"nullable":true,"path":"/expanded_rows/7/month1","type":"amount"},
+"frm2307:txtExpMonth19": {"nullable":true,"path":"/expanded_rows/8/month1","type":"amount"},
+"frm2307:txtExpMonth21": {"nullable":true,"path":"/expanded_rows/0/month2","type":"amount"},
+"frm2307:txtExpMonth210": {"nullable":true,"path":"/expanded_rows/9/month2","type":"amount"},
+"frm2307:txtExpMonth22": {"nullable":true,"path":"/expanded_rows/1/month2","type":"amount"},
+"frm2307:txtExpMonth23": {"nullable":true,"path":"/expanded_rows/2/month2","type":"amount"},
+"frm2307:txtExpMonth24": {"nullable":true,"path":"/expanded_rows/3/month2","type":"amount"},
+"frm2307:txtExpMonth25": {"nullable":true,"path":"/expanded_rows/4/month2","type":"amount"},
+"frm2307:txtExpMonth26": {"nullable":true,"path":"/expanded_rows/5/month2","type":"amount"},
+"frm2307:txtExpMonth27": {"nullable":true,"path":"/expanded_rows/6/month2","type":"amount"},
+"frm2307:txtExpMonth28": {"nullable":true,"path":"/expanded_rows/7/month2","type":"amount"},
+"frm2307:txtExpMonth29": {"nullable":true,"path":"/expanded_rows/8/month2","type":"amount"},
+"frm2307:txtExpMonth31": {"nullable":true,"path":"/expanded_rows/0/month3","type":"amount"},
+"frm2307:txtExpMonth310": {"nullable":true,"path":"/expanded_rows/9/month3","type":"amount"},
+"frm2307:txtExpMonth32": {"nullable":true,"path":"/expanded_rows/1/month3","type":"amount"},
+"frm2307:txtExpMonth33": {"nullable":true,"path":"/expanded_rows/2/month3","type":"amount"},
+"frm2307:txtExpMonth34": {"nullable":true,"path":"/expanded_rows/3/month3","type":"amount"},
+"frm2307:txtExpMonth35": {"nullable":true,"path":"/expanded_rows/4/month3","type":"amount"},
+"frm2307:txtExpMonth36": {"nullable":true,"path":"/expanded_rows/5/month3","type":"amount"},
+"frm2307:txtExpMonth37": {"nullable":true,"path":"/expanded_rows/6/month3","type":"amount"},
+"frm2307:txtExpMonth38": {"nullable":true,"path":"/expanded_rows/7/month3","type":"amount"},
+"frm2307:txtExpMonth39": {"nullable":true,"path":"/expanded_rows/8/month3","type":"amount"},
+"frm2307:txtExpTax1": {"nullable":true,"path":"/expanded_rows/0/tax_withheld","type":"amount"},
+"frm2307:txtExpTax10": {"nullable":true,"path":"/expanded_rows/9/tax_withheld","type":"amount"},
+"frm2307:txtExpTax2": {"nullable":true,"path":"/expanded_rows/1/tax_withheld","type":"amount"},
+"frm2307:txtExpTax3": {"nullable":true,"path":"/expanded_rows/2/tax_withheld","type":"amount"},
+"frm2307:txtExpTax4": {"nullable":true,"path":"/expanded_rows/3/tax_withheld","type":"amount"},
+"frm2307:txtExpTax5": {"nullable":true,"path":"/expanded_rows/4/tax_withheld","type":"amount"},
+"frm2307:txtExpTax6": {"nullable":true,"path":"/expanded_rows/5/tax_withheld","type":"amount"},
+"frm2307:txtExpTax7": {"nullable":true,"path":"/expanded_rows/6/tax_withheld","type":"amount"},
+"frm2307:txtExpTax8": {"nullable":true,"path":"/expanded_rows/7/tax_withheld","type":"amount"},
+"frm2307:txtExpTax9": {"nullable":true,"path":"/expanded_rows/8/tax_withheld","type":"amount"},
+"frm2307:txtPayeeAddress": {"path":"/payee_registered_address","type":"text"},
+"frm2307:txtPayeeBranchCode": {"path":"/payee_tin_branch","type":"text"},
+"frm2307:txtPayeeForeignAddress": {"path":"/payee_foreign_address","type":"text"},
+"frm2307:txtPayeeName": {"path":"/payee_name","type":"text"},
+"frm2307:txtPayeeSignatoryName": {"path":"/payee_signatory/name","type":"text"},
+"frm2307:txtPayeeSignatoryTIN": {"path":"/payee_signatory/tin","type":"text"},
+"frm2307:txtPayeeSignatoryTitle": {"path":"/payee_signatory/title_or_designation","type":"text"},
+"frm2307:txtPayeeTIN1": {"path":"/payee_tin1","type":"text"},
+"frm2307:txtPayeeTIN2": {"path":"/payee_tin2","type":"text"},
+"frm2307:txtPayeeTIN3": {"path":"/payee_tin3","type":"text"},
+"frm2307:txtPayeeZip": {"path":"/payee_zip_code","type":"text"},
+"frm2307:txtPayorAddress": {"lock":"profile","path":"/payor_registered_address","type":"text"},
+"frm2307:txtPayorName": {"lock":"profile","path":"/payor_name","type":"text"},
+"frm2307:txtPayorSignatoryName": {"path":"/payor_signatory/name","type":"text"},
+"frm2307:txtPayorSignatoryTIN": {"path":"/payor_signatory/tin","type":"text"},
+"frm2307:txtPayorSignatoryTitle": {"path":"/payor_signatory/title_or_designation","type":"text"},
+"frm2307:txtPayorZip": {"lock":"profile","path":"/payor_zip_code","type":"text"},
+"frm2307:txtPeriodFromDay": {"nullable":true,"path":"/period_from_day","type":"whole"},
+"frm2307:txtPeriodFromMonth": {"nullable":true,"path":"/period_from_month","type":"whole"},
+"frm2307:txtPeriodFromYear": {"nullable":true,"path":"/period_from_year","type":"whole"},
+"frm2307:txtPeriodToDay": {"nullable":true,"path":"/period_to_day","type":"whole"},
+"frm2307:txtPeriodToMonth": {"nullable":true,"path":"/period_to_month","type":"whole"},
+"frm2307:txtPeriodToYear": {"nullable":true,"path":"/period_to_year","type":"whole"}
+},
+"boxes": [
+{"item":"1","key":"frm2307:txtPeriodFromMonth","kind":"text","label":"Period From month","required":"optional"},
+{"item":"1","key":"frm2307:txtPeriodFromDay","kind":"text","label":"Period From day","required":"optional"},
+{"item":"1","key":"frm2307:txtPeriodFromYear","kind":"text","label":"Period From year","required":"optional"},
+{"item":"1","key":"frm2307:txtPeriodToMonth","kind":"text","label":"Period To month","required":"optional"},
+{"item":"1","key":"frm2307:txtPeriodToDay","kind":"text","label":"Period To day","required":"optional"},
+{"item":"1","key":"frm2307:txtPeriodToYear","kind":"text","label":"Period To year","required":"optional"},
+{"item":"2","key":"frm2307:txtPayeeTIN1","kind":"text","label":"Payee TIN segment 1","required":"required"},
+{"item":"2","key":"frm2307:txtPayeeTIN2","kind":"text","label":"Payee TIN segment 2","required":"required"},
+{"item":"2","key":"frm2307:txtPayeeTIN3","kind":"text","label":"Payee TIN segment 3","required":"required"},
+{"item":"2","key":"frm2307:txtPayeeBranchCode","kind":"text","label":"Payee TIN branch code","required":"optional"},
+{"item":"3","key":"frm2307:txtPayeeName","kind":"text","label":"Payee's Name (Last Name, First Name, Middle Name for individuals)","required":"required"},
+{"item":"4","key":"frm2307:txtPayeeAddress","kind":"text","label":"Payee's registered address","required":"required"},
+{"item":"4A","key":"frm2307:txtPayeeZip","kind":"text","label":"Payee's ZIP code","required":"required"},
+{"item":"5","key":"frm2307:txtPayeeForeignAddress","kind":"text","label":"Payee's foreign address (if a non-resident alien or foreign corporation)","required":"optional"},
+{"item":"6","key":"frm2307:txtPayorTIN1","kind":"text","label":"Payor TIN segment 1","required":"required"},
+{"item":"6","key":"frm2307:txtPayorTIN2","kind":"text","label":"Payor TIN segment 2","required":"required"},
+{"item":"6","key":"frm2307:txtPayorTIN3","kind":"text","label":"Payor TIN segment 3","required":"required"},
+{"item":"6","key":"frm2307:txtPayorBranchCode","kind":"text","label":"Payor TIN branch code","required":"required"},
+{"item":"7","key":"frm2307:txtPayorName","kind":"text","label":"Payor's Name","required":"required"},
+{"item":"8","key":"frm2307:txtPayorAddress","kind":"text","label":"Payor's registered address","required":"required"},
+{"item":"8A","key":"frm2307:txtPayorZip","kind":"text","label":"Payor's ZIP code","required":"required"},
+{"key":"frm2307:txtExpDesc1","kind":"text","label":"Expanded withholding tax row 1: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC1","kind":"text","label":"Expanded withholding tax row 1: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth11","kind":"text","label":"Expanded withholding tax row 1: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth21","kind":"text","label":"Expanded withholding tax row 1: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth31","kind":"text","label":"Expanded withholding tax row 1: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal1","kind":"text","label":"Expanded withholding tax row 1: total","required":"computed"},
+{"key":"frm2307:txtExpTax1","kind":"text","label":"Expanded withholding tax row 1: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtExpDesc2","kind":"text","label":"Expanded withholding tax row 2: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC2","kind":"text","label":"Expanded withholding tax row 2: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth12","kind":"text","label":"Expanded withholding tax row 2: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth22","kind":"text","label":"Expanded withholding tax row 2: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth32","kind":"text","label":"Expanded withholding tax row 2: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal2","kind":"text","label":"Expanded withholding tax row 2: total","required":"computed"},
+{"key":"frm2307:txtExpTax2","kind":"text","label":"Expanded withholding tax row 2: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtExpDesc3","kind":"text","label":"Expanded withholding tax row 3: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC3","kind":"text","label":"Expanded withholding tax row 3: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth13","kind":"text","label":"Expanded withholding tax row 3: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth23","kind":"text","label":"Expanded withholding tax row 3: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth33","kind":"text","label":"Expanded withholding tax row 3: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal3","kind":"text","label":"Expanded withholding tax row 3: total","required":"computed"},
+{"key":"frm2307:txtExpTax3","kind":"text","label":"Expanded withholding tax row 3: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtExpDesc4","kind":"text","label":"Expanded withholding tax row 4: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC4","kind":"text","label":"Expanded withholding tax row 4: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth14","kind":"text","label":"Expanded withholding tax row 4: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth24","kind":"text","label":"Expanded withholding tax row 4: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth34","kind":"text","label":"Expanded withholding tax row 4: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal4","kind":"text","label":"Expanded withholding tax row 4: total","required":"computed"},
+{"key":"frm2307:txtExpTax4","kind":"text","label":"Expanded withholding tax row 4: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtExpDesc5","kind":"text","label":"Expanded withholding tax row 5: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC5","kind":"text","label":"Expanded withholding tax row 5: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth15","kind":"text","label":"Expanded withholding tax row 5: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth25","kind":"text","label":"Expanded withholding tax row 5: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth35","kind":"text","label":"Expanded withholding tax row 5: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal5","kind":"text","label":"Expanded withholding tax row 5: total","required":"computed"},
+{"key":"frm2307:txtExpTax5","kind":"text","label":"Expanded withholding tax row 5: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtExpDesc6","kind":"text","label":"Expanded withholding tax row 6: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC6","kind":"text","label":"Expanded withholding tax row 6: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth16","kind":"text","label":"Expanded withholding tax row 6: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth26","kind":"text","label":"Expanded withholding tax row 6: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth36","kind":"text","label":"Expanded withholding tax row 6: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal6","kind":"text","label":"Expanded withholding tax row 6: total","required":"computed"},
+{"key":"frm2307:txtExpTax6","kind":"text","label":"Expanded withholding tax row 6: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtExpDesc7","kind":"text","label":"Expanded withholding tax row 7: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC7","kind":"text","label":"Expanded withholding tax row 7: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth17","kind":"text","label":"Expanded withholding tax row 7: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth27","kind":"text","label":"Expanded withholding tax row 7: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth37","kind":"text","label":"Expanded withholding tax row 7: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal7","kind":"text","label":"Expanded withholding tax row 7: total","required":"computed"},
+{"key":"frm2307:txtExpTax7","kind":"text","label":"Expanded withholding tax row 7: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtExpDesc8","kind":"text","label":"Expanded withholding tax row 8: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC8","kind":"text","label":"Expanded withholding tax row 8: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth18","kind":"text","label":"Expanded withholding tax row 8: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth28","kind":"text","label":"Expanded withholding tax row 8: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth38","kind":"text","label":"Expanded withholding tax row 8: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal8","kind":"text","label":"Expanded withholding tax row 8: total","required":"computed"},
+{"key":"frm2307:txtExpTax8","kind":"text","label":"Expanded withholding tax row 8: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtExpDesc9","kind":"text","label":"Expanded withholding tax row 9: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC9","kind":"text","label":"Expanded withholding tax row 9: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth19","kind":"text","label":"Expanded withholding tax row 9: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth29","kind":"text","label":"Expanded withholding tax row 9: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth39","kind":"text","label":"Expanded withholding tax row 9: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal9","kind":"text","label":"Expanded withholding tax row 9: total","required":"computed"},
+{"key":"frm2307:txtExpTax9","kind":"text","label":"Expanded withholding tax row 9: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtExpDesc10","kind":"text","label":"Expanded withholding tax row 10: description of income payment","required":"optional"},
+{"key":"frm2307:txtExpATC10","kind":"text","label":"Expanded withholding tax row 10: ATC","required":"optional"},
+{"key":"frm2307:txtExpMonth110","kind":"text","label":"Expanded withholding tax row 10: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth210","kind":"text","label":"Expanded withholding tax row 10: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtExpMonth310","kind":"text","label":"Expanded withholding tax row 10: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotal10","kind":"text","label":"Expanded withholding tax row 10: total","required":"computed"},
+{"key":"frm2307:txtExpTax10","kind":"text","label":"Expanded withholding tax row 10: tax withheld for the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtExpTotalMonth1","kind":"text","label":"Expanded withholding tax total: month 1 of the quarter","required":"computed"},
+{"computed":true,"key":"frm2307:txtExpTotalMonth2","kind":"text","label":"Expanded withholding tax total: month 2 of the quarter","required":"computed"},
+{"computed":true,"key":"frm2307:txtExpTotalMonth3","kind":"text","label":"Expanded withholding tax total: month 3 of the quarter","required":"computed"},
+{"computed":true,"key":"frm2307:txtExpGrandTotal","kind":"text","label":"Expanded withholding tax total: total","required":"computed"},
+{"computed":true,"key":"frm2307:txtExpTotalTax","kind":"text","label":"Expanded withholding tax total: tax withheld","required":"computed"},
+{"key":"frm2307:txtBusDesc1","kind":"text","label":"Withholding of business tax (government & private) row 1: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC1","kind":"text","label":"Withholding of business tax (government & private) row 1: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth11","kind":"text","label":"Withholding of business tax (government & private) row 1: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth21","kind":"text","label":"Withholding of business tax (government & private) row 1: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth31","kind":"text","label":"Withholding of business tax (government & private) row 1: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal1","kind":"text","label":"Withholding of business tax (government & private) row 1: total","required":"computed"},
+{"key":"frm2307:txtBusTax1","kind":"text","label":"Withholding of business tax (government & private) row 1: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtBusDesc2","kind":"text","label":"Withholding of business tax (government & private) row 2: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC2","kind":"text","label":"Withholding of business tax (government & private) row 2: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth12","kind":"text","label":"Withholding of business tax (government & private) row 2: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth22","kind":"text","label":"Withholding of business tax (government & private) row 2: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth32","kind":"text","label":"Withholding of business tax (government & private) row 2: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal2","kind":"text","label":"Withholding of business tax (government & private) row 2: total","required":"computed"},
+{"key":"frm2307:txtBusTax2","kind":"text","label":"Withholding of business tax (government & private) row 2: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtBusDesc3","kind":"text","label":"Withholding of business tax (government & private) row 3: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC3","kind":"text","label":"Withholding of business tax (government & private) row 3: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth13","kind":"text","label":"Withholding of business tax (government & private) row 3: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth23","kind":"text","label":"Withholding of business tax (government & private) row 3: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth33","kind":"text","label":"Withholding of business tax (government & private) row 3: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal3","kind":"text","label":"Withholding of business tax (government & private) row 3: total","required":"computed"},
+{"key":"frm2307:txtBusTax3","kind":"text","label":"Withholding of business tax (government & private) row 3: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtBusDesc4","kind":"text","label":"Withholding of business tax (government & private) row 4: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC4","kind":"text","label":"Withholding of business tax (government & private) row 4: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth14","kind":"text","label":"Withholding of business tax (government & private) row 4: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth24","kind":"text","label":"Withholding of business tax (government & private) row 4: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth34","kind":"text","label":"Withholding of business tax (government & private) row 4: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal4","kind":"text","label":"Withholding of business tax (government & private) row 4: total","required":"computed"},
+{"key":"frm2307:txtBusTax4","kind":"text","label":"Withholding of business tax (government & private) row 4: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtBusDesc5","kind":"text","label":"Withholding of business tax (government & private) row 5: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC5","kind":"text","label":"Withholding of business tax (government & private) row 5: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth15","kind":"text","label":"Withholding of business tax (government & private) row 5: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth25","kind":"text","label":"Withholding of business tax (government & private) row 5: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth35","kind":"text","label":"Withholding of business tax (government & private) row 5: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal5","kind":"text","label":"Withholding of business tax (government & private) row 5: total","required":"computed"},
+{"key":"frm2307:txtBusTax5","kind":"text","label":"Withholding of business tax (government & private) row 5: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtBusDesc6","kind":"text","label":"Withholding of business tax (government & private) row 6: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC6","kind":"text","label":"Withholding of business tax (government & private) row 6: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth16","kind":"text","label":"Withholding of business tax (government & private) row 6: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth26","kind":"text","label":"Withholding of business tax (government & private) row 6: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth36","kind":"text","label":"Withholding of business tax (government & private) row 6: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal6","kind":"text","label":"Withholding of business tax (government & private) row 6: total","required":"computed"},
+{"key":"frm2307:txtBusTax6","kind":"text","label":"Withholding of business tax (government & private) row 6: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtBusDesc7","kind":"text","label":"Withholding of business tax (government & private) row 7: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC7","kind":"text","label":"Withholding of business tax (government & private) row 7: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth17","kind":"text","label":"Withholding of business tax (government & private) row 7: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth27","kind":"text","label":"Withholding of business tax (government & private) row 7: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth37","kind":"text","label":"Withholding of business tax (government & private) row 7: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal7","kind":"text","label":"Withholding of business tax (government & private) row 7: total","required":"computed"},
+{"key":"frm2307:txtBusTax7","kind":"text","label":"Withholding of business tax (government & private) row 7: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtBusDesc8","kind":"text","label":"Withholding of business tax (government & private) row 8: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC8","kind":"text","label":"Withholding of business tax (government & private) row 8: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth18","kind":"text","label":"Withholding of business tax (government & private) row 8: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth28","kind":"text","label":"Withholding of business tax (government & private) row 8: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth38","kind":"text","label":"Withholding of business tax (government & private) row 8: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal8","kind":"text","label":"Withholding of business tax (government & private) row 8: total","required":"computed"},
+{"key":"frm2307:txtBusTax8","kind":"text","label":"Withholding of business tax (government & private) row 8: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtBusDesc9","kind":"text","label":"Withholding of business tax (government & private) row 9: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC9","kind":"text","label":"Withholding of business tax (government & private) row 9: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth19","kind":"text","label":"Withholding of business tax (government & private) row 9: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth29","kind":"text","label":"Withholding of business tax (government & private) row 9: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth39","kind":"text","label":"Withholding of business tax (government & private) row 9: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal9","kind":"text","label":"Withholding of business tax (government & private) row 9: total","required":"computed"},
+{"key":"frm2307:txtBusTax9","kind":"text","label":"Withholding of business tax (government & private) row 9: tax withheld for the quarter","required":"optional"},
+{"key":"frm2307:txtBusDesc10","kind":"text","label":"Withholding of business tax (government & private) row 10: description of income payment","required":"optional"},
+{"key":"frm2307:txtBusATC10","kind":"text","label":"Withholding of business tax (government & private) row 10: ATC","required":"optional"},
+{"key":"frm2307:txtBusMonth110","kind":"text","label":"Withholding of business tax (government & private) row 10: amount month 1 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth210","kind":"text","label":"Withholding of business tax (government & private) row 10: amount month 2 of the quarter","required":"optional"},
+{"key":"frm2307:txtBusMonth310","kind":"text","label":"Withholding of business tax (government & private) row 10: amount month 3 of the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotal10","kind":"text","label":"Withholding of business tax (government & private) row 10: total","required":"computed"},
+{"key":"frm2307:txtBusTax10","kind":"text","label":"Withholding of business tax (government & private) row 10: tax withheld for the quarter","required":"optional"},
+{"computed":true,"key":"frm2307:txtBusTotalMonth1","kind":"text","label":"Withholding of business tax (government & private) total: month 1 of the quarter","required":"computed"},
+{"computed":true,"key":"frm2307:txtBusTotalMonth2","kind":"text","label":"Withholding of business tax (government & private) total: month 2 of the quarter","required":"computed"},
+{"computed":true,"key":"frm2307:txtBusTotalMonth3","kind":"text","label":"Withholding of business tax (government & private) total: month 3 of the quarter","required":"computed"},
+{"computed":true,"key":"frm2307:txtBusGrandTotal","kind":"text","label":"Withholding of business tax (government & private) total: total","required":"computed"},
+{"computed":true,"key":"frm2307:txtBusTotalTax","kind":"text","label":"Withholding of business tax (government & private) total: tax withheld","required":"computed"},
+{"key":"frm2307:txtPayorSignatoryName","kind":"text","label":"signature over printed name of Payor/Authorized Representative/Tax Agent","required":"optional"},
+{"key":"frm2307:txtPayorSignatoryTitle","kind":"text","label":"Payor title or designation","required":"optional"},
+{"key":"frm2307:txtPayorSignatoryTIN","kind":"text","label":"Payor signatory TIN","required":"optional"},
+{"key":"frm2307:txtPayorSignatoryTaxAgentNo","kind":"text","label":"Payor tax agent accreditation or attorney roll number","required":"optional"},
+{"key":"frm2307:txtPayorSignatoryDateIssue","kind":"text","label":"Payor tax agent accreditation date of issue","required":"optional"},
+{"key":"frm2307:txtPayorSignatoryDateExpiry","kind":"text","label":"Payor tax agent accreditation date of expiry","required":"optional"},
+{"key":"frm2307:txtPayeeSignatoryName","kind":"text","label":"signature over printed name of Payee/Authorized Representative/Tax Agent","required":"optional"},
+{"key":"frm2307:txtPayeeSignatoryTitle","kind":"text","label":"Payee title or designation","required":"optional"},
+{"key":"frm2307:txtPayeeSignatoryTIN","kind":"text","label":"Payee signatory TIN","required":"optional"},
+{"key":"frm2307:txtPayeeSignatoryTaxAgentNo","kind":"text","label":"Payee tax agent accreditation or attorney roll number","required":"optional"},
+{"key":"frm2307:txtPayeeSignatoryDateIssue","kind":"text","label":"Payee tax agent accreditation date of issue","required":"optional"},
+{"key":"frm2307:txtPayeeSignatoryDateExpiry","kind":"text","label":"Payee tax agent accreditation date of expiry","required":"optional"}
+],
+"form_code": "2307",
+"package": "2307-v2018",
+"rows": {
+"/business_rows": {"atc":"","description":"","month1":null,"month2":null,"month3":null,"tax_withheld":null,"total":0.0},
+"/expanded_rows": {"atc":"","description":"","month1":null,"month2":null,"month3":null,"tax_withheld":null,"total":0.0}
+},
+"unmapped": {
+"frm2307:txtPayeeSignatoryDateExpiry": "not written by this app's field map for any sample draft",
+"frm2307:txtPayeeSignatoryDateIssue": "not written by this app's field map for any sample draft",
+"frm2307:txtPayeeSignatoryTaxAgentNo": "not written by this app's field map for any sample draft",
+"frm2307:txtPayorBranchCode": "derived by the app: changes with /tin but never shows one field's value",
+"frm2307:txtPayorSignatoryDateExpiry": "not written by this app's field map for any sample draft",
+"frm2307:txtPayorSignatoryDateIssue": "not written by this app's field map for any sample draft",
+"frm2307:txtPayorSignatoryTaxAgentNo": "not written by this app's field map for any sample draft",
+"frm2307:txtPayorTIN1": "derived by the app: changes with /tin but never shows one field's value",
+"frm2307:txtPayorTIN2": "derived by the app: changes with /tin but never shows one field's value",
+"frm2307:txtPayorTIN3": "derived by the app: changes with /tin but never shows one field's value"
+}
 }
