@@ -23,7 +23,7 @@ import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
 import { createRevealState, REVEAL_BUDGET_MS, REVEAL_TICK_MS, stepReveal } from "./revealPlan";
-import type { SendState } from "../../bir";
+import { doorStatus, type SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
 import {
   AppButton,
@@ -201,6 +201,8 @@ export function FormPage(props: FormPageProps) {
   let scrollY = 0;
   let viewH = untracked(() => windowSize().height);
   // The parts whose rows are drawn now ("0,1,2"): near the viewport, or holding the keyboard.
+  const diagEnabled = doorStatus().testEnvironment;
+  const revealDiag = signal("");
   const near = signal("");
   // A part's rows come when its card is within a viewport above or two below; they go only past three above or four
   // below, so a part whose height changes as its rows are measured never flips between drawn and not drawn.
@@ -241,37 +243,74 @@ export function FormPage(props: FormPageProps) {
   async function reveal(row: string | null, part: number, seq: number, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
     updateNear();
     const state = createRevealState(Date.now(), scrollY);
+    const diagSteps: string[] = [];
+    const flushDiag = (reason: string) => {
+      if (!diagEnabled) return;
+      const left = Math.max(0, REVEAL_BUDGET_MS - (Date.now() - state.startedAtMs));
+      const pOpen = untracked(() => s.part(part)().open) ? 1 : 0;
+      const pNear = untracked(near);
+      revealDiag.set(
+        `seq=${seq} part=${part} row=${row ?? "null"} open=${pOpen} near=[${pNear}] exit=${reason} left=${left}ms ticks=${state.ticks} outer=${state.outerScrollCount} unk=${state.unknownStepCount} listAsks=${state.listAskCount} | ${diagSteps.slice(-24).join("; ")}`,
+      );
+    };
+    flushDiag("running");
     let at: number | null = null;
     let scrolls = 0;
     while (true) {
       await new Promise((done) => setTimeout(done, REVEAL_TICK_MS));
-      if (s.reveal()?.seq !== seq) return;
+      if (s.reveal()?.seq !== seq) {
+        flushDiag(`superseded_by_${s.reveal()?.seq ?? "none"}`);
+        return;
+      }
       if (!scrollRef) {
-        if (Date.now() - state.startedAtMs >= REVEAL_BUDGET_MS) return;
+        if (Date.now() - state.startedAtMs >= REVEAL_BUDGET_MS) {
+          flushDiag("no_scroll_ref_budget");
+          return;
+        }
         continue;
       }
       const ref = row ? rowRefs.get(row) : cards.get(part);
       const list = row ? lists.get(part) : undefined;
       let partTop = tops.cards[part] !== undefined ? tops.column + tops.parts + tops.cards[part] : undefined;
+      let topSrc = partTop !== undefined ? "layout" : "none";
       if (partTop === undefined && !ref) {
         const cardRef = cards.get(part);
         if (cardRef) {
           const [cm, area] = await Promise.all([cardRef.measure(), scrollRef.measure()]);
-          if (s.reveal()?.seq !== seq) return;
-          if (cm && area) partTop = Math.max(0, scrollY + cm.pagePosition.y - area.pagePosition.y);
+          if (s.reveal()?.seq !== seq) {
+            flushDiag(`superseded_card_measure_${s.reveal()?.seq ?? "none"}`);
+            return;
+          }
+          if (cm && area) {
+            partTop = Math.max(0, scrollY + cm.pagePosition.y - area.pagePosition.y);
+            topSrc = "card_measure";
+          }
         }
       }
+      const nowMs = Date.now();
+      const listIndex = row && list ? list.indexOf(row) : -1;
       const step = stepReveal(state, {
-        nowMs: Date.now(),
+        nowMs,
         scrollY,
         hasRow: Boolean(row),
         hasRef: Boolean(ref),
         hasList: Boolean(list),
-        listIndex: row && list ? list.indexOf(row) : -1,
+        listIndex,
         partTop,
         viewHeight: viewH,
       });
-      if (step.kind === "stop") return;
+      if (diagEnabled) {
+        const left = Math.max(0, REVEAL_BUDGET_MS - (nowMs - state.startedAtMs));
+        const arg = step.kind === "outer_scroll" ? `(${Math.round(step.y)})` : step.kind === "list_scroll" ? `(${step.index})` : "";
+        diagSteps.push(
+          `#${state.ticks}:${step.kind}${arg} ref=${ref ? 1 : 0} list=${list ? 1 : 0} idx=${listIndex} top=${partTop !== undefined ? Math.round(partTop) : "u"}(${topSrc}) y=${Math.round(scrollY)} left=${left}`,
+        );
+        flushDiag("running");
+      }
+      if (step.kind === "stop") {
+        flushDiag(`budget_stop(ref=${ref ? 1 : 0},list=${list ? 1 : 0},idx=${listIndex},top=${partTop !== undefined ? Math.round(partTop) : "u"},end=${state.reachedEnd ? 1 : 0})`);
+        return;
+      }
       if (step.kind === "list_scroll") {
         list!.ref.scrollToIndex({ index: step.index, viewOffset: 72, animated: false });
         continue;
@@ -282,7 +321,10 @@ export function FormPage(props: FormPageProps) {
       }
       if (step.kind === "wait" || !ref) continue;
       const [m, area] = await Promise.all([ref.measure(), scrollRef.measure()]);
-      if (s.reveal()?.seq !== seq) return;
+      if (s.reveal()?.seq !== seq) {
+        flushDiag(`superseded_ref_measure_${s.reveal()?.seq ?? "none"}`);
+        return;
+      }
       if (!m || !area) continue;
       const to = () => Math.max(0, scrollY + m.pagePosition.y - area.pagePosition.y - (row ? 72 : 0));
       if (row) {
@@ -294,6 +336,7 @@ export function FormPage(props: FormPageProps) {
         // A preview click names the exact control (Item 17's specify box rather than the row's first,
         // a radio group); anything else focuses the row as a step does.
         if (!(focusKey && s.focusFieldOnly(focusKey))) s.focusRow(row);
+        flushDiag(`done_row(to=${Math.round(to())})`);
         return;
       }
       // A part: the parts that were open fold as this one opens and its own rows are still being laid out, so the card
@@ -303,7 +346,10 @@ export function FormPage(props: FormPageProps) {
         at = m.pagePosition.y;
         continue;
       }
-      if (Math.abs(m.pagePosition.y - area.pagePosition.y) < 1 || scrolls === 3) return;
+      if (Math.abs(m.pagePosition.y - area.pagePosition.y) < 1 || scrolls === 3) {
+        flushDiag(`done_part(scrolls=${scrolls})`);
+        return;
+      }
       scrollRef.scrollTo({ y: to(), animated: scrolls === 0 });
       scrolls += 1;
       at = null;
@@ -389,6 +435,11 @@ export function FormPage(props: FormPageProps) {
           <Pill s={s} wide={wide} narrow={narrow} box={() => (wide() ? { left: 22, width: formW() } : null)} />
         </If>
       </View>
+      <If when={diagEnabled}>
+        <View style={{ position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" }}>
+          <Text testID="fp-reveal-diag">{revealDiag()}</Text>
+        </View>
+      </If>
       <Dialogs s={s} />
     </View>
   );
