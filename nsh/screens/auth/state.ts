@@ -6,7 +6,7 @@ import { errorText } from "../../lib/errors";
 import { app, go, store, toast, type Session } from "../../shell";
 import { dismissWaitingNotice } from "../settings/cloud";
 import { deviceCopy } from "../../ui/look";
-import { codeLengthError, signInTarget, wrongCode } from "./logic";
+import { codeLengthError, firstOwnerTaxpayer, signInTarget, wrongCode } from "./logic";
 
 // ---------------------------------------------------------------- sign-in
 
@@ -237,7 +237,7 @@ function ownerGateBlocksSetup(): boolean {
 /** "Just me or my business": the owner's taxpayer becomes the admin account; with none yet it is typed first. */
 function chooseSolo(): void {
   if (ownerGateBlocksSetup()) return;
-  const first = store.taxpayers()[0];
+  const first = firstOwnerTaxpayer(store.taxpayers());
   if (first) {
     try {
       store.write("setup_solo", first.tin_root);

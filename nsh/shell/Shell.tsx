@@ -7,7 +7,7 @@ import { cleanup, computed, effect, ErrorBoundary, keymap, lifecycle, platform, 
 import { Button } from "nsh/base";
 import { isAvailable as desktopAvailable, currentWindow, focusedWindow, titleBar } from "nsh/desktop";
 import { BackHandler, isAvailable as mobileAvailable } from "nsh/mobile";
-import { refreshTins, takeAccountSiteOpened } from "../screens/taxpayer/tins";
+import { refreshTins, refreshTinsAfterAccountOpen, takeAccountSiteOpened } from "../screens/taxpayer/tins";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
 import { systemProofPending } from "../lib/systemProof";
@@ -293,8 +293,9 @@ const isDevPage = () => app.view() === "kit" || app.view() === "theme";
 const toastSpot = () => toastPlace(app.view(), app.layout.narrow(), TOUCH);
 
 export function Shell(props: ShellProps) {
+  // D2: the account's TINs are asked at start, each time the room's open is committed, and when the app becomes active (never on a timer).
+  cleanup(app.onAccountOpen(() => void refreshTinsAfterAccountOpen()));
   void boot(props.start, { firstRun: props.firstRun === true });
-  // D2: the account's TINs are asked at start and when the app becomes active (never on a timer).
   void refreshTins(0);
   let tinWasFocused = untracked(() => focusedWindow() !== null);
   let tinWasActive = untracked(() => lifecycle() === "active");
