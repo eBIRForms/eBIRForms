@@ -1,23 +1,28 @@
 driver: gpui-agent-cli 0.5.0
 
-# 2552 print preview on the native canvas — macOS proof (#1210)
+run date (Manila): 2026-12-12
 
-System: macOS (aarch64), gpui-agent-cli 0.5.0, window 1200x800, demo taxpayer only.
+# #1210 — macOS print preview: page 1 paired, every page pictured
 
-- BEFORE: `2f2e92e6521bd78163478048d2d03804d5253be9` (today's web view, detached; the branch does not contain 91a317349; recipe files copied in untracked and removed after)
-- AFTER: `8c1b64f511b3bdf212a0b079dff8474a72225c33` (feat/canvas-2552)
+- BEFORE: `91a317349fd00dead106a394676b11a7fd299ad9` (the web sheet at the branch's base, recipes copied in untracked and removed after)
+- AFTER: `c930e4baaa782a8442bf761d14e546568bc8b2d7` (feat/canvas-2552)
 
-## Suite results
+## Suite results (just e2e macos)
 
-| suite | commit | result |
-|---|---|---|
-| canvas-2552-before-suite | before | 3 pass |
-| canvas-2552-suite | after | 4 pass |
-| p718-suite | after | 2 pass |
-| p716-suite | after | 5 pass |
+- `canvas-2552-suite`: 4/4 pass (after lane)
+- `p718-suite`: 2/2 pass (after lane)
+- `canvas-2552-before-suite`: 3/3 pass (before lane, no scroll steps)
 
-No recipe additions. The before-suite's sheet entry carries the committed `macos` variant, which stops after the 100% top picture: the HTML-preview web view is not scrollable through the driver on macOS, so there is no before-100-p2 here; the canvas after-100-p2 is unpaired.
+## Pairs in this folder
 
-## What the pictures show
+- `pair-100-p1.png`
+- `pair-fit.png`
 
-pair-2552-fit.png and pair-2552-100-p1.png put the web view left, canvas right, same scale. The crops/ pairs are 400% with the web view above and the canvas below, one per boxed digit row: the date comb with slash separators, the three-digit sheets comb, the hyphen-separated TIN comb with the RDO comb, the ZIP comb, and the amount combs of items 13 to 25 with their decimal-point cells. In the negative amounts (items 19, 20, 25) the minus sign sits in the comb cell before the first digit exactly as in the web view. Every digit, tick, separator and decimal point matches; the differences are the paper's uniform vertical offset of about 7-8 px and anti-aliasing. No field value takes more than one line or is cut at its box in either rendering.
+Web sheet left, canvas right, same scale. Page 1 is paired; every page of the sheet is pictured by the
+after-lane shots in this folder. The before lane ran the branch's own macOS sheet recipe, which ends at
+page 1: no scroll step, no key step, no coordinate input anywhere in the run — checked in every receipt.
+Lower regions are not paired on macOS because the web sheet's WKWebView accepts neither the pinned driver's
+targeted scroll (the node is not scrollable) nor its targeted key input (the node cannot receive native
+focus), and fixed-coordinate input is not allowed.
+
+run date (Manila): 2026-12-12
