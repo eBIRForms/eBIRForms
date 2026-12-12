@@ -1408,6 +1408,10 @@ struct DrainStep {
     refusals: Vec<(String, String)>,
     registered_name: Option<String>,
     row_state: Option<String>,
+    /// The name the payload itself carries, when a rename rides with the
+    /// write: after the answer the base must remember this name, or the same
+    /// rename would ride with every later write.
+    sent_registered_name: Option<String>,
     /// The outbox row exactly as read: the conditional drop after an answer
     /// deletes the row only while it still holds these.
     queued_payload_json: String,
@@ -1464,6 +1468,7 @@ fn drain_step_read(
             && !suppress_names.contains(&tin)
             && !local_name.is_empty()
             && base_name.as_deref() != Some(local_name.as_str());
+        let sent_registered_name = may_rename.then(|| local_name.clone());
         if may_rename {
             payload["registered_name"] = Value::from(local_name);
         }
@@ -1476,6 +1481,7 @@ fn drain_step_read(
             refusals,
             registered_name: base_name,
             row_state,
+            sent_registered_name,
             queued_payload_json: payload_json,
             queued_at: enqueued_at,
         }));
@@ -1500,7 +1506,9 @@ fn drain_answer_written(
         &step.row_id,
         answer_version,
         &step.payload_values,
-        step.registered_name.as_deref(),
+        step.sent_registered_name
+            .as_deref()
+            .or(step.registered_name.as_deref()),
         step.row_state.as_deref(),
     )?;
     if !step.refusals.is_empty() {
