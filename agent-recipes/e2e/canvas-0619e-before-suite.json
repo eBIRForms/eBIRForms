@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "description": "BIR Form 0619E print-preview baseline on the HTML path (before moving 0619E to the native canvas).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "0619E"
+ },
+ "recipes": [
+  {
+   "name": "setup-0619e",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-0619e",
+   "file": "canvas-0619e-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1"
+  },
+  {
+   "name": "sheet-0619e",
+   "file": "canvas-0619e-sheet.json",
+   "required": true,
+   "macos": "canvas-0619e-sheet-macos-web.json"
+  }
+ ]
+}
