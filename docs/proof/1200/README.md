@@ -2,6 +2,13 @@ driver: gpui-agent-cli 0.5.0
 
 # BIR Form 1707 Native Canvas Proof (PR #1200)
 
+## Splittable-box check (`#1202`)
+
+Merges `#1202` (`origin/feat/canvas-field-lines`). BIR Form 1707 has no editable splittable plain-text box ≥ 15.55pt:
+- Tax Agent Accreditation No. (`frm1707:txtPg1Pt4TaxAcredNo`, `p1c118`, `115.1 × 19.3pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (filed blank), so it never holds a multi-line value.
+- Date of Issue (`frm1707:txtPg1Pt4DateOfIssue`, `p1c120`, `86.0 × 19.3pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (filed blank), so it never holds a multi-line value.
+- Date of Expiry (`frm1707:txtPg1Pt4DateOfExpiry`, `p1c122`, `87.6 × 19.3pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (filed blank), so it never holds a multi-line value.
+
 ## Summary
 
 - Form: BIR Form 1707 (`1707-2021`, 2 printed pages)
