@@ -136,7 +136,7 @@ fn sheet_html(slug: &str) -> String {
 #[test]
 fn no_input_of_a_joined_cell_is_named_other_than_its_cell() {
     let slugs = sheets();
-    assert_eq!(slugs.len(), 43, "{slugs:?}");
+    assert_eq!(slugs.len(), 44, "{slugs:?}");
     let (mut cells, mut inputs, mut stamped) = (0, 0, Vec::new());
     for slug in &slugs {
         let html = sheet_html(slug);

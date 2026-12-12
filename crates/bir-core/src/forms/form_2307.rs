@@ -473,7 +473,10 @@ impl Form2307Draft {
         put!("frm2307:txtPayeeTIN1", self.payee_tin1.clone());
         put!("frm2307:txtPayeeTIN2", self.payee_tin2.clone());
         put!("frm2307:txtPayeeTIN3", self.payee_tin3.clone());
-        put!("frm2307:txtPayeeBranchCode", self.payee_tin_branch.clone());
+        put!(
+            "frm2307:txtPayeeBranchCode",
+            format!("{:0>5}", self.payee_tin_branch.trim())
+        );
         put!("frm2307:txtPayeeName", self.payee_name.clone());
         put!(
             "frm2307:txtPayeeAddress",
@@ -493,14 +496,20 @@ impl Form2307Draft {
         put!("frm2307:txtPayorTIN1", at(0, 3));
         put!("frm2307:txtPayorTIN2", at(3, 3));
         put!("frm2307:txtPayorTIN3", at(6, 3));
-        // The branch is every digit after the ninth, as `Tin::parse_digits`
-        // reads it (3 digits of a 12-digit TIN, up to 5 of a 14-digit one):
-        // a fixed 5-digit slice would come out empty for the 12-digit TIN
-        // the engine writes.
+        // The branch is every digit after the ninth, zero-padded left to
+        // the comb's five slots as `split_tin` writes it: 3 digits of a
+        // 12-digit TIN, up to 5 of a 14-digit one, `00000` for a 9-digit
+        // head-office TIN.
         put!(
             "frm2307:txtPayorBranchCode",
-            digits.get(9..).unwrap_or("").to_string()
+            format!("{:0>5}", digits.get(9..).unwrap_or(""))
         );
+        // The continuation pages' header reads the filer's own TIN from the
+        // shared derived key, as every form's print map offers it: the full
+        // digit string, branch included.
+        if digits.len() >= 9 {
+            put!("derived:tin", digits.clone());
+        }
         put!("frm2307:txtPayorName", self.payor_name.clone());
         put!(
             "frm2307:txtPayorAddress",
@@ -582,14 +591,72 @@ impl Form2307Draft {
                 signatory.tax_agent_date_of_expiry
             );
         }
+        // The sheet's signature boxes take the printed name, the title and
+        // the TIN together on one line, and each tax-agent date splits over
+        // its three MM/DD/YYYY combs: the print map shapes both here, under
+        // the derived: keys writer-cells.json joins them from.
+        for (signatory, party) in [
+            (&self.payor_signatory, "payor"),
+            (&self.payee_signatory, "payee"),
+        ] {
+            let line = [
+                signatory.name.trim(),
+                signatory.title_or_designation.trim(),
+                signatory.tin.trim(),
+            ]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
+            put!(&format!("derived:{party}_signature_line"), line);
+            for (which, stored) in [
+                ("issue", &signatory.tax_agent_date_of_issue),
+                ("expiry", &signatory.tax_agent_date_of_expiry),
+            ] {
+                let (mm, dd, yyyy) = split_date_parts(stored);
+                put!(&format!("derived:{party}_{which}_mm"), mm);
+                put!(&format!("derived:{party}_{which}_dd"), dd);
+                put!(&format!("derived:{party}_{which}_yyyy"), yyyy);
+            }
+        }
         fields
     }
 }
 
-/// Money as the other forms write it: two decimal places, no thousands
-/// separators in the stored map.
+/// `(MM, DD, YYYY)` of a typed tax-agent date: digit runs in order, the
+/// year padded or trimmed to its four slots. Anything unparsable prints
+/// as much of itself as reads as digits, never a guess.
+fn split_date_parts(stored: &str) -> (String, String, String) {
+    let mut runs: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for ch in stored.chars().chain(std::iter::once(' ')) {
+        if ch.is_ascii_digit() {
+            current.push(ch);
+        } else if !current.is_empty() {
+            runs.push(std::mem::take(&mut current));
+        }
+    }
+    let (mm, dd, yyyy) = match runs.as_slice() {
+        [mm, dd, yyyy, ..] => (mm.clone(), dd.clone(), yyyy.clone()),
+        [mm, dd] => (mm.clone(), dd.clone(), String::new()),
+        [one] if one.len() == 8 => (
+            one[..2].to_string(),
+            one[2..4].to_string(),
+            one[4..].to_string(),
+        ),
+        _ => (String::new(), String::new(), String::new()),
+    };
+    (
+        format!("{:0>2}", mm),
+        format!("{:0>2}", dd),
+        format!("{:0>4}", yyyy),
+    )
+}
+
+/// Money as the sheet prints it: the official grouped text (1,234.56),
+/// the same shaping every other form's print field map carries.
 fn format_amount(value: f64) -> String {
-    format!("{value:.2}")
+    crate::official_xml::official_amount(value)
 }
 
 impl super::queueable::QueueableForm for Form2307Draft {
@@ -852,8 +919,8 @@ mod tests {
         );
         assert_eq!(
             map.get("frm2307:txtPayorBranchCode").map(String::as_str),
-            Some("001"),
-            "a 12-digit TIN's branch must print, not slice out of range"
+            Some("00001"),
+            "a 12-digit TIN's branch prints zero-padded to the comb's 5 slots"
         );
         // And the 14-digit profile shape keeps its 5-digit branch.
         draft.tin = "12345678900042".to_string();
@@ -861,6 +928,82 @@ mod tests {
         assert_eq!(
             map.get("frm2307:txtPayorBranchCode").map(String::as_str),
             Some("00042")
+        );
+    }
+
+    #[test]
+    fn print_map_zero_pads_the_branch_comb_to_5_slots_for_every_tin_length() {
+        let mut draft = Form2307Draft::new_blank();
+        // 9 digits, a head-office TIN with no branch: five zeroes.
+        draft.tin = "123456789".to_string();
+        assert_eq!(
+            draft
+                .to_print_field_map()
+                .get("frm2307:txtPayorBranchCode")
+                .map(String::as_str),
+            Some("00000")
+        );
+        // 12 digits: the 3-digit branch left-pads into the 5 slots.
+        draft.tin = "123456789001".to_string();
+        assert_eq!(
+            draft
+                .to_print_field_map()
+                .get("frm2307:txtPayorBranchCode")
+                .map(String::as_str),
+            Some("00001")
+        );
+        // 14 digits: the 5-digit branch already fills the comb.
+        draft.tin = "12345678900042".to_string();
+        assert_eq!(
+            draft
+                .to_print_field_map()
+                .get("frm2307:txtPayorBranchCode")
+                .map(String::as_str),
+            Some("00042")
+        );
+        // The payee's branch pads the same way.
+        draft.payee_tin_branch = "7".to_string();
+        assert_eq!(
+            draft
+                .to_print_field_map()
+                .get("frm2307:txtPayeeBranchCode")
+                .map(String::as_str),
+            Some("00007")
+        );
+    }
+
+    #[test]
+    fn print_map_shapes_the_signature_lines_and_tax_agent_date_combs() {
+        let mut draft = Form2307Draft::new_blank();
+        draft.payor_signatory.name = "MARIA CLARA".to_string();
+        draft.payor_signatory.title_or_designation = "TREASURER".to_string();
+        draft.payor_signatory.tin = "12345678900001".to_string();
+        draft.payor_signatory.tax_agent_date_of_issue = "01/02/2026".to_string();
+        draft.payor_signatory.tax_agent_date_of_expiry = "12312028".to_string();
+        let map = draft.to_print_field_map();
+        assert_eq!(
+            map.get("derived:payor_signature_line").map(String::as_str),
+            Some("MARIA CLARA, TREASURER, 12345678900001")
+        );
+        assert_eq!(
+            map.get("derived:payor_issue_mm").map(String::as_str),
+            Some("01")
+        );
+        assert_eq!(
+            map.get("derived:payor_issue_yyyy").map(String::as_str),
+            Some("2026")
+        );
+        assert_eq!(
+            map.get("derived:payor_expiry_mm").map(String::as_str),
+            Some("12")
+        );
+        assert_eq!(
+            map.get("derived:payor_expiry_dd").map(String::as_str),
+            Some("31")
+        );
+        assert_eq!(
+            map.get("derived:payor_expiry_yyyy").map(String::as_str),
+            Some("2028")
         );
     }
 }
