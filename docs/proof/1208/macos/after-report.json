@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-1800-suite",
+ "target": "macos",
+ "started": "20261211-180957",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-180957",
+ "cli_version": "0.5.0",
+ "app_commit": "e16ed50b",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1800",
+   "status": "pass",
+   "ms": 192,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-1800",
+   "status": "pass",
+   "ms": 59753,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1800-fill.json"
+  },
+  {
+   "name": "sheet-1800",
+   "status": "pass",
+   "ms": 6030,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1800-sheet.json"
+  },
+  {
+   "name": "guide-1800",
+   "status": "pass",
+   "ms": 7789,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1800-guide.json"
+  }
+ ]
+}
