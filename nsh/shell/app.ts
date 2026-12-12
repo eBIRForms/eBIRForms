@@ -18,6 +18,7 @@ import { Application, isAvailable } from "nsh/desktop";
 import { Door } from "ebirforms/native";
 import { bir, clearRecoveredDatabaseNotice, dataChangeToken, doorStatus, recoveredDatabaseNotice, revealInFolder, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
+import { firstOwnerTaxpayer } from "../screens/auth/logic";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
 import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
@@ -687,7 +688,7 @@ let clientClearRetry: ReturnType<typeof setTimeout> | null = null;
 
 const taxpayer = computed<Taxpayer | null>(() => {
   const list = store.taxpayers();
-  return list.find((t) => t.tin_root === selRoot()) ?? list[0] ?? null;
+  return list.find((t) => t.tin_root === selRoot()) ?? firstOwnerTaxpayer(list);
 });
 const branch = computed<Branch | null>(() => {
   const t = taxpayer();
@@ -1358,6 +1359,10 @@ function startNewReturn(code?: string): void {
   const b = branch();
   const t = taxpayer();
   if (!b || !t) return;
+  if (t.taxpayer_type_confirmed === false) {
+    go("profile", { edit: "taxpayer" });
+    return void toast("Choose the taxpayer type before opening forms.");
+  }
   if (!years().length) return void toast(`${b.name} has no tax year yet. Add one to choose the forms it files.`);
   const forms = yearForms();
   if (!forms.length) return void toast(`No forms for ${year()} yet. Choose them under Forms first.`);
@@ -1772,7 +1777,7 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
   store.bump();
   applyScope();
   if (next.kind === "taxpayer") {
-    const t = store.taxpayers()[0];
+    const t = store.taxpayers().find((taxpayer) => taxpayer.tin_root === next.root);
     batch(() => {
       selRoot.set(next.root);
       if (!same || !t || !t.branches.some((b) => b.code === selCode())) selCode.set(t?.branches[0]?.code ?? null);
@@ -1993,6 +1998,7 @@ async function accountOpened(start?: string): Promise<void> {
       unlockCloudGate();
       store.bump();
     }
+    for (const hook of accountOpenHooks) hook();
   } catch (error) {
     gateError.set(errorText(error));
     throw error;
@@ -2082,6 +2088,18 @@ async function finishUnlock(): Promise<boolean> {
   gateError.set(null);
   await watchAccountOpen();
   return true;
+}
+
+/** What runs each time the account room's open is committed: account data that belongs in the room can be pulled then. */
+const accountOpenHooks: (() => void)[] = [];
+
+/** Hears every committed account-room open (launch restore, sign-in and owner proof). Answers the unsubscription. */
+function onAccountOpen(hook: () => void): () => void {
+  accountOpenHooks.push(hook);
+  return () => {
+    const at = accountOpenHooks.indexOf(hook);
+    if (at >= 0) accountOpenHooks.splice(at, 1);
+  };
 }
 
 /** What runs each time the account gate comes back (lockCloud): the sign-in flow starts over on its first page. */
@@ -2292,6 +2310,7 @@ export const app = {
   watchAccountOpen,
   lockCloud,
   onCloudLock,
+  onAccountOpen,
   signOutAfterSetupChange,
   /** The sign-in and setup screens' dev start-route steps (keys the frame does not know). */
   setAccessSteps: (run: ((key: string, value: string) => void) | null) => {
