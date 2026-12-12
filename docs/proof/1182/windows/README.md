@@ -32,3 +32,7 @@ Shutdown Event Tracker dialog dismissed, Chrome for Testing not running, the poi
 ## What the pictures show
 
 Inspected `pair-fit.png`, `pair-100-p1-top.png`, `pair-100-p1-bottom.png` (web left, canvas right) and every crop pair in `crops/` (web above, canvas below, 400%): TIN comb (Item 6), RDO comb (Item 7), month and due-date digit combs (Items 1-2), the Amended/Withheld X boxes and tax-type code WB (Items 3-5), ZIP (Item 9A), contact-number comb (Item 10), the ATC cells WMF10/WMF20 with their amount rows (Items 13-14), every amount row 15-19 including the 18A-18D penalty rows, and the Part III combs. Every digit, comb tick, decimal point and separator matches the web-view reference; nothing missing, shifted or misrendered. Differences are limited to a ~1-2 px vertical paper offset between the two paths, slightly tighter row pitch on the canvas deep in the sheet (visible by Part III), and glyph anti-aliasing; the canvas digits sit in the same comb cells with the same bottom tick marks.
+
+## Control re-run at the `feat/canvas-field-lines` merge
+
+`feat/canvas-0619f` merged `#1202` after the proof above. Control at `490328d61` on the same desk: `canvas-0619f-suite` 4/4 pass (setup, fill, sheet, guide) and `p718-suite` 2/2 pass, zero recipe changes. The control pictures (`control-*.png`) and receipts (`control-*.json`) are alongside; the sheet renders as in the after pictures above.
