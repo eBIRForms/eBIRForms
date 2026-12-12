@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "description": "#1156 A1 fresh-device account-profile sync: two invented approved TINs are seeded on the loopback mock account, the first sign-in types no tax profile, first-run setup finishes when the pull lands, and Home shows both profiles in that account's room. Mock accounts only; no send step.",
+ "mock_seed_tins": [
+  ["account-a@example.com", "000-222-333-00000", "AlphaServices"],
+  ["account-a@example.com", "000-444-555-00000", "BravoConsulting"]
+ ],
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "a1-sign-in-mock.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "two-profiles-appear",
+   "file": "a1-account-profiles.wants",
+   "required": true,
+   "accounts": "mock"
+  }
+ ]
+}
