@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "description": "Before-port baseline for BIR Form 1801 (HTML print preview).",
+  "params": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1801"
+  },
+  "recipes": [
+    {
+      "name": "setup-1801",
+      "file": "p716-other-setup.json",
+      "plane": "data",
+      "required": true
+    },
+    {
+      "name": "fill-1801",
+      "file": "canvas-1801-fill.json",
+      "macos": "canvas-1801-fill-macos.json",
+      "needs_cli": "0.4.1",
+      "required": true,
+      "windows": "canvas-1801-fill-windows.json"
+    },
+    {
+      "name": "sheet-1801",
+      "file": "canvas-1801-sheet.json",
+      "macos": "canvas-1801-sheet-macos-web.json",
+      "required": true
+    }
+  ]
+}
