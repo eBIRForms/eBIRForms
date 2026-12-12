@@ -2,6 +2,12 @@ driver: gpui-agent-cli 0.5.0
 
 # BIR Form 1707-A — Native NSH Canvas Print Preview Proof (#1195)
 
+## Splittable-box proof (`#1202`)
+
+Merges `#1202` (`origin/feat/canvas-field-lines`). Schedule 1 row 1 (B) Name of Corporate Stock (`p2c16`, `frm1707Av2021:txtS1C2NameOfCorporateStockI1`, `259.2 × 19.2pt`) is filled with `"PHILIPPINE NATIONAL INDUSTRIAL AND REALTY HOLDINGS CORPORATION"`.
+
+![1707A Schedule 1 p2c16 HTML beside Canvas (400%)](https://raw.githubusercontent.com/eBIRForms/eBIRForms/242f346abc07eb6f2b6bbf2cefea31368ca749ba/docs/proof/1195/crop-split-sched1-stock.png)
+
 - **Form**: BIR Form 1707-A (April 2021 ENCS, 2 printed pages, slug `1707a-2021`)
 - **Base**: `feat/nsh-print-preview` (`2f2e92e65`) + parser/canvas PR `#1197` (`feat/canvas-parser-word-spacing`, `5fba8fea8`)
 - **Suites (Linux)**:
