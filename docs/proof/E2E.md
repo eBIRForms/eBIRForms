@@ -378,6 +378,10 @@ state.
 - every file exists and parses;
 - every param it uses is supplied, and every placeholder a JSON recipe uses is declared in that recipe's own
   `params` (gpui-agent-cli 0.5.0 refuses it otherwise);
+- a suite that needs the loopback mock — a mock-only suite key such as `plant`, `mock_relay` or mock TIN seeds, a
+  runner step, or an entry whose `accounts` / `needs_accounts` names `mock` — is checked in that mode even when the
+  check command itself was not given `--accounts mock`; a suite without those markers keeps the stricter non-mock
+  secret-entry rule;
 - a param resolved `after` a step is not used at or before that step;
 - in a JSON recipe, the cut after that step does not separate a step from a step it `needs`;
 - send steps are marked;

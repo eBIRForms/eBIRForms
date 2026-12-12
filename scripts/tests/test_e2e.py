@@ -2196,6 +2196,37 @@ class AccountsMockTests(unittest.TestCase):
                 self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", accounts="mock"), 0)
                 self.assertEqual(E2E.check(str(suite), "missing-gpui-agent"), 1)
 
+    def test_check_infers_mock_mode_for_a_mock_pin_suite_and_a_plain_pin_suite_still_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "owner-return.wants", "type owner-lock-pin $owner_pin\n")
+            plain_entry = {"name": "owner-return", "file": "owner-return.wants", "sign_in": True}
+            mock_entry = {**plain_entry, "accounts": "mock"}
+            mock_suite = write(folder, "mock.json", json.dumps({
+                "v": 1, "params": {"owner_pin": "1357"}, "recipes": [mock_entry]}))
+            plain_suite = write(folder, "plain.json", json.dumps({
+                "v": 1, "params": {"owner_pin": "1357"}, "recipes": [plain_entry]}))
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(E2E.check(str(mock_suite), "missing-gpui-agent"), 0)
+                self.assertEqual(E2E.check(str(plain_suite), "missing-gpui-agent"), 1)
+
+    def test_suite_keys_and_entry_modes_mark_a_static_check_as_mock(self):
+        base = {"v": 1, "recipes": [{"name": "one", "file": "one.wants"}]}
+        self.assertFalse(E2E.suite_needs_mock_accounts(base))
+        for key, value in (("plant", "solo-fixture"), ("mock_relay", True), ("runner_mock_relay", True),
+                           ("mock_seed_tins", []), ("runner_mock_relay_failure", "none")):
+            with self.subTest(key=key):
+                self.assertTrue(E2E.suite_needs_mock_accounts({**base, key: value}))
+        for key in ("accounts", "needs_accounts"):
+            with self.subTest(key=key):
+                suite = {"v": 1, "recipes": [{"name": "one", "file": "one.wants", key: "mock"}]}
+                self.assertTrue(E2E.suite_needs_mock_accounts(suite))
+
+    def test_sign_in_clear_race_is_checked_in_its_mock_mode(self):
+        suite = E2E.load_suite(str(ROOT / "agent-recipes" / "e2e" / "sign-in-clear-race.json"))
+        mode = E2E.check_accounts_mode(suite, "bypass")
+        self.assertEqual(mode, "mock")
+        self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts=mode), [])
+
     def test_runner_account_params_win_over_suite_and_entry_values(self):
         context = {"params": E2E.mock_account_params()}
         suite = {"params": {"account_a": "real@example.net", "tin": "12345678800000"}}
@@ -4334,8 +4365,8 @@ class SuiteTests(unittest.TestCase):
             run_entry.assert_called_once()
             self.assertEqual(run_entry.call_args[0][1]["name"], "setup-start")
 
-    def test_android_420s_home_steps_are_gated_on_the_host_feature(self):
-        """The real android-420 suite: a host without system.background (every pinned host today) skips the
+    def test_android_420s_home_steps_are_gated_on_the_host_features(self):
+        """The real android-420 suite: a host without both system transitions (every pinned host today) skips the
         money-home recipe with a plain line instead of dying unsupported_op inside it."""
         suite = E2E.load_suite(str(ROOT / "agent-recipes" / "e2e" / "android-420.json"))
         entry = next(r for r in suite["recipes"] if r["name"] == "money-home")
@@ -4344,8 +4375,13 @@ class SuiteTests(unittest.TestCase):
         file, note, status = E2E.plan_entry(entry, suite, context)
         self.assertEqual((file, status), (None, "needs"))
         self.assertIn("system.background", note)
-        # A host listing the feature runs it.
+        self.assertIn("system.foreground", note)
         file, note, status = E2E.plan_entry(entry, suite, {**context, "features": ["system.background"]})
+        self.assertEqual((file, status), (None, "needs"))
+        self.assertIn("system.foreground", note)
+        # A host listing both transition features runs it.
+        file, note, status = E2E.plan_entry(entry, suite, {
+            **context, "features": ["system.background", "system.foreground"]})
         self.assertEqual((file, status), ("android-420-money-home.json", None))
 
 

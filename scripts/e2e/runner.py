@@ -1353,6 +1353,37 @@ def account_mode_applies(entry, accounts):
     return accounts in (wanted if isinstance(wanted, list) else [wanted])
 
 
+def account_mode_list(value):
+    """The mode names in an `accounts` or `needs_accounts` value, whether it is one string or a list."""
+    return value if isinstance(value, list) else [value]
+
+
+def suite_needs_mock_accounts(suite):
+    """Whether the static `check` must read this suite as its loopback-mock mode.
+
+    Runtime mode still comes only from `--accounts`; this is how offline validation sees the runner-supplied mock
+    fixtures and their narrow secret-entry exceptions for a suite whose own keys or entries say it is a mock suite.
+    """
+    if suite.get("plant") is not None or suite.get("mock_relay") is True or suite.get("runner_mock_relay") is True:
+        return True
+    if any(key in suite for key in ("mock_counts", "mock_seed_tins", "mock_approve_added_tins",
+                                    "runner_mock_relay_failure")):
+        return True
+    for entry in suite.get("recipes") or []:
+        if entry.get("runner") in RUNNER_STEPS:
+            return True
+        if "mock" in account_mode_list(entry.get("accounts")) or "mock" in account_mode_list(entry.get("needs_accounts")):
+            return True
+    return False
+
+
+def check_accounts_mode(suite, accounts):
+    """The accounts mode offline `check` validates `suite` as; runtime modes are unchanged."""
+    if accounts == "bypass" and suite_needs_mock_accounts(suite):
+        return "mock"
+    return accounts
+
+
 def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass"):
     """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
 
@@ -3315,8 +3346,9 @@ def check(suite_name, cli, accounts="bypass"):
             worst = max(worst, check(str(path), cli, accounts))
         return worst
     suite = load_suite(suite_name)
-    problems = check_suite(suite, extra_params=mock_account_params() if accounts == "mock" else None,
-                           accounts=accounts)
+    checked_accounts = check_accounts_mode(suite, accounts)
+    problems = check_suite(suite, extra_params=mock_account_params() if checked_accounts == "mock" else None,
+                           accounts=checked_accounts)
     cli_version = installed_cli_version(cli)
     validated = 0
     if shutil.which(cli) or Path(cli).exists():

@@ -15,54 +15,64 @@
    "name": "android-account-setup",
    "file": "android-account-setup.json",
    "required": true,
+   "accounts": "mock",
    "sign_in": true
   },
   {
    "name": "android-account-retry-setup",
    "file": "android-account-retry-setup.json",
    "required": true,
+   "accounts": "mock",
    "sign_in": true
   },
   {
    "name": "android-owner-home-proof",
    "file": "android-owner-home-proof.json",
-   "required": true
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "android-data-visible-proof",
    "required": true,
+   "accounts": "mock",
    "android": "android-data-visible-proof.json"
   },
   {
    "name": "android-enable-client-handoff",
    "android": "android-enable-client-handoff.json",
-   "required": true
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "android-owner-lock-proof",
    "file": "android-owner-lock-proof.json",
-   "required": true
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "android-lock-no-biometric",
    "file": "android-lock-no-biometric.json",
-   "required": true
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "android-client-gate-proof",
    "file": "android-client-gate-proof.json",
-   "required": true
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "android-client-sign-in",
    "required": true,
+   "accounts": "mock",
    "sign_in": true,
    "android": "android-client-sign-in.json"
   },
   {
    "name": "android-owner-return",
    "file": "android-owner-return.json",
-   "required": true
+   "required": true,
+   "accounts": "mock"
   }
  ]
 }
