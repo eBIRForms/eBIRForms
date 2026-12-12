@@ -5282,6 +5282,139 @@ mod tests {
     }
 
     #[test]
+    fn save_and_reopen_2307_round_trips_every_field() {
+        use crate::forms::form_2307::{Form2307Draft, Form2307Signatory};
+
+        let db = test_db();
+        let profile = test_profile();
+        let mut draft = Form2307Draft::new_from_profile(&profile, 2026, 1);
+        draft.set_period_to_quarter_of(chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap());
+        draft.payee_tin1 = "999".to_string();
+        draft.payee_tin2 = "888".to_string();
+        draft.payee_tin3 = "777".to_string();
+        draft.payee_tin_branch = "000".to_string();
+        draft.payee_name = "PAYEE INC".to_string();
+        draft.payee_registered_address = "1 PAYEE ST".to_string();
+        draft.payee_zip_code = "3513".to_string();
+        draft.payee_foreign_address = "9 FOREIGN AVE".to_string();
+        let row = &mut draft.expanded_rows[0];
+        row.description = "PROFESSIONAL SERVICES".to_string();
+        row.atc = "WI158".to_string();
+        row.month1 = Some(100.0);
+        row.month2 = Some(200.0);
+        row.month3 = Some(300.0);
+        row.tax_withheld = Some(60.0);
+        let brow = &mut draft.business_rows[9];
+        brow.description = "GOODS".to_string();
+        brow.atc = "WB010".to_string();
+        brow.month1 = Some(1_000.0);
+        brow.tax_withheld = Some(50.0);
+        draft.payor_signatory = Form2307Signatory {
+            name: "PAYOR SIGNER".to_string(),
+            title_or_designation: "PRESIDENT".to_string(),
+            tin: "12345678800000".to_string(),
+            tax_agent_accreditation_number: "ACCRED-1".to_string(),
+            tax_agent_date_of_issue: "01/01/2026".to_string(),
+            tax_agent_date_of_expiry: "12/31/2028".to_string(),
+        };
+        draft.payee_signatory = Form2307Signatory {
+            name: "PAYEE SIGNER".to_string(),
+            title_or_designation: "CFO".to_string(),
+            tin: "999888777000".to_string(),
+            tax_agent_accreditation_number: String::new(),
+            tax_agent_date_of_issue: String::new(),
+            tax_agent_date_of_expiry: String::new(),
+        };
+        draft.recompute();
+
+        db.save_form_draft_v2(
+            &draft.tin,
+            "2307",
+            draft.taxable_year,
+            &crate::forms::FilingPeriod::OpenEnded(1),
+            &draft.lifecycle.status,
+            &draft,
+        )
+        .expect("2307 draft should save");
+        let reopened = db
+            .get_form_draft_v2::<Form2307Draft>(
+                &draft.tin,
+                "2307",
+                draft.taxable_year,
+                &crate::forms::FilingPeriod::OpenEnded(1),
+            )
+            .expect("2307 lookup should succeed")
+            .expect("saved 2307 draft should exist");
+
+        assert_eq!(reopened, draft, "every field round-trips");
+        assert_eq!(reopened.expanded_rows[0].total, 600.0);
+        assert_eq!(reopened.expanded_totals.tax_withheld, 60.0);
+        assert_eq!(reopened.business_rows[9].total, 1_000.0);
+        assert_eq!(reopened.payee_zip_code, "3513");
+        assert_eq!(
+            reopened.payor_signatory.tax_agent_date_of_expiry,
+            "12/31/2028"
+        );
+    }
+
+    #[test]
+    fn two_2307_certificates_of_one_quarter_stay_apart() {
+        use crate::forms::form_2307::Form2307Draft;
+
+        let db = test_db();
+        let profile = test_profile();
+        // Two certificates whose periods fall in the same quarter (different
+        // payees) are different drafts: the open-ended slot keeps them apart.
+        let mut first = Form2307Draft::new_from_profile(&profile, 2026, 1);
+        first.set_period_to_quarter_of(chrono::NaiveDate::from_ymd_opt(2026, 4, 10).unwrap());
+        first.payee_name = "PAYEE ONE".to_string();
+        first.expanded_rows[0].month1 = Some(100.0);
+        first.recompute();
+        let mut second = Form2307Draft::new_from_profile(&profile, 2026, 2);
+        second.set_period_to_quarter_of(chrono::NaiveDate::from_ymd_opt(2026, 6, 10).unwrap());
+        second.payee_name = "PAYEE TWO".to_string();
+        second.expanded_rows[0].month2 = Some(200.0);
+        second.recompute();
+
+        for (slot, draft) in [(1u32, &first), (2, &second)] {
+            db.save_form_draft_v2(
+                &draft.tin,
+                "2307",
+                draft.taxable_year,
+                &crate::forms::FilingPeriod::OpenEnded(slot),
+                &draft.lifecycle.status,
+                draft,
+            )
+            .expect("each 2307 certificate should save");
+        }
+        let one = db
+            .get_form_draft_v2::<Form2307Draft>(
+                &first.tin,
+                "2307",
+                2026,
+                &crate::forms::FilingPeriod::OpenEnded(1),
+            )
+            .unwrap()
+            .expect("the first certificate reopens");
+        let two = db
+            .get_form_draft_v2::<Form2307Draft>(
+                &first.tin,
+                "2307",
+                2026,
+                &crate::forms::FilingPeriod::OpenEnded(2),
+            )
+            .unwrap()
+            .expect("the second certificate reopens");
+        assert_eq!(one.payee_name, "PAYEE ONE");
+        assert_eq!(two.payee_name, "PAYEE TWO");
+        assert_eq!(one.expanded_rows[0].month1, Some(100.0));
+        assert_eq!(two.expanded_rows[0].month2, Some(200.0));
+        // Both carry the same quarter's period; neither overwrote the other.
+        assert_eq!(one.period_from(), two.period_from());
+        assert_eq!(one.period_to(), two.period_to());
+    }
+
+    #[test]
     fn queued_q1_eight_percent_draft_atomically_records_annual_election() {
         let db = test_db();
         let profile = test_profile();

@@ -223,6 +223,8 @@ export interface HeaderInfo {
   /** The status as the chip says it (`statusWord`): "Test send: not filed" for a send the worker only simulated, else `status`. */
   statusWord: string;
   editable: boolean;
+  /** A certificate never filed with the BIR (2307): no queue or submit control. */
+  neverFiled: boolean;
   sample: boolean;
   periodSet: boolean;
   /** An amendment (or a return with a filed original). */
@@ -302,6 +304,8 @@ interface St {
   draft: object | null;
   status: ScreenFormStatus;
   editable: boolean;
+  /** A certificate never filed with the BIR (2307): no queue or submit control. */
+  neverFiled: boolean;
   storedPeriod: number | null;
   values: Record<string, string>;
   options: Record<string, unknown[]>;
@@ -446,7 +450,7 @@ interface St {
 
 function freshState(target: FormTarget): St {
   return {
-    target, back: null, loading: true, error: "", draft: null, status: "Draft", editable: true, storedPeriod: null,
+    target, back: null, loading: true, error: "", draft: null, status: "Draft", editable: true, neverFiled: false, storedPeriod: null,
     values: {}, options: {}, locks: {}, lockNotes: {}, notesAlways: new Set(), profile: new Set(), profileEdit: new Set(),
     editing: new Set(), opened: new Set(), focusKey: null, profileOpen: new Set(), sample: target.mode === "sample",
     blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {},
@@ -1210,6 +1214,7 @@ export class FormSession {
     s.draft = r.draft;
     s.status = r.status;
     s.editable = r.editable;
+    s.neverFiled = Boolean(r.never_filed);
     s.storedPeriod = r.stored_period ?? null;
     s.blank = new Set(r.blank || []);
     s.periodParts = new Map((r.period_parts || []).map((p) => [p.key, p]));
@@ -5055,6 +5060,7 @@ export class FormSession {
       status: s.status,
       statusWord: statusWord({ status: s.status, submitted_dry_run: s.submittedDryRun, send: s.send }),
       editable: s.editable,
+      neverFiled: s.neverFiled,
       sample: s.sample,
       periodSet: s.periodSet,
       amends: Boolean(s.amends || s.filedOriginal),

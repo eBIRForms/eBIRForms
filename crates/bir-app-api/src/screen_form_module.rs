@@ -95,6 +95,8 @@ export interface ScreenFormOpened {
     period: number;
     status: ScreenFormStatus;
     editable: boolean;
+    /** A certificate never filed with the BIR (2307): the page draws no queue or submit control. */
+    never_filed?: boolean;
     /** Missing profile context, decided by the form's own rules; advisory, not new Queue blocks. */
     profile_prerequisites?: ScreenFormProfilePrerequisite[];
     /** The period column the draft is stored under: pass it to queue and print. */
@@ -2043,6 +2045,24 @@ pub fn load_draft(
                         &FilingPeriod::OpenEnded(u32::from(slot)),
                     )
                     .map_err(|error| read_error("0605", error))?,
+                (None, None) => None,
+            }
+            .unwrap_or_else(|| F::new_from_profile(profile, year, slot));
+            finish(db, profile, draft)
+        }),
+        QueueableKind::Form2307 => out_of_line(|| {
+            type F = form_2307::Form2307Draft;
+            let slot = period.max(1);
+            let draft = match (stored::<F>(store, tin, year, i64::from(slot))?, store) {
+                (Some(draft), _) => Some(draft),
+                (None, Some(db)) => db
+                    .get_form_draft_v2::<F>(
+                        tin,
+                        "2307",
+                        year,
+                        &FilingPeriod::OpenEnded(u32::from(slot)),
+                    )
+                    .map_err(|error| read_error("2307", error))?,
                 (None, None) => None,
             }
             .unwrap_or_else(|| F::new_from_profile(profile, year, slot));
@@ -4344,6 +4364,9 @@ fn opened_json(
         "period": period,
         "status": status_name(&status),
         "editable": status == FilingStatus::Draft,
+        // A certificate (2307) is never filed: the page draws no queue or
+        // submit control for it.
+        "never_filed": bir_core::forms::never_filed(code),
         "profile_prerequisites": if status == FilingStatus::Draft && sample.is_none() {
             profile_prerequisites::of(kind, &draft)?
         } else { json!([]) },
@@ -4434,7 +4457,14 @@ fn screen_form_sample_period(
             // A per-transaction form numbered by entry, not by date, cannot
             // match a typed date to a stored return.
             let numbered = NUMBERED_FORMS.contains(&code);
-            let stored = if numbered {
+            // A certificate (2307) never matches by its period: every
+            // certificate of a quarter carries the same period From/To, so
+            // the period is data the certificates share, never which one
+            // the filer means. Each typed period starts a fresh sample;
+            // the library lists the year's certificates by their entries.
+            let stored = if bir_core::forms::never_filed(code) {
+                None
+            } else if numbered {
                 stored_for_date(db, kind, &draft).map_err(host_error)?
             } else {
                 stored_for_period(db, kind, &draft).map_err(host_error)?
@@ -4680,7 +4710,29 @@ const SAMPLE_NEEDS: &str = "Shows once the period is set";
 /// Per-transaction forms whose returns are numbered by entry (1, 2, ...)
 /// rather than keyed by their date: a typed date cannot match a stored one,
 /// and Start a return opens New return.
-const NUMBERED_FORMS: [&str; 7] = ["0605", "1606", "1706", "1707", "1707A", "1800", "1801"];
+// 2307 joins them: each certificate is one entry of the year (its slot),
+// never the one return of a date — several certificates share a quarter.
+const NUMBERED_FORMS: [&str; 8] = [
+    "0605", "1606", "1706", "1707", "1707A", "1800", "1801", "2307",
+];
+
+/// The forms with no frozen print sheet, each with the reviewed reason the
+/// every-form print checks pass it by. The ONLY entries allowed; landing a
+/// form's sheet means removing its row here, which turns the guards back on
+/// for it.
+#[cfg(test)]
+pub(crate) const PRINT_SHEET_REVIEWED_ABSENT: &[(&str, &str)] = &[(
+    "2307",
+    "the certificate's frozen print sheet is step 2 of the job that added the form",
+)];
+
+/// The forms whose period is never a match key, with the reviewed reason.
+/// The ONLY entries allowed out of the transaction-date classification.
+#[cfg(test)]
+const PERIOD_NEVER_MATCHES_REVIEWED: &[(&str, &str)] = &[(
+    "2307",
+    "a certificate is matched by its entry number, never by its period (a_certificate_never_matches_by_its_period)",
+)];
 
 /// Period boxes the form computes although nothing marks them computed:
 /// 1707A's year-end day is the last day of its year-end month. Never a part
@@ -4745,14 +4797,21 @@ fn sample_period_parts(kind: AgentFormKind) -> Vec<(String, PeriodPart)> {
             .split_once(':')
             .map_or(key, |(_, name)| name)
             .to_ascii_lowercase();
-        if name.contains("due")
-            || name.contains("from")
-            || name.contains("to")
-                && ["tomonth", "today", "toyear", "tono", "to_"]
-                    .iter()
-                    .any(|w| name.contains(w))
-            || name.contains("period")
-            || PROFILE_DATE_WORDS.iter().any(|w| name.contains(w))
+        // 2307 is the exception to the from/to/period exclusion: on every
+        // other form such a box is derived or a due date, but the
+        // certificate's period From/To is data the filer types.
+        let certificate_period = def.bindings.get(key).is_some_and(|bound| {
+            matches!(&bound.binding, Binding::Whole { path, .. } if path.starts_with("/period_from") || path.starts_with("/period_to"))
+        });
+        if !certificate_period
+            && (name.contains("due")
+                || name.contains("from")
+                || name.contains("to")
+                    && ["tomonth", "today", "toyear", "tono", "to_"]
+                        .iter()
+                        .any(|w| name.contains(w))
+                || name.contains("period")
+                || PROFILE_DATE_WORDS.iter().any(|w| name.contains(w)))
         {
             return None;
         }
@@ -4801,6 +4860,10 @@ fn sample_period_parts(kind: AgentFormKind) -> Vec<(String, PeriodPart)> {
                 "year_end_year",
                 "donation_year",
                 "death_year",
+                // 2307's certificate period is data the filer types, never
+                // derived: its From and To boxes are the period parts.
+                "period_from_year",
+                "period_to_year",
             ]) {
                 Some(PeriodPart::Year)
             } else if one(&["year_end_month"]) {
@@ -4810,6 +4873,8 @@ fn sample_period_parts(kind: AgentFormKind) -> Vec<(String, PeriodPart)> {
                 "transaction_month",
                 "donation_month",
                 "death_month",
+                "period_from_month",
+                "period_to_month",
             ]) {
                 Some(if year_end {
                     PeriodPart::YearEndMonth
@@ -4822,6 +4887,8 @@ fn sample_period_parts(kind: AgentFormKind) -> Vec<(String, PeriodPart)> {
                 "year_end_day",
                 "donation_day",
                 "death_day",
+                "period_from_day",
+                "period_to_day",
             ]) {
                 Some(PeriodPart::Day)
             } else if one(&["transaction_date"]) {
@@ -7315,7 +7382,12 @@ fn save_sample(kind: AgentFormKind, mut draft: Value, mark: &SampleMark) -> Host
     }
     with_database(|db| {
         let numbered = NUMBERED_FORMS.contains(&code);
-        let stored = if numbered {
+        // A certificate (2307) never matches by its period: every
+        // certificate of a quarter shares it, so a second certificate for
+        // the same quarter is a new entry, never the first one again.
+        let stored = if bir_core::forms::never_filed(code) {
+            None
+        } else if numbered {
             stored_for_date(db, kind, &draft).map_err(host_error)?
         } else {
             stored_for_period(db, kind, &draft).map_err(host_error)?
@@ -7424,13 +7496,16 @@ fn stored_for_date(
 /// matched by date (`stored_for_date`), never stored again.
 const MAX_ENTRY: u32 = 255;
 
-/// Where an entry-numbered draft keeps its entry number.
-fn entry_pointer(draft: &Value) -> &'static str {
-    if draft.pointer("/open_ended_key").is_some() {
-        "/open_ended_key"
-    } else {
-        // 0605 keeps its entry number in `month`.
-        "/month"
+/// Where an entry-numbered draft keeps its entry number. It is the form's
+/// own storage shape, so the form code selects it, never a key the draft
+/// happens to carry: 2307 keeps it in `slot`, 0605 in `month`, and every
+/// other entry-numbered form (1606, 1706, 1707, 1707A, 1800, 1801) in
+/// `open_ended_key`.
+fn entry_pointer(code: &str) -> &'static str {
+    match code {
+        "2307" => "/slot",
+        "0605" => "/month",
+        _ => "/open_ended_key",
     }
 }
 
@@ -7439,7 +7514,7 @@ fn entry_pointer(draft: &Value) -> &'static str {
 /// year with no stored return.
 fn next_free_entry(db: &Database, kind: AgentFormKind, draft: &mut Value) -> Result<(), String> {
     let code = kind.form_code();
-    let pointer = entry_pointer(draft);
+    let pointer = entry_pointer(code);
     for entry in 1..=MAX_ENTRY {
         let mut candidate = draft.clone();
         set_draft_path(&mut candidate, pointer, json!(entry));
@@ -8518,6 +8593,9 @@ fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
 
 fn screen_form_queue(arguments: &HostArguments) -> HostResult {
     let code = arguments.string(0)?.to_owned();
+    if bir_core::forms::never_filed(&code) {
+        return Err(host_error(bir_core::forms::form_2307::NEVER_FILED_REASON));
+    }
     if !bir_core::forms::can_queue_for_submission(&code) {
         return Err(host_error(format!(
             "{code} cannot be queued for submission yet"
@@ -8568,6 +8646,9 @@ fn screen_form_queue(arguments: &HostArguments) -> HostResult {
 /// 1601C and 2551Q use `cancel_queued`.
 fn screen_form_cancel_queue(arguments: &HostArguments) -> HostResult {
     let code = arguments.string(0)?.to_owned();
+    if bir_core::forms::never_filed(&code) {
+        return Err(host_error(bir_core::forms::form_2307::NEVER_FILED_REASON));
+    }
     let kind = kind_of(&code)?;
     let mut draft = draft_argument(arguments, 1)?;
     refuse_sample(&mut draft, "taken out of the queue")?;
@@ -9241,6 +9322,56 @@ mod tests {
 
     fn args(values: Vec<HostValue>) -> HostArguments {
         HostArguments::new(values)
+    }
+
+    /// 2307 is a certificate, never a filing: both page queue verbs refuse it
+    /// with the certificate's own reason before anything looks at the draft.
+    #[test]
+    fn the_pages_queue_verbs_refuse_2307_with_the_certificate_reason() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let reason = bir_core::forms::form_2307::NEVER_FILED_REASON;
+        for verb in ["screen_form_queue", "screen_form_cancel_queue"] {
+            let error = call(verb, vec!["2307".into(), json(serde_json::json!({}))])
+                .expect_err("2307 never queues");
+            assert_eq!(error.message(), reason, "{verb}");
+        }
+    }
+
+    /// The host answer tells the page a certificate is never filed, so its
+    /// tree draws no queue or submit control (the page test
+    /// FormPageNeverFiled.test.tsx asserts none is drawn); every other form
+    /// answers false.
+    #[test]
+    fn the_open_answer_marks_2307_never_filed() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let certificate = open("2307", 1);
+        assert_eq!(certificate["never_filed"], true, "{certificate:?}");
+        let filed = open("0619F", 1);
+        assert_eq!(filed["never_filed"], false);
+    }
+
+    /// The certificate has no print sheet until its own step lands; the
+    /// page's print verb answers a clean refusal, never a panic — and the
+    /// page draws no Print button for it at all (FormPageNeverFiled.test.tsx).
+    #[test]
+    fn print_refuses_2307_cleanly_until_its_sheet_lands() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let certificate = open("2307", 1);
+        let error = call(
+            "screen_form_print",
+            vec!["2307".into(), json(certificate["draft"].clone())],
+        )
+        .expect_err("2307 has no print sheet yet");
+        assert_eq!(error.message(), "Form 2307 has no print sheet");
     }
 
     fn call(name: &str, values: Vec<HostValue>) -> Result<Value, HostError> {
@@ -14322,11 +14453,11 @@ mod tests {
     }
 
     #[test]
-    fn screen_forms_index_lists_all_43_forms() {
+    fn screen_forms_index_lists_all_44_forms() {
         use_ephemeral_database();
         let index = call("screen_forms_index", vec![]).expect("index");
         let rows = index.as_array().expect("array");
-        assert_eq!(rows.len(), 43);
+        assert_eq!(rows.len(), 44);
         for row in rows {
             for field in ["c", "t", "rev", "freq", "pages", "n", "q"] {
                 assert!(
@@ -14489,7 +14620,7 @@ mod tests {
         }
         let mut bad: Vec<String> = Vec::new();
         let forms = parse_form_schemas();
-        assert_eq!(forms.len(), 43);
+        assert_eq!(forms.len(), 44);
         for form in &forms {
             let code = form.code.as_deref().unwrap_or("?");
             for (pi, part) in form.built()["parts"]
@@ -15858,10 +15989,22 @@ mod tests {
                             vec![TIN.into(), code.into(), YEAR.into(), period.into()],
                         ),
                     };
-                    let slug = crate::bir_module::print_slug_for(code).expect("a print sheet");
-                    let (fields, _, _) =
-                        with_database(|db| print_map(db, kind, &saved["draft"])).unwrap();
-                    bir_print::frozen_html::filled_document(slug, &fields).expect("prints");
+                    // A form with no print sheet is only ever one the
+                    // reviewed table names, with its reason; anything else
+                    // missing a sheet fails here.
+                    match crate::bir_module::print_slug_for(code) {
+                        Some(slug) => {
+                            let (fields, _, _) =
+                                with_database(|db| print_map(db, kind, &saved["draft"])).unwrap();
+                            bir_print::frozen_html::filled_document(slug, &fields).expect("prints");
+                        }
+                        None => assert!(
+                            PRINT_SHEET_REVIEWED_ABSENT
+                                .iter()
+                                .any(|(reviewed, _)| *reviewed == code),
+                            "{code} has no print sheet and no reviewed reason"
+                        ),
+                    }
                     done.push(code);
                 }
                 done.len()
@@ -16043,6 +16186,14 @@ mod tests {
         let mut by_month = Vec::new();
         for kind in AgentFormKind::all() {
             let code = kind.form_code();
+            // Out of this classification only with a reviewed reason in the
+            // table (PERIOD_NEVER_MATCHES_REVIEWED).
+            if PERIOD_NEVER_MATCHES_REVIEWED
+                .iter()
+                .any(|(reviewed, _)| *reviewed == code)
+            {
+                continue;
+            }
             let has_day = sample_period_parts(kind)
                 .iter()
                 .any(|(_, part)| matches!(part, PeriodPart::Day | PeriodPart::Date));
@@ -16270,10 +16421,14 @@ mod tests {
             let again = call("screen_form_save", vec![code.into(), json(built.clone())])
                 .unwrap_or_else(|error| panic!("{code}: {error}"));
             // An entry-numbered form with no transaction day (0605,
-            // 1707A) cannot match a stored entry: its next entry.
-            let dated = sample_period_parts(kind)
-                .iter()
-                .any(|(_, part)| matches!(part, PeriodPart::Day | PeriodPart::Date));
+            // 1707A) cannot match a stored entry: its next entry. 2307
+            // counts as undated here: a certificate's period is data every
+            // certificate of the quarter shares, never a transaction date
+            // the entry could be matched by (as 0605, the next entry).
+            let dated = !bir_core::forms::never_filed(code)
+                && sample_period_parts(kind)
+                    .iter()
+                    .any(|(_, part)| matches!(part, PeriodPart::Day | PeriodPart::Date));
             if NUMBERED_FORMS.contains(&code) && !dated {
                 assert_eq!(again["saved"], true, "{code}: the next entry");
                 assert_ne!(which(&again["draft"]), id, "{code}: a return of its own");
@@ -16383,7 +16538,10 @@ mod tests {
 
     /// Forms with no "Amended Return?" answer (`QueueableForm::mark_amended`
     /// is false): the host never offers to amend them.
-    const FORMS_WITHOUT_AN_AMENDED_ANSWER: &[&str] = &["0605"];
+    // 2307 honestly has no amended answer either: a certificate with a
+    // mistake is issued again, never amended — the form carries no amended
+    // box and the certificate is never filed.
+    const FORMS_WITHOUT_AN_AMENDED_ANSWER: &[&str] = &["0605", "2307"];
 
     #[test]
     fn amend_is_offered_only_where_the_form_has_an_amended_answer() {
@@ -16596,6 +16754,33 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{failures:#?}");
+    }
+
+    /// Every certificate of a quarter carries the same period From/To, so a
+    /// typed period never means one certificate the way a transaction date
+    /// means one sale: typing the same period again starts a fresh sample,
+    /// and each saved certificate is its own entry of the year.
+    #[test]
+    fn a_certificate_never_matches_by_its_period() {
+        setup();
+        let typed = typed_parts("2307", 2024, 3, 15, 1);
+        let built = sample_period(TIN, "2307", typed.clone());
+        let mut draft = built["sample"]["draft"].clone();
+        draft.as_object_mut().unwrap().remove(SAMPLE_MARK);
+        let first = save("2307", &draft)["id"].clone();
+        let again = sample_period(TIN, "2307", typed);
+        assert!(
+            again["existing"].is_null(),
+            "the same period never offers the first certificate: {again}"
+        );
+        assert!(again["sample"].is_object(), "{again}");
+        let saved = call(
+            "screen_form_save",
+            vec!["2307".into(), json(again["sample"]["draft"].clone())],
+        )
+        .unwrap();
+        assert_eq!(saved["saved"], true, "{saved}");
+        assert_ne!(saved["id"], first, "each certificate is its own entry");
     }
 
     #[test]
