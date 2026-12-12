@@ -89,6 +89,7 @@ jobs:
         with:
           cache: buwiz-nsh-release-windows
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: "false"
 
       - name: Install installer tools
         # The Store package needs only the Windows SDK's MakeAppx, which the image has.

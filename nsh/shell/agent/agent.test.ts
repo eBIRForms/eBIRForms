@@ -32,6 +32,9 @@ function recorder(overrides: Partial<FrameDeps> = {}) {
       said.push(`choose ${JSON.stringify(edits)}${clear?.length ? ` clear ${clear.join(",")}` : ""}`);
       return true;
     },
+    verificationPaper: () => false,
+    verificationPhonePaper: async () => false,
+    verificationState: async () => undefined,
     quit: async () => void said.push("quit"),
     ...overrides,
   };
