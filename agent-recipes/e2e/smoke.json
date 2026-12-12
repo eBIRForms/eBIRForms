@@ -45,10 +45,7 @@
      "before_first_use": true
     }
    },
-   "phone": "sign-up-phone.json",
-   "known_gap": {
-    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
-   }
+   "phone": "sign-up-phone.json"
   },
   {
    "name": "tax-year",
