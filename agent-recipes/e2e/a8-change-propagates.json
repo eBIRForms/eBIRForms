@@ -33,8 +33,10 @@
   },
   {
    "name": "saved-line",
-   "file": "a8-saved-line.json",
-   "required": true
+   "required": true,
+   "desktop": "a8-saved-line.json",
+   "linux": "a8-saved-line.json",
+   "phone": "a8-saved-line-phone.json"
   }
  ]
 }

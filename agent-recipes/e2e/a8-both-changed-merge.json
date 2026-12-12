@@ -55,8 +55,10 @@
   },
   {
    "name": "merge-seen",
-   "file": "a8-merge-seen.json",
-   "required": true
+   "required": true,
+   "desktop": "a8-merge-seen.json",
+   "linux": "a8-merge-seen.json",
+   "phone": "a8-merge-seen-phone.json"
   }
  ]
 }

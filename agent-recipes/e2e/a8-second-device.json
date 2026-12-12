@@ -40,8 +40,10 @@
   },
   {
    "name": "details-came-back",
-   "file": "a8-second-device-read.json",
-   "required": true
+   "required": true,
+   "desktop": "a8-second-device-read.json",
+   "linux": "a8-second-device-read.json",
+   "phone": "a8-second-device-read-phone.json"
   }
  ]
 }
