@@ -561,9 +561,8 @@ mod tests {
     /// Locks the published corpus baseline.
     ///
     /// These are the counts the Windows PowerShell validator reported, and they
-    /// are quoted as fact in `handoff.md`, `rules/forms/2550q-v2024/audit.md`
-    /// and `docs/validation-rules/implementation-plan.md`. If this test fails,
-    /// either the corpus changed or the port is wrong. Never adjust the
+    /// are quoted as fact in `rules/forms/2550q-v2024/audit.md`. If this test
+    /// fails, either the corpus changed or the port is wrong. Never adjust the
     /// expected values to make it pass.
     #[test]
     fn landed_v1_corpus_reconciles_its_published_counts() {
