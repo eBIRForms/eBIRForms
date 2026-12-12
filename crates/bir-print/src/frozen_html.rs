@@ -3572,8 +3572,7 @@ pub fn cell_writer_map(slug: &str) -> BTreeMap<String, String> {
     };
     for group in ["joins", "peso_joins", "xbox_joins"] {
         for entry in parsed[group].as_array().into_iter().flatten() {
-            if let (Some(id), Some(key)) =
-                (entry["html_id"].as_str(), entry["writer_key"].as_str())
+            if let (Some(id), Some(key)) = (entry["html_id"].as_str(), entry["writer_key"].as_str())
             {
                 map.insert(id.to_string(), key.to_string());
             }
@@ -9217,20 +9216,44 @@ mod tests {
             ("form_id", "metadata naming the form schema id"),
             ("html_slug", "metadata naming the frozen sheet directory"),
             ("rule", "documentation describing the file's mapping rule"),
-            ("not_joined", "writer keys intentionally without a printed cell"),
-            ("not_joined_cells", "printed cells intentionally not mapped to a writer key"),
+            (
+                "not_joined",
+                "writer keys intentionally without a printed cell",
+            ),
+            (
+                "not_joined_cells",
+                "printed cells intentionally not mapped to a writer key",
+            ),
         ];
 
         // Explicit 1701Q peso_joins and 1606/1706 money_joins *_html_ids spot checks.
         let q1701 = cell_writer_map("1701q-2018");
-        assert_eq!(q1701.get("p2c14").map(String::as_str), Some("frm1701q:txt36A"));
-        assert_eq!(q1701.get("p1c108").map(String::as_str), Some("frm1701q:txt26A"));
+        assert_eq!(
+            q1701.get("p2c14").map(String::as_str),
+            Some("frm1701q:txt36A")
+        );
+        assert_eq!(
+            q1701.get("p1c108").map(String::as_str),
+            Some("frm1701q:txt26A")
+        );
         let f1606 = cell_writer_map("1606-2018");
-        assert_eq!(f1606.get("p2c131").map(String::as_str), Some("frm1606:txtTax"));
-        assert_eq!(f1606.get("p2c133").map(String::as_str), Some("frm1606:txtTax"));
+        assert_eq!(
+            f1606.get("p2c131").map(String::as_str),
+            Some("frm1606:txtTax")
+        );
+        assert_eq!(
+            f1606.get("p2c133").map(String::as_str),
+            Some("frm1606:txtTax")
+        );
         let f1706 = cell_writer_map("1706-2018");
-        assert_eq!(f1706.get("p2c152").map(String::as_str), Some("frm1706:txtTax"));
-        assert_eq!(f1706.get("p2c154").map(String::as_str), Some("frm1706:txtTax"));
+        assert_eq!(
+            f1706.get("p2c152").map(String::as_str),
+            Some("frm1706:txtTax")
+        );
+        assert_eq!(
+            f1706.get("p2c154").map(String::as_str),
+            Some("frm1706:txtTax")
+        );
 
         // Collect real form-page field keys per frozen sheet slug:
         // - `parts[].items[].f[].k` from forms/forms-schema.json,
@@ -9276,7 +9299,10 @@ mod tests {
                     }
                 }
             }
-            if let Some(ov_obj) = code.and_then(|c| overrides.get(c)).and_then(|v| v.as_object()) {
+            if let Some(ov_obj) = code
+                .and_then(|c| overrides.get(c))
+                .and_then(|v| v.as_object())
+            {
                 for (k, v) in ov_obj {
                     if k.starts_with("add:") {
                         for fld in v["fields"].as_array().into_iter().flatten() {
@@ -9306,7 +9332,9 @@ mod tests {
                 "2550m-2007" => true,
                 "1701q-2018" => key == "frm1701q:txtAddress2",
                 "1702q-2018" => key == "frm1702q:txtTelNum",
-                "1800-2018" => key == "frm1800v2018:txtRegAddress2" || key == "frm1800v2018:txtResAddress2",
+                "1800-2018" => {
+                    key == "frm1800v2018:txtRegAddress2" || key == "frm1800v2018:txtResAddress2"
+                }
                 "2000-dst-2018" => key == "frm2000:txtAddress2",
                 "2000-ot-2018" => key == "frm2000OT:txtAddress2",
                 "2551q-2018" => key == "txtEmail" || key == "frm2551Qv2018:txtPg2TaxpayerName",
@@ -9342,9 +9370,9 @@ mod tests {
                     panic!("{slug}: unexpected non-array group `{group}` in writer-cells.json")
                 });
                 for item in arr {
-                    let row = item.as_object().unwrap_or_else(|| {
-                        panic!("{slug}: `{group}` entry is not an object")
-                    });
+                    let row = item
+                        .as_object()
+                        .unwrap_or_else(|| panic!("{slug}: `{group}` entry is not an object"));
                     let expected_key = row
                         .get("writer_key")
                         .and_then(|v| v.as_str())
@@ -9405,7 +9433,10 @@ mod tests {
                 }
             }
         }
-        assert!(sheet_count >= 43, "expected all frozen sheets, got {sheet_count}");
+        assert!(
+            sheet_count >= 43,
+            "expected all frozen sheets, got {sheet_count}"
+        );
         assert!(checked_cells > 0, "expected to check mapped cells");
     }
 
