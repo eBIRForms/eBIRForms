@@ -1,0 +1,7 @@
+# A8: the seeded profile's panel, open at the Profile tab with the account sync line visible.
+click tb-panel
+wait_until panel-open-profile --timeout-ms 5000
+click panel-open-profile
+wait_until tp-sec-taxpayer-edit --timeout-ms 5000
+wait_until tp-account-sync-saved --timeout-ms 15000
+assert tp-account-sync-saved --visible --screenshot

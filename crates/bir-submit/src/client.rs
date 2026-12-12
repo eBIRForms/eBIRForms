@@ -172,6 +172,18 @@ impl SubmitConfig {
     }
 }
 
+/// The full answer of a failed call made through
+/// [`Submitter::bearer_send_raw`]: either the transport/client-side failure,
+/// or the server's status, `Retry-After` and whole body.
+pub(crate) enum RawAnswer {
+    Transport(ClientError),
+    Server {
+        status: u16,
+        retry_after: Option<i64>,
+        body: Value,
+    },
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
     #[error("Sign in to send returns.")]
@@ -562,6 +574,65 @@ impl Submitter {
     /// the token expired.
     pub(crate) async fn bearer_get(&self, path: &str) -> Result<Value, ClientError> {
         self.bearer_send(reqwest::Method::GET, path, None).await
+    }
+
+    /// [`Self::bearer_send`] that keeps the whole error answer: the details
+    /// client needs `current` of a `409 version_conflict` and `field` of a
+    /// `400 bad_field`, which [`ClientError`] drops. Transport and token
+    /// failures stay [`ClientError`]s inside [`RawAnswer`].
+    pub(crate) async fn bearer_send_raw(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, RawAnswer> {
+        let mut refreshed = false;
+        loop {
+            let access_token = self
+                .tokens
+                .access_token(refreshed)
+                .await
+                .map_err(RawAnswer::Transport)?;
+            let mut request = self
+                .request(method.clone(), path)
+                .bearer_auth(&access_token)
+                .timeout(std::time::Duration::from_secs(5));
+            if let Some(json) = body {
+                request = request.json(json);
+            }
+            let response = request
+                .send()
+                .await
+                .map_err(|error| RawAnswer::Transport(ClientError::Network(error.to_string())))?;
+            let status = response.status();
+            if status.is_success() {
+                return response.json().await.map_err(|error| {
+                    RawAnswer::Transport(ClientError::Other(format!("unreadable answer: {error}")))
+                });
+            }
+            if status == reqwest::StatusCode::NO_CONTENT {
+                return Ok(Value::Null);
+            }
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<i64>().ok());
+            let body: Value = response.json().await.unwrap_or_default();
+            let code = body["error"]["code"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            if status.as_u16() == 401 && code == "invalid_token" && !refreshed {
+                refreshed = true;
+                continue;
+            }
+            return Err(RawAnswer::Server {
+                status: status.as_u16(),
+                retry_after,
+                body,
+            });
+        }
     }
 
     /// [`Self::bearer_get`] with any method and an optional JSON body. Asked

@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 29;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 30;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -425,6 +425,24 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         "SELECT 1; -- v28 marker: receipt authentication evidence",
         // v29: bounded re-read state for unverified receipt mail (Rust-side).
         "SELECT 1; -- v29 marker: bounded receipt mail rereads",
+        // v30: account profile-details sync (A8): the write outbox and the
+        // per-profile memory of what the account holds.
+        "
+        CREATE TABLE IF NOT EXISTS details_outbox (
+            tin TEXT PRIMARY KEY NOT NULL,
+            payload_json TEXT NOT NULL,
+            base_version INTEGER NOT NULL DEFAULT 0,
+            enqueued_at TEXT NOT NULL DEFAULT (datetime('now')),
+            attempts INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS details_sync (
+            tin TEXT PRIMARY KEY NOT NULL,
+            row_id TEXT,
+            version INTEGER NOT NULL DEFAULT 0,
+            base_json TEXT NOT NULL DEFAULT '{}',
+            notice_json TEXT
+        );
+        ",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -878,6 +896,7 @@ fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
+    (30, "details_sync", None),
     (29, "receipt_mail_messages", Some("recheck_count")),
     (28, "submission_receipts", Some("auth_trusted_header")),
     (27, "schema_feature_gates", None),
@@ -4870,7 +4889,7 @@ mod tests {
     /// older build would ignore, so the database itself must be newer than every pre-hold build.
     #[test]
     fn test_v27_marks_the_restore_hold_schema_boundary() {
-        assert_eq!(CURRENT_MIGRATION_VERSION, 29);
+        assert_eq!(CURRENT_MIGRATION_VERSION, 30);
         let conn = test_conn();
         migrate_database(&conn).unwrap();
         conn.execute_batch("PRAGMA user_version = 25;").unwrap();
@@ -4878,7 +4897,7 @@ mod tests {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 29);
+        assert_eq!(version, 30);
         let introduced: i64 = conn
             .query_row(
                 "SELECT introduced_version FROM schema_feature_gates WHERE feature = 'restore_held_sends'",

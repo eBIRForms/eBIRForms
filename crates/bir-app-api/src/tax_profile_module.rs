@@ -298,6 +298,27 @@ export function check_inbox_now(tin: string): Promise<InboxCheckResult>;
 /** Standing OK for an assistant to file one form for this branch. The Queue button does not use it. */
 export interface SendGrant { tin: string; form: string; granted_at: string; }
 export function list_send_grants(tin: string): SendGrant[];
+/** One details field the account sync marked: a merge the account won (the device's dropped value can be put back), or a value the account refuses. */
+export interface DetailsNoticeEntry {
+    kind: string;
+    dropped: string | null;
+    kept: string | null;
+    reason: string | null;
+}
+/** How one profile's details stand with the Buwiz account. */
+export interface ProfileDetailsState {
+    /** The account lists this TIN: its details save to the account and read back. */
+    on_account: boolean;
+    /** A write is queued, waiting for the drain (offline, backing off or in flight). */
+    pending_write: boolean;
+    /** Merge and refusal notices keyed by field, each until seen. */
+    notice: Record<string, DetailsNoticeEntry>;
+}
+export function profile_details_state(tin: string): ProfileDetailsState;
+/** The person opened the profile: the notice has been seen. */
+export function profile_details_notice_seen(tin: string): ProfileDetailsState;
+/** One tap puts the device's dropped value back for a merged field and queues its write. */
+export function profile_details_merge_apply(tin: string, field: string): ProfileDetailsState;
 export function grant_send(tin: string, form: string): SendGrant;
 export function revoke_send(tin: string, form: string): void;
 /** Where a TIN stands for sending on the Buwiz account: "activated" sends, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. */
@@ -497,6 +518,9 @@ pub fn register(module: HostModule) -> HostModule {
         .async_function("poll_verification_handoff", poll_verification_handoff)
         .async_function("test_handoff_upload", test_handoff_upload)
         .function("verification_qr_svg", verification_qr_svg)
+        .function("profile_details_state", profile_details_state)
+        .function("profile_details_notice_seen", profile_details_notice_seen)
+        .function("profile_details_merge_apply", profile_details_merge_apply)
 }
 
 // ---------- reference lists ----------
@@ -846,10 +870,18 @@ fn create_taxpayer(arguments: &HostArguments) -> HostResult {
             email: fact("email")?,
         },
     };
-    with_database(|db| {
+    let result = with_database(|db| {
         let created = db.create_taxpayer(new).map_err(host_error)?;
-        Ok(taxpayer_record(&created))
-    })
+        let queued =
+            bir_core::account_details_sync::enqueue_root_after_save(db, &created.taxpayer.tin_root)
+                .unwrap_or(0)
+                > 0;
+        Ok((taxpayer_record(&created), queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn update_taxpayer(arguments: &HostArguments) -> HostResult {
@@ -871,10 +903,20 @@ fn update_taxpayer(arguments: &HostArguments) -> HostResult {
         taxpayer_type: taxpayer_type(&input, "taxpayer_type")?,
         birth_date,
     };
-    with_database(|db| {
+    let result = with_database(|db| {
         let updated = db.update_taxpayer(tin_root, update).map_err(host_error)?;
-        Ok(taxpayer_record(&load_taxpayer(db, &updated.tin_root)?))
-    })
+        let queued = bir_core::account_details_sync::enqueue_root_after_save(db, &updated.tin_root)
+            .unwrap_or(0)
+            > 0;
+        Ok((
+            taxpayer_record(&load_taxpayer(db, &updated.tin_root)?),
+            queued,
+        ))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn move_taxpayer_tin(arguments: &HostArguments) -> HostResult {
@@ -907,11 +949,17 @@ fn create_branch(arguments: &HostArguments) -> HostResult {
         name: optional_string(&input, "name")?.unwrap_or_default(),
         fields: field_settings(&input)?,
     };
-    with_database(|db| {
+    let result = with_database(|db| {
         crate::client_session::ensure_profile_creation_allowed(db)?;
         let branch = db.create_branch(tin_root, new).map_err(host_error)?;
-        Ok(branch_record(&branch))
-    })
+        let queued =
+            bir_core::account_details_sync::enqueue_after_save(db, &branch.tin).unwrap_or(false);
+        Ok((branch_record(&branch), queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn update_branch(arguments: &HostArguments) -> HostResult {
@@ -921,10 +969,16 @@ fn update_branch(arguments: &HostArguments) -> HostResult {
         name: optional_string(&input, "name")?,
         fields: field_settings(&input)?,
     };
-    with_database(|db| {
+    let result = with_database(|db| {
         let branch = db.update_branch(tin, update).map_err(host_error)?;
-        Ok(branch_record(&branch))
-    })
+        let queued =
+            bir_core::account_details_sync::enqueue_after_save(db, &branch.tin).unwrap_or(false);
+        Ok((branch_record(&branch), queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn move_branch_code(arguments: &HostArguments) -> HostResult {
@@ -1297,11 +1351,18 @@ fn set_year_facts(arguments: &HostArguments) -> HostResult {
     let year = year_argument(arguments, 1)?;
     let patch = bir_core::tax_profile::YearFactsPatch::from_json(&object_argument(arguments, 2)?)
         .map_err(host_error)?;
-    with_database(|db| {
+    let touches_line_of_business = patch.line_of_business.is_some();
+    let result = with_database(|db| {
         db.set_year_facts(tin, year, &patch).map_err(host_error)?;
         let view = db.year_facts_view(tin, year).map_err(host_error)?;
-        crate::bir_module::serialize(&view)
-    })
+        let queued = touches_line_of_business
+            && bir_core::account_details_sync::enqueue_after_save(db, tin).unwrap_or(false);
+        crate::bir_module::serialize(&view).map(|value| (value, queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn tax_types_for_year(arguments: &HostArguments) -> HostResult {
@@ -1331,6 +1392,346 @@ fn annual_return_conflicts(arguments: &HostArguments) -> HostResult {
     crate::bir_module::serialize(
         &bir_core::integration::validation::conflicting_annual_itr_code_groups(&codes),
     )
+}
+
+// ---------- account details writes (#1247) ----------
+
+/// One outbox row read for the drain: the payload exactly as the PUT carries
+/// it, the values without the name for the base write, and what the memory
+/// needs afterwards.
+struct DrainStep {
+    tin: String,
+    row_id: String,
+    base_version: u64,
+    payload: Value,
+    payload_values: bir_core::account_details::DetailsValues,
+    refusals: Vec<(String, String)>,
+    registered_name: Option<String>,
+    row_state: Option<String>,
+}
+
+/// Read the oldest pending write and build its payload. Rows whose profile
+/// or account row is gone drop out here. A rename rides with the write only
+/// while the row is unverified, and only when it differs from what the
+/// account already has; `trade_name` is never sent.
+fn drain_step_read(
+    db: &Database,
+    suppress_names: &std::collections::BTreeSet<String>,
+) -> Result<Option<DrainStep>, HostError> {
+    use bir_core::account_details as ad;
+    let rows =
+        ad::outbox_list(db.connection()).map_err(|error| HostError::new(error.to_string()))?;
+    for (tin, values, base_version) in rows {
+        let memory = ad::memory_read(db.connection(), &tin)
+            .map_err(|error| HostError::new(error.to_string()))?;
+        let Some(memory) = memory else {
+            ad::outbox_drop(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            continue;
+        };
+        let Some(row_id) = memory.row_id.clone().filter(|id| !id.is_empty()) else {
+            ad::outbox_drop(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            continue;
+        };
+        let name: Option<String> = db
+            .connection()
+            .query_row(
+                "SELECT json_extract(data_json, '$.full_name') FROM profiles WHERE tin = ?1",
+                [&tin],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .ok()
+            .flatten();
+        let Some(local_name) = name else {
+            // The profile itself is gone (deleted on this device): its write
+            // is gone with it; the TIN and its details stay on the account.
+            ad::outbox_drop(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            continue;
+        };
+        let (payload_values, refusals) = ad::split_refusals(&values, &memory.base);
+        let mut payload = ad::values_to_json(&payload_values);
+        let (base_name, row_state) =
+            bir_core::account_details_sync::memory_companions(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
+        let local_name = local_name.trim().to_owned();
+        let may_rename = row_state.as_deref() == Some("unverified")
+            && !suppress_names.contains(&tin)
+            && !local_name.is_empty()
+            && base_name.as_deref() != Some(local_name.as_str());
+        if may_rename {
+            payload["registered_name"] = Value::from(local_name);
+        }
+        return Ok(Some(DrainStep {
+            tin,
+            row_id,
+            base_version,
+            payload,
+            payload_values,
+            refusals,
+            registered_name: base_name,
+            row_state,
+        }));
+    }
+    Ok(None)
+}
+
+/// The drain: one versioned PUT per queued profile, oldest first, never on
+/// the save path. A conflict merges against the server's current object and
+/// the converged write goes again; a value the server refuses is swapped for
+/// the last agreed one and marked on the profile; the rate limit and the
+/// network stop the drain for the next trigger to retry.
+async fn drain_details_outbox(
+    submitter: std::sync::Arc<Submitter>,
+    room: std::sync::Arc<std::sync::Mutex<Database>>,
+    epoch: u64,
+) {
+    use bir_core::account_details as ad;
+    use bir_core::bir_submit::DetailsError;
+    let ignore_epoch = ignore_session_epoch_for_fixed_token_test();
+    let mut suppress_names: std::collections::BTreeSet<String> = Default::default();
+    let mut conflict_retries = 0u32;
+    let mut bad_field_retries = 0u32;
+    for _ in 0..40 {
+        if !ignore_epoch && crate::session::snapshot().epoch != epoch {
+            return;
+        }
+        let step = {
+            let room = match bir_core::lock_timing::lock(&room) {
+                Ok(room) => room,
+                Err(_) => return,
+            };
+            match drain_step_read(&room, &suppress_names) {
+                Ok(Some(step)) => step,
+                other => {
+                    return;
+                }
+            }
+        };
+        let result = submitter
+            .details_put(&step.row_id, step.base_version, &step.payload)
+            .await;
+        let room = match bir_core::lock_timing::lock(&room) {
+            Ok(room) => room,
+            Err(_) => return,
+        };
+        match result {
+            Ok(answer) => {
+                conflict_retries = 0;
+                bad_field_retries = 0;
+                let _ = bir_core::account_details_sync::write_memory_full(
+                    room.connection(),
+                    &step.tin,
+                    &step.row_id,
+                    answer.version,
+                    &step.payload_values,
+                    step.registered_name.as_deref(),
+                    step.row_state.as_deref(),
+                );
+                if !step.refusals.is_empty() {
+                    let _ = bir_core::account_details_sync::add_refusal_notice(
+                        room.connection(),
+                        &step.tin,
+                        &step.refusals,
+                    );
+                }
+                let _ = ad::outbox_drop(room.connection(), &step.tin);
+            }
+            Err(DetailsError::VersionConflict(version, current)) => {
+                conflict_retries += 1;
+                if conflict_retries > 2 {
+                    return;
+                }
+                let server = ad::values_from_json(&current);
+                match bir_core::account_details_sync::merge_one_row(
+                    room.connection(),
+                    &step.tin,
+                    &step.row_id,
+                    version,
+                    &server,
+                    step.registered_name.as_deref(),
+                    step.row_state.as_deref(),
+                ) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        let _ = ad::outbox_drop(room.connection(), &step.tin);
+                    }
+                    Err(_) => return,
+                }
+            }
+            Err(DetailsError::BadField(field, reason)) => {
+                // Rule drift: the client validator passed what the server
+                // refuses. Swap in the last agreed value exactly as a
+                // client-side refusal would, mark it, and write again.
+                bad_field_retries += 1;
+                if bad_field_retries > 2 {
+                    return;
+                }
+                let memory = ad::memory_read(room.connection(), &step.tin).ok().flatten();
+                if let Some(memory) = memory {
+                    let mut values = step.payload_values.clone();
+                    macro_rules! swap {
+                        ($f:ident) => {
+                            if field == stringify!($f) {
+                                values.$f = memory.base.$f.clone();
+                            }
+                        };
+                    }
+                    swap!(taxpayer_type);
+                    swap!(registered_address);
+                    swap!(zip_code);
+                    swap!(rdo_code);
+                    swap!(phone);
+                    swap!(email);
+                    swap!(line_of_business);
+                    swap!(birth_date);
+                    let _ =
+                        ad::outbox_upsert(room.connection(), &step.tin, &values, step.base_version);
+                    let _ = bir_core::account_details_sync::add_refusal_notice(
+                        room.connection(),
+                        &step.tin,
+                        &[(field, reason)],
+                    );
+                }
+            }
+            Err(DetailsError::NameLocked) => {
+                suppress_names.insert(step.tin.clone());
+            }
+            Err(DetailsError::NotFound) => {
+                let _ = ad::outbox_drop(room.connection(), &step.tin);
+                let _ = ad::memory_drop(room.connection(), &step.tin);
+            }
+            Err(DetailsError::RateLimited(_)) => return,
+            Err(_) => {
+                let _ = ad::outbox_attempt(room.connection(), &step.tin);
+                return;
+            }
+        }
+    }
+}
+
+/// Kick the drain after a save queued a write. Best-effort beside the save
+/// itself: a failure here never fails the edit, and the next sync retries.
+
+fn kick_details_drain() {
+    let Ok((snap, room)) = account_room_snapshot() else {
+        return;
+    };
+    let Ok(submitter) = account_submitter() else {
+        return;
+    };
+    let epoch = snap.epoch;
+    // The send's owner and epoch scope the drain's token work exactly as they
+    // scope an account_tins read (on_account_thread): without SEND_CONTEXT the
+    // credential layer answers SignedOut on this fresh thread.
+    let context = snap.owner.map(|owner| {
+        bir_core::account_session::SendContext::new(
+            bir_core::account_session::OwnerKey {
+                origin: owner.origin,
+                user_id: owner.user_id,
+            },
+            epoch,
+        )
+    });
+    if crate::cloud_account::spawn_account("buwiz-details-drain", move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| HostError::new(error.to_string()))?;
+        let drain = drain_details_outbox(submitter, room, epoch);
+        if let Some(context) = context {
+            runtime.block_on(bir_core::account_session::SEND_CONTEXT.scope(context, drain));
+        } else {
+            runtime.block_on(drain);
+        }
+        Ok(HostValue::Null)
+    })
+    .is_err()
+    {
+        tracing::warn!("Account details drain could not start; the next sync retries");
+    }
+}
+
+/// The details-sync state of one profile, as the screen draws it.
+fn profile_details_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
+    use bir_core::account_details as ad;
+    let memory =
+        ad::memory_read(db.connection(), tin).map_err(|error| HostError::new(error.to_string()))?;
+    let on_account = memory
+        .as_ref()
+        .and_then(|memory| memory.row_id.as_deref())
+        .is_some_and(|row_id| !row_id.is_empty());
+    let pending: i64 = db
+        .connection()
+        .query_row(
+            "SELECT COUNT(*) FROM details_outbox WHERE tin = ?1",
+            [tin],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    let notice = memory
+        .and_then(|memory| memory.notice)
+        .filter(|notice| notice.as_object().is_some_and(|object| !object.is_empty()))
+        .unwrap_or(Value::Object(serde_json::Map::new()));
+    Ok(HostObject::new()
+        .field("on_account", on_account)
+        .field("pending_write", pending > 0)
+        .field("notice", crate::bir_module::json(notice))
+        .into())
+}
+
+fn profile_details_state(arguments: &HostArguments) -> HostResult {
+    let tin = arguments.string(0)?;
+    with_database(|db| profile_details_state_value(db, tin))
+}
+
+fn profile_details_notice_seen(arguments: &HostArguments) -> HostResult {
+    let tin = arguments.string(0)?;
+    with_database(|db| {
+        bir_core::account_details::memory_notice_seen(db.connection(), tin)
+            .map_err(|error| HostError::new(error.to_string()))?;
+        profile_details_state_value(db, tin)
+    })
+}
+
+/// One tap re-applies the dropped local value of a merged field: the value
+/// becomes a fresh local change, queues its write and wins the next round.
+fn profile_details_merge_apply(arguments: &HostArguments) -> HostResult {
+    let tin = arguments.string(0)?;
+    let field = arguments.string(1)?;
+    let result = with_database(|db| {
+        let notice = bir_core::account_details::memory_read(db.connection(), tin)
+            .map_err(|error| HostError::new(error.to_string()))?
+            .and_then(|memory| memory.notice);
+        let dropped = notice
+            .as_ref()
+            .and_then(|notice| notice.get(&field).cloned())
+            .and_then(|entry| entry.get("dropped").cloned())
+            .filter(|dropped| !dropped.is_null());
+        let Some(dropped) = dropped else {
+            return Err(HostError::new("There is no merged value to put back."));
+        };
+        let text = dropped.as_str().unwrap_or_default().to_owned();
+        if !bir_core::account_details_sync::apply_dropped_value(db.connection(), tin, &field, &text)
+            .map_err(|error| HostError::new(error.to_string()))?
+        {
+            return Err(HostError::new("The merged value could not be put back."));
+        }
+        // The field leaves the notice; the rest stay until seen.
+        if let Some(mut notice) = notice.and_then(|notice| notice.as_object().cloned()) {
+            notice.remove(field);
+            let value = Value::Object(notice);
+            bir_core::account_details::memory_notice_write(db.connection(), tin, Some(&value))
+                .map_err(|error| HostError::new(error.to_string()))?;
+        }
+        let queued = bir_core::account_details_sync::enqueue_after_save(db, tin).unwrap_or(false);
+        Ok((profile_details_state_value(db, tin)?, queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 // ---------- confirmation inbox ----------
@@ -2179,6 +2580,7 @@ fn account_tins(
             let list = read.map_err(|error| HostError::new(error.to_string()))?;
             let mut sync_changed = false;
             let mut sync_error: Option<String> = None;
+            let mut drain_due = false;
             if !list.stale {
                 match bir_core::lock_timing::lock(&sync_room) {
                     Ok(room) => {
@@ -2241,12 +2643,21 @@ fn account_tins(
                         if last_sync_failed {
                             sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
                         }
+                        if sync_error.is_none() {
+                            drain_due = true;
+                        }
                     }
                     Err(_) => {
                         tracing::warn!("Account tax-profile sync skipped: database lock poisoned");
                         sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
                     }
                 }
+            }
+            // The drain is kicked with the room lock released: the drain's own
+            // first step takes that lock, and a kick inside the scope would
+            // start the thread against a lock the caller still holds.
+            if drain_due {
+                kick_details_drain();
             }
             Ok(crate::bir_module::json(tin_status_list(
                 &list,
@@ -5571,6 +5982,75 @@ mod tests {
     /// untouched. This uses the real AccountTokens wiring, not the fixed-token
     /// tests' epoch exemption.
     #[test]
+    /// A details edit round-trips end to end: the save enqueues, the drain's
+    /// PUT reaches the account, the outbox empties and the profile reads as
+    /// saved. The drain runs its token work inside the send's context exactly
+    /// as an account_tins read does; without it the credential layer answers
+    /// SignedOut on the drain's own thread.
+    #[test]
+    fn details_edit_drains_to_the_account() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details("12345678800000", &[("zip_code", "1100")]);
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"zip_code": "1111"}}),
+                ],
+            );
+            with_database(|db| {
+                assert_eq!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .len(),
+                    1,
+                    "the edit queues one write"
+                );
+                Ok(())
+            })
+            .unwrap();
+            let mut puts = mock.details_puts();
+            for _ in 0..100 {
+                if puts > 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert_eq!(puts, 1, "the drain writes the edit to the account");
+            with_database(|db| {
+                assert!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty(),
+                    "the answered write leaves the outbox"
+                );
+                let memory =
+                    bir_core::account_details::memory_read(db.connection(), "12345678800000")
+                        .unwrap()
+                        .unwrap();
+                assert_eq!(memory.version, 2, "the base moves to the written version");
+                assert_eq!(memory.base.zip_code.as_deref(), Some("1111"));
+                let state = profile_details_state_value(db, "12345678800000").unwrap();
+                let state = crate::bir_module::to_json(&state);
+                assert_eq!(state["pending_write"], false);
+                assert_eq!(state["on_account"], true);
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
     fn account_tins_rechecks_the_epoch_under_the_room_lock_before_sync_writes() {
         use bir_core::mock_account::{MockAccount, MockOptions, TinState};
         let _turn = crate::session::test_turn();

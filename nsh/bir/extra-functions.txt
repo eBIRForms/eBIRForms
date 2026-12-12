@@ -86,3 +86,6 @@ replace_verification_profile
 
 # D41/S3 foundation: the practice-account invite read is an empty list, never a reviewer-facing error.
 account_invites
+profile_details_state
+profile_details_notice_seen
+profile_details_merge_apply
