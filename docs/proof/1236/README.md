@@ -1,4 +1,5 @@
 driver: gpui-agent-cli 0.5.0
+run date (Manila): 2026-12-12
 
 # PR #1236 — Form 2307 fill-save-reopen proof (macOS)
 
@@ -27,7 +28,9 @@ with `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BIR_AUTH_BYPASS=1`,
   (`013-exp-drawer.png`), the business row done (`028-bus-done.png`), and the reopen assertions
   (`03-form-2307-reopen/009-payee-4.png`, `022-exp-5.png`, `040-sig-5.png`).
 
-The video of this run (MP4 and GIF) is on branch `proof-media/1236` under `media/1236/`.
+The video on branch `proof-media/1236` under `media/1236/` is the earlier pre-review run; this
+rerun's evidence is the report, receipts and screenshots above.
 
 No queue or submit control exists on the page: the certificate is never filed, and the page tree
-carries no filing element (asserted by the app's own tests).
+carries no filing element. Print is hidden too until the certificate's frozen sheet lands; with no
+sheet the button could only error. The app's own tests assert all three absences.

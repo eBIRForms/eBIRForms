@@ -1,10 +1,10 @@
 {
  "suite": "form-2307",
  "target": "macos",
- "started": "20261211-222154",
- "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-222154",
+ "started": "20261211-234936",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-234936",
  "cli_version": "0.5.0",
- "app_commit": "97653b51",
+ "app_commit": "65338e89",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -30,25 +30,21 @@
   {
    "name": "form-2307-open",
    "status": "pass",
-   "ms": 180,
+   "ms": 156,
    "note": null,
    "file": "agent-recipes/e2e/form-2307-open.json"
   },
   {
    "name": "form-2307-fill",
    "status": "pass",
-   "ms": 30523,
+   "ms": 35792,
    "note": null,
-   "file": "agent-recipes/e2e/form-2307-fill.json",
-   "scrolled": {
-    "payee-name": 1,
-    "payee-foreign": 1
-   }
+   "file": "agent-recipes/e2e/form-2307-fill.json"
   },
   {
    "name": "form-2307-reopen",
    "status": "pass",
-   "ms": 10174,
+   "ms": 10461,
    "note": null,
    "file": "agent-recipes/e2e/form-2307-reopen.json"
   }
