@@ -1270,7 +1270,9 @@ fn wait_for_server_ending_save_inner(
         let mut state = server_ending_lock();
         state.notice += 1;
         let notice_now = state.notice;
-        state.acks.retain(|ack_generation, _| *ack_generation == notice_now);
+        state
+            .acks
+            .retain(|ack_generation, _| *ack_generation == notice_now);
         let now = std::time::Instant::now();
         let armed = state
             .watchers
