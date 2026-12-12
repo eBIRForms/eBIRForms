@@ -312,6 +312,7 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
     // opens it: never again while a send of an earlier sign-in could still be in flight against it.
     let mut requeued = RequeueLedger::default();
     let mut feed_open_epochs = std::collections::HashMap::<String, u64>::new();
+    let mut feed_open_tasks = Vec::new();
 
     loop {
         if stopping() {
@@ -337,7 +338,7 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
                 if let Some(feed_owner) = tick.owner.clone() {
                     let feed_db = tick.db.clone();
                     let feed_epoch = tick.epoch;
-                    tokio::spawn(async move {
+                    feed_open_tasks.push(tokio::spawn(async move {
                         let outcome = crate::confirmation_sync::sync_account_confirmations_for(
                             feed_db,
                             crate::confirmation_sync::AccountConfirmationSyncCause::Open,
@@ -352,7 +353,7 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
                         ) {
                             crate::ipc::post_db_changed();
                         }
-                    });
+                    }));
                 }
             }
             run_queue_tick_until(
@@ -377,6 +378,15 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
             }
             _ = stop.stopped() => {}
         }
+    }
+    // A feed read owns the room database handle while it walks its pages. Do not
+    // let that detached read outlive the worker's room close; aborting drops it
+    // at an await point, outside every synchronous database write.
+    for task in &feed_open_tasks {
+        task.abort();
+    }
+    for task in feed_open_tasks {
+        let _ = task.await;
     }
     info!("Background cron engine stopped");
 }
