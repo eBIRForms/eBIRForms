@@ -2,7 +2,7 @@
  "suite": "canvas-1701ms-suite",
  "target": "windows",
  "started": "20261212-142343",
- "out": "C:\\Users\\Administrator\\canvasproof-job\\ev\\1701ms-canvas-1701ms",
+ "out": "%USERPROFILE%\\canvasproof-job\\ev\\1701ms-canvas-1701ms",
  "cli_version": "0.5.0",
  "app_commit": "f447f647",
  "platform": "desktop",
