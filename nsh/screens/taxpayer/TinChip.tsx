@@ -1,5 +1,6 @@
-// The TIN status chip (D2): one tax profile's TIN and branch against the account's list (tins.ts is the owner). Activated;
-// Pending with the row's message; Fix with the message and its action (opened through the host-pinned account link only);
+// The TIN status chip (D2): one tax profile's TIN and branch against the account's list (tins.ts is the owner). The server's
+// own status word is the label (approved stays the product's "Activated"); Pending with the row's message; a fix row with the
+// message and its action (opened through the host-pinned account link only);
 // Not activated with the "Activate this TIN to send" button; a Test TIN chip when test_only; stale rows say when they were
 // checked. The refusals are the host's own sentences, shown as thrown.
 import { openUrl } from "nsh";
@@ -17,10 +18,25 @@ function checkedDate(fetchedAt: number): string {
 
 const TONES = { activated: "success", pending: "warning", fix: "danger", not_activated: "neutral" } as const;
 const LABELS = { activated: "Verified", pending: "In review", fix: "Needs a fix", not_activated: "Not verified" } as const;
+const SERVER_LABELS: Record<string, string> = {
+  approved: "Verified",
+  unverified: "Not verified",
+  pending: "In review",
+  needs_fix: "Needs a fix",
+  rejected: "Rejected",
+  paused: "Paused",
+  test_only: "Test only",
+};
 
 /** The owner-facing state: an unverified server row is Not verified even though its legacy next step is the account-site `fix` bucket. */
 function shownState(row: TinStatusRow): keyof typeof LABELS {
   return row.server_status === "unverified" ? "not_activated" : row.state;
+}
+
+/** The server's status when one answered, in owner-facing words; the derived gate label only for a local not-activated row or a server too old to send one. */
+function chipLabel(row: TinStatusRow): string {
+  if (!row.server_status) return LABELS[row.state];
+  return SERVER_LABELS[row.server_status] ?? row.server_status.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
 }
 
 /** Opens the row's account-site action, already pinned host-side to the account site. The list is asked again when
@@ -66,7 +82,7 @@ export function RefusalRow(props: { tinFull: string; testID: string }) {
  * The chip for one TIN root (9 digits) and branch (5 digits). Nothing when there is no list or no row for the pair
  * (an unreadable or incomplete list says nothing on screen; Queue decides then).
  */
-export function TinChip(props: { tinRoot: string; branch: string; tinFull: string; testID?: string; compact?: boolean }): JSX.Element {
+export function TinChip(props: { tinRoot: string; branch: string; tinFull: string; testID?: string; compact?: boolean; typeConfirmed?: boolean }): JSX.Element {
   // Screens read with max_age 60 (the host serves memory younger than that); the refresh points are the shell's.
   void refreshTins(60);
   const id = () => props.testID ?? "tin-chip";
@@ -76,7 +92,7 @@ export function TinChip(props: { tinRoot: string; branch: string; tinFull: strin
     <If when={row()}>
       <View testID={id()} class="gap-1">
         <View class="flex-row flex-wrap items-center gap-1">
-          <Chip testID={`${id()}-state`} label={LABELS[shown()]} tone={TONES[shown()]} />
+          <Chip testID={`${id()}-state`} label={chipLabel(row()!)} tone={TONES[shown()]} />
           <If when={row()!.test_only}>
             <Chip testID={`${id()}-test`} label="Test TIN" tone="accent" />
           </If>
@@ -96,7 +112,7 @@ export function TinChip(props: { tinRoot: string; branch: string; tinFull: strin
               onPress={() => openAction(row()!.action_url!)}
             />
           </If>
-          <If when={shown() === "not_activated" && !row()!.profile_id}>
+          <If when={shown() === "not_activated" && props.typeConfirmed !== false && !row()!.profile_id}>
             <ActivateRow tinFull={props.tinFull} testID={id()} />
           </If>
           <RefusalRow tinFull={props.tinFull} testID={id()} />

@@ -1212,13 +1212,13 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         env[MOCK_ACCOUNT_URL_ENV] = MOCK_ACCOUNT_URL
         for name in ACCOUNT_VARS:
             env[name] = MOCK_ACCOUNT_URL
+        # The account API client shares the submitter type, whose construction refuses a development build without a
+        # test trust key. The key alone enables no send: only a mock-relay suite also gets BUWIZ_RELAY_SEND.
+        env["BUWIZ_TRUST_KEYS"] = MOCK_TRUST_KEY
         if mock_relay:
             # This suite's one controlled exception: the runner itself, not the caller, selects the loopback mock's
-            # Buwiz-send path and the test trust key. Inherited live relay variables are still removed above.
+            # Buwiz-send path. Inherited live relay variables are still removed above.
             env["BUWIZ_RELAY_SEND"] = "1"
-            env["BUWIZ_TRUST_KEYS"] = MOCK_TRUST_KEY
-        else:
-            env.pop("BUWIZ_TRUST_KEYS", None)
         guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV, "BUWIZ_TRUST_KEYS"))
     elif accounts == "test":
         if test_marker is None or test_run_dir is None:
@@ -1388,6 +1388,16 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
                 any(not isinstance(value, int) or value < 0 for value in counts.values()):
             problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
+    seeds = suite.get("mock_seed_tins")
+    if seeds is not None:
+        def bad_seed(row):
+            if not isinstance(row, list) or len(row) != 3 or any(not isinstance(part, str) or not part for part in row):
+                return True
+            digits = "".join(ch for ch in row[1] if ch.isdigit())
+            # `just mock-account` re-splits its variadic args through the shell, so a spaced name cannot reach the mock.
+            return len(digits) not in (9, 12, 14) or any(ch.isspace() for ch in row[2])
+        if not isinstance(seeds, list) or any(bad_seed(row) for row in seeds):
+            problems.append('suite "mock_seed_tins" is a list of [email, 9/12/14-digit TIN, registered name without whitespace]')
     launch = suite.get("launch_env")
     if launch is not None:
         if not isinstance(launch, dict):
@@ -2814,7 +2824,7 @@ def mock_count_problems(path, expected):
 
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -2832,6 +2842,8 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         command += ["--state", str(state_dir)]
     if practice:
         command += ["--practice", practice]
+    for email, tin, name in seed_tins or []:
+        command += ["--seed-tin", email, tin, name]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -3538,7 +3550,8 @@ def run(args):
         if args.accounts == "mock":
             mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout,
                                            state_dir=args.mock_state,
-                                           practice=MOCK_REVIEW_ACCOUNT if mock_relay else None)
+                                           practice=MOCK_REVIEW_ACCOUNT if mock_relay else None,
+                                           seed_tins=suite.get("mock_seed_tins"))
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if suite.get("runner_mock_relay"):
