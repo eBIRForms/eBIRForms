@@ -1,0 +1,105 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-2200m-sheet",
+  "fingerprint": "fnv1a64:16592287b2be0d26",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "open",
+      "ok": true,
+      "elapsed_ms": 18
+    },
+    {
+      "id": "print",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1867
+    },
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 263
+    },
+    {
+      "id": "ready",
+      "ok": true,
+      "elapsed_ms": 537
+    },
+    {
+      "id": "fit-click",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 379
+    },
+    {
+      "id": "settle-fit",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "shot-fit",
+      "ok": true,
+      "elapsed_ms": 114,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-013707/03-sheet-2200m/007-shot-fit.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 373
+    },
+    {
+      "id": "settle-100-p1",
+      "ok": true,
+      "elapsed_ms": 1
+    },
+    {
+      "id": "shot-100-p1",
+      "ok": true,
+      "elapsed_ms": 110,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-013707/03-sheet-2200m/010-shot-100-p1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-p2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1241
+    },
+    {
+      "id": "settle-100-p2",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "shot-100-p2",
+      "ok": true,
+      "elapsed_ms": 107,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-013707/03-sheet-2200m/013-shot-100-p2.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-013707/03-sheet-2200m/007-shot-fit.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-013707/03-sheet-2200m/010-shot-100-p1.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-013707/03-sheet-2200m/013-shot-100-p2.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5019
+}
