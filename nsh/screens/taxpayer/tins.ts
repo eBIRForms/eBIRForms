@@ -8,6 +8,7 @@ import { signal } from "nsh";
 import type { TinStatusList, TinStatusRow } from "../../bir";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
+import { store } from "../../shell/store";
 
 const list = signal<TinStatusList | null>(null);
 const error = signal<string | null>(null);
@@ -15,11 +16,13 @@ const error = signal<string | null>(null);
 const activating = signal<string[]>([]);
 /** The refusal sentence of the last Activate, keyed by the 14-digit TIN, until a retry, a Dismiss or a new owner clears it. */
 const refusals = signal<Record<string, string>>({});
-let inFlight: Promise<void> | null = null;
+let inFlight: { promise: Promise<TinStatusList | null>; maxAge: number; owner: string | null; changeGen: number } | null = null;
 /** Reads started so far: only the newest may land its answer, its owner and its error. Verified boundary: the
  * tins.test.tsx owner-switch test (an older read answering after a newer one started changes nothing the chips show)
  * and the gate tests' overlapping reads. */
 let readGen = 0;
+/** Account-list writes made through this module. A read started before one can carry the pre-write truth, so it is never joined after it. */
+let changeGen = 0;
 
 /** The list as last read, or null when there is none yet (never read, signed out, unreadable). */
 export function tinsList(): TinStatusList | null {
@@ -97,13 +100,18 @@ let ownerNow: string | null = null;
  * answers for another.
  */
 export async function refreshTins(maxAge: number): Promise<TinStatusList | null> {
-  if (inFlight && maxAge > 0) {
-    await inFlight;
-    return list();
+  const ownerNowAtAsk = currentOwner();
+  const changeAtAsk = changeGen;
+  // Two fresh reads of the same owner's account at the same moment are one
+  // server read: startup and the room-open hook can otherwise duplicate the
+  // pull. A read whose owner differs (a signed-out start overtaken by a
+  // sign-in, or an account switch) is never shared.
+  if (inFlight && inFlight.owner === ownerNowAtAsk && inFlight.changeGen === changeAtAsk && (maxAge > 0 || inFlight.maxAge === 0)) {
+    return inFlight.promise;
   }
   const gen = ++readGen;
   const run = (async (): Promise<TinStatusList | null> => {
-    const me = currentOwner();
+    const me = ownerNowAtAsk;
     ownerNow = me;
     if (owner !== undefined && me !== owner) {
       list.set(null);
@@ -112,6 +120,8 @@ export async function refreshTins(maxAge: number): Promise<TinStatusList | null>
     owner = me;
     try {
       const answer = await bir.account_tins(maxAge);
+      // The host may have created or renamed local profiles behind the screen's back, even when a newer read wins the race.
+      if (answer.sync_changed) store.bump();
       // A read started later has the newer truth: an older answer landing after it must not overwrite it.
       if (gen === readGen) {
         list.set(answer);
@@ -127,13 +137,32 @@ export async function refreshTins(maxAge: number): Promise<TinStatusList | null>
       return null;
     }
   })();
-  const marker = run.then(() => undefined);
-  inFlight = marker;
+  const mine = { promise: run, maxAge, owner: ownerNowAtAsk, changeGen: changeAtAsk };
+  inFlight = mine;
   try {
     return await run;
   } finally {
-    if (inFlight === marker) inFlight = null;
+    if (inFlight === mine) inFlight = null;
   }
+}
+
+
+/** The account room just opened. Startup may already have asked for this same
+ * owner a moment ago; that answer is still the sign-in/launch pull, so only a
+ * missing, stale or other-owner list is asked fresh here. */
+export async function refreshTinsAfterAccountOpen(): Promise<TinStatusList | null> {
+  const me = currentOwner();
+  const kept = list();
+  if (
+    me !== null &&
+    owner === me &&
+    kept &&
+    !kept.stale &&
+    Math.floor(Date.now() / 1000) - kept.fetched_at < 5
+  ) {
+    return kept;
+  }
+  return refreshTins(0);
 }
 
 /** True while this TIN's Activate request runs. */
@@ -170,6 +199,9 @@ export async function activateTin(tinFull: string): Promise<TinStatusRow | null>
   } catch (e) {
     thrown = errorText(e);
   }
+  // Whether the activation was added or the server said it already held the
+  // TIN, reads started before this point can carry the pre-change truth.
+  changeGen += 1;
   await refreshTins(0);
   activating.set(activating().filter((tin) => tin !== tinFull));
   if (thrown) refusals.set({ ...refusals(), [tinFull]: thrown });

@@ -18,6 +18,7 @@ const USAGE: &str = "mock_account: local development accounts (no passwords, no 
   --no-email           the email sign-in is not offered (404): the app uses the browser
   --ban EMAIL          that address's account is banned (repeatable)
   --practice EMAIL     that address's account is the app-store review practice account (repeatable)
+  --seed-tin EMAIL TIN NAME  start with this invented TIN approved on EMAIL's account (repeatable)
   --html               the email sign-in answers a challenge page (HTML), as a rule in front of a server can
   --html-429           the email sign-in answers the outer rate limit's HTML 429
   --busy-verify        the code check answers 503 busy (the server's waiting places are full)
@@ -73,6 +74,12 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
             "--practice" => options
                 .practice
                 .push(args.next().ok_or("--practice needs an email")?),
+            "--seed-tin" => {
+                let email = args.next().ok_or("--seed-tin needs an email")?;
+                let tin = args.next().ok_or("--seed-tin needs a TIN")?;
+                let name = args.next().ok_or("--seed-tin needs a registered name")?;
+                options.seed_tins.push((email, tin, name));
+            }
             "--html" => options.html = true,
             "--html-429" => options.html_429 = true,
             "--busy-verify" => options.busy_verify = true,
