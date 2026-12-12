@@ -574,7 +574,7 @@ impl Submitter {
         let mut refreshed = false;
         loop {
             let access_token = self.tokens.access_token(refreshed).await?;
-            let response = self
+            let mut response = self
                 .request(reqwest::Method::GET, path)
                 .bearer_auth(&access_token)
                 .timeout(std::time::Duration::from_secs(15))
@@ -587,7 +587,24 @@ impl Submitter {
                     .get(reqwest::header::CONTENT_TYPE)
                     .and_then(|value| value.to_str().ok())
                     .map(str::to_owned);
-                let bytes = response.bytes().await?.to_vec();
+                let cap = crate::confirmations::RAW_CONFIRMATION_LIMIT;
+                if response
+                    .content_length()
+                    .is_some_and(|length| length > cap as u64)
+                {
+                    return Err(ClientError::Other(
+                        "the response is over the raw confirmation byte cap".into(),
+                    ));
+                }
+                let mut bytes = Vec::new();
+                while let Some(chunk) = response.chunk().await? {
+                    if chunk.len() > cap - bytes.len() {
+                        return Err(ClientError::Other(
+                            "the response is over the raw confirmation byte cap".into(),
+                        ));
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
                 return Ok((content_type, bytes));
             }
             let retry_after = response
