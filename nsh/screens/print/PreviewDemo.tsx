@@ -60,6 +60,8 @@ const SHEET_DOC: SheetDocument = {
               transform: [1, 0, 0, 1, 0, 0],
               letterSpacing: 0,
               wordSpacing: 0,
+              lineHeight: 0,
+              wrap: false,
             },
           ],
           fields: [
@@ -81,6 +83,8 @@ const SHEET_DOC: SheetDocument = {
               transform: [1, 0, 0, 1, 0, 0],
               letterSpacing: 0,
               wordSpacing: 0,
+              lineHeight: 0,
+              wrap: false,
             },
           ],
         },

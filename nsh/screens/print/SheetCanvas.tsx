@@ -78,6 +78,95 @@ export function layoutWordSpacedRuns(
   return out;
 }
 
+export interface FieldLine {
+  text: string;
+  y: number;
+}
+
+/**
+ * Wrap one explicit paragraph `line` to `maxWidth` using `measureWidth`.
+ * Breaks on spaces (CSS normal/pre-wrap word boundaries), falling back to
+ * character breaks only when a single unbroken token exceeds `maxWidth`.
+ */
+function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: string) => number): string[] {
+  if (!line || maxWidth <= 0 || measureWidth(line) <= maxWidth) return [line];
+  const out: string[] = [];
+  let rest = line;
+  while (rest.length > 0) {
+    if (measureWidth(rest) <= maxWidth) {
+      out.push(rest);
+      break;
+    }
+    // Binary-search the largest prefix length that fits in maxWidth, then step back to the last space.
+    let lo = 1;
+    let hi = rest.length - 1;
+    let lastFit = 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      if (measureWidth(rest.slice(0, mid)) <= maxWidth) {
+        lastFit = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    let lastSpace = -1;
+    for (let i = lastFit - 1; i >= 0; i--) {
+      if (rest[i] === " " || rest[i] === "\t") {
+        lastSpace = i;
+        break;
+      }
+    }
+    if (lastSpace > 0) {
+      out.push(rest.slice(0, lastSpace).replace(/[ \t]+$/, ""));
+      rest = rest.slice(lastSpace + 1).replace(/^[ \t]+/, "");
+    } else {
+      out.push(rest.slice(0, lastFit));
+      rest = rest.slice(lastFit);
+    }
+  }
+  return out.length > 0 ? out : [""];
+}
+
+/**
+ * Lay out a field value into single-line runs so `fillText` never receives a
+ * line-break character and Linux, macOS, and Windows draw the same lines,
+ * line spacing, and vertical placement.
+ *
+ * Mirrors `.fi.fs { display: flex; align-items: center; overflow: hidden }`:
+ * - Splits on explicit line breaks (`\r\n`, `\r`, `\n`).
+ * - When `wrap` is true (CSS `white-space: normal | pre-wrap | pre-line`),
+ *   wraps each paragraph to `maxWidth` using `measureWidth`.
+ * - Centers the multi-line block vertically around `midY` at `lineHeight`
+ *   intervals and drops lines that lie completely outside `[boxY, boxY + boxH]`.
+ * - A single-line result returns `[{ text, y: midY }]` unchanged.
+ */
+export function layoutFieldLines(
+  text: string,
+  boxY: number,
+  boxH: number,
+  midY: number,
+  maxWidth: number,
+  lineHeight: number,
+  wrap: boolean,
+  measureWidth: (s: string) => number,
+): FieldLine[] {
+  const paragraphs = text.replace(/\r\n?/g, "\n").split("\n");
+  const lines = wrap && maxWidth > 0 ? paragraphs.flatMap((p) => wrapLineByWidth(p, maxWidth, measureWidth)) : paragraphs;
+  if (lines.length === 1) {
+    return [{ text: lines[0], y: midY }];
+  }
+  const lh = lineHeight > 0 ? lineHeight : boxH / lines.length;
+  const half = (lines.length - 1) / 2;
+  const out: FieldLine[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const y = midY + (i - half) * lh;
+    if (boxH > 0 && (y + lh / 2 <= boxY || y - lh / 2 >= boxY + boxH)) continue;
+    out.push({ text: lines[i], y });
+  }
+  return out;
+}
+
 function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
   cx.save();
   // CSS transform-origin is relative to the run's box top-left: move there, apply, come back.
@@ -98,17 +187,26 @@ function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
     cx.textAlign = t.align === 1 ? "center" : t.align === 2 ? "right" : "left";
     cx.textBaseline = "middle";
     const drawX = t.align === 1 ? t.x + t.w / 2 : t.align === 2 ? t.x + t.w : t.x;
-    if (t.letterSpacing && t.letterSpacing !== 0 && t.text.length > 1) {
-      const naturalWidth = cx.measureText(t.text).width;
-      if (naturalWidth > 0) {
-        const targetWidth = Math.max(0, naturalWidth + (t.text.length - 1) * t.letterSpacing);
-        const lsScale = targetWidth / naturalWidth;
-        cx.translate(drawX, 0);
-        cx.scale(lsScale, 1.0);
-        cx.translate(-drawX, 0);
+    const lh = t.lineHeight && t.lineHeight > 0 ? t.lineHeight : t.size * 1.2;
+    const lines = layoutFieldLines(t.text, t.y, t.h, t.midY, t.w, lh, Boolean(t.wrap), (s) => cx.measureText(s).width);
+    for (const line of lines) {
+      if (!line.text) continue;
+      if (t.letterSpacing && t.letterSpacing !== 0 && line.text.length > 1) {
+        const naturalWidth = cx.measureText(line.text).width;
+        if (naturalWidth > 0) {
+          cx.save();
+          const targetWidth = Math.max(0, naturalWidth + (line.text.length - 1) * t.letterSpacing);
+          const lsScale = targetWidth / naturalWidth;
+          cx.translate(drawX, 0);
+          cx.scale(lsScale, 1.0);
+          cx.translate(-drawX, 0);
+          cx.fillText(line.text, drawX, line.y);
+          cx.restore();
+          continue;
+        }
       }
+      cx.fillText(line.text, drawX, line.y);
     }
-    cx.fillText(t.text, drawX, t.midY);
   } else {
     // Caption run: left-aligned at (t.x, baseline). The CSS transform-origin Y is the exact baseline offset.
     cx.textAlign = "left";
