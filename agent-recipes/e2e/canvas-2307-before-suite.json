@@ -42,7 +42,7 @@
   },
   {
    "name": "sheet-2307",
-   "file": "canvas-2307-sheet.json",
+   "file": "canvas-2307-sheet-open.json",
    "required": true,
    "macos": "canvas-2307-sheet-macos-web.json"
   }
