@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "description": "PR #718 merge proof: 2551Q print preview rendered by the native NSH Canvas on the merged tree, at Fit width and 100%, light and dark. Data-plane setup creates only the demo taxpayer and opens a scratch 2551Q draft; the proof itself drives the real window. The proof recipe presses the theme button twice before its dark shots (System, Light, Dark) and once after them: start it with the theme setting at System on a light desktop, or the dark shots come out light.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "p718-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "proof",
+   "file": "p718-proof.json",
+   "required": true
+  }
+ ]
+}
