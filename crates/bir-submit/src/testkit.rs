@@ -142,12 +142,22 @@ pub(crate) fn serve(
                 let _ = stream.flush();
                 continue;
             }
+            let content_type = reply
+                .headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+                .map(|(_, value)| value.clone())
+                .unwrap_or_else(|| "application/json".to_owned());
             let mut head = format!(
-                "HTTP/1.1 {} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n",
+                "HTTP/1.1 {} X\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: close\r\n",
                 reply.status,
                 reply.body.len()
             );
-            for (name, value) in reply.headers {
+            for (name, value) in reply
+                .headers
+                .into_iter()
+                .filter(|(name, _)| !name.eq_ignore_ascii_case("content-type"))
+            {
                 head.push_str(&format!("{name}: {value}\r\n"));
             }
             let _ = write!(stream, "{head}\r\n{}", reply.body);
