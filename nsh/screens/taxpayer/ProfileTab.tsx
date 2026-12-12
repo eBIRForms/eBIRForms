@@ -155,7 +155,7 @@ function AddressRead() {
       </If>
       <If when={b()?.copy}>
         <View testID="tp-copy-state" class="mt-3 gap-2">
-          <Text variant="label" tone="fg2" testID="tp-copy-state-label">Copy of BIR confirmations</Text>
+          <Text variant="metaStrong" tone="fg2" testID="tp-copy-state-label">Copy of BIR confirmations</Text>
           <Text variant="meta" tone="fg3" testID="tp-copy-state-words">{copySentence(b()?.copy)}</Text>
           <View class="flex-row">
             <AppButton

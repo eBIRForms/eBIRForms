@@ -39,6 +39,8 @@ test("phone: each copy state says My TINs' words and shows its button; an absent
   expect(off.texts()).toContain("No copy goes anywhere. Turn it on and every confirmation the BIR mails for this TIN is copied to an address of yours, with the BIR's mail attached as it arrived.");
   expect(off.enabled("id:tp-copy-my-tins")).toBe(true);
   expect(off.texts()).toContain("Change on My TINs");
+  await off.press("id:tp-copy-my-tins");
+  expect(off.openedUrls()).toEqual(["http://127.0.0.1:3008/tins"]);
 
   const on = await open(ENTRY, { ...phone, ...asking({ copy: "on" }) });
   await on.waitFor("id:tp-copy-state");

@@ -2248,6 +2248,7 @@ fn account_tins(
                                     sync_changed = report.branches_created
                                         + report.branches_renamed
                                         + report.branches_type_confirmed
+                                        + report.branches_server_facts_changed
                                         > 0;
                                     if last_sync_failed {
                                         match room

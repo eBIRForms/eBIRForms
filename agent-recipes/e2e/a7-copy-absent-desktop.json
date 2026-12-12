@@ -5,9 +5,26 @@
  "params": [],
  "steps": [
   {
+   "id": "shared-home",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "shared-tile-visible",
+   "op": "wait_until",
+   "target": "home-tp-000444555",
+   "timeout_ms": 10000,
+   "needs": [
+    "shared-home"
+   ]
+  },
+  {
    "id": "shared-open",
    "op": "click",
-   "target": "home-tp-000444555"
+   "target": "home-tp-000444555",
+   "needs": [
+    "shared-tile-visible"
+   ]
   },
   {
    "id": "shared-profile",
@@ -40,9 +57,26 @@
    ]
   },
   {
+   "id": "test-home",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "test-tile-visible",
+   "op": "wait_until",
+   "target": "home-tp-000000000",
+   "timeout_ms": 10000,
+   "needs": [
+    "test-home"
+   ]
+  },
+  {
    "id": "test-open",
    "op": "click",
-   "target": "home-tp-000000000"
+   "target": "home-tp-000000000",
+   "needs": [
+    "test-tile-visible"
+   ]
   },
   {
    "id": "test-profile",

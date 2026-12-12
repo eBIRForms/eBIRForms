@@ -87,6 +87,7 @@ pub struct AccountProfileSyncReport {
     pub branches_created: usize,
     pub branches_renamed: usize,
     pub branches_type_confirmed: usize,
+    pub branches_server_facts_changed: usize,
     pub branches_unchanged: usize,
     pub rows_skipped: usize,
 }
@@ -251,7 +252,7 @@ fn write_server_owned_facts(
     branch_emails: &BTreeMap<String, Option<String>>,
     branch_copies: &BTreeMap<String, Option<bir_submit::TinCopy>>,
     type_decision: &ServerTypeDecision,
-) -> Result<(usize, usize, usize), DbError> {
+) -> Result<(usize, usize, usize, usize), DbError> {
     let rows: Vec<(String, String)> = conn
         .prepare(
             "SELECT tin, data_json FROM profiles
@@ -262,6 +263,7 @@ fn write_server_owned_facts(
     let mut renamed = 0;
     let mut unchanged = 0;
     let mut type_confirmed = 0;
+    let mut server_facts_changed = 0;
     let encoded_type = &type_decision.encoded_type;
     let apply_server_type = type_decision.apply;
     for (tin, data_json) in rows {
@@ -274,6 +276,7 @@ fn write_server_owned_facts(
             continue;
         };
         let mut changed = false;
+        let mut facts_changed = false;
         let branch_code = normalized_stored_code(&tin);
         let server_name = if branch_code.as_deref().is_some_and(is_head_office_code) {
             Some(registered_name)
@@ -319,13 +322,15 @@ fn write_server_owned_facts(
                     None => object.remove("confirmation_email"),
                 };
                 changed = true;
+                facts_changed = true;
             }
         }
         if let Some(branch_code) = branch_code.as_deref()
             && let Some(copy) = branch_copies.get(branch_code)
         {
             let desired = copy.as_ref().map(bir_submit::TinCopy::wire_json);
-            if object.get("copy") != desired.as_ref() {
+            let written = object.get("copy").filter(|value| !value.is_null());
+            if written != desired.as_ref() {
                 match desired {
                     Some(copy) => {
                         object.insert("copy".into(), copy);
@@ -335,7 +340,11 @@ fn write_server_owned_facts(
                     }
                 }
                 changed = true;
+                facts_changed = true;
             }
+        }
+        if facts_changed {
+            server_facts_changed += 1;
         }
         if changed {
             conn.execute(
@@ -364,7 +373,7 @@ fn write_server_owned_facts(
             params![root, type_name],
         )?;
     }
-    Ok((renamed, unchanged, type_confirmed))
+    Ok((renamed, unchanged, type_confirmed, server_facts_changed))
 }
 
 /// Apply the account's `include=all` rows to this open room only. A row that
@@ -486,7 +495,7 @@ pub fn sync_account_profiles(
             .values()
             .map(|row| (row.key.branch().to_owned(), row.copy.clone()))
             .collect();
-        let (renamed, _, type_confirmed) = write_server_owned_facts(
+        let (renamed, _, type_confirmed, server_facts_changed) = write_server_owned_facts(
             &tx,
             &root,
             &registered_name,
@@ -497,6 +506,7 @@ pub fn sync_account_profiles(
         )?;
         report.branches_renamed += renamed;
         report.branches_type_confirmed += type_confirmed;
+        report.branches_server_facts_changed += server_facts_changed;
     }
     tx.commit()?;
     Ok(report)
@@ -607,7 +617,8 @@ mod tests {
         first.copy = Some(bir_submit::TinCopy::On {
             hint: "r***@example.com".to_owned(),
         });
-        sync_account_profiles(&db, &[first]).unwrap();
+        let first_report = sync_account_profiles(&db, &[first]).unwrap();
+        assert_eq!(first_report.branches_server_facts_changed, 0);
         let profile = db.get_profile("12345678900000").unwrap().unwrap();
         assert_eq!(
             profile.copy,
@@ -624,7 +635,8 @@ mod tests {
             effective_at: 1796947200,
             current_hint: Some("r***@example.com".to_owned()),
         });
-        sync_account_profiles(&db, &[waiting]).unwrap();
+        let waiting_report = sync_account_profiles(&db, &[waiting]).unwrap();
+        assert_eq!(waiting_report.branches_server_facts_changed, 1);
         assert_eq!(
             db.get_profile("12345678900000").unwrap().unwrap().copy,
             Some(bir_submit::TinCopy::Waiting {
@@ -634,7 +646,9 @@ mod tests {
             })
         );
 
-        sync_account_profiles(&db, &[row("123456789", "00000", "Juan Dela Cruz")]).unwrap();
+        let cleared_report =
+            sync_account_profiles(&db, &[row("123456789", "00000", "Juan Dela Cruz")]).unwrap();
+        assert_eq!(cleared_report.branches_server_facts_changed, 1);
         assert_eq!(
             db.get_profile("12345678900000").unwrap().unwrap().copy,
             None

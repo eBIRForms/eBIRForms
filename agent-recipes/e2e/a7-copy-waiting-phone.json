@@ -5,9 +5,26 @@
  "params": [],
  "steps": [
   {
-   "id": "return-to-app",
+   "id": "return-home",
    "op": "click",
-   "target": "tp-copy-state-label"
+   "target": "tab-home"
+  },
+  {
+   "id": "own-tile-visible",
+   "op": "wait_until",
+   "target": "home-tp-000222333",
+   "timeout_ms": 10000,
+   "needs": [
+    "return-home"
+   ]
+  },
+  {
+   "id": "return-profile",
+   "op": "click",
+   "target": "home-tp-000222333",
+   "needs": [
+    "own-tile-visible"
+   ]
   },
   {
    "id": "waiting-state",
@@ -16,7 +33,7 @@
    "timeout_ms": 20000,
    "screenshot": true,
    "needs": [
-    "return-to-app"
+    "return-profile"
    ]
   },
   {

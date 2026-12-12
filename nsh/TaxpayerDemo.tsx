@@ -199,7 +199,7 @@ function Demo() {
     const copy = p.copy === "on"
       ? { state: "on" as const, hint: "r***@example.com" }
       : p.copy === "waiting"
-        ? { state: "waiting" as const, hint: "n***@example.com", effective_at: 1796947200, current_hint: "r***@example.com" }
+        ? { state: "waiting" as const, hint: "n***@example.com", effective_at: Math.floor(Date.now() / 1000) + 86400, current_hint: "r***@example.com" }
         : { state: "off" as const };
     table.list_taxpayers = (() => realList().map((taxpayer) => (
       taxpayer.tin_root === root
