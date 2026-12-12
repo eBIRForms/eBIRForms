@@ -1,6 +1,7 @@
 {
  "v": 1,
  "description": "BIR Form 2553 print preview reference capture (HTML preview on BASE): fills 2553 through the form page and captures the full sheet at Fit width and 100%.",
+ "linux_window": "wide",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",

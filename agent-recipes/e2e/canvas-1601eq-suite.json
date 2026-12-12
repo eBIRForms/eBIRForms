@@ -1,6 +1,7 @@
 {
  "v": 1,
  "description": "BIR Form 1601EQ print-preview proof on the native canvas (sheet + form guide).",
+ "linux_window": "wide",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",

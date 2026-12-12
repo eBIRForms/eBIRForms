@@ -1,6 +1,7 @@
 {
  "v": 1,
  "description": "Before-port baseline for BIR Form 2200S (HTML print preview).",
+ "linux_window": "wide",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",

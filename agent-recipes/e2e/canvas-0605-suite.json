@@ -1,6 +1,7 @@
 {
  "v": 1,
  "description": "BIR Form 0605 print preview on the native canvas: fill form, capture fit and 100% sheets, exercise Form guide across four cell kinds.",
+ "linux_window": "wide",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",

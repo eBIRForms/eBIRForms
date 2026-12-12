@@ -1,6 +1,7 @@
 {
   "v": 1,
   "description": "After-port verification for BIR Form 1801 on the native NSH Canvas print preview.",
+  "linux_window": "wide",
   "params": {
     "tin": "00012345300000",
     "name": "Juana Santos",

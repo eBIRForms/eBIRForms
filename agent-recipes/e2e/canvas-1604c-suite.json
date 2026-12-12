@@ -1,6 +1,7 @@
 {
  "v": 1,
  "description": "BIR Form 1604C print preview proof on the native NSH canvas: fills 1604C through the form page, captures the full sheet at Fit width and 100%, and verifies Form guide presses.",
+ "linux_window": "wide",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",

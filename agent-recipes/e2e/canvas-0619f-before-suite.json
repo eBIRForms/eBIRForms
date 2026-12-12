@@ -1,6 +1,7 @@
 {
  "v": 1,
  "description": "BIR Form 0619F canvas migration BEFORE suite: creates the demo taxpayer, opens a scratch 0619F return, fills it through the form page, and captures the print preview at Fit width and 100%.",
+ "linux_window": "wide",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",
