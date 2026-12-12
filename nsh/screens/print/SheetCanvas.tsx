@@ -1,6 +1,6 @@
 // One preview sheet drawn natively: the Rust side's `sheetdoc` parse of the static sheet HTML, painted with a
 // canvas instead of a web view (the HTML->NSH spike).
-import { Canvas, effect, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
+import { Canvas, effect, Path2D, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
 import type { SheetCell, SheetFormPage, SheetPaper, SheetRule, SheetText } from "./native";
@@ -30,11 +30,52 @@ function drawRule(cx: CanvasRenderingContext2D, rule: SheetRule) {
   cx.transform(a, b, c, d, e, f);
   if (rule.image) {
     if (rule.href) cx.drawImage(rule.href, rule.x, rule.y, rule.w, rule.h);
+  } else if (rule.path) {
+    const p = new Path2D(rule.path);
+    if (rule.fill && rule.fill !== "none") {
+      cx.fillStyle = rule.fill;
+      cx.fill(p, rule.fillRule === "evenodd" ? "evenodd" : "nonzero");
+    }
+    if (rule.stroke && rule.stroke !== "none") {
+      cx.strokeStyle = rule.stroke;
+      cx.lineWidth = rule.strokeWidth || 1;
+      cx.stroke(p);
+    }
   } else if (rule.fill && rule.fill !== "none") {
     cx.fillStyle = rule.fill;
     cx.fillRect(rule.x, rule.y, rule.w, rule.h);
   }
   cx.restore();
+}
+
+/**
+ * Positions each non-empty word of a caption run with CSS `word-spacing`.
+ * Returns `null` when `|wordSpacing| < 0.5pt` (sub-pixel PDF rounding noise,
+ * where splitting into separate `fillText` calls would only add integer
+ * `measureText` rounding jitter). When splitting is needed, each word's
+ * baseline offset is measured from the full prefix `text.slice(0, wordStart)`
+ * rather than summing per-word and per-space widths, so rounding never
+ * accumulates across words.
+ */
+export function layoutWordSpacedRuns(
+  text: string,
+  wordSpacing: number,
+  letterSpacing: number,
+  measureWidth: (s: string) => number,
+): Array<{ word: string; xOffset: number }> | null {
+  if (!wordSpacing || Math.abs(wordSpacing) < 0.5 || !text.includes(" ")) return null;
+  const words = text.split(" ");
+  const out: Array<{ word: string; xOffset: number }> = [];
+  let charOffset = 0;
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    if (word.length > 0) {
+      const prefixWidth = charOffset > 0 ? measureWidth(text.slice(0, charOffset)) + charOffset * letterSpacing : 0;
+      out.push({ word, xOffset: prefixWidth + i * wordSpacing });
+    }
+    charOffset += word.length + 1;
+  }
+  return out;
 }
 
 export interface FieldLine {
@@ -170,17 +211,40 @@ function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
     // Caption run: left-aligned at (t.x, baseline). The CSS transform-origin Y is the exact baseline offset.
     cx.textAlign = "left";
     cx.textBaseline = "alphabetic";
-    if (t.letterSpacing && t.letterSpacing !== 0 && t.text.length > 1) {
-      const naturalWidth = cx.measureText(t.text).width;
-      if (naturalWidth > 0) {
-        const targetWidth = Math.max(0, naturalWidth + (t.text.length - 1) * t.letterSpacing);
-        const lsScale = targetWidth / naturalWidth;
-        cx.translate(t.x, 0);
-        cx.scale(lsScale, 1.0);
-        cx.translate(-t.x, 0);
+    const baseY = t.y + t.origin[1];
+    const ls = t.letterSpacing || 0;
+    const runs = layoutWordSpacedRuns(t.text, t.wordSpacing || 0, ls, (s) => cx.measureText(s).width);
+    if (runs !== null) {
+      for (const run of runs) {
+        const x = t.x + run.xOffset;
+        if (ls !== 0 && run.word.length > 1) {
+          const nw = cx.measureText(run.word).width;
+          if (nw > 0) {
+            const tw = Math.max(0, nw + (run.word.length - 1) * ls);
+            cx.save();
+            cx.translate(x, 0);
+            cx.scale(tw / nw, 1.0);
+            cx.translate(-x, 0);
+            cx.fillText(run.word, x, baseY);
+            cx.restore();
+            continue;
+          }
+        }
+        cx.fillText(run.word, x, baseY);
       }
+    } else {
+      if (t.letterSpacing && t.letterSpacing !== 0 && t.text.length > 1) {
+        const naturalWidth = cx.measureText(t.text).width;
+        if (naturalWidth > 0) {
+          const targetWidth = Math.max(0, naturalWidth + (t.text.length - 1) * t.letterSpacing);
+          const lsScale = targetWidth / naturalWidth;
+          cx.translate(t.x, 0);
+          cx.scale(lsScale, 1.0);
+          cx.translate(-t.x, 0);
+        }
+      }
+      cx.fillText(t.text, t.x, baseY);
     }
-    cx.fillText(t.text, t.x, t.y + t.origin[1]);
   }
   cx.restore();
 }
