@@ -1,10 +1,10 @@
 {
  "suite": "canvas-1601eq-before-suite",
  "target": "macos",
- "started": "20261211-150403",
- "out": "~/BuwizNsh/evidence/e2e/macos-20261211-150403",
+ "started": "20261212-013410",
+ "out": "<run>/base-1601eq-before",
  "cli_version": "0.5.0",
- "app_commit": "2f2e92e6",
+ "app_commit": "91a31734",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -30,24 +30,21 @@
   {
    "name": "setup-1601eq",
    "status": "pass",
-   "ms": 200,
+   "ms": 212,
    "note": null,
    "file": "agent-recipes/e2e/p716-other-setup.json"
   },
   {
    "name": "fill-1601eq",
    "status": "pass",
-   "ms": 11394,
+   "ms": 10460,
    "note": null,
-   "file": "agent-recipes/e2e/canvas-1601eq-fill.json",
-   "scrolled": {
-    "set-sheets": 1
-   }
+   "file": "agent-recipes/e2e/canvas-1601eq-fill.json"
   },
   {
    "name": "sheet-1601eq",
    "status": "pass",
-   "ms": 3640,
+   "ms": 8907,
    "note": null,
    "file": "agent-recipes/e2e/canvas-1601eq-sheet-macos-web.json"
   }

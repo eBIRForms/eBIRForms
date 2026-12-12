@@ -1,25 +1,29 @@
 driver: gpui-agent-cli 0.5.0
 
-# #1191 — BIR Form 1601-EQ print preview on the native canvas — macOS proof
+# #1191 — BIR Form 1601EQ print preview on the native canvas — macOS proof
 
-- **System**: macOS (Apple Silicon), `nsh 0.8.1+hexuria.1` at `719b986`, gpui-agent-cli 0.5.0
-- **BEFORE commit**: `2f2e92e6521bd78163478048d2d03804d5253be9` (HTML web-view preview)
-- **AFTER commit**: `b3a0f988847e36b0f0e686e512a4c3307cf73711` (`feat/canvas-1601eq`, native Canvas preview)
+run date (Manila): 2026-12-12
+
+- **BEFORE commit**: `91a317349fd00dead106a394676b11a7fd299ad9` (HTML web-view preview)
+- **AFTER commit**: `d3ba0066c52f14e84031d26cee0a2b9042c07373` (native Canvas preview)
+- **macOS web-sheet movement**: the WKWebView's semantic `print-sheet` node is not marked scrollable, so the macOS BEFORE variant delivers the same scroll deltas as a point scroll over the sheet; no app control is scrolled for filling.
 
 ## Suite results (just e2e macos)
 
 | suite | app commit | result |
 |---|---|---|
-| `canvas-1601eq-before-suite` | `2f2e92e6` | 3/3 pass (setup, fill, sheet) |
-| `canvas-1601eq-suite` | `b3a0f988` | 4/4 pass (setup, fill, sheet, guide) |
-| `p718-suite` | `b3a0f988` | 2/2 pass |
+| `canvas-1601eq-before-suite` | `91a31734` | 3/3 pass (setup-1601eq/fill-1601eq/sheet-1601eq) |
+| `canvas-1601eq-suite` | `d3ba0066` | 4/4 pass (setup-1601eq/fill-1601eq/sheet-1601eq/guide-1601eq) |
+| `p718-suite` | `d3ba0066` | 2/2 pass (setup-2551q/proof) |
 
+## 100% pairs
 
-## macOS notes
+- `pair-fit.png`
+- `pair-100-p1-top.png`
+- `pair-100-p1-bottom.png`
+- `pair-100-p2-top.png`
 
-- **No before bottom/page-2 web pictures on macOS**: the HTML preview is a WKWebView here and its `print-sheet` node is not scrollable through the driver; the before-suite picks the committed `canvas-1601eq-sheet-macos-web.json` through the entry's `"macos"` variant key and stops at the 100% top. The AFTER canvas path scrolls fine, so the bottom/p2 pictures exist without a web counterpart.
-- **Fill portability**: `set-sheets` scrolls once to reach its target on macOS; both suite entries carry `"may_scroll": {"macos": ["set-sheets"]}` so Linux keeps its no-scroll strictness.
-- p716-suite ran on feat/canvas-1600wp (identical parser content outside the form line and tests); see docs/proof/1189/macos/.
+run date (Manila): 2026-12-12
 
 ## What the pictures show
 
