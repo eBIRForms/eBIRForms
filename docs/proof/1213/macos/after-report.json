@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-2550m-suite",
+ "target": "macos",
+ "started": "20261211-192326",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-192326",
+ "cli_version": "0.5.0",
+ "app_commit": "5cecc5e9",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2550m",
+   "status": "pass",
+   "ms": 193,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-2550m",
+   "status": "pass",
+   "ms": 15700,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2550m-fill.json"
+  },
+  {
+   "name": "sheet-2550m",
+   "status": "pass",
+   "ms": 4052,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2550m-sheet.json"
+  },
+  {
+   "name": "guide-2550m",
+   "status": "pass",
+   "ms": 7869,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2550m-guide.json"
+  }
+ ]
+}
