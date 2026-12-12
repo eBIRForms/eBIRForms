@@ -2,8 +2,8 @@
  "v": 1,
  "description": "#1158 A4 Ask to file on loopback mock accounts: a TIN owned by account B is activated by account A, the seven share-card states walk in one sign-in, view-only and held Queue are blocked with their sentences, a file grant reaches the dry-run send, and a limited ask shows the neutral wait line.",
  "params": {
-  "tin": "00022233300000",
-  "tin_root": "000222333",
+  "tin": "12345678800000",
+  "tin_root": "123456788",
   "name": "AlphaServices",
   "address": "1 TEST ST",
   "zip": "1000",
@@ -14,7 +14,7 @@
  "mock_seed_tins": [
   [
    "account-b@example.com",
-   "000-222-333-00000",
+   "123-456-788-00000",
    "AlphaServices"
   ]
  ],
@@ -63,7 +63,8 @@
    "name": "facts",
    "file": "profile-facts.wants",
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "plane": "data"
   },
   {
    "name": "ask",
@@ -72,8 +73,9 @@
    "accounts": "mock"
   },
   {
-   "name": "declined",
-   "file": "a4-share-title.wants",
+   "name": "declined-control",
+   "file": "a4-share-title-data.wants",
+   "plane": "data",
    "required": true,
    "accounts": "mock",
    "set": {
@@ -82,8 +84,29 @@
    }
   },
   {
-   "name": "view",
-   "file": "a4-share-state.wants",
+   "name": "declined-shown",
+   "file": "a4-share-title-window.wants",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "state": "declined",
+    "title": "The owner declined"
+   }
+  },
+  {
+   "name": "view-control",
+   "file": "a4-share-state-data.wants",
+   "plane": "data",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "state": "view",
+    "title": "View only"
+   }
+  },
+  {
+   "name": "view-shown",
+   "file": "a4-share-state-window.wants",
    "required": true,
    "accounts": "mock",
    "set": {
@@ -101,8 +124,26 @@
    "send": true
   },
   {
-   "name": "held",
-   "file": "a4-share-state.wants",
+   "name": "held-control",
+   "file": "a4-share-state-data.wants",
+   "plane": "data",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "state": "held",
+    "title": "Can't file right now"
+   }
+  },
+  {
+   "name": "return-before-held",
+   "desktop": "a4-return-profile-desktop.wants",
+   "phone": "a4-return-profile-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "held-shown",
+   "file": "a4-share-state-window.wants",
    "required": true,
    "accounts": "mock",
    "set": {
@@ -112,6 +153,12 @@
    }
   },
   {
+   "name": "held-open",
+   "file": "a4-open-2551q.json",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
    "name": "held-blocks",
    "file": "a4-queue-held.json",
    "required": true,
@@ -119,8 +166,26 @@
    "send": true
   },
   {
-   "name": "full",
-   "file": "a4-share-state.wants",
+   "name": "full-control",
+   "file": "a4-share-state-data.wants",
+   "plane": "data",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "state": "full",
+    "title": "Can file"
+   }
+  },
+  {
+   "name": "return-before-full",
+   "desktop": "a4-return-profile-desktop.wants",
+   "phone": "a4-return-profile-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "full-shown",
+   "file": "a4-share-state-window.wants",
    "required": true,
    "accounts": "mock",
    "set": {
@@ -130,11 +195,18 @@
    }
   },
   {
+   "name": "full-open",
+   "file": "a4-open-2551q.json",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
    "name": "full-goes",
-   "file": "a4-queue-full.json",
    "required": true,
    "accounts": "mock",
-   "send": true
+   "send": true,
+   "desktop": "a4-fill-queue-full-desktop.json",
+   "phone": "a4-fill-queue-full-phone.json"
   },
   {
    "name": "home-profile",
@@ -144,8 +216,19 @@
    "accounts": "mock"
   },
   {
-   "name": "ended",
-   "file": "a4-share-state.wants",
+   "name": "ended-control",
+   "file": "a4-share-state-data.wants",
+   "plane": "data",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "state": "ended",
+    "title": "Sharing ended"
+   }
+  },
+  {
+   "name": "ended-shown",
+   "file": "a4-share-state-window.wants",
    "required": true,
    "accounts": "mock",
    "set": {
@@ -153,6 +236,13 @@
     "title": "Sharing ended",
     "text": "Sharing of this TIN with your account has ended."
    }
+  },
+  {
+   "name": "limited-control",
+   "file": "a4-share-limited-data.wants",
+   "plane": "data",
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "limited",

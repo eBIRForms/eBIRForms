@@ -15,6 +15,7 @@ import "./theme/fonts";
 import { bir } from "./bir";
 import { createDemoTaxpayer, DEMO, installFakeTins, warmForms, type FakeActivateKind, type FakeTinsKind } from "./bir/testing";
 import { ProfileExportCard } from "./screens/taxpayer";
+import { refreshTins } from "./screens/taxpayer/tins";
 import { agentVerificationPaper, agentVerificationProfileId, createVerifyDraft, setFailedVerification } from "./screens/taxpayer/verification";
 import { Shell } from "./shell/Shell";
 import { store } from "./shell/store";
@@ -41,6 +42,8 @@ interface Params {
   elections?: Record<number, "GraduatedUnspecified" | "EightPercent" | null>;
   /** The account's TIN list the fixture fakes: one state for the demo TIN, "multi" adds the peer, "stale" a stale list, "incomplete" a list without the not_activated rows, "error" a list that cannot be read (signed out). */
   tins?: FakeTinsKind;
+  /** Cycles these fake TIN-list states about once a second, for real-window picture series in one window. */
+  tinsSequence?: FakeTinsKind[];
   /** The refusal activate_tin throws (the host's own sentence), or "ok" for the added row. */
   activate?: FakeActivateKind;
   /** After this many account_tins reads the fake throws (the good-list-then-error tests). */
@@ -117,8 +120,8 @@ function fixGoogle(available: boolean) {
   table.inbox_state = (tin: string) => ({ ...real(tin), google_available: available });
 }
 
-function fakeTins(kind: NonNullable<Params["tins"]>, p: Params, readout: (line: string) => void): void {
-  installFakeTins(bir as unknown as Record<string, unknown>, kind, p.activate, readout, {
+function fakeTins(kind: FakeTinsKind, p: Params, readout: (line: string) => void) {
+  return installFakeTins(bir as unknown as Record<string, unknown>, kind, p.activate, readout, {
     errorAfter: p.tinsErrorAfter,
     ownerFlipAfter: p.tinsOwnerFlipAfter, ownerFlipAtRead: p.tinsOwnerFlipAtRead, errorAtRead: p.tinsErrorAtRead,
     delayMs: p.tinsDelayMs, neverAnswer: p.tinsNeverAnswer, flipToAfterActivate: p.tinsFlipAfterActivate,
@@ -195,7 +198,18 @@ function Demo() {
   if (p.sent) show1601CAsSent(p.sent === "dry");
   if (typeof p.google === "boolean") fixGoogle(p.google);
   const tinsCalls = signal<string[]>([]);
-  if (p.tins) fakeTins(p.tins, p, (line) => tinsCalls.set([...tinsCalls(), line]));
+  const sequence = p.tinsSequence;
+  const tinsFixture = p.tins || sequence?.length
+    ? fakeTins(p.tins ?? sequence![0], p, (line) => tinsCalls.set([...tinsCalls(), line]))
+    : null;
+  if (sequence && sequence.length > 1 && tinsFixture) {
+    let index = 0;
+    setInterval(() => {
+      index = (index + 1) % sequence.length;
+      tinsFixture.setKind(sequence[index]);
+      void refreshTins(0);
+    }, 1200);
+  }
   const verifyCreateCalls = signal(0);
   installVerificationFixture(p, () => verifyCreateCalls.set(verifyCreateCalls() + 1));
   if (p.startFromError) {

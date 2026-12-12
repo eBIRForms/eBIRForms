@@ -32,6 +32,13 @@
    "accounts": "mock"
   },
   {
+   "name": "requests-seed",
+   "file": "a4-owner-seed-data.wants",
+   "plane": "data",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
    "name": "requests-appear",
    "file": "a4-owner-seed.wants",
    "required": true,

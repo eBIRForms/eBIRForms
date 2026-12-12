@@ -1,0 +1,2 @@
+# A4 window plane: the card shows the state title (its date text is proofed in TSX).
+wait_until tp-share-title --name "$title" --timeout-ms 10000 --screenshot

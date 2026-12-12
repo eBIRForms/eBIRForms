@@ -36,7 +36,7 @@ impl ShareRequest {
 }
 
 /// One open Ask-to-file request on the owner's list.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AccountAccessRequest {
     pub id: String,
     pub requester_email: String,
@@ -56,6 +56,19 @@ impl AccountAccessRequest {
             state: row["state"].as_str()?.to_owned(),
             asked_at: row["asked_at"].as_i64()?,
         })
+    }
+}
+
+impl std::fmt::Debug for AccountAccessRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccountAccessRequest")
+            .field("id", &self.id)
+            .field("requester_email", &"•••")
+            .field("tax_profile_id", &self.tax_profile_id)
+            .field("tin_masked", &"•••")
+            .field("state", &self.state)
+            .field("asked_at", &self.asked_at)
+            .finish()
     }
 }
 

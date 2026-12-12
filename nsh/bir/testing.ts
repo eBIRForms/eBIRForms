@@ -95,7 +95,7 @@ export function installFakeTins(
   activateKind: FakeActivateKind | undefined,
   readout: (line: string) => void,
   opts: { errorAfter?: number; ownerFlipAfter?: number; ownerFlipAtRead?: number; errorAtRead?: number; refusalText?: string; askError?: string; delayMs?: number; neverAnswer?: boolean; flipToAfterActivate?: FakeTinsKind } = {},
-): void {
+): { setKind: (kind: FakeTinsKind) => void } {
   const now = Math.floor(Date.now() / 1000);
   const root = DEMO.tinRoot.replaceAll("-", "");
   const base = {
@@ -116,6 +116,7 @@ export function installFakeTins(
   };
   const serverRow = { profile_id: "profile-fixture", server_status: "unverified" };
   let flipped = false;
+  let currentKind = kind;
   const shareRows = (k: FakeTinsKind) => {
     const unverified = {
       ...base,
@@ -162,7 +163,7 @@ export function installFakeTins(
   };
   const rows = () => {
     const flipKind = opts.flipToAfterActivate ?? (kind === "share_can_ask" || kind === "share_ended" ? "share_asked" : undefined);
-    const k = flipped && flipKind ? flipKind : kind;
+    const k = flipped && flipKind ? flipKind : currentKind;
     const sharing = shareRows(k);
     if (sharing) return sharing;
     if (k === "activated") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null }];
@@ -203,9 +204,9 @@ export function installFakeTins(
     if (opts.neverAnswer) await new Promise(() => {});
     if (opts.delayMs) await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
     reads += 1;
-    const k = flipped && opts.flipToAfterActivate ? opts.flipToAfterActivate : kind;
+    const k = flipped && opts.flipToAfterActivate ? opts.flipToAfterActivate : currentKind;
     if (
-      (!flipped && kind === "error") ||
+      (!flipped && currentKind === "error") ||
       (opts.errorAfter !== undefined && reads > opts.errorAfter) ||
       (opts.errorAtRead !== undefined && reads >= opts.errorAtRead)
     ) throw new Error("Sign in to Buwiz to see your TINs.");
@@ -250,5 +251,11 @@ export function installFakeTins(
   bir.screen_form_queue = (...args: unknown[]) => {
     readout(`screen_form_queue(${String(args[0])})`);
     return null;
+  };
+  return {
+    setKind(next: FakeTinsKind) {
+      currentKind = next;
+      flipped = false;
+    },
   };
 }

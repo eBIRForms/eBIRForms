@@ -2,29 +2,30 @@
  "v": 1,
  "description": "#1158 A4 two-account proof without the sharing test control: A asks for two TINs owned by B; B allows view for the first and filing for the second; A's first Queue is refused and the second reaches the dry-run send.",
  "params": {
-  "tin1": "00022233300000",
-  "tin_root1": "000222333",
+  "tin1": "12345678800000",
+  "tin_root1": "123456788",
   "name1": "AlphaServices",
-  "tin2": "00044455500000",
-  "tin_root2": "000444555",
+  "tin2": "98765432100000",
+  "tin_root2": "987654321",
   "name2": "BravoConsulting",
   "address": "1 TEST ST",
   "zip": "1000",
   "rdo": "040",
   "year": "2026",
   "start_option": "new-tp-start-opt-none",
-  "tin": "00022233300000",
-  "name": "AlphaServices"
+  "tin": "12345678800000",
+  "name": "AlphaServices",
+  "tin_root": "123456788"
  },
  "mock_seed_tins": [
   [
    "account-b@example.com",
-   "000-222-333-00000",
+   "123-456-788-00000",
    "AlphaServices"
   ],
   [
    "account-b@example.com",
-   "000-444-555-00000",
+   "987-654-321-00000",
    "BravoConsulting"
   ]
  ],
@@ -75,8 +76,9 @@
    "required": true,
    "accounts": "mock",
    "set": {
-    "tin": "00022233300000"
-   }
+    "tin": "12345678800000"
+   },
+   "plane": "data"
   },
   {
    "name": "ask-one",
@@ -90,9 +92,10 @@
    "required": true,
    "accounts": "mock",
    "set": {
-    "tin": "00044455500000",
+    "tin": "98765432100000",
     "name": "BravoConsulting"
-   }
+   },
+   "plane": "data"
   },
   {
    "name": "tax-year-two",
@@ -108,8 +111,9 @@
    "required": true,
    "accounts": "mock",
    "set": {
-    "tin": "00044455500000"
-   }
+    "tin": "98765432100000"
+   },
+   "plane": "data"
   },
   {
    "name": "ask-two",
@@ -117,7 +121,7 @@
    "required": true,
    "accounts": "mock",
    "set": {
-    "tin": "00044455500000"
+    "tin": "98765432100000"
    }
   },
   {
@@ -168,8 +172,9 @@
    "required": true,
    "accounts": "mock",
    "set": {
-    "tin": "00022233300000"
-   }
+    "tin": "12345678800000"
+   },
+   "plane": "data"
   },
   {
    "name": "view-blocks",
@@ -221,14 +226,20 @@
    "required": true,
    "accounts": "mock",
    "set": {
-    "tin": "00044455500000"
-   }
+    "tin": "98765432100000"
+   },
+   "plane": "data"
+  },
+  {
+   "name": "open-second-return",
+   "file": "a4-open-2551q.json",
+   "required": true,
+   "accounts": "mock"
   },
   {
    "name": "full-goes",
-   "desktop": "queue-send-desktop.json",
-   "linux": "queue-send-linux.json",
-   "phone": "queue-send-phone.json",
+   "desktop": "a4-fill-queue-full-desktop.json",
+   "phone": "a4-fill-queue-full-phone.json",
    "required": true,
    "accounts": "mock",
    "send": true
