@@ -287,7 +287,7 @@ pub(crate) async fn sync_account_confirmations_with(
                     page.confirmations.iter().any(|item| item.stored_at < floor)
                 });
                 let next = page.next_cursor.clone();
-                let done = next.is_none() || reached_floor || page.confirmations.is_empty();
+                let done = next.is_none() || reached_floor;
                 let newest_stored_at = if done {
                     match (completed_newest, walk_max) {
                         (Some(old), Some(seen)) => Some(old.max(seen)),
@@ -560,6 +560,39 @@ mod tests {
         assert!(
             guard
                 .account_confirmation("https://account.example", "user-1", "two")
+                .expect("item")
+                .is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_page_of_only_unreadable_items_still_follows_its_cursor() {
+        let mut unreadable_only = page(Vec::new(), Some("cursor-one"));
+        unreadable_only.skipped = 3;
+        let reader = FakeFeed::new(
+            true,
+            vec![Ok(unreadable_only), Ok(page(vec![item("older", 90)], None))],
+        );
+        let db = db_handle();
+        let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::Synced {
+            pages,
+            items,
+            skipped,
+            ..
+        } = outcome
+        else {
+            panic!("the walk should continue to the valid second page: {outcome:?}");
+        };
+        assert_eq!((pages, items, skipped), (2, 1, 3));
+        assert_eq!(
+            *reader.calls.lock().expect("calls"),
+            vec![None, Some("cursor-one".to_owned())]
+        );
+        let guard = db.lock().expect("database");
+        assert!(
+            guard
+                .account_confirmation("https://account.example", "user-1", "older")
                 .expect("item")
                 .is_some()
         );
