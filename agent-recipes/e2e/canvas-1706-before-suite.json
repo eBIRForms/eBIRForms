@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "description": "Before-port baseline for BIR Form 1706 (HTML print preview).",
+  "params": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1706"
+  },
+  "recipes": [
+    {
+      "name": "setup-1706",
+      "file": "p716-other-setup.json",
+      "plane": "data",
+      "required": true
+    },
+    {
+      "name": "fill-1706",
+      "file": "canvas-1706-fill.json",
+      "needs_cli": "0.4.1",
+      "required": true,
+      "may_scroll": {
+        "windows": [
+          "sheets"
+        ]
+      }
+    },
+    {
+      "name": "sheet-1706",
+      "file": "canvas-1706-sheet.json",
+      "required": true
+    }
+  ]
+}
