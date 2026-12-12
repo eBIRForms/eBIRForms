@@ -573,17 +573,58 @@ impl Submitter {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value, ClientError> {
+        self.bearer_request(method, path, body, None).await
+    }
+
+    /// [`Self::bearer_send`] whose body is raw bytes of `content_type`
+    /// instead of JSON (a verification paper). Empty `content_type` sends no
+    /// content-type header; the server judges the bytes itself.
+    pub(crate) async fn bearer_bytes(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<Value, ClientError> {
+        self.bearer_request(method, path, None, Some((bytes, content_type)))
+            .await
+    }
+
+    /// The shared bearer call behind [`Self::bearer_send`] and
+    /// [`Self::bearer_bytes`]. A document write is retried only when the
+    /// refusal came before the server touched it (`401 invalid_token`), as
+    /// the JSON calls are.
+    async fn bearer_request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        json: Option<&Value>,
+        bytes: Option<(Vec<u8>, &str)>,
+    ) -> Result<Value, ClientError> {
         let mut refreshed = false;
         loop {
             let access_token = self.tokens.access_token(refreshed).await?;
             let mut request = self
                 .request(method.clone(), path)
                 .bearer_auth(&access_token)
-                .timeout(std::time::Duration::from_secs(5));
-            if let Some(body) = body {
-                request = request.json(body);
+                .timeout(std::time::Duration::from_secs(if bytes.is_some() {
+                    60
+                } else {
+                    5
+                }));
+            if let Some(json) = json {
+                request = request.json(json);
+            }
+            if let Some((bytes, content_type)) = &bytes {
+                if !content_type.is_empty() {
+                    request = request.header("content-type", *content_type);
+                }
+                request = request.body(bytes.clone());
             }
             let response = request.send().await?;
+            if response.status() == reqwest::StatusCode::NO_CONTENT {
+                return Ok(Value::Null);
+            }
             match self.ok_json(response).await {
                 Err(ClientError::Server {
                     status: 401, code, ..
