@@ -16551,6 +16551,69 @@ mod donor_estate_print_tests {
         }
     }
 
+    fn plain_join_multi_input_violations(html: &str, cells: &WriterCells) -> Vec<(String, String)> {
+        let tags = input_tags(html);
+        let grouped = grouped_input_indices(&tags);
+        let mut violations = Vec::new();
+        for (writer_key, html_ids) in &cells.joins {
+            for cell_id in html_ids {
+                let Some(indices) = grouped.get(cell_id.as_str()) else {
+                    continue;
+                };
+                if indices.len() < 2 {
+                    continue;
+                }
+                let is_comb = indices.iter().all(|&index| tags[index].slot.is_some());
+                if !is_comb && !splits(&tags, indices) {
+                    violations.push((cell_id.clone(), writer_key.clone()));
+                }
+            }
+        }
+        violations
+    }
+
+    #[test]
+    fn plain_join_multi_input_cells_are_combs_or_one_char_splits() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../html-frozen");
+        let mut slugs: Vec<String> = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                entry
+                    .path()
+                    .join("writer-cells.json")
+                    .exists()
+                    .then(|| entry.file_name().to_string_lossy().into_owned())
+            })
+            .collect();
+        slugs.sort();
+        assert_eq!(slugs.len(), 43);
+        for slug in slugs {
+            let html = bundle(&slug).unwrap().html;
+            let cells = writer_cells(&slug).unwrap();
+            let violations = plain_join_multi_input_violations(html, &cells);
+            if let Some((cell_id, writer_key)) = violations.first() {
+                panic!(
+                    "{slug}: plain join cell {cell_id} (writer key {writer_key}) has 2+ inputs that are neither a comb nor a one-character split"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn two_input_text_cell_with_maxlength_over_one_fails_plain_join_shape_check() {
+        let html = r#"<input type="text" id="p1c1-a" name="p1c1" maxlength="2"><input type="text" id="p1c1-b" name="p1c1" maxlength="2">"#;
+        let mut cells = WriterCells::empty();
+        cells
+            .joins
+            .insert("writer.one".to_string(), vec!["p1c1".to_string()]);
+        let violations = plain_join_multi_input_violations(html, &cells);
+        assert_eq!(
+            violations,
+            vec![("p1c1".to_string(), "writer.one".to_string())]
+        );
+    }
+
     #[test]
     fn two_writer_keys_claiming_one_input_are_found_in_the_map_scan() {
         let html = r#"<input type="text" id="p1c1-i" name="p1c1">"#;
@@ -17455,7 +17518,52 @@ mod donor_estate_print_tests {
             })
             .collect();
         slugs.sort();
-        assert_eq!(slugs.len(), 43, "expected all 43 frozen sheets");
+        assert!(
+            slugs.len() >= 43,
+            "html-frozen must list at least the 43 frozen sheets"
+        );
+        let mut cell_slugs: Vec<String> = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                entry
+                    .path()
+                    .join("writer-cells.json")
+                    .exists()
+                    .then(|| entry.file_name().to_string_lossy().into_owned())
+            })
+            .collect();
+        cell_slugs.sort();
+        let inventory_text = std::fs::read_to_string(format!("{root}/inventory.json")).unwrap();
+        let inventory: serde_json::Value = serde_json::from_str(&inventory_text).unwrap();
+        let mut inventory_slugs: Vec<String> = inventory
+            .get("bundles")
+            .and_then(serde_json::Value::as_array)
+            .expect("html-frozen inventory.json must list bundles")
+            .iter()
+            .filter_map(|bundle| {
+                bundle
+                    .get("frozen_slug")
+                    .and_then(serde_json::Value::as_str)
+            })
+            .map(str::to_owned)
+            .collect();
+        inventory_slugs.sort();
+        inventory_slugs.dedup();
+        let sheets_without_cells: Vec<String> = inventory_slugs
+            .iter()
+            .filter(|slug| !cell_slugs.contains(slug))
+            .cloned()
+            .collect();
+        let cells_without_sheets: Vec<String> = cell_slugs
+            .iter()
+            .filter(|slug| !inventory_slugs.contains(slug))
+            .cloned()
+            .collect();
+        assert!(
+            sheets_without_cells.is_empty() && cells_without_sheets.is_empty(),
+            "html-frozen writer-cells.json files must match inventory.json; sheets without cells: {sheets_without_cells:?}; cells without sheets: {cells_without_sheets:?}"
+        );
         let empty = BTreeMap::new();
         let mut offenders = Vec::new();
         for slug in &slugs {
