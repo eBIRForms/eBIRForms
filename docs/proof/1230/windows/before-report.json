@@ -1,0 +1,52 @@
+{
+ "suite": "canvas-2200t-before-suite",
+ "target": "windows",
+ "started": "20261212-151647",
+ "out": "%USERPROFILE%\\evidence\\2200t-before",
+ "cli_version": "0.5.0",
+ "app_commit": "91a31734",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2200t",
+   "status": "pass",
+   "ms": 193,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-2200t",
+   "status": "pass",
+   "ms": 3764,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2200t-fill.json"
+  },
+  {
+   "name": "sheet-2200t",
+   "status": "pass",
+   "ms": 6780,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2200t-sheet.json"
+  }
+ ]
+}
