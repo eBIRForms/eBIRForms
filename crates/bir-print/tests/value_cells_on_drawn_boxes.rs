@@ -433,7 +433,7 @@ fn every_value_cell_lies_on_its_drawn_box() {
     let mut new = Vec::new();
     let mut found = BTreeSet::new();
     let slugs = sheets();
-    assert_eq!(slugs.len(), 43, "{slugs:?}");
+    assert_eq!(slugs.len(), 44, "{slugs:?}");
     for slug in &slugs {
         for (id, why) in misplaced(slug) {
             if let Some(entry) = known.iter().find(|(s, c)| s == slug && *c == id) {

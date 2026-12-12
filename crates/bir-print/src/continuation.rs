@@ -4213,7 +4213,7 @@ mod tests {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         slugs.sort();
-        assert_eq!(slugs.len(), 43, "expected all 43 forms in html-frozen/");
+        assert_eq!(slugs.len(), 44, "expected all 44 forms in html-frozen/");
 
         let mut failures: Vec<String> = Vec::new();
         let mut checked_schedules = 0usize;
@@ -5077,6 +5077,10 @@ mod tests {
                     .to_print_field_map(),
             ),
             (
+                "2307-2018",
+                form_2307::Form2307Draft::new_from_profile(&profile, 2025, 1).to_print_field_map(),
+            ),
+            (
                 "2550m-2007",
                 form_2550m::Form2550MDraft::new_from_profile(&profile, 2025, 1).to_bir_field_map(),
             ),
@@ -5100,7 +5104,7 @@ mod tests {
                 form_2553::Form2553Draft::new_from_profile(&profile, 2025, 1).to_print_field_map(),
             ),
         ];
-        assert_eq!(forms.len(), 43);
+        assert_eq!(forms.len(), 44);
 
         let truncated = vec![TruncatedEntry {
             page_number: 1,

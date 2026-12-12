@@ -3644,6 +3644,9 @@ pub(crate) fn writer_cells_json(slug: &str) -> Option<&'static str> {
         "1800-2018" => Some(include_str!(
             "../../../html-frozen/1800-2018/writer-cells.json"
         )),
+        "2307-2018" => Some(include_str!(
+            "../../../html-frozen/2307-2018/writer-cells.json"
+        )),
         "1801-2018" => Some(include_str!(
             "../../../html-frozen/1801-2018/writer-cells.json"
         )),
@@ -10012,7 +10015,7 @@ no bundle
             }
         }
         assert_eq!(classed, pinned);
-        assert_eq!(pinned.len(), 272);
+        assert_eq!(pinned.len(), 300);
     }
 
     /// The capitals rule wants `TIN` or `ATC` as a word of its own, and no
@@ -15399,7 +15402,7 @@ no bundle
             }
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
-        assert_eq!(total, 1433, "band boxes");
+        assert_eq!(total, 1523, "band boxes");
         if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
             || bir_core::test_env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
         {
@@ -16471,7 +16474,7 @@ mod donor_estate_print_tests {
             })
             .collect();
         slugs.sort();
-        assert_eq!(slugs.len(), 43);
+        assert_eq!(slugs.len(), 44);
         for slug in slugs {
             let html = bundle(&slug).unwrap().html;
             let cells = writer_cells(&slug).unwrap();
@@ -17392,7 +17395,7 @@ mod donor_estate_print_tests {
             })
             .collect();
         slugs.sort();
-        assert_eq!(slugs.len(), 43, "expected all 43 frozen sheets");
+        assert_eq!(slugs.len(), 44, "expected all 44 frozen sheets");
         let empty = BTreeMap::new();
         let mut offenders = Vec::new();
         for slug in &slugs {
