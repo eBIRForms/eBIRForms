@@ -10,7 +10,7 @@ driver: gpui-agent-cli 0.5.0
 
 ## Capture-label correction (before-fit vs. before-100)
 
-The Linux `before-fit.png` and `before-100.png` were originally committed with their names swapped: the file named `before-fit.png` showed the 100% toolbar state and a 794 px sheet, and the file named `before-100.png` showed fit-width and a 908 px sheet. The after-lane captures were correctly named. The two before files were corrected by renaming only — no capture was retaken or edited. Because the pair composites had been built from the misnamed files, each original pair mixed a before half of one zoom with an after half of the other; `pair-fit.png` and `pair-100.png` were recomposed in this commit from the corrected captures (every panel is pixel-identical to its individual capture, verified). The 400% crop pairs below were derived before the correction from the files as then named, so their before halves came from the fit-width capture; they were not regenerated.
+The Linux `before-fit.png` and `before-100.png` were originally committed with their names swapped: the file named `before-fit.png` showed the 100% toolbar state and a 794 px sheet, and the file named `before-100.png` showed fit-width and a 908 px sheet. The after-lane captures were correctly named. The two before files were corrected by renaming only — no capture was retaken or edited. Because the pair composites had been built from the misnamed files, each original pair mixed a before half of one zoom with an after half of the other; `pair-fit.png` and `pair-100.png` were recomposed in this commit from the corrected captures (every panel is pixel-identical to its individual capture, verified). The 400% crop pairs below were first derived before the correction from the files as then named, so their before halves came from the fit-width capture. They have since been regenerated from the corrected `before-100.png` and `after-100.png` at the same crop rectangles, so both halves of every crop pair are now true-100% imagery at the same zoom.
 
 ## Side-by-side comparison
 
@@ -34,14 +34,14 @@ The Linux `before-fit.png` and `before-100.png` were originally committed with t
 
 ## 400% boxed digit row crops
 
-Every boxed digit row in `before-100.png` vs `after-100.png` was cropped and inspected at 400%:
+Every boxed digit row in `before-100.png` vs `after-100.png` was cropped and inspected at 400%. The crops were regenerated after the capture-label correction above, so in every pair below both halves are true-100% imagery at the same zoom. Unless a note says otherwise, the judgment on each regenerated pair is: same boxes, same values, same positions, no shift — the canvas sheet matches the HTML sheet digit for digit.
 
 ### Item 6 — TIN (`000 | 123 | 453 | 00000`)
 
 ![Item 6 TIN 400% crop pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f84a7c355f44642fe920609e8894911c17c5ff69/docs/proof/1184/crop-item6-tin.png)
 
 - Merging [#1185](https://github.com/eBIRForms/eBIRForms/pull/1185) (`feat/canvas-parser-cell-chrome`) resolved the TIN layout: the four white `.c` boxes (`p1c18`, `p1c20`, `p1c22`, `p1c24`) and three orange `#ffcc99` spacer cells (`p1c19`, `p1c21`, `p1c23`) with `0.72pt #000` inset borders paint over the `.rl` layer, placing `000 | 123 | 453 | 00000` cleanly inside their four groups with no digit under any separator.
-- Note on the bottom comb ticks in Item 6: `html-frozen/2553-1999/index.html` declares `background:linear-gradient(#000,#000) right bottom / 0.72pt 5.94pt no-repeat` on each non-final `.s` slot of `p1c18`/`p1c20`/`p1c22`/`p1c24`. Linux WebKitGTK's print-PDF path dropped those `linear-gradient` ticks in `before-100.png`, while the canvas renderer draws them as declared (2 ticks per 3-digit group and 4 ticks in the 5-digit branch group, none under the orange spacers).
+- Note on the bottom comb ticks in Item 6: `html-frozen/2553-1999/index.html` declares `background:linear-gradient(#000,#000) right bottom / 0.72pt 5.94pt no-repeat` on each non-final `.s` slot of `p1c18`/`p1c20`/`p1c22`/`p1c24`. Linux WebKitGTK's print-PDF path dropped those `linear-gradient` ticks in `before-100.png`, while the canvas renderer draws them as declared (2 ticks per 3-digit group and 4 ticks in the 5-digit branch group, none under the orange spacers). The regenerated same-zoom crop confirms this is a real renderer difference and not a zoom artifact of the original cross-zoom crop: the digits sit in the same boxes at the same positions in both halves, and only the comb ticks differ.
 
 ### Item 7 — RDO Code (`039`)
 
@@ -56,6 +56,10 @@ Every boxed digit row in `before-100.png` vs `after-100.png` was cropped and ins
 ### Item 10 — Telephone Number (`8123456`) and Item 12 — Zip Code (`1100`)
 
 ![Item 10 Telephone and Item 12 Zip Code 400% crop pair](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f84a7c355f44642fe920609e8894911c17c5ff69/docs/proof/1184/crop-item10-12-tel-zip.png)
+
+### Item 8 — Line of Business/Occupation (`SPECIAL ECONOMIC ZONE ENTERPRISE`)
+
+The wrapped two-line value was compared at 400% in `crop-item8-line-of-business.png` (a side-by-side pair rather than stacked): same box, same wrapped value, no shift.
 
 ### Part II — ATC (`14B`–`18B`)
 
