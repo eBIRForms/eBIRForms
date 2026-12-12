@@ -1,0 +1,260 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2200p-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "sheets",
+   "op": "type",
+   "target": "fp-frm2200P:txtPg1I3NoSheets",
+   "text": "4",
+   "key_delay_ms": 40,
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "go-part3",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "sheets"
+   ]
+  },
+  {
+   "id": "part3-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200P:txtPg1P3I17ABalCarriedOver",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part3"
+   ]
+  },
+  {
+   "id": "amt17a",
+   "op": "type",
+   "target": "fp-frm2200P:txtPg1P3I17ABalCarriedOver",
+   "text": "123456.78",
+   "key_delay_ms": 25,
+   "needs": [
+    "part3-ready"
+   ]
+  },
+  {
+   "id": "amt17b",
+   "op": "type",
+   "target": "fp-frm2200P:txtPg1P3I17BCredExciseTax",
+   "text": "23456.78",
+   "key_delay_ms": 25,
+   "needs": [
+    "amt17a"
+   ]
+  },
+  {
+   "id": "go-part5",
+   "op": "click",
+   "target": "fp-nav-5",
+   "needs": [
+    "amt17b"
+   ]
+  },
+  {
+   "id": "part5-ready",
+   "op": "wait_until",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-add",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part5"
+   ]
+  },
+  {
+   "id": "s1-add1",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-add",
+   "needs": [
+    "part5-ready"
+   ]
+  },
+  {
+   "id": "s1-r1-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval1",
+   "timeout_ms": 10000,
+   "needs": [
+    "s1-add1"
+   ]
+  },
+  {
+   "id": "s1-r1",
+   "op": "type",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval1",
+   "text": "CEBU",
+   "key_delay_ms": 15,
+   "needs": [
+    "s1-r1-ready"
+   ]
+  },
+  {
+   "id": "s1-done1",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-done",
+   "needs": [
+    "s1-r1"
+   ]
+  },
+  {
+   "id": "s1-add2",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-add",
+   "needs": [
+    "s1-done1"
+   ]
+  },
+  {
+   "id": "s1-r2-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval2",
+   "timeout_ms": 10000,
+   "needs": [
+    "s1-add2"
+   ]
+  },
+  {
+   "id": "s1-r2",
+   "op": "type",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval2",
+   "text": "CAVITE",
+   "key_delay_ms": 15,
+   "needs": [
+    "s1-r2-ready"
+   ]
+  },
+  {
+   "id": "s1-done2",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-done",
+   "needs": [
+    "s1-r2"
+   ]
+  },
+  {
+   "id": "s1-add3",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-add",
+   "needs": [
+    "s1-done2"
+   ]
+  },
+  {
+   "id": "s1-r3-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval3",
+   "timeout_ms": 10000,
+   "needs": [
+    "s1-add3"
+   ]
+  },
+  {
+   "id": "s1-r3",
+   "op": "type",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval3",
+   "text": "DAVAO",
+   "key_delay_ms": 15,
+   "needs": [
+    "s1-r3-ready"
+   ]
+  },
+  {
+   "id": "s1-done3",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-done",
+   "needs": [
+    "s1-r3"
+   ]
+  },
+  {
+   "id": "s1-add4",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-add",
+   "needs": [
+    "s1-done3"
+   ]
+  },
+  {
+   "id": "s1-r4-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval4",
+   "timeout_ms": 10000,
+   "needs": [
+    "s1-add4"
+   ]
+  },
+  {
+   "id": "s1-r4",
+   "op": "type",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval4",
+   "text": "SUBIC",
+   "key_delay_ms": 15,
+   "needs": [
+    "s1-r4-ready"
+   ]
+  },
+  {
+   "id": "s1-done4",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-done",
+   "needs": [
+    "s1-r4"
+   ]
+  },
+  {
+   "id": "s1-add5",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-add",
+   "needs": [
+    "s1-done4"
+   ]
+  },
+  {
+   "id": "s1-r5-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval5",
+   "timeout_ms": 10000,
+   "needs": [
+    "s1-add5"
+   ]
+  },
+  {
+   "id": "s1-r5",
+   "op": "type",
+   "target": "fp-frm2200P:txtSched1PlaceOfRemoval5",
+   "text": "BATAAN PORT",
+   "key_delay_ms": 15,
+   "needs": [
+    "s1-r5-ready"
+   ]
+  },
+  {
+   "id": "s1-done5",
+   "op": "click",
+   "target": "fp-table-frm2200P:txtSched1PlaceOfRemoval1-done",
+   "needs": [
+    "s1-r5"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 500,
+   "needs": [
+    "s1-done5"
+   ]
+  }
+ ]
+}

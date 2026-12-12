@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "After-port verification for BIR Form 2200p on the native NSH Canvas print preview.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "2200p"
+ },
+ "recipes": [
+  {
+   "name": "setup-2200p",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-2200p",
+   "file": "canvas-2200p-fill.json",
+   "needs_cli": "0.4.1",
+   "required": true
+  },
+  {
+   "name": "sheet-2200p",
+   "file": "canvas-2200p-sheet.json",
+   "required": true
+  },
+  {
+   "name": "guide-2200p",
+   "file": "canvas-2200p-guide.json",
+   "required": true
+  }
+ ]
+}
