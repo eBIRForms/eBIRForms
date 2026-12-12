@@ -1,0 +1,58 @@
+{
+ "suite": "smoke",
+ "target": "ios",
+ "started": "20261212-114924",
+ "out": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-114924",
+ "cli_version": "0.6.0",
+ "app_commit": "bd2e5a36",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261212-114924-998daf7d",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261212-114924-998daf7d/rooms/8e58054aeaca16d49318435dc668e911/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 9022,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 635,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 24081,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  }
+ ]
+}

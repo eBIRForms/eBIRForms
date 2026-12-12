@@ -1,0 +1,14 @@
+2026-12-12T19:47:06.726Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-12T19:47:08.750Z	mock-account	127.0.0.1:3008	listening	2023ms
+2026-12-12T19:47:08.751Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261212-114706-40b10e4d/bir_data.db	started	0ms
+2026-12-12T19:48:49.006Z	wait	window plane	ready	100247ms
+2026-12-12T19:48:49.006Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261212-114706-40b10e4d/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-12T19:48:58.987Z	recipe	sign-in-mock-fresh	pass	9770ms
+2026-12-12T19:48:59.020Z	app.info	info	answered	32ms
+2026-12-12T19:48:59.642Z	recipe	setup-start	pass	621ms
+2026-12-12T19:49:01.109Z	resolve	$tin_field	new-tp-tin	25ms
+2026-12-12T19:49:23.439Z	recipe	sign-up	pass	23798ms
+2026-12-12T19:49:23.776Z	stop	app	stopped	336ms
+2026-12-12T19:49:24.238Z	close	ios	the app stopped on the device	461ms
+2026-12-12T19:49:24.243Z	stop	mock-account	stopped	4ms
+2026-12-12T19:49:24.245Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261212-114706-40b10e4d	mock device store and scratch database removed	0ms
