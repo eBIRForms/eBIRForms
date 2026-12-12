@@ -230,11 +230,54 @@
    ]
   },
   {
+   "id": "sched1a-closed",
+   "op": "wait",
+   "timeout_ms": 350,
+   "needs": [
+    "sched1a-done"
+   ]
+  },
+  {
+   "id": "sched1b-add",
+   "op": "click",
+   "target": "fp-table-frm2000OT:sched1B:txtNameOfCorpStock0-add",
+   "needs": [
+    "sched1a-closed"
+   ]
+  },
+  {
+   "id": "sched1b-ready",
+   "op": "wait_until",
+   "target": "fp-frm2000OT:sched1B:txtNameOfCorpStock0",
+   "timeout_ms": 10000,
+   "needs": [
+    "sched1b-add"
+   ]
+  },
+  {
+   "id": "sched1b-name",
+   "op": "type",
+   "target": "fp-frm2000OT:sched1B:txtNameOfCorpStock0",
+   "text": "NORTHERN LUZON INDUSTRIAL HOLDINGS CORPORATION",
+   "key_delay_ms": 15,
+   "needs": [
+    "sched1b-ready"
+   ]
+  },
+  {
+   "id": "sched1b-done",
+   "op": "click",
+   "target": "fp-table-frm2000OT:sched1B:txtNameOfCorpStock0-done",
+   "needs": [
+    "sched1b-name"
+   ]
+  },
+  {
    "id": "go-part2",
    "op": "click",
    "target": "fp-nav-2",
    "needs": [
-    "sched1a-done"
+    "sched1b-done"
    ]
   },
   {
