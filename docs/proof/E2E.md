@@ -289,6 +289,10 @@ A suite is `agent-recipes/e2e/<name>.json`:
 }
 ```
 
+**Suite keys.**
+- `linux_window`: `"wide"` is the only accepted value. A Linux run then sizes its window to the app's configured
+  desktop default (1440x900 in `nsh/nsh.json`) instead of the narrow 420x844 proof size; absent keeps the narrow size.
+
 **Recipe file fields.**
 - `file`: the same recipe everywhere.
 - `phone` / `desktop`: one per form factor.

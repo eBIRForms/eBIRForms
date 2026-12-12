@@ -5734,6 +5734,7 @@ class NarrowLinuxWindowTests(unittest.TestCase):
         with mock.patch.object(E2E.subprocess, "run", side_effect=fake_run):
             self.assertTrue(E2E.narrow_linux_window(self.log(), report=report))
         self.assertIs(report["window_sized"], True)
+        self.assertEqual(report["window_size"], "420x844")
 
     def test_first_id_failing_tries_the_next(self):
         self.patch_common(self.env())
@@ -5765,9 +5766,75 @@ class NarrowLinuxWindowTests(unittest.TestCase):
             self.assertFalse(E2E.narrow_linux_window(self.log(), report=report))
         self.assertIn("would not take", report["window_sized"])
 
-    def test_the_call_site_is_guarded_to_linux_launches(self):
+    def test_wide_geometry_accepts_the_same_frame_allowance(self):
+        self.patch_common(self.env())
+        seen = []
+        def fake_run(cmd, **kwargs):
+            seen.append(cmd)
+            if "search" in cmd:
+                return self.run_result("123\n")
+            if "windowsize" in cmd:
+                return self.run_result("")
+            return self.run_result("  Geometry: 1488x948\n")
+        with mock.patch.object(E2E.subprocess, "run", side_effect=fake_run):
+            self.assertTrue(E2E.narrow_linux_window(self.log(), width=1440, height=900, report={}))
+        resize = next(cmd for cmd in seen if "windowsize" in cmd)
+        self.assertEqual(resize[-2:], ["1440", "900"])
+
+    def test_linux_window_key_validates_wide_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "shot.wants", "wait_until gate-start --timeout-ms 100\n")
+            cases = (("absent", None, False), ("wide", "wide", False), ("narrow", "narrow", True),
+                     ("dimensions", "1440x900", True), ("boolean", True, True))
+            for label, value, refused in cases:
+                with self.subTest(label=label):
+                    suite = suite_of(folder, [{"name": "shot", "file": "shot.wants"}])
+                    if label != "absent":
+                        suite["linux_window"] = value
+                    problems = E2E.check_suite(suite)
+                    if refused:
+                        self.assertIn('suite "linux_window" may only be "wide"', problems)
+                    else:
+                        self.assertEqual(problems, [])
+
+    def test_linux_window_size_defaults_narrow_and_wide_uses_the_app_default(self):
+        config = json.loads((ROOT / "nsh" / "nsh.json").read_text(encoding="utf-8"))
+        configured = (config["window"]["defaultSize"]["width"], config["window"]["defaultSize"]["height"])
+        self.assertEqual(configured, (1440, 900))
+        self.assertEqual(E2E.linux_window_size({}), (420, 844))
+        self.assertEqual(E2E.linux_window_size({"linux_window": "wide"}), configured)
+
+    def test_maybe_size_linux_window_dispatches_only_linux_launches(self):
+        calls = []
+        def fake_size(log, width, height, report=None):
+            calls.append((width, height, report))
+            return True
+        with mock.patch.object(E2E, "narrow_linux_window", fake_size):
+            report = {}
+            args = SimpleNamespace(target="linux", no_launch=False)
+            self.assertTrue(E2E.maybe_size_linux_window(args, {"linux_window": "wide"}, self.log(), report))
+            self.assertEqual(calls, [(1440, 900, report)])
+            calls.clear()
+            self.assertTrue(E2E.maybe_size_linux_window(args, {}, self.log(), report))
+            self.assertEqual(calls, [(420, 844, report)])
+            calls.clear()
+            for target, no_launch in (("macos", False), ("windows", False), ("linux", True)):
+                with self.subTest(target=target, no_launch=no_launch):
+                    skipped = SimpleNamespace(target=target, no_launch=no_launch)
+                    self.assertFalse(E2E.maybe_size_linux_window(skipped, {"linux_window": "wide"}, self.log(), report))
+            self.assertEqual(calls, [])
+
+    def test_window_summary_note_names_the_size(self):
+        self.assertEqual(E2E.window_summary_note({"window_size": "1440x900", "window_sized": True}),
+                         ". Window 1440x900")
+        self.assertEqual(E2E.window_summary_note({"window_size": "420x844", "window_sized": "skipped: DISPLAY is not set"}),
+                         ". Window 420x844 sizing: skipped: DISPLAY is not set")
+        self.assertEqual(E2E.window_summary_note({"window_sized": "skipped: DISPLAY is not set"}),
+                         ". Window sizing: skipped: DISPLAY is not set")
+        self.assertEqual(E2E.window_summary_note({}), "")
+
+    def test_the_call_site_uses_suite_window_dispatch(self):
         text = (ROOT / "scripts" / "e2e" / "runner.py").read_text(encoding="utf-8")
-        guard = 'if args.target == "linux" and not args.no_launch:\n            narrow_linux_window(log, report=header)'
-        self.assertIn(guard, text)
+        self.assertIn("maybe_size_linux_window(args, suite, log, header)", text)
 
 
