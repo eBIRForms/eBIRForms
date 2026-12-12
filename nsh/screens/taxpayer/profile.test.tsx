@@ -31,6 +31,19 @@ test("desktop: the header names the taxpayer, copies the TIN, and the tabs count
   await app.waitFor("id:new-return");
 });
 
+test("desktop: a failed verification retry shows only on its own taxpayer", async () => {
+  const app = await desk({ peer: true, verificationFailure: true });
+  await app.waitFor("id:tp-page-profile");
+  await app.waitFor("id:tp-verification-failure");
+  await app.press("id:context-pill");
+  await app.press("id:panel-tp-000111233");
+  await app.waitFor("text:Sample Person");
+  await app.waitFor("id:tp-verification-failure", { state: "gone" });
+  await app.press("id:panel-tp-000123453");
+  await app.waitFor("text:Juana Santos");
+  await app.waitFor("id:tp-verification-failure");
+});
+
 test("desktop: editing the taxpayer saves the name, shows a bad date once left, and moves the TIN", async () => {
   const app = await desk();
   await app.waitFor("id:tp-sec-taxpayer-edit");
@@ -234,9 +247,9 @@ test("desktop: archive, unarchive, and delete after a second press", async () =>
   await app.press("id:tp-archive-btn");
   await app.waitFor("text:Juana Santos is back in new work.");
   await app.press("id:tp-delete-btn");
-  await app.waitFor("text:Every branch and return goes. This cannot be undone");
+  await app.waitFor("text:Every branch and return on this device goes. This cannot be undone. The TIN stays on your Buwiz account");
   await app.press("id:tp-delete-cancel");
-  await app.waitFor("text:Removes it and every branch and return");
+  await app.waitFor("text:Removes it and every branch and return on this device");
   await app.press("id:tp-delete-btn");
   await app.press("id:tp-delete-btn");
   await app.waitFor("text:Juana Santos deleted.");
