@@ -27,6 +27,8 @@ import { createDemoTaxpayer, installFakeTins } from "./bir/testing";
 import { app } from "./shell/app";
 import { Shell } from "./shell/Shell";
 import { store } from "./shell/store";
+import { refreshAccessRequests } from "./screens/home/requests";
+import { refreshTins } from "./screens/taxpayer/tins";
 
 interface Params {
   demo?: boolean;
@@ -45,7 +47,7 @@ interface Params {
   lateDraft?: boolean;
   readout?: boolean;
   /** Open Ask-to-file requests: one, three, one whose masked TIN matches no single row, or a read that fails. */
-  requests?: "one" | "three" | "ambiguous" | "error";
+  requests?: "one" | "three" | "ambiguous" | "error" | "switch";
   /** The sentence answer_access_request throws. */
   requestError?: string;
   start?: string;
@@ -161,17 +163,34 @@ function requestRows(kind: NonNullable<Params["requests"]>): import("./bir").Acc
   if (kind === "three") return [one("ask-1", "asker-one@example.test"), one("ask-2", "asker-two@example.test"), one("ask-3", "asker-three@example.test")];
   if (kind === "ambiguous") return [one("ask-1", "asker-one@example.test", false)];
   if (kind === "one") return [one("ask-1", "asker-one@example.test")];
+  if (kind === "switch") return [one("ask-old", "old-owner-asker@example.test")];
   return [];
 }
 
-function installRequestFixture(p: Params, readout: (line: string) => void): void {
+function installRequestFixture(p: Params, readout: (line: string) => void): { reread: () => void; switchOwner: () => void; resolveNext: () => void } {
   installFakeTins(bir as unknown as Record<string, unknown>, "activated", undefined, () => {});
   const fake = bir as unknown as Record<string, unknown>;
   let rows = requestRows(p.requests ?? "one");
+  const switchedRows = rows.map((row, index) => ({ ...row, id: `ask-new-${index + 1}`, requester_email: `new-owner-asker-${index + 1}@example.test` }));
+  let owner = "owner-a";
+  let deferNext = false;
+  const pending: Array<() => void> = [];
+  if (p.requests === "switch") {
+    const status = fake.cloud_account_status as () => Record<string, unknown>;
+    fake.cloud_account_status = () => ({ ...status(), email: `${owner}@example.test`, user_id: owner });
+  }
   fake.account_access_requests = async () => {
     readout("account_access_requests()");
     if (p.requests === "error") throw new Error("Buwiz can't be reached.");
-    return { requests: rows };
+    if (p.requests === "switch") {
+      const answeringOwner = owner;
+      const answerRows = answeringOwner === "owner-a" ? rows : switchedRows;
+      if (deferNext) {
+        deferNext = false;
+        return await new Promise((resolve) => pending.push(() => resolve({ requests: answerRows })));
+      }
+    }
+    return { requests: p.requests === "switch" && owner !== "owner-a" ? switchedRows : rows };
   };
   fake.answer_access_request = async (id: string, answer: "decline" | "view" | "file") => {
     readout(`answer_access_request(${id},${answer})`);
@@ -181,6 +200,17 @@ function installRequestFixture(p: Params, readout: (line: string) => void): void
     }
     rows = rows.filter((row) => row.id !== id);
     return { id, tax_profile_id: `${id}-asker-row`, state: answer === "decline" ? "declined" : answer, asked_at: 1, answered_at: 2 };
+  };
+  return {
+    reread: () => {
+      deferNext = true;
+      void refreshAccessRequests();
+    },
+    switchOwner: () => {
+      owner = "owner-b";
+      deferNext = true;
+    },
+    resolveNext: () => pending.shift()?.(),
   };
 }
 
@@ -193,7 +223,7 @@ function Demo() {
   }
   else ready.set(true);
   const requestCalls = signal<string[]>([]);
-  if (p.requests) installRequestFixture(p, (line) => requestCalls.set([...requestCalls(), line]));
+  const requestFixture = p.requests ? installRequestFixture(p, (line) => requestCalls.set([...requestCalls(), line])) : null;
   // The generated queued row joins the real filed list once the frame is up (the first look at a database is not news).
   if (p.queued) {
     effect(() => {
@@ -213,6 +243,24 @@ function Demo() {
       <If when={p.lateDraft}>
         <View class="absolute top-0 right-0">
           <AppButton testID="demo-save-draft" label="Save a draft" size="sm" onPress={() => void saveReturn("00012345300000", p.year ?? new Date().getFullYear(), 1)} />
+        </View>
+      </If>
+      <If when={p.requests === "switch"}>
+        <View class="absolute top-0 right-0 flex-row gap-1">
+          <AppButton testID="demo-reread-requests" label="Reread" size="sm" onPress={() => requestFixture?.reread()} />
+          <AppButton
+            testID="demo-switch-owner"
+            label="Switch"
+            size="sm"
+            onPress={() => {
+              requestFixture?.switchOwner();
+              void (async () => {
+                await refreshTins(0);
+                await refreshAccessRequests();
+              })();
+            }}
+          />
+          <AppButton testID="demo-resolve-request" label="Resolve" size="sm" onPress={() => requestFixture?.resolveNext()} />
         </View>
       </If>
       <View class="absolute top-0 left-0" style={{ pointerEvents: "none", opacity: 0 }}>

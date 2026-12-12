@@ -63,7 +63,7 @@ export function createDemoTaxpayer(): Taxpayer {
 }
 
 /** The canned TIN-list variants of the tins fixtures (D2 tests). */
-export type FakeTinsKind = "activated" | "pending" | "fix" | "unverified" | "paused" | "rejected" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error" | "share_can_ask" | "share_asked" | "share_declined" | "share_view" | "share_full" | "share_held" | "share_held_ready" | "share_ended";
+export type FakeTinsKind = "activated" | "pending" | "fix" | "unverified" | "paused" | "rejected" | "not_activated" | "activated_cannot_send" | "test" | "stale" | "multi" | "incomplete" | "error" | "share_can_ask" | "share_asked" | "share_declined" | "share_view" | "share_full" | "share_held" | "share_held_ready" | "share_ended";
 
 /** The refusal fake activate_tin throws (the host's own sentences), or "ok" for the added row. */
 export type FakeActivateKind = "ok" | "bad_tin" | "name_missing" | "name_too_long" | "bad_request" | "forbidden" | "test_tin" | "tin_already_active" | "tin_already_added" | "claim_already_pending" | "too_many_unverified" | "rate_limited" | "other";
@@ -180,6 +180,7 @@ export function installFakeTins(
     const sharing = shareRows(k);
     if (sharing) return sharing;
     if (k === "activated") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, can_send: true }];
+    if (k === "activated_cannot_send") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, can_send: false }];
     if (k === "pending") return [{ ...base, ...serverRow, server_status: "pending", state: "pending", message: "Buwiz is verifying this TIN. It usually takes a day." }];
     if (k === "fix") return [{ ...base, ...serverRow, server_status: "needs_fix", state: "fix", message: "The registered name does not match. Check it on your account.", action_url: "https://account.buwiz.example.test/tins/fix/1" }];
     if (k === "unverified") return [{ ...base, ...serverRow, server_status: "unverified", state: "fix", message: "Not verified. Verify it with its papers to send returns.", action_url: "https://account.buwiz.example.test/tins/verify/1" }];

@@ -74,7 +74,7 @@ export function takeAccountSiteOpened(): boolean {
 let owner: string | null | undefined = undefined;
 
 /** Who the account list belongs to now (a local read, never the network): the user id, the email, null signed out. */
-function currentOwner(): string | null {
+export function currentOwner(): string | null {
   try {
     const status = bir.cloud_account_status();
     return status.signed_in ? status.user_id || status.email || "signed-in" : null;

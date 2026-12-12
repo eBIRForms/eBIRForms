@@ -2247,7 +2247,7 @@ fn listed_row(
         "tin_masked": format!("***-***-{}-{}", &claim.root[6..], claim.branch),
         "registered_name": claim.registered_name,
         "activated_at": if file_standing {
-            sharing.owner_activated_at.or(Some(unix_now()))
+            sharing.owner_activated_at
         } else {
             claim.activated_at.filter(|_| matches!(claim.state, TinState::Approved | TinState::Paused))
         },
@@ -2626,7 +2626,7 @@ fn my_invites(r: &Request, state: &mut State) -> Response {
 // ---------- sharing: Ask to file and the owner's answers ----------
 
 fn sharing_rate_limited(seconds: u64) -> Response {
-    let minutes = (seconds.max(1) + 59) / 60;
+    let minutes = seconds.max(1).div_ceil(60);
     let unit = if minutes == 1 { "minute" } else { "minutes" };
     let mut refused = api_error(
         429,
@@ -2699,11 +2699,11 @@ fn new_access_ask(
     owner_account: &str,
     asker_account: &str,
     asker_profile_id: &str,
-    root: &str,
-    branch: &str,
+    tin: (&str, &str),
     ask_state: &str,
     answered_at: Option<i64>,
 ) -> AccessAsk {
+    let (root, branch) = tin;
     if let Some(ask) = state
         .asks
         .iter_mut()
@@ -2872,8 +2872,7 @@ fn create_access_request(r: &Request, state: &mut State, id: &str) -> Response {
         &owner.account,
         &account,
         &claim.id,
-        &claim.root,
-        &claim.branch,
+        (&claim.root, &claim.branch),
         "open",
         None,
     );
@@ -3067,8 +3066,7 @@ fn test_sharing(r: &Request, state: &mut State) -> Response {
                 &account,
                 &asker_account,
                 &asker_profile,
-                &root,
-                &branch,
+                (&root, &branch),
                 "open",
                 None,
             );
@@ -3129,8 +3127,7 @@ fn test_sharing(r: &Request, state: &mut State) -> Response {
                 &owner_account,
                 &account,
                 &caller.id,
-                &root,
-                &branch,
+                (&root, &branch),
                 ask_state,
                 answered_at,
             );
@@ -5304,6 +5301,40 @@ mod tests {
 
         fn key(tin: &str) -> TinKey {
             TinKey::parse(tin).unwrap()
+        }
+
+        /// A file share takes the owner row's activation time exactly; when
+        /// the owner row has none, the answer is null, not the read's own time.
+        #[test]
+        fn file_share_without_owner_activation_time_keeps_it_null() {
+            let claim = Claim {
+                id: "asker-row".into(),
+                account: "asker-account".into(),
+                kind: "personal".into(),
+                root: "000123453".into(),
+                branch: "00000".into(),
+                registered_name: "SHARED TIN".into(),
+                state: TinState::Unverified,
+                activated_at: None,
+                documents: Vec::new(),
+                fix_changed: false,
+            };
+            let sharing = SharingRow {
+                access_request: None,
+                shared: Some(ShareGrant {
+                    id: "share-1".into(),
+                    owner_account: "owner-account".into(),
+                    grantee_account: "asker-account".into(),
+                    root: "000123453".into(),
+                    branch: "00000".into(),
+                    role: "file".into(),
+                    since: 10,
+                }),
+                owner_state: Some(TinState::Approved),
+                owner_activated_at: None,
+            };
+            let row = listed_row(&claim, true, "http://account.test", false, false, sharing);
+            assert!(row["activated_at"].is_null(), "{row}");
         }
 
         /// One TIN in every state, and two test TINs. Each row's `next` agrees with `action` and `can_send` (the

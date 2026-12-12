@@ -145,7 +145,7 @@ pub enum ShareError {
     #[error("Sign in to Buwiz again.")]
     SignedOut,
     /// Any other answer; `message` is the server's and is not shown.
-    #[error("Buwiz could not do this ({code}).")]
+    #[error("Buwiz could not do this.")]
     Other { code: String, message: String },
 }
 
@@ -636,10 +636,10 @@ mod tests {
         let body = json!({"error":{"code":"strange_code","message":"server words"}});
         let (url, _) = serve(move |_| Answer::json(418, &body));
         let app = submitter(&url, true, Vec::new());
-        assert_eq!(
-            app.access_requests().await.unwrap_err().to_string(),
-            "Buwiz could not do this (strange_code)."
-        );
+        let error = app.access_requests().await.unwrap_err();
+        assert_eq!(error.to_string(), "Buwiz could not do this.");
+        assert_eq!(error.code(), "strange_code");
+        assert_eq!(format!("{error:?}"), "Other(strange_code)");
         let signed_out = submitter(&url, false, Vec::new());
         assert_eq!(
             signed_out.access_requests().await.unwrap_err().to_string(),

@@ -414,6 +414,28 @@ test("desktop: an answer refusal toasts the server's sentence; a gone request le
   expect(gone.shows("label:This request is no longer open.")).toBe(true);
 }, 90_000);
 
+
+test("desktop: switching owners hides the old open asks before the new read and drops its late answer", async () => {
+  const app = await open(ENTRY, { ...WIDE, ...asking({ requests: "switch", year: HOME_YEAR }) });
+  await app.waitFor("id:home-request-ask-old", { timeout: 30000 });
+  expect(app.texts()).toContain("old-owner-asker@example.test");
+
+  await app.press("id:demo-reread-requests");
+  await app.waitUntil(() => requestCalls(app).filter((line) => line === "account_access_requests()").length >= 2, { timeout: 10000 });
+  await app.press("id:demo-switch-owner");
+  await app.waitUntil(() => !app.shows("id:home-request-ask-old"), { timeout: 10000 });
+  expect(app.texts()).not.toContain("old-owner-asker@example.test");
+  expect(app.shows("id:home-requests")).toBe(false);
+
+  // The first Resolve answers the old owner's delayed read; the second answers the new owner's read.
+  await app.press("id:demo-resolve-request");
+  await app.press("id:demo-resolve-request");
+  await app.waitFor("id:home-request-ask-new-1", { timeout: 10000 });
+  expect(app.texts()).toContain("new-owner-asker-1@example.test");
+  expect(app.texts()).not.toContain("old-owner-asker@example.test");
+  expect(app.shows("id:home-request-ask-old")).toBe(false);
+}, 60_000);
+
 test("desktop: a failed request read hides the section", async () => {
   const app = await open(ENTRY, { ...WIDE, ...asking({ requests: "error", year: HOME_YEAR }) });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });

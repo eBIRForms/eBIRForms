@@ -317,6 +317,40 @@ test("desktop: a press that stops before the account read still clears the old d
   expect(app.shows("id:fp-queue-drop")).toBe(false);
 }, 40_000);
 
+
+test("desktop: a TIN another account verified says so, not that it is not activated", async () => {
+  const app = await pageAndQueue("share_can_ask");
+  await queueToGate(app);
+  await app.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(app.texts()).toContain("Verified by another account");
+  expect(app.texts()).toContain("Another Buwiz account verified this TIN. You can still prepare and print. To send returns, ask its owner.");
+  expect(app.texts()).not.toContain("This TIN is not activated");
+}, 40_000);
+
+test("desktop: an open or declined ask says what happened to it", async () => {
+  const asked = await pageAndQueue("share_asked");
+  await queueToGate(asked);
+  await asked.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(asked.texts()).toContain("Asked to file");
+  expect(asked.texts()).toContain("Waiting for the owner's answer.");
+  expect(asked.texts()).not.toContain("This TIN is not activated");
+
+  const declined = await pageAndQueue("share_declined");
+  await queueToGate(declined);
+  await declined.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(declined.texts()).toContain("The owner declined");
+  expect(declined.texts().some((line) => line.startsWith("You can ask again on "))).toBe(true);
+  expect(declined.texts()).not.toContain("This TIN is not activated");
+}, 60_000);
+
+test("desktop: an activated row that cannot send says so truthfully", async () => {
+  const app = await pageAndQueue("activated_cannot_send");
+  await queueToGate(app);
+  await app.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(app.texts()).toContain("You can't file for this TIN right now");
+  expect(app.texts()).not.toContain("This TIN is not activated");
+}, 40_000);
+
 test("desktop: view only blocks Queue with the share sentence and queues nothing", async () => {
   const app = await pageAndQueue("share_view");
   await queueToGate(app);

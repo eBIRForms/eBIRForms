@@ -22,6 +22,7 @@
 import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
+import { isoDate } from "../../lib/dates";
 import type { SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
 import {
@@ -113,7 +114,7 @@ function sendKey(send: SendState | null | undefined): string {
   return send ? [send.stage, send.line, send.code, send.next_try_at, send.can_resolve].join("\u001f") : "none";
 }
 
-function tinBlockedCopy(row: { state: string; share: string; share_note: string | null }): { title: string; text: string | null; shared: boolean } {
+function tinBlockedCopy(row: { state: string; share: string; share_note: string | null; ask_again_at: number | null }): { title: string; text: string | null; shared: boolean } {
   if (row.share === "view") {
     return {
       title: "You can't file for this TIN",
@@ -133,6 +134,34 @@ function tinBlockedCopy(row: { state: string; share: string; share_note: string 
       title: "You can't file for this TIN",
       text: row.share_note ?? "Sharing of this TIN with your account has ended.",
       shared: true,
+    };
+  }
+  if (row.share === "can_ask") {
+    return {
+      title: "Verified by another account",
+      text: "Another Buwiz account verified this TIN. You can still prepare and print. To send returns, ask its owner.",
+      shared: false,
+    };
+  }
+  if (row.share === "asked") {
+    return {
+      title: "Asked to file",
+      text: "Waiting for the owner's answer.",
+      shared: false,
+    };
+  }
+  if (row.share === "declined") {
+    return {
+      title: "The owner declined",
+      text: row.ask_again_at ? `You can ask again on ${isoDate(new Date(row.ask_again_at * 1000))}.` : "You can ask again later.",
+      shared: false,
+    };
+  }
+  if (row.state === "activated") {
+    return {
+      title: "You can't file for this TIN right now",
+      text: null,
+      shared: false,
     };
   }
   return {
