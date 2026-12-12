@@ -850,9 +850,12 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
             "svg" => {
                 stack.push(Frame::blank(Kind::Svg, current_sheet(&stack), current_page(&stack)));
             }
-            "rect" => emit_rule(&mut doc, &stack, false, &list),
-            "path" => emit_rule(&mut doc, &stack, false, &list),
-            "image" => emit_rule(&mut doc, &stack, true, &list),
+            "rect" | "path" | "image" => {
+                emit_rule(&mut doc, &stack, name == "image", &list);
+                if !tag.ends_with("/>") {
+                    stack.push(Frame::blank(Kind::Other, current_sheet(&stack), current_page(&stack)));
+                }
+            }
             "div" => open_div(&mut doc, &mut stack, &list, sheet_w, sheet_h, pad_top, &fit),
             "span" => open_span(&mut stack, &list),
             _ => {
@@ -1975,4 +1978,29 @@ mod tests {
         assert!(fields[1].wrap);
     }
 
+    #[test]
+    fn parses_2200t_whole_with_filled_values() {
+        let mut values = std::collections::BTreeMap::new();
+        values.insert("frm2200Tv2020:tinA".into(), "000".into());
+        values.insert("frm2200Tv2020:tinB".into(), "123".into());
+        values.insert("frm2200Tv2020:tinC".into(), "453".into());
+        values.insert("frm2200Tv2020:branchCode".into(), "00000".into());
+        values.insert("frm2200Tv2020:rdoCode".into(), "039".into());
+        values.insert("frm2200Tv2020:registeredName".into(), "JUANA SANTOS".into());
+        values.insert("frm2200Tv2020:registeredAddress".into(), "QUEZON CITY".into());
+        values.insert("frm2200Tv2020:zipCode".into(), "1100".into());
+        values.insert("frm2200Tv2020:txtSheets".into(), "4".into());
+        values.insert("frm2200Tv2020:txtLess_Balance".into(), "123456.78".into());
+        values.insert("frm2200Tv2020:txtLess_Excise".into(), "23456.78".into());
+        let html = bir_print::frozen_html::filled_document("2200t-2020", &values)
+            .expect("2200t filled_document");
+        let html = bir_app_api::static_html::staticize(
+            &bir_app_api::print_sheet::prepare_html_for("2200t-2020", &html, true),
+        );
+        let doc = parse(&html);
+        assert_eq!(doc.unread, None, "2200T has unread elements: {:?}", doc.unread);
+        assert_eq!(doc.sheets.len(), 3, "expected 3 sheets for 2200T");
+        assert!(doc.sheets.iter().all(|s| !s.flow));
+        assert!(doc.sheets.iter().all(|s| s.pages.len() == 1));
+    }
 }
