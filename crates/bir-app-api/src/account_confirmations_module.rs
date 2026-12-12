@@ -270,11 +270,6 @@ fn write_confirmation_preview(row: &AccountConfirmation, raw: &[u8]) -> HostResu
     crate::bir_module::write_preview_private(&path, html.as_bytes()).map_err(host_error)?;
     let key = format!("account-confirmation-{}", row.id);
     crate::hooks::hooks().print_preview_request(path.clone(), "BIR confirmation".to_owned(), key);
-    if let Err(error) = std::fs::remove_file(&path)
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        tracing::warn!(path = %path.display(), %error, "confirmation preview source not removed");
-    }
     Ok(HostObject::new()
         .field("path", path.display().to_string())
         .into())
@@ -418,6 +413,35 @@ mod tests {
             "{html}"
         );
     }
+    #[test]
+    fn the_returned_confirmation_preview_path_exists() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let raw = concat!(
+            "From: BIR <ebirforms-noreply@bir.gov.ph>\r\n",
+            "To: filer@example.test\r\n",
+            "Subject: Tax Return Receipt Confirmation\r\n",
+            "MIME-Version: 1.0\r\n",
+            "Content-Type: text/plain; charset=utf-8\r\n",
+            "\r\n",
+            "File name: x.xml\r\n",
+        )
+        .as_bytes();
+        let opened = write_confirmation_preview(&row(), raw).expect("preview");
+        let path = std::path::PathBuf::from(
+            opened
+                .get("path")
+                .and_then(|value| value.as_str())
+                .expect("path"),
+        );
+        assert!(
+            path.exists(),
+            "the returned preview path must exist: {path:?}"
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
     #[test]
     fn a_rate_limited_raw_download_names_the_retry_time() {
         let error = bir_core::bir_submit::ClientError::NotATry {
