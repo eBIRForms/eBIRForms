@@ -80,3 +80,11 @@ Four distinct cell kinds pressed on `print-sheet-1` with Form guide enabled, eac
 - Amounts Part II (Items 19–21): ![0605 amounts 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/d41248a3419571d80c4b389d158cff3ae63b8b1b/docs/proof/1187/crop-amounts.png)
 
 Inspection of all five 400% crops: every digit sits in the matching group, none under a separator, and Items 1–8, 10 (RDO), 14 (Tel), 16 (ZIP), and 19–21 (amounts) match HTML tick-for-tick. On Item 9 (TIN), `html-frozen/0605-1999/index.html` defines `background:linear-gradient(#000,#000) right bottom / 0.72pt 5.76pt no-repeat` comb ticks on `.s` slots; Canvas renders those ticks (via #1185) while the Linux WebKitGTK HTML picture drops them at 100% zoom.
+
+## 400% two-line split crop (#1202, HTML left, Canvas right)
+
+- **Box**: Item 12 Line of Business/Occupation (`frm0605:txtLineBus`, `p1c33`, `158.4pt × 18.96pt`)
+- **Value**: `RETAIL TRADE AND GENERAL MERCHANDISE SERVICES`
+- **Observation**: Merged `origin/feat/canvas-field-lines` (#1202) and retook BEFORE (3/3 pass) and AFTER (4/4 pass). Both HTML and Canvas wrap the value identically onto two lines (`RETAIL TRADE AND GENERAL` / `MERCHANDISE SERVICES`) at the same line height and position with zero clipping.
+
+![0605 Item 12 two-line split 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/23827c79c41e205aac0507ad4b0e36cfba1554cd/docs/proof/1187/crop-split-item12.png)
