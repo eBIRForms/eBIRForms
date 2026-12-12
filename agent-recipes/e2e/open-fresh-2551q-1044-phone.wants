@@ -1,0 +1,10 @@
+# #1044, phone: New return > 2551Q in Q3 (a fixed period, never the queued proof return's Q2), so the pending
+# amount's draft can be told apart from the proof return whatever the default period is.
+click nb-new
+wait_until new-return-2551Q --timeout-ms 5000 --screenshot
+click new-return-2551Q
+click new-return-period-trigger
+wait_until new-return-period-opt-3 --timeout-ms 5000
+click new-return-period-opt-3
+click new-return-open
+wait_until form-page --timeout-ms 20000 --screenshot

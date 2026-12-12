@@ -1,4 +1,4 @@
-# #1044: a fresh default-period 2551Q (the queued proof return is Q2) holds a money amount with the keys still in
+# #1044: the fresh Q3 2551Q (the queued proof return is Q2) holds a money amount with the keys still in
 # its box. Nothing leaves the box before the mock server ends the session.
 scroll form-scroll --dy 400
 click fp-nav-2
