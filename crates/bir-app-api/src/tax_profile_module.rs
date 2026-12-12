@@ -6021,11 +6021,6 @@ mod tests {
         });
     }
 
-    /// The epoch is checked again after the room lock is held, immediately
-    /// before sync writes: a session change in that gap leaves the room
-    /// untouched. This uses the real AccountTokens wiring, not the fixed-token
-    /// tests' epoch exemption.
-    #[test]
     /// A details edit round-trips end to end: the save enqueues, the drain's
     /// PUT reaches the account, the outbox empties and the profile reads as
     /// saved. The drain runs its token work inside the send's context exactly
@@ -6160,6 +6155,11 @@ mod tests {
         );
     }
 
+    /// The epoch is checked again after the room lock is held, immediately
+    /// before sync writes: a session change in that gap leaves the room
+    /// untouched. This uses the real AccountTokens wiring, not the fixed-token
+    /// tests' epoch exemption.
+    #[test]
     fn account_tins_rechecks_the_epoch_under_the_room_lock_before_sync_writes() {
         use bir_core::mock_account::{MockAccount, MockOptions, TinState};
         let _turn = crate::session::test_turn();
