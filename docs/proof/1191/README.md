@@ -71,3 +71,11 @@ Every digit, negative sign, separator, decimal dot, and comb tick matches HTML a
 
 - [Animated GIF](https://raw.githubusercontent.com/eBIRForms/eBIRForms/11d1e487d4d6b8895fb53aa481354d4bd80d4e2b/canvas-1601eq-tour.gif)
 - [MP4 video](https://raw.githubusercontent.com/eBIRForms/eBIRForms/11d1e487d4d6b8895fb53aa481354d4bd80d4e2b/canvas-1601eq-tour.mp4)
+
+## Multi-line field check (#1202)
+
+Merged `origin/feat/canvas-field-lines` (#1202) and re-ran `canvas-1601eq-suite` on Linux (4/4 pass). BIR Form 1601EQ has no editable splittable plain-text box ≥ 15.55 pt (`frm1601EQ:txtTaxRate1`–`6` in `p1c53`/`p1c62`/`p1c71`/`p1c80`/`p1c89`/`p1c98` are read-only numeric ATC rates; all other ≥ 15.55 pt boxes on the sheet are character combs):
+
+- Tax Agent Accreditation No./ Attorney's Roll No. (`txtTaxAgentNo`, `p1c164`): `"kind": "hidden"` under `"1601EQ"` in `forms/schema-overrides.json`, filed blank, so it never holds a multi-line value.
+- Date of Issue (`txtDateIssue`, `p1c166`): `"kind": "hidden"` under `"1601EQ"` in `forms/schema-overrides.json`, filed blank, so it never holds a multi-line value.
+- Date of Expiry (`txtDateExpiry`, `p1c168`): `"kind": "hidden"` under `"1601EQ"` in `forms/schema-overrides.json`, filed blank, so it never holds a multi-line value.
