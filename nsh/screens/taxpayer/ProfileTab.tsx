@@ -20,6 +20,8 @@ import { askClientPinRemove, askClientPinWrite, cancelClientPinWrite, clientHand
 import { canRemove, deleteTaxpayer, setGrant, setSectionOpen, shared, toggleArchive } from "./actions";
 import { ReplaceBanner } from "./Banners";
 import { VerificationActionCard, VerificationFailureCard, VerificationStatusCard } from "./VerificationStatus";
+import { copySentence } from "./copy";
+import { openAction } from "./TinChip";
 import { FactsBody, factsSummary } from "./Facts";
 import { InboxBody } from "./Inbox";
 import {
@@ -143,6 +145,20 @@ function AddressRead() {
       </FieldGrid>
       <If when={b()?.confirmation_email}>
         <Text variant="meta" tone="fg3" testID="tp-confirmation-email-note" class="mt-2">The BIR&apos;s confirmations for this TIN&apos;s returns arrive at this address.</Text>
+      </If>
+      <If when={b()?.copy}>
+        <View testID="tp-copy-state" class="mt-3 gap-2">
+          <Text variant="label" tone="fg2" testID="tp-copy-state-label">Copy of BIR confirmations</Text>
+          <Text variant="meta" tone="fg3" testID="tp-copy-state-words">{copySentence(b()?.copy)}</Text>
+          <View class="flex-row">
+            <AppButton
+              testID="tp-copy-my-tins"
+              label="Change on My TINs"
+              size="sm"
+              onPress={() => openAction(b()?.copy_my_tins_url ?? "")}
+            />
+          </View>
+        </View>
       </If>
     </View>
   );

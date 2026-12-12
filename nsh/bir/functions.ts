@@ -556,6 +556,7 @@ export type {
   ClientHandoffState,
   BranchFieldName,
   BranchFacts,
+  TinCopyState,
   Branch,
   Taxpayer,
   NewTaxpayerInput,

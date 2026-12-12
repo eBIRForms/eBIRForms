@@ -39,6 +39,10 @@ export interface BranchFacts {
     phone: string;
     email: string;
 }
+export type TinCopyState =
+    | { state: "off" }
+    | { state: "on"; hint: string }
+    | { state: "waiting"; hint: string; effective_at: number; current_hint: string | null };
 export interface Branch {
     tin: string;
     tin_display: string;
@@ -48,6 +52,10 @@ export interface Branch {
     is_head_office: boolean;
     /** The TIN's Buwiz address the account gives for this branch's row: the BIR's confirmations arrive there. Read-only; null while the account carries none. */
     confirmation_email: string | null;
+    /** The account row's confirmation-copy state, masked hints only; null where the account row omits it. */
+    copy: TinCopyState | null;
+    /** My TINs on the account site, where the copy is set; null when copy is absent. */
+    copy_my_tins_url: string | null;
     facts: BranchFacts;
     inherited: BranchFieldName[];
 }
@@ -657,6 +665,22 @@ fn branch_record(branch: &ResolvedBranch) -> HostValue {
                 .confirmation_email
                 .clone()
                 .map_or(HostValue::Null, HostValue::Str),
+        )
+        .field(
+            "copy",
+            branch
+                .copy
+                .as_ref()
+                .map(|copy| crate::bir_module::json(copy.wire_json()))
+                .unwrap_or(HostValue::Null),
+        )
+        .field(
+            "copy_my_tins_url",
+            if branch.copy.is_some() {
+                HostValue::Str(my_tins_url())
+            } else {
+                HostValue::Null
+            },
         )
         .field("facts", facts)
         .field("inherited", strings(inherited))
