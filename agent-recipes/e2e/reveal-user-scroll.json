@@ -1,0 +1,155 @@
+{
+ "v": 1,
+ "name": "e2e-reveal-user-scroll",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "form-open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "person-start",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 700,
+   "needs": [
+    "form-open"
+   ]
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "person-start"
+   ]
+  },
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "canvas",
+   "op": "wait_until",
+   "target": "print-sheet-1",
+   "timeout_ms": 20000,
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "canvas"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "guide-settle",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-far-box",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 580,
+    "y": 525
+   },
+   "needs": [
+    "guide-settle"
+   ]
+  },
+  {
+   "id": "reveal-wait",
+   "op": "wait",
+   "timeout_ms": 250,
+   "needs": [
+    "press-far-box"
+   ]
+  },
+  {
+   "id": "wheel-away",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1400,
+   "needs": [
+    "reveal-wait"
+   ]
+  },
+  {
+   "id": "watch-15s",
+   "op": "wait",
+   "timeout_ms": 15000,
+   "needs": [
+    "wheel-away"
+   ]
+  },
+  {
+   "id": "person-place-kept",
+   "op": "assert",
+   "target": "fp-item-0:0",
+   "screenshot": true,
+   "needs": [
+    "watch-15s"
+   ],
+   "visible": true
+  },
+  {
+   "id": "far-box-not-lit",
+   "op": "assert",
+   "target": "fp-fieldhighlight-frm2551Qv2018:txt17",
+   "exists": false,
+   "needs": [
+    "person-place-kept"
+   ]
+  },
+  {
+   "id": "far-box-not-pulled-back",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt17",
+   "screenshot": true,
+   "needs": [
+    "far-box-not-lit"
+   ],
+   "visible": false
+  }
+ ]
+}
