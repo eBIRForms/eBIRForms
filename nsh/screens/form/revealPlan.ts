@@ -1,5 +1,7 @@
-/** Wall-clock budget for bringing a target row/part into view (matches prior 40 × 50 ms = 2 s). */
+/** Wall-clock budget per phase for bringing a target row/part into view (matches prior 40 × 50 ms = 2 s). */
 export const REVEAL_BUDGET_MS = 2000;
+/** Hard wall-clock cap across all phases (stepping + row mount + re-aims). */
+export const REVEAL_MAX_TOTAL_MS = 6000;
 export const REVEAL_TICK_MS = 50;
 /** Ticks to wait after a list scrollToIndex with no scroll movement before falling back to outer scroll. */
 export const LIST_NOOP_GRACE_TICKS = 2;
@@ -7,8 +9,12 @@ export const LIST_NOOP_GRACE_TICKS = 2;
 export const LIST_STALLED_REASK_TICKS = 4;
 /** Ticks to wait before a card-only reveal may issue its single fallback outer scroll. */
 export const CARD_GRACE_TICKS = 2;
-/** Maximum list scrollToIndex calls per reveal (initial ask + at most one retry after fallback/stall). */
+/** Maximum list scrollToIndex calls per layout position (initial ask + at most one retry after fallback/stall). */
 export const MAX_LIST_ASKS = 2;
+/** Maximum bounded outer_scroll re-aims when partTop shifts after layout expansion. */
+export const MAX_OUTER_REAIMS = 3;
+/** Minimum partTop shift (pt) required to justify an outer_scroll re-aim. */
+export const OUTER_REAIM_EPSILON = 4;
 /** Default viewport height (pt) used to step outer scroll when a far card's top is unknown. */
 export const DEFAULT_VIEW_HEIGHT = 600;
 
@@ -16,11 +22,16 @@ export type RevealLastAction = "none" | "list_scroll" | "outer_scroll";
 
 export interface RevealState {
   startedAtMs: number;
+  phaseStartedAtMs: number;
+  sawPartTop: boolean;
+  sawList: boolean;
   ticks: number;
   lastScrollY: number;
   actionScrollY: number;
   listMovedPage: boolean;
   outerScrollCount: number;
+  outerReaimCount: number;
+  lastOuterTargetY: number | undefined;
   unknownStepCount: number;
   unknownStepping: boolean;
   reachedEnd: boolean;
@@ -29,6 +40,7 @@ export interface RevealState {
   ticksSinceAction: number;
   stillTicks: number;
   awaitingOuterMove: boolean;
+  stoppedByUser: boolean;
 }
 
 export interface RevealObservation {
@@ -40,6 +52,8 @@ export interface RevealObservation {
   listIndex: number;
   partTop: number | undefined;
   viewHeight?: number;
+  /** True when the user explicitly scrolled away during this reveal. */
+  userScrolled?: boolean;
 }
 
 export type RevealStepAction =
@@ -47,16 +61,21 @@ export type RevealStepAction =
   | { kind: "list_scroll"; index: number }
   | { kind: "outer_scroll"; y: number }
   | { kind: "wait" }
-  | { kind: "stop" };
+  | { kind: "stop"; reason?: "budget" | "user_scroll" };
 
 export function createRevealState(startedAtMs: number, scrollY: number): RevealState {
   return {
     startedAtMs,
+    phaseStartedAtMs: startedAtMs,
+    sawPartTop: false,
+    sawList: false,
     ticks: 0,
     lastScrollY: scrollY,
     actionScrollY: scrollY,
     listMovedPage: false,
     outerScrollCount: 0,
+    outerReaimCount: 0,
+    lastOuterTargetY: undefined,
     unknownStepCount: 0,
     unknownStepping: false,
     reachedEnd: false,
@@ -65,6 +84,7 @@ export function createRevealState(startedAtMs: number, scrollY: number): RevealS
     ticksSinceAction: 0,
     stillTicks: 0,
     awaitingOuterMove: false,
+    stoppedByUser: false,
   };
 }
 
@@ -92,6 +112,33 @@ function stepDownWhenPartTopUnknown(
   return { kind: "outer_scroll", y: obs.scrollY + stride };
 }
 
+function issueOuterScroll(state: RevealState, obs: RevealObservation, y: number, isReaim: boolean): RevealStepAction {
+  if (isReaim) {
+    state.outerReaimCount += 1;
+    // After layout shifts partTop, grant one fresh list ask at the new scroll position.
+    if (state.listAskCount >= MAX_LIST_ASKS) state.listAskCount = MAX_LIST_ASKS - 1;
+    state.listMovedPage = false;
+  } else {
+    state.outerScrollCount += 1;
+  }
+  state.lastOuterTargetY = y;
+  state.lastAction = "outer_scroll";
+  state.actionScrollY = obs.scrollY;
+  state.ticksSinceAction = 0;
+  state.stillTicks = 0;
+  state.awaitingOuterMove = true;
+  return { kind: "outer_scroll", y };
+}
+
+function canReaimOuter(state: RevealState, obs: RevealObservation): boolean {
+  return (
+    obs.partTop !== undefined &&
+    state.lastOuterTargetY !== undefined &&
+    Math.abs(obs.partTop - state.lastOuterTargetY) > OUTER_REAIM_EPSILON &&
+    state.outerReaimCount < MAX_OUTER_REAIMS
+  );
+}
+
 /**
  * Advance the reveal state by one tick and return the action FormPage.tsx should take.
  * Both FormPage.tsx and revealPlan.test.ts call this function directly so loop state
@@ -100,14 +147,48 @@ function stepDownWhenPartTopUnknown(
 export function stepReveal(state: RevealState, obs: RevealObservation): RevealStepAction {
   // Always honor a mounted target first, even if it mounted right at the time budget.
   if (obs.hasRef) return { kind: "measure" };
-  if (obs.nowMs - state.startedAtMs >= REVEAL_BUDGET_MS) return { kind: "stop" };
+
+  if (obs.userScrolled) {
+    state.stoppedByUser = true;
+    return { kind: "stop", reason: "user_scroll" };
+  }
+
+  // Fresh row-phase budget when partTop first resolves or the part's List first mounts after reveal start.
+  const hasMountedList = obs.hasList && obs.listIndex >= 0;
+  if (!state.sawPartTop && obs.partTop !== undefined) {
+    state.sawPartTop = true;
+    if (state.ticks > 0) state.phaseStartedAtMs = obs.nowMs;
+  }
+  if (!state.sawList && hasMountedList) {
+    state.sawList = true;
+    if (state.ticks > 0) state.phaseStartedAtMs = obs.nowMs;
+  }
+
+  if (
+    obs.nowMs - state.phaseStartedAtMs >= REVEAL_BUDGET_MS ||
+    obs.nowMs - state.startedAtMs >= REVEAL_MAX_TOTAL_MS
+  ) {
+    return { kind: "stop", reason: "budget" };
+  }
 
   state.ticks += 1;
   const movingNow = Math.abs(obs.scrollY - state.lastScrollY) > 0.5;
   const movedFromAction = Math.abs(obs.scrollY - state.actionScrollY) > 0.5;
+  const prevStillTicks = state.stillTicks;
   state.stillTicks = movingNow ? 0 : state.stillTicks + 1;
   state.lastScrollY = obs.scrollY;
   if (state.lastAction !== "none") state.ticksSinceAction += 1;
+
+  // If our programmatic scroll already settled and the viewport then moves again, the user scrolled away.
+  if (
+    movingNow &&
+    state.lastAction !== "none" &&
+    !state.awaitingOuterMove &&
+    prevStillTicks >= LIST_NOOP_GRACE_TICKS
+  ) {
+    state.stoppedByUser = true;
+    return { kind: "stop", reason: "user_scroll" };
+  }
 
   if (state.lastAction === "list_scroll" && movedFromAction) {
     state.listMovedPage = true;
@@ -119,7 +200,7 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
   // Never fight an actively moving scroll (user scroll, fling, or async outer_scroll settling).
   if (movingNow) return { kind: "wait" };
 
-  // Card-only reveal (row === null): wait grace and scroll at most once when partTop is known,
+  // Card-only reveal (row === null): wait grace and scroll once when partTop is known,
   // or step down one viewport per grace period while partTop is unknown.
   if (!obs.hasRow) {
     if (obs.partTop === undefined) {
@@ -134,18 +215,16 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
       (!movedFromAction || state.unknownStepCount > 0) &&
       state.ticks >= CARD_GRACE_TICKS
     ) {
-      state.outerScrollCount += 1;
-      state.lastAction = "outer_scroll";
-      state.actionScrollY = obs.scrollY;
-      state.ticksSinceAction = 0;
-      state.awaitingOuterMove = true;
-      return { kind: "outer_scroll", y: obs.partTop };
+      return issueOuterScroll(state, obs, obs.partTop, false);
+    }
+    if (state.outerScrollCount > 0 && state.ticksSinceAction >= LIST_NOOP_GRACE_TICKS && canReaimOuter(state, obs)) {
+      return issueOuterScroll(state, obs, obs.partTop, true);
     }
     return { kind: "wait" };
   }
 
   // Row reveal with a mounted list.
-  if (obs.hasList && obs.listIndex >= 0) {
+  if (hasMountedList) {
     if (state.lastAction === "none") {
       if (state.listAskCount < MAX_LIST_ASKS) {
         state.listAskCount += 1;
@@ -164,18 +243,16 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
       if (state.unknownStepping && obs.partTop !== undefined) {
         state.unknownStepping = false;
         if (state.outerScrollCount === 0) {
-          state.outerScrollCount += 1;
-          state.lastAction = "outer_scroll";
-          state.actionScrollY = obs.scrollY;
-          state.ticksSinceAction = 0;
-          state.awaitingOuterMove = true;
-          return { kind: "outer_scroll", y: obs.partTop };
+          return issueOuterScroll(state, obs, obs.partTop, false);
         }
       }
       // Wait for an async outer_scroll position update before recording the next askScrollY,
       // unless grace has elapsed (e.g. outer scroll was already at partTop).
       if (state.awaitingOuterMove && state.ticksSinceAction < LIST_NOOP_GRACE_TICKS) {
         return { kind: "wait" };
+      }
+      if (canReaimOuter(state, obs)) {
+        return issueOuterScroll(state, obs, obs.partTop!, true);
       }
       if (state.listAskCount < MAX_LIST_ASKS) {
         state.awaitingOuterMove = false;
@@ -203,8 +280,8 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
       return { kind: "wait" };
     }
 
-    // List ask has not moved the page yet: wait grace, then fall back to outer_scroll once
-    // (or step down one viewport per grace period while partTop is unknown).
+    // List ask has not moved the page yet: wait grace, then fall back to outer_scroll
+    // (or step down one viewport per grace period while partTop is unknown, or re-aim if partTop shifted).
     if (state.ticksSinceAction < LIST_NOOP_GRACE_TICKS) {
       return { kind: "wait" };
     }
@@ -212,30 +289,26 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
       return stepDownWhenPartTopUnknown(state, obs, movedFromAction);
     }
     if (state.outerScrollCount === 0) {
-      state.outerScrollCount += 1;
-      state.lastAction = "outer_scroll";
-      state.actionScrollY = obs.scrollY;
-      state.ticksSinceAction = 0;
-      state.awaitingOuterMove = true;
-      return { kind: "outer_scroll", y: obs.partTop };
+      return issueOuterScroll(state, obs, obs.partTop, false);
+    }
+    if (canReaimOuter(state, obs)) {
+      return issueOuterScroll(state, obs, obs.partTop, true);
     }
     return { kind: "wait" };
   }
 
   // Row reveal without a list yet: if partTop is unknown, step down one viewport per grace period
-  // until layout reports it or the end is reached; once known, outer-scroll at most once.
+  // until layout reports it or the end is reached; once known, outer-scroll and re-aim if layout shifts.
   if (obs.partTop === undefined) {
     if (state.unknownStepCount === 0 && movedFromAction) return { kind: "wait" };
     return stepDownWhenPartTopUnknown(state, obs, movedFromAction);
   }
   state.unknownStepping = false;
   if (state.outerScrollCount === 0 && (!movedFromAction || state.unknownStepCount > 0)) {
-    state.outerScrollCount += 1;
-    state.lastAction = "outer_scroll";
-    state.actionScrollY = obs.scrollY;
-    state.ticksSinceAction = 0;
-    state.awaitingOuterMove = true;
-    return { kind: "outer_scroll", y: obs.partTop };
+    return issueOuterScroll(state, obs, obs.partTop, false);
+  }
+  if (state.outerScrollCount > 0 && state.ticksSinceAction >= LIST_NOOP_GRACE_TICKS && canReaimOuter(state, obs)) {
+    return issueOuterScroll(state, obs, obs.partTop, true);
   }
   return { kind: "wait" };
 }
