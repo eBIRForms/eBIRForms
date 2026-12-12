@@ -18,6 +18,13 @@ export function migration_state(): {
 };
 /** The transient page's Try again: the claim and the room open run again for the saved sign-in. */
 export function migration_try_again(): void;
+/** "Look again for the first app's data" (the palette action): clears a recorded keychain refusal and
+ *  retries the staging with the person present (the store may prompt, bounded), then re-runs the account
+ *  open so a staged database is claimed or offered. kind: staged (the first app's data was decrypted
+ *  now), present (a legacy file already waits there — nothing of the first app's was staged), none
+ *  (nothing to stage), refused (the key read failed again), error. opened says the account open was
+ *  asked again because evidence waits at the legacy path. */
+export function legacy_first_app_retry(): Promise<{ kind: "staged" | "present" | "none" | "refused" | "busy" | "error"; detail: string; opened: boolean }>;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
 export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
@@ -28,6 +35,9 @@ export function legacy_unlock_state(): { offered: boolean; pin: boolean; authent
 export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
+/** Not now: leave the older file exactly where it is and answer nothing — the page is dismissed for
+ *  this open and comes back on a later one, because nothing is written and the note is recomputed at every open. */
+export function legacy_unlock_not_now(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
 export function returns_waiting_count(): number;
 /** The pre-rooms safety copy of the open room's claim, for Settings › Import / Export: kept-until
@@ -42,9 +52,11 @@ pub fn register(module: HostModule) -> HostModule {
         .function("migration_state", |_| migration_state_value())
         .function("migration_try_again", |_| migration_try_again())
         .function("migration_offer_answer", migration_offer_answer)
+        .async_function("legacy_first_app_retry", legacy_first_app_retry)
         .function("legacy_unlock_state", |_| legacy_unlock_state())
         .async_function("legacy_unlock_try", legacy_unlock_try)
         .function("legacy_unlock_not_mine", |_| legacy_unlock_not_mine())
+        .function("legacy_unlock_not_now", |_| legacy_unlock_not_now())
         .function("returns_waiting_count", |_| returns_waiting_count())
         .function("safety_copy_status", |_| safety_copy_status())
 }
@@ -76,6 +88,133 @@ fn migration_state_value() -> HostResult {
         .field("kind", kind)
         .field("copy_saved", copy_saved)
         .field("detail", detail)
+        .into())
+}
+
+/// The palette action's retry of the first app's staging (§sqlcipher_import): a keychain refusal or
+/// failure is recorded and never re-asked at an account open, so only this person action asks again.
+/// The key read here is bounded too (long enough to answer the store's prompt) — and that is exactly
+/// why this verb is ASYNC: a sync host call blocks the engine (window repaint, input), and a keychain
+/// prompt can wait a minute. The open is re-run only when something is staged, and the answer says
+/// what happened for the toast.
+fn legacy_first_app_retry(arguments: &HostArguments) -> Result<HostFuture, HostError> {
+    let _ = arguments;
+    let device_override = bir_core::platform::capture_device_dir_override();
+    let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
+    std::thread::Builder::new()
+        .name("legacy-first-app-retry".into())
+        .spawn(move || {
+            let answer = device_override.run(legacy_first_app_retry_work);
+            let _ = sender.send(answer);
+        })
+        .map_err(|error| HostError::new(error.to_string()))?;
+    Ok(Box::pin(async move {
+        receiver.await.unwrap_or_else(|_| {
+            Err(HostError::new(
+                "the first-app retry ended without an answer",
+            ))
+        })
+    }))
+}
+
+fn legacy_first_app_retry_work() -> HostResult {
+    if crate::bir_module::owner_pin_lock_up() {
+        tracing::warn!("first-app retry refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before looking for the first app's data",
+        ));
+    }
+    // Owner-only, as Try again is: a client session must never disturb or replace the owner's room.
+    let snapshot = crate::session::snapshot();
+    let blocked_without_room = matches!(snapshot.phase_kind, crate::session::PhaseKind::Blocked)
+        && snapshot.room.is_none();
+    if !blocked_without_room && crate::account_gate::client_scope()?.is_some() {
+        return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+    }
+    // A practice account never picks up real local data — the same gate the automatic staging at
+    // an account open applies. Here the person asked, so the answer says why nothing happens.
+    let stored = bir_core::cloud_account::load_stored_account()
+        .map_err(|error| HostError::new(error.to_string()))?
+        .ok_or_else(|| HostError::new("no one is signed in"))?;
+    if stored.practice {
+        tracing::info!("first-app retry skipped for a practice account");
+        return Ok(HostObject::new()
+            .field("kind", "refused")
+            .field(
+                "detail",
+                "a practice account never picks up the first app's data",
+            )
+            .field("opened", false)
+            .into());
+    }
+    // While the owner's claim thread is alive it is itself on its way through this same evidence:
+    // a second claim would tear its open down underneath it. The staging is not even run — the live
+    // claim runs its own — and the person is asked to try again in a moment.
+    if crate::session::opening_claim_alive() {
+        return Ok(HostObject::new()
+            .field("kind", "busy")
+            .field(
+                "detail",
+                "the account is opening; look again when it is open",
+            )
+            .field("opened", false)
+            .into());
+    }
+    let staged = match bir_core::sqlcipher_import::retry_here() {
+        Ok(staged) => staged,
+        Err(error) => {
+            return Ok(HostObject::new()
+                .field("kind", "refused")
+                .field("detail", error.to_string())
+                .field("opened", false)
+                .into());
+        }
+    };
+    use bir_core::sqlcipher_import::Staged;
+    let restage = matches!(
+        staged,
+        Staged::Staged { .. } | Staged::AlreadyStaged | Staged::LegacyPresent
+    );
+    let mut opened = false;
+    if restage {
+        let owner = crate::session::Owner::of_stored(&stored)
+            .ok_or_else(|| HostError::new("the sign-in is not a room owner's"))?;
+        // New evidence on disk forces the claim to run again even while this owner's room is
+        // already open — the staged data must reach its offer now, not after a relaunch. With
+        // nothing at the legacy path (already claimed and set aside) a Try again stays the
+        // no-op the open session expects, and the toast must not claim anything is opening.
+        let evidence = Layout::here().legacy_database().exists();
+        opened = evidence;
+        crate::session::begin_open(
+            owner,
+            crate::bir_module::this_engine(),
+            if evidence {
+                crate::session::OpenWhy::LookAgain
+            } else {
+                crate::session::OpenWhy::TryAgain
+            },
+        );
+    }
+    let (kind, detail) = match staged {
+        Staged::Staged { .. } => (
+            "staged",
+            "the first app's data was found and decrypted".to_owned(),
+        ),
+        Staged::AlreadyStaged => ("staged", "the first app's data is already there".to_owned()),
+        Staged::LegacyPresent => (
+            "present",
+            "a legacy file is already there; nothing of the first app's was staged".to_owned(),
+        ),
+        Staged::KeyRefused => (
+            "refused",
+            "the key could not be read; nothing was decrypted".to_owned(),
+        ),
+        Staged::Nothing => ("none", "no data of the first app was found".to_owned()),
+    };
+    Ok(HostObject::new()
+        .field("kind", kind)
+        .field("detail", detail)
+        .field("opened", opened)
         .into())
 }
 
@@ -456,6 +595,22 @@ fn legacy_unlock_not_mine() -> HostResult {
     Ok(HostValue::Null)
 }
 
+/// "Not now" (leave it locked): no answer is written, nothing is moved or marked — the note is
+/// cleared for this open and the page returns on a later one, exactly as the offer page's Not now
+/// leaves an unlocked file for the next launch. The file never changes here.
+fn legacy_unlock_not_now() -> HostResult {
+    // The one older-data gate, as not-mine's: even a dismissal waits for the owner proof.
+    if crate::bir_module::owner_pin_lock_up() {
+        tracing::warn!("older data not-now refused before the owner room unlock");
+        return Err(HostError::new(
+            "unlock the owner room before opening the older data",
+        ));
+    }
+    crate::session::clear_offer_note();
+    crate::session::post_menu_notice();
+    Ok(HostValue::Null)
+}
+
 /// §A.3.6 Add: reconstruct the offer from the files, import it into the account room open now and
 /// set the legacy file aside. The offer object is never kept across calls: a stale answer cannot
 /// act on a file that changed underneath it.
@@ -467,6 +622,10 @@ fn empty_counts() -> HostObject {
 }
 
 fn migration_offer_add() -> HostResult {
+    // The offer's Add is not the first app's retry: a keychain refusal recorded against the
+    // first app's database is cleared ONLY by the palette's "Look again" (legacy_first_app_retry),
+    // so the next ordinary open after an Add finds the marker as the refusal left it and no
+    // keychain prompt appears that nobody asked for.
     let stored = bir_core::cloud_account::load_stored_account()
         .map_err(|error| HostError::new(error.to_string()))?
         .ok_or_else(|| HostError::new("no one is signed in"))?;
@@ -723,9 +882,9 @@ mod tests {
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
     use super::{
-        claim_read_error, legacy_unlock_not_mine, legacy_unlock_state, legacy_unlock_try,
-        legacy_unlock_try_work, migration_try_again, offer_answer_error, register,
-        unlock_after_legacy_success,
+        claim_read_error, legacy_unlock_not_mine, legacy_unlock_not_now, legacy_unlock_state,
+        legacy_unlock_try, legacy_unlock_try_work, migration_try_again, offer_answer_error,
+        register, unlock_after_legacy_success,
     };
 
     /// The OS proof is held open inside the verb. The synchronous host call must already have returned a
@@ -2085,6 +2244,61 @@ mod tests {
         );
     }
 
+    /// Add is not the first app's retry: a keychain refusal recorded against the first app's
+    /// database survives it, and the next ordinary open answers from the marker without ever
+    /// asking the key — no keychain prompt appears that nobody asked for. Only the palette's
+    /// "Look again" clears a refusal.
+    #[test]
+    fn add_leaves_a_first_app_refusal_recorded_and_the_reopen_never_asks_the_key() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        // The first app's encrypted database, its key already refused: a definitive answer is
+        // recorded in the marker against the content's fingerprint. The offered legacy file steps
+        // aside for the recording, since its presence answers the staging before the key is asked.
+        let first_app = scratch.layout.device_dir().join("first-app-source");
+        std::fs::create_dir_all(&first_app).unwrap();
+        std::fs::write(
+            first_app.join("bir_data.db"),
+            b"not a plain database, not readable here",
+        )
+        .unwrap();
+        let aside = scratch.layout.device_dir().join("legacy-aside");
+        std::fs::rename(scratch.layout.legacy_database(), &aside).unwrap();
+        let definitive =
+            |_: &std::path::Path| -> Result<String, bir_core::sqlcipher_import::KeyError> {
+                Err(bir_core::sqlcipher_import::KeyError::Definitive(
+                    "the keychain holds no key for it".to_owned(),
+                ))
+            };
+        assert!(matches!(
+            bir_core::sqlcipher_import::stage(&first_app, &scratch.layout, definitive),
+            Err(bir_core::sqlcipher_import::ImportError::Key(_))
+        ));
+        std::fs::rename(&aside, scratch.layout.legacy_database()).unwrap();
+        let marker = scratch.layout.device_dir().join("sqlcipher-import.json");
+        let recorded = std::fs::read(&marker).expect("the refusal is recorded");
+        offer_answer("add").expect("Add answers the offer");
+        assert!(
+            !scratch.layout.legacy_database().is_file(),
+            "the consumed legacy file is set aside, so the next open's staging runs"
+        );
+        assert_eq!(
+            std::fs::read(&marker).unwrap(),
+            recorded,
+            "Add left the first app's refusal recorded"
+        );
+        // The reopen: the marker answers, the key is never asked.
+        let never = |_: &std::path::Path| -> Result<String, bir_core::sqlcipher_import::KeyError> {
+            panic!("the key is not asked for")
+        };
+        assert_eq!(
+            bir_core::sqlcipher_import::stage(&first_app, &scratch.layout, never).unwrap(),
+            bir_core::sqlcipher_import::Staged::KeyRefused
+        );
+    }
+
     /// No is the real not-mine answer: no import, no move, no change to the file, and the offer note ends.
     #[test]
     fn b2removal_no_marks_the_offer_not_mine_without_touching_the_file() {
@@ -2101,6 +2315,59 @@ mod tests {
         assert!(crate::session::migration_state().is_none());
         let room = scratch.room.lock().unwrap();
         assert!(room.get_profile_by_tin("72345678800000").unwrap().is_none());
+    }
+
+    /// Not now is a dismissal, never an answer: the file is untouched byte for byte, no not-mine
+    /// mark is written, the note ends for this open — and the same file is offered again, so the
+    /// page can come back on a later open.
+    #[test]
+    fn not_now_leaves_the_file_and_the_offer_alive() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = offer_scratch();
+        let before = std::fs::read(scratch.layout.legacy_database()).unwrap();
+        legacy_unlock_not_now().expect("Not now dismisses the page");
+        assert_eq!(
+            std::fs::read(scratch.layout.legacy_database()).unwrap(),
+            before,
+            "the file changed underneath a dismissal"
+        );
+        assert!(crate::session::migration_state().is_none());
+        let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        let marked: Option<String> = conn
+            .query_row(
+                "SELECT value FROM migration WHERE key = ?1",
+                rusqlite::params![bir_core::legacy_claim::NOT_MINE_KEY],
+                |row| row.get(0),
+            )
+            .ok();
+        assert!(
+            marked.is_none(),
+            "a dismissal wrote the permanent not-mine mark"
+        );
+        drop(conn);
+        let room = scratch.room.lock().unwrap();
+        assert!(room.get_profile_by_tin("72345678800000").unwrap().is_none());
+        drop(room);
+        // Positive control: nothing was answered, so the same file still starts as an offer.
+        let stored = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .expect("signed in");
+        let claimant = bir_core::legacy_claim::Claimant {
+            server_url: stored.server_url,
+            user_id: stored.user_id,
+            email: stored.email,
+            practice: stored.practice,
+        };
+        let claim = bir_core::legacy_claim::LegacyClaim::at(scratch.layout.clone()).unwrap();
+        assert!(
+            matches!(
+                claim.start(&claimant),
+                bir_core::legacy_claim::Start::Offer(_)
+            ),
+            "the offer did not survive a mere dismissal"
+        );
     }
 
     /// Positive control for the absence proofs: the same reappeared file is still detected and
