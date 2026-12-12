@@ -1,0 +1,66 @@
+{
+ "suite": "canvas-2307-suite",
+ "target": "macos",
+ "started": "20261212-113155",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-113155",
+ "cli_version": "0.5.0",
+ "app_commit": "e903828b",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "skipped",
+   "ms": 0,
+   "note": "needs --accounts mock",
+   "file": null
+  },
+  {
+   "name": "setup-2307",
+   "status": "pass",
+   "ms": 169,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-2307",
+   "status": "pass",
+   "ms": 136474,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2307-fill-macos.json"
+  },
+  {
+   "name": "guide-2307",
+   "status": "pass",
+   "ms": 29800,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2307-guide.json"
+  },
+  {
+   "name": "sheet-2307",
+   "status": "pass",
+   "ms": 2903,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2307-sheet.json"
+  }
+ ]
+}
