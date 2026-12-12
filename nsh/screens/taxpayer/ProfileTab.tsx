@@ -140,7 +140,14 @@ function AddressRead() {
           {(f) => <ReadCell full={f()[2]} label={f()[1]} value={b()?.facts[f()[0]]} inherited={inherits(f()[0])} />}
         </Each>
         <If when={b()?.confirmation_email}>
-          <ReadCell full label="Buwiz address" value={b()?.confirmation_email} testID="tp-confirmation-email" />
+          <FieldCell full>
+            <View class="min-w-0">
+              <View class="mb-1 min-h-5 flex-row items-center gap-2">
+                <Text variant="meta" tone="fg2" class="flex-1">Buwiz address</Text>
+              </View>
+              <Text tone="fg" testID="tp-confirmation-email">{b()?.confirmation_email}</Text>
+            </View>
+          </FieldCell>
         </If>
       </FieldGrid>
       <If when={b()?.confirmation_email}>

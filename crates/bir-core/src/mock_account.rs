@@ -2220,7 +2220,11 @@ fn listed_row(
             // null, and details carries the row's names read-only.
             row["details"] = json!({
                 "registered_name": claim.registered_name,
-                "trade_name": ""
+                "trade_name": "",
+                // A personal claim is an individual taxpayer; the row's details
+                // say so the way the account's do, so a synced profile knows its
+                // type without a round of questions.
+                "taxpayer_type": if claim.kind == "personal" { "individual" } else { "" }
             });
             row["details_version"] = json!(0);
             row["details_updated_at"] = Value::Null;
