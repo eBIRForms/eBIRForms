@@ -3,7 +3,7 @@
 // form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
 import { expect, test } from "nsh/test";
-import { canvasFamily, computeHit } from "./SheetCanvas";
+import { canvasFamily, computeHit, layoutFieldLines } from "./SheetCanvas";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetPaper } from "./native";
 
@@ -164,4 +164,42 @@ test("a canvas is given the sheet's own faces, and on Windows the installed face
   expect(canvasFamily("Tinos", "windows")).toBe("Times New Roman");
   // Any other family is named as it is.
   expect(canvasFamily("Consolas", "windows")).toBe("Consolas");
+});
+
+test("layoutFieldLines keeps a single-line field unchanged at midY", () => {
+  const measure = (s: string) => s.length * 5;
+  const lines = layoutFieldLines("JUANA SANTOS", 100, 19, 109.5, 200, 9.36, false, measure);
+  expect(lines).toEqual([{ text: "JUANA SANTOS", y: 109.5 }]);
+});
+
+test("layoutFieldLines splits explicit line breaks with CSS line-height centered on midY", () => {
+  const measure = (s: string) => s.length * 5;
+  const lines = layoutFieldLines("SPECIAL ECONOMIC ZONE\nENTERPRISE", 188.88, 18.96, 198.36, 166.56, 9.36, false, measure);
+  expect(lines.length).toBe(2);
+  expect(lines[0].text).toBe("SPECIAL ECONOMIC ZONE");
+  expect(lines[1].text).toBe("ENTERPRISE");
+  expect(Math.abs(lines[0].y - (198.36 - 4.68))).toBeLessThan(1e-6);
+  expect(Math.abs(lines[1].y - (198.36 + 4.68))).toBeLessThan(1e-6);
+  // No line passed to fillText ever contains a line-break character.
+  for (const l of lines) expect(l.text.includes("\n")).toBe(false);
+});
+
+test("layoutFieldLines wraps by measured width when CSS white-space wraps", () => {
+  const measure = (s: string) => s.length * 5;
+  const lines = layoutFieldLines("SPECIAL ECONOMIC ZONE ENTERPRISE", 100, 24, 112, 110, 10, true, measure);
+  expect(lines.map((l) => l.text)).toEqual(["SPECIAL ECONOMIC ZONE", "ENTERPRISE"]);
+  expect(Math.abs(lines[0].y - 107)).toBeLessThan(1e-6);
+  expect(Math.abs(lines[1].y - 117)).toBeLessThan(1e-6);
+});
+
+test("layoutFieldLines drops lines completely outside the clipped box when a value overflows", () => {
+  const measure = (s: string) => s.length * 5;
+  // 5 lines of 10pt (= 50pt) centered inside a 19pt box [100, 119] (midY = 109.5):
+  // centers at 89.5, 99.5, 109.5, 119.5, 129.5.
+  // Line 0 [84.5..94.5] is completely above 100; Line 4 [124.5..134.5] is completely below 119.
+  const wrapped = layoutFieldLines("ALPHA BRAVO CHARLIE DELTA ECHO", 100, 19, 109.5, 40, 10, true, measure);
+  expect(wrapped.map((l) => l.text)).toEqual(["BRAVO", "CHARLIE", "DELTA"]);
+  // And under white-space: pre (wrap=false), an overflowing single line stays one line (clipped horizontally by the box).
+  const pre = layoutFieldLines("VERY LONG UNBROKEN LINE THAT EXCEEDS BOX WIDTH", 100, 19, 109.5, 40, 10, false, measure);
+  expect(pre).toEqual([{ text: "VERY LONG UNBROKEN LINE THAT EXCEEDS BOX WIDTH", y: 109.5 }]);
 });
