@@ -1,0 +1,150 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1603q-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "set-amended",
+   "op": "click",
+   "target": "fp-frm1603Q:AmendedRtn_1",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-withheld",
+   "op": "click",
+   "target": "fp-frm1603Q:TaxWithheld_1",
+   "needs": [
+    "set-amended"
+   ]
+  },
+  {
+   "id": "set-sheets",
+   "op": "type",
+   "target": "fp-frm1603Q:txtSheets",
+   "text": "2",
+   "key_delay_ms": 25,
+   "needs": [
+    "set-withheld"
+   ]
+  },
+  {
+   "id": "nav-p1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "set-sheets"
+   ]
+  },
+  {
+   "id": "set-cat",
+   "op": "click",
+   "target": "fp-frm1603Q:CatAgent_P",
+   "needs": [
+    "nav-p1"
+   ]
+  },
+  {
+   "id": "nav-p3",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "set-cat"
+   ]
+  },
+  {
+   "id": "open-row0",
+   "op": "click",
+   "target": "fp-row-frm1603Q:Sched1:txtATC1-0",
+   "needs": [
+    "nav-p3"
+   ]
+  },
+  {
+   "id": "wait-val1",
+   "op": "wait_until",
+   "target": "fp-frm1603Q:Sched1:txtValue1",
+   "timeout_ms": 8000,
+   "needs": [
+    "open-row0"
+   ]
+  },
+  {
+   "id": "set-val1",
+   "op": "type",
+   "target": "fp-frm1603Q:Sched1:txtValue1",
+   "text": "65000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-val1"
+   ]
+  },
+  {
+   "id": "blur-val1",
+   "op": "key",
+   "target": "fp-frm1603Q:Sched1:txtValue1",
+   "key": "Tab",
+   "needs": [
+    "set-val1"
+   ]
+  },
+  {
+   "id": "close-drawer",
+   "op": "click",
+   "target": "fp-table-frm1603Q:Sched1:txtATC1-done",
+   "needs": [
+    "blur-val1"
+   ]
+  },
+  {
+   "id": "wait-drawer-gone",
+   "op": "wait",
+   "timeout_ms": 400,
+   "needs": [
+    "close-drawer"
+   ]
+  },
+  {
+   "id": "nav-p2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "wait-drawer-gone"
+   ]
+  },
+  {
+   "id": "set-tax15",
+   "op": "type",
+   "target": "fp-frm1603Q:txtTax15",
+   "text": "5000",
+   "key_delay_ms": 25,
+   "needs": [
+    "nav-p2"
+   ]
+  },
+  {
+   "id": "blur-tax15",
+   "op": "key",
+   "target": "fp-frm1603Q:txtTax15",
+   "key": "Tab",
+   "needs": [
+    "set-tax15"
+   ]
+  },
+  {
+   "id": "settled",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "blur-tax15"
+   ]
+  }
+ ]
+}
