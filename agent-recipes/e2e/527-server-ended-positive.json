@@ -1,101 +1,98 @@
 {
- "v": 1,
- "description": "Positive control for issue #527/#986: the same mock sign-in and 2551Q queue path proves that a valid session does reach the runner-started loopback mock relay. Needs --accounts mock and --allow-send.",
- "runner_mock_relay": true,
- "runner_mock_relay_failure": "none",
- "runner_steps": [
-  "await-mock-relay-submission"
- ],
- "params": {
-  "tin": "11111111400000",
-  "name": "E2E SERVER END TAXPAYER",
-  "address": "1 TEST ST",
-  "zip": "1000",
-  "rdo": "040",
-  "start_option": "new-tp-start-opt-none",
-  "tin_root": "111111114",
-  "year": "2026"
- },
- "recipes": [
-  {
-   "name": "sign-in-mock-fresh",
-   "file": "sign-in-mock-fresh.wants",
-   "sign_in": true,
-   "required": true,
-   "accounts": "mock"
+  "v": 1,
+  "description": "Positive control for issue #527/#986: the same mock sign-in and 2551Q queue path proves that a valid session does reach the runner-started loopback mock relay. Needs --accounts mock and --allow-send.",
+  "runner_mock_relay": true,
+  "runner_mock_relay_failure": "none",
+  "runner_steps": [
+    "await-mock-relay-submission"
+  ],
+  "params": {
+    "tin": "12345678800000",
+    "name": "E2E SERVER END TAXPAYER",
+    "address": "1 TEST ST",
+    "zip": "1000",
+    "rdo": "040",
+    "start_option": "new-tp-start-opt-none",
+    "tin_root": "123456788",
+    "year": "2026"
   },
-  {
-   "name": "setup-start",
-   "file": "setup-start.wants",
-   "required": true
-  },
-  {
-   "name": "sign-up",
-   "desktop": "sign-up.wants",
-   "linux": "sign-up-linux.wants",
-   "required": true,
-   "resolve": {
-    "tin_field": {
-     "role": [
-      "textbox",
-      "textfield"
-     ],
-     "name_regex": "^TIN, 9 digits",
-     "before_first_use": true
+  "recipes": [
+    {
+      "name": "sign-in-mock-fresh",
+      "file": "sign-in-mock-fresh.wants",
+      "sign_in": true,
+      "required": true,
+      "accounts": "mock"
+    },
+    {
+      "name": "setup-start",
+      "file": "setup-start.wants",
+      "required": true
+    },
+    {
+      "name": "sign-up",
+      "desktop": "sign-up.wants",
+      "linux": "sign-up-linux.wants",
+      "required": true,
+      "resolve": {
+        "tin_field": {
+          "role": [
+            "textbox",
+            "textfield"
+          ],
+          "name_regex": "^TIN, 9 digits",
+          "before_first_use": true
+        }
+      },
+      "phone": "sign-up-phone.json"
+    },
+    {
+      "name": "tax-year",
+      "file": "tax-year.wants",
+      "linux": "tax-year-narrow.wants",
+      "required": true,
+      "phone": "tax-year-narrow.wants"
+    },
+    {
+      "name": "profile-facts",
+      "file": "profile-facts.wants",
+      "plane": "data",
+      "required": true
+    },
+    {
+      "name": "open-2551q",
+      "desktop": "open-2551q.wants",
+      "linux": "open-2551q-phone.wants",
+      "required": true,
+      "phone": "open-2551q-phone.wants"
+    },
+    {
+      "name": "prepare-queue",
+      "desktop": "queue-desktop.json",
+      "linux": "queue-linux.json",
+      "may_scroll": {
+        "linux": [
+          "s19"
+        ]
+      },
+      "required": true,
+      "phone": "queue-phone.json"
+    },
+    {
+      "name": "queue-return",
+      "file": "queue-positive-527.wants",
+      "send": true,
+      "required": true,
+      "precondition": "The valid-session queued return must reach the loopback mock relay; the runner step proves the positive control before any server-ended negative proof is believed."
+    },
+    {
+      "name": "positive-send-arrives",
+      "runner": "await-mock-relay-submission",
+      "required": true,
+      "accounts": "mock",
+      "count": 1,
+      "timeout_ms": 30000,
+      "precondition": "Positive control: while the mock session is valid, the queued return must reach the loopback mock relay."
     }
-   },
-   "phone": "sign-up-phone.json",
-   "known_gap": {
-    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
-   }
-  },
-  {
-   "name": "tax-year",
-   "file": "tax-year.wants",
-   "linux": "tax-year-narrow.wants",
-   "required": true,
-   "phone": "tax-year-narrow.wants"
-  },
-  {
-   "name": "profile-facts",
-   "file": "profile-facts.wants",
-   "plane": "data",
-   "required": true
-  },
-  {
-   "name": "open-2551q",
-   "desktop": "open-2551q.wants",
-   "linux": "open-2551q-phone.wants",
-   "required": true,
-   "phone": "open-2551q-phone.wants"
-  },
-  {
-   "name": "prepare-queue",
-   "desktop": "queue-desktop.json",
-   "linux": "queue-linux.json",
-   "may_scroll": {
-    "linux": [
-     "s19"
-    ]
-   },
-   "required": true,
-   "phone": "queue-phone.json"
-  },
-  {
-   "name": "queue-return",
-   "file": "queue-positive-527.wants",
-   "send": true,
-   "required": true,
-   "precondition": "The valid-session queued return must reach the loopback mock relay; the runner step proves the positive control before any server-ended negative proof is believed."
-  },
-  {
-   "name": "positive-send-arrives",
-   "runner": "await-mock-relay-submission",
-   "required": true,
-   "accounts": "mock",
-   "count": 1,
-   "timeout_ms": 30000,
-   "precondition": "Positive control: while the mock session is valid, the queued return must reach the loopback mock relay."
-  }
- ]
+  ]
 }

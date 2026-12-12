@@ -2,7 +2,7 @@
  "v": 1,
  "description": "Microsoft Store asset walk (issue #573): the 1.0.0 first-launch screens, main, forms, a filled form, totals, validation, print preview, calendar and profile at 1600x900. Invented data only; run `just e2e windows store-shots --accounts mock`, then `python scripts/store_shots_collect.py <evidence> <output>` for the ten Store filenames and the sign-in/lock proof extras.",
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "Sampaguita Trading (Sample)",
   "address": "1 Sample Street",
   "zip": "1000",
@@ -12,7 +12,7 @@
   "prior": "500.25",
   "amount": "1234.56",
   "amount_shown": "1,234.56",
-  "tin_root": "111111114",
+  "tin_root": "123456788",
   "year": "2026",
   "bstart": "01/01/2020",
   "owner_pin": "1357"

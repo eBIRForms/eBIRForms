@@ -7,13 +7,13 @@
   "assert-mock-relay-count"
  ],
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "E2E SERVER END SAVE TAXPAYER",
   "address": "1 TEST ST",
   "zip": "1000",
   "rdo": "040",
   "start_option": "new-tp-start-opt-none",
-  "tin_root": "111111114",
+  "tin_root": "123456788",
   "year": "2026"
  },
  "recipes": [
@@ -44,9 +44,6 @@
      "name_regex": "^TIN, 9 digits",
      "before_first_use": true
     }
-   },
-   "known_gap": {
-    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
    }
   },
   {
