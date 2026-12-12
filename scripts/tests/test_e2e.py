@@ -5552,6 +5552,52 @@ class AccountsModeEntryTests(unittest.TestCase):
         self.assertFalse(E2E.account_mode_applies({"accounts": "mock"}, "bypass"))
 
 
+class ExternalSystemTests(unittest.TestCase):
+    def test_windows_android_and_ios_foreground_steps_are_external_until_the_host_lists_them(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = write(folder, "return.json", json.dumps({"v": 1, "steps": [
+                {"id": "return", "op": "system", "action": "foreground"},
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            for target in ("windows", "android", "ios"):
+                with self.subTest(target=target):
+                    context = {"target": target, "features": []}
+                    self.assertEqual(E2E.external_system_positions(path, context), [0])
+                    context = {"target": target, "features": ["system.foreground"]}
+                    self.assertEqual(E2E.external_system_positions(path, context), [])
+            self.assertEqual(E2E.external_system_positions(path, {"target": "macos", "features": []}), [])
+
+    def test_static_check_accepts_android_foreground_because_the_runner_performs_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            recipe = write(folder, "return.json", json.dumps({"v": 1, "steps": [
+                {"id": "return", "op": "system", "action": "foreground"},
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            suite = suite_of(folder, [{"name": "return", "phone": recipe.name}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertNotIn("system.foreground", problems)
+
+    def test_android_foreground_starts_the_existing_single_task_activity_without_force_stopping_it(self):
+        calls = []
+
+        def fake_run(command, **kwargs):
+            calls.append(list(command))
+            output = ""
+            if "dumpsys" in command:
+                output = ("topResumedActivity=ActivityRecord{u0 "
+                          "com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t1}")
+            return subprocess.CompletedProcess(command, 0, output, "")
+
+        with mock.patch.object(E2E, "android_adb", return_value="adb"), \
+                mock.patch.object(E2E, "android_serial", return_value="emulator-5554"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.android_system_foreground(FakeLog()))
+        start = next(command for command in calls if "am" in command)
+        self.assertIn("com.longbridge.nsh.host/com.longbridge.nsh.DevActivity", start)
+        self.assertNotIn("-S", start)
+
+
 class FakeLog:
     def __init__(self):
         self.lines = []

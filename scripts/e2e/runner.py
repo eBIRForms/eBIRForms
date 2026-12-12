@@ -1516,8 +1516,9 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                     feature = step_feature(step)
                     if not feature or feature in features:
                         continue
-                    if (target == "ios" and step.get("op") == "system"
-                            and step.get("action") in ("background", "foreground")):
+                    if step.get("op") == "system" and (
+                            (target == "ios" and step.get("action") in ("background", "foreground")) or
+                            (target in ("windows", "android") and step.get("action") == "foreground")):
                         continue
                     if not fallback_only and host_need_covers(entry, feature, context):
                         continue
@@ -1915,18 +1916,22 @@ def write_recipe_slices(path, points, folder):
     return parts
 
 
-def ios_external_system_positions(path, context):
-    """The positions of a JSON recipe's iOS background/foreground steps the runner must perform itself.
+def external_system_positions(path, context):
+    """The positions of a JSON recipe's system steps the runner must perform itself.
 
-    The pinned iOS window-plane host does not implement those actions (hexuria/nsh-gpui-agent#52). On iOS
-    simulator runs the runner therefore drives the real operating-system transition through simctl between gpui-agent
-    slices. Once the host advertises the feature the op runs through gpui-agent itself and this list is empty.
+    The pinned iOS window-plane host does not implement background/foreground (hexuria/nsh-gpui-agent#52),
+    the Windows desktop host does not implement foreground, and an older Android host may not either. The runner
+    drives those real operating-system transitions itself between gpui-agent slices. Once a host advertises the
+    feature the op runs through gpui-agent itself and this list is empty.
     """
-    if context.get("target") != "ios" or not is_json_recipe(path):
+    target = context.get("target")
+    actions = {"background", "foreground"} if target == "ios" else (
+        {"foreground"} if target in ("windows", "android") else set())
+    if not actions or not is_json_recipe(path):
         return []
     positions = []
     for index, step in enumerate(json.loads(Path(path).read_text(encoding="utf-8")).get("steps") or []):
-        if step.get("op") != "system" or step.get("action") not in ("background", "foreground"):
+        if step.get("op") != "system" or step.get("action") not in actions:
             continue
         if f"system.{step.get('action')}" in set(context.get("features") or ()):
             continue
@@ -1934,7 +1939,12 @@ def ios_external_system_positions(path, context):
     return positions
 
 
-def write_ios_system_recipe_parts(path, positions, folder):
+def ios_external_system_positions(path, context):
+    """The positions of a JSON recipe's iOS background/foreground steps the runner must perform itself."""
+    return external_system_positions(path, context)
+
+
+def write_external_system_recipe_parts(path, positions, folder):
     """Write JSON slices that omit the externally performed system steps, preserving the original step ids."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     source = data["steps"]
@@ -1981,6 +1991,102 @@ def write_ios_system_recipe_parts(path, positions, folder):
     return sequence
 
 
+def windows_system_foreground(log, timeout=10):
+    """Bring the visible eBIRForms window to the Windows foreground; answer an error string or None.
+
+    The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
+    operating-system focus transition this recipe is proving. This is the runner's one Windows window-management
+    exception, the desktop counterpart of the iOS Simulator's simctl transitions.
+    """
+    if os.name != "nt":
+        return "windows foreground can run only on Windows"
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    enum_proc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    class RECT(ctypes.Structure):
+        _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                    ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+    found = []
+
+    def each_window(hwnd, _lparam):
+        length = user32.GetWindowTextLengthW(hwnd) + 1
+        text = ctypes.create_unicode_buffer(length)
+        user32.GetWindowTextW(hwnd, text, length)
+        title = text.value
+        if "ebirforms" not in title.lower():
+            return True
+        rect = RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        area = max(0, rect.right - rect.left) * max(0, rect.bottom - rect.top)
+        found.append({"hwnd": hwnd, "title": title, "visible": bool(user32.IsWindowVisible(hwnd)),
+                      "area": area})
+        return True
+
+    user32.EnumWindows(enum_proc(each_window), 0)
+    candidates = [window for window in found if window["visible"] and window["area"] > 100]
+    if not candidates:
+        return "no visible eBIRForms window is present to foreground"
+    window = max(candidates, key=lambda item: item["area"])
+    hwnd = window["hwnd"]
+    # The foreground lock refuses a quiet background process unless it appears to have just heard input.
+    # Pulsing Alt is the documented test harness workaround; no key reaches the app because both events are up/down
+    # outside its window and the press itself is only window management, not recipe input.
+    user32.keybd_event(0x12, 0, 0, 0)
+    user32.keybd_event(0x12, 0, 2, 0)
+    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    user32.SetForegroundWindow(hwnd)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if user32.GetForegroundWindow() == hwnd:
+            log.line("windows-system", "foreground", f"{window['title']} foregrounded", 0)
+            time.sleep(1.0)
+            return None
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.1)
+    return f"Windows did not foreground the eBIRForms window within {timeout}s"
+
+
+def android_system_foreground(log, timeout=10):
+    """Bring the Android test host's single-task activity forward; answer an error string or None."""
+    adb = android_adb(os.environ)
+    if not adb:
+        return "android foreground needs adb: set ANDROID_HOME"
+    serial = os.environ.get("ANDROID_SERIAL") or android_serial(adb)
+    if not serial:
+        return "android foreground found no online emulator"
+    component = f"{ANDROID_HOST}/com.longbridge.nsh.DevActivity"
+    started = run_child([adb, "-s", serial, "shell", "am", "start", "-n", component],
+                        capture_output=True, text=True, timeout=30)
+    if started.returncode != 0:
+        return f"android foreground could not start {component}: {(started.stderr or started.stdout).strip()}"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        activities = run_child([adb, "-s", serial, "shell", "dumpsys", "activity", "activities"],
+                               capture_output=True, text=True, timeout=30).stdout
+        if any(("mResumedActivity" in line or "topResumedActivity" in line) and ANDROID_HOST in line
+               for line in activities.splitlines()):
+            log.line("android-system", "foreground", f"{component} foregrounded", 0)
+            time.sleep(1.0)
+            return None
+        time.sleep(0.2)
+    return f"Android did not foreground {component} within {timeout}s"
+
+
+def perform_external_system(action, context, log):
+    """Perform one externally sliced system transition for the current target."""
+    if context.get("target") == "ios":
+        return ios_system_simctl(action, context.get("ios_udid") or booted_simulator(),
+                                 log, relaunch=context.get("ios_relaunch"))
+    if context.get("target") == "windows" and action == "foreground":
+        return windows_system_foreground(log)
+    if context.get("target") == "android" and action == "foreground":
+        return android_system_foreground(log)
+    return f"the runner cannot perform system.{action} on {context.get('target')}"
+
+
 def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
     """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None.
 
@@ -2022,17 +2128,16 @@ def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
     return None
 
 
-def run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder, positions, note, started):
-    """Run one JSON iOS recipe around externally performed background/foreground system steps."""
-    sequence = write_ios_system_recipe_parts(path, positions, folder)
+def run_external_system_recipe(result, entry, path, params, folder, log, context, agent, recorder, positions, note, started):
+    """Run one JSON recipe around externally performed system steps."""
+    sequence = write_external_system_recipe_parts(path, positions, folder)
     parts = [item for item in sequence if item["kind"] == "recipe"]
     runs = []
     terminal = None
     system_error = None
     for item in sequence:
         if item["kind"] == "system":
-            system_error = ios_system_simctl(item["action"], context.get("ios_udid") or booted_simulator(),
-                                             log, relaunch=context.get("ios_relaunch"))
+            system_error = perform_external_system(item["action"], context, log)
             if system_error:
                 terminal = {"part": parts[-1] if parts else {"id_map": {}}, "code": 1, "stdout": "",
                             "stderr": f"{item['id']}: {system_error}", "receipt": None, "receipt_path": None}
@@ -2653,10 +2758,10 @@ def run_entry(index, entry, suite, context, agent, log, out):
         log.line("recipe", entry["name"], f"refused: {result['error']}", 0)
         return result
     recorder = context["recorder"](folder) if context.get("recorder") else None
-    ios_system_positions = ios_external_system_positions(path, context)
-    if ios_system_positions:
-        return run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder,
-                                     ios_system_positions, note, started)
+    external_positions = external_system_positions(path, context)
+    if external_positions:
+        return run_external_system_recipe(result, entry, path, params, folder, log, context, agent, recorder,
+                                          external_positions, note, started)
     relaunch_at = relaunch_steps(path)
     if relaunch_at:
         if context.get("relaunch") is None:

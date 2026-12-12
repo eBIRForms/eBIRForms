@@ -4,13 +4,29 @@
  "mock_tin_mail": "on",
  "mock_copy": "off",
  "mock_seed_tins": [
-  ["account-a@example.com", "000-222-333-00000", "AlphaServices"],
-  ["owner-b@example.com", "000-444-555-00000", "SharedServices"]
+  [
+   "account-a@example.com",
+   "000-222-333-00000",
+   "AlphaServices"
+  ],
+  [
+   "owner-b@example.com",
+   "000-444-555-00000",
+   "SharedServices"
+  ]
  ],
  "mock_seed_shares": [
-  ["owner-b@example.com", "000444555", "00000", "file", "account-a@example.com"]
+  [
+   "owner-b@example.com",
+   "000444555",
+   "00000",
+   "file",
+   "account-a@example.com"
+  ]
  ],
- "runner_steps": ["mock-copy"],
+ "runner_steps": [
+  "mock-copy"
+ ],
  "recipes": [
   {
    "name": "sign-in-mock",
@@ -43,10 +59,11 @@
   {
    "name": "copy-on",
    "desktop": "a7-copy-on-desktop.json",
-   "linux": "a7-copy-on-phone.json",
+   "linux": "a7-copy-on-linux.json",
    "phone": "a7-copy-on-phone.json",
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "windows": "a7-copy-on-windows.json"
   },
   {
    "name": "copy-setting-waiting",
@@ -58,18 +75,20 @@
   {
    "name": "copy-waiting",
    "desktop": "a7-copy-waiting-desktop.json",
-   "linux": "a7-copy-waiting-phone.json",
+   "linux": "a7-copy-waiting-linux.json",
    "phone": "a7-copy-waiting-phone.json",
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "windows": "a7-copy-waiting-windows.json"
   },
   {
    "name": "copy-absent-shared-and-test",
    "desktop": "a7-copy-absent-desktop.json",
-   "linux": "a7-copy-absent-phone.json",
+   "linux": "a7-copy-absent-linux.json",
    "phone": "a7-copy-absent-phone.json",
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "windows": "a7-copy-absent-windows.json"
   }
  ]
 }
