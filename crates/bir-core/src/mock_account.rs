@@ -46,6 +46,9 @@ const PROFILE_ADDS_WINDOW: Duration = Duration::from_secs(3600);
 pub const MAX_UNVERIFIED: usize = 20;
 /// The longest registered or trade name, in bytes after trimming.
 const MAX_NAME_BYTES: usize = 200;
+/// `PUT .../details` writes one sign-in may make in an hour (section 9's limit).
+const DETAILS_WRITES_PER_SIGN_IN: usize = 60;
+const DETAILS_WRITES_WINDOW: Duration = Duration::from_secs(3600);
 /// Test TIN roots: listed with `test_only`, never added from the app.
 pub const TEST_ROOTS: [&str; 2] = ["000000000", "111111114"];
 /// The Ed25519 public key that signs this mock's relay trust list. The e2e runner pins it in the child app; it is a
@@ -207,6 +210,9 @@ struct Claim {
     root: String,
     branch: String,
     registered_name: String,
+    /// The row's trade name; empty means none (D24). Older snapshots default it.
+    #[serde(default)]
+    trade_name: String,
     state: TinState,
     /// When it became active (seconds since the epoch), for `activated_at`.
     activated_at: Option<i64>,
@@ -216,6 +222,22 @@ struct Claim {
     /// A paper or name changed since staff sent the row back for a fix.
     #[serde(default)]
     fix_changed: bool,
+}
+
+/// One claim's details row (section 9/D25): the whole object replaced per
+/// write, versioned, with the writing sign-in recorded. The server seals it
+/// (D26); the loopback mock keeps it in plaintext, which nothing reads.
+#[derive(Clone, serde::Serialize, serde::Deserialize, Default)]
+struct DetailsRow {
+    version: u64,
+    /// Unix seconds of the last write; null before the first.
+    updated_at: Option<i64>,
+    /// The details object exactly as stored after validation and trimming.
+    /// Names are NOT here: they live on the claim row (D24).
+    fields: serde_json::Map<String, Value>,
+    /// The sign-in that wrote it.
+    #[serde(default)]
+    writer_session: String,
 }
 
 /// The latest phone hand-off of one claim. The loopback mock keeps the token
@@ -283,6 +305,10 @@ struct State {
     registered_sessions: std::collections::HashSet<String>,
     /// Every account's live TIN claims, oldest first.
     claims: Vec<Claim>,
+    /// Details rows by claim id; absent means never written (version 0).
+    details: HashMap<String, DetailsRow>,
+    /// `PUT .../details` calls per sign-in, for the 60-an-hour limit.
+    details_writes: HashMap<String, Vec<Instant>>,
     /// Synthetic sharing-invite rows a test puts on an account, by account id.
     invite_rows: HashMap<String, Vec<Value>>,
     /// `GET` and `POST /api/tax-profiles` calls per sign-in (grant session), for their limits.
@@ -320,6 +346,8 @@ struct Snapshot {
     registered: Vec<RegisteredSnap>,
     registered_sessions: Vec<String>,
     claims: Vec<Claim>,
+    #[serde(default)]
+    details: HashMap<String, DetailsRow>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -406,6 +434,7 @@ fn snapshot(state: &State) -> Snapshot {
             .collect(),
         registered_sessions: state.registered_sessions.iter().cloned().collect(),
         claims: state.claims.clone(),
+        details: state.details.clone(),
     }
 }
 
@@ -460,6 +489,7 @@ fn restore(state: &mut State, snap: Snapshot) {
         .collect();
     state.registered_sessions = snap.registered_sessions.into_iter().collect();
     state.claims = snap.claims;
+    state.details = snap.details;
 }
 
 fn state_file(dir: &std::path::Path) -> std::path::PathBuf {
@@ -510,6 +540,7 @@ fn upsert_claim(
         root,
         branch,
         registered_name: name.to_owned(),
+        trade_name: String::new(),
         state: state_of_tin,
         activated_at: active.then(unix_now),
         documents: Vec::new(),
@@ -957,6 +988,7 @@ fn user(state: &mut State, email: &str) -> User {
             root: root.into(),
             branch: "00000".into(),
             registered_name: "TEST TIN".into(),
+            trade_name: String::new(),
             state: TinState::Approved,
             activated_at: Some(unix_now()),
             documents: Vec::new(),
@@ -1010,13 +1042,6 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
         })
         .and_then(|s| state.sessions.get(s))
         .cloned();
-    if r.method == "GET"
-        && let Some(id) = path
-            .strip_prefix("/api/tax-profiles/")
-            .and_then(|rest| rest.strip_suffix("/details"))
-    {
-        return tax_profile_details_get(r, state, id);
-    }
     match (r.method.as_str(), path) {
         ("POST", "/auth/device/start") => {
             if get("client_id") != "buwiz-desktop" {
@@ -1998,6 +2023,7 @@ fn listed_row(
     origin: &str,
     owned_elsewhere: bool,
     with_details: bool,
+    details: Option<&DetailsRow>,
 ) -> Value {
     let (status, can_send, next, message) = match &claim.state {
         TinState::Approved => (
@@ -2088,24 +2114,201 @@ fn listed_row(
         row["access_request"] = Value::Null;
         row["shared"] = Value::Null;
         if with_details {
-            // D25: before the first details write the version is 0, the time is
-            // null, and details carries the row's names read-only.
-            row["details"] = json!({
-                "registered_name": claim.registered_name,
-                "trade_name": ""
-            });
-            row["details_version"] = json!(0);
-            row["details_updated_at"] = Value::Null;
+            row["details"] = details_carrier(claim, details);
+            row["details_version"] = json!(details.map(|d| d.version).unwrap_or(0));
+            row["details_updated_at"] = details
+                .and_then(|d| d.updated_at)
+                .map_or(Value::Null, |at| json!(at));
         }
     }
     row
 }
 
-/// `GET /api/tax-profiles/{id}/details` before the first details write:
+/// The details object as answers carry it: the stored fields plus the row's
+/// names read-only (D24). A trade name of none is absent, never an empty
+/// string. Before the first write only the names are there.
+fn details_carrier(claim: &Claim, details: Option<&DetailsRow>) -> Value {
+    let mut object = details
+        .map(|d| d.fields.clone())
+        .unwrap_or_default();
+    object.insert(
+        "registered_name".to_owned(),
+        json!(claim.registered_name),
+    );
+    if !claim.trade_name.is_empty() {
+        object.insert("trade_name".to_owned(), json!(claim.trade_name));
+    }
+    Value::Object(object)
+}
+
+/// The explicit list of details fields (section 9); anything else is refused.
+const DETAILS_FIELDS: [&str; 10] = [
+    "taxpayer_type",
+    "registered_name",
+    "trade_name",
+    "registered_address",
+    "zip_code",
+    "rdo_code",
+    "phone",
+    "email",
+    "line_of_business",
+    "birth_date",
+];
+
+fn bad_field(field: &str, message: &str) -> Response {
+    json_response(
+        400,
+        json!({"error": {"code": "bad_field", "message": message}, "field": field}),
+    )
+}
+
+/// Validate one details value against section 9's rules. `Ok(None)` means the
+/// field is absent after trimming (an empty optional text is stored as
+/// absent); `Ok(Some)` is the normalized value. `taxpayer_type` is the type
+/// the write leaves behind, for the birth-date rule.
+fn validate_details_field(
+    field: &str,
+    value: &Value,
+    taxpayer_type: Option<&str>,
+) -> Result<Option<Value>, Response> {
+    if value.is_null() {
+        // Outside the two names, null is the same as omitting the field.
+        return Ok(None);
+    }
+    let text = match value {
+        Value::String(text) => text.trim().to_owned(),
+        _ => return Err(bad_field(field, &format!("`{field}` must be text."))),
+    };
+    let too_long = |bytes: usize| bad_field(field, &format!("`{field}` can be {bytes} bytes at most."));
+    match field {
+        "taxpayer_type" => match text.as_str() {
+            "individual" | "corporation" | "partnership" | "cooperative" | "estate" | "trust" => {
+                Ok(Some(json!(text)))
+            }
+            _ => Err(bad_field(
+                field,
+                "`taxpayer_type` must be one of individual, corporation, partnership, cooperative, estate, trust.",
+            )),
+        },
+        "registered_name" => {
+            if text.is_empty() {
+                return Err(bad_field(field, "The registered name is never cleared."));
+            }
+            if text.len() > MAX_NAME_BYTES {
+                return Err(too_long(MAX_NAME_BYTES));
+            }
+            Ok(Some(json!(text)))
+        }
+        "trade_name" => {
+            if text.len() > MAX_NAME_BYTES {
+                return Err(too_long(MAX_NAME_BYTES));
+            }
+            // Empty means none: stored as absent.
+            Ok((!text.is_empty()).then(|| json!(text)))
+        }
+        "registered_address" => {
+            if text.len() > 500 {
+                return Err(too_long(500));
+            }
+            Ok((!text.is_empty()).then(|| json!(text)))
+        }
+        "zip_code" => {
+            if text.is_empty() {
+                return Ok(None);
+            }
+            if text.len() != 4 || !text.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(bad_field(field, "The ZIP code must be exactly 4 digits."));
+            }
+            Ok(Some(json!(text)))
+        }
+        "rdo_code" => {
+            if text.is_empty() {
+                return Ok(None);
+            }
+            if crate::reference::get_rdo(&text).is_none() {
+                return Err(bad_field(field, "The RDO must be a code in the official list."));
+            }
+            Ok(Some(json!(text)))
+        }
+        "phone" => {
+            if text.is_empty() {
+                return Ok(None);
+            }
+            if text.len() > 32 {
+                return Err(bad_field(field, "The phone number can be 32 characters at most."));
+            }
+            let digits: String = text.chars().filter(|c| c.is_ascii_digit()).collect();
+            let mobile =
+                digits.len() == 11 && digits.starts_with("09") || digits.len() == 12 && digits.starts_with("639");
+            let landline = (9..=11).contains(&digits.len()) && digits.starts_with('0') && !mobile;
+            if !mobile && !landline {
+                return Err(bad_field(
+                    field,
+                    "The phone number must be a Philippine mobile or landline number.",
+                ));
+            }
+            Ok(Some(json!(text)))
+        }
+        "email" => {
+            if text.is_empty() {
+                return Ok(None);
+            }
+            if text.len() > 254 {
+                return Err(too_long(254));
+            }
+            if !email_shape(&text) {
+                return Err(bad_field(field, "The email must be a name@host.domain address."));
+            }
+            Ok(Some(json!(text)))
+        }
+        "line_of_business" => {
+            if text.len() > 200 {
+                return Err(too_long(200));
+            }
+            Ok((!text.is_empty()).then(|| json!(text)))
+        }
+        "birth_date" => {
+            if text.is_empty() {
+                return Ok(None);
+            }
+            let Ok(date) = chrono::NaiveDate::parse_from_str(&text, "%Y-%m-%d") else {
+                return Err(bad_field(field, "The birth date must be YYYY-MM-DD, a real date."));
+            };
+            let today = chrono::DateTime::from_timestamp(unix_now(), 0)
+                .map(|now| now.date_naive())
+                .unwrap_or_else(|| chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+            if date > today {
+                return Err(bad_field(field, "The birth date cannot be in the future."));
+            }
+            if taxpayer_type != Some("individual") {
+                return Err(bad_field(
+                    field,
+                    "A birth date belongs to an individual's profile only.",
+                ));
+            }
+            Ok(Some(json!(text)))
+        }
+        _ => Err(bad_field(field, "Unknown details field.")),
+    }
+}
+
+/// `name@host.domain` with no spaces; the mock's shape rule, deliberately
+/// simple like the rest of its loopback surface.
+fn email_shape(text: &str) -> bool {
+    let Some((name, host)) = text.split_once('@') else {
+        return false;
+    };
+    !name.is_empty()
+        && host.contains('.')
+        && !host.starts_with('.')
+        && !host.ends_with('.')
+        && !text.chars().any(char::is_whitespace)
+}
+
+/// `GET /api/tax-profiles/{id}/details`. Before the first details write:
 /// version 0, no write time, and the row's names read-only (D25). `{id}` is
 /// the caller's own row, never a TIN; another account's id is the same 404 as
-/// one that does not exist (D2/D9). Details writes are S2's later surface;
-/// this mock's sync-facing read carrier already has the same shape.
+/// one that does not exist (D2/D9).
 fn tax_profile_details_get(r: &Request, state: &State, id: &str) -> Response {
     let (_, account, scope) = match api_bearer(r, state) {
         Ok(grant) => grant,
@@ -2125,15 +2328,205 @@ fn tax_profile_details_get(r: &Request, state: &State, id: &str) -> Response {
     else {
         return api_error(404, "not_found", "No such tax profile.");
     };
+    let details = state.details.get(&claim.id);
     json_response(
         200,
         json!({
-            "version": 0,
-            "updated_at": Value::Null,
-            "details": {
-                "registered_name": claim.registered_name,
-                "trade_name": ""
+            "version": details.map(|d| d.version).unwrap_or(0),
+            "updated_at": details.and_then(|d| d.updated_at).map_or(Value::Null, |at| json!(at)),
+            "details": details_carrier(claim, details),
+        }),
+    )
+}
+
+/// `PUT /api/tax-profiles/{id}/details` (section 9): replaces the whole
+/// details object against the version last read. A stale version is `409
+/// version_conflict` with `current`; a field outside the explicit list is
+/// `400 unknown_field` with `field`; a bad value is `400 bad_field` with
+/// `field`. Names change only while the row is `unverified`, written to the
+/// row with the same write; a different name after that is `409 name_locked`.
+fn tax_profile_details_put(r: &Request, state: &mut State, id: &str) -> Response {
+    let (session, account, scope) = match api_bearer(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    if scope != SCOPE_APP {
+        return api_error(
+            403,
+            "insufficient_scope",
+            "The Buwiz app's sign-in is required.",
+        );
+    }
+    if let Some(refused) = per_sign_in(
+        &mut state.details_writes,
+        &session,
+        DETAILS_WRITES_PER_SIGN_IN,
+        DETAILS_WRITES_WINDOW,
+    ) {
+        return refused;
+    }
+    let bad = || {
+        api_error(
+            400,
+            "bad_request",
+            "Send a JSON object with version and details.",
+        )
+    };
+    let Ok(Value::Object(body)) = serde_json::from_slice::<Value>(&r.body) else {
+        return bad();
+    };
+    let version = match body.get("version") {
+        Some(Value::Number(n)) => match n.as_u64() {
+            Some(v) => v,
+            None => {
+                return bad_field("version", "`version` must be the version last read.");
             }
+        },
+        _ => return bad(),
+    };
+    let Some(Value::Object(incoming)) = body.get("details").cloned() else {
+        return bad();
+    };
+    // Unknown fields are refused before any rule runs.
+    for key in incoming.keys() {
+        if !DETAILS_FIELDS.contains(&key.as_str()) {
+            return json_response(
+                400,
+                json!({
+                    "error": {
+                        "code": "unknown_field",
+                        "message": "The details store keeps only the explicit list of fields."
+                    },
+                    "field": key,
+                }),
+            );
+        }
+    }
+    let Some(index) = state
+        .claims
+        .iter()
+        .position(|claim| claim.account == account && claim.id == id)
+    else {
+        return api_error(404, "not_found", "No such tax profile.");
+    };
+    let stored = state.details.get(id).cloned().unwrap_or_default();
+    if version != stored.version {
+        let claim = state.claims[index].clone();
+        let current_details = state.details.get(&claim.id);
+        return json_response(
+            409,
+            json!({
+                "error": {
+                    "code": "version_conflict",
+                    "message": "The profile details changed on another device. Read them again before writing."
+                },
+                "current": {
+                    "version": stored.version,
+                    "updated_at": stored.updated_at.map_or(Value::Null, |at| json!(at)),
+                    "details": details_carrier(&claim, current_details),
+                }
+            }),
+        );
+    }
+    // The names: validated like POST, compared after trimming. A different
+    // name on a row past unverified is `409 name_locked`; written to the row
+    // with the details write otherwise.
+    let claim = state.claims[index].clone();
+    let mut new_registered = claim.registered_name.clone();
+    let mut new_trade = claim.trade_name.clone();
+    for field in ["registered_name", "trade_name"] {
+        let Some(raw) = incoming.get(field) else {
+            continue; // a name left out is unchanged
+        };
+        let row_value = if field == "registered_name" {
+            claim.registered_name.clone()
+        } else {
+            claim.trade_name.clone()
+        };
+        let normalized = if raw.is_null() {
+            if field == "registered_name" {
+                return bad_field(field, "The registered name is never cleared.");
+            }
+            // trade_name null means none.
+            String::new()
+        } else {
+            let checked = match validate_details_field(field, raw, None) {
+                Ok(value) => value,
+                Err(refused) => return refused,
+            };
+            let text = checked
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            if field == "registered_name" && text.is_empty() {
+                return bad_field(field, "The registered name is never cleared.");
+            }
+            text
+        };
+        if normalized != row_value && claim.state != TinState::Unverified {
+            return json_response(
+                409,
+                json!({
+                    "error": {
+                        "code": "name_locked",
+                        "message": "The name is locked once the profile is verified."
+                    }
+                }),
+            );
+        }
+        if field == "registered_name" {
+            new_registered = normalized;
+        } else {
+            new_trade = normalized;
+        }
+    }
+    // Validate the remaining fields. The birth-date rule reads the type the
+    // write leaves behind (the PUT replaces the whole object).
+    let mut fields: serde_json::Map<String, Value> = serde_json::Map::new();
+    let mut effective_type: Option<String> = None;
+    for field in DETAILS_FIELDS {
+        if matches!(field, "registered_name" | "trade_name" | "birth_date") {
+            continue;
+        }
+        let Some(raw) = incoming.get(field) else {
+            continue;
+        };
+        let checked = match validate_details_field(field, raw, None) {
+            Ok(value) => value,
+            Err(refused) => return refused,
+        };
+        if let Some(value) = checked {
+            if field == "taxpayer_type" {
+                effective_type = value.as_str().map(str::to_owned);
+            }
+            fields.insert(field.to_owned(), value);
+        }
+    }
+    if let Some(raw) = incoming.get("birth_date") {
+        match validate_details_field("birth_date", raw, effective_type.as_deref()) {
+            Ok(Some(value)) => {
+                fields.insert("birth_date".to_owned(), value);
+            }
+            Ok(None) => {}
+            Err(refused) => return refused,
+        }
+    }
+    // Store: the write replaces everything but the names, which live on the row.
+    let written = DetailsRow {
+        version: stored.version + 1,
+        updated_at: Some(unix_now()),
+        fields,
+        writer_session: session,
+    };
+    state.details.insert(id.to_owned(), written.clone());
+    state.claims[index].registered_name = new_registered;
+    state.claims[index].trade_name = new_trade;
+    let claim = &state.claims[index];
+    json_response(
+        200,
+        json!({
+            "version": written.version,
+            "updated_at": written.updated_at,
+            "details": details_carrier(claim, Some(&written)),
         }),
     )
 }
@@ -2194,7 +2587,14 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
                             && other.branch == claim.branch
                             && matches!(other.state, TinState::Approved | TinState::Paused)
                     });
-                listed_row(claim, full, &origin, owned_elsewhere, with_details)
+                listed_row(
+                    claim,
+                    full,
+                    &origin,
+                    owned_elsewhere,
+                    with_details,
+                    state.details.get(&claim.id),
+                )
             })
             .collect();
         return json_response(200, json!({"include": "all", "profiles": profiles}));
@@ -2368,13 +2768,14 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
         root,
         branch,
         registered_name: registered_name.to_owned(),
+        trade_name: trade_name.to_owned(),
         state: TinState::Unverified,
         activated_at: None,
         documents: Vec::new(),
         fix_changed: false,
     };
     let origin = account_origin(r, state);
-    let profile = listed_row(&claim, true, &origin, false, false);
+    let profile = listed_row(&claim, true, &origin, false, false, None);
     state.claims.push(claim);
     json_response(201, json!({"profile": profile}))
 }
@@ -2485,7 +2886,7 @@ fn verification_json(claim: &Claim) -> Value {
 }
 
 fn profile_answer(r: &Request, state: &State, claim: &Claim) -> Value {
-    let mut row = listed_row(claim, true, &account_origin(r, state), false, false);
+    let mut row = listed_row(claim, true, &account_origin(r, state), false, false, None);
     row["verification"] = verification_json(claim);
     row
 }
@@ -3065,6 +3466,8 @@ fn tax_profile_endpoint(
     };
     let parts: Vec<&str> = rest.split('/').collect();
     match (r.method.as_str(), parts.as_slice()) {
+        ("GET", [id, "details"]) => tax_profile_details_get(r, state, id),
+        ("PUT", [id, "details"]) => tax_profile_details_put(r, state, id),
         ("GET", [id]) => get_profile(r, state, id),
         ("DELETE", [id]) => delete_profile(r, state, id),
         ("PUT", [id, "documents", kind]) => put_document(r, state, id, kind, query),
@@ -4726,7 +5129,8 @@ mod tests {
             assert!(row["access_request"].is_null());
             assert!(row["shared"].is_null());
             assert_eq!(row["details"]["registered_name"], "SYNTHETIC TAXPAYER");
-            assert_eq!(row["details"]["trade_name"], "");
+            // A trade name of none is absent, never an empty string (D24).
+            assert!(row["details"]["trade_name"].is_null());
             assert_eq!(row["details_version"], 0);
             assert!(row["details_updated_at"].is_null());
 
@@ -5110,5 +5514,240 @@ mod tests {
                 "nothing was added past the two seeded test roots and the one add"
             );
         }
+
+        /// Section 9 roundtrip: a details write replaces the whole object,
+        /// raises the version by one, lands in the GET and in the list's
+        /// carrier, and a stale version is `409 version_conflict` with
+        /// `current`.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn details_put_roundtrip_versions_and_carries() {
+            let server = server(MockOptions::default()).await;
+            let id = server.add_tin(EMAIL, "000-123-453-00000", TinState::Unverified);
+            let token = server.app_token(EMAIL);
+            let url = format!("{}/api/tax-profiles/{id}/details", server.url());
+
+            let write = json!({
+                "version": 0,
+                "details": {
+                    "taxpayer_type": "individual",
+                    "registered_address": "  1 Example Street, Pasig  ",
+                    "zip_code": "1600",
+                    "rdo_code": "040",
+                    "phone": "09170000000",
+                    "email": "juan@example.test",
+                    "line_of_business": "Consulting",
+                    "birth_date": "1990-01-15"
+                }
+            });
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+            assert_eq!(status, 200, "{body}");
+            assert_eq!(body["version"], 1);
+            assert!(body["updated_at"].as_i64().unwrap() > 0);
+            // Text is trimmed before storage.
+            assert_eq!(body["details"]["registered_address"], "1 Example Street, Pasig");
+            assert_eq!(body["details"]["zip_code"], "1600");
+            // The row's name rides read-only.
+            assert_eq!(body["details"]["registered_name"], "SYNTHETIC TAXPAYER");
+
+            let (status, _, got) = raw(reqwest::Method::GET, &url, &token, None).await;
+            assert_eq!(status, 200);
+            assert_eq!(got["version"], 1);
+            assert_eq!(got["details"]["line_of_business"], "Consulting");
+
+            let list = format!("{}/api/tax-profiles?include=all,details", server.url());
+            let (status, _, body) = raw(reqwest::Method::GET, &list, &token, None).await;
+            assert_eq!(status, 200);
+            let row = body["profiles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == id)
+                .unwrap();
+            assert_eq!(row["details_version"], 1);
+            assert_eq!(row["details"]["zip_code"], "1600");
+            assert!(row["details_updated_at"].as_i64().unwrap() > 0);
+
+            // Replace semantics: a field left out of the next write is removed.
+            let second = json!({
+                "version": 1,
+                "details": {
+                    "taxpayer_type": "individual",
+                    "zip_code": "1100",
+                    "birth_date": "1990-01-15"
+                }
+            });
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(second)).await;
+            assert_eq!(status, 200, "{body}");
+            assert_eq!(body["version"], 2);
+            assert_eq!(body["details"]["zip_code"], "1100");
+            assert!(body["details"]["registered_address"].is_null());
+            assert!(body["details"]["email"].is_null());
+
+            // A stale version is 409 with `current`.
+            let stale = json!({"version": 1, "details": {"zip_code": "1601"}});
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(stale)).await;
+            assert_eq!(status, 409, "{body}");
+            assert_eq!(body["error"]["code"], "version_conflict");
+            assert_eq!(body["current"]["version"], 2);
+            assert_eq!(body["current"]["details"]["zip_code"], "1100");
+        }
+
+        /// Section 9's refusals: unknown field, bad values, the birth-date
+        /// type rule, the name rules and the write limit.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn details_put_refusals_and_names() {
+            let server = server(MockOptions::default()).await;
+            let id = server.add_tin(EMAIL, "000-123-453-00000", TinState::Unverified);
+            let token = server.app_token(EMAIL);
+            let url = format!("{}/api/tax-profiles/{id}/details", server.url());
+
+            // Unknown field.
+            let write = json!({"version": 0, "details": {"pin": "123456"}});
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+            assert_eq!(status, 400);
+            assert_eq!(body["error"]["code"], "unknown_field");
+            assert_eq!(body["field"], "pin");
+
+            // Bad ZIP.
+            let write = json!({"version": 0, "details": {"zip_code": "16001"}});
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+            assert_eq!(status, 400);
+            assert_eq!(body["error"]["code"], "bad_field");
+            assert_eq!(body["field"], "zip_code");
+
+            // RDO outside the list.
+            let write = json!({"version": 0, "details": {"rdo_code": "999"}});
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+            assert_eq!(status, 400);
+            assert_eq!(body["field"], "rdo_code");
+
+            // A birth date on a non-individual.
+            let write = json!({"version": 0, "details": {"taxpayer_type": "corporation", "birth_date": "1990-01-15"}});
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+            assert_eq!(status, 400);
+            assert_eq!(body["field"], "birth_date");
+
+            // The registered name is never cleared.
+            let write = json!({"version": 0, "details": {"registered_name": ""}});
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+            assert_eq!(status, 400);
+            assert_eq!(body["field"], "registered_name");
+
+            // While unverified a rename writes to the row.
+            let write = json!({"version": 0, "details": {"registered_name": "Renamed Taxpayer", "zip_code": "1600"}});
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+            assert_eq!(status, 200, "{body}");
+            assert_eq!(body["details"]["registered_name"], "Renamed Taxpayer");
+            let list = format!("{}/api/tax-profiles?include=all", server.url());
+            let (_, _, body) = raw(reqwest::Method::GET, &list, &token, None).await;
+            let row = body["profiles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == id)
+                .unwrap();
+            assert_eq!(row["registered_name"], "Renamed Taxpayer");
+        }
+
+        /// Past `unverified` a different name is `409 name_locked`; the rest of
+        /// the object still writes when no name changes.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn details_put_name_locked_after_verification() {
+            let server = server(MockOptions::default()).await;
+            let id = server.add_tin(EMAIL, "000-123-453-00000", TinState::Approved);
+            let token = server.app_token(EMAIL);
+            let url = format!("{}/api/tax-profiles/{id}/details", server.url());
+
+            let write = json!({"version": 0, "details": {"registered_name": "A New Name"}});
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+            assert_eq!(status, 409);
+            assert_eq!(body["error"]["code"], "name_locked");
+
+            // The same name after trimming is no change.
+            let write = json!({"version": 0, "details": {"registered_name": "  SYNTHETIC TAXPAYER  ", "zip_code": "1600"}});
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+            assert_eq!(status, 200, "{body}");
+            assert_eq!(body["details"]["zip_code"], "1600");
+        }
+
+        /// The write limit: 60 an hour per sign-in, then `429 rate_limited`
+        /// with `Retry-After`; another sign-in has its own.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn details_put_rate_limit() {
+            let server = server(MockOptions::default()).await;
+            let id = server.add_tin(EMAIL, "000-123-453-00000", TinState::Unverified);
+            let token = server.app_token(EMAIL);
+            let url = format!("{}/api/tax-profiles/{id}/details", server.url());
+            for round in 0..60u64 {
+                let write = json!({"version": round, "details": {"zip_code": "1600"}});
+                let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(write)).await;
+                assert_eq!(status, 200, "round {round}: {body}");
+            }
+            let write = json!({"version": 60, "details": {"zip_code": "1600"}});
+            let (status, retry_after, body) = raw(reqwest::Method::PUT, &url, &token, Some(write.clone())).await;
+            assert_eq!(status, 429);
+            assert_eq!(body["error"]["code"], "rate_limited");
+            assert!(retry_after.is_some());
+
+            let other = server.app_token(EMAIL);
+            // A fresh sign-in (a new grant session) has its own allowance.
+            let (status, _, _) = raw(reqwest::Method::PUT, &url, &other, Some(write)).await;
+            assert!(status == 200 || status == 409, "a sign-in of its own");
+        }
+
+        /// The client in bir-submit round-trips a write and reads the typed
+        /// errors: `VersionConflict` carries the server's current details.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn details_client_roundtrip_and_conflict() {
+            let server = server(MockOptions::default()).await;
+            let id = server.add_tin(EMAIL, "000-123-453-00000", TinState::Unverified);
+            let token = server.app_token(EMAIL);
+            let app = client(&server.url(), &token);
+
+            let written = app
+                .details_put(
+                    &id,
+                    0,
+                    &json!({"taxpayer_type": "individual", "zip_code": "1600", "birth_date": "1990-01-15"}),
+                )
+                .await
+                .unwrap();
+            assert_eq!(written.version, 1);
+            assert_eq!(written.details["zip_code"], "1600");
+
+            let read = app.details_get(&id).await.unwrap();
+            assert_eq!(read.version, 1);
+            assert_eq!(read.details["taxpayer_type"], "individual");
+
+            // A stale write is a typed conflict carrying `current`.
+            let conflict = app
+                .details_put(&id, 0, &json!({"zip_code": "1100"}))
+                .await
+                .unwrap_err();
+            match conflict {
+                bir_submit::DetailsError::VersionConflict(version, current) => {
+                    assert_eq!(version, 1);
+                    assert_eq!(current["zip_code"], "1600");
+                }
+                other => panic!("expected VersionConflict, got {other}"),
+            }
+
+            // A bad field names itself.
+            let refused = app
+                .details_put(&id, 1, &json!({"zip_code": "12345"}))
+                .await
+                .unwrap_err();
+            match refused {
+                bir_submit::DetailsError::BadField(field, _) => assert_eq!(field, "zip_code"),
+                other => panic!("expected BadField, got {other}"),
+            }
+
+            // Another account's row is the same 404 as one that does not exist.
+            let stranger = server.app_token("someone-else@example.test");
+            let other_app = client(&server.url(), &stranger);
+            let missing = other_app.details_get(&id).await.unwrap_err();
+            assert!(matches!(missing, bir_submit::DetailsError::NotFound));
+        }
+
     }
 }

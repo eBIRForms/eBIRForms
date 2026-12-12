@@ -959,6 +959,162 @@ fn tins_error(error: ClientError) -> TinsError {
     }
 }
 
+// ------------------------------------------------------------------ details (section 9)
+
+/// One details answer: the version, its write time and the whole details
+/// object (names inside it are the row's, read-only).
+#[derive(Clone, Debug)]
+pub struct DetailsAnswer {
+    pub version: u64,
+    pub updated_at: Option<i64>,
+    pub details: Value,
+}
+
+/// What a details read or write failed with. `VersionConflict` carries the
+/// server's `current` so the writer merges against it without another read.
+#[derive(Debug)]
+pub enum DetailsError {
+    /// No signed-in account.
+    SignedOut,
+    /// The server could not be reached or the answer made no sense.
+    Network(String),
+    /// The row is not one of this account's own live rows.
+    NotFound,
+    /// The write met a newer version. `(current version, current details)`.
+    VersionConflict(u64, Value),
+    /// `400 bad_field`: the field and the server's sentence.
+    BadField(String, String),
+    /// `400 unknown_field`: a field outside the explicit list.
+    UnknownField(String),
+    /// `409 name_locked`: a name would change on a row past `unverified`.
+    NameLocked,
+    /// `429 rate_limited` with `Retry-After` seconds when sent.
+    RateLimited(Option<i64>),
+    /// Anything else the server answered.
+    Server(u16, String),
+    /// The account credential or its store failed.
+    Account(String),
+}
+
+impl std::fmt::Display for DetailsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DetailsError::SignedOut => write!(f, "Sign in to save profile details."),
+            DetailsError::Network(error) => write!(f, "could not reach the account server: {error}"),
+            DetailsError::NotFound => write!(f, "This profile is not on the account."),
+            DetailsError::VersionConflict(..) => write!(f, "The details changed on another device."),
+            DetailsError::BadField(_, message) => write!(f, "{message}"),
+            DetailsError::UnknownField(field) => write!(f, "The account does not take `{field}`."),
+            DetailsError::NameLocked => write!(f, "The name is locked once the profile is verified."),
+            DetailsError::RateLimited(_) => write!(f, "Too many details writes. Try again later."),
+            DetailsError::Server(status, message) => write!(f, "account server {status}: {message}"),
+            DetailsError::Account(message) => write!(f, "{message}"),
+        }
+    }
+}
+
+impl std::error::Error for DetailsError {}
+
+impl DetailsError {
+    fn transport(error: ClientError) -> Self {
+        match error {
+            ClientError::SignedOut => DetailsError::SignedOut,
+            ClientError::Network(error) => DetailsError::Network(error),
+            ClientError::Account(error) => DetailsError::Account(error),
+            other => DetailsError::Network(other.to_string()),
+        }
+    }
+
+    fn answered(status: u16, retry_after: Option<i64>, body: &Value) -> Self {
+        let code = body["error"]["code"].as_str().unwrap_or_default();
+        let message = body["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        match code {
+            "not_found" => DetailsError::NotFound,
+            "version_conflict" => DetailsError::VersionConflict(
+                body["current"]["version"].as_u64().unwrap_or(0),
+                body["current"]["details"].clone(),
+            ),
+            "bad_field" => DetailsError::BadField(
+                body["field"].as_str().unwrap_or_default().to_owned(),
+                message,
+            ),
+            "unknown_field" => {
+                DetailsError::UnknownField(body["field"].as_str().unwrap_or_default().to_owned())
+            }
+            "name_locked" => DetailsError::NameLocked,
+            "rate_limited" => DetailsError::RateLimited(retry_after),
+            _ => DetailsError::Server(status, message),
+        }
+    }
+}
+
+impl DetailsAnswer {
+    fn parse(body: &Value) -> Self {
+        DetailsAnswer {
+            version: body["version"].as_u64().unwrap_or(0),
+            updated_at: body["updated_at"].as_i64(),
+            details: body["details"].clone(),
+        }
+    }
+}
+
+impl Submitter {
+    /// `GET /api/tax-profiles/{id}/details` — one details row as the account
+    /// holds it. `id` is the row id the TIN list returns, never a TIN.
+    pub async fn details_get(&self, row_id: &str) -> Result<DetailsAnswer, DetailsError> {
+        if self.login().is_none() {
+            return Err(DetailsError::SignedOut);
+        }
+        let path = format!("/api/tax-profiles/{row_id}/details");
+        match self
+            .bearer_send_raw(reqwest::Method::GET, &path, None)
+            .await
+        {
+            Ok(body) => Ok(DetailsAnswer::parse(&body)),
+            Err(crate::client::RawAnswer::Transport(error)) => Err(DetailsError::transport(error)),
+            Err(crate::client::RawAnswer::Server {
+                status,
+                retry_after,
+                body,
+            }) => Err(DetailsError::answered(status, retry_after, &body)),
+        }
+    }
+
+    /// `PUT /api/tax-profiles/{id}/details` — replace the whole object at the
+    /// version last read. The caller builds `details` from its merge; this
+    /// sends exactly what it is given (and never a field outside the list).
+    pub async fn details_put(
+        &self,
+        row_id: &str,
+        version: u64,
+        details: &Value,
+    ) -> Result<DetailsAnswer, DetailsError> {
+        if self.login().is_none() {
+            return Err(DetailsError::SignedOut);
+        }
+        let path = format!("/api/tax-profiles/{row_id}/details");
+        let body = serde_json::json!({
+            "version": version,
+            "details": details,
+        });
+        match self
+            .bearer_send_raw(reqwest::Method::PUT, &path, Some(&body))
+            .await
+        {
+            Ok(body) => Ok(DetailsAnswer::parse(&body)),
+            Err(crate::client::RawAnswer::Transport(error)) => Err(DetailsError::transport(error)),
+            Err(crate::client::RawAnswer::Server {
+                status,
+                retry_after,
+                body,
+            }) => Err(DetailsError::answered(status, retry_after, &body)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
