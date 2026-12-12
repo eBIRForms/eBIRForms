@@ -15,6 +15,7 @@ import {
 } from "./mask";
 import { Chip } from "./status";
 import { Icon, Text } from "./text";
+import { PressCard } from "./press";
 
 // ---------------------------------------------------------------- text field
 
@@ -1579,18 +1580,28 @@ export function FieldCell(props: { full?: boolean; children?: JSX.Element }) {
 }
 
 /** Cancel (ghost) and a primary save at the bottom right of a section. */
-export function FormActions(props: { onCancel: () => void; onSave: () => void; saveLabel?: string; saveDisabled?: boolean; testID?: string }) {
+export function FormActions(props: { onCancel: () => void; onSave: () => void; saveLabel?: string; saveDisabled?: boolean; onSaveDisabledPress?: () => void; testID?: string }) {
   return (
     <View class="mt-5 flex-row justify-end gap-2">
       <AppButton label="Cancel" variant="ghost" size="sm" testID={props.testID ? `${props.testID}-cancel` : undefined} onPress={props.onCancel} />
-      <AppButton
-        label={props.saveLabel ?? "Save changes"}
-        variant="primary"
-        size="sm"
-        disabled={props.saveDisabled}
-        testID={props.testID ? `${props.testID}-save` : undefined}
-        onPress={props.onSave}
-      />
+      <View class="relative">
+        <AppButton
+          label={props.saveLabel ?? "Save changes"}
+          variant="primary"
+          size="sm"
+          disabled={props.saveDisabled}
+          testID={props.testID ? `${props.testID}-save` : undefined}
+          onPress={props.onSave}
+        />
+        <If when={props.saveDisabled && props.onSaveDisabledPress}>
+          <PressCard
+            label="Show what is missing"
+            testID={props.testID ? `${props.testID}-save-disabled` : undefined}
+            onPress={props.onSaveDisabledPress}
+            class="absolute inset-0 rounded-none border-transparent bg-transparent px-0 py-0"
+          />
+        </If>
+      </View>
     </View>
   );
 }
