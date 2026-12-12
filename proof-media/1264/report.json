@@ -1,0 +1,154 @@
+{
+ "suite": "smoke",
+ "target": "macos",
+ "started": "20261212-120827",
+ "out": "$HOME/jobs/e2e-activate-tin/evidence/macos-review-1086470",
+ "cli_version": "0.5.0",
+ "app_commit": "1086470a",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261212-120827-2aaa5310",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261212-120827-2aaa5310/rooms/0b2b0db0f42be177bf9b31db04063d09/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4620,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": null
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 605,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": null
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7587,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants",
+   "video": null
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6030,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants",
+   "video": null
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 77,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants",
+   "video": null
+  },
+  {
+   "name": "activate-own-tin",
+   "status": "pass",
+   "ms": 1159,
+   "note": null,
+   "file": "agent-recipes/e2e/activate-own-tin.wants",
+   "video": null
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 7950,
+   "note": null,
+   "file": "agent-recipes/ui/ui-navigate-app.wants",
+   "video": null
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 1718,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q.wants",
+   "video": null
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 12429,
+   "note": null,
+   "file": "agent-recipes/e2e/money-boxes-paced.json",
+   "video": null
+  },
+  {
+   "name": "sheet-press",
+   "status": "pass",
+   "ms": 9461,
+   "note": null,
+   "file": "agent-recipes/e2e/sheet-press-desktop.json",
+   "video": null
+  },
+  {
+   "name": "delete-row",
+   "status": "pass",
+   "ms": 11976,
+   "note": null,
+   "file": "agent-recipes/e2e/delete-row-desktop.json",
+   "video": null
+  },
+  {
+   "name": "queue-send",
+   "status": "pass",
+   "ms": 25282,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-send-desktop.json",
+   "video": null
+  },
+  {
+   "name": "queue",
+   "status": "pass",
+   "ms": 30079,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-after-send-desktop.json",
+   "video": null
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 4852,
+   "note": null,
+   "file": "agent-recipes/e2e/birth-date.wants",
+   "video": null
+  },
+  {
+   "name": "sign-out",
+   "status": "pass",
+   "ms": 2628,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants",
+   "video": null
+  }
+ ]
+}
