@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "BIR Form 0605 print-preview baseline on the HTML path (before moving 0605 to the native canvas).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "0605"
+ },
+ "recipes": [
+  {
+   "name": "setup-0605",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-0605",
+   "file": "canvas-0605-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "macos": [
+     "sheets-type"
+    ]
+   }
+  },
+  {
+   "name": "sheet-0605",
+   "file": "canvas-0605-sheet.json",
+   "required": true
+  }
+ ]
+}
