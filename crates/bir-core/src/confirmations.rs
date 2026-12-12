@@ -738,11 +738,12 @@ mod tests {
                             "submission_filename": filename,
                             "submitted_at": sent,
                             "submitted_dry_run": false,
-                            // A relay send whose filename names the person's own
+                            // A send whose filename names the person's own
                             // address still belongs in the mailbox scan: the BIR
                             // mails that address no matter which transport carried
-                            // the return.
-                            "submitted_via_relay": form_code == "2551Q"
+                            // the return. submitted_via_relay itself is the local
+                            // mock relay, which never reaches the BIR.
+                            "submitted_via_relay": false
                         })
                         .to_string()
                     ],
