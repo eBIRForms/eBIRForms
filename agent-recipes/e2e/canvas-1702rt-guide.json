@@ -168,6 +168,36 @@
    "needs": [
     "lit-cal"
    ]
+  },
+  {
+   "id": "press-p1-item14",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 628,
+    "y": 504
+   },
+   "needs": [
+    "shot-guide-cal"
+   ]
+  },
+  {
+   "id": "lit-p1-item14",
+   "op": "wait_until",
+   "target": "fp-highlight-2:0",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-p1-item14"
+   ]
+  },
+  {
+   "id": "shot-guide-item14",
+   "op": "screenshot",
+   "path": "guide-p1-item14.png",
+   "screenshot": true,
+   "needs": [
+    "lit-p1-item14"
+   ]
   }
  ]
 }
