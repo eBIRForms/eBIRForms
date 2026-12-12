@@ -145,6 +145,8 @@ pub struct Text {
     pub transform: [f64; 6],
     /// CSS `letter-spacing` in points, 0.0 when none.
     pub letter_spacing: f64,
+    /// CSS `word-spacing` in points, 0.0 when none.
+    pub word_spacing: f64,
     /// CSS `line-height` in points (resolved against `size` when unitless).
     pub line_height: f64,
     /// Whether CSS `white-space` wraps by box width (`normal`, `pre-wrap`,
@@ -987,11 +989,11 @@ fn solid_rect(x: f64, y: f64, w: f64, h: f64, fill: String) -> Rule {
         h,
         fill,
         href: String::new(),
-        matrix: IDENTITY,
         path: String::new(),
         stroke: String::new(),
         stroke_width: 0.0,
         fill_rule: String::new(),
+        matrix: IDENTITY,
     }
 }
 
@@ -1305,6 +1307,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     let x = ax + style.get("left").map(|v| pt(v)).unwrap_or(0.0);
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
     let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let word_spacing = style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let Some(form) = painting_page(doc, &frame, stack) else { return unplaced(doc, stack, &text) };
     form.texts.push(Text {
         id: frame.id,
@@ -1323,6 +1326,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         origin,
         transform,
         letter_spacing,
+        word_spacing,
         line_height,
         wrap: false,
     });
@@ -1440,6 +1444,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .map(|v| pt(v))
         .or_else(|| fh.map(|f| f.2))
         .unwrap_or(0.0);
+    let word_spacing = frame.style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let line_height = frame
         .style
         .get("line-height")
@@ -1482,6 +1487,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         origin,
         transform,
         letter_spacing,
+        word_spacing,
         line_height,
         wrap,
     });
@@ -1817,176 +1823,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_2551q_fields() {
-        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
-            "full_name": "JUANA SANTOS",
-            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
-            "rdo_code": "039",
-            "line_of_business": "RETAIL",
-            "registered_address": "QUEZON CITY",
-            "zip_code": "1100",
-            "phone": "09123456789",
-            "email": "juana@example.com",
-            "default_form_type": "2551Qv2018",
-            "taxpayer_type": "Individual"
-        })).expect("valid profile");
-        let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 3);
-        draft.tax_relief = true;
-        draft.tax_relief_specification = "1".into(); // choice 1: Special Rate
-        let map = draft.to_print_field_map();
-        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
-            .expect("filled document");
-        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            "2551q-2018", &html, true,
-        ));
-        let doc = parse(&html);
-        let page = &doc.sheets[0].pages[0];
-        let p1c42_texts: Vec<String> = page
-            .fields
-            .iter()
-            .filter(|f| f.id.starts_with("p1c42"))
-            .map(|f| f.text.clone())
-            .collect();
-        let combined = p1c42_texts.join("");
-        assert_eq!(combined, "SPECIAL RATE", "Item 12A must print text equivalent, not '1'");
-
-        // Now test choice 2: International Tax Treaty
-        draft.tax_relief_specification = "2".into();
-        let map = draft.to_print_field_map();
-        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
-            .expect("filled document");
-        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            "2551q-2018", &html, true,
-        ));
-        let doc = parse(&html);
-        let page = &doc.sheets[0].pages[0];
-        let treaty_field = page
-            .fields
-            .iter()
-            .find(|f| f.text.contains("INTERNATIONAL TAX TREATY"));
-        assert!(
-            treaty_field.is_some(),
-            "Item 12A must print 'INTERNATIONAL TAX TREATY', not '2'"
-        );
-
-        // Test overwide amount (Item 19 negative overpayment) spans union width
-        draft.creditable_tax_withheld = 299_999_999_999.99;
-        draft.total_tax_credits = 299_999_999_999.99;
-        draft.tax_payable = -299_999_999_999.99;
-        let map = draft.to_print_field_map();
-        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
-            .expect("filled document");
-        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            "2551q-2018", &html, true,
-        ));
-        let doc = parse(&html);
-        let page = &doc.sheets[0].pages[0];
-        let item19 = page
-            .fields
-            .iter()
-            .find(|f| f.text.contains("-299,999,999,999.99"))
-            .expect("Item 19 overwide amount must be present in doc");
-        assert_eq!(item19.align, 2, "overwide amount must be right-aligned");
-        assert!(item19.w > 90.0, "overwide amount must span across both pesos and centavos: got {}", item19.w);
-
-        // Test Rule 6 multi-line specify strip (Line 1 in cell, Line 2 and Line 3 on strip)
-        draft.other_tax_credit = 500.0;
-        draft.other_tax_credit_description = "WORDONE WORDTWO WORDTHREE WORDFOUR WORDFIVE WORDSIX".into();
-        let map = draft.to_print_field_map();
-        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
-            .expect("filled document");
-        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            "2551q-2018", &html, true,
-        ));
-        let doc = parse(&html);
-        let page = &doc.sheets[0].pages[0];
-        let specify_runs: Vec<&Text> = page
-            .fields
-            .iter()
-            .filter(|f| f.text.contains("WORD"))
-            .collect();
-        assert!(specify_runs.len() >= 2, "Rule 6 specify must split across cell and strip: found {:?}", specify_runs.iter().map(|f| &f.text).collect::<Vec<_>>());
-        for i in 1..specify_runs.len() {
-            assert!(specify_runs[i].y > specify_runs[i - 1].y, "continuation lines must be placed below previous lines: {} vs {}", specify_runs[i].y, specify_runs[i - 1].y);
-        }
-    }
-
-    /// The preview's hit boxes: a filled 2551Q parses its cells with their writer keys —
-    /// the TIN's digit groups, the split Calendar/Fiscal charboxes (ticked or not), the money
-    /// joins' peso and cent cells, Schedule 1's printed rows, and Item 17's specify box with
-    /// the label cut out.
-    #[test]
-    fn parses_2551q_cells_with_writer_keys() {
-        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
-            "full_name": "JUANA SANTOS",
-            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
-            "rdo_code": "039",
-            "line_of_business": "RETAIL",
-            "registered_address": "QUEZON CITY",
-            "zip_code": "1100",
-            "phone": "09123456789",
-            "email": "juana@example.com",
-            "default_form_type": "2551Qv2018",
-            "taxpayer_type": "Individual"
-        })).expect("valid profile");
-        let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 3);
-        for row in draft.schedule_1.iter_mut() {
-            row.taxable_amount = 1000.0;
-            row.recompute();
-        }
-        draft.recompute(None);
-        let map = draft.to_print_field_map();
-        let html = bir_print::frozen_html::filled_document("2551q-2018", &map).expect("filled document");
-        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            "2551q-2018", &html, true,
-        ));
-        let writers = bir_print::frozen_html::cell_writer_map("2551q-2018");
-        assert!(!writers.is_empty(), "2551Q's writer-cells.json must map");
-        let doc = parse_with_writers(&html, &writers);
-        assert_eq!(doc.unread, None, "every word of a plain 2551Q is a caption or a field");
-        let page1 = &doc.sheets[0].pages[0];
-        let page2 = &doc.sheets[1].pages[0];
-        let key_of = |page: &FormPage, id: &str| -> Option<String> {
-            page.cells.iter().find(|c| c.id == id).map(|c| c.writer_key.clone())
-        };
-
-        // The TIN's four digit groups [3]-[3]-[3]-[5].
-        assert_eq!(key_of(page1, "p1c20").as_deref(), Some("frm2551Qv2018:txtTIN1"));
-        assert_eq!(key_of(page1, "p1c22").as_deref(), Some("frm2551Qv2018:txtTIN2"));
-        assert_eq!(key_of(page1, "p1c24").as_deref(), Some("frm2551Qv2018:txtTIN3"));
-        assert_eq!(key_of(page1, "p1c26").as_deref(), Some("frm2551Qv2018:txtBranchCode"));
-
-        // Calendar vs Fiscal: both boxes, ticked or not.
-        assert_eq!(key_of(page1, "p1c7").as_deref(), Some("frm2551Qv2018:forThe_1"));
-        assert_eq!(key_of(page1, "p1c8").as_deref(), Some("frm2551Qv2018:forThe_2"));
-
-        // Item 15's money join: the peso and the centavo cell share the one writer key.
-        assert_eq!(key_of(page1, "p1c55").as_deref(), Some("frm2551Qv2018:txt15"));
-        assert_eq!(key_of(page1, "p1c57").as_deref(), Some("frm2551Qv2018:txt15"));
-
-        // Schedule 1's row 1 (printed cells).
-        assert_eq!(key_of(page2, "p2c14").as_deref(), Some("derived:sched1_atc1"));
-        assert_eq!(key_of(page2, "p2c15").as_deref(), Some("txtATCAmt1"));
-        assert_eq!(key_of(page2, "p2c18").as_deref(), Some("derived:sched1_rate1"));
-        assert_eq!(key_of(page2, "p2c20").as_deref(), Some("txtATCDue1"));
-
-        // Item 17's specify box is cut out of its label cell (the label's words are not hit area).
-        let specify = page1.cells.iter().find(|c| c.id == "p1c187").expect("p1c187 cell");
-        assert_eq!(specify.writer_key, "frm2551Qv2018:txt17Specify");
-        let cell = page1.cells.iter().find(|c| c.id == "p1c187").expect("p1c187");
-        assert!(cell.x > 100.0 && cell.w < 400.0, "the specify hit box must be the input region, not the whole label line: {:?}", cell);
-
-        // Every emitted box has a positive size.
-        for sheet in &doc.sheets {
-            for page in &sheet.pages {
-                for c in &page.cells {
-                    assert!(c.w > 0.0 && c.h > 0.0, "cell {} has no area", c.id);
-                }
-            }
-        }
-    }
-
-    #[test]
     fn parses_svg_path_rules_in_rl_layer() {
         let html = r##"<!doctype html><html><head><style>
 .sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
@@ -2109,49 +1945,26 @@ mod tests {
     }
 
     #[test]
-    fn parses_1600wp_cells_with_writer_keys() {
-        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
-            "full_name": "JUANA SANTOS",
-            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
-            "rdo_code": "039",
-            "line_of_business": "RETAIL",
-            "registered_address": "QUEZON CITY",
-            "zip_code": "1100",
-            "phone": "09123456789",
-            "email": "e2e@example.com",
-            "default_form_type": "2551Qv2018",
-            "taxpayer_type": "Individual"
-        }))
-        .unwrap();
-        let mut draft = bir_core::forms::form_1600wp::Form1600WpDraft::new_from_profile(&profile, 2026, 1);
-        draft.is_amended = true;
-        draft.number_of_attached_sheets = 2;
-        draft.taxes_withheld = Some(true);
-        draft.set_agent_category(bir_core::forms::form_1600wp::Form1600WpAgentCategory::Private);
-        draft.tax_remitted_previous = 12_345.67;
-        draft.recompute();
-        let fields = draft.to_print_field_map();
-        let html = bir_print::frozen_html::filled_document("1600wp-2010", &fields).unwrap();
-        let prepared = bir_app_api::print_sheet::prepare_html_for("1600wp-2010", &html, true);
-        let static_html = bir_app_api::static_html::staticize(&prepared);
-        let writers = bir_print::frozen_html::cell_writer_map("1600wp-2010");
-        let doc = parse_with_writers(&static_html, &writers);
-        assert_eq!(doc.unread, None, "1600WP has unread words: {:?}", doc.unread);
-        assert_eq!(doc.sheets.len(), 1);
-        assert!(!doc.sheets[0].flow);
-        let page = &doc.sheets[0].pages[0];
-        let cell = |id: &str| page.cells.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("missing cell {id}"));
-        assert_eq!(cell("p1c5").writer_key, "frm1600WP:AmendedReturn_1");
-        assert_eq!(cell("p1c7").writer_key, "frm1600WP:txtSheets");
-        assert_eq!(cell("p1c21").writer_key, "frm1600WP:txtTaxpayerName");
-        assert_eq!(cell("p1c52").writer_key, "frm1600WP:txtTax13");
-        for c in &page.cells {
-            assert!(c.w > 0.0 && c.h > 0.0, "cell {} has no area", c.id);
-        }
-        let texts: Vec<&str> = page.fields.iter().map(|f| f.text.as_str()).collect();
-        assert!(texts.contains(&"JUANA SANTOS"), "taxpayer name missing");
-        assert!(texts.contains(&"12,345.67"), "Item 13 amount missing");
+    fn parses_word_spacing_on_caption_and_field_runs() {
+        let html = r#"<!doctype html><style>
+            .sheet { width: 612pt; height: 936pt }
+            .fi { font-family: "eBIRForms Arimo", Arimo, sans-serif; font-weight: 400 }
+        </style>
+        <div class="sheet" data-sheet="1">
+          <div class="page page-1" style="width:612pt;height:936pt">
+            <div class="t" id="p1t38" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;letter-spacing:0.0575pt;word-spacing:7.7298pt;transform:translate(395.11pt,0.83pt) scaleX(0.820047);transform-origin:0 11pt">0 0</div>
+            <div class="t" id="p1t39" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;transform:translate(424.51pt,0.83pt);transform-origin:0 11pt">0</div>
+          </div>
+        </div>"#;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let texts = &doc.sheets[0].pages[0].texts;
+        assert_eq!(texts.len(), 2);
+        assert!((texts[0].word_spacing - 7.7298).abs() < 1e-4, "got {}", texts[0].word_spacing);
+        assert!((texts[0].letter_spacing - 0.0575).abs() < 1e-4, "got {}", texts[0].letter_spacing);
+        assert_eq!(texts[1].word_spacing, 0.0);
     }
+
     #[test]
     fn parses_field_line_height_and_wrap() {
         let html = r#"<!doctype html><html><head><style>
@@ -2223,4 +2036,6 @@ mod tests {
             (pa.cells[1].x, pa.cells[1].y, pa.cells[1].w, pa.cells[1].h)
         );
     }
+
+    include!(concat!(env!("OUT_DIR"), "/canvas_form_tests.rs"));
 }
