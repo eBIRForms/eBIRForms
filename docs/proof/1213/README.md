@@ -16,6 +16,8 @@ BIR Form 2550M has no editable splittable plain-text box (>= 15.55pt height). Ev
 - Schedule 4/5 Input Tax numeric totals (`txtTotalInputTaxnotDirectSched4` `p2c76` `109.56 x 25.92pt`, `txtTotalInputSaletoGovernmentSched4` `p2c77` `109.56 x 17.28pt`, `txtProductnotDirectSched5` `p2c81` `109.56 x 25.92pt`, `txtTotal20CSched5` `p2c226` `109.56 x 21.36pt`): computed numeric VAT amounts, not plain text.
 
 ## Full-page comparisons
+
+The HTML (before) captures were retaken on the reference commit `bbda88e97` (the shared base, no form canvas markers except 2551Q) with this branch's recipes; run linux-20261212-210658.
 ![Fit](https://raw.githubusercontent.com/eBIRForms/eBIRForms/086ee7a5e7fae4073b6802f972084c38d703d70a/docs/proof/1213/pair-fit.png)
 ![100% Page 1](https://raw.githubusercontent.com/eBIRForms/eBIRForms/086ee7a5e7fae4073b6802f972084c38d703d70a/docs/proof/1213/pair-100-p1.png)
 ![100% Page 2](https://raw.githubusercontent.com/eBIRForms/eBIRForms/086ee7a5e7fae4073b6802f972084c38d703d70a/docs/proof/1213/pair-100-p2.png)
