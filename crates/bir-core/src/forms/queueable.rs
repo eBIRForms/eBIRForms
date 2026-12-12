@@ -117,6 +117,12 @@ pub struct SubmissionLifecycle {
     /// printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_receipt: Option<String>,
+    /// The `jti` inside that verified receipt, kept in plaintext so the
+    /// account confirmation feed can find this return without decoding every
+    /// row. Written and cleared with `relay_receipt`; never filed, printed or
+    /// part of the queued fingerprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_ticket_jti: Option<String>,
     /// The Buwiz relay send of this claimed return that may still be under
     /// way, or whose end this app did not see: the client's
     /// `bir_submit::PendingSend` as JSON (a submission id, a ticket id, the
@@ -268,6 +274,7 @@ impl Default for SubmissionLifecycle {
             submitted_dry_run: false,
             submitted_via_relay: false,
             relay_receipt: None,
+            relay_ticket_jti: None,
             relay_pending: None,
             restored_send_hold: false,
             confirmed_at: None,
@@ -323,6 +330,7 @@ impl SubmissionLifecycle {
         self.submitted_dry_run = false;
         self.submitted_via_relay = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.clear_claim();
         self.status = FilingStatus::Queued;
         self.submission_attempts = 0;
@@ -352,6 +360,7 @@ impl SubmissionLifecycle {
         self.submitted_dry_run = dry_run;
         self.submitted_via_relay = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.submission_attempts = 0;
         self.submission_error = None;
         self.next_retry_at = None;
@@ -395,6 +404,7 @@ impl SubmissionLifecycle {
         self.submitted_dry_run = false;
         self.submitted_via_relay = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.confirmed_at = None;
         self.receipt_id = None;
         self.submission_filename = None;

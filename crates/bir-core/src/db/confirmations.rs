@@ -130,7 +130,123 @@ const CONFIRMATION_COLUMNS: &str = "server_url, account_key, id, profile_id, tin
     form_type, period, bir_received_at, received_at, stored_at, size_bytes, ticket,
     sent_through_share, match_state, matched_return_key, receipt_id, raw_fetched_at";
 
+/// One locally Submitted relay send the account feed can match. `return_key`
+/// is the draft row's durable key inside this database.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SubmittedRelayDraft {
+    pub return_key: String,
+    pub draft_id: i64,
+    pub tin: String,
+    pub form_code: String,
+    pub taxable_year: u16,
+    pub quarter: Option<i64>,
+    pub period_key: Option<String>,
+    pub submission_filename: Option<String>,
+    pub relay_ticket_jti: String,
+    pub submitted_dry_run: bool,
+}
+
+impl std::fmt::Debug for SubmittedRelayDraft {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SubmittedRelayDraft")
+            .field("return_key", &self.return_key)
+            .field("form_code", &self.form_code)
+            .field("taxable_year", &self.taxable_year)
+            .field("submitted_dry_run", &self.submitted_dry_run)
+            .finish_non_exhaustive()
+    }
+}
+
+fn json_text<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            value
+                .get("lifecycle")
+                .and_then(|lifecycle| lifecycle.get(key))
+                .and_then(serde_json::Value::as_str)
+        })
+        .filter(|text| !text.is_empty())
+}
+
+fn json_bool(value: &serde_json::Value, key: &str) -> bool {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_bool)
+        .or_else(|| {
+            value
+                .get("lifecycle")
+                .and_then(|lifecycle| lifecycle.get(key))
+                .and_then(serde_json::Value::as_bool)
+        })
+        .unwrap_or(false)
+}
+
+/// The payload of the compact receipt the client verified before the worker
+/// stored it. This is the upgrade path for rows written before plaintext
+/// `relay_ticket_jti` existed; no signature decision is made here.
+fn jti_from_stored_receipt(compact: &str) -> Option<String> {
+    let payload = compact.split('.').nth(1)?;
+    let bytes = data_encoding::BASE64URL_NOPAD
+        .decode(payload.as_bytes())
+        .ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    value
+        .get("jti")
+        .and_then(serde_json::Value::as_str)
+        .filter(|jti| !jti.is_empty())
+        .map(str::to_owned)
+}
+
 impl Database {
+    /// Every waiting relay send, keyed by the plaintext jti written at send
+    /// completion or by the already verified receipt payload on older rows.
+    pub fn submitted_relay_drafts(&self) -> Result<Vec<SubmittedRelayDraft>, DbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, tin, form_code, taxable_year, quarter, period_key, data_json
+             FROM form_drafts
+             WHERE status IN ('Submitted', 'Filed')",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, Option<i64>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, String>(6)?,
+            ))
+        })?;
+        let mut drafts = Vec::new();
+        for row in rows {
+            let (id, tin, form_code, year, quarter, period_key, data_json) = row?;
+            let Ok(data) = serde_json::from_str::<serde_json::Value>(&data_json) else {
+                continue;
+            };
+            let jti = json_text(&data, "relay_ticket_jti")
+                .map(str::to_owned)
+                .or_else(|| json_text(&data, "relay_receipt").and_then(jti_from_stored_receipt));
+            let Some(jti) = jti else {
+                continue;
+            };
+            drafts.push(SubmittedRelayDraft {
+                return_key: format!("form_draft:{id}"),
+                draft_id: id,
+                tin,
+                form_code,
+                taxable_year: year as u16,
+                quarter,
+                period_key,
+                submission_filename: json_text(&data, "submission_filename").map(str::to_owned),
+                relay_ticket_jti: jti,
+                submitted_dry_run: json_bool(&data, "submitted_dry_run"),
+            });
+        }
+        Ok(drafts)
+    }
+
     pub fn account_confirmation_feed_state(
         &self,
         server_url: &str,

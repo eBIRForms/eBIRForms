@@ -1,0 +1,429 @@
+//! BIR confirmations read from the account server.
+//!
+//! The feed item's `ticket` is the exact `jti` of one send. That ticket is the
+//! match: filename, form and period are receipt metadata, never a second or
+//! fuzzy identity check.
+
+use crate::db::{Database, DbError, ReceiptConfirmationOutcome, SubmittedRelayDraft};
+use crate::receipt::BirReceiptConfirmation;
+
+/// Whether this submission filename names the TIN root's own Buwiz address.
+/// The filename is the send-time fact. A later profile or sharing change does
+/// not move a return between the feed path and the mailbox path.
+pub fn feed_path_submission_filename(filename: &str) -> bool {
+    let Some(parts) = bir_submit::client::FileName::parse(filename) else {
+        return false;
+    };
+    let Some(tin) = bir_submit::TinKey::parse(&parts.tin) else {
+        return false;
+    };
+    parts
+        .email
+        .eq_ignore_ascii_case(&format!("{}@buwiz.com", tin.root()))
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ConfirmationMatchReport {
+    pub confirmed: usize,
+    pub missing_time: usize,
+    pub unmatched: usize,
+}
+
+fn local_bir_time(unix: i64) -> Option<(chrono::NaiveDate, chrono::NaiveTime)> {
+    let utc = chrono::DateTime::from_timestamp(unix, 0)?;
+    let philippines = chrono::FixedOffset::east_opt(8 * 3600)?;
+    let local = utc.with_timezone(&philippines);
+    Some((local.date_naive(), local.time()))
+}
+
+fn rfc3339_at(unix: i64) -> Option<String> {
+    chrono::DateTime::from_timestamp(unix, 0).map(|time| time.to_rfc3339())
+}
+
+fn receipt_for_match(
+    draft: &SubmittedRelayDraft,
+    item: &crate::db::AccountConfirmation,
+) -> Option<BirReceiptConfirmation> {
+    let filename = draft.submission_filename.as_deref()?;
+    bir_submit::client::FileName::parse(filename)?;
+    let (date_received, time_received) = local_bir_time(item.bir_received_at?)?;
+    Some(BirReceiptConfirmation {
+        filename: filename.to_owned(),
+        date_received,
+        time_received,
+        source_from: None,
+        raw_text: String::new(),
+        raw_html: None,
+    })
+}
+
+/// Match every cached ticketed item of one account against the sends on this
+/// device. Rows that do not match stay cached and are tried again on a later
+/// sync: the feed item can be stored before this device's send commit.
+pub fn match_account_confirmations(
+    db: &Database,
+    server_url: &str,
+    account_key: &str,
+) -> Result<ConfirmationMatchReport, DbError> {
+    let items = db.account_confirmations_for_match(server_url, account_key)?;
+    if items.is_empty() {
+        return Ok(ConfirmationMatchReport::default());
+    }
+    let drafts = db.submitted_relay_drafts()?;
+    let mut report = ConfirmationMatchReport::default();
+    for item in items {
+        let Some(ticket) = item.ticket.as_deref() else {
+            continue;
+        };
+        let matches: Vec<&SubmittedRelayDraft> = drafts
+            .iter()
+            .filter(|draft| draft.relay_ticket_jti == ticket)
+            .collect();
+        let [draft] = matches.as_slice() else {
+            db.mark_account_confirmation(
+                server_url,
+                account_key,
+                &item.id,
+                "unmatched",
+                None,
+                None,
+            )?;
+            report.unmatched += 1;
+            continue;
+        };
+
+        if item.bir_received_at.is_none() {
+            db.mark_account_confirmation(
+                server_url,
+                account_key,
+                &item.id,
+                "missing_time",
+                Some(&draft.return_key),
+                None,
+            )?;
+            report.missing_time += 1;
+            continue;
+        }
+
+        let Some(receipt) = receipt_for_match(draft, &item) else {
+            db.mark_account_confirmation(
+                server_url,
+                account_key,
+                &item.id,
+                "unmatched",
+                None,
+                None,
+            )?;
+            report.unmatched += 1;
+            continue;
+        };
+        let (stored, _) = db.save_account_server_receipt(
+            server_url,
+            account_key,
+            &item.id,
+            &receipt,
+            rfc3339_at(item.received_at).as_deref(),
+        )?;
+        let outcome = db.confirm_account_server_submission_from_receipt(&stored)?;
+        if outcome == ReceiptConfirmationOutcome::Confirmed {
+            db.mark_account_confirmation(
+                server_url,
+                account_key,
+                &item.id,
+                "matched",
+                Some(&draft.return_key),
+                stored.id,
+            )?;
+            report.confirmed += 1;
+        } else {
+            db.mark_account_confirmation(
+                server_url,
+                account_key,
+                &item.id,
+                "unmatched",
+                None,
+                None,
+            )?;
+            report.unmatched += 1;
+        }
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::ReceiptConfirmationOutcome;
+    use crate::forms::FilingStatus;
+
+    fn feed_item(
+        id: &str,
+        ticket: Option<&str>,
+        bir_received_at: Option<i64>,
+    ) -> bir_submit::BirConfirmation {
+        bir_submit::BirConfirmation {
+            id: id.into(),
+            profile_id: "profile-row".into(),
+            tin: "12345678900000".into(),
+            file_name: None,
+            form_type: Some("1601Cv2018".into()),
+            period: Some("092026".into()),
+            bir_received_at,
+            received_at: bir_received_at.unwrap_or(1_800_000_000) + 30,
+            stored_at: bir_received_at.unwrap_or(1_800_000_000) + 60,
+            size_bytes: 100,
+            ticket: ticket.map(str::to_owned),
+            sent_through_share: false,
+        }
+    }
+
+    fn submit_relay_1601c(db: &Database, jti: &str) -> crate::forms::form_1601c::Form1601CDraft {
+        use crate::db::Claim1601CSubmissionResult;
+
+        let profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        db.save_profile(profile).unwrap();
+        let mut queued = crate::filing_queue::mandatory_lab_1601c_draft();
+        queued.transition_to_queued().unwrap();
+        db.save_queued_1601c_draft(&queued).unwrap();
+        let claim = db
+            .claim_queued_1601c_submission(
+                &queued.tin,
+                queued.taxable_year,
+                queued.month,
+                &queued.queued_submission_fingerprint,
+                &queued.next_retry_at,
+                0,
+            )
+            .unwrap();
+        let Claim1601CSubmissionResult::Claimed { mut draft, token } = claim else {
+            panic!("expected claim");
+        };
+        draft.transition_to_submitted(queued.default_submission_filename(), false);
+        draft.relay_ticket_jti = Some(jti.to_string());
+        db.finish_claimed_1601c_submission(&draft, &token).unwrap();
+        db.get_1601c_draft(&queued.tin, queued.taxable_year, queued.month)
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn the_feed_path_is_only_the_filenames_own_tin_root_at_buwiz() {
+        assert!(feed_path_submission_filename(
+            "12345678900000-1601Cv2018-092026#123456789@buwiz.com#.xml"
+        ));
+        assert!(feed_path_submission_filename(
+            "12345678900000-1601Cv2018-092026#123456789@BUWIZ.COM#.xml"
+        ));
+        assert!(!feed_path_submission_filename(
+            "12345678900000-1601Cv2018-092026#12345678900000@buwiz.com#.xml"
+        ));
+        assert!(!feed_path_submission_filename(
+            "12345678900000-1601Cv2018-092026#person@example.test#.xml"
+        ));
+        assert!(!feed_path_submission_filename("not-a-submission.xml"));
+    }
+
+    #[test]
+    fn an_exact_jti_confirms_and_records_the_account_server_receipt() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let submitted = submit_relay_1601c(&db, "jti-exact");
+        let unix = chrono::Utc::now().timestamp() + 120;
+        db.insert_account_confirmation(
+            "server",
+            "account",
+            &feed_item("confirmation-1", Some("jti-exact"), Some(unix)),
+        )
+        .unwrap();
+
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(report.confirmed, 1);
+        let confirmed = db
+            .get_1601c_draft(&submitted.tin, submitted.taxable_year, submitted.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(confirmed.status, FilingStatus::Confirmed);
+        let item = db
+            .account_confirmation("server", "account", "confirmation-1")
+            .unwrap()
+            .unwrap();
+        assert_eq!(item.match_state, "matched");
+        let expected_key = format!("form_draft:{}", confirmed.id.unwrap());
+        assert_eq!(
+            item.matched_return_key.as_deref(),
+            Some(expected_key.as_str())
+        );
+        let receipt_id = item.receipt_id.unwrap();
+        assert_eq!(confirmed.receipt_id, Some(receipt_id));
+        assert_eq!(
+            db.submission_receipt_source(receipt_id).unwrap(),
+            Some("account_server".to_string())
+        );
+
+        let second = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(second, ConfirmationMatchReport::default());
+    }
+
+    #[test]
+    fn a_matching_item_without_the_bir_time_is_shown_with_the_return_but_confirms_nothing() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let submitted = submit_relay_1601c(&db, "jti-no-time");
+        db.insert_account_confirmation(
+            "server",
+            "account",
+            &feed_item("confirmation-no-time", Some("jti-no-time"), None),
+        )
+        .unwrap();
+
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(report.missing_time, 1);
+        let item = db
+            .account_confirmation("server", "account", "confirmation-no-time")
+            .unwrap()
+            .unwrap();
+        assert_eq!(item.match_state, "missing_time");
+        let expected_key = format!("form_draft:{}", submitted.id.unwrap());
+        assert_eq!(
+            item.matched_return_key.as_deref(),
+            Some(expected_key.as_str())
+        );
+        assert_eq!(item.receipt_id, None);
+        let still_submitted = db
+            .get_1601c_draft(&submitted.tin, submitted.taxable_year, submitted.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(still_submitted.status, FilingStatus::Submitted);
+    }
+
+    #[test]
+    fn an_exact_jti_confirms_a_queueable_form_too() {
+        use crate::forms::queueable::QueueableForm;
+        use crate::forms::queueable::test_support::TestForm;
+
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let id = db.save_queueable_draft(&TestForm::new(6, 10.0)).unwrap();
+        let mut form = TestForm::new(6, 10.0);
+        form.id = Some(id);
+        form.queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let filename = form.submission_filename();
+        form.lifecycle
+            .transition_to_submitted(filename.clone(), false);
+        form.lifecycle.relay_ticket_jti = Some("queue-jti".into());
+        db.conn
+            .execute(
+                "UPDATE form_drafts SET status = 'Submitted', data_json = ?1 WHERE id = ?2",
+                rusqlite::params![serde_json::to_string(&form).unwrap(), id],
+            )
+            .unwrap();
+        let unix = chrono::Utc::now().timestamp() + 60;
+        let mut item = feed_item("cq", Some("queue-jti"), Some(unix));
+        item.tin = form.tin.replace('-', "");
+        item.file_name = Some(filename);
+        item.form_type = Some(TestForm::TYPE.into());
+        item.period = Some("062025".into());
+        db.insert_account_confirmation("server", "account", &item)
+            .unwrap();
+
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(report.confirmed, 1);
+        let stored = db
+            .get_queueable_draft::<TestForm>(&form.tin, form.taxable_year, i64::from(form.month))
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.lifecycle.status, FilingStatus::Confirmed);
+        let receipt_id = stored.lifecycle.receipt_id.unwrap();
+        assert_eq!(
+            db.submission_receipt_source(receipt_id).unwrap().as_deref(),
+            Some("account_server")
+        );
+    }
+
+    #[test]
+    fn another_ticket_or_a_dry_run_confirms_nothing() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut submitted = submit_relay_1601c(&db, "jti-real");
+        db.insert_account_confirmation(
+            "server",
+            "account",
+            &feed_item(
+                "wrong-ticket",
+                Some("jti-other"),
+                Some(chrono::Utc::now().timestamp() + 120),
+            ),
+        )
+        .unwrap();
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(report.unmatched, 1);
+
+        submitted.submitted_dry_run = true;
+        let json = serde_json::to_string(&submitted).unwrap();
+        db.conn
+            .execute(
+                "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+                rusqlite::params![json, submitted.id],
+            )
+            .unwrap();
+        db.insert_account_confirmation(
+            "server",
+            "account",
+            &feed_item(
+                "dry-run-ticket",
+                Some("jti-real"),
+                Some(chrono::Utc::now().timestamp() + 180),
+            ),
+        )
+        .unwrap();
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(
+            report.unmatched, 2,
+            "the earlier wrong ticket is retried, as a send may commit after its feed item"
+        );
+        let still_submitted = db
+            .get_1601c_draft(&submitted.tin, submitted.taxable_year, submitted.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(still_submitted.status, FilingStatus::Submitted);
+    }
+
+    #[test]
+    fn an_older_row_matches_through_its_stored_verified_receipt_payload() {
+        let payload = data_encoding::BASE64URL_NOPAD.encode(br#"{"jti":"legacy-jti"}"#);
+        let db = Database::open_in_memory_for_tests().unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                 VALUES ('12345678900000', '1601C', 2026, 9, NULL, 'Submitted', ?1)",
+                rusqlite::params![serde_json::json!({
+                    "relay_receipt": format!("header.{payload}.signature"),
+                    "submitted_dry_run": false,
+                    "submission_filename": "12345678900000-1601Cv2018-092026#person@example.test#.xml"
+                }).to_string()],
+            )
+            .unwrap();
+        let drafts = db.submitted_relay_drafts().unwrap();
+        assert_eq!(drafts.len(), 1);
+        assert_eq!(drafts[0].relay_ticket_jti, "legacy-jti");
+    }
+
+    #[test]
+    fn the_account_receipt_path_does_not_use_mailbox_authentication() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let receipt = crate::receipt::BirReceiptConfirmation {
+            filename: "123456789000-1601Cv2018-092026#person@example.test#.xml".into(),
+            date_received: chrono::NaiveDate::from_ymd_opt(2026, 10, 11).unwrap(),
+            time_received: chrono::NaiveTime::from_hms_opt(15, 13, 0).unwrap(),
+            source_from: None,
+            raw_text: String::new(),
+            raw_html: None,
+        };
+        let (stored, _) = db
+            .save_account_server_receipt("server", "account", "c1", &receipt, None)
+            .unwrap();
+        assert_ne!(
+            db.confirm_account_server_submission_from_receipt(&stored)
+                .unwrap(),
+            ReceiptConfirmationOutcome::Confirmed,
+            "there is no submitted return here; the point is that no mailbox row or verdict is required before the matcher runs"
+        );
+    }
+}

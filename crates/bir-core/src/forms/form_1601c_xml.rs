@@ -557,6 +557,7 @@ impl Form1601CDraft {
             submitted_dry_run: false,
             submitted_via_relay: false,
             relay_receipt: None,
+            relay_ticket_jti: None,
             relay_pending: None,
             restored_send_hold: false,
             confirmed_at: None,

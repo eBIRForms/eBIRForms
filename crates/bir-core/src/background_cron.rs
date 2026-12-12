@@ -1855,6 +1855,7 @@ fn finish_sent_queueable<F: QueueableForm>(
         .transition_to_submitted(filename, session_source.is_dry_run() || report.simulated);
     draft.lifecycle_mut().submitted_via_relay = session_source.is_relay();
     draft.lifecycle_mut().relay_receipt = report.relay_receipt;
+    draft.lifecycle_mut().relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
         match db_guard.finish_claimed_queueable_submission(&draft, claim_token) {
             Ok(_) => {
@@ -2450,6 +2451,7 @@ fn finish_sent_2551q(
     );
     draft.submitted_via_relay = session_source.is_relay();
     draft.relay_receipt = report.relay_receipt;
+    draft.relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
         match db_guard.finish_claimed_2551q_submission(&draft, claim_token) {
             Ok(_) => {
@@ -3258,6 +3260,7 @@ fn finish_sent_1601c(
     draft.transition_to_submitted(filename, session_source.is_dry_run() || report.simulated);
     draft.submitted_via_relay = session_source.is_relay();
     draft.relay_receipt = report.relay_receipt;
+    draft.relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
         match db_guard.finish_claimed_1601c_submission(&draft, claim_token) {
             Ok(_) => {
@@ -6945,10 +6948,12 @@ mod tests {
                     TestTransportOutcome::Success => Ok(crate::transport::StoreReport::default()),
                     TestTransportOutcome::BuwizSent => Ok(crate::transport::StoreReport {
                         relay_receipt: Some(BUWIZ_RECEIPT.into()),
+                        relay_ticket_jti: None,
                         simulated: false,
                     }),
                     TestTransportOutcome::BuwizSimulated => Ok(crate::transport::StoreReport {
                         relay_receipt: Some(BUWIZ_RECEIPT.into()),
+                        relay_ticket_jti: None,
                         simulated: true,
                     }),
                     TestTransportOutcome::BuwizDryRunResult => {
@@ -10768,6 +10773,7 @@ mod tests {
     fn sent_receipt(_: &bir_submit::PendingSend) -> crate::relay::Settlement {
         crate::relay::Settlement::Sent(crate::transport::StoreReport {
             relay_receipt: Some(BUWIZ_RECEIPT.into()),
+            relay_ticket_jti: None,
             simulated: false,
         })
     }
@@ -10910,6 +10916,7 @@ mod tests {
         fn simulated(_: &bir_submit::PendingSend) -> crate::relay::Settlement {
             crate::relay::Settlement::Sent(crate::transport::StoreReport {
                 relay_receipt: Some(BUWIZ_RECEIPT.into()),
+                relay_ticket_jti: None,
                 simulated: true,
             })
         }

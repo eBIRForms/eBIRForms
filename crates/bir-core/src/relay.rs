@@ -871,6 +871,7 @@ pub(crate) fn send_outcome(sent: Result<Sent, SendError>) -> Result<StoreReport,
         Ok(sent) => Ok(StoreReport {
             simulated: sent.receipt.is_test() || sent.receipt.mode != "live",
             relay_receipt: Some(sent.receipt_jws),
+            relay_ticket_jti: sent.receipt.jti,
         }),
         Err(error) => Err(send_failure(error)),
     }
@@ -1329,7 +1330,7 @@ mod tests {
                 mode: mode.into(),
                 status: status.into(),
                 iat: 0,
-                jti: None,
+                jti: Some("jti-test".into()),
             },
         }
     }
@@ -1342,6 +1343,7 @@ mod tests {
             live.relay_receipt.as_deref(),
             Some("header.payload.signature")
         );
+        assert_eq!(live.relay_ticket_jti.as_deref(), Some("jti-test"));
         for (mode, status) in [
             ("dry_run", "dry_run"),
             ("lab", "sent"),
