@@ -1,0 +1,62 @@
+{
+ "suite": "canvas-0619f-suite",
+ "target": "windows",
+ "started": "20261212-032122",
+ "out": "<home>\\proof-logs\\zip1151\\c0619f-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "490328d6",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-0619f",
+   "status": "pass",
+   "ms": 267,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-0619f",
+   "status": "pass",
+   "ms": 31773,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-0619f-fill.json",
+   "scrolled": {
+    "withheld-yes": 1
+   }
+  },
+  {
+   "name": "sheet-0619f",
+   "status": "pass",
+   "ms": 5101,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-0619f-sheet.json"
+  },
+  {
+   "name": "guide-0619f",
+   "status": "pass",
+   "ms": 24776,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-0619f-guide.json"
+  }
+ ]
+}
