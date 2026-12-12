@@ -67,6 +67,7 @@ pub struct MockOptions {
     /// Approve device codes at once as [`DEFAULT_EMAIL`].
     pub auto_approve: bool,
     /// Save a TIN added through the app's `POST /api/tax-profiles` as approved, as if staff approved it at once.
+    /// A TIN another account already holds approved or paused still waits unverified.
     pub approve_added_tins: bool,
     /// The first code; each later one (a new request or a Resend) counts up from it, so no two requests share one.
     /// `None`: a new random code each time. Either way it is printed, and [`MockAccount::code_for`] tells a test.
@@ -2246,7 +2247,7 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
 /// root (`test_tin`), the names (`name_missing` for an empty registered name, `name_too_long` past 200 bytes), what this
 /// account already holds (`409 tin_already_active`, `tin_already_added`, `claim_already_pending`) and the cap of
 /// unverified TINs (`409 too_many_unverified`). Then the row is saved as not verified, or approved when the test-only
-/// approve-added-TINs option is on: `201 {"profile": row}`.
+/// approve-added-TINs option is on unless another account already holds it approved or paused: `201 {"profile": row}`.
 fn add_tax_profile(r: &Request, state: &mut State) -> Response {
     state.profile_posts += 1;
     let (session, account, scope) = match api_bearer(r, state) {
@@ -2363,7 +2364,13 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
             ),
         );
     }
-    let approved = state.options.approve_added_tins;
+    let active_elsewhere = state.claims.iter().any(|claim| {
+        claim.account != account
+            && claim.root == root
+            && claim.branch == branch
+            && matches!(claim.state, TinState::Approved | TinState::Paused)
+    });
+    let approved = state.options.approve_added_tins && !active_elsewhere;
     let claim = Claim {
         // Deterministic in the loopback mock only, so an end-to-end proof can
         // name the row it just made without another test-only read seam.
@@ -4865,7 +4872,8 @@ mod tests {
         }
 
         /// The opt-in approval is exactly the add the app made: with it staff's approval is immediate;
-        /// without it the same add still waits unverified.
+        /// without it the same add still waits unverified. A TIN another account already holds active
+        /// is never approved by the opt-in and still lists as owned elsewhere.
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn approve_added_tins_controls_an_add_from_the_app() {
             for (approve, next, state) in [
@@ -4898,6 +4906,40 @@ mod tests {
                     "{:?}",
                     server.tins_of(EMAIL)
                 );
+            }
+
+            for held in [TinState::Approved, TinState::Paused] {
+                let server = server(MockOptions {
+                    approve_added_tins: true,
+                    ..MockOptions::default()
+                })
+                .await;
+                server.add_tin("owner@example.test", "000123462", held);
+                let app = client(&server.url(), &server.app_token("other@example.test"));
+                let added = app
+                    .add_account_tin(
+                        TinKind::Individual,
+                        &key("000123462"),
+                        "Dela Cruz Juan",
+                        None,
+                    )
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(added.next, Next::Fix);
+                assert!(added.action_url.is_some());
+                assert!(
+                    server
+                        .tins_of("other@example.test")
+                        .iter()
+                        .any(|(_, tin, _, held)| {
+                            tin == "000-123-462-00000" && *held == TinState::Unverified
+                        }),
+                    "{:?}",
+                    server.tins_of("other@example.test")
+                );
+                let listed = app.account_tins(0).await.unwrap();
+                assert!(listed.find(&key("00012346200000")).unwrap().owned_elsewhere);
             }
         }
 

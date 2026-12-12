@@ -9,7 +9,8 @@ const USAGE: &str = "mock_account: local development accounts (no passwords, no 
   --bind IP            listening IP (MOCK_ACCOUNT_HOST, default 127.0.0.1; allows 0.0.0.0)
   --port N             listening port (MOCK_ACCOUNT_PORT, default 3008)
   --auto-approve       approve device codes immediately as dev@buwiz.local
-  --approve-added-tins approve a TIN added through the app at once, as if staff approved it
+  --approve-added-tins approve a TIN added through the app at once, as if staff approved it,
+                       unless another account already holds it approved or paused
   --code DIGITS        the first email sign-in code; each later one (a new request or a Resend) counts up (default 246810)
   --random-codes       a new random code each time instead
   --code-ttl SECONDS   how long a code works (default 300)
