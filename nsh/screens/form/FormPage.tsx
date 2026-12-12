@@ -236,12 +236,15 @@ export function FormPage(props: FormPageProps) {
   async function reveal(row: string | null, part: number, seq: number, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
     updateNear();
     let lastAction: RevealLastAction = "none";
+    let askScrollY = scrollY;
+    let ticksSinceAsk = 0;
     let at: number | null = null;
     let scrolls = 0;
     for (let tries = 0; tries < REVEAL_MAX_TRIES; tries++) {
       await new Promise((done) => setTimeout(done, 50));
       if (s.reveal()?.seq !== seq) return;
       if (!scrollRef) continue;
+      if (lastAction === "list_scroll") ticksSinceAsk += 1;
       const ref = row ? rowRefs.get(row) : cards.get(part);
       const list = row ? lists.get(part) : undefined;
       const step = nextRevealStep({
@@ -251,8 +254,12 @@ export function FormPage(props: FormPageProps) {
         listIndex: row && list ? list.indexOf(row) : -1,
         lastAction,
         partTop: tops.cards[part] !== undefined ? tops.column + tops.parts + tops.cards[part] : undefined,
+        movedSinceAsk: Math.abs(scrollY - askScrollY) > 0.5,
+        ticksSinceAsk,
       });
       if (step.kind === "list_scroll") {
+        askScrollY = scrollY;
+        ticksSinceAsk = 0;
         list!.ref.scrollToIndex({ index: step.index, viewOffset: 72, animated: false });
         lastAction = "list_scroll";
         continue;
@@ -260,6 +267,7 @@ export function FormPage(props: FormPageProps) {
       if (step.kind === "outer_scroll") {
         scrollRef.scrollTo({ y: step.y, animated: false });
         lastAction = "outer_scroll";
+        ticksSinceAsk = 0;
         continue;
       }
       if (step.kind === "wait" || !ref) continue;
