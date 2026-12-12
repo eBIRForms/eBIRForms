@@ -25,3 +25,7 @@ Shutdown Event Tracker dialog dismissed, Chrome for Testing not running, the poi
 ## What the pictures show
 
 Inspected `pair-fit.png`, `pair-100-p1.png` (web left, canvas right) and every crop pair in `crops/` (web above, canvas below, 400%): the month comb 01/2026 (Item 1), the sheets comb 04 (Item 3), TIN comb with its dash separators (Item 4), RDO comb (Item 5), ZIP comb 1100 (Item 7A), and every amount row — 14, 15D, 16, 17D, 18, 19. Every digit, comb tick, decimal point and separator matches the web-view reference; nothing missing, shifted or misrendered. No field value in this form takes more than one line in the web view, so the multi-line text question does not arise here. Differences are limited to the ~1-2 px vertical paper offset between the two paths and glyph anti-aliasing.
+
+## Windows page-2 pair added, run date (Manila): 2026-12-12
+
+`pair-100-p2.png` — the missing 100% pair for page 2 (web left, canvas right), from this machine's BEFORE lane at base `91a317349` (`canvas-2000-before-suite` 3/3 pass) and AFTER lane at `e6557cac` (`canvas-2000-suite` 4/4 pass, `p718-suite` 2/2 pass, `p716-suite` 5/5 pass). Schedule 1 row DS101 carries tax base 12,345,678.90 and tax due 123,456.79; every digit, comb tick, separator and decimal point matches between web view and canvas.
