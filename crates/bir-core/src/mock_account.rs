@@ -66,6 +66,8 @@ const SCOPE_APP: &str = "app";
 pub struct MockOptions {
     /// Approve device codes at once as [`DEFAULT_EMAIL`].
     pub auto_approve: bool,
+    /// Save a TIN added through the app's `POST /api/tax-profiles` as approved, as if staff approved it at once.
+    pub approve_added_tins: bool,
     /// The first code; each later one (a new request or a Resend) counts up from it, so no two requests share one.
     /// `None`: a new random code each time. Either way it is printed, and [`MockAccount::code_for`] tells a test.
     pub code: Option<String>,
@@ -118,6 +120,7 @@ impl Default for MockOptions {
     fn default() -> Self {
         Self {
             auto_approve: false,
+            approve_added_tins: false,
             code: Some(DEFAULT_CODE.into()),
             code_ttl: Duration::from_secs(300),
             resend_wait: Duration::from_secs(300),
@@ -2242,7 +2245,8 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
 /// then the per-sign-in limit (`429 rate_limited`), the JSON and its `kind` (`bad_request`), the TIN (`bad_tin`), a test
 /// root (`test_tin`), the names (`name_missing` for an empty registered name, `name_too_long` past 200 bytes), what this
 /// account already holds (`409 tin_already_active`, `tin_already_added`, `claim_already_pending`) and the cap of
-/// unverified TINs (`409 too_many_unverified`). Then the row is saved as not verified: `201 {"profile": row}`.
+/// unverified TINs (`409 too_many_unverified`). Then the row is saved as not verified, or approved when the test-only
+/// approve-added-TINs option is on: `201 {"profile": row}`.
 fn add_tax_profile(r: &Request, state: &mut State) -> Response {
     state.profile_posts += 1;
     let (session, account, scope) = match api_bearer(r, state) {
@@ -2359,6 +2363,7 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
             ),
         );
     }
+    let approved = state.options.approve_added_tins;
     let claim = Claim {
         // Deterministic in the loopback mock only, so an end-to-end proof can
         // name the row it just made without another test-only read seam.
@@ -2368,8 +2373,12 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
         root,
         branch,
         registered_name: registered_name.to_owned(),
-        state: TinState::Unverified,
-        activated_at: None,
+        state: if approved {
+            TinState::Approved
+        } else {
+            TinState::Unverified
+        },
+        activated_at: approved.then(unix_now),
         documents: Vec::new(),
         fix_changed: false,
     };
@@ -4853,6 +4862,43 @@ mod tests {
             let list = app.account_tins(60).await.unwrap();
             assert_eq!(list.find(&key("000123453002")).unwrap().next, Next::Fix);
             assert_eq!(server.tax_profile_posts(), 2);
+        }
+
+        /// The opt-in approval is exactly the add the app made: with it staff's approval is immediate;
+        /// without it the same add still waits unverified.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn approve_added_tins_controls_an_add_from_the_app() {
+            for (approve, next, state) in [
+                (false, Next::Fix, TinState::Unverified),
+                (true, Next::Send, TinState::Approved),
+            ] {
+                let server = server(MockOptions {
+                    approve_added_tins: approve,
+                    ..MockOptions::default()
+                })
+                .await;
+                let app = client(&server.url(), &server.app_token(EMAIL));
+                let added = app
+                    .add_account_tin(
+                        TinKind::Individual,
+                        &key("000123461"),
+                        "Dela Cruz Juan",
+                        None,
+                    )
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(added.next, next);
+                assert_eq!(added.action_url.is_some(), !approve);
+                assert!(
+                    server
+                        .tins_of(EMAIL)
+                        .iter()
+                        .any(|(_, tin, _, held)| { tin == "000-123-461-00000" && *held == state }),
+                    "{:?}",
+                    server.tins_of(EMAIL)
+                );
+            }
         }
 
         /// Every refusal of `POST /api/tax-profiles`, each set up on the mock, reaches the app as its own case.

@@ -9,6 +9,7 @@ const USAGE: &str = "mock_account: local development accounts (no passwords, no 
   --bind IP            listening IP (MOCK_ACCOUNT_HOST, default 127.0.0.1; allows 0.0.0.0)
   --port N             listening port (MOCK_ACCOUNT_PORT, default 3008)
   --auto-approve       approve device codes immediately as dev@buwiz.local
+  --approve-added-tins approve a TIN added through the app at once, as if staff approved it
   --code DIGITS        the first email sign-in code; each later one (a new request or a Resend) counts up (default 246810)
   --random-codes       a new random code each time instead
   --code-ttl SECONDS   how long a code works (default 300)
@@ -55,6 +56,7 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
             "--bind" => host = args.next().ok_or("--bind needs an IP")?,
             "--port" => port = args.next().ok_or("--port needs a number")?,
             "--auto-approve" => options.auto_approve = true,
+            "--approve-added-tins" => options.approve_added_tins = true,
             "--code" => {
                 let code = args.next().ok_or("--code needs six digits")?;
                 if code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
