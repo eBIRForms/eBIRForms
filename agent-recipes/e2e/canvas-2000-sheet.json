@@ -84,6 +84,49 @@
    "needs": [
     "settle-100"
    ]
+  },
+  {
+   "id": "scroll-p2",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 1150,
+   "needs": [
+    "shot-100"
+   ]
+  },
+  {
+   "id": "settle-100-p2",
+   "op": "wait",
+   "timeout_ms": 1200,
+   "needs": [
+    "scroll-p2"
+   ]
+  },
+  {
+   "id": "shot-100-p2",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-100-p2"
+   ]
+  },
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -1150,
+   "needs": [
+    "shot-100-p2"
+   ]
+  },
+  {
+   "id": "settle-top",
+   "op": "wait",
+   "timeout_ms": 500,
+   "needs": [
+    "scroll-top"
+   ]
   }
  ]
 }

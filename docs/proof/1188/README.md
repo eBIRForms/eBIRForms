@@ -21,11 +21,13 @@ Merges `#1202` (`origin/feat/canvas-field-lines`). BIR Form 2000 has **no** edit
 - Full window RMSE: `9185.92 (0.140168)` (difference dominated by the Form guide toolbar switch added on Canvas)
 - Sheet-only crop RMSE (`940x1040+0+60`): `9431.69 (0.143918)`
 
-### 100% zoom
+### 100% zoom (Page 1 & Page 2)
 
-![Before vs After 100%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/0453a254f4df6d85775547a7b4b8677a36730fa5/docs/proof/1188/pair-100.png)
+![Before vs After 100% Page 1](https://raw.githubusercontent.com/eBIRForms/eBIRForms/0453a254f4df6d85775547a7b4b8677a36730fa5/docs/proof/1188/pair-100.png)
 
 - Full window RMSE: `7636.82 (0.11653)`
+
+![Before vs After 100% Page 2](pair-100-p2.png)
 
 ### Cell-by-cell inspection
 
