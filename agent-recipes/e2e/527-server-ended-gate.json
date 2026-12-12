@@ -1,124 +1,127 @@
 {
-  "v": 1,
-  "description": "Issue #527 server-ended session proof: sign in against the loopback mock, queue a 2551Q, open Settings > Jobs, end the session through the mock account server's own logout route, then prove that the shell tick shows the gate without another click and that the loopback mock relay accepted zero submissions. Needs --accounts mock and --allow-send.",
-  "runner_mock_relay": true,
-  "runner_steps": [
-    "end-mock-session",
-    "assert-mock-relay-count"
-  ],
-  "params": {
-    "tin": "11111111400000",
-    "name": "E2E SERVER END TAXPAYER",
-    "address": "1 TEST ST",
-    "zip": "1000",
-    "rdo": "040",
-    "start_option": "new-tp-start-opt-none",
-    "tin_root": "111111114",
-    "year": "2026"
+ "v": 1,
+ "description": "Issue #527 server-ended session proof: sign in against the loopback mock, queue a 2551Q, open Settings > Jobs, end the session through the mock account server's own logout route, then prove that the shell tick shows the gate without another click and that the loopback mock relay accepted zero submissions. Needs --accounts mock and --allow-send.",
+ "runner_mock_relay": true,
+ "runner_steps": [
+  "end-mock-session",
+  "assert-mock-relay-count"
+ ],
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E SERVER END TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "tin_root": "111111114",
+  "year": "2026"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
   },
-  "recipes": [
-    {
-      "name": "sign-in-mock-fresh",
-      "file": "sign-in-mock-fresh.wants",
-      "sign_in": true,
-      "required": true,
-      "accounts": "mock"
-    },
-    {
-      "name": "setup-start",
-      "file": "setup-start.wants",
-      "required": true
-    },
-    {
-      "name": "sign-up",
-      "desktop": "sign-up.wants",
-      "phone": "sign-up-phone.json",
-      "linux": "sign-up-linux.wants",
-      "required": true,
-      "resolve": {
-        "tin_field": {
-          "role": [
-            "textbox",
-            "textfield"
-          ],
-          "name_regex": "^TIN, 9 digits",
-          "before_first_use": true
-        }
-      }
-    },
-    {
-      "name": "tax-year",
-      "file": "tax-year.wants",
-      "phone": "tax-year-narrow.wants",
-      "linux": "tax-year-narrow.wants",
-      "required": true
-    },
-    {
-      "name": "profile-facts",
-      "file": "profile-facts.wants",
-      "plane": "data",
-      "required": true
-    },
-    {
-      "name": "open-2551q",
-      "desktop": "open-2551q.wants",
-      "phone": "open-2551q-phone.wants",
-      "linux": "open-2551q-phone.wants",
-      "required": true
-    },
-    {
-      "name": "prepare-queue",
-      "desktop": "queue-desktop.json",
-      "phone": "queue-phone.json",
-      "linux": "queue-linux.json",
-      "may_scroll": {
-        "linux": [
-          "s19"
-        ]
-      },
-      "required": true
-    },
-    {
-      "name": "queue-return",
-      "file": "queue-return-527.wants",
-      "send": true,
-      "required": true,
-      "precondition": "The queued return must still be queued when the server ends the session; the loopback mock relay count proves whether a submission escaped."
-    },
-    {
-      "name": "jobs-open",
-      "required": true,
-      "desktop": "jobs-open-527.wants",
-      "phone": "jobs-open-527-phone.wants",
-      "linux": "jobs-open-527-phone.wants"
-    },
-    {
-      "name": "jobs-queued-proof",
-      "file": "jobs-queued-proof-527.wants",
-      "required": true,
-      "resolve": {
-        "queued_cancel": {
-          "id_regex": "^job-submission-\\d+-cancel$"
-        }
-      }
-    },
-    {
-      "name": "server-ends-session",
-      "runner": "end-mock-session",
-      "required": true,
-      "accounts": "mock"
-    },
-    {
-      "name": "gate-over-jobs",
-      "file": "server-ended-gate-527.wants",
-      "required": true
-    },
-    {
-      "name": "nothing-sent-after-end",
-      "runner": "assert-mock-relay-count",
-      "required": true,
-      "accounts": "mock",
-      "precondition": "After the server-side end, the accepting replacement relay must still have exactly the count captured at the end; any later send fails this proof."
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "phone": "sign-up-phone.json",
+   "linux": "sign-up-linux.wants",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
     }
-  ]
+   },
+   "known_gap": {
+    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
+   }
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "phone": "tax-year-narrow.wants",
+   "linux": "tax-year-narrow.wants",
+   "required": true
+  },
+  {
+   "name": "profile-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "open-2551q",
+   "desktop": "open-2551q.wants",
+   "phone": "open-2551q-phone.wants",
+   "linux": "open-2551q-phone.wants",
+   "required": true
+  },
+  {
+   "name": "prepare-queue",
+   "desktop": "queue-desktop.json",
+   "phone": "queue-phone.json",
+   "linux": "queue-linux.json",
+   "may_scroll": {
+    "linux": [
+     "s19"
+    ]
+   },
+   "required": true
+  },
+  {
+   "name": "queue-return",
+   "file": "queue-return-527.wants",
+   "send": true,
+   "required": true,
+   "precondition": "The queued return must still be queued when the server ends the session; the loopback mock relay count proves whether a submission escaped."
+  },
+  {
+   "name": "jobs-open",
+   "required": true,
+   "desktop": "jobs-open-527.wants",
+   "phone": "jobs-open-527-phone.wants",
+   "linux": "jobs-open-527-phone.wants"
+  },
+  {
+   "name": "jobs-queued-proof",
+   "file": "jobs-queued-proof-527.wants",
+   "required": true,
+   "resolve": {
+    "queued_cancel": {
+     "id_regex": "^job-submission-\\d+-cancel$"
+    }
+   }
+  },
+  {
+   "name": "server-ends-session",
+   "runner": "end-mock-session",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "gate-over-jobs",
+   "file": "server-ended-gate-527.wants",
+   "required": true
+  },
+  {
+   "name": "nothing-sent-after-end",
+   "runner": "assert-mock-relay-count",
+   "required": true,
+   "accounts": "mock",
+   "precondition": "After the server-side end, the accepting replacement relay must still have exactly the count captured at the end; any later send fails this proof."
+  }
+ ]
 }

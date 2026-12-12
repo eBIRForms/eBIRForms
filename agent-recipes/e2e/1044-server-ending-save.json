@@ -44,6 +44,9 @@
      "name_regex": "^TIN, 9 digits",
      "before_first_use": true
     }
+   },
+   "known_gap": {
+    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
    }
   },
   {
