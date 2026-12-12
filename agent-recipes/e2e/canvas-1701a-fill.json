@@ -1,0 +1,208 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1701a-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "wait-amended",
+   "op": "wait_until",
+   "target": "fp-frm1701A:optAmendedReturn_1",
+   "timeout_ms": 6000,
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-amended",
+   "op": "click",
+   "target": "fp-frm1701A:optAmendedReturn_1",
+   "needs": [
+    "wait-amended"
+   ]
+  },
+  {
+   "id": "nav-p1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "set-amended"
+   ]
+  },
+  {
+   "id": "wait-taxtype",
+   "op": "wait_until",
+   "target": "fp-frm1701A:optTaxType_1",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p1"
+   ]
+  },
+  {
+   "id": "set-taxtype",
+   "op": "click",
+   "target": "fp-frm1701A:optTaxType_1",
+   "needs": [
+    "wait-taxtype"
+   ]
+  },
+  {
+   "id": "set-atc",
+   "op": "click",
+   "target": "fp-frm1701A:optATC_1",
+   "needs": [
+    "set-taxtype"
+   ]
+  },
+  {
+   "id": "nav-p3",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "set-atc"
+   ]
+  },
+  {
+   "id": "wait-36a",
+   "op": "wait_until",
+   "target": "fp-frm1701A:txt36A",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p3"
+   ]
+  },
+  {
+   "id": "set-36a",
+   "op": "type",
+   "target": "fp-frm1701A:txt36A",
+   "text": "2500000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-36a"
+   ]
+  },
+  {
+   "id": "blur-36a",
+   "op": "key",
+   "target": "fp-frm1701A:txt36A",
+   "key": "Tab",
+   "needs": [
+    "set-36a"
+   ]
+  },
+  {
+   "id": "set-37a",
+   "op": "type",
+   "target": "fp-frm1701A:txt37A",
+   "text": "100000",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-36a"
+   ]
+  },
+  {
+   "id": "blur-37a",
+   "op": "key",
+   "target": "fp-frm1701A:txt37A",
+   "key": "Tab",
+   "needs": [
+    "set-37a"
+   ]
+  },
+  {
+   "id": "set-41desc",
+   "op": "type",
+   "target": "fp-frm1701A:txt41Desc",
+   "text": "COMMERCIAL WAREHOUSE MANAGEMENT MACHINERY SHOWROOM",
+   "key_delay_ms": 15,
+   "needs": [
+    "blur-37a"
+   ]
+  },
+  {
+   "id": "blur-41desc",
+   "op": "key",
+   "target": "fp-frm1701A:txt41Desc",
+   "key": "Tab",
+   "needs": [
+    "set-41desc"
+   ]
+  },
+  {
+   "id": "set-41a",
+   "op": "type",
+   "target": "fp-frm1701A:txt41A",
+   "text": "125000",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-41desc"
+   ]
+  },
+  {
+   "id": "blur-41a",
+   "op": "key",
+   "target": "fp-frm1701A:txt41A",
+   "key": "Tab",
+   "needs": [
+    "set-41a"
+   ]
+  },
+  {
+   "id": "nav-p5",
+   "op": "click",
+   "target": "fp-nav-5",
+   "needs": [
+    "blur-41a"
+   ]
+  },
+  {
+   "id": "wait-58a",
+   "op": "wait_until",
+   "target": "fp-frm1701A:txt58A",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p5"
+   ]
+  },
+  {
+   "id": "set-58a",
+   "op": "type",
+   "target": "fp-frm1701A:txt58A",
+   "text": "50000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-58a"
+   ]
+  },
+  {
+   "id": "blur-58a",
+   "op": "key",
+   "target": "fp-frm1701A:txt58A",
+   "key": "Tab",
+   "needs": [
+    "set-58a"
+   ]
+  },
+  {
+   "id": "nav-p0",
+   "op": "click",
+   "target": "fp-nav-0",
+   "needs": [
+    "blur-58a"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "nav-p0"
+   ]
+  }
+ ]
+}
