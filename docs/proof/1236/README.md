@@ -51,3 +51,15 @@ database, `app_commit: 2ce7eb24`.
   and signatory reopen assertions (`linux/03-form-2307-reopen/040-sig-5.png`).
 
 run date (Manila): 2026-12-12
+
+## Windows
+
+run date (Manila): 2026-12-12
+
+driver: gpui-agent-cli 0.5.0
+
+App c34cba05 (the head fetched for this run). `just e2e windows form-2307` on Windows Server 2022 with the pinned kit: **3/3 pass** — form-2307-open 189 ms, form-2307-fill 30679 ms, form-2307-reopen 10596 ms. Every value group types once, the autosaved draft reopens from Filings, and the reopen step reads each value back in its displayed format (1,000.00 totals, 111-222-333 payor TIN).
+
+Evidence: `windows/report.md` + `windows/report.json` + per-recipe receipts and screenshots under `windows/01-form-2307-open`, `windows/02-form-2307-fill`, `windows/03-form-2307-reopen` (machine paths scrubbed to `%USERPROFILE%`).
+
+run date (Manila): 2026-12-12
