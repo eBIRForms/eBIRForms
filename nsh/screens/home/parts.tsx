@@ -5,10 +5,11 @@ import type { AsNeededForm, AsNeededReturn, DeadlineRow, ReturnRow, Taxpayer } f
 import { nextText, progressText, type DashboardTaxpayerRow, type StripDay, type TileSpec } from "../../lib/dashboard";
 import { daysUntil, MONTHS, shortDate } from "../../lib/dates";
 import { countsAsFiled, isDryRun, isOpenDeadline, statusWord } from "../../lib/statusWord";
-import { store, today } from "../../shell";
+import { app, go, store, today } from "../../shell";
 import { AppButton, Avatar, Code, Icon, type IconName, Line, ListRow, NameCell, PressCard, PressCell, StatusChip, T_PX, Text, TOUCH } from "../../ui";
 import { cancelQueued, openDeadline, openListed, openUndated, startAsNeeded, useAsTemplate } from "./actions";
 import { deadlineKey, statusKind, whoLine } from "./rows";
+import { TinChip } from "../taxpayer/TinChip";
 
 /** The width of the code column (a form code or its blank). */
 const CODE_W = 68;
@@ -241,14 +242,22 @@ export function TaxpayerRow(props: { row: DashboardTaxpayerRow; compact: boolean
   const next = () => props.row.next as DeadlineRow | null;
   const nextDays = () => (next() ? daysUntil(next()!.due_date, today()) : 0);
   const pct = () => (props.row.due ? props.row.done / props.row.due : 0);
+  const homeBranch = () => tp().branches.find((branch) => branch.is_head_office) ?? tp().branches[0] ?? null;
+  const openProfile = () => {
+    app.selectTaxpayer(tp().tin_root, { quiet: true });
+    go("profile");
+  };
   return (
-    <ListRow testID={`home-tp-${tp().tin_root}`}>
+    <ListRow testID={`home-tp-${tp().tin_root}`} onPress={openProfile}>
       <Avatar name={tp().name} size={28} hueKey={tp().tin_root} />
       <If
         when={props.compact}
         else={
           <>
             <NameCell title={tp().name} sub={tp().tin_display} width={210} />
+            <If when={homeBranch()}>
+              <TinChip compact testID={`home-tp-${tp().tin_root}-tin-status`} tinRoot={tp().tin_root} branch={homeBranch()!.code} tinFull={`${tp().tin_root}${homeBranch()!.code}`} />
+            </If>
             <View class="min-w-0 flex-1 gap-1" style={{ minWidth: BAR }}>
               <View testID={`home-tp-${tp().tin_root}-bar`} class="h-1.5 overflow-hidden rounded-full bg-hover" style={{ width: BAR }}>
                 <View class="h-full rounded-full bg-success" style={{ width: Math.round(BAR * pct()) }} />
@@ -272,6 +281,9 @@ export function TaxpayerRow(props: { row: DashboardTaxpayerRow; compact: boolean
           <Line variant="control">{tp().name}</Line>
           <Line variant="meta" tone="fg3">{progressText(props.row)}</Line>
           <Line variant="meta" tone={next() ? "fg2" : "fg3"}>{nextText(props.row.next)}</Line>
+          <If when={homeBranch()}>
+            <TinChip compact testID={`home-tp-${tp().tin_root}-tin-status`} tinRoot={tp().tin_root} branch={homeBranch()!.code} tinFull={`${tp().tin_root}${homeBranch()!.code}`} />
+          </If>
         </View>
       </If>
       <If when={next()}>
