@@ -1,124 +1,125 @@
 {
-  "v": 1,
-  "description": "Issue #1044 server-ending pending-edit proof: sign in against the loopback mock, queue one 2551Q period so validation follows the one-minute queued bound, type a pending money amount in another 2551Q period without leaving its box, end the session through the mock account server's own logout route, prove that the gate appears without another click and the mock relay count is unchanged, then sign in again and read the typed amount back from the room. Needs --accounts mock and --allow-send.",
-  "runner_mock_relay": true,
-  "runner_steps": [
-    "end-mock-session",
-    "assert-mock-relay-count"
-  ],
-  "params": {
-    "tin": "11111111400000",
-    "name": "E2E SERVER END SAVE TAXPAYER",
-    "address": "1 TEST ST",
-    "zip": "1000",
-    "rdo": "040",
-    "start_option": "new-tp-start-opt-none",
-    "year": "2026"
+ "v": 1,
+ "description": "Issue #1044 server-ending pending-edit proof: sign in against the loopback mock, queue one 2551Q period so validation follows the one-minute queued bound, type a pending money amount in another 2551Q period without leaving its box, end the session through the mock account server's own logout route, prove that the gate appears without another click and the mock relay count is unchanged, then sign in again and read the typed amount back from the room. Needs --accounts mock and --allow-send.",
+ "runner_mock_relay": true,
+ "runner_steps": [
+  "end-mock-session",
+  "assert-mock-relay-count"
+ ],
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E SERVER END SAVE TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "tin_root": "111111114",
+  "year": "2026"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
   },
-  "recipes": [
-    {
-      "name": "sign-in-mock-fresh",
-      "file": "sign-in-mock-fresh.wants",
-      "sign_in": true,
-      "required": true,
-      "accounts": "mock"
-    },
-    {
-      "name": "setup-start",
-      "file": "setup-start.wants",
-      "required": true
-    },
-    {
-      "name": "sign-up",
-      "desktop": "sign-up.wants",
-      "linux": "sign-up-linux.wants",
-      "phone": "sign-up-phone.json",
-      "required": true,
-      "resolve": {
-        "tin_field": {
-          "role": [
-            "textbox",
-            "textfield"
-          ],
-          "name_regex": "^TIN, 9 digits",
-          "before_first_use": true
-        }
-      }
-    },
-    {
-      "name": "tax-year",
-      "file": "tax-year.wants",
-      "linux": "tax-year-narrow.wants",
-      "phone": "tax-year-narrow.wants",
-      "required": true
-    },
-    {
-      "name": "profile-facts",
-      "file": "profile-facts.wants",
-      "plane": "data",
-      "required": true
-    },
-    {
-      "name": "prepare-queue",
-      "desktop": "queue-desktop.json",
-      "linux": "queue-linux.json",
-      "may_scroll": {
-        "linux": [
-          "s19"
-        ]
-      },
-      "phone": "queue-phone.json",
-      "required": true
-    },
-    {
-      "name": "queue-return",
-      "file": "queue-return-527.wants",
-      "send": true,
-      "required": true,
-      "precondition": "One queued return keeps account validation inside its one-minute bound while the separate pending edit is typed."
-    },
-    {
-      "name": "open-fresh-2551q",
-      "desktop": "open-2551q.wants",
-      "phone": "open-2551q-phone.wants",
-      "required": true
-    },
-    {
-      "name": "type-pending-amount",
-      "required": true,
-      "desktop": "type-pending-server-ending-1044.wants",
-      "phone": "type-pending-server-ending-1044-phone.wants"
-    },
-    {
-      "name": "server-ends-session",
-      "runner": "end-mock-session",
-      "required": true,
-      "accounts": "mock"
-    },
-    {
-      "name": "gate-over-form",
-      "file": "gate-over-form-1044.wants",
-      "required": true
-    },
-    {
-      "name": "relay-count-unchanged",
-      "runner": "assert-mock-relay-count",
-      "required": true,
-      "accounts": "mock",
-      "precondition": "While the session is ended and before sign-in-again, the accepting mock relay must still have the count recorded at the server-side end."
-    },
-    {
-      "name": "sign-in-again",
-      "file": "sign-in-again-1044.wants",
-      "sign_in": true,
-      "required": true,
-      "accounts": "mock"
-    },
-    {
-      "name": "readback-saved-amount",
-      "required": true,
-      "desktop": "readback-server-ending-1044.wants",
-      "phone": "readback-server-ending-1044-phone.wants"
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "linux": "sign-up-linux.wants",
+   "phone": "sign-up-phone.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
     }
-  ]
+   }
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "linux": "tax-year-narrow.wants",
+   "phone": "tax-year-narrow.wants",
+   "required": true
+  },
+  {
+   "name": "profile-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "prepare-queue",
+   "desktop": "queue-desktop.json",
+   "linux": "queue-linux.json",
+   "may_scroll": {
+    "linux": [
+     "s19"
+    ]
+   },
+   "phone": "queue-phone.json",
+   "required": true
+  },
+  {
+   "name": "queue-return",
+   "file": "queue-return-527.wants",
+   "send": true,
+   "required": true,
+   "precondition": "One queued return keeps account validation inside its one-minute bound while the separate pending edit is typed."
+  },
+  {
+   "name": "open-fresh-2551q",
+   "desktop": "open-2551q.wants",
+   "phone": "open-2551q-phone.wants",
+   "required": true
+  },
+  {
+   "name": "type-pending-amount",
+   "required": true,
+   "desktop": "type-pending-server-ending-1044.wants",
+   "phone": "type-pending-server-ending-1044-phone.wants"
+  },
+  {
+   "name": "server-ends-session",
+   "runner": "end-mock-session",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "gate-over-form",
+   "file": "gate-over-form-1044.wants",
+   "required": true
+  },
+  {
+   "name": "relay-count-unchanged",
+   "runner": "assert-mock-relay-count",
+   "required": true,
+   "accounts": "mock",
+   "precondition": "While the session is ended and before sign-in-again, the accepting mock relay must still have the count recorded at the server-side end."
+  },
+  {
+   "name": "sign-in-again",
+   "file": "sign-in-again-1044.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "readback-saved-amount",
+   "required": true,
+   "desktop": "readback-server-ending-1044.wants",
+   "phone": "readback-server-ending-1044-phone.wants"
+  }
+ ]
 }

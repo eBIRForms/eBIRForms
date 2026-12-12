@@ -1,4 +1,7 @@
-# #1057 phone readback: reopen the saved draft through the narrow form's part-II toggle and read the room's amount.
+# #1057 phone readback: a sign-in starts at Home (#1126), so the saved draft is reopened from its recent row, then
+# read through the narrow form's part-II toggle.
+wait_until home-recent-$tin-2551Q-$year-2 --timeout-ms 20000
+click home-recent-$tin-2551Q-$year-2
 wait_until form-page --timeout-ms 20000
 scroll form-scroll --dy 300
 click fp-part-2-toggle

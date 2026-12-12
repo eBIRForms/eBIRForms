@@ -1,4 +1,7 @@
-# #1044 readback: the unlock reopens the saved draft itself. Read the amount back from the room, not from the page that typed it.
+# #1044 readback: a sign-in starts at Home (#1126), so the saved draft is reopened from its sidebar recent row, and the
+# amount is read back from the room, not from the page that typed it.
+wait_until recent-$tin-2551Q-$year-2 --timeout-ms 20000
+click recent-$tin-2551Q-$year-2
 wait_until form-page --timeout-ms 20000
 scroll form-scroll --dy 400
 click fp-nav-2
