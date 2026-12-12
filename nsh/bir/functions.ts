@@ -170,6 +170,9 @@ export const install_update = (...args: Parameters<typeof Host.install_update>):
 export const job_log_tail = (...args: Parameters<typeof Host.job_log_tail>): ReturnType<typeof Host.job_log_tail> =>
   Door.call("job_log_tail", args) as ReturnType<typeof Host.job_log_tail>;
 
+export const legacy_first_app_retry = (...args: Parameters<typeof Host.legacy_first_app_retry>): ReturnType<typeof Host.legacy_first_app_retry> =>
+  Door.callAsync("legacy_first_app_retry", args) as unknown as ReturnType<typeof Host.legacy_first_app_retry>;
+
 export const legacy_import = (...args: Parameters<typeof Host.legacy_import>): ReturnType<typeof Host.legacy_import> =>
   Door.call("legacy_import", args) as ReturnType<typeof Host.legacy_import>;
 
@@ -187,6 +190,9 @@ export const legacy_standard_folders = (...args: Parameters<typeof Host.legacy_s
 
 export const legacy_unlock_not_mine = (...args: Parameters<typeof Host.legacy_unlock_not_mine>): ReturnType<typeof Host.legacy_unlock_not_mine> =>
   Door.call("legacy_unlock_not_mine", args) as ReturnType<typeof Host.legacy_unlock_not_mine>;
+
+export const legacy_unlock_not_now = (...args: Parameters<typeof Host.legacy_unlock_not_now>): ReturnType<typeof Host.legacy_unlock_not_now> =>
+  Door.call("legacy_unlock_not_now", args) as ReturnType<typeof Host.legacy_unlock_not_now>;
 
 export const legacy_unlock_state = (...args: Parameters<typeof Host.legacy_unlock_state>): ReturnType<typeof Host.legacy_unlock_state> =>
   Door.call("legacy_unlock_state", args) as ReturnType<typeof Host.legacy_unlock_state>;
@@ -641,12 +647,14 @@ export const bir = {
   income_tax_election_readiness,
   install_update,
   job_log_tail,
+  legacy_first_app_retry,
   legacy_import,
   legacy_scan_cancel,
   legacy_scan_folder,
   legacy_scan_standard,
   legacy_standard_folders,
   legacy_unlock_not_mine,
+  legacy_unlock_not_now,
   legacy_unlock_state,
   legacy_unlock_try,
   list_background_jobs,
@@ -808,12 +816,14 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "income_tax_election_readiness", kind: "sync" },
   { name: "install_update", kind: "sync" },
   { name: "job_log_tail", kind: "sync" },
+  { name: "legacy_first_app_retry", kind: "async" },
   { name: "legacy_import", kind: "sync" },
   { name: "legacy_scan_cancel", kind: "sync" },
   { name: "legacy_scan_folder", kind: "async" },
   { name: "legacy_scan_standard", kind: "sync" },
   { name: "legacy_standard_folders", kind: "sync" },
   { name: "legacy_unlock_not_mine", kind: "sync" },
+  { name: "legacy_unlock_not_now", kind: "sync" },
   { name: "legacy_unlock_state", kind: "sync" },
   { name: "legacy_unlock_try", kind: "async" },
   { name: "list_background_jobs", kind: "sync" },

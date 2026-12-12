@@ -8,6 +8,10 @@ HTML (`before-100.png`) beside Canvas (`feat/canvas-field-lines` merged into `fe
 
 ![2553 Item 8 HTML beside Canvas (400%)](https://raw.githubusercontent.com/eBIRForms/eBIRForms/b13560f7dc51c3689a976e5bfd82dba95a46a866/docs/proof/1202/crop-2553-item8.png)
 
+## 2551Q splittable-box check
+
+2551Q's only plain-text cells ≥ 15.55pt (`p1c104` Tax Agent Accreditation No. `118.3 × 20.3pt`, `p1c106` Date of Issue, `p1c108` Expiry Date) are not editable in the app (`forms/schema-overrides.json`: `to_bir_field_map` writes `txtTaxAgentNo` blank; no draft field exists), so no 2551Q fill recipe can type into `p1c104`. `p718-suite` and `p716-suite` remain untouched, and `crop-2553-item8.png` above proves two-line canvas layout on Linux.
+
 ## 2551Q regression check (Linux vs `2f2e92e65`)
 
 - `p718-suite`: 2/2 pass, **4/4** pictures byte-for-byte identical to `2f2e92e65`.

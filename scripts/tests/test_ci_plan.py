@@ -797,7 +797,7 @@ class WorkflowTests(unittest.TestCase):
                       "    runs-on: windows-latest\n", windows)
         self.assertIn("python-version: '3.13'", windows)
         self.assertIn("toolchain: 1.99.0", windows)
-        self.assertIn("cargo install just --version 1.45.0 --locked", windows)
+        self.assertIn("Install-PinnedPrebuiltTool 'just' $version", windows)
         self.assertIn("run: python scripts/sharded_unittest.py ${{ matrix.shard }} 2 -v", windows)
         self.assertIn("shard: [0, 1]", windows)
         for gate_name in ("ci-ok", "tests-ok"):
