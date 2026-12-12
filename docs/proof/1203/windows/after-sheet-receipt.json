@@ -102,7 +102,7 @@
       "ok": true,
       "elapsed_ms": 303,
       "result": {
-        "path": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\gpui-agent-screenshots\\shot-100-p2-top.png"
+        "path": "%USERPROFILE%\\AppData\\Local\\Temp\\gpui-agent-screenshots\\shot-100-p2-top.png"
       },
       "screenshot": {
         "path": "<home>\\proof-logs\\zip1151\\a1604f-evidence\\03-sheet-1604f\\016-shot-100-p2-top.png",
