@@ -142,6 +142,9 @@ export function canRearmStoppedReveal(
   if (opts.nowMs - pending.stoppedAtMs > REVEAL_REARM_WINDOW_MS) return false;
   const matchesRow = opts.matchRow !== undefined && pending.row === opts.matchRow;
   const matchesPart = opts.matchPart !== undefined && pending.part === opts.matchPart;
+  // A row reveal re-arms only on the row itself: a list mount elsewhere in
+  // the same part must not jump the page to a row it does not carry.
+  if (pending.row !== null) return matchesRow;
   return matchesRow || matchesPart;
 }
 
