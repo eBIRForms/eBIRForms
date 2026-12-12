@@ -743,7 +743,7 @@ impl MockAccount {
             .claims
             .iter()
             .position(|claim| format!("{}{}", claim.root, claim.branch) == wanted)
-            .unwrap_or_else(|| panic!("no claim for {tin}"));
+            .expect("no claim for the seeded tin");
         let row_id = state.claims[index].id.clone();
         let mut stored = state.details.get(&row_id).cloned().unwrap_or_default();
         for (key, value) in fields {
