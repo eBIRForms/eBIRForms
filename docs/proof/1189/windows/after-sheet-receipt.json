@@ -1,0 +1,105 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "canvas-1600wp-sheet",
+  "fingerprint": "fnv1a64:c7cb492170e441db",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "print-btn",
+      "ok": true,
+      "elapsed_ms": 100
+    },
+    {
+      "id": "open-print",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 838
+    },
+    {
+      "id": "window",
+      "ok": true,
+      "elapsed_ms": 712
+    },
+    {
+      "id": "sheet",
+      "ok": true,
+      "elapsed_ms": 100
+    },
+    {
+      "id": "zoom-fit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 426
+    },
+    {
+      "id": "settle-fit",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "shot-fit",
+      "ok": true,
+      "elapsed_ms": 322,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\007-shot-fit.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 609
+    },
+    {
+      "id": "settle-100-top",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "shot-100-top",
+      "ok": true,
+      "elapsed_ms": 303,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\010-shot-100-top.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-bottom",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1069
+    },
+    {
+      "id": "settle-100-bottom",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "shot-100-bottom",
+      "ok": true,
+      "elapsed_ms": 286,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\013-shot-100-bottom.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\007-shot-fit.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\010-shot-100-top.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\013-shot-100-bottom.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4781
+}

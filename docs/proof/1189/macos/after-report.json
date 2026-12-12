@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-1600wp-suite",
+ "target": "macos",
+ "started": "20261212-015850",
+ "out": "<run>/1600wp-after",
+ "cli_version": "0.5.0",
+ "app_commit": "ac8091ae",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1600wp",
+   "status": "pass",
+   "ms": 220,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-1600wp",
+   "status": "pass",
+   "ms": 7969,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1600wp-fill.json"
+  },
+  {
+   "name": "sheet-1600wp",
+   "status": "pass",
+   "ms": 7580,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1600wp-sheet.json"
+  },
+  {
+   "name": "guide-1600wp",
+   "status": "pass",
+   "ms": 21147,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1600wp-guide.json"
+  }
+ ]
+}
