@@ -118,7 +118,7 @@
    "id": "s1-stock",
    "op": "type",
    "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStockI1",
-   "text": "AYALA LAND INC.",
+   "text": "PHILIPPINE NATIONAL INDUSTRIAL AND REALTY HOLDINGS CORPORATION",
    "key_delay_ms": 30,
    "needs": [
     "sched1-ready"
