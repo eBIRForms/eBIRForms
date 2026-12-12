@@ -17,6 +17,8 @@ BIR Form 2200-S has **no** editable plain-text box that wraps onto two lines in 
 
 ## Before / After pairs (HTML beside Canvas)
 
+The HTML (before) captures were retaken on the reference commit `bbda88e97` (the shared base, no form canvas markers except 2551Q) with this branch's recipes; run linux-20261212-205803.
+
 ![Pair Fit](https://raw.githubusercontent.com/eBIRForms/eBIRForms/779b793abcce3062b1e6e47516f896aea81c9a4c/docs/proof/1204/pair-fit.png)
 
 ![Pair 100% Page 1](https://raw.githubusercontent.com/eBIRForms/eBIRForms/779b793abcce3062b1e6e47516f896aea81c9a4c/docs/proof/1204/pair-100-p1.png)
