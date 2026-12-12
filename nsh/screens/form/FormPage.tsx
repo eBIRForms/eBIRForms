@@ -23,13 +23,18 @@ import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
 import {
+  REVEAL_SCROLL_TOLERANCE,
   canRearmStoppedReveal,
   createRevealState,
   MAX_REVEAL_REARMS,
   REVEAL_BUDGET_MS,
   REVEAL_REARM_WINDOW_MS,
   REVEAL_TICK_MS,
+  classifyScrollOffsetChange,
+  revealScrollTargetReached,
   stepReveal,
+  type RevealScrollObservation,
+  type RevealScrollRequest,
   type StoppedReveal,
 } from "./revealPlan";
 import type { SendState } from "../../bir";
@@ -234,7 +239,31 @@ export function FormPage(props: FormPageProps) {
     if (shown !== untracked(near)) near.set(shown);
   };
   const isNear = (pi: number) => near().split(",").includes(String(pi));
-  const followScroll = (y: number) => {
+  let userScrollSeq = 0;
+  let stoppedReveal: (StoppedReveal & {
+    focusKey?: string;
+    scheduleRow?: number;
+    fromPreview?: boolean;
+  }) | null = null;
+  let layoutVersion = 0;
+  let revealScrollRequest: RevealScrollRequest | undefined;
+  let lastScrollObservation: RevealScrollObservation | undefined;
+  const noteRevealScroll = (to: number) => {
+    revealScrollRequest = Math.abs(to - scrollY) <= REVEAL_SCROLL_TOLERANCE ? undefined : { from: scrollY, askedY: to };
+  };
+  const markUserScroll = () => {
+    revealScrollRequest = undefined;
+    userScrollSeq += 1;
+    stoppedReveal = null;
+  };
+  const followScroll = (y: number, contentHeight: number, viewportHeight: number) => {
+    const next = { y, contentHeight, viewportHeight, layoutVersion };
+    const previous = lastScrollObservation ?? { ...next, y: scrollY };
+    const request = revealScrollRequest;
+    const kind = classifyScrollOffsetChange(previous, next, request);
+    if (kind === "reveal" && request && revealScrollTargetReached(request, next)) revealScrollRequest = undefined;
+    if (kind === "user") markUserScroll();
+    lastScrollObservation = next;
     scrollY = y;
     let at = 0;
     tops.cards.forEach((top, pi) => {
@@ -243,12 +272,34 @@ export function FormPage(props: FormPageProps) {
     s.setCurrent(at);
     updateNear();
   };
-  let userScrollSeq = 0;
-  let stoppedReveal: (StoppedReveal & {
-    focusKey?: string;
-    scheduleRow?: number;
-    fromPreview?: boolean;
-  }) | null = null;
+  const noteColumnTop = (y: number) => {
+    if (Math.abs(tops.column - y) <= 0.5) return;
+    tops.column = y;
+    layoutVersion += 1;
+  };
+  const notePartsTop = (y: number) => {
+    if (Math.abs(tops.parts - y) <= 0.5) return;
+    tops.parts = y;
+    layoutVersion += 1;
+  };
+  const notePartTop = (pi: number, y: number, h: number) => {
+    const unchanged =
+      tops.cards[pi] !== undefined && Math.abs(tops.cards[pi] - y) <= 0.5 && Math.abs((tops.heights[pi] ?? 0) - h) <= 0.5;
+    tops.cards[pi] = y;
+    tops.heights[pi] = h;
+    if (!unchanged) layoutVersion += 1;
+    updateNear();
+  };
+  const scrollKey = (key: string, code: string, modifiers: { platform: boolean; control: boolean; alt: boolean; altGraph: boolean }) => {
+    const named = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"].includes(key);
+    const space = key === " " || key === "Spacebar" || code === "Space";
+    if (!named && !space) return false;
+    if (!modifiers.platform && !modifiers.control && !modifiers.alt && !modifiers.altGraph) return true;
+    if (modifiers.alt && !modifiers.platform && !modifiers.control && !modifiers.altGraph && (key === "ArrowUp" || key === "ArrowDown")) return true;
+    if (modifiers.platform && !modifiers.control && !modifiers.alt && !modifiers.altGraph && (key === "ArrowUp" || key === "ArrowDown")) return true;
+    if (modifiers.control && !modifiers.platform && !modifiers.alt && !modifiers.altGraph && (key === "Home" || key === "End")) return true;
+    return false;
+  };
   const maybeRearmReveal = (matchPart?: number, matchRow?: string) => {
     const pending = stoppedReveal;
     if (!pending) return;
@@ -326,6 +377,7 @@ export function FormPage(props: FormPageProps) {
         continue;
       }
       if (step.kind === "outer_scroll") {
+        noteRevealScroll(step.y);
         scrollRef.scrollTo({ y: step.y, animated: false });
         continue;
       }
@@ -335,7 +387,9 @@ export function FormPage(props: FormPageProps) {
       if (!m || !area) continue;
       const to = () => Math.max(0, scrollY + m.pagePosition.y - area.pagePosition.y - (row ? 72 : 0));
       if (row) {
-        scrollRef.scrollTo({ y: to(), animated: true });
+        const targetY = to();
+        noteRevealScroll(targetY);
+        scrollRef.scrollTo({ y: targetY, animated: true });
         // A preview click's highlight starts its full 5 seconds here, once the row is in view
         // (the session's own pulse covers a headless session with no page to scroll). The field
         // key rides along: a click that named one control of a multi-field row pulses just it.
@@ -353,7 +407,9 @@ export function FormPage(props: FormPageProps) {
         continue;
       }
       if (Math.abs(m.pagePosition.y - area.pagePosition.y) < 1 || scrolls === 3) return;
-      scrollRef.scrollTo({ y: to(), animated: scrolls === 0 });
+      const targetY = to();
+      noteRevealScroll(targetY);
+      scrollRef.scrollTo({ y: targetY, animated: scrolls === 0 });
       scrolls += 1;
       at = null;
     }
@@ -390,10 +446,11 @@ export function FormPage(props: FormPageProps) {
           class="min-h-0 flex-1"
           style={{ marginBottom: narrow() ? NARROW_PILL_HEIGHT + 32 : 0 }}
           contentClass={wide() ? "pt-7 pr-7.5 pb-28 pl-5.5" : narrow() ? "px-4 pt-5 pb-32" : "px-8 pt-7 pb-28"}
-          onScroll={(e) => followScroll(e.offset.y)}
-          onScrollDragStart={() => {
-            userScrollSeq += 1;
-            stoppedReveal = null;
+          onScroll={(e) => followScroll(e.offset.y, e.contentSize.height, e.size.height)}
+          onScrollDragStart={markUserScroll}
+          onWheel={markUserScroll}
+          onKeyDown={(e) => {
+            if (scrollKey(e.key, e.code, e.modifiers)) markUserScroll();
           }}
           onLayout={(e) => {
             viewH = e.bounds.size.height;
@@ -401,11 +458,11 @@ export function FormPage(props: FormPageProps) {
           }}
           scrollEventThrottle={50}
         >
-          <View class="w-full" classList={{ "self-center": !wide() }} style={{ maxWidth: wide() ? formW() : column() }} onLayout={(e) => (tops.column = e.bounds.origin.y)}>
+          <View class="w-full" classList={{ "self-center": !wide() }} style={{ maxWidth: wide() ? formW() : column() }} onLayout={(e) => noteColumnTop(e.bounds.origin.y)}>
             <Header s={s} narrow={narrow} />
             <Notes s={s} />
             <If when={schema && !s.header().loading && !s.header().error}>
-              <View class="gap-4" onLayout={(e) => (tops.parts = e.bounds.origin.y)}>
+              <View class="gap-4" onLayout={(e) => notePartsTop(e.bounds.origin.y)}>
                 {(schema?.parts || []).map((_p, pi) => (
                   <PartCard
                     s={s}
@@ -426,11 +483,7 @@ export function FormPage(props: FormPageProps) {
                     }}
                     onCard={(ref) => cards.set(pi, ref)}
                     near={() => isNear(pi)}
-                    onTop={(y, h) => {
-                      tops.cards[pi] = y;
-                      tops.heights[pi] = h;
-                      updateNear();
-                    }}
+                    onTop={(y, h) => notePartTop(pi, y, h)}
                   />
                 ))}
               </View>

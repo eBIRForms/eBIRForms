@@ -4,7 +4,11 @@ import {
   createRevealState,
   MAX_LIST_ASKS,
   MAX_OUTER_REAIMS,
+  MAX_REVEAL_REARMS,
   REVEAL_BUDGET_MS,
+  REVEAL_MAX_TOTAL_MS,
+  classifyScrollOffsetChange,
+  clampedScrollTarget,
   REVEAL_REARM_WINDOW_MS,
   REVEAL_TICK_MS,
   stepReveal,
@@ -441,7 +445,71 @@ test("real user-scroll input during the wait stops cleanly with user_scroll", ()
   expect(res.highlighted).toBe(false);
 });
 
-test("bounded re-arm: late mount 5 s after stop -> no jump; user scroll clears pending re-arm", () => {
+test("a reveal scroll matches its clamped target, not the asked offset", () => {
+  expect(clampedScrollTarget(1500, 1300, 600)).toBe(700);
+  const previous = { y: 100, contentHeight: 1300, viewportHeight: 600, layoutVersion: 1 };
+  const next = { y: 702, contentHeight: 1300, viewportHeight: 600, layoutVersion: 1 };
+  expect(classifyScrollOffsetChange(previous, next, { from: 100, askedY: 1500 })).toBe("reveal");
+  expect(classifyScrollOffsetChange(previous, { ...next, y: 450 }, { from: 100, askedY: 1500 })).toBe("reveal");
+  expect(classifyScrollOffsetChange(previous, { ...next, y: 900 }, { from: 100, askedY: 1500 })).toBe("user");
+});
+
+test("an offset move while content size or part layout moved is not a user scroll", () => {
+  const previous = { y: 700, contentHeight: 1300, viewportHeight: 600, layoutVersion: 1 };
+  const contentMoved = { y: 600, contentHeight: 1200, viewportHeight: 600, layoutVersion: 1 };
+  const partMoved = { y: 650, contentHeight: 1300, viewportHeight: 600, layoutVersion: 2 };
+  expect(classifyScrollOffsetChange(previous, contentMoved, undefined)).toBe("layout");
+  expect(classifyScrollOffsetChange(previous, partMoved, undefined)).toBe("layout");
+  expect(classifyScrollOffsetChange(previous, { ...partMoved, layoutVersion: 1 }, undefined)).toBe("user");
+});
+
+test("the 6 s total cap stops a reveal even after both phase resets", () => {
+  const res = driveReveal({
+    initialHasRef: false,
+    hasList: false,
+    listIndex: 0,
+    partTop: undefined,
+    viewHeight: 600,
+    initialScrollY: 0,
+    onTick: (_tick, nowMs, env) => {
+      if (nowMs === 2000) env.partTop = 1800;
+      if (nowMs === 4000) env.hasList = true;
+    },
+    onOuterScroll: (_call, y) => ({ newScrollY: Math.min(y, 1800) }),
+    onListScroll: () => ({ mountAfterTicks: null }),
+  });
+  expect(res.elapsedMs).toBe(REVEAL_MAX_TOTAL_MS);
+  expect(res.actions[res.actions.length - 1]).toEqual({ kind: "stop", reason: "budget" });
+  expect(res.rowScrolled).toBe(false);
+  expect(res.highlighted).toBe(false);
+});
+
+test("MAX_OUTER_REAIMS allows exactly one initial and three re-aim outer scrolls before waiting out the budget", () => {
+  const res = driveReveal({
+    initialHasRef: false,
+    hasList: false,
+    listIndex: 0,
+    partTop: 1000,
+    initialScrollY: 0,
+    onOuterScroll: (call, y) => ({ newScrollY: y, partTop: (call + 1) * 1000 }),
+  });
+  expect(res.outerScrolls).toEqual([1000, 2000, 3000, 4000]);
+  expect(res.outerScrolls.length).toBe(1 + MAX_OUTER_REAIMS);
+  expect(res.elapsedMs).toBe(REVEAL_BUDGET_MS);
+  expect(res.actions[res.actions.length - 1]).toEqual({ kind: "stop", reason: "budget" });
+  expect(res.highlighted).toBe(false);
+});
+
+test("MAX_REVEAL_REARMS lets two late mounts re-arm and a third does nothing", () => {
+  const stopped: StoppedReveal = { seq: 7, part: 3, row: "3:0", stoppedAtMs: 10_000, rearms: 0 };
+  expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_100, matchPart: 3 })).toBe(true);
+  stopped.rearms = 1;
+  expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_200, matchRow: "3:0" })).toBe(true);
+  stopped.rearms = MAX_REVEAL_REARMS;
+  expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_300, matchPart: 3, matchRow: "3:0" })).toBe(false);
+});
+
+test("bounded re-arm: late mount 5 s after stop -> no jump; a cleared pending re-arm is not re-armed", () => {
   expect(REVEAL_REARM_WINDOW_MS).toBe(3000);
   let stopped: StoppedReveal | null = {
     seq: 7,

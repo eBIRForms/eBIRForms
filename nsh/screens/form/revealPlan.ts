@@ -21,6 +21,57 @@ export const MAX_REVEAL_REARMS = 2;
 export const REVEAL_REARM_WINDOW_MS = 3000;
 /** Default viewport height (pt) used to step outer scroll when a far card's top is unknown. */
 export const DEFAULT_VIEW_HEIGHT = 600;
+/** Tolerance (pt) when matching an offset a reveal scroll requested. */
+export const REVEAL_SCROLL_TOLERANCE = 2;
+
+export interface RevealScrollRequest {
+  from: number;
+  askedY: number;
+}
+
+export interface RevealScrollObservation {
+  y: number;
+  contentHeight: number;
+  viewportHeight: number;
+  layoutVersion: number;
+}
+
+export function clampedScrollTarget(askedY: number, contentHeight: number, viewportHeight: number): number {
+  return Math.max(0, Math.min(askedY, contentHeight - viewportHeight));
+}
+
+export function revealScrollTargetReached(request: RevealScrollRequest, obs: RevealScrollObservation): boolean {
+  return Math.abs(obs.y - clampedScrollTarget(request.askedY, obs.contentHeight, obs.viewportHeight)) <= REVEAL_SCROLL_TOLERANCE;
+}
+
+/** What an offset change means for a reveal: its own clamped scroll, layout movement, a user scroll, or no move. */
+export function classifyScrollOffsetChange(
+  previous: RevealScrollObservation,
+  next: RevealScrollObservation,
+  request: RevealScrollRequest | undefined,
+): "still" | "reveal" | "layout" | "user" {
+  if (Math.abs(next.y - previous.y) <= 0.5) return "still";
+  if (request) {
+    const target = clampedScrollTarget(request.askedY, next.contentHeight, next.viewportHeight);
+    if (Math.abs(next.y - target) <= REVEAL_SCROLL_TOLERANCE) return "reveal";
+    const direction = Math.sign(target - request.from);
+    if (
+      direction !== 0 &&
+      (next.y - request.from) * direction >= -REVEAL_SCROLL_TOLERANCE &&
+      (target - next.y) * direction >= -REVEAL_SCROLL_TOLERANCE
+    ) {
+      return "reveal";
+    }
+  }
+  if (
+    Math.abs(next.contentHeight - previous.contentHeight) > 0.5 ||
+    Math.abs(next.viewportHeight - previous.viewportHeight) > 0.5 ||
+    next.layoutVersion !== previous.layoutVersion
+  ) {
+    return "layout";
+  }
+  return "user";
+}
 
 export interface StoppedReveal {
   seq: number;
