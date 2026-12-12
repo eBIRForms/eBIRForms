@@ -43,6 +43,7 @@ import datetime as dt
 from contextlib import contextmanager
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -68,6 +69,7 @@ TARGETS = ("macos", "linux", "windows", "ios", "android")
 SKIPPED_ALLOW_SEND = "skipped (needs --allow-send)"
 SUCCESS_STATUSES = ("pass", "skipped", SKIPPED_ALLOW_SEND)
 DEFAULT_ADDR = "127.0.0.1:17421"
+LINUX_NARROW_WINDOW = (420, 844)
 # The NSH development host's id on Android and on the iOS Simulator.
 ANDROID_HOST = "com.longbridge.nsh.host"
 # The Android development build's guarded test database (EBIR_TEST_ENV): a fresh run removes it.
@@ -1411,6 +1413,10 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                     problems.append(f'suite "launch_env" value for {name} must match {shape.pattern}')
     if "runner_mock_relay_failure" in suite and suite.get("runner_mock_relay_failure") not in ("none", "reject", "unavailable"):
         problems.append('suite "runner_mock_relay_failure" is none, reject or unavailable')
+    if "linux_window" in suite and suite.get("linux_window") != "wide":
+        problems.append('suite "linux_window" may only be "wide"')
+    if suite.get("linux_window") == "wide":
+        app_default_window_size()
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -3115,20 +3121,55 @@ def wait_for(agent, proc, timeout_s, log, what, probe=None):
     return None
 
 
-def narrow_linux_window(log, width=420, height=844, report=None):
+def app_default_window_size():
+    """The app window's configured default desktop size, validated from nsh/nsh.json."""
+    path = ROOT / "nsh" / "nsh.json"
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+        size = config.get("window", {}).get("defaultSize", {})
+        width, height = size.get("width"), size.get("height")
+    except (OSError, json.JSONDecodeError, AttributeError) as error:
+        raise SuiteError(f"{path}: window.defaultSize must be an object with numeric width and height ({error})") from None
+    def valid(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) \
+            and math.isfinite(value) and value > 0 and int(value) == value
+    if not valid(width) or not valid(height):
+        raise SuiteError(f"{path}: window.defaultSize must have positive integer width and height")
+    return int(width), int(height)
+
+
+def linux_window_size(suite):
+    """The fixed Linux proof-window size for a suite: narrow unless it opts into the app's wide default."""
+    if suite.get("linux_window") == "wide":
+        return app_default_window_size()
+    return LINUX_NARROW_WINDOW
+
+
+def maybe_size_linux_window(args, suite, log, report):
+    """Size a launched Linux window for this suite; every other target and --no-launch is untouched."""
+    if args.target != "linux" or args.no_launch:
+        return False
+    width, height = linux_window_size(suite)
+    layout = "wide" if suite.get("linux_window") == "wide" else "narrow"
+    return size_linux_window(log, width=width, height=height, layout=layout, report=report)
+
+
+def size_linux_window(log, width=LINUX_NARROW_WINDOW[0], height=LINUX_NARROW_WINDOW[1], layout="narrow", report=None):
     """Sizes the Linux window to `width` x `height` with xdotool, as a user dragging its edge would.
 
     The app's `window.restoreBounds` keeps the size of its last run in the shared per-app storage
-    (~/.local/share/<app id>/storage.json), which no scratch profile resets, so a window once wide stays
-    wide on every later run. The Linux recipes read the narrow layout (the 420 px wide window the small
-    displays the recipes were written on produced), so each run sizes the window itself before the first
-    step that depends on layout. xdotool speaks X11 only: on Wayland, or without a DISPLAY, or without
-    xdotool, the window keeps whatever size restoreBounds stored and the report says the sizing did not
-    happen. The window is matched by the app id's window class (`--classname dev.goldcoders.bir`),
-    visible windows only, never by a bare title a browser tab or helper window can carry."""
+    (~/.local/share/<app id>/storage.json), which no scratch profile resets, so a window once sized one way stays
+    that way on every later run. Each Linux run sizes the window itself before the first step that depends on
+    layout: narrow by default, or the app's wide default for a suite with `linux_window: "wide"`. xdotool speaks
+    X11 only: on Wayland, or without a DISPLAY, or without xdotool, the window keeps whatever size restoreBounds
+    stored and the report says the sizing did not happen. The window is matched by the app id's window class
+    (`--classname dev.goldcoders.bir`), visible windows only, never by a bare title a browser tab or helper window
+    can carry."""
     def note(text):
         log.line("window", f"{width}x{height}", text, (time.monotonic() - t0) * 1000)
         if report is not None:
+            report["window_size"] = f"{width}x{height}"
+            report["window_layout"] = layout
             report["window_sized"] = text if text != "resized" else True
     t0 = time.monotonic()
     if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland":
@@ -3156,7 +3197,7 @@ def narrow_linux_window(log, width=420, height=844, report=None):
             break
         time.sleep(0.5)
     if not ids:
-        note("no window found to resize: the narrow layout is not certain")
+        note(f"no window found to resize: the {layout} layout is not certain")
         return False
     verify_deadline = time.monotonic() + 10
     while time.monotonic() < verify_deadline:
@@ -3174,7 +3215,7 @@ def narrow_linux_window(log, width=420, height=844, report=None):
                 note("resized")
                 return True
         time.sleep(0.5)
-    note("the window would not take the size: the narrow layout is not certain")
+    note(f"the window would not take the size: the {layout} layout is not certain")
     return False
 
 
@@ -3213,6 +3254,16 @@ def write_report(out, header, results):
         lines.append(f"| {index} | {r['name']} | {r['status']} | {r.get('ms', 0)} | {step} | "
                      f"{' '.join(str(detail).split()).replace('|', '/')} |")
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def window_summary_note(header):
+    """The console-summary form of the report's Linux window sizing fields."""
+    sized = header.get("window_sized")
+    size = header.get("window_size")
+    if header.get("window_layout") != "wide":
+        return "" if sized in (None, True) else f". Window sizing: {sized}"
+    detail = "" if sized in (None, True) else f" sizing: {sized}"
+    return f". Window {size}{detail}"
 
 
 def summary(results):
@@ -3682,8 +3733,7 @@ def run(args):
         hello = wait_for(window, proc, args.launch_timeout if proc else 30, log, "window plane")
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
-        if args.target == "linux" and not args.no_launch:
-            narrow_linux_window(log, report=header)
+        maybe_size_linux_window(args, suite, log, header)
         if args.accounts in ("mock", "test"):
             if args.target == "android":
                 wait_for_android_device_marker(env, mock_device_dir, proc, out / "app.log", log, timeout_s=10)
@@ -3940,9 +3990,7 @@ def run(args):
                                                   f"{evidence_secret_leak}", file=sys.stderr)
     if evidence_secret_leak:
         raise SuiteError(f"--accounts test evidence file contains the verification code: {evidence_secret_leak}")
-    sized = header.get("window_sized")
-    sizing_note = "" if sized in (None, True) else f". Window sizing: {sized}"
-    print(f"e2e {header['suite']} on {args.target}: {summary(results)}{sizing_note}. Report: {out / 'report.md'}")
+    print(f"e2e {header['suite']} on {args.target}: {summary(results)}{window_summary_note(header)}. Report: {out / 'report.md'}")
     return 0 if all(r["status"] in SUCCESS_STATUSES for r in results) else 1
 
 
