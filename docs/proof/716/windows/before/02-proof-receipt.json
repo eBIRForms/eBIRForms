@@ -1,0 +1,129 @@
+{
+ "v": 1,
+ "ok": true,
+ "recipe": "e2e-p718-proof",
+ "fingerprint": "fnv1a64:dc9dc2821d5f8928",
+ "session_reused": true,
+ "steps": [
+  {
+   "id": "open",
+   "ok": true,
+   "elapsed_ms": 492
+  },
+  {
+   "id": "print",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 429
+  },
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 397
+  },
+  {
+   "id": "sheet",
+   "ok": true,
+   "elapsed_ms": 1405
+  },
+  {
+   "id": "settle-fit",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-fit-light",
+   "ok": true,
+   "elapsed_ms": 428,
+   "result": {
+    "path": "%USERPROFILE%\\proof-logs\\zip1151\\p718before-evidence\\02-proof\\shot-fit-light-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 402
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-100-light",
+   "ok": true,
+   "elapsed_ms": 271,
+   "result": {
+    "path": "%USERPROFILE%\\proof-logs\\zip1151\\p718before-evidence\\02-proof\\shot-100-light-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-fit-back",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 413
+  },
+  {
+   "id": "settle-fit2",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "theme1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 416
+  },
+  {
+   "id": "theme1w",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "theme2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 415
+  },
+  {
+   "id": "settle-dark",
+   "ok": true,
+   "elapsed_ms": 3
+  },
+  {
+   "id": "shot-fit-dark",
+   "ok": true,
+   "elapsed_ms": 422,
+   "result": {
+    "path": "%USERPROFILE%\\proof-logs\\zip1151\\p718before-evidence\\02-proof\\shot-fit-dark-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-100-dark",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 433
+  },
+  {
+   "id": "settle-100-dark",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-100-dark",
+   "ok": true,
+   "elapsed_ms": 375,
+   "result": {
+    "path": "%USERPROFILE%\\proof-logs\\zip1151\\p718before-evidence\\02-proof\\shot-100-dark-explicit.png"
+   }
+  },
+  {
+   "id": "theme-back",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 421
+  }
+ ],
+ "elapsed_ms": 6743
+}

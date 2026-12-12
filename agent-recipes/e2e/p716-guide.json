@@ -1,0 +1,268 @@
+{
+ "v": 1,
+ "name": "e2e-p716-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "part2-shut",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt17",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "press-off",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 580,
+    "y": 525
+   },
+   "needs": [
+    "part2-shut"
+   ]
+  },
+  {
+   "id": "after-off",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "press-off"
+   ]
+  },
+  {
+   "id": "still-shut",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt17",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "after-off"
+   ]
+  },
+  {
+   "id": "no-box-off",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "still-shut"
+   ]
+  },
+  {
+   "id": "shot-off",
+   "op": "screenshot",
+   "path": "guide-off-press.png",
+   "target": "print-window",
+   "needs": [
+    "no-box-off"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "shot-off"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "shot-on",
+   "op": "screenshot",
+   "path": "guide-on.png",
+   "target": "print-window",
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "press-item17",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 580,
+    "y": 525
+   },
+   "needs": [
+    "shot-on"
+   ]
+  },
+  {
+   "id": "lit",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm2551Qv2018:txt17",
+   "timeout_ms": 4000,
+   "needs": [
+    "press-item17"
+   ]
+  },
+  {
+   "id": "shot-form",
+   "op": "screenshot",
+   "path": "guide-click-form.png",
+   "target": "form-page",
+   "needs": [
+    "lit"
+   ]
+  },
+  {
+   "id": "shot-preview",
+   "op": "screenshot",
+   "path": "guide-click-preview.png",
+   "target": "print-window",
+   "needs": [
+    "shot-form"
+   ]
+  },
+  {
+   "id": "field-there",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt17",
+   "timeout_ms": 3000,
+   "needs": [
+    "shot-preview"
+   ]
+  },
+  {
+   "id": "fade",
+   "op": "wait",
+   "timeout_ms": 6000,
+   "needs": [
+    "field-there"
+   ]
+  },
+  {
+   "id": "unlit",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm2551Qv2018:txt17",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "fade"
+   ]
+  },
+  {
+   "id": "front",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "unlit"
+   ]
+  },
+  {
+   "id": "front-wait",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "front"
+   ]
+  },
+  {
+   "id": "press-tin",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 388,
+    "y": 211
+   },
+   "needs": [
+    "front-wait"
+   ]
+  },
+  {
+   "id": "after-tin",
+   "op": "wait",
+   "timeout_ms": 1200,
+   "needs": [
+    "press-tin"
+   ]
+  },
+  {
+   "id": "tin-lit",
+   "op": "wait_until",
+   "target": "fp-highlight-1:0",
+   "timeout_ms": 5000,
+   "needs": [
+    "after-tin"
+   ]
+  },
+  {
+   "id": "shot-tin-form",
+   "op": "screenshot",
+   "path": "guide-click-tin-form.png",
+   "target": "form-page",
+   "needs": [
+    "tin-lit"
+   ]
+  },
+  {
+   "id": "shot-tin-preview",
+   "op": "screenshot",
+   "path": "guide-click-tin-preview.png",
+   "target": "print-window",
+   "needs": [
+    "shot-tin-form"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "shot-tin-preview"
+   ]
+  },
+  {
+   "id": "after-guide-off",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-off"
+   ]
+  },
+  {
+   "id": "no-box-after",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "after-guide-off"
+   ]
+  }
+ ]
+}

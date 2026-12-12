@@ -3558,6 +3558,39 @@ fn apply_replacements(html: &str, replacements: Vec<(usize, usize, String)>) -> 
     apply_replacements_checked(html, replacements).expect("print replacements overlap")
 }
 
+/// Map every frozen HTML cell id (`p1c7`, `p2c15`, …) in `slug`'s
+/// `writer-cells.json` to its writer key (`joins`, both peso and cent
+/// cells of `money_joins`, and `xbox_joins`).
+pub fn cell_writer_map(slug: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let Some(json) = writer_cells_json(slug) else {
+        return map;
+    };
+    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json) else {
+        return map;
+    };
+    for entry in parsed["joins"].as_array().into_iter().flatten() {
+        if let (Some(id), Some(key)) = (entry["html_id"].as_str(), entry["writer_key"].as_str()) {
+            map.insert(id.to_string(), key.to_string());
+        }
+    }
+    for entry in parsed["money_joins"].as_array().into_iter().flatten() {
+        if let Some(key) = entry["writer_key"].as_str() {
+            for cell in ["peso_html_id", "cent_html_id"] {
+                if let Some(id) = entry[cell].as_str() {
+                    map.insert(id.to_string(), key.to_string());
+                }
+            }
+        }
+    }
+    for entry in parsed["xbox_joins"].as_array().into_iter().flatten() {
+        if let (Some(id), Some(key)) = (entry["html_id"].as_str(), entry["writer_key"].as_str()) {
+            map.insert(id.to_string(), key.to_string());
+        }
+    }
+    map
+}
+
 pub(crate) fn writer_cells_json(slug: &str) -> Option<&'static str> {
     match slug {
         "0605-1999" => Some(include_str!(
@@ -9131,6 +9164,36 @@ fn is_email_key(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// The preview's hit boxes: every join's cell id maps back to its writer key,
+    /// a money join's peso AND cent cells both map, and an unknown slug maps nothing.
+    #[test]
+    fn cell_writer_map_covers_joins_money_and_xbox() {
+        let map = cell_writer_map("2551q-2018");
+        assert!(!map.is_empty());
+        // A split-option charbox (xbox_joins) and a printed schedule row's ATC comb (joins).
+        // Plain input cells (the TIN's) are not here: they carry their own names in the HTML.
+        assert_eq!(
+            map.get("p1c7").map(String::as_str),
+            Some("frm2551Qv2018:forThe_1")
+        );
+        assert_eq!(
+            map.get("p2c14").map(String::as_str),
+            Some("derived:sched1_atc1")
+        );
+        assert!(map.get("p1c20").is_none());
+        // Item 15's money join: the peso and the centavo cell share the one writer key.
+        assert_eq!(
+            map.get("p1c55").map(String::as_str),
+            Some("frm2551Qv2018:txt15")
+        );
+        assert_eq!(
+            map.get("p1c57").map(String::as_str),
+            Some("frm2551Qv2018:txt15")
+        );
+        // A slug without a writer-cells.json maps nothing.
+        assert!(cell_writer_map("no-such-form").is_empty());
+    }
+
     /// Writes the (section, column) amount groups of every sheet as a
     /// Markdown table for review: `cargo test -p bir-print uniform_amount_group_table -- --ignored --nocapture`.
     #[test]
