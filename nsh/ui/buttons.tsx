@@ -5,7 +5,7 @@ import { Button } from "nsh/base";
 import type { IconName } from "./icons";
 import { CTL, CTL_SM, cx, FOCUS_RING, T_MIN_H, T_SIZE, TOUCH, type Tone } from "./look";
 import { Tooltip } from "./layers";
-import { Icon, Kbd, Line, Text } from "./text";
+import { Icon, Kbd, Line, Spinner, Text } from "./text";
 
 /** A button's look: primary (inverted ink), secondary (bordered surface), ghost (quiet), danger (soft tint). */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
@@ -93,7 +93,12 @@ export function AppButton(props: AppButtonProps) {
 
 /** Props of IconButton. */
 export interface IconButtonProps {
-  icon: IconName;
+  /** The 16-point icon; left out when `text` is given. */
+  icon?: IconName;
+  /** Small text instead of an icon ("100%"). */
+  text?: string;
+  /** Work in progress: a spinning loader instead of the icon, and no presses. */
+  loading?: boolean;
   /** What it does, shown on hover and focus; the accessible name when no accessibilityLabel is given. */
   tooltip?: string;
   /** What screen readers say when the visual tooltip is absent or not enough. */
@@ -124,7 +129,15 @@ export function IconButton(props: IconButtonProps) {
     );
   const content = () => (
     <>
-      <Icon name={props.icon} tone={props.pressed ? "fg" : props.disabled ? "fg3" : "fg2"} />
+      <If when={props.loading}>
+        <Spinner size={16} />
+      </If>
+      <If when={!props.loading && props.text !== undefined}>
+        <Text variant="cap" tone={props.pressed ? "fg" : props.disabled ? "fg3" : "fg2"}>{props.text}</Text>
+      </If>
+      <If when={!props.loading && props.text === undefined && props.icon !== undefined}>
+        <Icon name={props.icon as IconName} tone={props.pressed ? "fg" : props.disabled ? "fg3" : "fg2"} />
+      </If>
       <If when={props.dot}>
         <View class={cx("absolute size-1.5 rounded-full bg-accent-blue", TOUCH ? "top-2.5 right-2.5" : "top-1 right-1")} />
       </If>
@@ -139,7 +152,7 @@ export function IconButton(props: IconButtonProps) {
         class={cx(look(), props.pressed && "bg-selected")}
         accessibilityState={{ selected: props.pressed === true, disabled: props.disabled === true }}
         focusable={false}
-        disabled={props.disabled}
+        disabled={props.disabled || props.loading}
         accessibilityLabel={props.accessibilityLabel ?? props.tooltip}
         tooltip={props.tooltip ? <Tooltip label={props.tooltip} shortcut={props.shortcut} /> : undefined}
         onPress={props.onPress ? () => props.onPress?.() : undefined}
@@ -152,7 +165,7 @@ export function IconButton(props: IconButtonProps) {
       testID={props.testID}
       class={look()}
       selected={props.pressed}
-      disabled={props.disabled}
+      disabled={props.disabled || props.loading}
       accessibilityLabel={props.accessibilityLabel ?? props.tooltip}
       tooltip={props.tooltip ? <Tooltip label={props.tooltip} shortcut={props.shortcut} /> : undefined}
       onPress={props.onPress}

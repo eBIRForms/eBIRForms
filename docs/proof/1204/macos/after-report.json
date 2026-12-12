@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-2200s-suite",
+ "target": "macos",
+ "started": "20261211-172202",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-172202",
+ "cli_version": "0.5.0",
+ "app_commit": "9c8e7876",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2200s",
+   "status": "pass",
+   "ms": 177,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-2200s",
+   "status": "pass",
+   "ms": 20637,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2200s-fill.json"
+  },
+  {
+   "name": "sheet-2200s",
+   "status": "pass",
+   "ms": 4704,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2200s-sheet.json"
+  },
+  {
+   "name": "guide-2200s",
+   "status": "pass",
+   "ms": 13045,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2200s-guide.json"
+  }
+ ]
+}

@@ -39,6 +39,8 @@ test("desktop: Print preview opens one window, again focuses it, edits follow, l
   await app.waitFor("id:print-window");
   expect(app.shows("id:print-print")).toBe(true);
   expect(app.shows("id:print-save-pdf")).toBe(true);
+  await app.press("id:print-info");
+  await app.waitFor("id:print-info-summary");
   expect(app.texts().some((t) => /^A4 · \d+ pages? · Folio sheet at \d+%$/.test(t))).toBe(true);
 
   // Pressing it again refreshes the same window (a newer revision), never a second one.
@@ -74,6 +76,38 @@ test("desktop: the person closing the window ends the preview, and the next pres
   await app.press("id:fp-print");
   await app.waitFor("text:preview 2551Q: revision 1");
   expect(app.window(win).state()).not.toBeNull();
+}, 120_000);
+
+test("Form guide: the form page made again beside its open preview answers it at once, with no second Print", async () => {
+  const app = await open(DEMO, { ...WIDE, host: { params: START } });
+  await ready(app);
+  const move = () => app.texts().find((t) => /^move \d+$/.test(t)) ?? "";
+  /** What the form page answers to the preview's hover and click of the TIN's first box: this press, this move's page. */
+  let asked = 0;
+  const guide = async () => {
+    const at = `guide ${++asked} at ${move()}: `;
+    await app.press("id:px-guide");
+    await app.waitUntil(() => app.texts().some((t) => t.startsWith(at)));
+    return app.texts().find((t) => t.startsWith(at))?.slice(at.length) ?? "";
+  };
+  // No preview is open: there is nothing to ask about.
+  expect(await guide()).toBe("no page answers");
+
+  await app.press("id:fp-print");
+  await app.waitFor("text:preview 2551Q: revision 1", { timeout: 20_000 });
+  const win = await previewWindowId(app);
+  const first = await guide();
+  expect(/^hover \d+:\d+, click true$/.test(first)).toBe(true);
+
+  // The same return by another route (its first part asked open) is a new move: the page and its session are made
+  // again, and the preview, which is this return's, stays open.
+  const before = move();
+  await app.press("id:px-reopen");
+  await app.waitUntil(() => move() !== "" && move() !== before, { timeout: 15_000 });
+  await ready(app);
+  expect(app.window(win).state()).not.toBeNull();
+  // The new page pressed no Print. The preview's key is its stored return's, so the hover and the click find it.
+  expect(await guide()).toBe(first);
 }, 120_000);
 
 test("phone: there is no second window, and the form page's button says so", async () => {

@@ -58,6 +58,9 @@ import i_upload from "../assets/icons/upload.svg";
 import i_user from "../assets/icons/user.svg";
 import i_users from "../assets/icons/users.svg";
 import i_x from "../assets/icons/x.svg";
+import i_unfold_horizontal from "../assets/icons/unfold-horizontal.svg";
+import i_zoom_in from "../assets/icons/zoom-in.svg";
+import i_zoom_out from "../assets/icons/zoom-out.svg";
 
 /** Every icon by its file name. */
 export const ICONS = {
@@ -117,7 +120,10 @@ export const ICONS = {
   upload: i_upload,
   user: i_user,
   users: i_users,
+  "unfold-horizontal": i_unfold_horizontal,
   x: i_x,
+  "zoom-in": i_zoom_in,
+  "zoom-out": i_zoom_out,
 } satisfies Record<string, ImageAsset>;
 
 /** An icon's name: its file name in assets/icons without ".svg". */

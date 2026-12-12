@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-2000ot-suite",
+ "target": "windows",
+ "started": "20261212-002921",
+ "out": "<home>\\proof-logs\\zip1151\\a2000ot-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "857b51d1",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2000ot",
+   "status": "pass",
+   "ms": 266,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-2000ot",
+   "status": "pass",
+   "ms": 125189,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2000ot-fill.json"
+  },
+  {
+   "name": "sheet-2000ot",
+   "status": "pass",
+   "ms": 6905,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2000ot-sheet.json"
+  },
+  {
+   "name": "guide-2000ot",
+   "status": "pass",
+   "ms": 25060,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2000ot-guide.json"
+  }
+ ]
+}

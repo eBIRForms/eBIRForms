@@ -71,7 +71,7 @@ function world(nativePreview?: (key: string, title: string, requestId: string) =
     errorText: (error) => String((error as Error).message ?? error),
   });
   const event = (kind: "open" | "update", key: string, revision: number): PrintEvent =>
-    ({ kind, key, requestId: `${key}-${revision}`, title: `BIR Form ${key} — Juana Santos`, url: "file:///preview/sheet.html", script: kind === "update" ? "patch" : "", revision, pages: 2, paper: "A4", sheet: "Folio", zoom: 0.88, message: null }) as PrintEvent;
+    ({ kind, key, requestId: `${key}-${revision}`, title: `BIR Form ${key} — Juana Santos`, url: "file:///preview/sheet.html", script: kind === "update" ? "patch" : "", revision, pages: 2, paper: "A4", paperWidth: 595.28, sheet: "Folio", zoom: 0.88, message: null }) as PrintEvent;
   return { host, windows, opened, closedKeys, toasts, previews, state, event };
 }
 
@@ -335,7 +335,7 @@ function phone() {
   const open = (key: string) => {
     const requestId = `session-request-${++sequence}`;
     current.set(key, requestId);
-    const event = { kind: "open", key, requestId, title: `BIR Form ${key}`, url: "", script: "", revision: 1, pages: 2, paper: "A4", sheet: "Folio", zoom: 1, message: null } as PrintEvent;
+    const event = { kind: "open", key, requestId, title: `BIR Form ${key}`, url: "", script: "", revision: 1, pages: 2, paper: "A4", paperWidth: 595.28, sheet: "Folio", zoom: 1, message: null } as PrintEvent;
     host.hear(event);
     return event;
   };
