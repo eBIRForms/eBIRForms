@@ -12,6 +12,14 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 /// Uses `%LOCALAPPDATA%\Taxman\eBIRForms` following Windows conventions.
 #[cfg(feature = "sqlcipher")]
 pub(super) fn data_dir_path() -> Option<PathBuf> {
+    sqlcipher_data_dir_path()
+}
+
+/// The data folder of the SQLCipher app (0.1.x): `%LOCALAPPDATA%\Taxman\eBIRForms`. 0.1.x shipped only as Setup.exe
+/// and MSI, which both use this exact folder; its MSIX build ran in CI but never shipped, so no packaged private-copy
+/// case exists in the field. A packaged full-trust 1.x reads the same real path. The plain build only reads the
+/// earlier database there ([`crate::sqlcipher_import`]), never writes it.
+pub(super) fn sqlcipher_data_dir_path() -> Option<PathBuf> {
     if let Some(local_app_data) = crate::test_env::var_os("LOCALAPPDATA") {
         return Some(
             PathBuf::from(local_app_data)
