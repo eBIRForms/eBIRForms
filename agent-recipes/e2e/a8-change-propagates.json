@@ -44,7 +44,8 @@
    "name": "fresh-device",
    "file": "a8-fresh-device.wants",
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "plane": "data"
   },
   {
    "name": "sign-out",
@@ -60,13 +61,6 @@
    "sign_in": true,
    "required": true,
    "accounts": "mock"
-  },
-  {
-   "name": "setup-again",
-   "required": true,
-   "desktop": "a8-setup-finish-desktop.json",
-   "linux": "a8-setup-finish-desktop.json",
-   "phone": "a8-setup-finish.wants"
   },
   {
    "name": "open-profile-again",

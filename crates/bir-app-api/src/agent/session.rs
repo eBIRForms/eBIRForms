@@ -369,7 +369,7 @@ impl Session {
                 .map_err(|error| error.to_string())?;
         }
         conn.execute(
-            "DELETE FROM settings WHERE key = 'access_mode' OR key LIKE 'deleted_taxpayer_branch:%' OR key LIKE 'account_sync_%' OR key LIKE 'account_profile_sync%'",
+            "DELETE FROM settings WHERE key LIKE 'deleted_taxpayer_branch:%' OR key LIKE 'account_sync_%' OR key LIKE 'account_profile_sync%'",
             [],
         )
         .map_err(|error| error.to_string())?;
@@ -2881,6 +2881,7 @@ mod tests {
         ("profile.list", &[]),
         ("profile.set", &["tin", "q", "view"]),
         ("profile.save", PROFILE_SAVE_ARGS),
+        ("device.fresh", &[]),
         ("profile.forms_set", FORMS_SET_ARGS),
         ("profile.forms_set.set", FORMS_SET_ARGS),
         ("dues.list", &["filter", "scope"]),

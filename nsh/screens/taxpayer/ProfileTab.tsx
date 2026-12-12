@@ -56,7 +56,7 @@ function ReadCell(props: { label: string; value: string | null | undefined; full
   return (
     <FieldCell full={props.full}>
       <View testID={props.testID}>
-        <Field label={props.label} value={props.value} inherited={props.inherited} />
+        <Field label={props.label} value={props.value} inherited={props.inherited} valueTestID={props.testID ? `${props.testID}-value` : undefined} />
         <If when={props.flag}>
           <View class="mt-1 flex-row">
             <Chip label={props.flag as string} tone="warning" icon="triangle-alert" />

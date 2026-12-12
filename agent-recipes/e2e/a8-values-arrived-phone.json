@@ -24,28 +24,28 @@
   {
    "id": "address",
    "op": "wait_until",
-   "target": "tp-read-registered_address",
+   "target": "tp-read-registered_address-value",
    "name": "1 Rizal St, Quezon City",
    "timeout_ms": 8000
   },
   {
    "id": "zip",
    "op": "wait_until",
-   "target": "tp-read-zip_code",
+   "target": "tp-read-zip_code-value",
    "name": "1100",
    "timeout_ms": 5000
   },
   {
    "id": "phone",
    "op": "wait_until",
-   "target": "tp-read-phone",
+   "target": "tp-read-phone-value",
    "name": "09171234567",
    "timeout_ms": 5000
   },
   {
    "id": "email",
    "op": "wait_until",
-   "target": "tp-read-email",
+   "target": "tp-read-email-value",
    "name": "juan@example.com",
    "timeout_ms": 5000
   },

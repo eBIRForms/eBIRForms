@@ -1529,6 +1529,8 @@ export interface FieldProps {
   inherited?: boolean;
   /** Edit mode: a Switch "Same as head office" in place of the chip. */
   inheritSwitch?: JSX.Element;
+  /** Read mode: the test id the value text carries, so a recipe reads the value itself and not its row. */
+  valueTestID?: string;
   width?: number;
 }
 
@@ -1551,7 +1553,7 @@ export function Field(props: FieldProps) {
       </View>
       <If
         when={props.children}
-        else={<Text tone={empty() ? "fg3" : props.inherited ? "fg2" : "fg"}>{empty() ? "Not set" : String(props.value)}</Text>}
+        else={<Text testID={props.valueTestID} tone={empty() ? "fg3" : props.inherited ? "fg2" : "fg"}>{empty() ? "Not set" : String(props.value)}</Text>}
       >
         {props.children}
         <If when={props.error}>

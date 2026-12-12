@@ -162,6 +162,18 @@
       ]
     },
     {
+      "name": "device.fresh",
+      "kind": "invoke",
+      "description": "Test support: wipe every local taxpayer record, its facts, the details memory and outbox, and the sync and deletion markers, so the next sign-in reads the account as a fresh device would.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {}
+    },
+    {
       "name": "profile.set",
       "kind": "invoke",
       "description": "Select the working taxpayer profile.",
