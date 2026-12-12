@@ -84,6 +84,9 @@ pub struct AccountProfileSyncReport {
     pub branches_created: usize,
     pub branches_renamed: usize,
     pub branches_type_confirmed: usize,
+    /// Branches whose stored Buwiz address this read wrote or cleared. Counted
+    /// in the change total: a screen holding the old address must reload.
+    pub confirmation_emails_changed: usize,
     pub branches_unchanged: usize,
     pub rows_skipped: usize,
 }
@@ -246,7 +249,7 @@ fn write_server_owned_facts(
     branch_names: &BTreeMap<String, String>,
     branch_emails: &BTreeMap<String, Option<String>>,
     type_decision: &ServerTypeDecision,
-) -> Result<(usize, usize, usize), DbError> {
+) -> Result<(usize, usize, usize, usize), DbError> {
     let rows: Vec<(String, String)> = conn
         .prepare(
             "SELECT tin, data_json FROM profiles
@@ -257,6 +260,7 @@ fn write_server_owned_facts(
     let mut renamed = 0;
     let mut unchanged = 0;
     let mut type_confirmed = 0;
+    let mut emails_changed = 0;
     let encoded_type = &type_decision.encoded_type;
     let apply_server_type = type_decision.apply;
     for (tin, data_json) in rows {
@@ -313,6 +317,7 @@ fn write_server_owned_facts(
                     }
                     None => object.remove("confirmation_email"),
                 };
+                emails_changed += 1;
                 changed = true;
             }
         }
@@ -343,7 +348,7 @@ fn write_server_owned_facts(
             params![root, type_name],
         )?;
     }
-    Ok((renamed, unchanged, type_confirmed))
+    Ok((renamed, unchanged, type_confirmed, emails_changed))
 }
 
 /// Apply the account's `include=all` rows to this open room only. A row that
@@ -461,7 +466,7 @@ pub fn sync_account_profiles(
             .values()
             .map(|row| (row.key.branch().to_owned(), row.confirmation_email.clone()))
             .collect();
-        let (renamed, _, type_confirmed) = write_server_owned_facts(
+        let (renamed, _, type_confirmed, emails_changed) = write_server_owned_facts(
             &tx,
             &root,
             &registered_name,
@@ -471,6 +476,7 @@ pub fn sync_account_profiles(
         )?;
         report.branches_renamed += renamed;
         report.branches_type_confirmed += type_confirmed;
+        report.confirmation_emails_changed += emails_changed;
     }
     tx.commit()?;
     Ok(report)

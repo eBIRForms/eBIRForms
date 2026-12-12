@@ -654,6 +654,13 @@ impl MockAccount {
     pub fn url(&self) -> String {
         format!("http://{}", self.addr)
     }
+    /// Set the TIN_MAIL option (`off`, `staff`, `on`) as the `/mock-settings`
+    /// endpoint does; tests of the readers use it directly.
+    pub fn set_tin_mail(&self, tin_mail: TinMail) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.options.tin_mail = tin_mail;
+    }
+
     /// The code of the newest live email request for `email` (what the mail would say).
     pub fn code_for(&self, email: &str) -> Option<String> {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
