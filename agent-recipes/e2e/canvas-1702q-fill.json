@@ -1,0 +1,223 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1702q-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "wait-amended",
+   "op": "wait_until",
+   "target": "fp-frm1702q:rbAmendedRtn_1",
+   "timeout_ms": 6000,
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-amended",
+   "op": "click",
+   "target": "fp-frm1702q:rbAmendedRtn_1",
+   "needs": [
+    "wait-amended"
+   ]
+  },
+  {
+   "id": "set-atc2",
+   "op": "click",
+   "target": "fp-frm1702q:rbATC_2",
+   "needs": [
+    "set-amended"
+   ]
+  },
+  {
+   "id": "open-atc2",
+   "op": "click",
+   "target": "fp-frm1702q:cbATC_2-trigger",
+   "needs": [
+    "set-atc2"
+   ]
+  },
+  {
+   "id": "wait-atc-opt",
+   "op": "wait_until",
+   "target": "fp-frm1702q:cbATC_2-opt-IC020_25%",
+   "timeout_ms": 6000,
+   "needs": [
+    "open-atc2"
+   ]
+  },
+  {
+   "id": "pick-atc-opt",
+   "op": "click",
+   "target": "fp-frm1702q:cbATC_2-opt-IC020_25%",
+   "needs": [
+    "wait-atc-opt"
+   ]
+  },
+  {
+   "id": "nav-p1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "pick-atc-opt"
+   ]
+  },
+  {
+   "id": "wait-ded",
+   "op": "wait_until",
+   "target": "fp-frm1702q:rbMthdOfDdctns_1",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p1"
+   ]
+  },
+  {
+   "id": "set-ded",
+   "op": "click",
+   "target": "fp-frm1702q:rbMthdOfDdctns_1",
+   "needs": [
+    "wait-ded"
+   ]
+  },
+  {
+   "id": "nav-p2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "set-ded"
+   ]
+  },
+  {
+   "id": "wait-sheets",
+   "op": "wait_until",
+   "target": "fp-frm1702q:txtSheets",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p2"
+   ]
+  },
+  {
+   "id": "set-sheets",
+   "op": "type",
+   "target": "fp-frm1702q:txtSheets",
+   "text": "2",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-sheets"
+   ]
+  },
+  {
+   "id": "blur-sheets",
+   "op": "key",
+   "target": "fp-frm1702q:txtSheets",
+   "key": "Tab",
+   "needs": [
+    "set-sheets"
+   ]
+  },
+  {
+   "id": "nav-s2",
+   "op": "click",
+   "target": "fp-nav-4",
+   "needs": [
+    "blur-sheets"
+   ]
+  },
+  {
+   "id": "wait-s2-1",
+   "op": "wait_until",
+   "target": "fp-frm1702q:Sched2:txtTax1",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-s2"
+   ]
+  },
+  {
+   "id": "set-s2-1",
+   "op": "type",
+   "target": "fp-frm1702q:Sched2:txtTax1",
+   "text": "5000000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-s2-1"
+   ]
+  },
+  {
+   "id": "blur-s2-1",
+   "op": "key",
+   "target": "fp-frm1702q:Sched2:txtTax1",
+   "key": "Tab",
+   "needs": [
+    "set-s2-1"
+   ]
+  },
+  {
+   "id": "set-s2-2",
+   "op": "type",
+   "target": "fp-frm1702q:Sched2:txtTax2",
+   "text": "1234567",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-s2-1"
+   ]
+  },
+  {
+   "id": "blur-s2-2",
+   "op": "key",
+   "target": "fp-frm1702q:Sched2:txtTax2",
+   "key": "Tab",
+   "needs": [
+    "set-s2-2"
+   ]
+  },
+  {
+   "id": "nav-s4",
+   "op": "click",
+   "target": "fp-nav-6",
+   "needs": [
+    "blur-s2-2"
+   ]
+  },
+  {
+   "id": "wait-s4-1",
+   "op": "wait_until",
+   "target": "fp-frm1702q:Sched4:txtTax1",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-s4"
+   ]
+  },
+  {
+   "id": "set-s4-1",
+   "op": "type",
+   "target": "fp-frm1702q:Sched4:txtTax1",
+   "text": "123456",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-s4-1"
+   ]
+  },
+  {
+   "id": "blur-s4-1",
+   "op": "key",
+   "target": "fp-frm1702q:Sched4:txtTax1",
+   "key": "Tab",
+   "needs": [
+    "set-s4-1"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "blur-s4-1"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,132 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "canvas-1702q-sheet",
+  "fingerprint": "fnv1a64:3b2f2f55b3adadf5",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "print-btn",
+      "ok": true,
+      "elapsed_ms": 37
+    },
+    {
+      "id": "open-print",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1277
+    },
+    {
+      "id": "window",
+      "ok": true,
+      "elapsed_ms": 66
+    },
+    {
+      "id": "sheet",
+      "ok": true,
+      "elapsed_ms": 489
+    },
+    {
+      "id": "zoom-fit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 372
+    },
+    {
+      "id": "settle-fit",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "shot-fit",
+      "ok": true,
+      "elapsed_ms": 90,
+      "screenshot": {
+        "path": "<home>/BuwizNsh/evidence/e2e/canvas-1702q-before/03-sheet-1702q/007-shot-fit.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 375
+    },
+    {
+      "id": "settle-100-top",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "shot-100-top",
+      "ok": true,
+      "elapsed_ms": 80,
+      "screenshot": {
+        "path": "<home>/BuwizNsh/evidence/e2e/canvas-1702q-before/03-sheet-1702q/010-shot-100-top.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-bottom",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 762
+    },
+    {
+      "id": "settle-100-bottom",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "shot-100-bottom",
+      "ok": true,
+      "elapsed_ms": 89,
+      "screenshot": {
+        "path": "<home>/BuwizNsh/evidence/e2e/canvas-1702q-before/03-sheet-1702q/013-shot-100-bottom.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-p2-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 927
+    },
+    {
+      "id": "settle-p2-top",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "shot-100-p2-top",
+      "ok": true,
+      "elapsed_ms": 135,
+      "result": {
+        "path": "/tmp/gpui-agent-screenshots/shot-100-p2-top.png"
+      },
+      "screenshot": {
+        "path": "<home>/BuwizNsh/evidence/e2e/canvas-1702q-before/03-sheet-1702q/016-shot-100-p2-top.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>/BuwizNsh/evidence/e2e/canvas-1702q-before/03-sheet-1702q/007-shot-fit.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/BuwizNsh/evidence/e2e/canvas-1702q-before/03-sheet-1702q/010-shot-100-top.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/BuwizNsh/evidence/e2e/canvas-1702q-before/03-sheet-1702q/013-shot-100-bottom.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/BuwizNsh/evidence/e2e/canvas-1702q-before/03-sheet-1702q/016-shot-100-p2-top.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4715
+}
