@@ -32,8 +32,7 @@
   {
    "name": "sheet-0619f",
    "file": "canvas-0619f-sheet.json",
-   "required": true,
-   "macos": "canvas-0619f-sheet-macos-web.json"
+   "required": true
   }
  ]
 }
