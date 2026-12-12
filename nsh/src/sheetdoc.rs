@@ -81,19 +81,27 @@ pub struct CellBox {
     pub h: f64,
 }
 
-/// One `<rect>` or `<image>` of the `.rl` svg layer.
+/// One `<rect>`, `<path>`, or `<image>` of the `.rl` svg layer.
 #[derive(Debug)]
 pub struct Rule {
-    /// `true` for `<image>` (draw `href`), `false` for `<rect>` (fill `fill`).
+    /// `true` for `<image>` (draw `href`), `false` for `<rect>` or `<path>`.
     pub image: bool,
     pub x: f64,
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    /// The rect's `fill` CSS color (`#000000` in the frozen sheets).
+    /// The element's `fill` CSS color (`#000000` in the frozen sheets).
     pub fill: String,
     /// The image's `href` (`data:image/png;base64,...` after inlining).
     pub href: String,
+    /// The `<path>` element's `d` attribute, empty for `<rect>`/`<image>`.
+    pub path: String,
+    /// The element's `stroke` CSS color, empty when absent.
+    pub stroke: String,
+    /// The element's `stroke-width` in points, `0.0` when absent.
+    pub stroke_width: f64,
+    /// The element's `fill-rule` (`"evenodd"` or empty).
+    pub fill_rule: String,
     /// The svg element's `transform="matrix(...)"`, identity when absent.
     pub matrix: [f64; 6],
 }
@@ -803,6 +811,7 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
                 stack.push(Frame::blank(Kind::Svg, current_sheet(&stack), current_page(&stack)));
             }
             "rect" => emit_rule(&mut doc, &stack, false, &list),
+            "path" => emit_rule(&mut doc, &stack, false, &list),
             "image" => emit_rule(&mut doc, &stack, true, &list),
             "div" => open_div(&mut doc, &mut stack, &list, sheet_w, sheet_h, pad_top, &fit),
             "span" => open_span(&mut stack, &list),
@@ -937,6 +946,10 @@ fn solid_rect(x: f64, y: f64, w: f64, h: f64, fill: String) -> Rule {
         h,
         fill,
         href: String::new(),
+        path: String::new(),
+        stroke: String::new(),
+        stroke_width: 0.0,
+        fill_rule: String::new(),
         matrix: IDENTITY,
     }
 }
@@ -1107,10 +1120,16 @@ fn open_span(stack: &mut Vec<Frame>, list: &[(String, String)]) {
     }
 }
 
-/// A `<rect>`/`<image>` of the `.rl` svg becomes a [`Rule`] on the open page.
+/// A `<rect>`/`<path>`/`<image>` of the `.rl` svg becomes a [`Rule`] on the open `.page` of the
+/// open `.sheet`. Outside any page it is not drawn on page 1 and reports the document unread so
+/// the preview keeps the HTML path.
 fn emit_rule(doc: &mut SheetDoc, stack: &[Frame], image: bool, list: &[(String, String)]) {
-    let (sheet, page) = (current_sheet(stack), current_page(stack));
-    let Some(form) = page_mut(doc, sheet, page) else { return };
+    let sheet = stack.iter().rev().find(|f| f.kind == Kind::Sheet).map(|f| f.sheet);
+    let page = stack.iter().rev().find(|f| f.kind == Kind::Page).map(|f| f.page);
+    let Some(form) = sheet.zip(page).and_then(|(s, p)| page_mut(doc, s, p)) else {
+        leave_unread(doc, "rule outside page");
+        return;
+    };
     let num = |name: &str| attr(list, name).map(pt).unwrap_or(0.0);
     let matrix = attr(list, "transform")
         .filter(|t| t.to_ascii_lowercase().starts_with("matrix("))
@@ -1124,6 +1143,10 @@ fn emit_rule(doc: &mut SheetDoc, stack: &[Frame], image: bool, list: &[(String, 
         h: num("height"),
         fill: attr(list, "fill").unwrap_or("").to_owned(),
         href: attr(list, "href").or_else(|| attr(list, "xlink:href")).unwrap_or("").to_owned(),
+        path: attr(list, "d").unwrap_or("").to_owned(),
+        stroke: attr(list, "stroke").unwrap_or("").to_owned(),
+        stroke_width: num("stroke-width"),
+        fill_rule: attr(list, "fill-rule").unwrap_or("").to_owned(),
         matrix,
     });
 }
@@ -1290,19 +1313,17 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     } else {
         frame.style.get("inset").map(|v| parse_box(v)).unwrap_or([0.0; 4])
     };
-    bx += inset[3];
-    by += inset[0];
-    if let Some(top) = frame.style.get("top").map(|v| pt(v)) {
-        by += top;
-    }
-    if let Some(left) = frame.style.get("left").map(|v| pt(v)) {
-        bx += left;
-    }
+    let top = frame.style.get("top").map(|v| pt(v)).unwrap_or(inset[0]);
+    let right = frame.style.get("right").map(|v| pt(v)).unwrap_or(inset[1]);
+    let bottom = frame.style.get("bottom").map(|v| pt(v)).unwrap_or(inset[2]);
+    let left = frame.style.get("left").map(|v| pt(v)).unwrap_or(inset[3]);
+    bx += left;
+    by += top;
     if !has_explicit_w {
-        bw = (bw - inset[3] - inset[1]).max(0.0);
+        bw = (bw - left - right).max(0.0);
     }
     if !has_explicit_h {
-        bh = (bh - inset[0] - inset[2]).max(0.0);
+        bh = (bh - top - bottom).max(0.0);
     }
     // Padding shrinks the content box the flex layout centres in.
     let pad = |name: &str| frame.style.get(name).map(|v| pt(v)).unwrap_or(0.0);
@@ -1904,6 +1925,90 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn parses_svg_path_rules_in_rl_layer() {
+        let html = r##"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
+.page{width:612pt;height:936pt}
+.sheet>.page{transform:scale(0.8471);transform-origin:top left}
+</style></head><body>
+<div class="sheet"><div class="page">
+<svg class="rl" viewBox="0 0 612 936">
+  <path d="M29.28 140.64L34.32 138L29.28 135.6Z" fill="#000000" fill-rule="evenodd"/>
+  <path d="M567.12 307.92C567.12 307.92 565.2 307.92 563.28 307.92Z" fill="#000000" stroke="#000000" stroke-width="0.72"/>
+</svg>
+</div></div></body></html>"##;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let page = &doc.sheets[0].pages[0];
+        assert_eq!(page.rules.len(), 2);
+        assert!(!page.rules[0].image);
+        assert_eq!(page.rules[0].path, "M29.28 140.64L34.32 138L29.28 135.6Z");
+        assert_eq!(page.rules[0].fill, "#000000");
+        assert_eq!(page.rules[0].fill_rule, "evenodd");
+        assert_eq!(page.rules[0].stroke, "");
+        assert_eq!(page.rules[0].stroke_width, 0.0);
+
+        assert_eq!(page.rules[1].stroke, "#000000");
+        assert!((page.rules[1].stroke_width - 0.72).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_rule_outside_any_page_is_reported_unread() {
+        let html = r##"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
+.page{width:612pt;height:936pt}
+.sheet>.page{transform:scale(0.8471);transform-origin:top left}
+</style></head><body>
+<div class="sheet"><div class="page"></div></div>
+<svg class="rl" viewBox="0 0 612 936">
+  <rect x="10" y="20" width="30" height="40" fill="#000000"/>
+  <path d="M0 0L10 10Z" fill="#000000"/>
+</svg>
+</body></html>"##;
+        let doc = parse(html);
+        assert!(doc.unread.is_some(), "a rule outside any page must mark the document unread");
+        assert!(
+            doc.sheets[0].pages[0].rules.is_empty(),
+            "a rule outside any page must not be drawn on page 1"
+        );
+    }
+
+    #[test]
+    fn absolute_left_right_split_spans_do_not_overlap() {
+        let html = r##"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
+.page{width:612pt;height:936pt}
+.sheet>.page{transform:scale(0.8471);transform-origin:top left}
+.c{position:absolute}
+.fi{position:absolute;inset:0;font-family:Arimo,sans-serif;font-size:8pt;color:#000000}
+</style></head><body>
+<div class="sheet"><div class="page">
+  <div class="c" id="p1c10" style="left:250pt;top:300pt;width:134pt;height:14pt">
+    <span class="fi fs" style="position:absolute;top:0.75pt;bottom:0.75pt;left:1pt;right:26pt;text-align:right;padding-right:1pt">12,345,678</span>
+    <span class="fi fs" style="position:absolute;top:0.75pt;bottom:0.75pt;left:108pt;right:1pt;text-align:left;padding-left:1pt">90</span>
+  </div>
+</div></div></body></html>"##;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let fields = &doc.sheets[0].pages[0].fields;
+        assert_eq!(fields.len(), 2);
+        let peso = &fields[0];
+        let cents = &fields[1];
+        assert_eq!(peso.text, "12,345,678");
+        assert_eq!(cents.text, "90");
+        assert_eq!(peso.align, 2);
+        assert_eq!(cents.align, 0);
+        // Cell is 250..384 (width 134). Peso: left=1, right=26, padding-right=1 -> 251..357 (w=106).
+        // Cents: left=108, right=1, padding-left=1 -> 359..383 (w=24).
+        assert!((peso.x - 251.0).abs() < 0.01, "peso.x={}", peso.x);
+        assert!((peso.w - 106.0).abs() < 0.01, "peso.w={}", peso.w);
+        assert!((cents.x - 359.0).abs() < 0.01, "cents.x={}", cents.x);
+        assert!((cents.w - 24.0).abs() < 0.01, "cents.w={}", cents.w);
+        assert!(peso.x + peso.w < cents.x, "peso and cents boxes must not overlap");
+        assert!((peso.h - 12.5).abs() < 0.01, "peso.h={} (14 - 0.75 - 0.75)", peso.h);
     }
 
     #[test]
