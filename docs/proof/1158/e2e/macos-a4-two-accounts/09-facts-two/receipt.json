@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "profile-facts",
+  "fingerprint": "fnv1a64:7545878113297683",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 47,
+      "result": {
+        "created": false,
+        "name": "BravoConsulting",
+        "status": "ok",
+        "tin": "98765432100000"
+      }
+    }
+  ],
+  "elapsed_ms": 47
+}

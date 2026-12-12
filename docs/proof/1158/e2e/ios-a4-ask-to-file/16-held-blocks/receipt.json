@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-queue-held",
+  "fingerprint": "fnv1a64:979e3590c6ed7387",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "press",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 901,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/16-held-blocks/001-press.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "title",
+      "ok": true,
+      "elapsed_ms": 171,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/16-held-blocks/002-title.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "text",
+      "ok": true,
+      "elapsed_ms": 162,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/16-held-blocks/003-text.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "close",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 642
+    },
+    {
+      "id": "closed",
+      "ok": true,
+      "elapsed_ms": 12
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/16-held-blocks/001-press.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/16-held-blocks/002-title.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/16-held-blocks/003-text.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1890
+}

@@ -346,3 +346,100 @@ for (const { name, size } of SIZES) {
     await app.waitFor("text:new_taxpayer {}");
   });
 }
+
+function requestCalls(app: App): string[] {
+  return app.texts().filter((t) => t.startsWith("requests ")).map((t) => t.slice("requests ".length));
+}
+
+test("desktop: open requests list the asker, the matched TIN and the asked date", async () => {
+  const app = await open(ENTRY, { ...WIDE, ...asking({ requests: "three", year: HOME_YEAR }) });
+  await app.waitFor("id:home-request-ask-1", { timeout: 30000 });
+  expect(app.texts()).toContain("Requests to file");
+  expect(app.texts()).toContain("asker-one@example.test");
+  expect(app.texts()).toContain("Juana Santos · 000-123-453-00000");
+  expect(app.texts().some((t) => /^Asked \d{4}-\d{2}-\d{2}$/.test(t))).toBe(true);
+  expect(app.shows("id:home-request-ask-2")).toBe(true);
+  expect(app.shows("id:home-request-ask-3")).toBe(true);
+}, 60_000);
+
+test("desktop: a request with no single matching row shows the masked TIN", async () => {
+  const app = await open(ENTRY, { ...WIDE, ...asking({ requests: "ambiguous", year: HOME_YEAR }) });
+  await app.waitFor("id:home-request-ask-1", { timeout: 30000 });
+  expect(app.texts()).toContain("***-***-453-00000");
+  expect(app.texts()).not.toContain("Juana Santos · 000-123-453-00000");
+}, 60_000);
+
+test("desktop: Decline and Allow view answer their rows and toast the result", async () => {
+  const app = await open(ENTRY, { ...WIDE, ...asking({ requests: "three", year: HOME_YEAR }) });
+  await app.waitFor("id:home-request-ask-1", { timeout: 30000 });
+  await app.press("id:home-request-ask-1-decline");
+  await app.waitUntil(() => !app.shows("id:home-request-ask-1"), { timeout: 10000 });
+  expect(app.shows("label:Declined.")).toBe(true);
+  expect(requestCalls(app)).toContain("answer_access_request(ask-1,decline)");
+  await app.press("id:home-request-ask-2-allow-view");
+  await app.waitUntil(() => !app.shows("id:home-request-ask-2"), { timeout: 10000 });
+  expect(app.shows("label:asker-two@example.test can now view Juana Santos.")).toBe(true);
+  expect(requestCalls(app)).toContain("answer_access_request(ask-2,view)");
+}, 60_000);
+
+test("desktop: Allow filing asks for confirmation before the row is answered", async () => {
+  const app = await open(ENTRY, { ...WIDE, ...asking({ requests: "one", year: HOME_YEAR }) });
+  await app.waitFor("id:home-request-ask-1", { timeout: 30000 });
+  await app.press("id:home-request-ask-1-allow-full");
+  await app.waitFor("id:home-request-confirm", { timeout: 10000 });
+  expect(app.texts()).toContain("Let asker-one@example.test file for Juana Santos?");
+  expect(app.texts()).toContain("They can prepare and send returns for this TIN. You can remove this on account.buwiz.com.");
+  await app.press("id:home-request-confirm-cancel");
+  await app.waitFor("id:home-request-confirm", { state: "gone" });
+  expect(app.shows("id:home-request-ask-1")).toBe(true);
+  await app.press("id:home-request-ask-1-allow-full");
+  await app.waitFor("id:home-request-confirm", { timeout: 10000 });
+  await app.press("id:home-request-confirm-allow");
+  await app.waitUntil(() => !app.shows("id:home-request-ask-1"), { timeout: 10000 });
+  expect(app.shows("label:asker-one@example.test can now file for Juana Santos.")).toBe(true);
+  expect(requestCalls(app)).toContain("answer_access_request(ask-1,file)");
+}, 60_000);
+
+test("desktop: an answer refusal toasts the server's sentence; a gone request leaves the list", async () => {
+  const exists = await open(ENTRY, { ...WIDE, ...asking({ requests: "one", requestError: "This TIN is already shared with that account.", year: HOME_YEAR }) });
+  await exists.waitFor("id:home-request-ask-1", { timeout: 30000 });
+  await exists.press("id:home-request-ask-1-decline");
+  await exists.waitFor("label:This TIN is already shared with that account.", { timeout: 10000 });
+  expect(exists.shows("id:home-request-ask-1")).toBe(true);
+
+  const gone = await open(ENTRY, { ...WIDE, ...asking({ requests: "one", requestError: "This request is no longer open.", year: HOME_YEAR }) });
+  await gone.waitFor("id:home-request-ask-1", { timeout: 30000 });
+  await gone.press("id:home-request-ask-1-decline");
+  await gone.waitUntil(() => !gone.shows("id:home-request-ask-1"), { timeout: 10000 });
+  expect(gone.shows("label:This request is no longer open.")).toBe(true);
+}, 90_000);
+
+
+test("desktop: switching owners hides the old open asks before the new read and drops its late answer", async () => {
+  const app = await open(ENTRY, { ...WIDE, ...asking({ requests: "switch", year: HOME_YEAR }) });
+  await app.waitFor("id:home-request-ask-old", { timeout: 30000 });
+  expect(app.texts()).toContain("old-owner-asker@example.test");
+
+  await app.press("id:demo-reread-requests");
+  await app.waitUntil(() => requestCalls(app).filter((line) => line === "account_access_requests()").length >= 2, { timeout: 10000 });
+  await app.press("id:demo-switch-owner");
+  await app.waitUntil(() => !app.shows("id:home-request-ask-old"), { timeout: 10000 });
+  expect(app.texts()).not.toContain("old-owner-asker@example.test");
+  expect(app.shows("id:home-requests")).toBe(false);
+
+  // The first Resolve answers the old owner's delayed read; the second answers the new owner's read.
+  await app.press("id:demo-resolve-request");
+  await app.press("id:demo-resolve-request");
+  await app.waitFor("id:home-request-ask-new-1", { timeout: 10000 });
+  expect(app.texts()).toContain("new-owner-asker-1@example.test");
+  expect(app.texts()).not.toContain("old-owner-asker@example.test");
+  expect(app.shows("id:home-request-ask-old")).toBe(false);
+}, 60_000);
+
+test("desktop: a failed request read hides the section", async () => {
+  const app = await open(ENTRY, { ...WIDE, ...asking({ requests: "error", year: HOME_YEAR }) });
+  await app.waitFor("id:home-dashboard", { timeout: 30000 });
+  await app.wait(1000);
+  expect(app.shows("id:home-requests")).toBe(false);
+  expect(app.texts()).not.toContain("Requests to file");
+}, 60_000);

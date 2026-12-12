@@ -14,7 +14,9 @@ const list = signal<TinStatusList | null>(null);
 const error = signal<string | null>(null);
 /** The 14-digit TINs whose Activate request is running. */
 const activating = signal<string[]>([]);
-/** The refusal sentence of the last Activate, keyed by the 14-digit TIN, until a retry, a Dismiss or a new owner clears it. */
+/** The 14-digit TINs whose Ask-to-file request is running. */
+const asking = signal<string[]>([]);
+/** The refusal sentence of the last Activate or Ask, keyed by the 14-digit TIN, until a retry, a Dismiss or a new owner clears it. */
 const refusals = signal<Record<string, string>>({});
 let inFlight: { promise: Promise<TinStatusList | null>; maxAge: number; owner: string | null; changeGen: number } | null = null;
 /** Reads started so far: only the newest may land its answer, its owner and its error. Verified boundary: the
@@ -72,7 +74,7 @@ export function takeAccountSiteOpened(): boolean {
 let owner: string | null | undefined = undefined;
 
 /** Who the account list belongs to now (a local read, never the network): the user id, the email, null signed out. */
-function currentOwner(): string | null {
+export function currentOwner(): string | null {
   try {
     const status = bir.cloud_account_status();
     return status.signed_in ? status.user_id || status.email || "signed-in" : null;
@@ -206,4 +208,30 @@ export async function activateTin(tinFull: string): Promise<TinStatusRow | null>
   activating.set(activating().filter((tin) => tin !== tinFull));
   if (thrown) refusals.set({ ...refusals(), [tinFull]: thrown });
   return row;
+}
+
+/** True while this TIN's Ask-to-file request runs. */
+export function tinAsking(tinFull: string): boolean {
+  return asking().includes(tinFull);
+}
+
+/**
+ * "Ask to file" on a row another account verified. The host words every refusal; this shows exactly its sentence.
+ * Whether the ask was written or the sharing state changed under it, the list is read fresh: the row, not the press,
+ * words what is true now.
+ */
+export async function askToFile(tinFull: string, profileId: string): Promise<void> {
+  if (asking().includes(tinFull)) return;
+  asking.set([...asking(), tinFull]);
+  clearTinRefusal(tinFull);
+  let thrown: string | null = null;
+  try {
+    await bir.ask_to_file(profileId);
+  } catch (e) {
+    thrown = errorText(e);
+  }
+  changeGen += 1;
+  await refreshTins(0);
+  asking.set(asking().filter((tin) => tin !== tinFull));
+  if (thrown) refusals.set({ ...refusals(), [tinFull]: thrown });
 }

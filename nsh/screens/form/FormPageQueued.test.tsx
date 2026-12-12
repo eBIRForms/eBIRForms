@@ -329,3 +329,11 @@ test("phone: a refused return's notice, and an unknown outcome's two answers", a
   const unknown = await open(ENTRY, { host: { params: { send: "needs_attention" } } });
   await unknown.waitUntil(() => unknown.texts().includes("The email came") && unknown.texts().includes("It did not arrive"), { timeout: 15_000 });
 });
+
+test("desktop: a tin_view_only refusal is the server's sentence alone, without the account-fix line", async () => {
+  const sentence = "You can view this TIN, but the owner did not allow filing for it.";
+  const app = await open(ENTRY, DESK({ send: "refused", line: sentence, code: "tin_view_only" }));
+  await app.waitUntil(() => app.texts().includes(sentence), { timeout: 15_000 });
+  expect(app.texts()).not.toContain("Open your Buwiz account to fix this: https://account.buwiz.com");
+  expect(app.shows("id:fp-queue")).toBe(true);
+});

@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-seed-second-profile",
+  "fingerprint": "fnv1a64:d2bfa91cbf9ef0d1",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "save",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 37,
+      "result": {
+        "created": true,
+        "name": "BravoConsulting",
+        "status": "ok",
+        "tin": "98765432100000"
+      }
+    },
+    {
+      "id": "select",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 32,
+      "result": {
+        "candidates": [
+          {
+            "archived": false,
+            "branch": "00000",
+            "last4": "0000",
+            "name": "BravoConsulting",
+            "rdo": "040",
+            "selected": true,
+            "tin": "98765432100000"
+          }
+        ],
+        "selected": {
+          "tin": "98765432100000"
+        },
+        "status": "ok"
+      }
+    }
+  ],
+  "elapsed_ms": 70
+}

@@ -63,7 +63,7 @@ export function createDemoTaxpayer(): Taxpayer {
 }
 
 /** The canned TIN-list variants of the tins fixtures (D2 tests). */
-export type FakeTinsKind = "activated" | "pending" | "fix" | "unverified" | "paused" | "rejected" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error";
+export type FakeTinsKind = "activated" | "pending" | "fix" | "unverified" | "paused" | "rejected" | "not_activated" | "activated_cannot_send" | "test" | "stale" | "multi" | "incomplete" | "error" | "share_can_ask" | "share_asked" | "share_declined" | "share_view" | "share_full" | "share_held" | "share_held_ready" | "share_ended";
 
 /** The refusal fake activate_tin throws (the host's own sentences), or "ok" for the added row. */
 export type FakeActivateKind = "ok" | "bad_tin" | "name_missing" | "name_too_long" | "bad_request" | "forbidden" | "test_tin" | "tin_already_active" | "tin_already_added" | "claim_already_pending" | "too_many_unverified" | "rate_limited" | "other";
@@ -94,28 +94,105 @@ export function installFakeTins(
   kind: FakeTinsKind,
   activateKind: FakeActivateKind | undefined,
   readout: (line: string) => void,
-  opts: { errorAfter?: number; ownerFlipAfter?: number; ownerFlipAtRead?: number; errorAtRead?: number; refusalText?: string; delayMs?: number; neverAnswer?: boolean; flipToAfterActivate?: FakeTinsKind } = {},
-): void {
+  opts: { errorAfter?: number; ownerFlipAfter?: number; ownerFlipAtRead?: number; errorAtRead?: number; refusalText?: string; askError?: string; delayMs?: number; neverAnswer?: boolean; flipToAfterActivate?: FakeTinsKind } = {},
+): { setKind: (kind: FakeTinsKind) => void } {
   const now = Math.floor(Date.now() / 1000);
   const root = DEMO.tinRoot.replaceAll("-", "");
-  const base = { profile_id: null as string | null, tin_root: root, branch: "00000", action_url: null as string | null, server_status: null as string | null, test_only: false, stale: false, fetched_at: now };
+  const base = {
+    profile_id: null as string | null,
+    tin_root: root,
+    branch: "00000",
+    action_url: null as string | null,
+    server_status: null as string | null,
+    test_only: false,
+    can_send: false,
+    owned_elsewhere: false,
+    shared: null as { role: string; since: number | null } | null,
+    access_request: null as { state: string; asked_at: number | null; answered_at: number | null } | null,
+    share: "none" as "none" | "can_ask" | "asked" | "declined" | "view" | "full" | "held" | "ended",
+    ask_again_at: null as number | null,
+    share_note: null as string | null,
+    stale: false,
+    fetched_at: now,
+  };
   const serverRow = { profile_id: "profile-fixture", server_status: "unverified" };
   let flipped = false;
+  let currentKind = kind;
+  const shareRows = (k: FakeTinsKind) => {
+    const unverified = {
+      ...base,
+      ...serverRow,
+      owned_elsewhere: true,
+      server_status: "unverified",
+      state: "fix",
+      message: "Not verified. Verify it with its papers to send returns.",
+      action_url: "https://account.buwiz.example.test/tins/verify/1",
+    };
+    if (k === "share_can_ask") return [{ ...unverified, share: "can_ask" }];
+    if (k === "share_asked") return [{ ...unverified, share: "asked", access_request: { state: "open", asked_at: now - 86400, answered_at: null } }];
+    if (k === "share_declined") return [{ ...unverified, share: "declined", access_request: { state: "declined", asked_at: now - 2 * 86400, answered_at: now - 86400 }, ask_again_at: now + 6 * 86400 }];
+    if (k === "share_view") return [{
+      ...unverified,
+      share: "view",
+      access_request: { state: "view", asked_at: now - 2 * 86400, answered_at: now - 86400 },
+      shared: { role: "view", since: now - 86400 },
+      share_note: "You can view this TIN, but the owner did not allow filing for it.",
+    }];
+    if (k === "share_full") return [{
+      ...unverified,
+      server_status: "approved",
+      state: "activated",
+      message: null,
+      can_send: true,
+      share: "full",
+      access_request: { state: "file", asked_at: now - 2 * 86400, answered_at: now - 86400 },
+      shared: { role: "file", since: now - 86400 },
+    }];
+    if (k === "share_held") return [{
+      ...unverified,
+      share: "held",
+      access_request: { state: "file", asked_at: now - 2 * 86400, answered_at: now - 86400 },
+      shared: { role: "file", since: now - 86400 },
+      share_note: "Sending for this TIN is not available right now. Try again later.",
+    }];
+    if (k === "share_held_ready") return [{
+      ...unverified,
+      server_status: "approved",
+      state: "activated",
+      message: null,
+      action_url: null,
+      share: "held",
+      access_request: { state: "file", asked_at: now - 2 * 86400, answered_at: now - 86400 },
+      shared: { role: "file", since: now - 86400 },
+      share_note: "Sending for this TIN is not available right now. Try again later.",
+    }];
+    if (k === "share_ended") return [{
+      ...unverified,
+      share: "ended",
+      access_request: { state: "file", asked_at: now - 2 * 86400, answered_at: now - 86400 },
+      share_note: "Sharing of this TIN with your account has ended.",
+    }];
+    return null;
+  };
   const rows = () => {
-    const k = flipped && opts.flipToAfterActivate ? opts.flipToAfterActivate : kind;
-    if (k === "activated") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null }];
+    const flipKind = opts.flipToAfterActivate ?? (kind === "share_can_ask" || kind === "share_ended" ? "share_asked" : undefined);
+    const k = flipped && flipKind ? flipKind : currentKind;
+    const sharing = shareRows(k);
+    if (sharing) return sharing;
+    if (k === "activated") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, can_send: true }];
+    if (k === "activated_cannot_send") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, can_send: false }];
     if (k === "pending") return [{ ...base, ...serverRow, server_status: "pending", state: "pending", message: "Buwiz is verifying this TIN. It usually takes a day." }];
     if (k === "fix") return [{ ...base, ...serverRow, server_status: "needs_fix", state: "fix", message: "The registered name does not match. Check it on your account.", action_url: "https://account.buwiz.example.test/tins/fix/1" }];
     if (k === "unverified") return [{ ...base, ...serverRow, server_status: "unverified", state: "fix", message: "Not verified. Verify it with its papers to send returns.", action_url: "https://account.buwiz.example.test/tins/verify/1" }];
     if (k === "paused") return [{ ...base, ...serverRow, server_status: "paused", state: "pending", message: "Sending is paused for this TIN." }];
     if (k === "rejected") return [{ ...base, ...serverRow, server_status: "rejected", state: "fix", message: "Buwiz could not verify this TIN." }];
     if (k === "not_activated") return [{ ...base, state: "not_activated", message: null }];
-    if (k === "test") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, test_only: true }];
+    if (k === "test") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, test_only: true, can_send: true }];
     if (k === "multi") return [
-      { ...base, ...serverRow, server_status: "approved", state: "activated", message: null },
+      { ...base, ...serverRow, server_status: "approved", state: "activated", message: null, can_send: true },
       { ...base, ...serverRow, tin_root: "000111233", branch: "00000", server_status: "pending", state: "pending", message: "Buwiz is verifying this TIN." },
     ];
-    if (k === "stale") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, stale: true, fetched_at: now - 86400 * 3 }];
+    if (k === "stale") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, stale: true, fetched_at: now - 86400 * 3, can_send: true }];
     return [];
   };
   // The sign-in the list belongs to: owner A, or owner B once ownerFlipAfter reads are behind (the account-switch test).
@@ -141,9 +218,9 @@ export function installFakeTins(
     if (opts.neverAnswer) await new Promise(() => {});
     if (opts.delayMs) await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
     reads += 1;
-    const k = flipped && opts.flipToAfterActivate ? opts.flipToAfterActivate : kind;
+    const k = flipped && opts.flipToAfterActivate ? opts.flipToAfterActivate : currentKind;
     if (
-      (!flipped && kind === "error") ||
+      (!flipped && currentKind === "error") ||
       (opts.errorAfter !== undefined && reads > opts.errorAfter) ||
       (opts.errorAtRead !== undefined && reads >= opts.errorAtRead)
     ) throw new Error("Sign in to Buwiz to see your TINs.");
@@ -175,6 +252,12 @@ export function installFakeTins(
     if (activateKind && activateKind !== "ok") throw new Error(FAKE_REFUSALS[activateKind]);
     return { ...base, ...serverRow, server_status: "pending", tin_root: tinFull.slice(0, 9), branch: tinFull.slice(9), state: "pending", message: "Buwiz is verifying this TIN." };
   };
+  bir.ask_to_file = async (profileId: string) => {
+    readout(`ask_to_file(${profileId})`);
+    if (opts.askError) throw new Error(opts.askError);
+    flipped = true;
+    return { state_changed: false, request: { id: "ask-fixture", tax_profile_id: profileId, state: "open", asked_at: now, answered_at: null } };
+  };
   bir.queue_form_draft = (...args: unknown[]) => {
     readout(`queue_form_draft(${String(args[0])})`);
     return null;
@@ -182,5 +265,11 @@ export function installFakeTins(
   bir.screen_form_queue = (...args: unknown[]) => {
     readout(`screen_form_queue(${String(args[0])})`);
     return null;
+  };
+  return {
+    setKind(next: FakeTinsKind) {
+      currentKind = next;
+      flipped = false;
+    },
   };
 }

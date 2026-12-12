@@ -1365,6 +1365,8 @@ mod tests {
             "tin_test_only",
             "account_banned",
             "account_practice",
+            "tin_view_only",
+            "tin_share_ended",
             "return_mismatch",
         ] {
             let reason = format!("The server's sentence. ({code})");

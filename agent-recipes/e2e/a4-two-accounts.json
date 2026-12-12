@@ -1,0 +1,251 @@
+{
+ "v": 1,
+ "description": "#1158 A4 two-account proof without the sharing test control: A asks for two TINs owned by B; B allows view for the first and filing for the second; A's first Queue is refused and the second reaches the dry-run send.",
+ "params": {
+  "tin1": "12345678800000",
+  "tin_root1": "123456788",
+  "name1": "AlphaServices",
+  "tin2": "98765432100000",
+  "tin_root2": "987654321",
+  "name2": "BravoConsulting",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "year": "2026",
+  "start_option": "new-tp-start-opt-none",
+  "tin": "12345678800000",
+  "name": "AlphaServices",
+  "tin_root": "123456788"
+ },
+ "mock_seed_tins": [
+  [
+   "account-b@example.com",
+   "123-456-788-00000",
+   "AlphaServices"
+  ],
+  [
+   "account-b@example.com",
+   "987-654-321-00000",
+   "BravoConsulting"
+  ]
+ ],
+ "recipes": [
+  {
+   "name": "sign-in-a",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-a",
+   "file": "setup-start.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "taxpayer-one",
+   "desktop": "sign-up.wants",
+   "linux": "sign-up-linux.wants",
+   "android": "sign-up-android.json",
+   "phone": "sign-up-phone.json",
+   "required": true,
+   "accounts": "mock",
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "tax-year-one",
+   "file": "tax-year.wants",
+   "phone": "tax-year-narrow.wants",
+   "linux": "tax-year-narrow.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "facts-one",
+   "file": "profile-facts.wants",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "tin": "12345678800000"
+   },
+   "plane": "data"
+  },
+  {
+   "name": "ask-one",
+   "file": "a4-ask-start.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "seed-two",
+   "file": "a4-seed-second-profile.json",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "tin": "98765432100000",
+    "name": "BravoConsulting"
+   },
+   "plane": "data"
+  },
+  {
+   "name": "tax-year-two",
+   "file": "tax-year.wants",
+   "phone": "tax-year-narrow.wants",
+   "linux": "tax-year-narrow.wants",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "name": "BravoConsulting"
+   }
+  },
+  {
+   "name": "facts-two",
+   "file": "profile-facts.wants",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "tin": "98765432100000"
+   },
+   "plane": "data"
+  },
+  {
+   "name": "ask-two",
+   "file": "a4-ask-start.wants",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "tin": "98765432100000"
+   }
+  },
+  {
+   "name": "sign-out-a",
+   "desktop": "sign-out-mock-desktop.wants",
+   "linux": "sign-out-mock-phone.wants",
+   "phone": "sign-out-mock-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "sign-in-b",
+   "file": "a4-sign-in-new-b.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-b",
+   "file": "a4-finish-seeded-setup.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "allow-view-one",
+   "file": "a4-two-allow-view.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "sign-out-b",
+   "desktop": "sign-out-mock-desktop.wants",
+   "linux": "sign-out-mock-phone.wants",
+   "phone": "sign-out-mock-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "return-a",
+   "file": "a4-sign-in-return-a3.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "select-one",
+   "file": "a4-select-profile.json",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "tin": "12345678800000"
+   },
+   "plane": "data"
+  },
+  {
+   "name": "view-blocks",
+   "desktop": "a4-queue-view-desktop.json",
+   "phone": "a4-queue-view-phone.json",
+   "required": true,
+   "accounts": "mock",
+   "send": true
+  },
+  {
+   "name": "sign-out-a-again",
+   "desktop": "sign-out-mock-desktop.wants",
+   "linux": "sign-out-mock-phone.wants",
+   "phone": "sign-out-mock-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "return-b",
+   "file": "a4-sign-in-return-b4.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "allow-file-two",
+   "file": "a4-two-allow-full.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "sign-out-b-again",
+   "desktop": "sign-out-mock-desktop.wants",
+   "linux": "sign-out-mock-phone.wants",
+   "phone": "sign-out-mock-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "return-a-again",
+   "file": "a4-sign-in-return-a5.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "select-two",
+   "file": "a4-select-profile.json",
+   "required": true,
+   "accounts": "mock",
+   "set": {
+    "tin": "98765432100000"
+   },
+   "plane": "data"
+  },
+  {
+   "name": "open-second-return",
+   "file": "a4-open-2551q.json",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "full-goes",
+   "desktop": "a4-fill-queue-full-desktop.json",
+   "phone": "a4-fill-queue-full-phone.json",
+   "required": true,
+   "accounts": "mock",
+   "send": true
+  }
+ ]
+}

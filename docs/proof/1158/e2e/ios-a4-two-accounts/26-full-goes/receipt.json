@@ -1,0 +1,221 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-fill-queue-full-phone",
+  "fingerprint": "fnv1a64:27bf0ea4b9c9cf83",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 726
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 779,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/003-s16.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 875
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1351
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1693
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 495
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2150
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 666,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/009-s23.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s24",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1088,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/010-s24.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "i15w",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "i15s",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 696
+    },
+    {
+      "id": "i15a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 505
+    },
+    {
+      "id": "i15t",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 849
+    },
+    {
+      "id": "i15b",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "i15c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 979
+    },
+    {
+      "id": "i15d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 445
+    },
+    {
+      "id": "i15u",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 880
+    },
+    {
+      "id": "eoptr0",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1213
+    },
+    {
+      "id": "eoptn-scroll",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 772
+    },
+    {
+      "id": "eoptn",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 894
+    },
+    {
+      "id": "eoptv",
+      "ok": true,
+      "elapsed_ms": 22
+    },
+    {
+      "id": "eoptr",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2546
+    },
+    {
+      "id": "eoptc",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s26",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1082,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/025-s26.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s27a",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "s30",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 940,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/027-s30.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s33",
+      "ok": true,
+      "elapsed_ms": 420,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/028-s33.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/003-s16.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/009-s23.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/010-s24.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/025-s26.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/027-s30.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/028-s33.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 22151
+}

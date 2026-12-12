@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-select-profile",
+  "fingerprint": "fnv1a64:334819a3aeef48d2",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "select",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 33,
+      "result": {
+        "candidates": [
+          {
+            "archived": false,
+            "branch": "00000",
+            "last4": "0000",
+            "name": "BravoConsulting",
+            "rdo": "040",
+            "selected": false,
+            "tin": "98765432100000"
+          }
+        ],
+        "selected": {
+          "tin": "98765432100000"
+        },
+        "status": "ok"
+      }
+    }
+  ],
+  "elapsed_ms": 33
+}

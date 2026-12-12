@@ -9,7 +9,7 @@ import { View } from "nsh";
 import type { TinStatusRow } from "../../bir";
 import { isoDate } from "../../lib/dates";
 import { AppButton, Chip, Text } from "../../ui";
-import { activateTin, clearTinRefusal, markAccountSiteOpened, refreshTins, tinActivating, tinRefusal, tinRow } from "./tins";
+import { activateTin, askToFile, clearTinRefusal, markAccountSiteOpened, refreshTins, tinActivating, tinAsking, tinRefusal, tinRow } from "./tins";
 
 /** "Checked <date>" for a stale row: the list's read day. */
 function checkedDate(fetchedAt: number): string {
@@ -44,6 +44,29 @@ function chipLabel(row: TinStatusRow): string {
 export function openAction(url: string): void {
   markAccountSiteOpened();
   void openUrl(url);
+}
+
+function shareChip(row: TinStatusRow): { label: string; tone: "neutral" | "success" | "warning" } | null {
+  if (!row.shared) return null;
+  if (row.share === "full") return { label: "Can file", tone: "success" };
+  if (row.share === "held") return { label: "Can't file now", tone: "warning" };
+  return { label: "View only", tone: "neutral" };
+}
+
+/** The Ask-to-file button a shareable row carries under the chip. */
+export function AskRow(props: { tinFull: string; profileId: string; testID: string }) {
+  const busy = () => tinAsking(props.tinFull);
+  return (
+    <View class="gap-1">
+      <AppButton
+        testID={`${props.testID}-ask`}
+        label="Ask to file"
+        size="sm"
+        disabled={busy()}
+        onPress={() => void askToFile(props.tinFull, props.profileId)}
+      />
+    </View>
+  );
 }
 
 /** The Activate button and its refusal line, in the host's own words exactly as thrown. */
@@ -92,7 +115,15 @@ export function TinChip(props: { tinRoot: string; branch: string; tinFull: strin
     <If when={row()}>
       <View testID={id()} class="gap-1">
         <View class="flex-row flex-wrap items-center gap-1">
-          <Chip testID={`${id()}-state`} label={chipLabel(row()!)} tone={TONES[shown()]} />
+          <If
+            when={shareChip(row()!)}
+            else={<Chip testID={`${id()}-state`} label={chipLabel(row()!)} tone={TONES[shown()]} />}
+          >
+            {(share) => <Chip testID={`${id()}-share`} label={share().label} tone={share().tone} />}
+          </If>
+          <If when={row()!.share === "asked"}>
+            <Chip testID={`${id()}-asked`} label="Asked" tone="warning" />
+          </If>
           <If when={row()!.test_only}>
             <Chip testID={`${id()}-test`} label="Test TIN" tone="accent" />
           </If>
@@ -111,6 +142,9 @@ export function TinChip(props: { tinRoot: string; branch: string; tinFull: strin
               size="sm"
               onPress={() => openAction(row()!.action_url!)}
             />
+          </If>
+          <If when={(row()!.share === "can_ask" || row()!.share === "ended") && row()!.profile_id}>
+            <AskRow tinFull={props.tinFull} profileId={row()!.profile_id!} testID={id()} />
           </If>
           <If when={shown() === "not_activated" && props.typeConfirmed !== false && !row()!.profile_id}>
             <ActivateRow tinFull={props.tinFull} testID={id()} />

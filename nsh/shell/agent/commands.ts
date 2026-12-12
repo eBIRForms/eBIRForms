@@ -20,6 +20,10 @@ export type AgentCommand =
   | { op: "verification_phone_paper"; kind: string; contentType: string; dataBase64: string }
   /** Test-only mock-server state move for verification UI proof. */
   | { op: "verification_state"; profileId: string; state: string; message: string }
+  /** Test-only mock-server sharing state move. */
+  | { op: "sharing_state"; tin: string; state: string }
+  /** Test-only mock-server open ask from another account. */
+  | { op: "sharing_ask"; tin: string; email: string }
   /** The agent asked the app to shut down. */
   | { op: "quit" };
 
@@ -54,6 +58,8 @@ export interface FrameDeps {
   verificationPaper(kind: string, filename: string, contentType: string, dataBase64: string): boolean;
   verificationPhonePaper(kind: string, contentType: string, dataBase64: string): Promise<boolean>;
   verificationState(profileId: string, state: string, message: string): Promise<void>;
+  sharingState(tin: string, state: string): Promise<void>;
+  sharingAsk(tin: string, email: string): Promise<void>;
   /** The app's quit path (leave hooks first). */
   quit(): Promise<void>;
 }
@@ -126,6 +132,10 @@ export function parseCommand(raw: unknown): AgentCommand | null {
             message: cmd.message ? text(cmd.message) : "",
           }
         : null;
+    case "sharing_state":
+      return cmd.tin && cmd.state ? { op: "sharing_state", tin: text(cmd.tin), state: text(cmd.state) } : null;
+    case "sharing_ask":
+      return cmd.tin && cmd.email ? { op: "sharing_ask", tin: text(cmd.tin), email: text(cmd.email) } : null;
     case "quit":
       return { op: "quit" };
     default:
@@ -170,6 +180,12 @@ export async function applyCommand(cmd: AgentCommand, deps: FrameDeps, state: Ag
       return;
     case "verification_state":
       await deps.verificationState(cmd.profileId, cmd.state, cmd.message);
+      return;
+    case "sharing_state":
+      await deps.sharingState(cmd.tin, cmd.state);
+      return;
+    case "sharing_ask":
+      await deps.sharingAsk(cmd.tin, cmd.email);
       return;
     case "quit":
       await deps.quit();

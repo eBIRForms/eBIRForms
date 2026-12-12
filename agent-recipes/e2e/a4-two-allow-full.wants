@@ -1,0 +1,6 @@
+# A4 two accounts: the owner confirms filing for the second ask.
+wait_until home-request-ask-2 --timeout-ms 15000 --screenshot
+click home-request-ask-2-allow-full
+wait_until home-request-confirm --timeout-ms 5000 --screenshot
+click home-request-confirm-allow
+wait_until home-request-ask-2 --absent --timeout-ms 10000 --screenshot

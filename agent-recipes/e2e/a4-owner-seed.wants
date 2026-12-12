@@ -1,0 +1,5 @@
+# A4: three open asks appear on the owner's Home.
+wait_until home-requests --timeout-ms 10000 --screenshot
+wait_until home-request-ask-1 --timeout-ms 5000
+wait_until home-request-ask-2 --timeout-ms 5000
+wait_until home-request-ask-3 --timeout-ms 5000 --screenshot

@@ -1,0 +1,53 @@
+{
+ "v": 1,
+ "name": "a4-queue-held",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "press",
+   "op": "click",
+   "target": "fp-queue",
+   "screenshot": true
+  },
+  {
+   "id": "title",
+   "op": "wait_until",
+   "target": "tin-blocked-title",
+   "name": "You can't file for this TIN right now",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "press"
+   ]
+  },
+  {
+   "id": "text",
+   "op": "wait_until",
+   "target": "tin-blocked-message",
+   "name": "Sending for this TIN is not available right now. Try again later.",
+   "timeout_ms": 5000,
+   "screenshot": true,
+   "needs": [
+    "title"
+   ]
+  },
+  {
+   "id": "close",
+   "op": "click",
+   "target": "tin-blocked-close",
+   "needs": [
+    "text"
+   ]
+  },
+  {
+   "id": "closed",
+   "op": "wait_until",
+   "target": "tin-blocked-close",
+   "timeout_ms": 5000,
+   "exists": false,
+   "needs": [
+    "close"
+   ]
+  }
+ ]
+}

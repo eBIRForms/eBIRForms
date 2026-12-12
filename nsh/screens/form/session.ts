@@ -34,6 +34,7 @@ import {
   type ScreenFormSamplePeriod,
   type ScreenFormStatus,
   type SendState,
+  type TinStatusRow,
 } from "../../bir";
 import { refreshTins, tinKeyParts } from "../taxpayer/tins";
 import { errorText } from "../../lib/errors";
@@ -278,7 +279,7 @@ export type Overlay =
   | { kind: "removal"; message: string }
   | { kind: "existing"; existing: ScreenFormExisting }
   | { kind: "queue-confirm"; warns: string[] }
-  | { kind: "tin-blocked"; row: { state: string; message: string | null; action_url: string | null; test_only: boolean; stale: boolean; fetched_at: number } }
+  | { kind: "tin-blocked"; row: TinStatusRow }
   | { kind: "resolve-confirm"; answer: "received" | "not_received"; question: string; button: string }
   | { kind: "profile-ask"; ask: ProfileAsk }
   | { kind: "sample-period"; parts: { key: string; part: ScreenFormPeriodPart["part"]; quarter: number | null; value: string }[]; error: string };
@@ -4279,9 +4280,9 @@ export class FormSession {
   private queueGateBusySig = signal(false);
 
   private queueNow(pressSeq: number) {
-    // D2: Queue asks the account first (max_age 0). A fresh, complete list naming this TIN and branch as not activated
-    // stops Queue on a sheet and queues nothing; a stale, incomplete or unreadable list (the read threw included) goes
-    // ahead as today. The read is this call's own answer, never a kept one.
+    // D2: Queue asks the account first (max_age 0). A fresh, complete list whose row for this TIN and branch says it
+    // cannot send stops Queue on a sheet and queues nothing; a stale, incomplete or unreadable list (the read threw
+    // included) goes ahead as today. The read is this call's own answer, never a kept one.
     if (this.queueGateBusySig() || this.disposed) return;
     this.queueGateBusySig.set(true);
     if (this.st.queueDropNote) {
@@ -4297,12 +4298,12 @@ export class FormSession {
     const [tinRoot, branch] = tinKeyParts(pressed.tin);
     // What the press checked is the draft as it then was; an edit during the account read is not in it.
     void (async () => {
-      let blocked: { state: string; message: string | null; action_url: string | null; test_only: boolean; stale: boolean; fetched_at: number } | null = null;
+      let blocked: TinStatusRow | null = null;
       try {
         const answer = await refreshTins(0);
         if (answer && !answer.stale && answer.complete) {
           const row = answer.rows.find((r) => r.tin_root === tinRoot && r.branch === branch);
-          if (row && row.state !== "activated") blocked = row;
+          if (row && !row.can_send) blocked = row;
         }
       } finally {
         this.queueGateBusySig.set(false);
