@@ -1,0 +1,132 @@
+{
+ "v": 1,
+ "name": "a7-copy-absent-phone",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "search",
+   "op": "click",
+   "target": "nb-search"
+  },
+  {
+   "id": "palette",
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "type-shared",
+   "op": "set_value",
+   "target": "palette-input",
+   "value": "SharedServices",
+   "needs": [
+    "palette"
+   ]
+  },
+  {
+   "id": "choose-shared",
+   "op": "key",
+   "target": "palette-input",
+   "key": "Enter",
+   "needs": [
+    "type-shared"
+   ]
+  },
+  {
+   "id": "shared-profile",
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "needs": [
+    "choose-shared"
+   ]
+  },
+  {
+   "id": "shared-bottom",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-sec-inbox",
+   "dy": 650,
+   "max_steps": 12,
+   "needs": [
+    "shared-profile"
+   ]
+  },
+  {
+   "id": "shared-no-copy",
+   "op": "assert",
+   "target": "tp-copy-state",
+   "exists": false,
+   "screenshot": true,
+   "needs": [
+    "shared-bottom"
+   ]
+  },
+  {
+   "id": "search-again",
+   "op": "click",
+   "target": "nb-search",
+   "needs": [
+    "shared-no-copy"
+   ]
+  },
+  {
+   "id": "palette-again",
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000,
+   "needs": [
+    "search-again"
+   ]
+  },
+  {
+   "id": "type-test",
+   "op": "set_value",
+   "target": "palette-input",
+   "value": "TEST TIN",
+   "needs": [
+    "palette-again"
+   ]
+  },
+  {
+   "id": "choose-test",
+   "op": "key",
+   "target": "palette-input",
+   "key": "Enter",
+   "needs": [
+    "type-test"
+   ]
+  },
+  {
+   "id": "test-profile",
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "needs": [
+    "choose-test"
+   ]
+  },
+  {
+   "id": "test-bottom",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-sec-inbox",
+   "dy": 650,
+   "max_steps": 12,
+   "needs": [
+    "test-profile"
+   ]
+  },
+  {
+   "id": "test-no-copy",
+   "op": "assert",
+   "target": "tp-copy-state",
+   "exists": false,
+   "screenshot": true,
+   "needs": [
+    "test-bottom"
+   ]
+  }
+ ]
+}

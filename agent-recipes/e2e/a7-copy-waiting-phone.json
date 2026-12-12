@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "name": "a7-copy-waiting-phone",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "return-to-app",
+   "op": "click",
+   "target": "tp-copy-state-label"
+  },
+  {
+   "id": "waiting-state",
+   "op": "wait_until",
+   "target": "tp-copy-state-words",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": [
+    "return-to-app"
+   ]
+  },
+  {
+   "id": "waiting-button",
+   "op": "assert",
+   "target": "tp-copy-my-tins",
+   "visible": true,
+   "needs": [
+    "waiting-state"
+   ]
+  }
+ ]
+}

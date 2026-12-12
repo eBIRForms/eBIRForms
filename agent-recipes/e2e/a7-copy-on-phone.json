@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "name": "a7-copy-on-phone",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "return-to-app",
+   "op": "click",
+   "target": "tp-copy-state-label"
+  },
+  {
+   "id": "on-words",
+   "op": "wait_until",
+   "target": "tp-copy-state-words",
+   "name": "Copies go to r***@example.com. The attached mail is the BIR's own, as it arrived.",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": [
+    "return-to-app"
+   ]
+  },
+  {
+   "id": "on-button",
+   "op": "assert",
+   "target": "tp-copy-my-tins",
+   "visible": true,
+   "needs": [
+    "on-words"
+   ]
+  }
+ ]
+}

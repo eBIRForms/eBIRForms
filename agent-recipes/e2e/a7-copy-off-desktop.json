@@ -1,0 +1,99 @@
+{
+ "v": 1,
+ "name": "a7-copy-off-desktop",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "search",
+   "op": "click",
+   "target": "sb-search"
+  },
+  {
+   "id": "palette",
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "type-name",
+   "op": "type",
+   "target": "palette-input",
+   "text": "AlphaServices",
+   "needs": [
+    "palette"
+   ]
+  },
+  {
+   "id": "result",
+   "op": "wait_until",
+   "target": "palette-item-0",
+   "timeout_ms": 10000,
+   "needs": [
+    "type-name"
+   ]
+  },
+  {
+   "id": "open-profile",
+   "op": "click",
+   "target": "palette-item-0",
+   "needs": [
+    "result"
+   ]
+  },
+  {
+   "id": "profile",
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "needs": [
+    "open-profile"
+   ]
+  },
+  {
+   "id": "copy-visible",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-copy-state",
+   "dy": 500,
+   "max_steps": 10,
+   "needs": [
+    "profile"
+   ]
+  },
+  {
+   "id": "off-words",
+   "op": "wait_until",
+   "target": "tp-copy-state-words",
+   "name": "No copy goes anywhere. Turn it on and every confirmation the BIR mails for this TIN is copied to an address of yours, with the BIR's mail attached as it arrived.",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": [
+    "copy-visible"
+   ]
+  },
+  {
+   "id": "off-button",
+   "op": "assert",
+   "target": "tp-copy-my-tins",
+   "visible": true
+  },
+  {
+   "id": "open-my-tins",
+   "op": "click",
+   "target": "tp-copy-my-tins",
+   "needs": [
+    "off-words",
+    "off-button"
+   ]
+  },
+  {
+   "id": "browser-wait",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "open-my-tins"
+   ]
+  }
+ ]
+}
