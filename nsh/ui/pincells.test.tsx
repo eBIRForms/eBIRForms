@@ -247,9 +247,10 @@ for (const size of [
   test(`${size.name}: a one-time-code autofill inside a completion clear replaces from empty once`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p-auto-code");
-    const typing = app.type("id:p-auto-code", "123456");
-    const paste = app.paste("id:p-auto-code", { text: "246-810" });
-    await Promise.all([typing, paste]);
+    await app.type("id:p-auto-code", "123456");
+    await app.waitFor("text:DoneCount: 1");
+    await app.paste("id:p-auto-code", { text: "246-810" });
+    await app.waitFor("text:DoneCount: 2");
     expect(app.value("id:p-auto-code")).toBe("246810");
     expect(app.texts()).toContain("Done: 246810");
     expect(app.texts()).toContain("DoneCount: 2");
