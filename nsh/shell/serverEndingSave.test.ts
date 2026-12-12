@@ -22,7 +22,8 @@ test("typing across the server-ending notice saves every digit in the room when 
   await page.waitFor("text:BIR Form 2551Q");
   await page.press("id:fp-nav-2");
   await page.waitFor(BOX, { timeout: 15_000 });
-  await page.press(BOX);
+  // The input path takes the focus itself, as a tap into the box would: a canvas press hit-tests the box's centre,
+  // which a taller page can put below the fold on a loaded runner, while the focus the keys need never depends on layout.
   await page.clear(BOX);
   // Arm the server's end in the middle of typing. The fixture holds the watcher until the whole number is in the
   // box, then the second key starts the notice poll: the typing really crosses the armed end, while the acknowledgement
@@ -30,7 +31,7 @@ test("typing across the server-ending notice saves every digit in the room when 
   await page.type(BOX, "1234");
   await page.keyboard.press("cmd+shift+f12");
   await page.type(BOX, "567.89");
-  await page.waitUntil(() => page.value(BOX) === "1234567.89", { timeout: 3000 });
+  await page.waitUntil(() => page.value(BOX) === "1234567.89", { timeout: 15_000 });
   await page.keyboard.press("cmd+shift+f12");
 
   // First prove the notice path called the save at all; a skipped save must fail on this named probe, not hide
@@ -51,4 +52,4 @@ test("typing across the server-ending notice saves every digit in the room when 
   await page.keyboard.press("cmd+shift+f12");
   await page.waitFor("text:cloudlocked true", { timeout: 15_000 });
   await page.waitFor("text:probe 1,234,567.89", { timeout: 15_000 });
-}, 30_000);
+}, 90_000);

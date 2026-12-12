@@ -562,7 +562,7 @@ for (const size of SIZES) {
   test(`${size.name}: readRef of an untouched focused money box reports nothing`, async () => {
     const app = await open("./masked.fixture.tsx", size.options);
     await app.type("id:m-cb", "");
-    await app.press("id:m-read-cb");
+    await app.keyboard.press("cmd+shift+f10");
     expect(readout(app, "Cb reports:")).toBe("Cb reports: 0");
     expect(readout(app, "Cb:")).toBe("Cb: 2000");
     expect(readout(app, "Cb blurs:")).toBe("Cb blurs: 0");
@@ -572,7 +572,7 @@ for (const size of SIZES) {
     const app = await open("./masked.fixture.tsx", size.options);
     await app.clear("id:m-cb");
     await app.type("id:m-cb", "1.255");
-    await app.press("id:m-read-cb");
+    await app.keyboard.press("cmd+shift+f10");
     expect(readout(app, "Cb reports:")).toBe("Cb reports: 1");
     expect(readout(app, "Cb:")).toBe("Cb: 1.26");
     expect(app.value("id:m-cb")).toBe("1.255");
@@ -583,7 +583,7 @@ for (const size of SIZES) {
     const app = await open("./masked.fixture.tsx", { ...size.options, clock: {} });
     await app.press("id:m-arm-held");
     await app.type("id:m-two", "");
-    await app.press("id:m-read-two");
+    await app.keyboard.press("cmd+shift+f11");
     expect(readout(app, "Two:")).toBe("Two: 3000");
   });
 

@@ -2,10 +2,18 @@
 // count of how often it reported, and a plain box to leave the others for. Tests only; nothing imports it. The readouts are
 // first so a phone-sized window shows them all.
 import type { InputRef } from "nsh";
-import { mount, signal, View } from "nsh";
+import { keymap, mount, signal, View } from "nsh";
 import { AppButton } from "./buttons";
 import { IntInput, MoneyInput, PercentInput, TextField, TinInput } from "./fields";
 import { Text } from "./text";
+
+// The reads must fire while the box keeps the keys: a button press takes the focus (the box blurs and settles
+// before the read), so the chords trigger them instead, as the page's own pre-close save does.
+function ReadChords(props: { cbRead: () => void; twoRead: () => void }) {
+  keymap.bind("cmd+shift+f10", () => props.cbRead(), { when: "always" });
+  keymap.bind("cmd+shift+f11", () => props.twoRead(), { when: "always" });
+  return <View />;
+}
 
 function App() {
   const amount = signal("");
@@ -121,6 +129,7 @@ function App() {
       }} />
       <AppButton label="Unmount cb" size="sm" testID="m-unmount-cb" onPress={() => showCb.set(false)} />
       <AppButton label="Read cb" size="sm" testID="m-read-cb" onPress={() => cbRead?.()} />
+      <ReadChords cbRead={() => cbRead?.()} twoRead={() => twoRead?.()} />
       <AppButton label="Read two" size="sm" testID="m-read-two" onPress={() => twoRead?.()} />
       <MoneyInput
         width={100}

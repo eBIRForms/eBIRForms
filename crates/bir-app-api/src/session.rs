@@ -1278,10 +1278,8 @@ fn wait_for_server_ending_save_inner(
                     .acks
                     .get(&generation)
                     .is_some_and(|acks| acks.contains(watcher));
-                if !answered {
-                    if let Some(watch) = state.watchers.get_mut(watcher) {
-                        watch.suspended = true;
-                    }
+                if !answered && let Some(watch) = state.watchers.get_mut(watcher) {
+                    watch.suspended = true;
                 }
             }
             tracing::warn!(

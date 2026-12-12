@@ -298,6 +298,8 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("cloud_account_session_opened", FirstPinRule::Allow),
     ("cloud_account_session_closed", FirstPinRule::Allow),
     ("cloud_account_server_ended_notice", FirstPinRule::Allow),
+    ("cloud_account_server_ending_notice", FirstPinRule::Allow),
+    ("cloud_account_server_ending_save_done", FirstPinRule::Allow),
     ("welcome_first_time", FirstPinRule::Refuse),
     ("cloud_account_email_start", FirstPinRule::Allow),
     ("cloud_account_email_verify", FirstPinRule::Allow),
