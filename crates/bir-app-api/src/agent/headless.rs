@@ -874,17 +874,33 @@ fn refuse_waiting_posts(mailbox: &AgentMailbox) {
     }
 }
 
+struct CronWorker {
+    stop: bir_core::background_cron::CronStop,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl CronWorker {
+    fn stop_and_join(&mut self) {
+        self.stop.stop();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 fn close_for_account_change(
     host: &Arc<Mutex<Session>>,
     room_slot: &HeadlessRoomSlot,
     shutdown: &std::sync::atomic::AtomicBool,
     mailbox: &AgentMailbox,
+    cron_worker: &mut CronWorker,
 ) {
     close_and_stop(
         host,
         room_slot,
         shutdown,
         mailbox,
+        cron_worker,
         "the signed-in account changed; bir serve has stopped",
     );
 }
@@ -897,6 +913,7 @@ fn close_and_stop(
     room_slot: &HeadlessRoomSlot,
     shutdown: &std::sync::atomic::AtomicBool,
     mailbox: &AgentMailbox,
+    cron_worker: &mut CronWorker,
     final_line: &str,
 ) {
     // 1. bounded wait: the sending keys of THIS room drain. A send holding the old account's
@@ -921,8 +938,10 @@ fn close_and_stop(
     // N14: the line says what already happened, so it prints only now that the close is
     // running and the wait for the in-flight send has ended — never before the 30 s wait.
     eprintln!("{final_line}");
-    // 2. mail and the generic jobs stop with the room.
+    // 2. mail and the generic jobs stop with the room. Join the worker before
+    //    the handles drop: its shutdown is what aborts a detached feed read.
     bir_core::background_cron::request_shutdown();
+    cron_worker.stop_and_join();
     // 3. every handle to the room drops.
     host.lock().expect("host").rebuild();
     *room_slot
@@ -1099,11 +1118,14 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         // and a test's device-folder override is thread-local — pass it down, as the session's
         // own claim threads do. In production there is no override and this is a pass-through.
         let cron_device = bir_core::platform::capture_device_dir_override();
-        thread::spawn(move || {
+        let cron_stop = bir_core::background_cron::CronStop::new();
+        let cron_stop_in_thread = cron_stop.clone();
+        let cron_thread = thread::spawn(move || {
             cron_device.run(|| {
                 if let Ok(rt) = tokio::runtime::Runtime::new() {
                     rt.block_on(async move {
-                        bir_core::background_cron::start_cron_jobs(cron_source).await;
+                        bir_core::background_cron::run_cron_jobs(cron_source, cron_stop_in_thread)
+                            .await;
                     });
                 } else {
                     redacted_eprintln!(
@@ -1112,6 +1134,10 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 }
             });
         });
+        let mut cron_worker = CronWorker {
+            stop: cron_stop,
+            thread: Some(cron_thread),
+        };
         if let Some((owner, _)) = expected_account.as_ref() {
             spawn_revocation_watch(
                 owner.clone(),
@@ -1191,7 +1217,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             // THE RULING: the first refusal from the worker's tick — or right here below —
             // runs the one shared close and the daemon exits.
             if account_close.load(std::sync::atomic::Ordering::SeqCst) {
-                close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
+                close_for_account_change(&host, &room_slot, &shutdown, &mailbox, &mut cron_worker);
                 // N13: an account-change exit is a failure, never a clean zero.
                 return Err(ExitCode::from(3));
             }
@@ -1201,7 +1227,13 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 match process_batch(batch, &host, &account_close, &check) {
                     BatchVerdict::Answered => {}
                     BatchVerdict::RefusedFatal => {
-                        close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
+                        close_for_account_change(
+                            &host,
+                            &room_slot,
+                            &shutdown,
+                            &mailbox,
+                            &mut cron_worker,
+                        );
                         // N13: an account-change exit is a failure, never a clean zero.
                         return Err(ExitCode::from(3));
                     }
@@ -1219,6 +1251,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                                 &room_slot,
                                 &shutdown,
                                 &mailbox,
+                                &mut cron_worker,
                                 "the saved sign-in cannot be read; bir serve has stopped",
                             );
                             return Err(ExitCode::from(4));
