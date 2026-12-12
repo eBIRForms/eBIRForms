@@ -1,0 +1,102 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-2200c-guide",
+  "fingerprint": "fnv1a64:6e51506be7ef24a5",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 75
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 776
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-p2-gr",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 404
+    },
+    {
+      "id": "lit-p2-gr",
+      "ok": true,
+      "elapsed_ms": 232,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a2200c-evidence\\04-guide-2200c\\005-lit-p2-gr.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2147
+    },
+    {
+      "id": "settle-top",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-year",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2331
+    },
+    {
+      "id": "lit-year",
+      "ok": true,
+      "elapsed_ms": 317,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a2200c-evidence\\04-guide-2200c\\009-lit-year.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-tin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4956
+    },
+    {
+      "id": "lit-tin",
+      "ok": true,
+      "elapsed_ms": 390,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a2200c-evidence\\04-guide-2200c\\011-lit-tin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3063
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a2200c-evidence\\04-guide-2200c\\005-lit-p2-gr.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a2200c-evidence\\04-guide-2200c\\009-lit-year.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a2200c-evidence\\04-guide-2200c\\011-lit-tin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 14699
+}
