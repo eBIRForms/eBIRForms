@@ -150,9 +150,111 @@ pub fn match_account_confirmations(
     Ok(report)
 }
 
+/// The readable parts of one raw confirmation email. The raw bytes stay in
+/// the device database unchanged; this structure is only their rendering.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountConfirmationEmailParts {
+    pub subject: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub date: Option<String>,
+    pub body_text: String,
+    pub body_html: Option<String>,
+}
+
+fn one_address(address: &mail_parser::Addr<'_>) -> Option<String> {
+    match (address.name.as_deref(), address.address.as_deref()) {
+        (Some(name), Some(email)) if !name.trim().is_empty() && !email.trim().is_empty() => {
+            Some(format!("{} <{}>", name.trim(), email.trim()))
+        }
+        (_, Some(email)) if !email.trim().is_empty() => Some(email.trim().to_owned()),
+        (Some(name), _) if !name.trim().is_empty() => Some(name.trim().to_owned()),
+        _ => None,
+    }
+}
+
+fn address_line(address: Option<&mail_parser::Address<'_>>) -> Option<String> {
+    let addresses: Vec<String> = match address? {
+        mail_parser::Address::List(list) => list.iter().filter_map(one_address).collect(),
+        mail_parser::Address::Group(groups) => groups
+            .iter()
+            .flat_map(|group| group.addresses.iter())
+            .filter_map(one_address)
+            .collect(),
+    };
+    (!addresses.is_empty()).then(|| addresses.join(", "))
+}
+
+/// Parse the raw RFC 822 mail for display. HTML is sanitized here and again
+/// where it is embedded; text is generated from the HTML only when the mail
+/// carries no text part.
+pub fn parse_account_confirmation_raw(raw: &[u8]) -> Result<AccountConfirmationEmailParts, String> {
+    let parsed = mail_parser::MessageParser::default()
+        .parse(raw)
+        .ok_or_else(|| "The original email could not be read.".to_owned())?;
+    let mut body_text = parsed
+        .body_text(0)
+        .map(|text| text.into_owned())
+        .unwrap_or_default();
+    let body_html = parsed
+        .body_html(0)
+        .map(|html| crate::receipt::sanitized_receipt_html(&html));
+    if body_text.trim().is_empty()
+        && let Some(html) = &body_html
+    {
+        body_text = html2text::from_read(html.as_bytes(), 80).unwrap_or_default();
+    }
+    Ok(AccountConfirmationEmailParts {
+        subject: parsed.subject().map(str::to_owned),
+        from: address_line(parsed.from()),
+        to: address_line(parsed.to()),
+        date: parsed.date().map(|date| date.to_rfc3339()),
+        body_text,
+        body_html,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_mail_parses_headers_and_sanitizes_the_html_for_display() {
+        let raw = concat!(
+            "From: BIR <ebirforms-noreply@bir.gov.ph>\r\n",
+            "To: filer@example.test\r\n",
+            "Subject: Tax Return Receipt Confirmation\r\n",
+            "Date: Fri, 18 Dec 2026 10:30:00 +0800\r\n",
+            "MIME-Version: 1.0\r\n",
+            "Content-Type: text/html; charset=utf-8\r\n",
+            "\r\n",
+            "<p onclick=\"bad()\">File name: x.xml</p><script>bad()</script>",
+        )
+        .as_bytes();
+        let parts = parse_account_confirmation_raw(raw).unwrap();
+        assert_eq!(
+            parts.subject.as_deref(),
+            Some("Tax Return Receipt Confirmation")
+        );
+        assert_eq!(
+            parts.from.as_deref(),
+            Some("BIR <ebirforms-noreply@bir.gov.ph>")
+        );
+        assert_eq!(parts.to.as_deref(), Some("filer@example.test"));
+        let html = parts.body_html.expect("html body");
+        assert!(html.contains("File name"), "{html}");
+        assert!(!html.contains("script"), "{html}");
+        assert!(!html.contains("onclick"), "{html}");
+        assert!(parts.body_text.contains("File name"), "{}", parts.body_text);
+    }
+
+    #[test]
+    fn raw_mail_without_readable_headers_or_body_still_opens_empty() {
+        let parts = parse_account_confirmation_raw(b"\x00\x01\x02").unwrap();
+        assert_eq!(parts.subject, None);
+        assert!(parts.body_text.is_empty());
+        assert_eq!(parts.body_html, None);
+    }
     use crate::db::ReceiptConfirmationOutcome;
     use crate::forms::FilingStatus;
 

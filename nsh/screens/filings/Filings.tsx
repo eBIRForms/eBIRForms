@@ -9,15 +9,16 @@
 // updatedMonth and filedOnly (a dry run is not filed): they replace every filter, once.
 import type { JSX } from "nsh";
 import { computed, signal, untracked, View } from "nsh";
-import type { ReturnRow } from "../../bir";
+import { bir, type AccountConfirmationRow, type ReturnRow } from "../../bir";
 import { app, cancelQueue, openReturn, store } from "../../shell";
+import { errorText } from "../../lib/errors";
 import { BREAK } from "../../theme/tokens";
-import { AppButton, Chip, EmptyRow, Icon, ListGroup, PageHeader, Sheet, Tabs, Text, TextField } from "../../ui";
+import { AppButton, Chip, EmptyRow, Icon, Line, ListGroup, ListRow, PageHeader, Sheet, Tabs, Text, TextField } from "../../ui";
 import { Board } from "./Board";
 import { FilterCombos } from "./FilterCombos";
 import { filters } from "./filters";
 import { LegacyGroup } from "./LegacyGroup";
-import { COLUMNS, columnRows, effectiveTab, type FormIndex, filterRows, monthLabel, newestFirst, plural, presetOf, shownColumns } from "./model";
+import { COLUMNS, columnRows, confirmationLine, confirmationMeta, confirmationTitle, effectiveTab, type FormIndex, filterRows, monthLabel, newestFirst, plural, presetOf, shownColumns } from "./model";
 import { NarrowList } from "./NarrowList";
 
 /** Page width (the main surface less its padding) from which the board shows; under it, the list with tabs. */
@@ -150,6 +151,45 @@ function NarrowBar(props: { all: ReturnRow[]; onFilters: () => void }) {
   );
 }
 
+/** One unmatched confirmation, openable as the taxpayer's record. */
+function AccountConfirmationListRow(props: { row: AccountConfirmationRow; onOpen: (id: string) => void }) {
+  const row = props.row;
+  return (
+    <ListRow
+      testID={`account-confirmation-${row.id}`}
+      accessibilityLabel={`${confirmationTitle(row)}. ${confirmationLine(row)}`}
+      onPress={() => props.onOpen(row.id)}
+    >
+      <View class="min-w-0 flex-1 gap-0.5">
+        <Line testID={`account-confirmation-${row.id}-title`} variant="emph">{confirmationTitle(row)}</Line>
+        <Line variant="meta" tone="fg3">{confirmationMeta(row)}</Line>
+        <Line testID={`account-confirmation-${row.id}-line`} variant="meta" tone="fg2">{confirmationLine(row)}</Line>
+      </View>
+      <Text variant="meta" tone="accent" class="shrink-0">Open</Text>
+    </ListRow>
+  );
+}
+
+/** BIR confirmations the account server holds that no sent return here matched. */
+function AccountConfirmations(props: { rows: AccountConfirmationRow[]; onOpen: (id: string) => void }) {
+  return (
+    <If when={props.rows.length > 0}>
+      <View testID="account-confirmations" class="mt-8 w-full">
+        <View class="w-full flex-row items-center gap-2">
+          <Text testID="account-confirmations-title" variant="title">BIR confirmations not matched</Text>
+          <Chip testID="account-confirmations-count" label={String(props.rows.length)} />
+        </View>
+        <Text variant="meta" tone="fg2" class="mt-1 mb-3">Open one to keep its original email on this device.</Text>
+        <ListGroup testID="account-confirmations-list">
+          <Each of={props.rows} key={(row) => row.id}>
+            {(row) => <AccountConfirmationListRow row={row()} onOpen={props.onOpen} />}
+          </Each>
+        </ListGroup>
+      </View>
+    </If>
+  );
+}
+
 /** The returns of the saved and filed lists, the filters and the two actions of a card. */
 export function Filings(): JSX.Element {
   // A navigation preset, once per navigation: Back to this page hands over the same params object and applies nothing.
@@ -161,6 +201,13 @@ export function Filings(): JSX.Element {
   // The form library's index names each form's frequency and title; it is not read while there is nothing to name.
   const index = computed<FormIndex>(() => (all().length ? store.screenIndex() : []));
   const rows = computed(() => filterRows(all(), index(), filters.values()));
+  const confirmations = computed<AccountConfirmationRow[]>(() => (app.isFresh() ? [] : store.accountConfirmations().filter((row) => store.canSee(row.tin.replace(/\D/g, "").slice(0, 9)))));
+  const openConfirmation = (id: string) => {
+    void store
+      .writeAsync("fetch_account_confirmation", id)
+      .then(() => bir.open_account_confirmation(id))
+      .catch((error) => app.toast(errorText(error), "triangle-alert"));
+  };
   // The frame pads the page 16 each side under 640 points of main surface, 32 from there (Shell.tsx ViewFrame).
   const pad = () => (app.layout.mainWidth() < BREAK.narrowContent ? 16 : 32);
   const column = () => Math.max(200, app.layout.mainWidth() - pad() * 2);
@@ -194,7 +241,7 @@ export function Filings(): JSX.Element {
       <If when={all().length > 0} else={<Empty />}>
         <If when={wide()}>
           <If when={rows().length > 0} else={<NoMatch />}>
-            <Board rows={rows()} columns={cols()} index={index()} onOpen={open} onCancel={cancel} />
+            <Board rows={rows()} columns={cols()} index={index()} onOpen={open} onCancel={cancel} onOpenConfirmation={openConfirmation} />
           </If>
         </If>
         <If when={!wide()}>
@@ -209,10 +256,11 @@ export function Filings(): JSX.Element {
             </If>
           </View>
           <If when={rows().length > 0} else={<NoMatch />}>
-            <NarrowList rows={rows()} tab={tab()} index={index()} onOpen={open} onCancel={cancel} />
+            <NarrowList rows={rows()} tab={tab()} index={index()} onOpen={open} onCancel={cancel} onOpenConfirmation={openConfirmation} />
           </If>
         </If>
       </If>
+      <AccountConfirmations rows={confirmations()} onOpen={openConfirmation} />
       {/* What was filed in the old program is not one of this app's returns: no status, no card, nothing filters it. It shows while nothing is narrowed. */}
       <If when={!filters.active(all()) && (wide() || tab() === "all")}>
         <LegacyGroup wide={wide()} />

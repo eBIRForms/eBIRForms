@@ -14,6 +14,7 @@ export interface NarrowListProps {
   index: FormIndex;
   onOpen: (row: ReturnRow) => void;
   onCancel: (row: ReturnRow) => void;
+  onOpenConfirmation: (id: string) => void;
 }
 
 /** The returns of the chosen tab, newest change first. */
@@ -34,7 +35,7 @@ export function NarrowList(props: NarrowListProps) {
         }
       >
         <Each of={shown()} key={(r) => r.id}>
-          {(r) => <ReturnCard row={r()} index={props.index} column={column()?.title ?? null} onOpen={props.onOpen} onCancel={props.onCancel} />}
+          {(r) => <ReturnCard row={r()} index={props.index} column={column()?.title ?? null} onOpen={props.onOpen} onCancel={props.onCancel} onOpenConfirmation={props.onOpenConfirmation} />}
         </Each>
       </If>
     </View>

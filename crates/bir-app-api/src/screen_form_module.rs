@@ -138,6 +138,8 @@ export interface ScreenFormOpened {
     confirmed_at: string | null;
     /** What the page says about the stored return's send (refused, held, waiting, needs attention, sent ...); null for a sample, a new return, and where the status says it all. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation?: AccountConfirmationRow | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -3917,6 +3919,20 @@ fn open_screen_form(
         }),
         _ => Value::Null,
     };
+    let account_confirmation = match draft["id"].as_i64() {
+        Some(id) if !sample => with_database(|db| {
+            crate::account_confirmations_module::confirmation_json_for_draft_id(db, id)
+                .map_err(|error| host_error(error.to_string()))
+        })
+        .unwrap_or_else(|error| {
+            tracing::warn!(
+                "{code}: reading the account confirmation failed: {}",
+                error.message()
+            );
+            Value::Null
+        }),
+        _ => Value::Null,
+    };
     Ok(async move {
         let mut opened = on_large_stack(move || {
             opened_json(kind, year, period, draft, from_profile, build, checked)
@@ -3931,6 +3947,7 @@ fn open_screen_form(
         opened["profile_updates"] = json!(followed);
         opened["notes"] = json!(notes);
         opened["send"] = send;
+        opened["account_confirmation"] = account_confirmation;
         for (field, value) in carried {
             opened[field] = value;
         }

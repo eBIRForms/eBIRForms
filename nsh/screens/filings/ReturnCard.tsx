@@ -5,7 +5,7 @@ import { View } from "nsh";
 import type { ReturnRow } from "../../bir";
 import { statusChipName, statusWord } from "../../lib/statusWord";
 import { AppButton, Chip, Line, PressCard, StatusChip, Text } from "../../ui";
-import { cardLabel, dateLine, type FormIndex, namedBranch, returnTitle, sendChip } from "./model";
+import { cardLabel, dateLine, type FormIndex, namedBranch, returnConfirmationLine, returnTitle, sendChip } from "./model";
 
 /** Props of ReturnCard. */
 export interface ReturnCardProps {
@@ -15,6 +15,7 @@ export interface ReturnCardProps {
   column: string | null;
   onOpen: (row: ReturnRow) => void;
   onCancel: (row: ReturnRow) => void;
+  onOpenConfirmation: (id: string) => void;
 }
 
 /** A return as a card. */
@@ -40,6 +41,22 @@ export function ReturnCard(props: ReturnCardProps) {
             <Line testID={`return-${props.row.id}-send-reason`} variant="meta" tone="fg2" class="flex-1">{chip().line}</Line>
           </View>
         )}
+      </If>
+      <If when={returnConfirmationLine(props.row)}>
+        <View testID={`return-${props.row.id}-account-confirmation`} class="w-full gap-1.5">
+          <Line testID={`return-${props.row.id}-account-confirmation-line`} variant="meta" tone="fg2">{returnConfirmationLine(props.row)}</Line>
+          <If when={props.row.account_confirmation?.id}>
+            <View class="flex-row">
+              <AppButton
+                testID={`return-${props.row.id}-open-confirmation`}
+                label="Open confirmation"
+                variant="ghost"
+                size="sm"
+                onPress={() => props.row.account_confirmation && props.onOpenConfirmation(props.row.account_confirmation.id)}
+              />
+            </View>
+          </If>
+        </View>
       </If>
       <View testID={`return-${props.row.id}-meta`} class="w-full flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <Text variant="cap" tone="fg3" class="shrink-0">{dateLine(props.row)}</Text>
