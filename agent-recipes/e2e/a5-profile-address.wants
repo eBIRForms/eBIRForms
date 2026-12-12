@@ -1,0 +1,15 @@
+# #1243 A5: the signed-in account's pull seeded the profile; its row carries the TIN's Buwiz
+# address (the mock's TIN_MAIL is on). The profile shows it read-only with its one plain sentence,
+# then the person types their own email into Address and contact (it is theirs, never the Buwiz one).
+click setup-solo
+wait_until frame --timeout-ms 20000
+wait_until home-tp-000222333 --timeout-ms 20000
+click home-tp-000222333
+wait_until tp-confirmation-email --timeout-ms 20000
+assert tp-confirmation-email name=000222333@buwiz.com --screenshot
+assert tp-confirmation-email-note name="The BIR's confirmations for this TIN's returns arrive at this address."
+click tp-sec-address-edit
+wait_until tp-address-email --timeout-ms 5000
+type tp-address-email filer@example.test
+click tp-address-save
+wait_until tp-address-save --absent --timeout-ms 5000

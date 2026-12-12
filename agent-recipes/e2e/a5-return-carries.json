@@ -1,0 +1,63 @@
+{
+ "v": 1,
+ "name": "a5-return-carries",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "tp-new-return"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "new-return-2551Q",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s3",
+   "op": "click",
+   "target": "new-return-2551Q"
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "new-return-open"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "nav-part1",
+   "op": "click",
+   "target": "fp-nav-1"
+  },
+  {
+   "id": "scroll-to-email",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 500
+  },
+  {
+   "id": "unfold-profile-group",
+   "op": "click",
+   "target": "fp-profile-1"
+  },
+  {
+   "id": "s7",
+   "op": "wait_until",
+   "target": "fp-txtEmail#occurrence-1",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s8",
+   "op": "assert",
+   "target": "fp-txtEmail#occurrence-1",
+   "screenshot": true,
+   "name": "Email: 000222333@buwiz.com, from tax profile"
+  }
+ ]
+}

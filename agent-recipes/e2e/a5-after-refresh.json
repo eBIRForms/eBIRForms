@@ -1,0 +1,117 @@
+{
+ "v": 1,
+ "name": "a5-after-refresh",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "still-on-form",
+   "op": "assert",
+   "target": "form-page"
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "lock",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "frame",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "home-row",
+   "op": "wait_until",
+   "target": "home-tp-000222333",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "open-tp",
+   "op": "click",
+   "target": "home-tp-000222333"
+  },
+  {
+   "id": "address-sec",
+   "op": "wait_until",
+   "target": "tp-sec-address",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "no-buwiz",
+   "op": "assert",
+   "target": "tp-confirmation-email",
+   "exists": false,
+   "screenshot": true
+  },
+  {
+   "id": "nb-new",
+   "op": "click",
+   "target": "tp-new-return"
+  },
+  {
+   "id": "nr-2551q",
+   "op": "wait_until",
+   "target": "new-return-2551Q",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "nr-pick",
+   "op": "click",
+   "target": "new-return-2551Q"
+  },
+  {
+   "id": "nr-open",
+   "op": "click",
+   "target": "new-return-open"
+  },
+  {
+   "id": "form",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "nav-part1",
+   "op": "click",
+   "target": "fp-nav-1"
+  },
+  {
+   "id": "scroll-to-email",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 500
+  },
+  {
+   "id": "unfold-profile-group",
+   "op": "click",
+   "target": "fp-profile-1"
+  },
+  {
+   "id": "email-there",
+   "op": "wait_until",
+   "target": "fp-txtEmail#occurrence-1",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "email-own",
+   "op": "assert",
+   "target": "fp-txtEmail#occurrence-1",
+   "screenshot": true,
+   "name": "Email: filer@example.test, from tax profile"
+  }
+ ],
+ "params": [
+  "owner_pin"
+ ]
+}
