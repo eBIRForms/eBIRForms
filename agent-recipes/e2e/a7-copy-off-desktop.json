@@ -5,41 +5,9 @@
  "params": [],
  "steps": [
   {
-   "id": "search",
-   "op": "click",
-   "target": "sb-search"
-  },
-  {
-   "id": "palette",
-   "op": "wait_until",
-   "target": "palette-input",
-   "timeout_ms": 10000
-  },
-  {
-   "id": "type-name",
-   "op": "type",
-   "target": "palette-input",
-   "text": "AlphaServices",
-   "needs": [
-    "palette"
-   ]
-  },
-  {
-   "id": "result",
-   "op": "wait_until",
-   "target": "palette-item-0",
-   "timeout_ms": 10000,
-   "needs": [
-    "type-name"
-   ]
-  },
-  {
    "id": "open-profile",
    "op": "click",
-   "target": "palette-item-0",
-   "needs": [
-    "result"
-   ]
+   "target": "home-tp-000222333"
   },
   {
    "id": "profile",

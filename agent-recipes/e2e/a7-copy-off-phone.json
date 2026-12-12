@@ -5,33 +5,9 @@
  "params": [],
  "steps": [
   {
-   "id": "search",
+   "id": "open-profile",
    "op": "click",
-   "target": "nb-search"
-  },
-  {
-   "id": "palette",
-   "op": "wait_until",
-   "target": "palette-input",
-   "timeout_ms": 10000
-  },
-  {
-   "id": "type-name",
-   "op": "set_value",
-   "target": "palette-input",
-   "value": "AlphaServices",
-   "needs": [
-    "palette"
-   ]
-  },
-  {
-   "id": "choose",
-   "op": "key",
-   "target": "palette-input",
-   "key": "Enter",
-   "needs": [
-    "type-name"
-   ]
+   "target": "home-tp-000222333"
   },
   {
    "id": "profile",
@@ -39,7 +15,7 @@
    "target": "tp-page-profile",
    "timeout_ms": 10000,
    "needs": [
-    "choose"
+    "open-profile"
    ]
   },
   {
@@ -47,8 +23,8 @@
    "op": "scroll_until",
    "target": "main-scroll",
    "until": "tp-copy-state",
-   "dy": 650,
-   "max_steps": 12,
+   "dy": 500,
+   "max_steps": 10,
    "needs": [
     "profile"
    ]

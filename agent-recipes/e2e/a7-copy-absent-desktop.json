@@ -5,41 +5,9 @@
  "params": [],
  "steps": [
   {
-   "id": "search",
+   "id": "shared-open",
    "op": "click",
-   "target": "sb-search"
-  },
-  {
-   "id": "palette",
-   "op": "wait_until",
-   "target": "palette-input",
-   "timeout_ms": 10000
-  },
-  {
-   "id": "type-shared",
-   "op": "type",
-   "target": "palette-input",
-   "text": "SharedServices",
-   "needs": [
-    "palette"
-   ]
-  },
-  {
-   "id": "shared-result",
-   "op": "wait_until",
-   "target": "palette-item-0",
-   "timeout_ms": 10000,
-   "needs": [
-    "type-shared"
-   ]
-  },
-  {
-   "id": "open-shared",
-   "op": "click",
-   "target": "palette-item-0",
-   "needs": [
-    "shared-result"
-   ]
+   "target": "home-tp-000444555"
   },
   {
    "id": "shared-profile",
@@ -47,7 +15,7 @@
    "target": "tp-page-profile",
    "timeout_ms": 10000,
    "needs": [
-    "open-shared"
+    "shared-open"
    ]
   },
   {
@@ -56,7 +24,7 @@
    "target": "main-scroll",
    "until": "tp-sec-inbox",
    "dy": 500,
-   "max_steps": 10,
+   "max_steps": 12,
    "needs": [
     "shared-profile"
    ]
@@ -72,47 +40,9 @@
    ]
   },
   {
-   "id": "search-again",
+   "id": "test-open",
    "op": "click",
-   "target": "sb-search",
-   "needs": [
-    "shared-no-copy"
-   ]
-  },
-  {
-   "id": "palette-again",
-   "op": "wait_until",
-   "target": "palette-input",
-   "timeout_ms": 10000,
-   "needs": [
-    "search-again"
-   ]
-  },
-  {
-   "id": "type-test",
-   "op": "type",
-   "target": "palette-input",
-   "text": "TEST TIN",
-   "needs": [
-    "palette-again"
-   ]
-  },
-  {
-   "id": "test-result",
-   "op": "wait_until",
-   "target": "palette-item-0",
-   "timeout_ms": 10000,
-   "needs": [
-    "type-test"
-   ]
-  },
-  {
-   "id": "open-test",
-   "op": "click",
-   "target": "palette-item-0",
-   "needs": [
-    "test-result"
-   ]
+   "target": "home-tp-000000000"
   },
   {
    "id": "test-profile",
@@ -120,7 +50,7 @@
    "target": "tp-page-profile",
    "timeout_ms": 10000,
    "needs": [
-    "open-test"
+    "test-open"
    ]
   },
   {
@@ -129,7 +59,7 @@
    "target": "main-scroll",
    "until": "tp-sec-inbox",
    "dy": 500,
-   "max_steps": 10,
+   "max_steps": 12,
    "needs": [
     "test-profile"
    ]
