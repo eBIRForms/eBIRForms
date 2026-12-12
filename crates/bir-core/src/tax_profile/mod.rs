@@ -151,12 +151,31 @@ pub struct BranchName {
 impl_pii_format!(BranchName, tin, name);
 
 /// `taxpayers.data_json`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct TaxpayerData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub birth_date: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grouping_review: Option<GroupingReview>,
+    /// Existing rooms predate the marker; their type was chosen by the user,
+    /// so absence reads as confirmed. Account-synced rows without a server
+    /// type write false until the person chooses the type.
+    #[serde(default = "taxpayer_type_confirmed_default")]
+    pub taxpayer_type_confirmed: bool,
+}
+
+impl Default for TaxpayerData {
+    fn default() -> Self {
+        Self {
+            birth_date: None,
+            grouping_review: None,
+            taxpayer_type_confirmed: true,
+        }
+    }
+}
+
+fn taxpayer_type_confirmed_default() -> bool {
+    true
 }
 
 #[derive(Clone, PartialEq)]
@@ -164,6 +183,10 @@ pub struct Taxpayer {
     pub tin_root: String,
     pub name: String,
     pub taxpayer_type: TaxpayerType,
+    /// False only for an account-synced placeholder type the person has not
+    /// confirmed on this device. `taxpayer_type` is then only a storage
+    /// placeholder and must not offer forms or Activate.
+    pub taxpayer_type_confirmed: bool,
     pub birth_date: Option<NaiveDate>,
     pub grouping_review: Option<GroupingReview>,
     pub created_at: String,

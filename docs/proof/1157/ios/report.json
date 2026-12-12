@@ -1,0 +1,125 @@
+{
+ "suite": "verify-tin-create",
+ "target": "ios",
+ "started": "20261211-032106",
+ "out": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5",
+ "cli_version": "0.6.0",
+ "app_commit": "7a93c2d5",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261211-032106-815ded22",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261211-032106-815ded22/rooms/27088b2e20e53729a0119360df01dc29/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 11886,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1656,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/02-setup-start/recording.mp4"
+  },
+  {
+   "name": "verify-fill",
+   "status": "pass",
+   "ms": 25240,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-fill-phone.json",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/recording.mp4"
+  },
+  {
+   "name": "verify-start",
+   "status": "pass",
+   "ms": 1220,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-phone-empty.json",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/04-verify-start/recording.mp4"
+  },
+  {
+   "name": "verify-tin-paper",
+   "status": "pass",
+   "ms": 1113,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-data-paper-tin.json",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/05-verify-tin-paper/recording.mp4"
+  },
+  {
+   "name": "verify-partial",
+   "status": "pass",
+   "ms": 7485,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-phone-partial.json",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/recording.mp4"
+  },
+  {
+   "name": "verify-tin-paper-after-switch",
+   "status": "pass",
+   "ms": 1109,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-data-paper-tin.json",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/07-verify-tin-paper-after-switch/recording.mp4"
+  },
+  {
+   "name": "verify-selfie-paper",
+   "status": "pass",
+   "ms": 1117,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-data-paper-selfie.json",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/08-verify-selfie-paper/recording.mp4"
+  },
+  {
+   "name": "verify-create-review",
+   "status": "pass",
+   "ms": 1866,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-create-review.json",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/09-verify-create-review/recording.mp4"
+  },
+  {
+   "name": "verify-needs-fix",
+   "status": "pass",
+   "ms": 1131,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-data-needs-fix.json",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/10-verify-needs-fix/recording.mp4"
+  },
+  {
+   "name": "verify-fix-card",
+   "status": "pass",
+   "ms": 2353,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-fix-card.json",
+   "video": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/recording.mp4"
+  }
+ ]
+}

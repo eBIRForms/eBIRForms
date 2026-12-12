@@ -198,6 +198,22 @@ class RealSuitesTests(unittest.TestCase):
             problems = "\n".join(E2E.check_suite(suite, accounts="bypass"))
             self.assertIn("bad.json", problems)
 
+    def test_mock_seed_tins_validate_in_the_static_mode_too(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "here.wants", "wait_until frame\n")
+            path = write(folder, "s.json", json.dumps({
+                "v": 1,
+                "mock_seed_tins": [["account-a@example.com", "000-222-333-00000", "AlphaServices"]],
+                "recipes": [{"name": "a", "file": "here.wants", "accounts": "mock"}],
+            }))
+            suite = E2E.load_suite(str(path))
+            self.assertEqual(E2E.check_suite(suite), [])
+
+            bad = dict(suite)
+            bad["mock_seed_tins"] = [["account-a@example.com", "000-222-333-00000", "Alpha Services"]]
+            problems = "\n".join(E2E.check_suite(bad))
+            self.assertIn('suite "mock_seed_tins" is a list', problems)
+
 
 class VersionTests(unittest.TestCase):
     def test_versions_compare_as_numbers(self):
@@ -644,8 +660,9 @@ class SafetyTests(unittest.TestCase):
         # guard runs before the launch, after every env change the mode logic makes.
         self.assertIn("test-guard-keep-agent.txt", recipe)
         self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index("source scripts/dotenv-skip-guard.sh"))
-        self.assertIn('keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"', recipe)
-        self.assertLess(recipe.index('keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"'), recipe.index("source scripts/dotenv-skip-guard.sh"))
+        self.assertIn('keep="$keep BUWIZ_TRUST_KEYS"', recipe)
+        self.assertIn('keep="$keep BUWIZ_RELAY_SEND"', recipe)
+        self.assertLess(recipe.index('keep="$keep BUWIZ_TRUST_KEYS"'), recipe.index("source scripts/dotenv-skip-guard.sh"))
         launch = 'exec "${NSH_RUN[@]}" nsh run --target'
         self.assertIn(launch, recipe)
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index(launch))
@@ -702,8 +719,9 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
         self.assertIn("test-guard-keep-agent.txt", recipe)
         self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
-        self.assertIn("$keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS')", recipe)
-        self.assertLess(recipe.index("$keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS')"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
+        self.assertIn("$keep += @('BUWIZ_TRUST_KEYS')", recipe)
+        self.assertIn("$keep += @('BUWIZ_RELAY_SEND')", recipe)
+        self.assertLess(recipe.index("$keep += @('BUWIZ_TRUST_KEYS')"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
         self.assertLess(recipe.index(". ./scripts/test-guard-prologue.ps1"), recipe.index("nsh run --target"))
         self.assertIn("if ($env:BIR_AUTH_BYPASS)", recipe)
         names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")
@@ -899,6 +917,38 @@ class AccountsMockTests(unittest.TestCase):
                                    popen=popen, answers=answers, sleep=lambda seconds: None,
                                    state_dir="/tmp/mock-state")
         self.assertEqual(calls[0][0][-2:], ["--state", "/tmp/mock-state"])
+
+    def test_the_mock_start_appends_seeded_tins_when_given(self):
+        class FakeProcess:
+            pid = 4321
+            returncode = None
+
+            def poll(self):
+                return None
+
+        calls = []
+
+        def popen(command, **kwargs):
+            calls.append((command, kwargs))
+            return FakeProcess()
+
+        with tempfile.TemporaryDirectory() as folder:
+            answers_seen = []
+
+            def answers(addr):
+                answers_seen.append(addr)
+                if len(answers_seen) == 1:
+                    return False
+                (Path(folder) / "mock-account.log").write_text(
+                    "[mock-account] listening on http://127.0.0.1:3008 (auto-approve: true)\n",
+                    encoding="utf-8")
+                return True
+
+            log = E2E.RunLog(None, echo=False)
+            E2E.start_mock_account("just", {"PATH": "/bin"}, Path(folder), log, timeout_s=5,
+                                   popen=popen, answers=answers, sleep=lambda seconds: None,
+                                   seed_tins=[["account-a@example.com", "000-222-333-00000", "AlphaServices"]])
+        self.assertEqual(calls[0][0][-4:], ["--seed-tin", "account-a@example.com", "000-222-333-00000", "AlphaServices"])
 
     def test_a_mock_that_ends_before_listening_is_loud(self):
         class Ended:
@@ -1872,9 +1922,9 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn("BUWIZ_RELAY_SEND", skipped)
         self.assertIn("BUWIZ_TRUST_KEYS", skipped)
 
-    def test_ordinary_mock_launch_env_removes_an_inherited_trust_key(self):
+    def test_ordinary_mock_launch_env_pins_the_test_trust_key_without_enabling_sends(self):
         env = E2E.launch_env({"BUWIZ_TRUST_KEYS": "inherited"}, "tok", "127.0.0.1:1", accounts="mock")
-        self.assertNotIn("BUWIZ_TRUST_KEYS", env)
+        self.assertEqual(env["BUWIZ_TRUST_KEYS"], E2E.MOCK_TRUST_KEY)
         self.assertNotIn("BUWIZ_RELAY_SEND", env)
         self.assertIn("BUWIZ_TRUST_KEYS", E2E.dotenv_skip_keys(env[E2E.DOTENV_SKIP]))
 
@@ -3077,6 +3127,41 @@ class FileTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in folder.iterdir()), [
                 "buwiz-cloud-account.json", "buwiz-pending-sign-in.json", "e2e.db.buwiz-cloud-account.json",
                 "e2e.db.buwiz-pending-sign-in.json", "receipt.json"])
+
+    def test_files_other_programs_wrote_carry_no_machine_home(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            home = folder / "machine-home"
+            evidence = home / "evidence"
+            evidence.mkdir(parents=True)
+            receipt = write(folder, "receipt.json", json.dumps({"screenshot": {"path": str(evidence / "shot.png")}}))
+            with mock.patch.object(E2E.Path, "home", return_value=home):
+                E2E.redact_file(receipt, E2E.RunLog(None, echo=False))
+                suffix = os.sep + "evidence" + os.sep + "shot.png"
+                self.assertEqual(E2E.portable_home_text(str(evidence / "shot.png")),
+                                 ("%USERPROFILE%" if os.name == "nt" else "$HOME") + suffix)
+            self.assertNotIn(str(home), receipt.read_text(encoding="utf-8"))
+            self.assertIn(("USERPROFILE" if os.name == "nt" else "HOME"), receipt.read_text(encoding="utf-8"))
+
+    def test_report_json_carries_no_machine_home_and_report_md_keeps_relative_links(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            home = folder / "machine-home"
+            out = home / "evidence" / "run"
+            shot = out / "01-a" / "failure.png"
+            shot.parent.mkdir(parents=True)
+            shot.write_bytes(b"png")
+            header = {"suite": "smoke", "target": "macos", "features": ["press"], "out": str(out)}
+            results = [{"name": "a", "status": "fail", "ms": 1, "error": f"see {out}", "screenshot": str(shot)}]
+            with mock.patch.object(E2E.Path, "home", return_value=home):
+                E2E.write_report(out, header, results)
+            replacement = "%USERPROFILE%" if os.name == "nt" else "$HOME"
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["out"], replacement + os.sep + "evidence" + os.sep + "run")
+            self.assertEqual(report["recipes"][0]["screenshot"],
+                             replacement + os.sep + "evidence" + os.sep + "run" + os.sep + "01-a" + os.sep + "failure.png")
+            self.assertIn("[screenshot](01-a/failure.png)", (out / "report.md").read_text(encoding="utf-8"))
+            self.assertNotIn(str(home), (out / "report.md").read_text(encoding="utf-8"))
 
     def test_the_mock_scratch_folder_takes_the_device_store_with_it(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -564,9 +564,11 @@ dependencies = [
  "bir-host-shim",
  "bir-print",
  "chrono",
+ "data-encoding",
  "futures",
  "gpui-agent 0.5.0",
  "libc",
+ "qrcodegen",
  "reqwest",
  "rusqlite",
  "serde",
@@ -4717,6 +4719,7 @@ dependencies = [
  "log",
  "lopdf",
  "nsh-core",
+ "nsh-extra",
  "nsh-global-menu",
  "nsh-gpui-agent",
  "nsh-gpui-agent-android",
@@ -4860,6 +4863,26 @@ dependencies = [
  "wgpu",
  "windows 0.62.2",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "nsh-extra"
+version = "0.8.1"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "libc",
+ "log",
+ "ndk-context",
+ "nsh-core",
+ "nsh-platform-android",
+ "nsh-platform-apple",
+ "nsh-platform-ios",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "objc2-ui-kit",
+ "tokio",
 ]
 
 [[package]]
@@ -10929,10 +10952,6 @@ dependencies = [
 
 [[patch.unused]]
 name = "nsh-bundler"
-version = "0.8.1"
-
-[[patch.unused]]
-name = "nsh-extra"
 version = "0.8.1"
 
 [[patch.unused]]
