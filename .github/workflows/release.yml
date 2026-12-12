@@ -97,6 +97,8 @@ jobs:
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
 
       - name: Check out formgen scripts from buwiz-forms-html
         uses: actions/checkout@v4
