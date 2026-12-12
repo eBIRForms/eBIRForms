@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-1604c-suite",
+ "target": "windows",
+ "started": "20261212-001404",
+ "out": "<home>\\proof-logs\\zip1151\\a1604c-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "704206f5",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1604c",
+   "status": "pass",
+   "ms": 242,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-1604c",
+   "status": "pass",
+   "ms": 10882,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1604c-fill.json"
+  },
+  {
+   "name": "sheet-1604c",
+   "status": "pass",
+   "ms": 3771,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1604c-sheet.json"
+  },
+  {
+   "name": "guide-1604c",
+   "status": "pass",
+   "ms": 22135,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1604c-guide.json"
+  }
+ ]
+}
