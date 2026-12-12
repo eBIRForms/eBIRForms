@@ -28,6 +28,8 @@ interface Params {
   show?: "setting" | "update";
   firstRun?: boolean;
   database?: string;
+  /** true: the session is a taxpayer client once the frame is up (the owner-only surfaces hide). */
+  client?: boolean;
 }
 
 // A start route that opens the library, a form or the palette builds every form's schema in the frame's first render (the host does it lazily,
@@ -70,6 +72,14 @@ function Demo() {
       untracked(() => {
         store.forget("returns:filed");
         store.read("returns:filed", () => FILED, []);
+      });
+    });
+  }
+  if (p.client) {
+    effect(() => {
+      if (!app.booted()) return;
+      untracked(() => {
+        if (!app.isClientSession()) app.startSession({ kind: "taxpayer", root: "000123453" });
       });
     });
   }
