@@ -72,3 +72,12 @@ All 3 pairs (`940x1100`) were inspected at full size cell by cell (rules, grey b
 - Amounts Part II (Items 18B–19): ![0619F amounts 18B-19 400%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f93fde5355d9e057275aa22a79f04459a5231495/docs/proof/1182/crop-amounts-2.png)
 
 Inspection of all five 400% crops: every digit sits in the matching group, none under a separator, no extra ticks, no missing ticks or digits.
+
+## Multi-line field layout (#1202)
+
+Merged `origin/feat/canvas-field-lines` (#1202) and re-ran `canvas-0619f-suite` (4/4 pass). BIR Form 0619F has no editable free-text box ≥ 15.55pt that can hold a multi-line value:
+
+- Item 5 Tax Type Code (`frm0619F:txtTaxTypeCode`, `p1c20`, `20.16pt`): fixed two-option select (`WB` or `WF` in `forms/forms-schema.json`), so it never holds a multi-line value.
+- Tax Agent Accreditation No. (`txtTaxAgentNo`, `p1c105`, `19.47pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (`0619F.txtTaxAgentNo`), filed blank, so it never holds a multi-line value.
+- Date of Issue (`txtDateIssue`, `p1c107`, `19.47pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (`0619F.txtDateIssue`), filed blank, so it never holds a multi-line value.
+- Date of Expiry (`txtDateExpiry`, `p1c109`, `19.95pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (`0619F.txtDateExpiry`), filed blank, so it never holds a multi-line value.
