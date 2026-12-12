@@ -199,6 +199,72 @@ fn jti_from_stored_receipt(compact: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn save_state_with(
+    conn: &rusqlite::Connection,
+    state: &AccountConfirmationFeedState,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "INSERT OR REPLACE INTO account_confirmation_feed_state
+            (server_url, account_key, newest_stored_at, last_completed_at,
+             walk_in_progress, walk_cursor, walk_floor_stored_at,
+             walk_max_stored_at, retry_after_unix, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            state.server_url,
+            state.account_key,
+            state.newest_stored_at,
+            state.last_completed_at,
+            state.walk_in_progress as i64,
+            state.walk_cursor,
+            state.walk_floor_stored_at,
+            state.walk_max_stored_at,
+            state.retry_after_unix,
+            chrono::Utc::now().to_rfc3339(),
+        ],
+    )?;
+    Ok(())
+}
+
+fn insert_confirmation_with(
+    conn: &rusqlite::Connection,
+    server_url: &str,
+    account_key: &str,
+    item: &bir_submit::BirConfirmation,
+) -> Result<bool, rusqlite::Error> {
+    let match_state = if item.sent_through_share {
+        "shared"
+    } else if item.ticket.is_none() {
+        "unmatched"
+    } else {
+        "pending"
+    };
+    let changes = conn.execute(
+        "INSERT OR IGNORE INTO account_confirmations
+            (server_url, account_key, id, profile_id, tin, file_name, form_type,
+             period, bir_received_at, received_at, stored_at, size_bytes, ticket,
+             sent_through_share, match_state)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+        params![
+            server_url,
+            account_key,
+            item.id,
+            item.profile_id,
+            item.tin,
+            item.file_name,
+            item.form_type,
+            item.period,
+            item.bir_received_at,
+            item.received_at,
+            item.stored_at,
+            item.size_bytes as i64,
+            item.ticket,
+            item.sent_through_share as i64,
+            match_state,
+        ],
+    )?;
+    Ok(changes > 0)
+}
+
 impl Database {
     /// Every waiting relay send, keyed by the plaintext jti written at send
     /// completion or by the already verified receipt payload on older rows.
@@ -270,25 +336,23 @@ impl Database {
         &self,
         state: &AccountConfirmationFeedState,
     ) -> Result<(), DbError> {
-        self.conn.execute(
-            "INSERT OR REPLACE INTO account_confirmation_feed_state
-                (server_url, account_key, newest_stored_at, last_completed_at,
-                 walk_in_progress, walk_cursor, walk_floor_stored_at,
-                 walk_max_stored_at, retry_after_unix, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![
-                state.server_url,
-                state.account_key,
-                state.newest_stored_at,
-                state.last_completed_at,
-                state.walk_in_progress as i64,
-                state.walk_cursor,
-                state.walk_floor_stored_at,
-                state.walk_max_stored_at,
-                state.retry_after_unix,
-                chrono::Utc::now().to_rfc3339(),
-            ],
-        )?;
+        save_state_with(&self.conn, state)?;
+        Ok(())
+    }
+
+    /// Store one fetched page and the walk position after it in one commit.
+    /// A crash lands before or after the page, never between the rows and the cursor.
+    pub fn store_account_confirmation_page(
+        &self,
+        state: &AccountConfirmationFeedState,
+        items: &[bir_submit::BirConfirmation],
+    ) -> Result<(), DbError> {
+        let tx = self.conn.unchecked_transaction()?;
+        for item in items {
+            insert_confirmation_with(&tx, &state.server_url, &state.account_key, item)?;
+        }
+        save_state_with(&tx, state)?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -300,38 +364,7 @@ impl Database {
         account_key: &str,
         item: &bir_submit::BirConfirmation,
     ) -> Result<bool, DbError> {
-        let match_state = if item.sent_through_share {
-            "shared"
-        } else if item.ticket.is_none() {
-            "unmatched"
-        } else {
-            "pending"
-        };
-        let changes = self.conn.execute(
-            "INSERT OR IGNORE INTO account_confirmations
-                (server_url, account_key, id, profile_id, tin, file_name, form_type,
-                 period, bir_received_at, received_at, stored_at, size_bytes, ticket,
-                 sent_through_share, match_state)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-            params![
-                server_url,
-                account_key,
-                item.id,
-                item.profile_id,
-                item.tin,
-                item.file_name,
-                item.form_type,
-                item.period,
-                item.bir_received_at,
-                item.received_at,
-                item.stored_at,
-                item.size_bytes as i64,
-                item.ticket,
-                item.sent_through_share as i64,
-                match_state,
-            ],
-        )?;
-        Ok(changes > 0)
+        insert_confirmation_with(&self.conn, server_url, account_key, item).map_err(DbError::from)
     }
 
     pub fn account_confirmation(

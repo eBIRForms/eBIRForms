@@ -46,6 +46,7 @@ pub mod calendar_ics;
 pub mod calendar_rules;
 pub mod cloud_account;
 pub mod config;
+pub mod confirmation_sync;
 pub mod confirmations;
 pub mod crypto;
 pub mod db;

@@ -1,0 +1,659 @@
+//! The account confirmation feed's read rule and synchronization state machine.
+
+use crate::confirmations::{ConfirmationMatchReport, match_account_confirmations};
+use crate::db::{Database, DbError};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+
+/// Why the feed is being read. Only the scheduled read is conditional on a
+/// waiting feed-path return; sign-in/app-start and a person's Check Now are explicit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountConfirmationSyncCause {
+    Open,
+    Scheduled,
+    Manual,
+}
+
+/// The result of one feed check. Error text is for display after the host masks
+/// it; tokens and account keys never enter it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AccountConfirmationSyncOutcome {
+    SignedOut,
+    NoWaitingReturn,
+    NoConfirmationAddress,
+    RateLimited {
+        retry_after_unix: Option<i64>,
+    },
+    Failed(String),
+    Synced {
+        pages: usize,
+        items: usize,
+        matches: ConfirmationMatchReport,
+    },
+}
+
+pub(crate) type FeedPageFuture<'a> = Pin<
+    Box<
+        dyn Future<Output = Result<bir_submit::BirConfirmationPage, bir_submit::ClientError>>
+            + Send
+            + 'a,
+    >,
+>;
+pub(crate) type TinsFuture<'a> =
+    Pin<Box<dyn Future<Output = bir_submit::tins::TinsRead> + Send + 'a>>;
+
+/// The small slice of the account client the feed walk uses, so the read rule
+/// is tested without a network.
+pub(crate) trait ConfirmationFeedReader: Send + Sync {
+    fn account_tins<'a>(&'a self) -> TinsFuture<'a>;
+    fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a>;
+}
+
+impl ConfirmationFeedReader for bir_submit::Submitter {
+    fn account_tins<'a>(&'a self) -> TinsFuture<'a> {
+        Box::pin(async move { self.account_tins(60).await })
+    }
+
+    fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a> {
+        Box::pin(async move { self.bir_confirmations(cursor).await })
+    }
+}
+
+/// The sign-in facts a feed read must keep belonging to. Network answers that
+/// arrive after sign-out or another sign-in are never written into the old room.
+#[derive(Clone)]
+pub(crate) struct AccountConfirmationSessionBinding {
+    owner: Option<crate::account_session::OwnerKey>,
+    epoch: u64,
+}
+
+impl AccountConfirmationSessionBinding {
+    fn current() -> Self {
+        Self {
+            owner: crate::account_session::stored_owner(),
+            epoch: crate::session_epoch::current(),
+        }
+    }
+
+    fn valid(&self) -> bool {
+        let (cached_owner, _) = crate::account_session::cache_owner_with_generation();
+        cached_owner == self.owner && crate::session_epoch::current() == self.epoch
+    }
+}
+
+static FEED_SYNC_FLIGHT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn lock_database(
+    db: &Arc<Mutex<Database>>,
+) -> Result<std::sync::MutexGuard<'_, Database>, DbError> {
+    db.lock()
+        .map_err(|_| DbError::Other("database lock poisoned".into()))
+}
+
+fn rate_limit_retry_after(error: &bir_submit::ClientError, now: i64) -> Option<Option<i64>> {
+    match error {
+        bir_submit::ClientError::NotATry {
+            status: 429,
+            wait_until,
+            ..
+        } => Some(Some(
+            wait_until.map(|time| time.timestamp()).unwrap_or(now + 60),
+        )),
+        bir_submit::ClientError::Server { status: 429, .. } => Some(Some(now + 60)),
+        _ => None,
+    }
+}
+
+fn bad_cursor(error: &bir_submit::ClientError) -> bool {
+    matches!(
+        error,
+        bir_submit::ClientError::Server { status: 400, code, .. } if code == "bad_request"
+    )
+}
+
+fn feed_error_text(error: &bir_submit::ClientError) -> String {
+    crate::logging::redact_external_text_for_log(&error.to_string())
+}
+
+/// Read the account's feed as the signed-in account on the configured server.
+pub async fn sync_account_confirmations(
+    db: Arc<Mutex<Database>>,
+    cause: AccountConfirmationSyncCause,
+) -> AccountConfirmationSyncOutcome {
+    sync_account_confirmations_inner(db, cause, None).await
+}
+
+/// Read the feed for exactly the room tick's owner and session epoch. A worker
+/// passes these rather than letting a sign-in that lands in between choose them.
+pub async fn sync_account_confirmations_for(
+    db: Arc<Mutex<Database>>,
+    cause: AccountConfirmationSyncCause,
+    owner: crate::account_session::OwnerKey,
+    epoch: u64,
+) -> AccountConfirmationSyncOutcome {
+    sync_account_confirmations_inner(db, cause, Some((owner, epoch))).await
+}
+
+async fn sync_account_confirmations_inner(
+    db: Arc<Mutex<Database>>,
+    cause: AccountConfirmationSyncCause,
+    bound_session: Option<(crate::account_session::OwnerKey, u64)>,
+) -> AccountConfirmationSyncOutcome {
+    let session = bound_session
+        .map(|(owner, epoch)| AccountConfirmationSessionBinding {
+            owner: Some(owner),
+            epoch,
+        })
+        .unwrap_or_else(AccountConfirmationSessionBinding::current);
+    let Ok(Some(stored)) = crate::cloud_account::load_stored_account() else {
+        return AccountConfirmationSyncOutcome::SignedOut;
+    };
+    if !session.valid() {
+        return AccountConfirmationSyncOutcome::SignedOut;
+    }
+    let server = match crate::cloud_account::configured_server() {
+        Ok(server) => server,
+        Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
+    };
+    let submitter = match crate::relay::account_submitter() {
+        Ok(submitter) => submitter,
+        Err(error) => {
+            return AccountConfirmationSyncOutcome::Failed(
+                crate::logging::redact_external_text_for_log(&error.to_string()),
+            );
+        }
+    };
+    let Some(owner) = crate::account_session::OwnerKey::of(&stored) else {
+        return AccountConfirmationSyncOutcome::Failed(
+            "the stored account's server address could not be read".into(),
+        );
+    };
+    if session
+        .owner
+        .as_ref()
+        .is_some_and(|expected| *expected != owner)
+    {
+        return AccountConfirmationSyncOutcome::SignedOut;
+    }
+    let context = crate::account_session::SendContext::new(owner, session.epoch);
+    crate::account_session::SEND_CONTEXT
+        .scope(context, async {
+            sync_account_confirmations_with(
+                submitter.as_ref(),
+                &server.url,
+                &stored.user_id,
+                db,
+                cause,
+                Some(session),
+            )
+            .await
+        })
+        .await
+}
+
+pub(crate) async fn sync_account_confirmations_with(
+    reader: &dyn ConfirmationFeedReader,
+    server_url: &str,
+    account_key: &str,
+    db: Arc<Mutex<Database>>,
+    cause: AccountConfirmationSyncCause,
+    session: Option<AccountConfirmationSessionBinding>,
+) -> AccountConfirmationSyncOutcome {
+    let _flight = FEED_SYNC_FLIGHT.lock().await;
+    let now = chrono::Utc::now();
+
+    let waiting = match lock_database(&db).and_then(|guard| {
+        guard
+            .returns_awaiting_account_confirmation(now)
+            .map(|rows| !rows.is_empty())
+    }) {
+        Ok(waiting) => waiting,
+        Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
+    };
+    if cause == AccountConfirmationSyncCause::Scheduled && !waiting {
+        return AccountConfirmationSyncOutcome::NoWaitingReturn;
+    }
+
+    let tins = match reader.account_tins().await {
+        Ok(tins) => tins,
+        Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
+    };
+    if session.as_ref().is_some_and(|binding| !binding.valid()) {
+        return AccountConfirmationSyncOutcome::SignedOut;
+    }
+    if !tins.rows.iter().any(|row| {
+        row.confirmation_email
+            .as_deref()
+            .is_some_and(|email| !email.trim().is_empty())
+    }) {
+        return AccountConfirmationSyncOutcome::NoConfirmationAddress;
+    }
+
+    let mut state = match lock_database(&db)
+        .and_then(|guard| guard.account_confirmation_feed_state(server_url, account_key))
+    {
+        Ok(state) => state.unwrap_or_else(|| {
+            crate::db::AccountConfirmationFeedState::new(server_url, account_key)
+        }),
+        Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
+    };
+    let now_unix = now.timestamp();
+    if state.retry_after_unix.is_some_and(|retry| retry > now_unix) {
+        return AccountConfirmationSyncOutcome::RateLimited {
+            retry_after_unix: state.retry_after_unix,
+        };
+    }
+
+    let completed_newest = state.newest_stored_at;
+    let (mut cursor, floor, mut walk_max) = if state.walk_in_progress {
+        (
+            state.walk_cursor.clone(),
+            state.walk_floor_stored_at,
+            state.walk_max_stored_at,
+        )
+    } else {
+        (
+            None,
+            state.newest_stored_at.map(|newest| newest - 600),
+            None,
+        )
+    };
+    let previous_completed_at = state.last_completed_at.clone();
+    let mut pages = 0usize;
+    let mut items = 0usize;
+    let mut completed = false;
+    let mut rate_limit: Option<Option<i64>> = None;
+    let mut failure: Option<String> = None;
+
+    loop {
+        match reader.confirmations_page(cursor.as_deref()).await {
+            Ok(page) => {
+                if session.as_ref().is_some_and(|binding| !binding.valid()) {
+                    failure = Some("the account session changed during the feed read".into());
+                    break;
+                }
+                pages += 1;
+                items += page.confirmations.len();
+                for item in &page.confirmations {
+                    walk_max = Some(
+                        walk_max.map_or(item.stored_at, |known: i64| known.max(item.stored_at)),
+                    );
+                }
+                let reached_floor = floor.is_some_and(|floor| {
+                    page.confirmations.iter().any(|item| item.stored_at < floor)
+                });
+                let next = page.next_cursor.clone();
+                let done = next.is_none() || reached_floor || page.confirmations.is_empty();
+                let newest_stored_at = if done {
+                    match (completed_newest, walk_max) {
+                        (Some(old), Some(seen)) => Some(old.max(seen)),
+                        (Some(old), None) => Some(old),
+                        (None, seen) => seen,
+                    }
+                } else {
+                    completed_newest
+                };
+                state = crate::db::AccountConfirmationFeedState {
+                    server_url: server_url.to_owned(),
+                    account_key: account_key.to_owned(),
+                    newest_stored_at,
+                    last_completed_at: if done {
+                        Some(chrono::Utc::now().to_rfc3339())
+                    } else {
+                        previous_completed_at.clone()
+                    },
+                    walk_in_progress: !done,
+                    walk_cursor: if done { None } else { next.clone() },
+                    walk_floor_stored_at: floor,
+                    walk_max_stored_at: walk_max,
+                    retry_after_unix: None,
+                };
+                let write = lock_database(&db).and_then(|guard| {
+                    guard.store_account_confirmation_page(&state, &page.confirmations)
+                });
+                if let Err(error) = write {
+                    failure = Some(error.to_string());
+                    break;
+                }
+                if done {
+                    completed = true;
+                    break;
+                }
+                cursor = next;
+            }
+            Err(error) => {
+                if session.as_ref().is_some_and(|binding| !binding.valid()) {
+                    failure = Some("the account session changed during the feed read".into());
+                    break;
+                }
+                if let Some(retry) = rate_limit_retry_after(&error, now_unix) {
+                    rate_limit = Some(retry);
+                } else {
+                    failure = Some(feed_error_text(&error));
+                }
+                let forget_bad_cursor = bad_cursor(&error);
+                state = crate::db::AccountConfirmationFeedState {
+                    server_url: server_url.to_owned(),
+                    account_key: account_key.to_owned(),
+                    newest_stored_at: completed_newest,
+                    last_completed_at: state.last_completed_at.clone(),
+                    walk_in_progress: !forget_bad_cursor,
+                    walk_cursor: if forget_bad_cursor {
+                        None
+                    } else {
+                        cursor.clone()
+                    },
+                    walk_floor_stored_at: if forget_bad_cursor { None } else { floor },
+                    walk_max_stored_at: if forget_bad_cursor { None } else { walk_max },
+                    retry_after_unix: rate_limit.flatten(),
+                };
+                if let Err(write_error) = lock_database(&db)
+                    .and_then(|guard| guard.save_account_confirmation_feed_state(&state))
+                {
+                    failure = Some(write_error.to_string());
+                    rate_limit = None;
+                }
+                break;
+            }
+        }
+    }
+
+    if session.as_ref().is_some_and(|binding| !binding.valid()) {
+        return AccountConfirmationSyncOutcome::Failed(
+            "the account session changed during the feed read".into(),
+        );
+    }
+
+    let matches = match lock_database(&db)
+        .and_then(|guard| match_account_confirmations(&guard, server_url, account_key))
+    {
+        Ok(report) => report,
+        Err(error) => {
+            return AccountConfirmationSyncOutcome::Failed(error.to_string());
+        }
+    };
+
+    if let Some(retry_after_unix) = rate_limit {
+        return AccountConfirmationSyncOutcome::RateLimited { retry_after_unix };
+    }
+    if let Some(error) = failure {
+        return AccountConfirmationSyncOutcome::Failed(error);
+    }
+    if completed {
+        AccountConfirmationSyncOutcome::Synced {
+            pages,
+            items,
+            matches,
+        }
+    } else {
+        AccountConfirmationSyncOutcome::Failed("the confirmation feed walk did not finish".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::AccountConfirmationFeedState;
+    use std::collections::VecDeque;
+
+    struct FakeFeed {
+        tins: bir_submit::AccountTins,
+        answers: Mutex<VecDeque<Result<bir_submit::BirConfirmationPage, bir_submit::ClientError>>>,
+        calls: Mutex<Vec<Option<String>>>,
+    }
+
+    impl FakeFeed {
+        fn new(
+            with_address: bool,
+            answers: Vec<Result<bir_submit::BirConfirmationPage, bir_submit::ClientError>>,
+        ) -> Self {
+            let confirmation_email = with_address
+                .then(|| serde_json::Value::String("123456788@buwiz.com".into()))
+                .unwrap_or(serde_json::Value::Null);
+            let tins = bir_submit::AccountTins::parse(
+                &serde_json::json!({
+                    "include": "all",
+                    "profiles": [{
+                        "id": "profile-1",
+                        "tin": "123456788",
+                        "registered_name": "Fixture Corp",
+                        "status": "approved",
+                        "can_send": true,
+                        "confirmation_email": confirmation_email,
+                    }]
+                }),
+                1,
+            );
+            Self {
+                tins,
+                answers: Mutex::new(answers.into()),
+                calls: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl ConfirmationFeedReader for FakeFeed {
+        fn account_tins<'a>(&'a self) -> TinsFuture<'a> {
+            Box::pin(async move { Ok(self.tins.clone()) })
+        }
+
+        fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a> {
+            Box::pin(async move {
+                self.calls
+                    .lock()
+                    .expect("calls")
+                    .push(cursor.map(str::to_owned));
+                self.answers
+                    .lock()
+                    .expect("answers")
+                    .pop_front()
+                    .unwrap_or_else(|| {
+                        Ok(bir_submit::BirConfirmationPage {
+                            confirmations: Vec::new(),
+                            next_cursor: None,
+                        })
+                    })
+            })
+        }
+    }
+
+    fn item(id: &str, stored_at: i64) -> bir_submit::BirConfirmation {
+        bir_submit::BirConfirmation {
+            id: id.into(),
+            profile_id: "profile-1".into(),
+            tin: "123456788".into(),
+            file_name: None,
+            form_type: None,
+            period: None,
+            bir_received_at: Some(stored_at - 10),
+            received_at: stored_at - 5,
+            stored_at,
+            size_bytes: 100,
+            ticket: None,
+            sent_through_share: false,
+        }
+    }
+
+    fn page(
+        items: Vec<bir_submit::BirConfirmation>,
+        next_cursor: Option<&str>,
+    ) -> bir_submit::BirConfirmationPage {
+        bir_submit::BirConfirmationPage {
+            confirmations: items,
+            next_cursor: next_cursor.map(str::to_owned),
+        }
+    }
+
+    fn db_handle() -> Arc<Mutex<Database>> {
+        Arc::new(Mutex::new(
+            Database::open_in_memory_for_tests().expect("database"),
+        ))
+    }
+
+    async fn sync(
+        reader: &FakeFeed,
+        db: Arc<Mutex<Database>>,
+        cause: AccountConfirmationSyncCause,
+    ) -> AccountConfirmationSyncOutcome {
+        sync_account_confirmations_with(
+            reader,
+            "https://account.example",
+            "user-1",
+            db,
+            cause,
+            None,
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn a_row_without_a_confirmation_address_reads_nothing() {
+        let reader = FakeFeed::new(false, Vec::new());
+        let outcome = sync(&reader, db_handle(), AccountConfirmationSyncCause::Open).await;
+        assert_eq!(
+            outcome,
+            AccountConfirmationSyncOutcome::NoConfirmationAddress
+        );
+        assert!(reader.calls.lock().expect("calls").is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_first_walk_pages_until_the_end_and_stores_every_item() {
+        let reader = FakeFeed::new(
+            true,
+            vec![
+                Ok(page(vec![item("one", 100)], Some("cursor-one"))),
+                Ok(page(vec![item("two", 90)], None)),
+            ],
+        );
+        let db = db_handle();
+        let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::Synced { pages, items, .. } = outcome else {
+            panic!("the first walk should sync: {outcome:?}");
+        };
+        assert_eq!((pages, items), (2, 2));
+        assert_eq!(
+            *reader.calls.lock().expect("calls"),
+            vec![None, Some("cursor-one".to_owned())]
+        );
+        let guard = db.lock().expect("database");
+        let state = guard
+            .account_confirmation_feed_state("https://account.example", "user-1")
+            .expect("state")
+            .expect("saved state");
+        assert_eq!(state.newest_stored_at, Some(100));
+        assert!(!state.walk_in_progress);
+        assert_eq!(state.walk_cursor, None);
+        assert!(
+            guard
+                .account_confirmation("https://account.example", "user-1", "one")
+                .expect("item")
+                .is_some()
+        );
+        assert!(
+            guard
+                .account_confirmation("https://account.example", "user-1", "two")
+                .expect("item")
+                .is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn an_incremental_walk_stops_only_after_the_ten_minute_margin() {
+        let db = db_handle();
+        {
+            let guard = db.lock().expect("database");
+            let mut state = AccountConfirmationFeedState::new("https://account.example", "user-1");
+            state.newest_stored_at = Some(10_000);
+            guard
+                .save_account_confirmation_feed_state(&state)
+                .expect("save state");
+        }
+        let reader = FakeFeed::new(
+            true,
+            vec![
+                Ok(page(vec![item("new", 10_050)], Some("cursor-one"))),
+                Ok(page(vec![item("floor", 9_399)], Some("cursor-two"))),
+            ],
+        );
+        let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::Synced { pages, .. } = outcome else {
+            panic!("the incremental walk should sync: {outcome:?}");
+        };
+        assert_eq!(pages, 2);
+        assert_eq!(
+            *reader.calls.lock().expect("calls"),
+            vec![None, Some("cursor-one".to_owned())]
+        );
+        let guard = db.lock().expect("database");
+        let state = guard
+            .account_confirmation_feed_state("https://account.example", "user-1")
+            .expect("state")
+            .expect("saved state");
+        assert_eq!(state.newest_stored_at, Some(10_050));
+    }
+
+    #[tokio::test]
+    async fn a_rate_limited_walk_resumes_its_cursor_after_retry_after() {
+        let db = db_handle();
+        let limited = bir_submit::ClientError::NotATry {
+            status: 429,
+            code: "rate_limited".into(),
+            message: "wait".into(),
+            wait_until: Some(chrono::Utc::now() + chrono::Duration::seconds(60)),
+        };
+        let reader = FakeFeed::new(
+            true,
+            vec![
+                Ok(page(vec![item("one", 100)], Some("cursor-one"))),
+                Err(limited),
+                Ok(page(vec![item("two", 90)], None)),
+            ],
+        );
+        let first = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(matches!(
+            first,
+            AccountConfirmationSyncOutcome::RateLimited { .. }
+        ));
+        {
+            let guard = db.lock().expect("database");
+            let mut state = guard
+                .account_confirmation_feed_state("https://account.example", "user-1")
+                .expect("state")
+                .expect("saved state");
+            assert!(state.walk_in_progress);
+            assert_eq!(state.walk_cursor.as_deref(), Some("cursor-one"));
+            state.retry_after_unix = Some(chrono::Utc::now().timestamp() - 1);
+            guard
+                .save_account_confirmation_feed_state(&state)
+                .expect("save retry");
+        }
+        let second = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(matches!(
+            second,
+            AccountConfirmationSyncOutcome::Synced { .. }
+        ));
+        assert_eq!(
+            *reader.calls.lock().expect("calls"),
+            vec![
+                None,
+                Some("cursor-one".to_owned()),
+                Some("cursor-one".to_owned())
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_scheduled_check_with_no_waiting_feed_path_return_reads_nothing() {
+        let reader = FakeFeed::new(true, Vec::new());
+        let outcome = sync(
+            &reader,
+            db_handle(),
+            AccountConfirmationSyncCause::Scheduled,
+        )
+        .await;
+        assert_eq!(outcome, AccountConfirmationSyncOutcome::NoWaitingReturn);
+        assert!(reader.calls.lock().expect("calls").is_empty());
+    }
+}
