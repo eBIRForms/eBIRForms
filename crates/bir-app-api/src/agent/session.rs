@@ -2534,6 +2534,12 @@ fn filing_bounds(
 /// Queue `draft` after the page's Validate has already passed.
 fn queue_validated(kind: AgentFormKind, db: &Database, draft: &mut Value) -> Result<i64, String> {
     let code = kind.form_code();
+    // A certificate (2307) is never filed: refuse before anything else, the
+    // same visible reason the shell queue paths answer. The typed draft's own
+    // queue() refuses too; this check keeps the agent's message clean.
+    if bir_core::forms::never_filed(code) {
+        return Err(bir_core::forms::form_2307::NEVER_FILED_REASON.to_string());
+    }
     if !bir_core::forms::can_queue_for_submission(code) {
         return Err(format!("{code} cannot be queued for submission yet"));
     }
@@ -5034,6 +5040,22 @@ mod tests {
         let still = session.lock_db().unwrap();
         let draft = still.get_2551q_draft(TIN, 2026, 1).unwrap().expect("saved");
         assert!(matches!(draft.status, FilingStatus::Draft));
+    }
+
+    /// The agent's queue path refuses a certificate with the same visible
+    /// reason the shell paths answer, before validation or a grant matter.
+    #[test]
+    fn the_agents_queue_path_refuses_2307_with_the_certificate_reason() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let session = session();
+        let db = session.db.as_ref().expect("scratch db").clone();
+        let kind = AgentFormKind::from_code("2307").expect("2307 is an agent form");
+        let mut draft = json!({});
+        let error = queue_validated(kind, &db.lock().unwrap(), &mut draft)
+            .expect_err("a certificate never queues");
+        assert_eq!(error, bir_core::forms::form_2307::NEVER_FILED_REASON);
     }
 
     fn session_with_a_valid_2551q() -> Session {

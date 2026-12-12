@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-form-2307-reopen",
+  "fingerprint": "fnv1a64:0e99724f99c05c00",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "frame",
+      "ok": true,
+      "elapsed_ms": 58
+    },
+    {
+      "id": "filings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 485
+    },
+    {
+      "id": "search",
+      "ok": true,
+      "elapsed_ms": 21
+    }
+  ],
+  "elapsed_ms": 565
+}
