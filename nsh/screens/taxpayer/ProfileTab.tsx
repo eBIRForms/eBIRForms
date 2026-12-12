@@ -19,7 +19,7 @@ import { StackRow } from "../settings/parts";
 import { askClientPinRemove, askClientPinWrite, cancelClientPinWrite, clientHandoffEnabled, confirmClientPinWrite, security } from "../settings/securityState";
 import { canRemove, deleteTaxpayer, setGrant, setSectionOpen, shared, toggleArchive } from "./actions";
 import { ReplaceBanner } from "./Banners";
-import { TinChip } from "./TinChip";
+import { VerificationActionCard, VerificationFailureCard, VerificationStatusCard } from "./VerificationStatus";
 import { FactsBody, factsSummary } from "./Facts";
 import { InboxBody } from "./Inbox";
 import {
@@ -94,14 +94,11 @@ function TaxpayerRead(props: { s: PageState }) {
       <FieldGrid>
         <ReadCell full label="Registered name" value={t()?.name} testID="tp-taxpayer-name-value" />
         <ReadCell label="TIN" value={formatTin(t()?.tin_root)} />
-        <ReadCell label="Taxpayer type" value={t()?.taxpayer_type} />
+        <ReadCell label="Taxpayer type" value={t()?.taxpayer_type_confirmed ? t()?.taxpayer_type : "Choose taxpayer type"} />
         <If when={t()?.taxpayer_type === "Individual"}>
           <ReadCell label="Birth date" value={t()?.birth_date ? shownDate(t()?.birth_date) : null} flag={flag("birth_date")} />
         </If>
       </FieldGrid>
-      <If when={t() && app.branch()}>
-        <TinChip testID="tp-tin-status" tinRoot={t()!.tin_root} branch={app.branch()!.code} tinFull={`${t()!.tin_root}${app.branch()!.code}`} />
-      </If>
     </View>
   );
 }
@@ -572,7 +569,7 @@ function RemoveCard(props: { s: PageState }) {
         <SettingRow
           testID="tp-delete"
           title="Delete this taxpayer"
-          hint={armed() ? "Every branch and return goes. This cannot be undone" : "Removes it and every branch and return"}
+          hint={armed() ? "Every branch and return on this device goes. This cannot be undone. The TIN stays on your Buwiz account" : "Removes it and every branch and return on this device"}
         >
           <View class="flex-row gap-2">
             <If when={armed()}>
@@ -619,6 +616,9 @@ export function ProfileTab(props: { s: PageState }) {
         </View>
       </If>
       <ReplaceBanner />
+      <VerificationActionCard />
+      <VerificationFailureCard />
+      <VerificationStatusCard />
       <DisclosureGroup testID="tp-profile">
         <Disclosure
           testID="tp-sec-taxpayer"
