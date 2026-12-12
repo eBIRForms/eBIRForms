@@ -29,11 +29,55 @@ export interface RevealScrollRequest {
   askedY: number;
 }
 
+export interface RevealListAsk {
+  lastY: number;
+  stillTicks: number;
+}
+
+/** Scroll movement the reveal itself caused: a targeted outer/row scroll, or a list ask that can move the outer page. */
+export interface RevealScrollOwnership {
+  target?: RevealScrollRequest;
+  listAsk?: RevealListAsk;
+}
+
 export interface RevealScrollObservation {
   y: number;
   contentHeight: number;
   viewportHeight: number;
   layoutVersion: number;
+}
+
+export function noteRevealTargetScroll(ownership: RevealScrollOwnership, from: number, askedY: number) {
+  ownership.target = Math.abs(askedY - from) <= REVEAL_SCROLL_TOLERANCE ? undefined : { from, askedY };
+  ownership.listAsk = undefined;
+}
+
+export function noteRevealListAsk(ownership: RevealScrollOwnership, y: number) {
+  ownership.target = undefined;
+  ownership.listAsk = { lastY: y, stillTicks: 0 };
+}
+
+/** Exact user input (drag, wheel, or a scroll key) owns even a move that a list ask also caused. */
+export function noteExplicitUserScroll(ownership: RevealScrollOwnership) {
+  ownership.target = undefined;
+  ownership.listAsk = undefined;
+}
+
+/** A list ask owns movement only until the row mounts or the offset has stayed still for the list no-op grace. */
+export function advanceRevealListAsk(ownership: RevealScrollOwnership, y: number, rowMounted: boolean) {
+  const ask = ownership.listAsk;
+  if (!ask) return;
+  if (rowMounted) {
+    ownership.listAsk = undefined;
+    return;
+  }
+  if (Math.abs(y - ask.lastY) <= 0.5) {
+    ask.stillTicks += 1;
+  } else {
+    ask.lastY = y;
+    ask.stillTicks = 0;
+  }
+  if (ask.stillTicks >= LIST_NOOP_GRACE_TICKS) ownership.listAsk = undefined;
 }
 
 export function clampedScrollTarget(askedY: number, contentHeight: number, viewportHeight: number): number {
@@ -48,9 +92,11 @@ export function revealScrollTargetReached(request: RevealScrollRequest, obs: Rev
 export function classifyScrollOffsetChange(
   previous: RevealScrollObservation,
   next: RevealScrollObservation,
-  request: RevealScrollRequest | undefined,
+  ownership: RevealScrollOwnership | undefined,
 ): "still" | "reveal" | "layout" | "user" {
   if (Math.abs(next.y - previous.y) <= 0.5) return "still";
+  if (ownership?.listAsk) return "reveal";
+  const request = ownership?.target;
   if (request) {
     const target = clampedScrollTarget(request.askedY, next.contentHeight, next.viewportHeight);
     if (Math.abs(next.y - target) <= REVEAL_SCROLL_TOLERANCE) return "reveal";

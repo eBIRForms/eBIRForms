@@ -23,7 +23,7 @@ import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
 import {
-  REVEAL_SCROLL_TOLERANCE,
+  advanceRevealListAsk,
   canRearmStoppedReveal,
   createRevealState,
   MAX_REVEAL_REARMS,
@@ -31,10 +31,13 @@ import {
   REVEAL_REARM_WINDOW_MS,
   REVEAL_TICK_MS,
   classifyScrollOffsetChange,
+  noteExplicitUserScroll,
+  noteRevealListAsk,
+  noteRevealTargetScroll,
   revealScrollTargetReached,
   stepReveal,
   type RevealScrollObservation,
-  type RevealScrollRequest,
+  type RevealScrollOwnership,
   type StoppedReveal,
 } from "./revealPlan";
 import type { SendState } from "../../bir";
@@ -246,22 +249,20 @@ export function FormPage(props: FormPageProps) {
     fromPreview?: boolean;
   }) | null = null;
   let layoutVersion = 0;
-  let revealScrollRequest: RevealScrollRequest | undefined;
+  const revealScrollOwnership: RevealScrollOwnership = {};
   let lastScrollObservation: RevealScrollObservation | undefined;
-  const noteRevealScroll = (to: number) => {
-    revealScrollRequest = Math.abs(to - scrollY) <= REVEAL_SCROLL_TOLERANCE ? undefined : { from: scrollY, askedY: to };
-  };
+  const noteRevealScroll = (to: number) => noteRevealTargetScroll(revealScrollOwnership, scrollY, to);
   const markUserScroll = () => {
-    revealScrollRequest = undefined;
+    noteExplicitUserScroll(revealScrollOwnership);
     userScrollSeq += 1;
     stoppedReveal = null;
   };
   const followScroll = (y: number, contentHeight: number, viewportHeight: number) => {
     const next = { y, contentHeight, viewportHeight, layoutVersion };
     const previous = lastScrollObservation ?? { ...next, y: scrollY };
-    const request = revealScrollRequest;
-    const kind = classifyScrollOffsetChange(previous, next, request);
-    if (kind === "reveal" && request && revealScrollTargetReached(request, next)) revealScrollRequest = undefined;
+    const request = revealScrollOwnership.target;
+    const kind = classifyScrollOffsetChange(previous, next, revealScrollOwnership);
+    if (kind === "reveal" && request && revealScrollTargetReached(request, next)) revealScrollOwnership.target = undefined;
     if (kind === "user") markUserScroll();
     lastScrollObservation = next;
     scrollY = y;
@@ -355,6 +356,7 @@ export function FormPage(props: FormPageProps) {
         }
       }
       const nowMs = Date.now();
+      advanceRevealListAsk(revealScrollOwnership, scrollY, Boolean(ref));
       const step = stepReveal(state, {
         nowMs,
         scrollY,
@@ -373,6 +375,7 @@ export function FormPage(props: FormPageProps) {
         return;
       }
       if (step.kind === "list_scroll") {
+        noteRevealListAsk(revealScrollOwnership, scrollY);
         list!.ref.scrollToIndex({ index: step.index, viewOffset: 72, animated: false });
         continue;
       }

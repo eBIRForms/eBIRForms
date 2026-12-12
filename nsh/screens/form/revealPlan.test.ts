@@ -1,5 +1,6 @@
 import { expect, test } from "nsh/test";
 import {
+  advanceRevealListAsk,
   canRearmStoppedReveal,
   createRevealState,
   MAX_LIST_ASKS,
@@ -9,6 +10,8 @@ import {
   REVEAL_MAX_TOTAL_MS,
   classifyScrollOffsetChange,
   clampedScrollTarget,
+  noteExplicitUserScroll,
+  noteRevealListAsk,
   REVEAL_REARM_WINDOW_MS,
   REVEAL_TICK_MS,
   stepReveal,
@@ -449,9 +452,9 @@ test("a reveal scroll matches its clamped target, not the asked offset", () => {
   expect(clampedScrollTarget(1500, 1300, 600)).toBe(700);
   const previous = { y: 100, contentHeight: 1300, viewportHeight: 600, layoutVersion: 1 };
   const next = { y: 702, contentHeight: 1300, viewportHeight: 600, layoutVersion: 1 };
-  expect(classifyScrollOffsetChange(previous, next, { from: 100, askedY: 1500 })).toBe("reveal");
-  expect(classifyScrollOffsetChange(previous, { ...next, y: 450 }, { from: 100, askedY: 1500 })).toBe("reveal");
-  expect(classifyScrollOffsetChange(previous, { ...next, y: 900 }, { from: 100, askedY: 1500 })).toBe("user");
+  expect(classifyScrollOffsetChange(previous, next, { target: { from: 100, askedY: 1500 } })).toBe("reveal");
+  expect(classifyScrollOffsetChange(previous, { ...next, y: 450 }, { target: { from: 100, askedY: 1500 } })).toBe("reveal");
+  expect(classifyScrollOffsetChange(previous, { ...next, y: 900 }, { target: { from: 100, askedY: 1500 } })).toBe("user");
 });
 
 test("an offset move while content size or part layout moved is not a user scroll", () => {
@@ -461,6 +464,34 @@ test("an offset move while content size or part layout moved is not a user scrol
   expect(classifyScrollOffsetChange(previous, contentMoved, undefined)).toBe("layout");
   expect(classifyScrollOffsetChange(previous, partMoved, undefined)).toBe("layout");
   expect(classifyScrollOffsetChange(previous, { ...partMoved, layoutVersion: 1 }, undefined)).toBe("user");
+});
+
+test("a list ask's own page move is not a user scroll", () => {
+  const ownership = {};
+  noteRevealListAsk(ownership, 100);
+  const previous = { y: 100, contentHeight: 1300, viewportHeight: 600, layoutVersion: 1 };
+  const moved = { y: 450, contentHeight: 1300, viewportHeight: 600, layoutVersion: 1 };
+  expect(classifyScrollOffsetChange(previous, moved, ownership)).toBe("reveal");
+
+  const timedOut = {};
+  noteRevealListAsk(timedOut, 100);
+  advanceRevealListAsk(timedOut, 100, false);
+  advanceRevealListAsk(timedOut, 100, false);
+  expect(classifyScrollOffsetChange(previous, moved, timedOut)).toBe("user");
+
+  const rowMounted = {};
+  noteRevealListAsk(rowMounted, 100);
+  advanceRevealListAsk(rowMounted, 450, true);
+  expect(classifyScrollOffsetChange(previous, moved, rowMounted)).toBe("user");
+});
+
+test("a wheel during a list ask still is", () => {
+  const ownership = {};
+  noteRevealListAsk(ownership, 100);
+  noteExplicitUserScroll(ownership);
+  const previous = { y: 100, contentHeight: 1300, viewportHeight: 600, layoutVersion: 1 };
+  const moved = { y: 450, contentHeight: 1300, viewportHeight: 600, layoutVersion: 1 };
+  expect(classifyScrollOffsetChange(previous, moved, ownership)).toBe("user");
 });
 
 test("the 6 s total cap stops a reveal even after both phase resets", () => {
