@@ -1,0 +1,203 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1702mx-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -4500
+  },
+  {
+   "id": "fit-first",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "fit-first"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-amend",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 234,
+    "y": 196
+   },
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "lit-amend",
+   "op": "wait_until",
+   "target": "fp-highlight-0:2",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-amend"
+   ]
+  },
+  {
+   "id": "shot-guide-amend",
+   "op": "screenshot",
+   "path": "guide-amend.png",
+   "screenshot": true,
+   "needs": [
+    "lit-amend"
+   ]
+  },
+  {
+   "id": "press-short",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 397,
+    "y": 196
+   },
+   "needs": [
+    "shot-guide-amend"
+   ]
+  },
+  {
+   "id": "lit-short",
+   "op": "wait_until",
+   "target": "fp-highlight-0:3",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-short"
+   ]
+  },
+  {
+   "id": "shot-guide-short",
+   "op": "screenshot",
+   "path": "guide-short.png",
+   "screenshot": true,
+   "needs": [
+    "lit-short"
+   ]
+  },
+  {
+   "id": "press-cal",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 105,
+    "y": 178
+   },
+   "needs": [
+    "shot-guide-short"
+   ]
+  },
+  {
+   "id": "lit-cal",
+   "op": "wait_until",
+   "target": "fp-highlight-0:0",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-cal"
+   ]
+  },
+  {
+   "id": "shot-guide-cal",
+   "op": "screenshot",
+   "path": "guide-cal.png",
+   "screenshot": true,
+   "needs": [
+    "lit-cal"
+   ]
+  },
+  {
+   "id": "press-fiscal",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 171,
+    "y": 178
+   },
+   "needs": [
+    "shot-guide-cal"
+   ]
+  },
+  {
+   "id": "lit-fiscal",
+   "op": "wait_until",
+   "target": "fp-highlight-0:0",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-fiscal"
+   ]
+  },
+  {
+   "id": "shot-guide-fiscal",
+   "op": "screenshot",
+   "path": "guide-fiscal.png",
+   "screenshot": true,
+   "needs": [
+    "lit-fiscal"
+   ]
+  },
+  {
+   "id": "press-p1-item14",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 628,
+    "y": 513
+   },
+   "needs": [
+    "shot-guide-fiscal"
+   ]
+  },
+  {
+   "id": "lit-p1-item14",
+   "op": "wait_until",
+   "target": "fp-highlight-2:0",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-p1-item14"
+   ]
+  },
+  {
+   "id": "shot-guide-item14",
+   "op": "screenshot",
+   "path": "guide-p1-item14.png",
+   "screenshot": true,
+   "needs": [
+    "lit-p1-item14"
+   ]
+  }
+ ]
+}
