@@ -20,7 +20,7 @@
   },
   {
    "name": "fill-1801",
-   "file": "canvas-1801-fill.json",
+   "file": "canvas-1801-fill.json", "macos": "canvas-1801-fill-macos.json",
    "needs_cli": "0.4.1",
    "required": true
   },
