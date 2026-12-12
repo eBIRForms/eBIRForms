@@ -81,3 +81,7 @@ Merged `origin/feat/canvas-field-lines` (#1202) and re-ran `canvas-0619f-suite` 
 - Tax Agent Accreditation No. (`txtTaxAgentNo`, `p1c105`, `19.47pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (`0619F.txtTaxAgentNo`), filed blank, so it never holds a multi-line value.
 - Date of Issue (`txtDateIssue`, `p1c107`, `19.47pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (`0619F.txtDateIssue`), filed blank, so it never holds a multi-line value.
 - Date of Expiry (`txtDateExpiry`, `p1c109`, `19.95pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (`0619F.txtDateExpiry`), filed blank, so it never holds a multi-line value.
+
+## macOS
+
+The macOS proof is in `macos/README.md`. The Linux and macOS captures were taken a day apart, so the interest line — and the totals that include it — differ by exactly one day of interest: item 18B Interest is 999,452,054.82 on Linux vs 1,002,739,726.05 on macOS, a difference of 3,287,671.23 = 10,000,000,000 × 12% / 365. Each system's own web and canvas pair agrees.
