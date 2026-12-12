@@ -214,6 +214,20 @@ class RealSuitesTests(unittest.TestCase):
             problems = "\n".join(E2E.check_suite(bad))
             self.assertIn('suite "mock_seed_tins" is a list', problems)
 
+    def test_mock_approve_added_tins_validates_as_true_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "here.wants", "wait_until frame\n")
+            path = write(folder, "s.json", json.dumps({
+                "v": 1,
+                "mock_approve_added_tins": True,
+                "recipes": [{"name": "a", "file": "here.wants", "accounts": "mock"}],
+            }))
+            suite = E2E.load_suite(str(path))
+            self.assertEqual(E2E.check_suite(suite), [])
+            bad = dict(suite, mock_approve_added_tins=False)
+            problems = "\n".join(E2E.check_suite(bad))
+            self.assertIn('suite "mock_approve_added_tins" is true when present', problems)
+
 
 class VersionTests(unittest.TestCase):
     def test_versions_compare_as_numbers(self):
@@ -947,8 +961,10 @@ class AccountsMockTests(unittest.TestCase):
             log = E2E.RunLog(None, echo=False)
             E2E.start_mock_account("just", {"PATH": "/bin"}, Path(folder), log, timeout_s=5,
                                    popen=popen, answers=answers, sleep=lambda seconds: None,
-                                   seed_tins=[["account-a@example.com", "000-222-333-00000", "AlphaServices"]])
-        self.assertEqual(calls[0][0][-4:], ["--seed-tin", "account-a@example.com", "000-222-333-00000", "AlphaServices"])
+                                   seed_tins=[["account-a@example.com", "000-222-333-00000", "AlphaServices"]],
+                                   approve_added_tins=True)
+        self.assertEqual(calls[0][0][-5:], ["--approve-added-tins", "--seed-tin", "account-a@example.com",
+                                            "000-222-333-00000", "AlphaServices"])
 
     def test_a_mock_that_ends_before_listening_is_loud(self):
         class Ended:
@@ -3803,6 +3819,30 @@ class SuiteTests(unittest.TestCase):
         }.items():
             self.assertEqual(args.get(name), value, name)
         self.assertIn("line_of_business", args)
+
+    def test_activate_own_tin_recipe_runs_before_queue_send(self):
+        # The smoke sign-up creates the person's own TIN, and queue-send can use it only after
+        # activate_tin. One shared window recipe presses the taxpayer page action before every
+        # queue-send variant; the suite opts into the mock's immediate approval of that added TIN.
+        suite = E2E.load_suite("smoke")
+        self.assertIs(suite.get("mock_approve_added_tins"), True)
+        order = [entry["name"] for entry in suite["recipes"]]
+        self.assertLess(order.index("profile-facts"), order.index("activate-own-tin"))
+        self.assertLess(order.index("activate-own-tin"), order.index("queue-send"))
+        entry = next(entry for entry in suite["recipes"] if entry["name"] == "activate-own-tin")
+        self.assertEqual((entry.get("file"), entry.get("required")), ("activate-own-tin.wants", True))
+        steps = E2E.recipe_steps(suite["_dir"] / entry["file"])
+        actions = [(step.get("op"), step.get("target")) for step in steps]
+        self.assertEqual(actions, [
+            ("click", "tp-tabs-profile"),
+            ("wait_until", "tp-verification-activate"),
+            ("press", "tp-verification-activate"),
+            ("wait_until", "tp-verification-activate"),
+            ("wait_until", "tp-header-tin-status-state"),
+        ])
+        self.assertIn("--absent", steps[3]["tokens"])
+        self.assertIn("--name", steps[4]["tokens"])
+        self.assertIn("Verified", steps[4]["tokens"])
 
     def test_queue_variants_do_not_answer_one_shot_profile_cards(self):
         # The cards are absent once the fixture above has saved the facts; clicking them was the

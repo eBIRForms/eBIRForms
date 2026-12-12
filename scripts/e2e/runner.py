@@ -1390,6 +1390,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
                 any(not isinstance(value, int) or value < 0 for value in counts.values()):
             problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
+    if "mock_approve_added_tins" in suite and suite.get("mock_approve_added_tins") is not True:
+        problems.append('suite "mock_approve_added_tins" is true when present')
     seeds = suite.get("mock_seed_tins")
     if seeds is not None:
         def bad_seed(row):
@@ -2830,7 +2832,7 @@ def mock_count_problems(path, expected):
 
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, approve_added_tins=False):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -2848,6 +2850,8 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         command += ["--state", str(state_dir)]
     if practice:
         command += ["--practice", practice]
+    if approve_added_tins:
+        command += ["--approve-added-tins"]
     for email, tin, name in seed_tins or []:
         command += ["--seed-tin", email, tin, name]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
@@ -3665,7 +3669,8 @@ def run(args):
             mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout,
                                            state_dir=args.mock_state,
                                            practice=MOCK_REVIEW_ACCOUNT if mock_relay else None,
-                                           seed_tins=suite.get("mock_seed_tins"))
+                                           seed_tins=suite.get("mock_seed_tins"),
+                                           approve_added_tins=suite.get("mock_approve_added_tins") is True)
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if suite.get("runner_mock_relay"):
