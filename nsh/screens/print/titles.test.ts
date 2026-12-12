@@ -1,5 +1,5 @@
 import { describe, expect, test } from "nsh/test";
-import { baseName, chromeScript, formIdentity, pageSummary, previewTitle, windowId } from "./titles";
+import { baseName, chromeScript, fitZoom, formIdentity, pageSummary, previewTitle, windowId } from "./titles";
 
 describe("window title", () => {
   test("the title is the form number and period, never a taxpayer name or TIN", () => {
@@ -64,12 +64,20 @@ describe("the page script", () => {
     expect(fit).toContain("html{background:#e2e2e7 !important}");
     expect(fit).not.toContain(".sheet{background");
     expect(fit).toContain("window.innerWidth-48");
-    const full = chromeScript("100", "#0e0e10", true);
-    expect(full).toContain('"100"');
+    const full = chromeScript(1, "#0e0e10", true);
+    expect(full).toContain('typeof m==="number"');
     expect(full).toContain("rgba(0,0,0,.6)");
     // The first and last characters make one call (the page runs it as written).
     expect(fit.startsWith("(function(m,css){")).toBe(true);
     expect(fit.endsWith(");")).toBe(true);
+  });
+  test("Fit width's zoom is the sum the page runs: its width less 48, over the sheet's, between 0.3 and 2.5", () => {
+    // An A4 sheet (595.28 pt, 793.71 CSS pixels) in a page 940 wide: 892 / 793.71.
+    expect(Math.round(fitZoom(940, (595.28 * 4) / 3) * 10000)).toBe(11238);
+    expect(fitZoom(100, 793.71)).toBe(0.3);
+    expect(fitZoom(4000, 793.71)).toBe(2.5);
+    // The script holds the same sum, with the same numbers.
+    expect(chromeScript("fit", "#e2e2e7", false)).toContain("Math.max(0.3,Math.min(2.5,(window.innerWidth-48)/w))");
   });
 });
 

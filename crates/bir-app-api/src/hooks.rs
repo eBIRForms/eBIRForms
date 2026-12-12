@@ -112,8 +112,8 @@ pub trait Hooks: Send + Sync + 'static {
     fn check_for_updates(&self) {}
     fn set_auto_update_download(&self, _enabled: bool) {}
 
-    /// Open (or refresh) the print preview for `key` on the file at `path`.
-    fn print_preview_request(&self, _path: PathBuf, _title: String, key: String) {
+    /// Open (or refresh) the print preview for `key` on the file at `path`. `form_code` is the return's form ("2551Q").
+    fn print_preview_request(&self, _path: PathBuf, _title: String, key: String, _form_code: &str) {
         DEFAULT_LIVE_KEYS.with(|keys| keys.borrow_mut().insert(key));
     }
     /// Whether a preview for `key` is open and follows edits.

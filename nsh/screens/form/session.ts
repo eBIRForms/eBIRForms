@@ -19,6 +19,7 @@
 import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
 import { hasNativePreview, Print, printFlush } from "../print/native";
+import { registerFormBridge, storedPreviewKey, type PreviewTarget } from "../print/focusBridge";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -45,7 +46,7 @@ import { DATE_ERROR, formatIso, formatLongDate, formatMDY, isTwoDigitDate, oneDa
 import { dateRange } from "./dateRules";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
-import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -442,6 +443,8 @@ interface St {
   touched: Set<string>;
   showAll: boolean;
   previewOpen: boolean;
+  /** The keys of the previews this return's own Prints opened (a sample's is random; a stored return's is its row's). */
+  printed: Set<string>;
   overlay: Overlay;
   saveState: SaveState;
   electionReady: IncomeTaxElectionReadiness | null | undefined;
@@ -465,7 +468,7 @@ function freshState(target: FormTarget): St {
     messageKeys: {}, messageCounts: {}, rejected: {}, amountNotes: {}, notesShown: {}, unfixable: new Set(), dirtyBatch: null, boxMessages: {}, boxNotes: {}, formErrors: [], checkable: {}, electionAt: null, electionPick: null, electionSavedAt: null,
     profileRefreshed: false, dateErrors: {}, datesEdited: new Set(), pending: {}, rangeHeld: {}, forget: [], chosenFrom: {}, dirty: false,
     editSeq: 0, queueDropNote: null, validateSeq: 0, checking: false, removal: null, queueWarn: null, openParts: new Set(target.openParts ?? [0]), current: target.openParts?.[0] ?? 0,
-    touched: new Set(), showAll: false, previewOpen: false, overlay: null, saveState: { state: "idle" },
+    touched: new Set(), showAll: false, previewOpen: false, printed: new Set(), overlay: null, saveState: { state: "idle" },
     electionReady: undefined, moreOpen: new Set(),
   };
 }
@@ -560,6 +563,8 @@ export class FormSession {
   private previewDirty = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
+  /** Takes this page's bridge to the print preview away (focusBridge): set once the page has opened a return. */
+  private leaveBridge: (() => void) | null = null;
   private readyWaiters: (() => void)[] = [];
   private focusers = new Map<string, () => void>();
   private fastLane = { drafts: false };
@@ -616,7 +621,13 @@ export class FormSession {
   /** A schedule cell whose note Queue is bringing into view: its row's drawer opens when the schedule is drawn (rows.tsx). */
   private sDrawerAsk = signal<string | null>(null);
   readonly drawerAsk: Accessor<string | null> = () => this.sDrawerAsk();
-  private sReveal = signal<{ row: string | null; part: number; seq: number } | null>(null);
+  private sReveal = signal<{ row: string | null; part: number; seq: number; focusKey?: string; scheduleRow?: number; fromPreview?: boolean } | null>(null);
+  /** The preview-click highlight: a row's pulse sequence (0 none), so a second click restarts the fade, and the
+   *  control key the click named when it targeted one field of a multi-field row (rows.tsx then pulses that
+   *  control's own frame instead of the whole row; null pulses the row). */
+  private highlightSeq = 0;
+  private sRowHighlight = new SignalMap<{ seq: number; key: string | null }>({ seq: 0, key: null });
+  private sScheduleHighlight = signal<{ rowId: string; row: number; seq: number } | null>(null);
   private sAttention = signal(0);
   private revealSeq = 0;
   private boxes = new Map<string, BoxState>();
@@ -852,7 +863,16 @@ export class FormSession {
   readonly allPartsOpen: Accessor<boolean> = () => this.sAllOpen();
   /** A step's row to reveal (scroll to, then focus); seq changes on every step. */
   /** What the page brings into view: a step's row (then its keyboard focus), or a part the navigator or a part step went to. */
-  readonly reveal: Accessor<{ row: string | null; part: number; seq: number } | null> = () => this.sReveal();
+  readonly reveal: Accessor<{ row: string | null; part: number; seq: number; focusKey?: string; scheduleRow?: number; fromPreview?: boolean } | null> = () => this.sReveal();
+  /** A row's preview-click highlight pulse: its sequence (the border fades in over 5 seconds when it changes)
+   *  and the control key the click named, when it targeted one field of a multi-field row. */
+  rowHighlight(rowId: string): Accessor<{ seq: number; key: string | null }> {
+    return () => this.sRowHighlight.get(rowId)();
+  }
+  /** The schedule row a preview click lit up, or null. */
+  scheduleHighlight(): { rowId: string; row: number; seq: number } | null {
+    return this.sScheduleHighlight();
+  }
   private sFocusedRow = signal<{ row: string; seq: number } | null>(null);
   /** The row whose box last took the keyboard (the page keeps it clear of the floating pill). */
   readonly focusedRow: Accessor<{ row: string; seq: number } | null> = () => this.sFocusedRow();
@@ -1171,6 +1191,16 @@ export class FormSession {
     this.reopening = false;
     this.st.loading = false;
     this.takeOpened(r);
+    // The page answers the print preview from its first return on: one bridge, whatever return it shows later.
+    this.leaveBridge ??= registerFormBridge({
+      formCode: this.st.target.formCode,
+      // The stored return's preview is this page's without a Print (one that is still open finds the page made again),
+      // and so is a preview that a Print of the return it shows now opened. Both are read from the state of that
+      // return, so a preview of what the page showed before is not its own.
+      owns: (previewKey) => previewKey === storedPreviewKey(this.st.draft) || this.st.printed.has(previewKey),
+      resolveCell: (cellId, writerKey) => this.resolvePreviewCell(cellId, writerKey),
+      focusTarget: (target) => this.focusPreviewTarget(target),
+    });
     // A stored return was checked before: the messages the host returns at its opening show at once (as the old page
     // shows them). A message that comes later shows once its row is left, or after Check.
     if (!keep && this.st.saved) for (const id of Object.keys(this.st.messages)) this.st.touched.add(id);
@@ -3699,14 +3729,152 @@ export class FormSession {
     this.revealTarget(pi, row);
   }
 
-  private revealTarget(pi: number, row: string | null) {
+  private revealTarget(pi: number, row: string | null, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
     const s = this.st;
     s.openParts.add(pi);
     if (row && this.tuckedItems(pi).includes(Number(row.split(":")[1]))) s.profileOpen.add(pi);
     s.current = pi;
     s.stepAt = row;
     this.publish();
-    this.sReveal.set({ row, part: pi, seq: ++this.revealSeq });
+    this.sReveal.set({ row, part: pi, seq: ++this.revealSeq, focusKey, scheduleRow, fromPreview });
+  }
+
+  /** Focus the exact control `k` names, without opening parts or scrolling (the reveal already did). */
+  focusFieldOnly(k: string): boolean {
+    const focus = this.focusers.get(k);
+    if (!focus) return false;
+    focus();
+    return true;
+  }
+
+  /** What a print-preview cell maps to on this page, or null when it has no counterpart here:
+   *  fields with no form-page box never show a bounding box on the preview. */
+  resolvePreviewCell(cellId: string, writerKey: string): PreviewTarget | null {
+    if (!this.schema || this.disposed) return null;
+    let formKey = writerKey;
+    // Print-side keys map back to the form schema's key (derived print lines,
+    // page-2 copies and the schedule rows' generated keys).
+    const schedAtc = /^derived:sched1_atc(\d+)$/.exec(formKey);
+    const schedRate = /^derived:sched1_rate(\d+)$/.exec(formKey);
+    if (formKey === "derived:tin_digits") {
+      formKey = this.firstTinKey() ?? formKey;
+    } else if (formKey === "derived:address_line1" || formKey === "derived:line:address_line2") {
+      formKey = [...this.keyIndex.keys()].find((k) => k.endsWith("registeredAddress")) ?? formKey;
+    } else if (formKey === "derived:line:tax_relief_specify") {
+      formKey = [...this.keyIndex.keys()].find((k) => k.includes("TaxReliefSpecify")) ?? formKey;
+    } else if (schedAtc) {
+      formKey = `drpATC${schedAtc[1]}`;
+    } else if (schedRate) {
+      formKey = `txtATCRate${schedRate[1]}`;
+    } else if (/:txtPg2TaxpayerName$/.test(formKey)) {
+      formKey = [...this.keyIndex.keys()].find((k) => k.endsWith("registeredName")) ?? formKey;
+    }
+    let resolvedKey = formKey;
+    if (!this.keyIndex.has(resolvedKey)) {
+      if (this.keyIndex.has(`${formKey}#occurrence-1`)) resolvedKey = `${formKey}#occurrence-1`;
+      else return null;
+    }
+    const rowId = this.keyIndex.get(resolvedKey);
+    if (!rowId) return null;
+    const item = this.items.get(rowId);
+    if (!item || this.row(rowId)().hidden) return null;
+
+    // A schedule table's row: the whole printed row is one bounding box.
+    if (item.rows && item.keys) {
+      const scheduleRow = item.keys.findIndex((row) => row.includes(resolvedKey));
+      if (scheduleRow < 0) return null;
+      const cols = item.cols || [];
+      const exists = item.keys[scheduleRow].some((k, ci) => {
+        const col = cols[ci];
+        if (!col || col.t === "hidden") return false;
+        const box = this.boxes.get(k) ?? this.box(k);
+        const v = box.value();
+        // A dropdown still on its placeholder ("0", or a catalog position not yet picked) holds nothing.
+        if (col.t === "sel" && (v === "0" || v.startsWith("catalog:"))) return false;
+        return !emptyCell(v, col.t);
+      });
+      if (!exists) return null;
+      return { groupId: `sched:${rowId}:${scheduleRow}`, mode: "union", rowId, focusKey: item.keys[scheduleRow][0], scheduleRow };
+    }
+
+    // The TIN: the page-2 14-slot comb is one box; page 1's digit groups light up together.
+    if (isTinItem(item)) {
+      if (writerKey === "derived:tin_digits") {
+        return { groupId: `cell:${cellId}`, mode: "single", rowId, focusKey: item.f?.[0]?.k };
+      }
+      return { groupId: `tin:${rowId}`, mode: "multi", rowId, focusKey: item.f?.[0]?.k };
+    }
+
+    // Split-option charboxes (Calendar vs Fiscal, a row of checkboxes): one box each, the same row on click. The
+    // focus key names the control rows.tsx draws for the box: a radio's one-answer group, a checkbox's own box.
+    const option = splitOptionKey(item, rowId, resolvedKey);
+    if (option) return { groupId: `cell:${cellId}`, mode: "single", rowId, focusKey: option };
+    const field = this.fieldOf.get(resolvedKey);
+
+    // Year Ended MM/YYYY and one-date triples light up as one field.
+    if (onePeriods(item).some((p) => [p.month.k, p.year.k, p.periodKey].includes(resolvedKey))
+      || oneDates(item).some((d) => [d.month.k, d.day?.k, d.year.k, d.oneKey].includes(resolvedKey))) {
+      return { groupId: `period:${rowId}`, mode: "multi", rowId, focusKey: resolvedKey };
+    }
+
+    // Money joins: peso and centavo cells share one bounding box.
+    if (field?.t === "money") {
+      return { groupId: `money:${resolvedKey}`, mode: "union", rowId, focusKey: resolvedKey };
+    }
+
+    // Everything else: single cells get one tight box; multi-cell fields (a two-line
+    // address, a Rule 6 specify + its continuation band) light up together.
+    return { groupId: `key:${resolvedKey}`, mode: "multi", rowId, focusKey: resolvedKey };
+  }
+
+  /** The first TIN field key of the schema (the item the TIN grid draws). */
+  private firstTinKey(): string | null {
+    for (const [id, item] of this.items) {
+      if (isTinItem(item) && item.f?.length) return item.f[0].k;
+    }
+    return null;
+  }
+
+  /** The preview-click highlight pulse: 5 seconds of fading border on the row, or on the one
+   *  schedule row when the click was a schedule cell (never both — the table's own frame does
+   *  not glow for a row click). `fieldKey` is the control the click named (the target's focusKey):
+   *  rows.tsx pulses just that control's frame when the row draws several controls, and the whole
+   *  row when it effectively is one. The pulse clears itself just after the fade, so a row remounted
+   *  later (the list virtualizes) never replays a stale highlight. `FormPage`'s reveal restarts
+   *  it once the row is scrolled into view; called here too so a headless session still pulses. */
+  pulsePreviewHighlight(rowId: string, scheduleRow?: number, fieldKey?: string) {
+    const seq = ++this.highlightSeq;
+    if (scheduleRow !== undefined) {
+      this.sScheduleHighlight.set({ rowId, row: scheduleRow, seq });
+    } else {
+      this.sRowHighlight.get(rowId).set({ seq, key: fieldKey ?? null });
+    }
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      if (scheduleRow !== undefined) {
+        if (this.sScheduleHighlight()?.seq === seq) this.sScheduleHighlight.set(null);
+      } else if (this.sRowHighlight.get(rowId)().seq === seq) {
+        this.sRowHighlight.get(rowId).set({ seq: 0, key: null });
+      }
+    }, 5200);
+    this.timers.add(id);
+  }
+
+  /** A click on a mapped preview cell: scroll the row into view, pulse its highlight
+   *  border for 5 seconds and focus the target control. A field of the "Additional details"
+   *  fold (2551Q's Schedule 1 ATC boxes) shows only with the fold open, so the click opens it —
+   *  before the reveal starts, so the control is there to focus and to pulse when the scroll lands. */
+  focusPreviewTarget(target: PreviewTarget): boolean {
+    const pi = Number(target.rowId.split(":")[0]);
+    if (!this.schema?.parts[pi]) return false;
+    const it = this.items.get(target.rowId);
+    if (it?.l === "Additional details" && !this.st.moreOpen.has(target.rowId)) {
+      this.st.moreOpen.add(target.rowId);
+      this.publish();
+    }
+    this.revealTarget(pi, target.rowId, target.focusKey, target.scheduleRow, true);
+    this.pulsePreviewHighlight(target.rowId, target.scheduleRow, target.focusKey);
+    return true;
   }
 
   /** The part the scroll shows now (the page reports it; the pill names it). */
@@ -4525,7 +4693,8 @@ export class FormSession {
     if (this.settleFocused(() => this.print(), "print")) return;
     if (s.sample) {
       try {
-        bir.screen_form_print_sample(s.target.formCode, s.draft, s.pending, this.unlockedFor(s.pending));
+        const printed = bir.screen_form_print_sample(s.target.formCode, s.draft, s.pending, this.unlockedFor(s.pending));
+        s.printed.add(printed.preview_key);
         s.previewOpen = !hasNativePreview;
         if (hasSecondWindow) this.toast("Print preview opened. It follows your edits live.", "printer");
       } catch (e) {
@@ -4536,7 +4705,8 @@ export class FormSession {
     if (s.amends && !s.saved) this.flush();
     else if (s.editable && !this.ensureSaved()) return;
     try {
-      bir.screen_form_print(s.target.formCode, s.draft!);
+      const printed = bir.screen_form_print(s.target.formCode, s.draft!);
+      s.printed.add(printed.preview_key);
       s.previewOpen = !hasNativePreview;
       if (hasSecondWindow) this.toast("Print preview opened. It follows your edits live.", "printer");
     } catch (e) {
@@ -5169,6 +5339,9 @@ export class FormSession {
   /** The page goes: what is typed is flushed and, where autosave may, saved (a refusal is toasted); Undo and timers stop. */
   dispose() {
     if (this.disposed) return;
+    // Only this page's bridge goes: a page beneath, or one made before this one went, keeps its own.
+    this.leaveBridge?.();
+    this.leaveBridge = null;
     this.retireRemovalUndo();
     this.leaveFocusedNow();
     const failed = this.finish();

@@ -305,9 +305,9 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { path: string };
+export function screen_form_print(form_code: string, draft: object): { path: string; preview_key: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string; preview_key: string };
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
@@ -17245,6 +17245,7 @@ mod tests {
 
     /// The window key is the saved draft's id, never the form-and-period or taxpayer identity: two
     /// periods of one form cannot overwrite each other and no TIN-shaped value reaches the host map.
+    /// The print call hands that privacy-safe key back to the page, which registers it with its guide bridge.
     #[test]
     fn a_print_preview_window_is_keyed_by_the_draft_id() {
         setup_taxpayer_filing(&["1601C"]);
@@ -17253,11 +17254,15 @@ mod tests {
         let id = saved["id"].as_i64().expect("saved draft id");
         let open = open_for(TIN, "1601C", 2026, 6);
         assert_eq!(open["draft"]["id"], saved["id"]);
-        call(
+        let printed = call(
             "screen_form_print",
             vec!["1601C".into(), json(open["draft"].clone())],
         )
         .unwrap();
+        assert_eq!(
+            printed["preview_key"],
+            serde_json::json!(format!("draft-{id}"))
+        );
         assert!(
             crate::hooks::hooks().print_preview_has_live(&format!("draft-{id}")),
             "the live preview key is the draft id"

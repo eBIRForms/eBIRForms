@@ -1,0 +1,63 @@
+{
+ "v": 1,
+ "name": "e2e-p718-video",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": ["open"]
+  },
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": ["print"]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": ["win"]
+  },
+  {
+   "id": "hold-1",
+   "op": "wait",
+   "timeout_ms": 2500,
+   "needs": ["sheet"]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": ["hold-1"]
+  },
+  {
+   "id": "hold-2",
+   "op": "wait",
+   "timeout_ms": 2500,
+   "needs": ["zoom-100"]
+  },
+  {
+   "id": "zoom-fit",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": ["hold-2"]
+  },
+  {
+   "id": "hold-3",
+   "op": "wait",
+   "timeout_ms": 2000,
+   "needs": ["zoom-fit"]
+  }
+ ]
+}

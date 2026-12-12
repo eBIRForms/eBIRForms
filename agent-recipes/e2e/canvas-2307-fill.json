@@ -1,0 +1,361 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2307-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "open-part-payee",
+   "op": "click",
+   "target": "fp-part-1-toggle",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "wait-tin1",
+   "op": "wait_until",
+   "target": "fp-frm2307:txtPayeeTIN1",
+   "timeout_ms": 6000,
+   "needs": [
+    "open-part-payee"
+   ]
+  },
+  {
+   "id": "tin1",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeTIN1",
+   "text": "222",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-tin1"
+   ]
+  },
+  {
+   "id": "tin2",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeTIN2",
+   "text": "333",
+   "key_delay_ms": 25,
+   "needs": [
+    "tin1"
+   ]
+  },
+  {
+   "id": "tin3",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeTIN3",
+   "text": "444",
+   "key_delay_ms": 25,
+   "needs": [
+    "tin2"
+   ]
+  },
+  {
+   "id": "branch",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeBranchCode",
+   "text": "00001",
+   "key_delay_ms": 25,
+   "needs": [
+    "tin3"
+   ]
+  },
+  {
+   "id": "payee-name",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeName",
+   "text": "ACME SUPPLIES CO",
+   "key_delay_ms": 25,
+   "needs": [
+    "branch"
+   ]
+  },
+  {
+   "id": "payee-address",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeAddress",
+   "text": "9 SUPPLIER ROAD",
+   "key_delay_ms": 25,
+   "needs": [
+    "payee-name"
+   ]
+  },
+  {
+   "id": "payee-zip",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeZip",
+   "text": "3513",
+   "key_delay_ms": 25,
+   "needs": [
+    "payee-address"
+   ]
+  },
+  {
+   "id": "payee-foreign",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeForeignAddress",
+   "text": "10 DOWNING ST",
+   "key_delay_ms": 25,
+   "needs": [
+    "payee-zip"
+   ]
+  },
+  {
+   "id": "open-part-expanded",
+   "op": "click",
+   "target": "fp-part-3-toggle",
+   "needs": [
+    "payee-foreign"
+   ]
+  },
+  {
+   "id": "exp-add",
+   "op": "click",
+   "target": "fp-table-frm2307:txtExpDesc1-add",
+   "needs": [
+    "open-part-expanded"
+   ]
+  },
+  {
+   "id": "exp-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm2307:txtExpDesc1-drawer",
+   "timeout_ms": 6000,
+   "needs": [
+    "exp-add"
+   ]
+  },
+  {
+   "id": "exp-desc",
+   "op": "type",
+   "target": "fp-frm2307:txtExpDesc1",
+   "text": "EXPANDED WITHHOLDING ROW 1",
+   "key_delay_ms": 25,
+   "needs": [
+    "exp-drawer"
+   ]
+  },
+  {
+   "id": "exp-atc",
+   "op": "type",
+   "target": "fp-frm2307:txtExpATC1",
+   "text": "WI100",
+   "key_delay_ms": 25,
+   "needs": [
+    "exp-desc"
+   ]
+  },
+  {
+   "id": "exp-m1",
+   "op": "type",
+   "target": "fp-frm2307:txtExpMonth11",
+   "text": "10000",
+   "key_delay_ms": 25,
+   "needs": [
+    "exp-atc"
+   ]
+  },
+  {
+   "id": "exp-m2",
+   "op": "type",
+   "target": "fp-frm2307:txtExpMonth21",
+   "text": "10000",
+   "key_delay_ms": 25,
+   "needs": [
+    "exp-m1"
+   ]
+  },
+  {
+   "id": "exp-m3",
+   "op": "type",
+   "target": "fp-frm2307:txtExpMonth31",
+   "text": "10000",
+   "key_delay_ms": 25,
+   "needs": [
+    "exp-m2"
+   ]
+  },
+  {
+   "id": "exp-tax",
+   "op": "type",
+   "target": "fp-frm2307:txtExpTax1",
+   "text": "600",
+   "key_delay_ms": 25,
+   "needs": [
+    "exp-m3"
+   ]
+  },
+  {
+   "id": "exp-done",
+   "op": "click",
+   "target": "fp-table-frm2307:txtExpDesc1-done",
+   "needs": [
+    "exp-tax"
+   ]
+  },
+  {
+   "id": "open-part-business",
+   "op": "click",
+   "target": "fp-part-4-toggle",
+   "needs": [
+    "exp-done"
+   ]
+  },
+  {
+   "id": "bus-add",
+   "op": "click",
+   "target": "fp-table-frm2307:txtBusDesc1-add",
+   "needs": [
+    "open-part-business"
+   ]
+  },
+  {
+   "id": "bus-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm2307:txtBusDesc1-drawer",
+   "timeout_ms": 6000,
+   "needs": [
+    "bus-add"
+   ]
+  },
+  {
+   "id": "bus-desc",
+   "op": "type",
+   "target": "fp-frm2307:txtBusDesc1",
+   "text": "BUSINESS TAX ROW 1",
+   "key_delay_ms": 25,
+   "needs": [
+    "bus-drawer"
+   ]
+  },
+  {
+   "id": "bus-atc",
+   "op": "type",
+   "target": "fp-frm2307:txtBusATC1",
+   "text": "WB010",
+   "key_delay_ms": 25,
+   "needs": [
+    "bus-desc"
+   ]
+  },
+  {
+   "id": "bus-m1",
+   "op": "type",
+   "target": "fp-frm2307:txtBusMonth11",
+   "text": "20000",
+   "key_delay_ms": 25,
+   "needs": [
+    "bus-atc"
+   ]
+  },
+  {
+   "id": "bus-tax",
+   "op": "type",
+   "target": "fp-frm2307:txtBusTax1",
+   "text": "400",
+   "key_delay_ms": 25,
+   "needs": [
+    "bus-m1"
+   ]
+  },
+  {
+   "id": "bus-done",
+   "op": "click",
+   "target": "fp-table-frm2307:txtBusDesc1-done",
+   "needs": [
+    "bus-tax"
+   ]
+  },
+  {
+   "id": "open-part-signatures",
+   "op": "click",
+   "target": "fp-part-5-toggle",
+   "needs": [
+    "bus-done"
+   ]
+  },
+  {
+   "id": "wait-payor-sig",
+   "op": "wait_until",
+   "target": "fp-frm2307:txtPayorSignatoryName",
+   "timeout_ms": 6000,
+   "needs": [
+    "open-part-signatures"
+   ]
+  },
+  {
+   "id": "payor-sig-name",
+   "op": "type",
+   "target": "fp-frm2307:txtPayorSignatoryName",
+   "text": "JUANA SANTOS",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-payor-sig"
+   ]
+  },
+  {
+   "id": "payor-sig-title",
+   "op": "type",
+   "target": "fp-frm2307:txtPayorSignatoryTitle",
+   "text": "PRESIDENT",
+   "key_delay_ms": 25,
+   "needs": [
+    "payor-sig-name"
+   ]
+  },
+  {
+   "id": "payor-sig-tin",
+   "op": "type",
+   "target": "fp-frm2307:txtPayorSignatoryTIN",
+   "text": "111222333",
+   "key_delay_ms": 25,
+   "needs": [
+    "payor-sig-title"
+   ]
+  },
+  {
+   "id": "payee-sig-name",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeSignatoryName",
+   "text": "PEDRO CRUZ",
+   "key_delay_ms": 25,
+   "needs": [
+    "payor-sig-tin"
+   ]
+  },
+  {
+   "id": "payee-sig-title",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeSignatoryTitle",
+   "text": "CFO",
+   "key_delay_ms": 25,
+   "needs": [
+    "payee-sig-name"
+   ]
+  },
+  {
+   "id": "payee-sig-tin",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeSignatoryTIN",
+   "text": "444555666",
+   "key_delay_ms": 25,
+   "needs": [
+    "payee-sig-title"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "payee-sig-tin"
+   ]
+  }
+ ]
+}

@@ -60,8 +60,8 @@ impl Hooks for NshHooks {
 
     // The print preview window (D3) is `print.rs` with the TSX host in `screens/print`: the hooks only delegate. With
     // no host listening, no preview counts as open.
-    fn print_preview_request(&self, path: PathBuf, title: String, key: String) {
-        crate::print::request(path, title, key);
+    fn print_preview_request(&self, path: PathBuf, title: String, key: String, form_code: &str) {
+        crate::print::request(path, title, key, form_code);
     }
 
     fn print_preview_has_live(&self, key: &str) -> bool {
