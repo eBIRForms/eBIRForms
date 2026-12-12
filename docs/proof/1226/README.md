@@ -10,6 +10,7 @@ BIR Form 2200-P (January 2020 ENCS, 2 pages, 612pt x 936pt folio scaled to A4) r
 - `just e2e linux canvas-2200p-before-suite`: 3/3 passed (HTML web view baseline).
 - `just e2e linux canvas-2200p-suite`: 4/4 passed (`setup-2200p`, `fill-2200p`, `sheet-2200p`, `guide-2200p`).
 - `just e2e linux p718-suite`: 2/2 passed (2551Q unchanged).
+- `just e2e linux p716-suite`: 5/5 passed (2551Q preview toolbar, form guide, outline, and info unchanged).
 - `just e2e linux p716-other-suite`: 2/2 passed (non-canvas HTML fallback unchanged).
 
 ## Filled demo values
