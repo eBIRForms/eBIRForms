@@ -4478,13 +4478,34 @@ mod tests {
             .map(|field| field.text.as_str())
             .collect();
         assert_eq!(values, ["Juana Santos"]);
-        // No other form is: a document without sheets, so its window keeps the web view's page or
-        // the pictures. The same HTML shows that it is the form that decides.
-        for form in ["1701Q", "1601C", "2550Q", "2551M", ""] {
-            let kept = sheet_document_for(form, &html);
+        // Forms with no marker in nsh/canvas-forms/ are not drawn: their document has no sheets,
+        // so the window keeps the web view's page or the pictures. Deriving the cases from the
+        // frozen-sheet inventory means a form branch adds only its marker, never an entry here.
+        let schema_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../forms/forms-schema.json");
+        let raw = std::fs::read_to_string(&schema_path).unwrap();
+        let entries: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
+        let mut undrawn: Vec<String> = entries
+            .iter()
+            .filter_map(|entry| entry.get("c").and_then(|code| code.as_str()))
+            .filter(|code| bir_app_api::print_slug_for(code).is_some())
+            .filter(|code| !CANVAS_FORMS.contains(code))
+            .map(str::to_owned)
+            .collect();
+        undrawn.sort();
+        undrawn.dedup();
+        assert!(
+            !undrawn.is_empty(),
+            "the test needs one frozen-sheet form with no marker in nsh/canvas-forms"
+        );
+        for form in undrawn {
+            let kept = sheet_document_for(&form, &html);
             assert_eq!(kept.form, form);
             assert!(kept.sheets.is_empty(), "{form:?} is not drawn on canvases");
         }
+        let kept = sheet_document_for("", &html);
+        assert_eq!(kept.form, "");
+        assert!(kept.sheets.is_empty(), "an empty form code is not drawn on canvases");
     }
 
     #[test]
@@ -5020,6 +5041,45 @@ mod tests {
         }
         // TODO: in the final clean-up PR that deletes the HTML preview path, flip this subset
         // check to `assert_eq!(CANVAS_FORMS.len(), frozen_forms.len())`.
+    }
+
+    /// Sorted, validated form codes of every `nsh/canvas-form-tests/<form>.rs` file.
+    fn canvas_form_test_codes() -> Vec<String> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("canvas-form-tests");
+        let mut stems = Vec::new();
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let entry = entry.unwrap();
+            let file = entry.file_name().into_string().unwrap();
+            if file.starts_with('.') {
+                continue;
+            }
+            assert!(entry.path().is_file(), "{} must be a regular file", entry.path().display());
+            let stem = file
+                .strip_suffix(".rs")
+                .unwrap_or_else(|| panic!("canvas form test {file} is not <form>.rs"));
+            stems.push(stem.to_owned());
+        }
+        validate_canvas_form_names(stems).unwrap()
+    }
+
+    #[test]
+    fn canvas_form_tests_match_markers() {
+        let tests = canvas_form_test_codes();
+        let markers: Vec<String> = CANVAS_FORMS.iter().map(|form| (*form).to_owned()).collect();
+        let missing: Vec<String> = markers
+            .iter()
+            .filter(|form| !tests.contains(form))
+            .cloned()
+            .collect();
+        let extra: Vec<String> = tests
+            .iter()
+            .filter(|form| !markers.contains(form))
+            .cloned()
+            .collect();
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "canvas form tests must match markers; missing test files for {missing:?}; test files without markers {extra:?}"
+        );
     }
 
     include!("../canvas_forms_validate.rs");
