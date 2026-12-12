@@ -2,6 +2,10 @@ driver: gpui-agent-cli 0.5.0
 
 # BIR Form 1604C — Native NSH Canvas Print Preview Proof (PR #1186)
 
+## Splittable-box check (`#1202`)
+
+Merges `#1183`, `#1185`, `#1197`, and `#1202` (`origin/feat/canvas-field-lines`). BIR Form 1604-C has no plain-text box ≥ 15.55pt high (`fit_plain_text` never wraps any field on this form); `canvas-1604c-suite` re-run passed 4/4 on Linux after merging all four shared branches.
+
 - Form: BIR Form No. 1604-C (January 2018, frozen slug `1604c-2018`, 1 page)
 - Branch: `feat/canvas-1604c` (base `feat/nsh-print-preview`)
 - Functional commit: `51e930c9699b6a1ad8d7f3619a2ff2903fba744c`
