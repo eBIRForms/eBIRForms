@@ -139,6 +139,11 @@ pub struct Text {
     pub letter_spacing: f64,
     /// CSS `word-spacing` in points, 0.0 when none.
     pub word_spacing: f64,
+    /// CSS `line-height` in points (resolved against `size` when unitless).
+    pub line_height: f64,
+    /// Whether CSS `white-space` wraps by box width (`normal`, `pre-wrap`,
+    /// `pre-line`, `break-spaces`); false for `pre` / `nowrap`.
+    pub wrap: bool,
 }
 
 // ------------------------------------------------------------------------------------------------ small parsers
@@ -150,6 +155,39 @@ fn pt(value: &str) -> f64 {
         .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E'))
         .unwrap_or(value.len());
     value[..end].parse().unwrap_or(0.0)
+}
+
+/// Resolve a CSS `line-height` declaration against `size` (pt).
+/// Unitless numbers (e.g. `1.04`) multiply `size`; `pt`/`px`/`em`/`%` convert
+/// to points; `"normal"` or non-positive values return `0.0`.
+fn parse_line_height(value: &str, size: f64) -> f64 {
+    let v = value.trim();
+    if v.is_empty() || v.eq_ignore_ascii_case("normal") {
+        return 0.0;
+    }
+    let n = pt(v);
+    if n <= 0.0 {
+        return 0.0;
+    }
+    if v.ends_with("pt") {
+        n
+    } else if v.ends_with("px") {
+        n * 0.75
+    } else if v.ends_with("em") {
+        n * size
+    } else if v.ends_with('%') {
+        n * size / 100.0
+    } else {
+        n * size
+    }
+}
+
+/// Whether a CSS `white-space` value wraps lines by box width.
+fn white_space_wraps(value: Option<&str>) -> bool {
+    matches!(
+        value.map(str::trim),
+        Some("normal" | "pre-wrap" | "pre-line" | "break-spaces")
+    )
 }
 
 /// `a="1" b='2' c=3` -> [("a","1"),("b","2"),("c","3")], entities decoded.
@@ -1128,6 +1166,8 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         transform,
         letter_spacing,
         word_spacing,
+        line_height,
+        wrap: false,
     });
 }
 
@@ -1246,6 +1286,20 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .or_else(|| fh.map(|f| f.2))
         .unwrap_or(0.0);
     let word_spacing = frame.style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let line_height = frame
+        .style
+        .get("line-height")
+        .map(|v| parse_line_height(v, size))
+        .filter(|v| *v > 0.0)
+        .or_else(|| fh.map(|f| f.1).filter(|v| *v > 0.0))
+        .unwrap_or(size * 1.2);
+    let wrap = white_space_wraps(
+        frame
+            .style
+            .get("white-space")
+            .or_else(|| css.field_base.get("white-space"))
+            .map(String::as_str),
+    );
     // `align-items:center` puts the text's line box centre on the content
     // box's centre.
     let mid_y = cy + ch / 2.0;
@@ -1275,6 +1329,8 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         transform,
         letter_spacing,
         word_spacing,
+        line_height,
+        wrap,
     });
 }
 
@@ -1778,6 +1834,39 @@ mod tests {
     }
 
     #[test]
+    fn parses_1707a_whole_with_filled_values() {
+        let mut fields = std::collections::BTreeMap::new();
+        fields.insert("frm1707Av2021:txtI3Sheets".to_owned(), "04".to_owned());
+        fields.insert("frm1707Av2021:txtI8RegisteredName".to_owned(), "JUANA SANTOS".to_owned());
+        fields.insert("frm1707Av2021:txtI12TotalCapitalGains".to_owned(), "1234567.89".to_owned());
+        fields.insert("frm1707Av2021:txtS1C2NameOfCorporateStockI1".to_owned(), "AYALA LAND INC.".to_owned());
+        let raw = bir_print::frozen_html::filled_document("1707a-2021", &fields)
+            .expect("filled 1707a-2021 document");
+        let html = bir_app_api::static_html::staticize(
+            &bir_app_api::print_sheet::prepare_html_for("1707a-2021", &raw, true),
+        );
+        let writers = bir_print::frozen_html::cell_writer_map("1707a-2021");
+        let doc = parse_with_writers(&html, &writers);
+        assert_eq!(doc.unread, None, "1707A must have no unread words");
+        assert_eq!(doc.sheets.len(), 2, "1707A has two printed pages");
+        assert!(doc.sheets.iter().all(|s| !s.flow), "1707A must have no flow sheets");
+        let page1_text: String = doc.sheets[0].pages[0]
+            .fields
+            .iter()
+            .map(|f| f.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(page1_text.contains("JUANA") || page1_text.contains("J U A N A"), "page 1 missing name: {page1_text}");
+        let page2_text: String = doc.sheets[1].pages[0]
+            .fields
+            .iter()
+            .map(|f| f.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(page2_text.contains("AYALA LAND"), "page 2 missing schedule 1 stock name: {page2_text}");
+    }
+
+    #[test]
     fn parses_word_spacing_on_caption_and_field_runs() {
         let html = r#"<!doctype html><style>
             .sheet { width: 612pt; height: 936pt }
@@ -1798,37 +1887,21 @@ mod tests {
         assert_eq!(texts[1].word_spacing, 0.0);
     }
 
-    #[test]
-    fn parses_1707_whole_with_filled_values() {
-        let mut fields = std::collections::BTreeMap::new();
-        fields.insert("frm1707:txtPg1I4NoOfSheets".to_owned(), "04".to_owned());
-        fields.insert("frm1707:txtPg1I7BuyerName0".to_owned(), "MARIA CLARA".to_owned());
-        fields.insert("frm1707:txtPg1P2I10TaxBase".to_owned(), "2345678.90".to_owned());
-        fields.insert("frm1707:txtPg2P4Sch2NameOfCorpStock1".to_owned(), "AYALA LAND INC.".to_owned());
-        let raw = bir_print::frozen_html::filled_document("1707-2021", &fields)
-            .expect("filled 1707-2021 document");
-        let html = bir_app_api::static_html::staticize(
-            &bir_app_api::print_sheet::prepare_html_for("1707-2021", &raw, true),
-        );
-        let writers = bir_print::frozen_html::cell_writer_map("1707-2021");
-        let doc = parse_with_writers(&html, &writers);
-        assert_eq!(doc.unread, None, "1707 must have no unread words");
-        assert_eq!(doc.sheets.len(), 2, "1707 has two printed pages");
-        assert!(doc.sheets.iter().all(|s| !s.flow), "1707 must have no flow sheets");
-        let page1_text: String = doc.sheets[0].pages[0]
-            .fields
-            .iter()
-            .map(|f| f.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        assert!(page1_text.contains("MARIA CLARA"), "page 1 missing buyer: {page1_text}");
-        let page2_text: String = doc.sheets[1].pages[0]
-            .fields
-            .iter()
-            .map(|f| f.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        assert!(page2_text.contains("AYALA LAND") || page2_text.contains("A Y A L A"), "page 2 missing schedule 2 stock: {page2_text}");
-    }
-
+    fn parses_field_line_height_and_wrap() {
+        let html = r#"<!doctype html><html><head><style>
+.fi{font-family:"eBIRForms Arimo",Arial,sans-serif;font-size:9pt;color:#000}
+.fh14{font-size:10pt;line-height:11pt}
+</style></head><body><div class="sheet" style="width:595.28pt;height:841.89pt"><div class="page" style="width:612pt;height:936pt">
+<div id="p1c17" class="c f" style="left:420.96pt;top:188.64pt;width:167.04pt;height:19.44pt"><span class="fi fh14 fs" id="p1c17-i" style="inset:0.24pt;font-size:9pt;line-height:1.04">SPECIAL ECONOMIC ZONE&#10;ENTERPRISE</span></div>
+<div id="p1c18" class="c f" style="left:10pt;top:10pt;width:100pt;height:20pt"><span class="fi fh14 fs" id="p1c18-i" style="inset:0pt;white-space:pre-wrap">WRAPPED VALUE</span></div>
+</div></div></body></html>"#;
+        let fields = &doc.sheets[0].pages[0].fields;
+        assert_eq!(fields.len(), 2);
+        assert_eq!(fields[0].text, "SPECIAL ECONOMIC ZONE\nENTERPRISE");
+        assert!((fields[0].line_height - 9.0 * 1.04).abs() < 1e-4, "got {}", fields[0].line_height);
+        assert!(!fields[0].wrap);
+        assert_eq!(fields[1].text, "WRAPPED VALUE");
+        assert!((fields[1].line_height - 11.0).abs() < 1e-4, "got {}", fields[1].line_height);
+        assert!(fields[1].wrap);
+}
 }

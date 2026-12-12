@@ -1192,6 +1192,8 @@ pub struct SheetText {
     pub letter_spacing: f64,
     /// CSS `word-spacing` in points, 0.0 when none.
     pub word_spacing: f64,
+    pub line_height: f64,
+    pub wrap: bool,
 }
 
 fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
@@ -1213,6 +1215,8 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
         transform: t.transform.to_vec(),
         letter_spacing: t.letter_spacing,
         word_spacing: t.word_spacing,
+        line_height: t.line_height,
+        wrap: t.wrap,
     }
 }
 
