@@ -80,6 +80,9 @@ export const cloud_account_server_ending_notice = (...args: Parameters<typeof Ho
 export const cloud_account_server_ending_save_done = (...args: Parameters<typeof Host.cloud_account_server_ending_save_done>): ReturnType<typeof Host.cloud_account_server_ending_save_done> =>
   Door.call("cloud_account_server_ending_save_done", args) as ReturnType<typeof Host.cloud_account_server_ending_save_done>;
 
+export const cloud_account_server_ending_unwatch = (...args: Parameters<typeof Host.cloud_account_server_ending_unwatch>): ReturnType<typeof Host.cloud_account_server_ending_unwatch> =>
+  Door.call("cloud_account_server_ending_unwatch", args) as ReturnType<typeof Host.cloud_account_server_ending_unwatch>;
+
 export const cloud_account_session_closed = (...args: Parameters<typeof Host.cloud_account_session_closed>): ReturnType<typeof Host.cloud_account_session_closed> =>
   Door.call("cloud_account_session_closed", args) as ReturnType<typeof Host.cloud_account_session_closed>;
 
@@ -662,6 +665,7 @@ export const bir = {
   cloud_account_server_ended_notice,
   cloud_account_server_ending_notice,
   cloud_account_server_ending_save_done,
+  cloud_account_server_ending_unwatch,
   cloud_account_session_closed,
   cloud_account_session_opened,
   cloud_account_sign_out,
@@ -843,6 +847,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "cloud_account_server_ended_notice", kind: "sync" },
   { name: "cloud_account_server_ending_notice", kind: "sync" },
   { name: "cloud_account_server_ending_save_done", kind: "sync" },
+  { name: "cloud_account_server_ending_unwatch", kind: "sync" },
   { name: "cloud_account_session_closed", kind: "sync" },
   { name: "cloud_account_session_opened", kind: "sync" },
   { name: "cloud_account_sign_out", kind: "async" },

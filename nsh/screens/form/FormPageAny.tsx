@@ -7,6 +7,7 @@ import "../../theme/fonts";
 import { createDemoTaxpayer, DEMO, installFakeTins, type FakeActivateKind, type FakeTinsKind } from "../../bir/testing";
 import { app, store } from "../../shell";
 import { boot, startServerEndedNoticeWatch } from "../../shell/app";
+import { bumpRoomGeneration } from "./session";
 import { FormPage, type FormTarget } from "./FormPage";
 import { boxFrames, pollBoxFrames, watchBoxFrames } from "./layoutProbe";
 
@@ -68,6 +69,10 @@ interface Params {
   serverNoticeHold?: boolean;
   /** Make the form session's pre-close save never answer, as a wedged ready/idle save would. */
   serverEndingSaveHang?: boolean;
+  /** The save suspends mid-flight (at its reopening idle wait) until the acknowledgement releases it: the cap-fire race. */
+  serverEndingSaveHold?: boolean;
+  /** The watch's save cap in ms (the production default is 2500; tests shorten it). */
+  serverCapMs?: number;
 }
 
 async function seedParity(tin: string) {
@@ -94,6 +99,7 @@ const serverEndingReadout = signal(0);
 const serverEndedReadout = signal(0);
 const serverSaveAck = signal(0);
 const serverRoomProbe = signal("");
+let fixtureSaveGate: (() => void) | undefined;
 let fixtureServerEnding = 0;
 let fixtureServerEnded = 0;
 let count = 0;
@@ -129,7 +135,17 @@ function Fixture() {
         void bir.screen_form_open(tin, p.formCode ?? "2551Q", p.year ?? 2025, p.period ?? 1)
           .then((host) => serverRoomProbe.set(p.probeKey ? (host.values[p.probeKey] ?? "") : ""))
           .catch((error) => serverRoomProbe.set(`error ${error instanceof Error ? error.message : String(error)}`))
-          .finally(() => serverSaveAck.set(generation));
+          .finally(() => {
+            serverSaveAck.set(generation);
+            // What the host's close does once the acknowledgement releases it: a new room generation. A save still
+            // in flight from before it must write nothing when it resolves — release the fixture's gate now and see.
+            if (p.serverEndingSaveHold) {
+              bumpRoomGeneration();
+              const release = fixtureSaveGate;
+              fixtureSaveGate = undefined;
+              release?.();
+            }
+          });
       }, 0);
       return null;
     };
@@ -139,11 +155,16 @@ function Fixture() {
     let stopNoticeWatch: (() => void) | undefined;
     cleanup(() => stopNoticeWatch?.());
     keymap.bind("cmd+shift+f12", () => {
-      if (fixtureServerEnding === 0) {
+      // With the hold the watch starts FIRST: it seeds the notice as it is (a remount must not save as if an
+      // ending happened), so the end can only be a change the poll meets afterwards. The second key arms that end,
+      // the third posts the ended generation.
+      if (p.serverNoticeHold && stopNoticeWatch === undefined) {
+        stopNoticeWatch = startServerEndedNoticeWatch(p.serverNoticeMs ?? 1000, p.serverCapMs);
+      } else if (fixtureServerEnding === 0) {
+        // Without the hold one key does both: the watch starts first so its seed is the un-armed notice,
+        // then the end is armed — a change the first poll meets, never a state it was born into.
+        if (!p.serverNoticeHold) stopNoticeWatch = startServerEndedNoticeWatch(p.serverNoticeMs ?? 1000, p.serverCapMs);
         fixtureServerEnding = 1;
-        if (!p.serverNoticeHold) stopNoticeWatch = startServerEndedNoticeWatch(p.serverNoticeMs ?? 1000);
-      } else if (p.serverNoticeHold && stopNoticeWatch === undefined) {
-        stopNoticeWatch = startServerEndedNoticeWatch(p.serverNoticeMs ?? 1000);
       } else fixtureServerEnded = 1;
       serverEndingReadout.set(fixtureServerEnding);
       serverEndedReadout.set(fixtureServerEnded);
@@ -203,6 +224,25 @@ function Fixture() {
                 saveCalls.set(saveCalls() + 1);
                 return new Promise<boolean>(() => {});
               };
+            }
+            if (p.serverEndingSaveHold) {
+              // The real savePendingNow, genuinely suspended at its reopening idle wait when the notice arrives:
+              // the cap fires first, the acknowledgement (the close it releases) bumps the room generation, and the
+              // late-resolving save must then write nothing. reopening is private; the fixture reaches it as the
+              // unmount race in production does — there is no public seam to force a slow save, nor should there be.
+              const heldSave = s.savePendingNow.bind(s);
+              s.savePendingNow = async () => {
+                (s as unknown as { reopening: boolean }).reopening = true;
+                return heldSave();
+              };
+              s.idle = () => new Promise<void>((resolve) => {
+                // The reopen the save waits on finishes only after the close: the release clears reopening first,
+                // so without the room generation the late save would write for real from here.
+                fixtureSaveGate = () => {
+                  (s as unknown as { reopening: boolean }).reopening = false;
+                  resolve();
+                };
+              });
             }
             if (p.reopenOnTinsRead || p.swapFiledOriginalOnTinsRead || p.swapTargetOnTinsRead || p.pickOnTinsRead || p.typeOnTinsRead) {
               let done = false;

@@ -64,6 +64,7 @@ import_safety_copy_status
 cloud_account_server_ended_notice
 cloud_account_server_ending_notice
 cloud_account_server_ending_save_done
+cloud_account_server_ending_unwatch
 
 # Accounts and lock package B: biometric availability, the Settings switch, unlock and Forgot-PIN owner proof.
 owner_biometric_state

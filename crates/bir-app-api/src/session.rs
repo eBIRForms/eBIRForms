@@ -1232,6 +1232,13 @@ pub fn server_ending_save_done(watcher: &str, generation: u64) {
     server_ending_save().1.notify_all();
 }
 
+/// The shell's watch unmounted: its registration goes with it, so a shell that never mounts again
+/// stays unarmed instead of waiting out the freshness window on the next end.
+pub fn server_ending_unwatch(watcher: &str) {
+    let mut state = server_ending_lock();
+    state.watchers.remove(watcher);
+}
+
 /// Post the pre-close generation and, only where a live shell watcher is reading, give it a bounded
 /// chance to save what is focused. Runs before SESSION is taken, so the save's host writes cannot
 /// deadlock here.
@@ -1249,6 +1256,8 @@ fn wait_for_server_ending_save_inner(
     let (generation, armed) = {
         let mut state = server_ending_lock();
         state.notice += 1;
+        let notice_now = state.notice;
+        state.acks.retain(|ack_generation, _| *ack_generation == notice_now);
         let now = std::time::Instant::now();
         let armed = state
             .watchers

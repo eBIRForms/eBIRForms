@@ -280,6 +280,8 @@ export function cloud_account_server_ended_notice(): number;
 export function cloud_account_server_ending_notice(watcher: string): number;
 /** The shell finished its non-blurring pre-close save for exactly one server-ending generation. */
 export function cloud_account_server_ending_save_done(watcher: string, generation: number): null;
+/** The shell's server-ending watch unmounted: its watcher registration goes with it. */
+export function cloud_account_server_ending_unwatch(watcher: string): null;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 

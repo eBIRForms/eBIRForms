@@ -493,6 +493,19 @@ function sameNumber(a: string, b: string): boolean {
 /** The pages open now (flushNow saves them all). */
 const live = new Set<FormSession>();
 
+/**
+ * Counts the room closings the shell has run (the account gate closing, a sign-out): a save started before one must
+ * never write after it, whether the close won the race or the room a re-sign-in opened is the one it would land in.
+ * The shell bumps it where its own session generation moves; savePendingNow compares it after every await.
+ */
+let roomGeneration = 0;
+export function roomGenerationNow(): number {
+  return roomGeneration;
+}
+export function bumpRoomGeneration(): void {
+  roomGeneration += 1;
+}
+
 /** What flushing every live form did. */
 export interface FlushNowResult {
   ok: boolean;
@@ -5186,11 +5199,21 @@ export class FormSession {
   /** The focused amount is read with the keys still in its box, then the normal save path is attempted without cutting typing off. */
   async savePendingNow(): Promise<boolean> {
     if (this.disposed) return true;
+    const generation = roomGenerationNow();
+    const token = this.token;
+    // A close that lands while the save waits makes every later step a no-op: the writes inside finish() are the
+    // room's, and a room that ended (or this page's own dispose) must never see them. finish() itself is one
+    // synchronous turn, so the check before it covers every host write it makes.
+    const stale = () => this.disposed || token !== this.token || roomGenerationNow() !== generation;
     if (this.reopening || this.st.loading) await this.ready();
+    if (stale()) return true;
     if (this.reopening) await this.idle();
+    if (stale()) return true;
     this.readFocusedNow();
+    if (stale()) return true;
     const failed = this.finish();
     this.syncPreviewNow();
+    if (stale()) return true;
     this.publish();
     if (failed) this.toast(failed, "triangle-alert");
     this.leaveSaid = failed;

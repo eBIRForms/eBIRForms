@@ -48,6 +48,8 @@ export function cloud_account_server_ended_notice(): number;
 export function cloud_account_server_ending_notice(watcher: string): number;
 /** The shell finished its non-blurring pre-close save for exactly one server-ending generation. */
 export function cloud_account_server_ending_save_done(watcher: string, generation: number): null;
+/** The shell's server-ending watch unmounted: its watcher registration goes with it. */
+export function cloud_account_server_ending_unwatch(watcher: string): null;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 "#;
@@ -61,22 +63,31 @@ pub fn register(module: HostModule) -> HostModule {
         .function("cloud_account_session_opened", |_| session_opened())
         .function("cloud_account_session_closed", |_| session_closed())
         .function("cloud_account_server_ended_notice", |_| {
+            crate::account_gate::ensure_unlocked()?;
             Ok(HostValue::Number(
                 crate::session::server_ended_notice() as f64
             ))
         })
         .function("cloud_account_server_ending_notice", |arguments| {
+            crate::account_gate::ensure_unlocked()?;
             let watcher = arguments.string(0)?;
             Ok(HostValue::Number(
                 crate::session::server_ending_notice(watcher) as f64,
             ))
         })
         .function("cloud_account_server_ending_save_done", |arguments| {
+            crate::account_gate::ensure_unlocked()?;
             let watcher = arguments.string(0)?;
             let generation = arguments.integer(1)?;
             let generation = u64::try_from(generation)
                 .map_err(|_| HostError::new("generation must not be negative"))?;
             crate::session::server_ending_save_done(watcher, generation);
+            Ok(HostValue::Null)
+        })
+        .function("cloud_account_server_ending_unwatch", |arguments| {
+            crate::account_gate::ensure_unlocked()?;
+            let watcher = arguments.string(0)?;
+            crate::session::server_ending_unwatch(watcher);
             Ok(HostValue::Null)
         })
         .function("welcome_first_time", |_| welcome_first_time())

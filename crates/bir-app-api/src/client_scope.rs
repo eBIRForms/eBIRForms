@@ -92,9 +92,10 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_sign_out", Rule::Owner),
     ("cloud_account_session_opened", Rule::Owner),
     ("cloud_account_session_closed", Rule::Owner),
-    ("cloud_account_server_ended_notice", Rule::Always),
-    ("cloud_account_server_ending_notice", Rule::Always),
-    ("cloud_account_server_ending_save_done", Rule::Always),
+    ("cloud_account_server_ended_notice", Rule::Owner),
+    ("cloud_account_server_ending_notice", Rule::Owner),
+    ("cloud_account_server_ending_save_done", Rule::Owner),
+    ("cloud_account_server_ending_unwatch", Rule::Owner),
     ("welcome_first_time", Rule::Owner),
     ("cloud_account_email_start", Rule::Always),
     ("cloud_account_email_verify", Rule::Always),
@@ -300,6 +301,7 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("cloud_account_server_ended_notice", FirstPinRule::Allow),
     ("cloud_account_server_ending_notice", FirstPinRule::Allow),
     ("cloud_account_server_ending_save_done", FirstPinRule::Allow),
+    ("cloud_account_server_ending_unwatch", FirstPinRule::Allow),
     ("welcome_first_time", FirstPinRule::Refuse),
     ("cloud_account_email_start", FirstPinRule::Allow),
     ("cloud_account_email_verify", FirstPinRule::Allow),
@@ -655,6 +657,7 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                     | "cloud_account_server_ended_notice"
                     | "cloud_account_server_ending_notice"
                     | "cloud_account_server_ending_save_done"
+                    | "cloud_account_server_ending_unwatch"
                     | "migration_state"
                     | "owner_lock_state"
             ))

@@ -28,7 +28,7 @@ import { DRY_RUN_WORD, isDryRun } from "../lib/statusWord";
 import { POLL, startPolls } from "../lib/poll";
 import { addRecent, bumpRecent, loadRecent, recentEntry, recentOpenOptions, type RecentEntry, type RecentInput } from "../lib/recent";
 import type { FormTarget } from "../screens/form/FormPage";
-import { saveNowDetailed } from "../screens/form/session";
+import { bumpRoomGeneration, saveNowDetailed } from "../screens/form/session";
 import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
@@ -1592,16 +1592,23 @@ const SERVER_ENDING_SAVE_CAP_MS = 2500;
  * The server-ending and server-ended generations, consumed by the shared shell on every platform. The 250 ms default is
  * deliberate: the host allows 3 s after posting an ending, so even a just-missed tick leaves 2.75 s for the 2.5 s save cap.
  */
-export function startServerEndedNoticeWatch(tickMs = 250): () => void {
+export function startServerEndedNoticeWatch(tickMs = 250, capMs = SERVER_ENDING_SAVE_CAP_MS): () => void {
   const watcher = `shell-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  let endingSeen = 0;
+  // A remounted watch meets the ending notice as it is: the ending it already shows was saved for (or deliberately
+  // capped) before the remount, so it is not a new ending to save across again. The ended generation is NOT seeded:
+  // an end this watch never processed still wants the gate checked — a dead session locks even across a remount,
+  // and a valid re-sign-in answers the gate check with unlocked.
+  let endingSeen = bir.cloud_account_server_ending_notice(watcher);
   let endedSeen = 0;
-  return startPolls(
+  const stop = startPolls(
     [{
       name: "server-ended-notice",
       every: tickMs,
       first: tickMs,
       run: async () => {
+        // The notice verbs refuse while the room is locked (shell-only): behind the lock there is nothing left
+        // to save or to end, so the poll skips them rather than warning every tick.
+        if (cloudLocked() || appLocked()) return;
         const ending = bir.cloud_account_server_ending_notice(watcher);
         if (ending !== endingSeen) {
           endingSeen = ending;
@@ -1609,11 +1616,20 @@ export function startServerEndedNoticeWatch(tickMs = 250): () => void {
             if (chromeVisible() && !cloudLocked() && !appLocked()) {
               let timer: ReturnType<typeof setTimeout> | undefined;
               const cap = new Promise<"capped">((done) => {
-                timer = setTimeout(() => done("capped"), SERVER_ENDING_SAVE_CAP_MS);
+                timer = setTimeout(() => done("capped"), capMs);
               });
-              const finished = saveNowDetailed().then(() => "finished" as const);
-              if ((await Promise.race([finished, cap])) === "capped") {
-                store.logScreen("warn", `server-ending save: still running after ${SERVER_ENDING_SAVE_CAP_MS / 1000} seconds; the close moved on`);
+              const finished = saveNowDetailed().then((r) => (r.ok ? ("finished" as const) : r));
+              const raced = await Promise.race([finished, cap]);
+              if (raced === "capped") {
+                // Item 8: never silent. The room generation the close bumps keeps the still-running save from
+                // writing after it; what was typed and not saved is said before the gate comes up.
+                store.logScreen("warn", `server-ending save: still running after ${capMs / 1000} seconds; the close moved on`);
+                toast("The server ended the session before the last keystrokes finished saving.", "triangle-alert");
+              } else if (raced !== "finished") {
+                for (const failure of raced.failures) {
+                  store.logScreen("warn", `server-ending save refused: ${failure}`);
+                }
+                toast("The server ended the session with edits it could not save.", "triangle-alert");
               }
               clearTimeout(timer);
             }
@@ -1640,6 +1656,16 @@ export function startServerEndedNoticeWatch(tickMs = 250): () => void {
     }],
     (name, error) => store.logScreen("warn", `poll ${name}: ${errorText(error)}`),
   );
+  return () => {
+    stop();
+    // The registration goes with the unmount: a shell that never mounts again must not stay armed
+    // on the host's next end. Best-effort — the room may already be locked or closing.
+    try {
+      bir.cloud_account_server_ending_unwatch(watcher);
+    } catch (_) {
+      // the freshness window forgets it instead
+    }
+  };
 }
 
 /** How often the lists are read again while a return is Queued (instead of the events poll's 30 s). */
@@ -2183,6 +2209,7 @@ function lockCloud(): void {
   // and must not survive the room closing. The generation bump drops every move still queued behind the
   // before-leave hooks: those moves were asked for inside the session that just ended.
   sessionGeneration += 1;
+  bumpRoomGeneration();
   lockedFrom = null;
   batch(() => {
     history.set([]);
