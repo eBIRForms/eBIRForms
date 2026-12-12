@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "After-port verification for BIR Form 2552 on the native NSH Canvas print preview.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "2552"
+ },
+ "recipes": [
+  {
+   "name": "setup-2552",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-2552",
+   "file": "canvas-2552-fill.json",
+   "needs_cli": "0.4.1",
+   "required": true
+  },
+  {
+   "name": "sheet-2552",
+   "file": "canvas-2552-sheet.json",
+   "required": true
+  },
+  {
+   "name": "guide-2552",
+   "file": "canvas-2552-guide.json",
+   "required": true
+  }
+ ]
+}
