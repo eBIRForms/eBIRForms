@@ -24,7 +24,8 @@
    "required": true,
    "needs_cli": "0.4.1",
    "may_scroll": [
-    "set-regime"
+    "set-regime",
+    "set-src"
    ]
   },
   {
