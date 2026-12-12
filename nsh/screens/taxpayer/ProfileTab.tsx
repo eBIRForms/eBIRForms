@@ -3,7 +3,7 @@
 // inbox, Agent filing), each editable one with an inline Edit; then Archive or delete for the admin. Narrow: the sections
 // stack full width and an edit opens in a sheet with Save pinned at its foot.
 import type { JSX } from "nsh";
-import { signal, untracked, View } from "nsh";
+import { cleanup, signal, untracked, View } from "nsh";
 import type { BranchFieldName } from "../../bir";
 import { shownDate } from "../../lib/dates";
 import { joinNames, readerChips, type FactName } from "../../lib/facts";
@@ -100,13 +100,11 @@ const DETAILS_FIELD_LABELS: Record<string, string> = {
   birth_date: "Birth date",
 };
 
-/** The notice already told to the host as seen, per TIN, so showing it does not write twice. */
-const noticesToldSeen = new Map<string, string>();
-
 /**
  * How this profile's details stand with the Buwiz account, in plain sentences: saved, waiting, only on this device,
  * then every merge the account won with a one-tap way to put the device's value back, and every value the account
- * refuses with what to correct. A notice the line shows is told seen once it has been on the screen.
+ * refuses with what to correct. A notice stays until the person acts on it, dismisses it, or leaves the profile:
+ * a merge's "Use what you typed" must still be there when the finger arrives.
  */
 function AccountSyncLine() {
   const tin = () => app.branch()?.tin ?? null;
@@ -118,21 +116,19 @@ function AccountSyncLine() {
   const entries = () => Object.entries(notice());
   const merges = () => entries().filter(([, entry]) => entry.kind === "merge");
   const refusals = () => entries().filter(([, entry]) => entry.kind === "refused");
-  // Mark the notice seen after it has been on the screen a moment. The write drops the cached read once, the line
-  // re-renders with nothing to tell, and the map key keeps one notice from being told twice.
-  const marker = () => (entries().length ? `${tin()}:${JSON.stringify(notice())}` : "");
-  if (marker() && noticesToldSeen.get(tin() ?? "") !== marker()) {
-    const key = tin() ?? "";
-    const told = marker();
-    noticesToldSeen.set(key, told);
-    setTimeout(() => {
-      try {
-        store.writeFor(/^details:/, "profile_details_notice_seen", key);
-      } catch {
-        noticesToldSeen.delete(key);
-      }
-    }, 1500);
-  }
+  const markSeen = () => {
+    const key = tin();
+    if (!key) return;
+    try {
+      store.writeFor(/^details:/, "profile_details_notice_seen", key);
+    } catch {
+      // The write failing leaves the notice for the next visit, which is the safe side.
+    }
+  };
+  // Leaving the profile is the person's answer to a notice they read without acting on it.
+  cleanup(() => {
+    if (untracked(entries).length) markSeen();
+  });
   const putBack = (field: string) => {
     try {
       store.writeFor(/^details:/, "profile_details_merge_apply", tin() ?? "", field);
@@ -181,6 +177,11 @@ function AccountSyncLine() {
             );
           }}
         </Each>
+        <If when={entries().length}>
+          <View class="w-full flex-row">
+            <AppButton size="sm" testID="tp-account-notice-dismiss" label="Dismiss" onPress={markSeen} />
+          </View>
+        </If>
       </View>
     </If>
   );
