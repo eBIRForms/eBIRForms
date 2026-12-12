@@ -1,0 +1,193 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2000-fill-macos",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "amended-yes",
+   "op": "click",
+   "target": "fp-frm2000:AmendedRtn_1",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "sheets",
+   "op": "type",
+   "target": "fp-frm2000:txtSheets",
+   "text": "4",
+   "key_delay_ms": 80,
+   "needs": [
+    "amended-yes"
+   ]
+  },
+  {
+   "id": "check-sheets",
+   "op": "assert",
+   "target": "fp-frm2000:txtSheets",
+   "value": "4",
+   "needs": [
+    "sheets"
+   ]
+  },
+  {
+   "id": "go-part1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "check-sheets"
+   ]
+  },
+  {
+   "id": "part1-ready",
+   "op": "wait_until",
+   "target": "fp-frm2000:optParty_1",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part1"
+   ]
+  },
+  {
+   "id": "party-creditor",
+   "op": "click",
+   "target": "fp-frm2000:optParty_1",
+   "needs": [
+    "part1-ready"
+   ]
+  },
+  {
+   "id": "mode-edst",
+   "op": "click",
+   "target": "fp-frm2000:optMode_1",
+   "needs": [
+    "party-creditor"
+   ]
+  },
+  {
+   "id": "go-sched1",
+   "op": "click",
+   "target": "fp-nav-4",
+   "needs": [
+    "mode-edst"
+   ]
+  },
+  {
+   "id": "sched1-add-ready",
+   "op": "wait_until",
+   "target": "fp-table-drpATCCode0-add",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-sched1"
+   ]
+  },
+  {
+   "id": "sched1-add",
+   "op": "click",
+   "target": "fp-table-drpATCCode0-add",
+   "needs": [
+    "sched1-add-ready"
+   ]
+  },
+  {
+   "id": "sched1-ready",
+   "op": "wait_until",
+   "target": "fp-drpATCCode0-trigger",
+   "timeout_ms": 10000,
+   "needs": [
+    "sched1-add"
+   ]
+  },
+  {
+   "id": "sched1-atc-open",
+   "op": "click",
+   "target": "fp-drpATCCode0-trigger",
+   "needs": [
+    "sched1-ready"
+   ]
+  },
+  {
+   "id": "sched1-atc-opt-ready",
+   "op": "wait_until",
+   "target": "fp-drpATCCode0-opt-catalog:1",
+   "timeout_ms": 10000,
+   "needs": [
+    "sched1-atc-open"
+   ]
+  },
+  {
+   "id": "sched1-atc-pick",
+   "op": "click",
+   "target": "fp-drpATCCode0-opt-catalog:1",
+   "needs": [
+    "sched1-atc-opt-ready"
+   ]
+  },
+  {
+   "id": "sched1-base0",
+   "op": "type",
+   "target": "fp-frm2000:sched1:txtTaxBase0",
+   "text": "12345678.90",
+   "key_delay_ms": 40,
+   "needs": [
+    "sched1-atc-pick"
+   ]
+  },
+  {
+   "id": "sched1-done",
+   "op": "click",
+   "target": "fp-table-drpATCCode0-done",
+   "needs": [
+    "sched1-base0"
+   ]
+  },
+  {
+   "id": "sched1-commit-wait",
+   "op": "wait",
+   "timeout_ms": 400,
+   "needs": [
+    "sched1-done"
+   ]
+  },
+  {
+   "id": "sched1-closed",
+   "op": "wait",
+   "timeout_ms": 500,
+   "needs": [
+    "sched1-commit-wait"
+   ]
+  },
+  {
+   "id": "go-part2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "sched1-closed"
+   ]
+  },
+  {
+   "id": "part2-ready",
+   "op": "wait_until",
+   "target": "fp-frm2000:txtTax15A",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part2"
+   ]
+  },
+  {
+   "id": "tax15a",
+   "op": "type",
+   "target": "fp-frm2000:txtTax15A",
+   "text": "12345.67",
+   "key_delay_ms": 40,
+   "needs": [
+    "part2-ready"
+   ]
+  }
+ ]
+}
