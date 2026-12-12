@@ -1,5 +1,6 @@
 # Mock-account sign-in for smoke's fresh scratch database: pass the gate, then stop at first-run setup.
 # setup-start.wants answers the non-secret setup choice; that write is outside the sign-in boundary.
+wait_until gate-start-continue --timeout-ms 20000
 click gate-start-continue
 wait_until gate-email --timeout-ms 5000
 type gate-email $account_a
