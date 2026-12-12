@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "BIR Form 2553 print preview proof on the native NSH canvas: fills 2553 through the form page, captures the full sheet at Fit width and 100%, and verifies Form guide presses on four cell kinds.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "2553"
+ },
+ "recipes": [
+  {
+   "name": "setup-2553",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-2553",
+   "file": "canvas-2553-fill.json",
+   "needs_cli": "0.4.1",
+   "required": true
+  },
+  {
+   "name": "sheet-2553",
+   "file": "canvas-2553-sheet.json",
+   "required": true
+  },
+  {
+   "name": "guide-2553",
+   "file": "canvas-2553-guide.json",
+   "required": true
+  }
+ ]
+}
