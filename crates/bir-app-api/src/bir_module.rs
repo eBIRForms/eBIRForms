@@ -3238,9 +3238,6 @@ fn list_queued() -> HostResult {
     })
 }
 
-/// Move a saved draft into the queue. Generic forms go through
-/// `QueueableKind` + `save_queued_queueable`; the two engine-guarded forms
-/// use their dedicated transition + persistence, mirroring the shell form screens.
 /// Re-resolve a queueing return's confirmation email against the current
 /// profile. A drafted email that IS the TIN root's Buwiz address was
 /// profile-derived and follows the row: the profile's own email once the
@@ -3260,6 +3257,9 @@ fn reresolve_queue_email(
     Ok(())
 }
 
+/// Move a saved draft into the queue. Generic forms go through
+/// `QueueableKind` + `save_queued_queueable`; the two engine-guarded forms
+/// use their dedicated transition + persistence, mirroring the shell form screens.
 fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
     let form_code = arguments.string(1)?.to_owned();
