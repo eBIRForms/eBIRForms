@@ -522,6 +522,146 @@ fn write_profile_keys(conn: &Connection, tin: &str, updates: &[(&str, Value)]) -
     Ok(())
 }
 
+
+// ---------------------------------------------------------------------
+// Account details sync (#1247) helpers. The merge lives in
+// crate::account_details_sync; these are the reads and writes of the
+// local values it compares, kept beside the rows they touch.
+// ---------------------------------------------------------------------
+
+/// The branch facts as the person sees them, inheritance resolved: what the
+/// account row for this branch must carry so every device shows the same.
+pub(crate) fn resolved_facts_on(conn: &Connection, tin: &str) -> Result<Option<BranchFacts>> {
+    let Some(root) = tin.get(..9) else {
+        return Ok(None);
+    };
+    let rows = load_branch_rows(conn, root)?;
+    let head = head_office(&rows);
+    let Some(row) = rows.iter().find(|row| row.tin == tin) else {
+        return Ok(None);
+    };
+    let resolved = resolve_branch(row, head);
+    let mut facts = BranchFacts::default();
+    for field in BranchField::ALL {
+        facts.set(field, resolved.value(field).to_string());
+    }
+    Ok(Some(facts))
+}
+
+/// [`write_profile_keys`] for the details-merge write-back.
+pub(crate) fn write_profile_keys_pub(
+    conn: &Connection,
+    tin: &str,
+    updates: &[(&str, Value)],
+) -> Result<()> {
+    write_profile_keys(conn, tin, updates)
+}
+
+/// The taxpayer's type and birth date as the details fields carry them.
+pub(crate) fn type_birth_on(
+    conn: &Connection,
+    root: &str,
+) -> Result<(Option<TaxpayerType>, Option<chrono::NaiveDate>)> {
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT taxpayer_type, data_json FROM taxpayers WHERE tin_root = ?1",
+            [root],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let Some((raw_type, data_json)) = row else {
+        return Ok((None, None));
+    };
+    let taxpayer_type = serde_json::from_value::<TaxpayerType>(Value::String(raw_type)).ok();
+    let birth_date = serde_json::from_str::<Value>(&data_json)
+        .ok()
+        .and_then(|data| data.get("birth_date").and_then(Value::as_str).map(str::to_owned))
+        .and_then(|raw| chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d").ok());
+    Ok((taxpayer_type, birth_date))
+}
+
+/// Write a merged type and birth date onto the taxpayer row and propagate
+/// them to every branch profile of the root, exactly as a typed edit does.
+/// `None` type leaves the type untouched (the device never holds no type);
+/// `None` birth clears the birth date, which is what the merge means by it.
+pub(crate) fn write_type_birth_on(
+    conn: &Connection,
+    root: &str,
+    taxpayer_type: Option<&TaxpayerType>,
+    birth_date: Option<chrono::NaiveDate>,
+) -> Result<()> {
+    let Some(mut taxpayer) = load_taxpayer(conn, root)? else {
+        return Ok(());
+    };
+    if let Some(taxpayer_type) = taxpayer_type {
+        taxpayer.taxpayer_type = taxpayer_type.clone();
+        taxpayer.taxpayer_type_confirmed = true;
+    }
+    taxpayer.birth_date = birth_date;
+    let mut data = load_taxpayer_data(conn, root)?;
+    data.birth_date = taxpayer.birth_date;
+    data.taxpayer_type_confirmed = taxpayer.taxpayer_type_confirmed;
+    conn.execute(
+        "UPDATE taxpayers
+         SET taxpayer_type = ?2, data_json = ?3, updated_at = datetime('now')
+         WHERE tin_root = ?1",
+        params![
+            root,
+            taxpayer_type_str(&taxpayer.taxpayer_type)?,
+            serde_json::to_string(&data)?
+        ],
+    )?;
+    let updates = [
+        (
+            "taxpayer_type",
+            serde_json::to_value(&taxpayer.taxpayer_type)?,
+        ),
+        ("birth_date", serde_json::to_value(taxpayer.birth_date)?),
+        (
+            "taxpayer_type_confirmed",
+            Value::from(taxpayer.taxpayer_type_confirmed),
+        ),
+    ];
+    for row in load_branch_rows(conn, root)? {
+        write_profile_keys(conn, &row.tin, &updates)?;
+    }
+    Ok(())
+}
+
+/// Write the line of business the account and the device agreed on, by the
+/// account's rule: the newest year that has one, and the current calendar
+/// year when none does. Other years keep their own values; which year is
+/// open on the screen plays no part.
+pub(crate) fn write_account_line_of_business_on(
+    conn: &Connection,
+    tin: &str,
+    value: Option<&str>,
+) -> Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT taxable_year, facts_json FROM year_facts WHERE tin = ?1 ORDER BY taxable_year DESC",
+    )?;
+    let rows: Vec<(u16, String)> = stmt
+        .query_map([tin], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<std::result::Result<Vec<(u16, String)>, rusqlite::Error>>()?;
+    let mut target = None;
+    for (year, raw) in &rows {
+        let has = serde_json::from_str::<Value>(raw)
+            .ok()
+            .and_then(|facts| facts.get("line_of_business").and_then(Value::as_str).map(str::to_owned))
+            .is_some_and(|lob| !lob.trim().is_empty());
+        if has {
+            target = Some(*year);
+            break;
+        }
+    }
+    use chrono::Datelike as _;
+    let year = target.unwrap_or_else(|| chrono::Utc::now().date_naive().year() as u16);
+    let mut facts = ensure_year_facts(conn, tin, year)?;
+    facts.line_of_business = value.map(str::to_owned);
+    write_year_facts(conn, tin, year, &facts)?;
+    Ok(())
+}
+
 /// Refresh the cached value of every inherited field under `root`.
 fn refresh_inherited_caches(conn: &Connection, root: &str) -> Result<()> {
     let rows = load_branch_rows(conn, root)?;

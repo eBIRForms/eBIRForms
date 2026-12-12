@@ -436,6 +436,14 @@ pub fn sync_account_profiles(
             write_server_owned_facts(&tx, &root, &registered_name, &branch_names, &type_decision)?;
         report.branches_renamed += renamed;
         report.branches_type_confirmed += type_confirmed;
+
+        // A8: the details of every row merge three-way against what this
+        // device last agreed with the account; a write the merge cannot
+        // settle queues itself in the outbox. Profiles this sync just
+        // created carry the server's values already, so they merge clean
+        // and never queue a write.
+        let branch_rows: Vec<&AccountTin> = branches.values().copied().collect();
+        crate::account_details_sync::merge_rows_for_root(&tx, &branch_rows)?;
     }
     tx.commit()?;
     Ok(report)

@@ -4889,7 +4889,7 @@ mod tests {
     /// older build would ignore, so the database itself must be newer than every pre-hold build.
     #[test]
     fn test_v27_marks_the_restore_hold_schema_boundary() {
-        assert_eq!(CURRENT_MIGRATION_VERSION, 29);
+        assert_eq!(CURRENT_MIGRATION_VERSION, 30);
         let conn = test_conn();
         migrate_database(&conn).unwrap();
         conn.execute_batch("PRAGMA user_version = 25;").unwrap();
@@ -4897,7 +4897,7 @@ mod tests {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 29);
+        assert_eq!(version, 30);
         let introduced: i64 = conn
             .query_row(
                 "SELECT introduced_version FROM schema_feature_gates WHERE feature = 'restore_held_sends'",

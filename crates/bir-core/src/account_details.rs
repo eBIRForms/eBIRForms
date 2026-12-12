@@ -351,6 +351,12 @@ pub fn memory_write(
     Ok(())
 }
 
+/// Forget a row entirely: the account no longer lists it.
+pub fn memory_drop(conn: &rusqlite::Connection, tin: &str) -> Result<(), DbError> {
+    conn.execute("DELETE FROM details_sync WHERE tin = ?1", [tin])?;
+    Ok(())
+}
+
 pub fn memory_notice_write(
     conn: &rusqlite::Connection,
     tin: &str,

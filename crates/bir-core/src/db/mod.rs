@@ -1528,6 +1528,13 @@ fn grant_form(form: &str) -> String {
 }
 
 impl Database {
+    /// The live connection, for modules whose writes run inside the room's
+    /// own transaction discipline (the account-details drain).
+    pub fn connection(&self) -> &Connection {
+        &self.conn
+    }
+
+
     fn with_owner_lock(mut self, lock: OwnerLock) -> Self {
         self._owner_lock = Some(lock);
         self
