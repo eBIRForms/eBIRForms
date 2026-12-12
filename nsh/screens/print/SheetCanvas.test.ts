@@ -3,8 +3,7 @@
 // form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
 import { expect, test } from "nsh/test";
-import { canvasFamily, computeHit, layoutWordSpacedRuns } from "./SheetCanvas";
-import { canvasFamily, computeHit, layoutFieldLines } from "./SheetCanvas";
+import { canvasFamily, computeHit, layoutFieldLines, layoutWordSpacedRuns } from "./SheetCanvas";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetPaper, SheetText } from "./native";
 
