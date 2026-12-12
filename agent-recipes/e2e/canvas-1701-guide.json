@@ -168,6 +168,36 @@
    "needs": [
     "lit-year"
    ]
+  },
+  {
+   "id": "press-p1-taxdue",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 502,
+    "y": 566
+   },
+   "needs": [
+    "shot-guide-year"
+   ]
+  },
+  {
+   "id": "lit-p1-taxdue",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm1701:txtPg1I22ATaxDue",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-p1-taxdue"
+   ]
+  },
+  {
+   "id": "shot-guide-taxdue",
+   "op": "screenshot",
+   "path": "guide-p1-taxdue.png",
+   "screenshot": true,
+   "needs": [
+    "lit-p1-taxdue"
+   ]
   }
  ]
 }
