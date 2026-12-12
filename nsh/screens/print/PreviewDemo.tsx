@@ -40,7 +40,7 @@ const SHEET_DOC: SheetDocument = {
         {
           transform: [0.8781, 0, 0, 0.8781, 28.9, -114.1],
           cells: [{ id: "p1c50", writerKey: "demoField", x: 0, y: 0, w: 612, h: 936 }],
-          rules: [{ image: false, x: 40, y: 40, w: 200, h: 2, fill: "#000000", href: "", matrix: [1, 0, 0, 1, 0, 0] }],
+          rules: [{ image: false, x: 40, y: 40, w: 200, h: 2, fill: "#000000", href: "", path: "", stroke: "", strokeWidth: 0, fillRule: "", matrix: [1, 0, 0, 1, 0, 0] }],
           texts: [
             {
               id: "p1t0",

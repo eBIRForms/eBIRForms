@@ -1,6 +1,6 @@
 // One preview sheet drawn natively: the Rust side's `sheetdoc` parse of the static sheet HTML, painted with a
 // canvas instead of a web view (the HTML->NSH spike).
-import { Canvas, effect, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
+import { Canvas, effect, Path2D, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
 import type { SheetCell, SheetFormPage, SheetPaper, SheetRule, SheetText } from "./native";
@@ -30,6 +30,17 @@ function drawRule(cx: CanvasRenderingContext2D, rule: SheetRule) {
   cx.transform(a, b, c, d, e, f);
   if (rule.image) {
     if (rule.href) cx.drawImage(rule.href, rule.x, rule.y, rule.w, rule.h);
+  } else if (rule.path) {
+    const p = new Path2D(rule.path);
+    if (rule.fill && rule.fill !== "none") {
+      cx.fillStyle = rule.fill;
+      cx.fill(p, rule.fillRule === "evenodd" ? "evenodd" : "nonzero");
+    }
+    if (rule.stroke && rule.stroke !== "none") {
+      cx.strokeStyle = rule.stroke;
+      cx.lineWidth = rule.strokeWidth || 1;
+      cx.stroke(p);
+    }
   } else if (rule.fill && rule.fill !== "none") {
     cx.fillStyle = rule.fill;
     cx.fillRect(rule.x, rule.y, rule.w, rule.h);
