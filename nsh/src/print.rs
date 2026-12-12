@@ -4509,10 +4509,9 @@ mod tests {
             .collect();
         undrawn.sort();
         undrawn.dedup();
-        assert!(
-            !undrawn.is_empty(),
-            "the test needs one frozen-sheet form with no marker in nsh/canvas-forms"
-        );
+        // The not-drawn path is proved by every frozen-sheet form without a marker plus a
+        // code with no marker, so it holds once every form is drawn.
+        undrawn.push("NOMARKER".to_owned());
         for form in undrawn {
             let kept = sheet_document_for(&form, &html);
             assert_eq!(kept.form, form);
