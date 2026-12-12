@@ -1280,14 +1280,24 @@ impl Database {
             )));
         }
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let Some((id, raw_json, db_status)) = select_row(
-            &tx,
-            F::FORM_CODE,
-            draft.tin(),
-            draft.taxable_year(),
-            draft.period_column(),
-        )?
-        else {
+        let row = match draft.draft_id() {
+            Some(draft_id) => tx
+                .query_row(
+                    "SELECT id, data_json, status FROM form_drafts
+                     WHERE id = ?1 AND form_code = ?2",
+                    params![draft_id, F::FORM_CODE],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .optional()?,
+            None => select_row(
+                &tx,
+                F::FORM_CODE,
+                draft.tin(),
+                draft.taxable_year(),
+                draft.period_column(),
+            )?,
+        };
+        let Some((id, raw_json, db_status)) = row else {
             return Err(DbError::Other(format!(
                 "Submitted {} draft disappeared before confirmation",
                 F::FORM_CODE
@@ -1327,6 +1337,7 @@ impl Database {
         &self,
         receipt_filename: &str,
         source: ReceiptSource,
+        expected_draft_id: Option<i64>,
     ) -> Result<Option<F>, DbError> {
         fn base(name: &str) -> String {
             let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
@@ -1338,11 +1349,18 @@ impl Database {
             return Ok(None);
         }
         let mut stmt = self.conn.prepare(
-            "SELECT data_json FROM form_drafts WHERE form_code = ?1 AND status IN ('Submitted', 'Filed')",
+            "SELECT id, data_json FROM form_drafts WHERE form_code = ?1 AND status IN ('Submitted', 'Filed')",
         )?;
-        let rows = stmt.query_map(params![F::FORM_CODE], |row| row.get::<_, String>(0))?;
-        for raw in rows {
-            let draft: F = serde_json::from_str(&raw?)?;
+        let rows = stmt.query_map(params![F::FORM_CODE], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
+        for row in rows {
+            let (id, raw) = row?;
+            if expected_draft_id.is_some_and(|expected| id != expected) {
+                continue;
+            }
+            let mut draft: F = serde_json::from_str(&raw)?;
+            draft.set_draft_id(Some(id));
             // A dry run is never matched to a BIR email.
             if source.may_confirm(draft.lifecycle().submitted_dry_run)
                 && draft
@@ -1364,13 +1382,14 @@ impl Database {
         &self,
         receipt: &SubmissionReceipt,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_queueable_from_receipt_as::<F>(receipt, ReceiptSource::BirEmail)
+        self.confirm_queueable_from_receipt_as::<F>(receipt, ReceiptSource::BirEmail, None)
     }
 
     pub(crate) fn confirm_queueable_from_receipt_as<F: QueueableForm>(
         &self,
         receipt: &SubmissionReceipt,
         source: ReceiptSource,
+        expected_draft_id: Option<i64>,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
         let matches = |draft: &F| {
             matches!(draft.lifecycle().status, FilingStatus::Submitted)
@@ -1379,8 +1398,26 @@ impl Database {
         let by_period = match F::parse_period_code(&receipt.period) {
             Some((year, period)) => {
                 let column = crate::forms::queueable::period_column(&period);
-                self.get_queueable_draft::<F>(&receipt.tin, year, column)?
-                    .filter(|draft| matches(draft))
+                if let Some(expected) = expected_draft_id {
+                    self.conn
+                        .query_row(
+                            "SELECT data_json FROM form_drafts
+                             WHERE id = ?1 AND tin = ?2 AND form_code = ?3 AND taxable_year = ?4 AND quarter = ?5",
+                            params![expected, &receipt.tin, F::FORM_CODE, i64::from(year), column],
+                            |row| row.get::<_, String>(0),
+                        )
+                        .optional()?
+                        .map(|raw| {
+                            let mut draft: F = serde_json::from_str(&raw)?;
+                            draft.set_draft_id(Some(expected));
+                            Ok::<_, DbError>(draft)
+                        })
+                        .transpose()?
+                        .filter(|draft| matches(draft))
+                } else {
+                    self.get_queueable_draft::<F>(&receipt.tin, year, column)?
+                        .filter(|draft| matches(draft))
+                }
             }
             None => None,
         };
@@ -1390,11 +1427,18 @@ impl Database {
         // filename the worker uploaded instead.
         let draft = match by_period {
             Some(draft) => Some(draft),
-            None => self.find_submitted_queueable_by_filename::<F>(&receipt.filename, source)?,
+            None => self.find_submitted_queueable_by_filename::<F>(
+                &receipt.filename,
+                source,
+                expected_draft_id,
+            )?,
         };
         let Some(mut draft) = draft else {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         };
+        if expected_draft_id.is_some_and(|expected| draft.draft_id() != Some(expected)) {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
         if !matches(&draft) {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         }

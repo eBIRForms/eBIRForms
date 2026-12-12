@@ -1805,26 +1805,37 @@ impl Database {
         }
 
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let Some((id, raw_json, db_status)) = tx
-            .query_row(
-                "SELECT id, data_json, status FROM form_drafts
-                 WHERE tin = ?1 AND form_code = '2551Q'
-                   AND taxable_year = ?2 AND quarter = ?3",
-                params![
-                    &draft.tin,
-                    i64::from(draft.taxable_year),
-                    i64::from(draft.quarter)
-                ],
-                |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                    ))
-                },
-            )
-            .optional()?
-        else {
+        let row_tuple = |row: &rusqlite::Row<'_>| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        };
+        let row = match draft.id {
+            Some(draft_id) => tx
+                .query_row(
+                    "SELECT id, data_json, status FROM form_drafts
+                     WHERE id = ?1 AND form_code = '2551Q'",
+                    params![draft_id],
+                    row_tuple,
+                )
+                .optional()?,
+            None => tx
+                .query_row(
+                    "SELECT id, data_json, status FROM form_drafts
+                     WHERE tin = ?1 AND form_code = '2551Q'
+                       AND taxable_year = ?2 AND quarter = ?3",
+                    params![
+                        &draft.tin,
+                        i64::from(draft.taxable_year),
+                        i64::from(draft.quarter)
+                    ],
+                    row_tuple,
+                )
+                .optional()?,
+        };
+        let Some((id, raw_json, db_status)) = row else {
             return Err(DbError::Other(
                 "Submitted 2551Q draft disappeared before confirmation".to_string(),
             ));
@@ -3177,26 +3188,37 @@ impl Database {
         }
 
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let Some((id, raw_json, db_status)) = tx
-            .query_row(
-                "SELECT id, data_json, status FROM form_drafts
-                 WHERE tin = ?1 AND form_code = '1601C'
-                   AND taxable_year = ?2 AND quarter = ?3",
-                params![
-                    &draft.tin,
-                    i64::from(draft.taxable_year),
-                    i64::from(draft.month)
-                ],
-                |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                    ))
-                },
-            )
-            .optional()?
-        else {
+        let row_tuple = |row: &rusqlite::Row<'_>| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        };
+        let row = match draft.id {
+            Some(draft_id) => tx
+                .query_row(
+                    "SELECT id, data_json, status FROM form_drafts
+                     WHERE id = ?1 AND form_code = '1601C'",
+                    params![draft_id],
+                    row_tuple,
+                )
+                .optional()?,
+            None => tx
+                .query_row(
+                    "SELECT id, data_json, status FROM form_drafts
+                     WHERE tin = ?1 AND form_code = '1601C'
+                       AND taxable_year = ?2 AND quarter = ?3",
+                    params![
+                        &draft.tin,
+                        i64::from(draft.taxable_year),
+                        i64::from(draft.month)
+                    ],
+                    row_tuple,
+                )
+                .optional()?,
+        };
+        let Some((id, raw_json, db_status)) = row else {
             return Err(DbError::Other(
                 "Submitted 1601C draft disappeared before confirmation".to_string(),
             ));

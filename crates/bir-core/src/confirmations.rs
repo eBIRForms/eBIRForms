@@ -1,8 +1,9 @@
 //! BIR confirmations read from the account server.
 //!
-//! The feed item's `ticket` is the exact `jti` of one send. That ticket is the
-//! match: filename, form and period are receipt metadata, never a second or
-//! fuzzy identity check.
+//! The feed item's `ticket` is the exact `jti` of one send. The item's TIN,
+//! form, period and filename must agree with that ticketed draft before it can
+//! confirm, so an original and an amendment sharing one filename never confirm
+//! each other.
 
 use crate::db::{Database, DbError, ReceiptConfirmationOutcome, SubmittedRelayDraft};
 use crate::receipt::BirReceiptConfirmation;
@@ -38,6 +39,38 @@ fn local_bir_time(unix: i64) -> Option<(chrono::NaiveDate, chrono::NaiveTime)> {
 
 fn rfc3339_at(unix: i64) -> Option<String> {
     chrono::DateTime::from_timestamp(unix, 0).map(|time| time.to_rfc3339())
+}
+
+fn digits(text: &str) -> String {
+    text.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// The feed item's metadata must describe the exact draft its ticket matched.
+/// It is not a second identity match — it is the guard that keeps an original
+/// and an amendment sharing one filename from confirming each other. The row
+/// never carries the full address; comparisons here use only TIN digits, form,
+/// period and the filename.
+fn item_describes_draft(
+    item: &crate::db::AccountConfirmation,
+    draft: &SubmittedRelayDraft,
+) -> bool {
+    let Some(filename) = draft.submission_filename.as_deref() else {
+        return false;
+    };
+    let Some(parts) = bir_submit::client::FileName::parse(filename) else {
+        return false;
+    };
+    let item_tin = digits(&item.tin);
+    let draft_tin = digits(&parts.tin);
+    item_tin.len() >= 9
+        && draft_tin.len() >= 9
+        && item_tin[..9] == draft_tin[..9]
+        && item.form_type.as_deref() == Some(parts.form.as_str())
+        && item.period.as_deref() == Some(parts.period.as_str())
+        && item
+            .file_name
+            .as_deref()
+            .is_none_or(|file_name| file_name == filename)
 }
 
 fn receipt_for_match(
@@ -92,6 +125,19 @@ pub fn match_account_confirmations(
             continue;
         };
 
+        if !item_describes_draft(&item, draft) {
+            db.mark_account_confirmation(
+                server_url,
+                account_key,
+                &item.id,
+                "unmatched",
+                None,
+                None,
+            )?;
+            report.unmatched += 1;
+            continue;
+        }
+
         if item.bir_received_at.is_none() {
             db.mark_account_confirmation(
                 server_url,
@@ -117,14 +163,24 @@ pub fn match_account_confirmations(
             report.unmatched += 1;
             continue;
         };
-        let (stored, _) = db.save_account_server_receipt(
+        let (stored, is_new_receipt) = db.save_account_server_receipt(
             server_url,
             account_key,
             &item.id,
             &receipt,
             rfc3339_at(item.received_at).as_deref(),
         )?;
-        let outcome = db.confirm_account_server_submission_from_receipt(&stored)?;
+        let outcome = db.confirm_account_server_submission_from_receipt(&stored, draft.draft_id);
+        let confirmed = matches!(&outcome, Ok(ReceiptConfirmationOutcome::Confirmed));
+        if !confirmed && is_new_receipt {
+            if let Some(receipt_id) = stored.id {
+                db.conn.execute(
+                    "DELETE FROM submission_receipts WHERE id = ?1",
+                    rusqlite::params![receipt_id],
+                )?;
+            }
+        }
+        let outcome = outcome?;
         if outcome == ReceiptConfirmationOutcome::Confirmed {
             db.mark_account_confirmation(
                 server_url,
@@ -257,6 +313,7 @@ mod tests {
     }
     use crate::db::ReceiptConfirmationOutcome;
     use crate::forms::FilingStatus;
+    use crate::forms::queueable::QueueableForm;
 
     fn feed_item(
         id: &str,
@@ -266,7 +323,7 @@ mod tests {
         bir_submit::BirConfirmation {
             id: id.into(),
             profile_id: "profile-row".into(),
-            tin: "12345678900000".into(),
+            tin: "00000000000000".into(),
             file_name: None,
             form_type: Some("1601Cv2018".into()),
             period: Some("092026".into()),
@@ -440,6 +497,120 @@ mod tests {
         );
     }
 
+    fn account_receipt_rows(db: &Database) -> i64 {
+        db.conn
+            .query_row(
+                "SELECT COUNT(*) FROM submission_receipts WHERE receipt_source = 'account_server'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn original_and_amendment_items_confirm_their_own_returns_with_one_filename() {
+        use crate::forms::queueable::test_support::TestForm;
+
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let filename = "12345678800000-TESTQv1-06152025#sample@example.com#.xml";
+        let mut ids = Vec::new();
+        for jti in ["original-jti", "amendment-jti"] {
+            let mut form = TestForm::new(6, 10.0);
+            form.tin = "12345678800000".to_owned();
+            form.compute();
+            form.lifecycle.status = FilingStatus::Queued;
+            form.lifecycle
+                .transition_to_submitted(filename.to_owned(), false);
+            form.lifecycle.relay_ticket_jti = Some(jti.to_owned());
+            db.conn
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                     VALUES (?1, 'TESTQ', 2025, NULL, '2025-06', 'Submitted', ?2)",
+                    rusqlite::params![form.tin, serde_json::to_string(&form).unwrap()],
+                )
+                .unwrap();
+            ids.push(db.conn.last_insert_rowid());
+        }
+
+        let now = chrono::Utc::now().timestamp() + 300;
+        for (id, ticket, unix) in [
+            ("original-item", "original-jti", now),
+            ("amendment-item", "amendment-jti", now + 10),
+        ] {
+            let mut item = feed_item(id, Some(ticket), Some(unix));
+            item.tin = "123-456-788-00000".to_owned();
+            item.file_name = Some(filename.to_owned());
+            item.form_type = Some("TESTQv1".to_owned());
+            item.period = Some("06152025".to_owned());
+            db.insert_account_confirmation("server", "account", &item)
+                .unwrap();
+        }
+
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(report.confirmed, 2, "the newer amendment is matched first");
+        assert_eq!(report.unmatched, 0);
+        for (row_id, item_id) in ids.iter().zip(["original-item", "amendment-item"]) {
+            let status: String = db
+                .conn
+                .query_row(
+                    "SELECT json_extract(data_json, '$.status') FROM form_drafts WHERE id = ?1",
+                    rusqlite::params![row_id],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(status, "Confirmed");
+            let item = db
+                .account_confirmation("server", "account", item_id)
+                .unwrap()
+                .unwrap();
+            assert_eq!(item.match_state, "matched");
+            assert_eq!(
+                item.matched_return_key.as_deref(),
+                Some(format!("form_draft:{row_id}").as_str())
+            );
+        }
+        assert_eq!(account_receipt_rows(&db), 2);
+    }
+
+    #[test]
+    fn an_item_whose_metadata_disagrees_with_the_ticketed_draft_stays_unmatched() {
+        for mutate in ["tin", "form", "period", "file_name"] {
+            let db = Database::open_in_memory_for_tests().unwrap();
+            let submitted = submit_relay_1601c(&db, "metadata-jti");
+            let unix = chrono::Utc::now().timestamp() + 120;
+            let mut item = feed_item("metadata-mismatch", Some("metadata-jti"), Some(unix));
+            item.file_name = submitted.submission_filename.clone();
+            match mutate {
+                "tin" => item.tin = "123-456-780-00000".to_owned(),
+                "form" => item.form_type = Some("1601EQv2018".to_owned()),
+                "period" => item.period = Some("082026".to_owned()),
+                "file_name" => {
+                    item.file_name =
+                        Some("12345678900000-1601Cv2018-092026#other@example.test#.xml".to_owned())
+                }
+                _ => unreachable!(),
+            }
+            db.insert_account_confirmation("server", "account", &item)
+                .unwrap();
+
+            let report = match_account_confirmations(&db, "server", "account").unwrap();
+            assert_eq!(report.unmatched, 1, "{mutate}");
+            assert_eq!(report.confirmed, 0, "{mutate}");
+            let item = db
+                .account_confirmation("server", "account", "metadata-mismatch")
+                .unwrap()
+                .unwrap();
+            assert_eq!(item.match_state, "unmatched", "{mutate}");
+            let draft = db
+                .get_1601c_draft(&submitted.tin, submitted.taxable_year, submitted.month)
+                .unwrap()
+                .unwrap();
+            assert_eq!(draft.status, FilingStatus::Submitted, "{mutate}");
+            assert_eq!(account_receipt_rows(&db), 0, "{mutate}");
+        }
+    }
+
     #[test]
     fn another_ticket_or_a_dry_run_confirms_nothing() {
         let db = Database::open_in_memory_for_tests().unwrap();
@@ -485,6 +656,11 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(still_submitted.status, FilingStatus::Submitted);
+        assert_eq!(
+            account_receipt_rows(&db),
+            0,
+            "a refused confirmation leaves no account-server receipt row"
+        );
     }
 
     #[test]
@@ -522,7 +698,7 @@ mod tests {
             .save_account_server_receipt("server", "account", "c1", &receipt, None)
             .unwrap();
         assert_ne!(
-            db.confirm_account_server_submission_from_receipt(&stored)
+            db.confirm_account_server_submission_from_receipt(&stored, 0)
                 .unwrap(),
             ReceiptConfirmationOutcome::Confirmed,
             "there is no submitted return here; the point is that no mailbox row or verdict is required before the matcher runs"

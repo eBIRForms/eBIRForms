@@ -771,13 +771,14 @@ impl Database {
         &self,
         receipt: &SubmissionReceipt,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_2551q_from_receipt_as(receipt, ReceiptSource::BirEmail)
+        self.confirm_2551q_from_receipt_as(receipt, ReceiptSource::BirEmail, None)
     }
 
     fn confirm_2551q_from_receipt_as(
         &self,
         receipt: &SubmissionReceipt,
         source: ReceiptSource,
+        expected_draft_id: Option<i64>,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
         if !is_audited_2551q_receipt_form_type(&receipt.form_type) {
             return Ok(ReceiptConfirmationOutcome::Ignored);
@@ -787,10 +788,32 @@ impl Database {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         };
 
-        let mut draft = match self.get_2551q_draft(&receipt.tin, year, quarter)? {
+        let mut draft = match if let Some(expected) = expected_draft_id {
+            self.conn
+                .query_row(
+                    "SELECT data_json FROM form_drafts
+                     WHERE id = ?1 AND tin = ?2 AND form_code = '2551Q'
+                       AND taxable_year = ?3 AND quarter = ?4",
+                    params![expected, &receipt.tin, i64::from(year), i64::from(quarter)],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()?
+                .map(|raw| {
+                    let mut draft: crate::forms::form_2551q::Form2551QDraft =
+                        serde_json::from_str(&raw)?;
+                    draft.id = Some(expected);
+                    Ok::<_, DbError>(draft)
+                })
+                .transpose()?
+        } else {
+            self.get_2551q_draft(&receipt.tin, year, quarter)?
+        } {
             Some(draft) => draft,
             None => return Ok(ReceiptConfirmationOutcome::Ignored),
         };
+        if expected_draft_id.is_some_and(|expected| draft.id != Some(expected)) {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
         let receipt_id = receipt.id.ok_or_else(|| {
             DbError::Other(
                 "A receipt must be persisted before it can confirm a submission".to_string(),
@@ -860,13 +883,14 @@ impl Database {
         &self,
         receipt: &SubmissionReceipt,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_1601c_from_receipt_as(receipt, ReceiptSource::BirEmail)
+        self.confirm_1601c_from_receipt_as(receipt, ReceiptSource::BirEmail, None)
     }
 
     fn confirm_1601c_from_receipt_as(
         &self,
         receipt: &SubmissionReceipt,
         source: ReceiptSource,
+        expected_draft_id: Option<i64>,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
         if !is_audited_1601c_receipt_form_type(&receipt.form_type) {
             return Ok(ReceiptConfirmationOutcome::Ignored);
@@ -876,10 +900,32 @@ impl Database {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         };
 
-        let mut draft = match self.get_1601c_draft(&receipt.tin, year, month)? {
+        let mut draft = match if let Some(expected) = expected_draft_id {
+            self.conn
+                .query_row(
+                    "SELECT data_json FROM form_drafts
+                     WHERE id = ?1 AND tin = ?2 AND form_code = '1601C'
+                       AND taxable_year = ?3 AND quarter = ?4",
+                    params![expected, &receipt.tin, i64::from(year), i64::from(month)],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()?
+                .map(|raw| {
+                    let mut draft: crate::forms::form_1601c::Form1601CDraft =
+                        serde_json::from_str(&raw)?;
+                    draft.id = Some(expected);
+                    Ok::<_, DbError>(draft)
+                })
+                .transpose()?
+        } else {
+            self.get_1601c_draft(&receipt.tin, year, month)?
+        } {
             Some(draft) => draft,
             None => return Ok(ReceiptConfirmationOutcome::Ignored),
         };
+        if expected_draft_id.is_some_and(|expected| draft.id != Some(expected)) {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
         let receipt_id = receipt.id.ok_or_else(|| {
             DbError::Other(
                 "A receipt must be persisted before it can confirm a submission".to_string(),
@@ -947,7 +993,7 @@ impl Database {
         &self,
         receipt: &SubmissionReceipt,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_submission_from_receipt_as(receipt, ReceiptSource::BirEmail)
+        self.confirm_submission_from_receipt_as(receipt, ReceiptSource::BirEmail, None)
     }
 
     /// Dev Mode's simulated BIR email ([`crate::dev_mode::simulate_bir_confirmation`],
@@ -957,20 +1003,29 @@ impl Database {
         &self,
         receipt: &SubmissionReceipt,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_submission_from_receipt_as(receipt, ReceiptSource::DevSimulation)
+        self.confirm_submission_from_receipt_as(receipt, ReceiptSource::DevSimulation, None)
     }
 
+    /// Confirm the exact submitted draft the account-feed matcher chose. Any
+    /// other draft the receipt-shaped lookup selects is a refusal, never a
+    /// confirmation of an original or amendment with the same filename.
     pub fn confirm_account_server_submission_from_receipt(
         &self,
         receipt: &SubmissionReceipt,
+        expected_draft_id: i64,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_submission_from_receipt_as(receipt, ReceiptSource::AccountServer)
+        self.confirm_submission_from_receipt_as(
+            receipt,
+            ReceiptSource::AccountServer,
+            Some(expected_draft_id),
+        )
     }
 
     fn confirm_submission_from_receipt_as(
         &self,
         receipt: &SubmissionReceipt,
         source: ReceiptSource,
+        expected_draft_id: Option<i64>,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
         if source == ReceiptSource::BirEmail {
             let verdict = receipt.authentication.clone().unwrap_or_default();
@@ -981,13 +1036,13 @@ impl Database {
             }
         }
         if is_audited_1601c_receipt_form_type(&receipt.form_type) {
-            self.confirm_1601c_from_receipt_as(receipt, source)
+            self.confirm_1601c_from_receipt_as(receipt, source, expected_draft_id)
         } else if is_audited_2551q_receipt_form_type(&receipt.form_type) {
-            self.confirm_2551q_from_receipt_as(receipt, source)
+            self.confirm_2551q_from_receipt_as(receipt, source, expected_draft_id)
         } else if let Some(kind) =
             crate::forms::queueable::QueueableKind::from_form_type(&receipt.form_type)
         {
-            crate::with_queueable_kind!(kind, F => self.confirm_queueable_from_receipt_as::<F>(receipt, source))
+            crate::with_queueable_kind!(kind, F => self.confirm_queueable_from_receipt_as::<F>(receipt, source, expected_draft_id))
         } else {
             Ok(ReceiptConfirmationOutcome::Ignored)
         }
