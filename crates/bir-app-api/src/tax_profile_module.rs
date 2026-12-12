@@ -298,6 +298,27 @@ export function check_inbox_now(tin: string): Promise<InboxCheckResult>;
 /** Standing OK for an assistant to file one form for this branch. The Queue button does not use it. */
 export interface SendGrant { tin: string; form: string; granted_at: string; }
 export function list_send_grants(tin: string): SendGrant[];
+/** One details field the account sync marked: a merge the account won (the device's dropped value can be put back), or a value the account refuses. */
+export interface DetailsNoticeEntry {
+    kind: string;
+    dropped: string | null;
+    kept: string | null;
+    reason: string | null;
+}
+/** How one profile's details stand with the Buwiz account. */
+export interface ProfileDetailsState {
+    /** The account lists this TIN: its details save to the account and read back. */
+    on_account: boolean;
+    /** A write is queued, waiting for the drain (offline, backing off or in flight). */
+    pending_write: boolean;
+    /** Merge and refusal notices keyed by field, each until seen. */
+    notice: Record<string, DetailsNoticeEntry>;
+}
+export function profile_details_state(tin: string): ProfileDetailsState;
+/** The person opened the profile: the notice has been seen. */
+export function profile_details_notice_seen(tin: string): ProfileDetailsState;
+/** One tap puts the device's dropped value back for a merged field and queues its write. */
+export function profile_details_merge_apply(tin: string, field: string): ProfileDetailsState;
 export function grant_send(tin: string, form: string): SendGrant;
 export function revoke_send(tin: string, form: string): void;
 /** Where a TIN stands for sending on the Buwiz account: "activated" sends, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. */
@@ -497,6 +518,9 @@ pub fn register(module: HostModule) -> HostModule {
         .async_function("poll_verification_handoff", poll_verification_handoff)
         .async_function("test_handoff_upload", test_handoff_upload)
         .function("verification_qr_svg", verification_qr_svg)
+        .function("profile_details_state", profile_details_state)
+        .function("profile_details_notice_seen", profile_details_notice_seen)
+        .function("profile_details_merge_apply", profile_details_merge_apply)
 }
 
 // ---------- reference lists ----------
@@ -1604,6 +1628,88 @@ fn kick_details_drain() {
     {
         tracing::warn!("Account details drain could not start; the next sync retries");
     }
+}
+
+
+/// The details-sync state of one profile, as the screen draws it.
+fn profile_details_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
+    use bir_core::account_details as ad;
+    let memory = ad::memory_read(db.connection(), tin)
+        .map_err(|error| HostError::new(error.to_string()))?;
+    let on_account = memory
+        .as_ref()
+        .and_then(|memory| memory.row_id.as_deref())
+        .is_some_and(|row_id| !row_id.is_empty());
+    let pending: i64 = db
+        .connection()
+        .query_row(
+            "SELECT COUNT(*) FROM details_outbox WHERE tin = ?1",
+            [tin],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    let notice = memory
+        .and_then(|memory| memory.notice)
+        .filter(|notice| notice.as_object().is_some_and(|object| !object.is_empty()))
+        .unwrap_or(Value::Object(serde_json::Map::new()));
+    Ok(HostObject::new()
+        .field("on_account", on_account)
+        .field("pending_write", pending > 0)
+        .field("notice", crate::bir_module::json(notice))
+        .into())
+}
+
+fn profile_details_state(arguments: &HostArguments) -> HostResult {
+    let tin = arguments.string(0)?;
+    with_database(|db| profile_details_state_value(db, tin))
+}
+
+fn profile_details_notice_seen(arguments: &HostArguments) -> HostResult {
+    let tin = arguments.string(0)?;
+    with_database(|db| {
+        bir_core::account_details::memory_notice_seen(db.connection(), tin)
+            .map_err(|error| HostError::new(error.to_string()))?;
+        profile_details_state_value(db, tin)
+    })
+}
+
+/// One tap re-applies the dropped local value of a merged field: the value
+/// becomes a fresh local change, queues its write and wins the next round.
+fn profile_details_merge_apply(arguments: &HostArguments) -> HostResult {
+    let tin = arguments.string(0)?;
+    let field = arguments.string(1)?;
+    let result = with_database(|db| {
+        let notice = bir_core::account_details::memory_read(db.connection(), tin)
+            .map_err(|error| HostError::new(error.to_string()))?
+            .and_then(|memory| memory.notice);
+        let dropped = notice
+            .as_ref()
+            .and_then(|notice| notice.get(&field).cloned())
+            .and_then(|entry| entry.get("dropped").cloned())
+            .filter(|dropped| !dropped.is_null());
+        let Some(dropped) = dropped else {
+            return Err(HostError::new("There is no merged value to put back."));
+        };
+        let text = dropped.as_str().unwrap_or_default().to_owned();
+        if !bir_core::account_details_sync::apply_dropped_value(db.connection(), tin, &field, &text)
+            .map_err(|error| HostError::new(error.to_string()))?
+        {
+            return Err(HostError::new("The merged value could not be put back."));
+        }
+        // The field leaves the notice; the rest stay until seen.
+        if let Some(mut notice) = notice.and_then(|notice| notice.as_object().cloned()) {
+            notice.remove(field);
+            let value = Value::Object(notice);
+            bir_core::account_details::memory_notice_write(db.connection(), tin, Some(&value))
+                .map_err(|error| HostError::new(error.to_string()))?;
+        }
+        let queued = bir_core::account_details_sync::enqueue_after_save(db, tin).unwrap_or(false);
+        Ok((profile_details_state_value(db, tin)?, queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 // ---------- confirmation inbox ----------

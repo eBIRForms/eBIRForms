@@ -8,7 +8,8 @@ import type { BranchFieldName } from "../../bir";
 import { shownDate } from "../../lib/dates";
 import { joinNames, readerChips, type FactName } from "../../lib/facts";
 import { formatTin } from "../../lib/format";
-import { app, go, store } from "../../shell";
+import { app, go, store, toast } from "../../shell";
+import { errorText } from "../../lib/errors";
 import { revealAndFocus } from "../../ui/focus";
 import {
   AppButton, Card, Chip, Code, DateField, DateTouchField, DigitCells, Disclosure, DisclosureGroup, Dropdown, Field, FieldCell, FieldGrid,
@@ -86,6 +87,99 @@ const startNoun = () => (app.taxpayer()?.taxpayer_type === "Individual" ? "A bus
 
 // ---------------------------------------------------------------- read mode
 
+// ------------------------------------------------------ account sync line
+
+const DETAILS_FIELD_LABELS: Record<string, string> = {
+  taxpayer_type: "Taxpayer type",
+  registered_address: "Registered address",
+  zip_code: "ZIP code",
+  rdo_code: "RDO",
+  phone: "Phone",
+  email: "Email",
+  line_of_business: "Line of business",
+  birth_date: "Birth date",
+};
+
+/** The notice already told to the host as seen, per TIN, so showing it does not write twice. */
+const noticesToldSeen = new Map<string, string>();
+
+/**
+ * How this profile's details stand with the Buwiz account, in plain sentences: saved, waiting, only on this device,
+ * then every merge the account won with a one-tap way to put the device's value back, and every value the account
+ * refuses with what to correct. A notice the line shows is told seen once it has been on the screen.
+ */
+function AccountSyncLine() {
+  const tin = () => app.branch()?.tin ?? null;
+  const state = () => {
+    const t = tin();
+    return t ? store.detailsState(t) : null;
+  };
+  const notice = () => state()?.notice ?? {};
+  const entries = () => Object.entries(notice());
+  const merges = () => entries().filter(([, entry]) => entry.kind === "merge");
+  const refusals = () => entries().filter(([, entry]) => entry.kind === "refused");
+  // Mark the notice seen after it has been on the screen a moment. The write drops the cached read once, the line
+  // re-renders with nothing to tell, and the map key keeps one notice from being told twice.
+  const marker = () => (entries().length ? `${tin()}:${JSON.stringify(notice())}` : "");
+  if (marker() && noticesToldSeen.get(tin() ?? "") !== marker()) {
+    const key = tin() ?? "";
+    const told = marker();
+    noticesToldSeen.set(key, told);
+    setTimeout(() => {
+      try {
+        store.writeFor(/^details:/, "profile_details_notice_seen", key);
+      } catch {
+        noticesToldSeen.delete(key);
+      }
+    }, 1500);
+  }
+  const putBack = (field: string) => {
+    try {
+      store.writeFor(/^details:/, "profile_details_merge_apply", tin() ?? "", field);
+    } catch (error) {
+      toast(errorText(error));
+    }
+  };
+  const label = (field: string) => DETAILS_FIELD_LABELS[field] ?? field;
+  return (
+    <If when={state()}>
+      <View testID="tp-account-sync" class="mt-1 w-full gap-1">
+        <If when={state() && !state()!.on_account}>
+          <Text testID="tp-account-sync-device-only" variant="meta" tone="fg2">
+            This profile is only on this device. Add it to your Buwiz account to keep its details everywhere.
+          </Text>
+        </If>
+        <If when={state() && state()!.on_account && !entries().length}>
+          <Text testID="tp-account-sync-state" variant="meta" tone="fg2">
+            {state()!.pending_write ? "Waiting to save to your Buwiz account." : "Saved to your Buwiz account."}
+          </Text>
+        </If>
+        <Each of={merges()}>
+          {([field, entry]) => (
+            <View class="w-full flex-row flex-wrap items-center gap-2">
+              <Text testID={`tp-account-merge-${field}`} variant="meta" tone="fg2" class="min-w-0 flex-1">
+                {entry.kept
+                  ? `Your account kept ${label(field)} as ${entry.kept}.${entry.dropped ? ` You typed ${entry.dropped}.` : ""}`
+                  : `Your account cleared ${label(field)}.${entry.dropped ? ` You typed ${entry.dropped}.` : ""}`}
+              </Text>
+              <If when={entry.dropped}>
+                <AppButton size="sm" testID={`tp-account-merge-use-mine-${field}`} label="Use what you typed" onPress={() => putBack(field)} />
+              </If>
+            </View>
+          )}
+        </Each>
+        <Each of={refusals()}>
+          {([field, entry]) => (
+            <Text testID={`tp-account-refused-${field}`} variant="meta" tone="warning" class="w-full">
+              {`Not saved to your account. ${entry.reason ?? ""}`}
+            </Text>
+          )}
+        </Each>
+      </View>
+    </If>
+  );
+}
+
 function TaxpayerRead(props: { s: PageState }) {
   const flag = useFlag(props.s);
   const t = () => app.taxpayer();
@@ -99,6 +193,7 @@ function TaxpayerRead(props: { s: PageState }) {
           <ReadCell label="Birth date" value={t()?.birth_date ? shownDate(t()?.birth_date) : null} flag={flag("birth_date")} />
         </If>
       </FieldGrid>
+      <AccountSyncLine />
     </View>
   );
 }

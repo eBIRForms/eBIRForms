@@ -278,6 +278,15 @@ export const owner_lock_state = (...args: Parameters<typeof Host.owner_lock_stat
 export const poll_verification_handoff = (...args: Parameters<typeof Host.poll_verification_handoff>): ReturnType<typeof Host.poll_verification_handoff> =>
   Door.callAsync("poll_verification_handoff", args) as unknown as ReturnType<typeof Host.poll_verification_handoff>;
 
+export const profile_details_merge_apply = (...args: Parameters<typeof Host.profile_details_merge_apply>): ReturnType<typeof Host.profile_details_merge_apply> =>
+  Door.call("profile_details_merge_apply", args) as ReturnType<typeof Host.profile_details_merge_apply>;
+
+export const profile_details_notice_seen = (...args: Parameters<typeof Host.profile_details_notice_seen>): ReturnType<typeof Host.profile_details_notice_seen> =>
+  Door.call("profile_details_notice_seen", args) as ReturnType<typeof Host.profile_details_notice_seen>;
+
+export const profile_details_state = (...args: Parameters<typeof Host.profile_details_state>): ReturnType<typeof Host.profile_details_state> =>
+  Door.call("profile_details_state", args) as ReturnType<typeof Host.profile_details_state>;
+
 export const prove_device_owner = (...args: Parameters<typeof Host.prove_device_owner>): ReturnType<typeof Host.prove_device_owner> =>
   Door.callAsync("prove_device_owner", args) as unknown as ReturnType<typeof Host.prove_device_owner>;
 
@@ -582,6 +591,8 @@ export type {
   InboxVerifyResult,
   InboxCheckResult,
   SendGrant,
+  DetailsNoticeEntry,
+  ProfileDetailsState,
   TinState,
   TinStatusRow,
   TinStatusList,
@@ -722,6 +733,9 @@ export const bir = {
   owner_biometric_state,
   owner_lock_state,
   poll_verification_handoff,
+  profile_details_merge_apply,
+  profile_details_notice_seen,
+  profile_details_state,
   prove_device_owner,
   pull_device_filings,
   purge_archived_jobs,
@@ -901,6 +915,9 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "owner_biometric_state", kind: "async" },
   { name: "owner_lock_state", kind: "sync" },
   { name: "poll_verification_handoff", kind: "async" },
+  { name: "profile_details_merge_apply", kind: "sync" },
+  { name: "profile_details_notice_seen", kind: "sync" },
+  { name: "profile_details_state", kind: "sync" },
   { name: "prove_device_owner", kind: "async" },
   { name: "pull_device_filings", kind: "sync" },
   { name: "purge_archived_jobs", kind: "sync" },

@@ -514,6 +514,59 @@ pub fn enqueue_root_details_writes(
     Ok(queued)
 }
 
+/// One tap re-applies a dropped local value the merge did not keep: the
+/// value becomes a fresh local change for its field. The caller enqueues
+/// the write afterwards.
+pub fn apply_dropped_value(
+    conn: &rusqlite::Connection,
+    tin: &str,
+    field: &str,
+    text: &str,
+) -> Result<bool, DbError> {
+    match field {
+        "registered_address" | "zip_code" | "phone" | "email" | "rdo_code" => {
+            conv(crate::db::taxpayers::write_profile_keys_pub(
+                conn,
+                tin,
+                &[(field, Value::from(text.to_owned()))],
+            ))?;
+        }
+        "line_of_business" => {
+            conv(crate::db::taxpayers::write_account_line_of_business_on(
+                conn,
+                tin,
+                normalize_text(text).as_deref(),
+            ))?;
+        }
+        "taxpayer_type" => {
+            let Some(parsed) = type_from_server(text) else {
+                return Ok(false);
+            };
+            let (_, birth) = conv(crate::db::taxpayers::type_birth_on(conn, root_of_tin(tin)))?;
+            conv(crate::db::taxpayers::write_type_birth_on(
+                conn,
+                root_of_tin(tin),
+                Some(&parsed),
+                birth,
+            ))?;
+        }
+        "birth_date" => {
+            let Ok(date) = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d") else {
+                return Ok(false);
+            };
+            let (taxpayer_type, _) = conv(crate::db::taxpayers::type_birth_on(conn, root_of_tin(tin)))?;
+            conv(crate::db::taxpayers::write_type_birth_on(
+                conn,
+                root_of_tin(tin),
+                taxpayer_type.as_ref(),
+                Some(date),
+            ))?;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
 /// `Database` conveniences for the verbs.
 pub fn enqueue_after_save(db: &Database, tin: &str) -> Result<bool, DbError> {
     enqueue_details_write(&db.conn, tin)
@@ -789,4 +842,48 @@ mod tests {
         assert!(!enqueue_after_save(&db, "12345678900000").unwrap());
         assert!(outbox_list(db.connection()).unwrap().is_empty());
     }
+    /// One tap puts the device's dropped value back: the profile keys hold it
+    /// again and the outbox carries a fresh write measured against the account's
+    /// own base, so the next drain offers it to the account.
+    #[test]
+    fn applying_a_dropped_value_writes_it_back_and_requeues() {
+        let db = open();
+        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        // Both sides moved: the device typed another ZIP, the account moved to a third.
+        crate::db::taxpayers::write_profile_keys_pub(
+            db.connection(),
+            "12345678900000",
+            &[("zip_code", serde_json::Value::from("1111"))],
+        )
+        .unwrap();
+        let mut moved = full_details();
+        moved["zip_code"] = serde_json::Value::from("1600");
+        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", moved, 8)];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        // The merge kept the account's 1600 on the device and noticed the dropped 1111.
+        let facts = profile_facts(&db, "12345678900000");
+        assert_eq!(facts["zip_code"], serde_json::Value::from("1600"));
+        let memory = memory_read(db.connection(), "12345678900000").unwrap().unwrap();
+        let notice = memory.notice.unwrap().to_string();
+        assert!(notice.contains("\"merge\""), "the merge is noticed: {notice}");
+        assert!(apply_dropped_value(db.connection(), "12345678900000", "zip_code", "1111").unwrap());
+        // The verb's other half: the re-applied value is a fresh local change and queues its write.
+        assert!(enqueue_after_save(&db, "12345678900000").unwrap());
+        let facts = profile_facts(&db, "12345678900000");
+        assert_eq!(facts["zip_code"], serde_json::Value::from("1111"), "the device's value is back");
+        let queued = outbox_list(db.connection()).unwrap();
+        assert_eq!(queued.len(), 1, "the re-applied value queues a fresh write");
+        assert_eq!(queued[0].1.zip_code.as_deref(), Some("1111"));
+    }
+
+    /// A value that never parses as a type answers false and writes nothing.
+    #[test]
+    fn applying_an_unknown_type_writes_nothing() {
+        let db = open();
+        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(!apply_dropped_value(db.connection(), "12345678900000", "taxpayer_type", "not-a-type").unwrap());
+    }
+
 }

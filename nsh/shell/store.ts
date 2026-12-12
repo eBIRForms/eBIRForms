@@ -401,6 +401,10 @@ export const store = {
   sendGrants(tin: string | null | undefined) {
     return tin ? read(`grants:${tin}`, () => bir.list_send_grants(tin), []) : [];
   },
+  /** How one branch profile's details stand with the Buwiz account; null when the read failed. */
+  detailsState(tin: string | null | undefined) {
+    return tin ? read<ReturnType<Bir["profile_details_state"]> | null>(`details:${tin}`, () => bir.profile_details_state(tin), null) : null;
+  },
   /** Confirmation-inbox state for one branch profile; null when the read failed. */
   inboxState(tin: string | null | undefined) {
     return tin ? read<ReturnType<Bir["inbox_state"]> | null>(`inbox:${tin}`, () => bir.inbox_state(tin), null) : null;
