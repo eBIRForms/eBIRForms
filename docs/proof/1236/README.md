@@ -7,7 +7,10 @@ The certificate opens, every field group fills once, saves, and after leaving th
 and reopening the certificate from the Filings list every value reads back.
 
 Suite: `form-2307` (`agent-recipes/e2e/form-2307.json`), run through `just e2e macos form-2307`
-with `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BIR_AUTH_BYPASS=1`, fresh scratch database.
+with `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BIR_AUTH_BYPASS=1`, fresh scratch database,
+`app_commit: 782d1f62` (the branch head after the merge of main `17589d110`).
+
+- Recipes (3 pass): `form-2307-open` (185 ms), `form-2307-fill` (35428 ms), `form-2307-reopen` (10470 ms).
 
 ## Recipes (3 pass)
 
@@ -26,7 +29,8 @@ with `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BIR_AUTH_BYPASS=1`,
 - `macos/01-form-2307-open/receipt.json` … `macos/03-form-2307-reopen/receipt.json` — gpui-agent receipts.
 - Screenshots: the payee group (`02-form-2307-fill/007-payee-name.png`), the expanded row drawer
   (`013-exp-drawer.png`), the business row done (`028-bus-done.png`), and the reopen assertions
-  (`03-form-2307-reopen/009-payee-4.png`, `022-exp-5.png`, `040-sig-5.png`).
+  (`03-form-2307-reopen/slice-2-shots/009-payee-4.png`, `022-exp-5.png`, `040-sig-5.png`; the reopen
+  recipe now runs in two slices, receipts under `slice-1`/`slice-2`).
 
 The video on branch `proof-media/1236` under `media/1236/` is the earlier pre-review run; this
 rerun's evidence is the report, receipts and screenshots above.
