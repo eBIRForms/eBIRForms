@@ -54,8 +54,8 @@
       "op": "press",
       "target": "print-sheet-1",
       "within": {
-        "x": 303,
-        "y": 193
+        "x": 410,
+        "y": 183
       },
       "needs": [
         "after-on"
@@ -84,8 +84,8 @@
       "op": "press",
       "target": "print-sheet-1",
       "within": {
-        "x": 418,
-        "y": 230
+        "x": 400,
+        "y": 208
       },
       "needs": [
         "shot-guide-payee-tin"
@@ -114,8 +114,8 @@
       "op": "press",
       "target": "print-sheet-1",
       "within": {
-        "x": 304,
-        "y": 347
+        "x": 410,
+        "y": 314
       },
       "needs": [
         "shot-guide-payee-name"
@@ -144,8 +144,8 @@
       "op": "press",
       "target": "print-sheet-1",
       "within": {
-        "x": 380,
-        "y": 421
+        "x": 400,
+        "y": 379
       },
       "needs": [
         "shot-guide-payor-tin"
