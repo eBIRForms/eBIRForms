@@ -98,6 +98,7 @@ pub mod safe_fs;
 pub mod schema;
 pub mod send_in_flight;
 pub mod session_epoch;
+pub mod sqlcipher_import;
 pub mod tax_profile;
 #[cfg(test)]
 pub(crate) mod test_logs;
