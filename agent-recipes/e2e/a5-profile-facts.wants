@@ -1,4 +1,4 @@
 # #1243 A5: the 2551Q year facts the walkthrough does not itself ask about, written through the app's
 # data plane after tax-year creates $year (the same shape as 537-profile-prerequisites.wants): without them
 # the return's queue validation stops on the profile-prerequisite notes. Tin digits are the suite's seeded TIN.
-invoke profile.save tin=00022233300000 year=$year tax_classification=SelfEmployed income_tax_election=EightPercent eopt_tier=Micro business_start_date=2020-01-01 line_of_business=E2E email=filer@example.test phone=09170000000
+invoke profile.save tin=00022233300000 year=$year 'rdo_code="040"' registered_address="1 Test St" 'zip_code="1000"' tax_classification=SelfEmployed income_tax_election=EightPercent eopt_tier=Micro business_start_date=2020-01-01 line_of_business=E2E email=filer@example.test phone=09170000000

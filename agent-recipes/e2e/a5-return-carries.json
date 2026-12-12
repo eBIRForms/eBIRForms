@@ -60,17 +60,6 @@
    "name": "Email: 000222333@buwiz.com, from tax profile"
   },
   {
-   "id": "v-tel-click",
-   "op": "click",
-   "target": "fp-frm2551Qv2018:telNo"
-  },
-  {
-   "id": "v-tel-type",
-   "op": "type",
-   "target": "fp-frm2551Qv2018:telNo",
-   "text": "09170000000"
-  },
-  {
    "id": "v-treaty",
    "op": "click",
    "target": "fp-frm2551Qv2018:taxTreaty_2"

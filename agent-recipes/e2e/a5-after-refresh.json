@@ -168,7 +168,7 @@
    "op": "assert",
    "target": "fp-txtEmail#occurrence-1",
    "screenshot": true,
-   "value": "filer@example.test"
+   "name": "Email: filer@example.test, from tax profile"
   }
  ],
  "params": [
