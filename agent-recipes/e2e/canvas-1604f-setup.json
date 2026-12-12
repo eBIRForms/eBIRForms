@@ -1,0 +1,47 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1604f-setup",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "home-screen",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "pick-taxpayer",
+   "op": "click",
+   "target": "taxpayer-row-00012345300000",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "wait-forms",
+   "op": "wait_until",
+   "target": "form-card-1604F",
+   "timeout_ms": 8000,
+   "needs": [
+    "pick-taxpayer"
+   ]
+  },
+  {
+   "id": "open-1604f",
+   "op": "click",
+   "target": "form-card-1604F",
+   "needs": [
+    "wait-forms"
+   ]
+  },
+  {
+   "id": "wait-form",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 10000,
+   "needs": [
+    "open-1604f"
+   ]
+  }
+ ]
+}
