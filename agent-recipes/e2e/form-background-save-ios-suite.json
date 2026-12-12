@@ -2,7 +2,7 @@
  "v": 1,
  "description": "#1083 phones, iOS: typing in a focused amount box must survive the app leaving the foreground at once. The type and the background are back-to-back steps of ONE recipe, so the app goes away inside the debounce window a filer hits when they answer a call mid-typing; before #1100 the edit never reached the host and the box came back empty. iOS background/foreground are the real simulator transitions; the lock after them is the edge the save must beat.",
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "E2E SMOKE TAXPAYER",
   "address": "1 TEST ST",
   "zip": "1000",

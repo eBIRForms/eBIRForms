@@ -2,7 +2,7 @@
  "v": 1,
  "description": "Microsoft Store trailer walk (issue #573): one continuous maximized first-page-to-print-preview run at 1920x1080. Invented data only; use scripts/store_trailer_windows.py to record and encode it.",
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "Sampaguita Trading (Sample)",
   "address": "1 Sample Street",
   "zip": "1000",
@@ -12,7 +12,7 @@
   "prior": "500.25",
   "amount": "1234.56",
   "amount_shown": "1,234.56",
-  "tin_root": "111111114",
+  "tin_root": "123456788",
   "year": "2026",
   "bstart": "01/01/2020",
   "owner_pin": "1357"
