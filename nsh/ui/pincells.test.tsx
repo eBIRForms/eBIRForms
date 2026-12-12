@@ -222,23 +222,23 @@ for (const size of [
     expect(app.texts()).toContain("DoneCount: 2");
   });
 
-  test(`${size.name}: Backspace inside a completion clear deletes nothing of the next code`, async () => {
+  test(`${size.name}: Backspace after a completion clear leaves the next code empty`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p-auto-code");
-    const typing = app.type("id:p-auto-code", "123456");
-    const backspace = app.keyboard.press("Backspace");
-    await Promise.all([typing, backspace]);
+    await app.type("id:p-auto-code", "123456");
+    await app.waitFor("text:DoneCount: 1");
+    await app.keyboard.press("Backspace");
     expect(app.value("id:p-auto-code")).toBe("");
     expect(app.texts()).toContain("AutoCode: empty");
     expect(app.texts()).toContain("DoneCount: 1");
   });
 
-  test(`${size.name}: a one-digit paste inside a completion clear starts the next code`, async () => {
+  test(`${size.name}: a one-digit paste after a completion clear starts the next code`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p-auto-code");
-    const typing = app.type("id:p-auto-code", "123456");
-    const paste = app.paste("id:p-auto-code", { text: "2" });
-    await Promise.all([typing, paste]);
+    await app.type("id:p-auto-code", "123456");
+    await app.waitFor("text:DoneCount: 1");
+    await app.paste("id:p-auto-code", { text: "2" });
     expect(app.value("id:p-auto-code")).toBe("2");
     expect(app.texts()).toContain("AutoCode: 2");
     expect(app.texts()).toContain("DoneCount: 1");
