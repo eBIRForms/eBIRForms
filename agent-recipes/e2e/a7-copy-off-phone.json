@@ -22,7 +22,7 @@
    "id": "copy-visible",
    "op": "scroll_until",
    "target": "main-scroll",
-   "until": "tp-copy-state",
+   "until": "tp-copy-my-tins",
    "dy": 500,
    "max_steps": 10,
    "needs": [

@@ -27,13 +27,24 @@
    ]
   },
   {
+   "id": "copy-button-visible",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-copy-my-tins",
+   "dy": 650,
+   "max_steps": 10,
+   "needs": [
+    "return-profile"
+   ]
+  },
+  {
    "id": "waiting-state",
    "op": "wait_until",
    "target": "tp-copy-state-words",
    "timeout_ms": 20000,
    "screenshot": true,
    "needs": [
-    "return-profile"
+    "copy-button-visible"
    ]
   },
   {
