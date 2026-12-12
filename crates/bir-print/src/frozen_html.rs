@@ -17764,7 +17764,52 @@ mod donor_estate_print_tests {
             })
             .collect();
         slugs.sort();
-        assert_eq!(slugs.len(), 43, "expected all 43 frozen sheets");
+        assert!(
+            slugs.len() >= 43,
+            "html-frozen must list at least the 43 frozen sheets"
+        );
+        let mut cell_slugs: Vec<String> = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                entry
+                    .path()
+                    .join("writer-cells.json")
+                    .exists()
+                    .then(|| entry.file_name().to_string_lossy().into_owned())
+            })
+            .collect();
+        cell_slugs.sort();
+        let inventory_text = std::fs::read_to_string(format!("{root}/inventory.json")).unwrap();
+        let inventory: serde_json::Value = serde_json::from_str(&inventory_text).unwrap();
+        let mut inventory_slugs: Vec<String> = inventory
+            .get("bundles")
+            .and_then(serde_json::Value::as_array)
+            .expect("html-frozen inventory.json must list bundles")
+            .iter()
+            .filter_map(|bundle| {
+                bundle
+                    .get("frozen_slug")
+                    .and_then(serde_json::Value::as_str)
+            })
+            .map(str::to_owned)
+            .collect();
+        inventory_slugs.sort();
+        inventory_slugs.dedup();
+        let sheets_without_cells: Vec<String> = inventory_slugs
+            .iter()
+            .filter(|slug| !cell_slugs.contains(slug))
+            .cloned()
+            .collect();
+        let cells_without_sheets: Vec<String> = cell_slugs
+            .iter()
+            .filter(|slug| !inventory_slugs.contains(slug))
+            .cloned()
+            .collect();
+        assert!(
+            sheets_without_cells.is_empty() && cells_without_sheets.is_empty(),
+            "html-frozen writer-cells.json files must match inventory.json; sheets without cells: {sheets_without_cells:?}; cells without sheets: {cells_without_sheets:?}"
+        );
         let empty = BTreeMap::new();
         let mut offenders = Vec::new();
         for slug in &slugs {

@@ -479,7 +479,11 @@ export function FormPage(props: FormPageProps) {
                     onList={(list) => {
                       if (list) {
                         lists.set(pi, list);
-                        maybeRearmReveal(pi);
+                        const pendingRow = stoppedReveal?.row ?? undefined;
+                        maybeRearmReveal(
+                          pi,
+                          pendingRow !== undefined && list.indexOf(pendingRow) >= 0 ? pendingRow : undefined,
+                        );
                       } else {
                         lists.delete(pi);
                       }
