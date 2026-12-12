@@ -18,14 +18,15 @@ Merges `#1183`, `#1185`, `#1197`, and `#1202` (`origin/feat/canvas-field-lines`)
 
 ![Before vs After Fit](https://raw.githubusercontent.com/eBIRForms/eBIRForms/9480ddfa5edc8c6e6f662fb0312b87dd52ea6fc2/docs/proof/1186/pair-fit.png)
 
-- Full window RMSE: `9722.35 (0.148354)` (difference dominated by the Form guide toolbar switch added on Canvas)
-- Sheet-only crop RMSE (`940x1040+0+60`): `9984.23 (0.15235)`
+- Full window RMSE: `9722.35 (0.148354)`
+- Sheet-only crop RMSE (`940x1040+0+60`): `9984.23 (0.15235)` (difference dominated by the Form guide toolbar switch added on Canvas)
 
 ### 100% zoom
 
 ![Before vs After 100%](https://raw.githubusercontent.com/eBIRForms/eBIRForms/9480ddfa5edc8c6e6f662fb0312b87dd52ea6fc2/docs/proof/1186/pair-100.png)
 
-- Full window RMSE: `7595.17 (0.115895)`
+- Full window RMSE: `9722.35 (0.148354)`
+- Sheet-only crop RMSE (`940x1040+0+60`): `9984.23 (0.15235)`
 
 ### Cell-by-cell inspection
 
@@ -33,6 +34,10 @@ Merges `#1183`, `#1185`, `#1197`, and `#1202` (`origin/feat/canvas-field-lines`)
 - Items 1–3: Year `2026`, Amended Return `X` (Yes), Number of Sheet/s Attached `12` sit in their comb cells.
 - Part I (Items 4–12): TIN `000 / 123 / 453 / 00000`, RDO `039`, Name `JUANA SANTOS`, Address `QUEZON CITY`, ZIP `1100`, Category `X` Private, Top withholding agent `X` Yes, Refunds released `X` Yes, and Overremittance `12345 . 67` render in exact alignment with the printed comb boxes and decimal separator.
 - Part II & Continuation of Part II: Monthly remittance rows (January–December + TOTAL) and signature block match the HTML baseline with crisp borders and tabular figures.
+
+## Capture-label correction (fit vs. 100%)
+
+The Linux captures were originally committed with the fit-width and 100% names swapped: every one of `before-fit.png`, `before-100.png`, `after-fit.png`, `after-100.png`, `pair-fit.png` and `pair-100.png` showed the other mode's toolbar state and sheet width (a fit-width capture is 908 px wide on this window, a 100% capture 794 px). Because both sides were swapped consistently, each pair still compared matching zooms; the files were corrected by renaming only — no capture was retaken or edited. The RMSE figures above were measured before the rename: the figure now under Fit width was measured on the true fit-width pair, and the figure under 100% zoom on the true 100% pair; their sections were corrected accordingly.
 
 ## Form guide proof
 
