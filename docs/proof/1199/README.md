@@ -65,3 +65,7 @@ driver: gpui-agent-cli 0.5.0
 - [receipt-before-sheet.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/4e1cb1ba84e815764092f4a656c88a69ea10ce04/docs/proof/1199/receipt-before-sheet.json)
 - [receipt-after-sheet.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/4e1cb1ba84e815764092f4a656c88a69ea10ce04/docs/proof/1199/receipt-after-sheet.json)
 - [receipt-after-guide.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/4e1cb1ba84e815764092f4a656c88a69ea10ce04/docs/proof/1199/receipt-after-guide.json)
+
+## Multi-line field check (#1202)
+
+Merged `origin/feat/canvas-field-lines` (#1202) and re-ran `canvas-1604e-suite` on Linux (4/4 pass). BIR Form 1604-E has no editable splittable plain-text box ≥ 15.55 pt.
