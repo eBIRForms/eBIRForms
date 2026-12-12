@@ -5,6 +5,9 @@
 import { Door } from "ebirforms/native";
 import type * as Host from "./types";
 
+export const account_access_requests = (...args: Parameters<typeof Host.account_access_requests>): ReturnType<typeof Host.account_access_requests> =>
+  Door.callAsync("account_access_requests", args) as unknown as ReturnType<typeof Host.account_access_requests>;
+
 export const account_invites = (...args: Parameters<typeof Host.account_invites>): ReturnType<typeof Host.account_invites> =>
   Door.callAsync("account_invites", args) as unknown as ReturnType<typeof Host.account_invites>;
 
@@ -23,6 +26,9 @@ export const agent_take = (...args: Parameters<typeof Host.agent_take>): ReturnT
 export const annual_return_conflicts = (...args: Parameters<typeof Host.annual_return_conflicts>): ReturnType<typeof Host.annual_return_conflicts> =>
   Door.call("annual_return_conflicts", args) as ReturnType<typeof Host.annual_return_conflicts>;
 
+export const answer_access_request = (...args: Parameters<typeof Host.answer_access_request>): ReturnType<typeof Host.answer_access_request> =>
+  Door.callAsync("answer_access_request", args) as unknown as ReturnType<typeof Host.answer_access_request>;
+
 export const apply_setup = (...args: Parameters<typeof Host.apply_setup>): ReturnType<typeof Host.apply_setup> =>
   Door.call("apply_setup", args) as ReturnType<typeof Host.apply_setup>;
 
@@ -31,6 +37,9 @@ export const archive_background_job = (...args: Parameters<typeof Host.archive_b
 
 export const as_needed_forms = (...args: Parameters<typeof Host.as_needed_forms>): ReturnType<typeof Host.as_needed_forms> =>
   Door.call("as_needed_forms", args) as ReturnType<typeof Host.as_needed_forms>;
+
+export const ask_to_file = (...args: Parameters<typeof Host.ask_to_file>): ReturnType<typeof Host.ask_to_file> =>
+  Door.callAsync("ask_to_file", args) as unknown as ReturnType<typeof Host.ask_to_file>;
 
 export const auth_state = (...args: Parameters<typeof Host.auth_state>): ReturnType<typeof Host.auth_state> =>
   Door.call("auth_state", args) as ReturnType<typeof Host.auth_state>;
@@ -479,6 +488,9 @@ export const test_inbox_connection = (...args: Parameters<typeof Host.test_inbox
 export const test_set_verification_state = (...args: Parameters<typeof Host.test_set_verification_state>): ReturnType<typeof Host.test_set_verification_state> =>
   Door.callAsync("test_set_verification_state", args) as unknown as ReturnType<typeof Host.test_set_verification_state>;
 
+export const test_sharing = (...args: Parameters<typeof Host.test_sharing>): ReturnType<typeof Host.test_sharing> =>
+  Door.callAsync("test_sharing", args) as unknown as ReturnType<typeof Host.test_sharing>;
+
 export const undo_last_import = (...args: Parameters<typeof Host.undo_last_import>): ReturnType<typeof Host.undo_last_import> =>
   Door.call("undo_last_import", args) as ReturnType<typeof Host.undo_last_import>;
 
@@ -594,6 +606,10 @@ export type {
   VerificationProfileReplacement,
   AccountInvite,
   AccountInviteList,
+  TinShareRequest,
+  AskToFileResult,
+  AccountAccessRequest,
+  AccountAccessRequestList,
   ScreenFormIndexEntry,
   ScreenFormError,
   ScreenFormStatus,
@@ -631,15 +647,18 @@ export type {
 
 /** Every wrapper above, for bir.system_info()-style calls. */
 export const bir = {
+  account_access_requests,
   account_invites,
   account_tins,
   activate_tin,
   add_tax_year,
   agent_take,
   annual_return_conflicts,
+  answer_access_request,
   apply_setup,
   archive_background_job,
   as_needed_forms,
+  ask_to_file,
   auth_state,
   cancel_queued,
   change_owner,
@@ -789,6 +808,7 @@ export const bir = {
   test_handoff_upload,
   test_inbox_connection,
   test_set_verification_state,
+  test_sharing,
   undo_last_import,
   unlock_owner_biometric,
   update_branch,
@@ -810,15 +830,18 @@ export const bir = {
 
 /** The names of the wrapped functions, with their kind, for tests. */
 export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
+  { name: "account_access_requests", kind: "async" },
   { name: "account_invites", kind: "async" },
   { name: "account_tins", kind: "async" },
   { name: "activate_tin", kind: "async" },
   { name: "add_tax_year", kind: "sync" },
   { name: "agent_take", kind: "sync" },
   { name: "annual_return_conflicts", kind: "sync" },
+  { name: "answer_access_request", kind: "async" },
   { name: "apply_setup", kind: "sync" },
   { name: "archive_background_job", kind: "sync" },
   { name: "as_needed_forms", kind: "sync" },
+  { name: "ask_to_file", kind: "async" },
   { name: "auth_state", kind: "sync" },
   { name: "cancel_queued", kind: "sync" },
   { name: "change_owner", kind: "sync" },
@@ -968,6 +991,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "test_handoff_upload", kind: "async" },
   { name: "test_inbox_connection", kind: "async" },
   { name: "test_set_verification_state", kind: "async" },
+  { name: "test_sharing", kind: "async" },
   { name: "undo_last_import", kind: "sync" },
   { name: "unlock_owner_biometric", kind: "async" },
   { name: "update_branch", kind: "sync" },
