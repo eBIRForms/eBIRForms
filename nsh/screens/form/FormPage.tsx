@@ -22,6 +22,7 @@
 import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
+import { nextRevealStep, REVEAL_MAX_TRIES } from "./revealPlan";
 import type { SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
 import {
@@ -206,13 +207,14 @@ export function FormPage(props: FormPageProps) {
   const updateNear = () => {
     const base = tops.column + tops.parts;
     const keep = s.focusedPart();
+    const revealPart = untracked(() => s.reveal()?.part ?? -1);
     const now = new Set(untracked(near).split(",").filter(Boolean).map(Number));
     const within = (pi: number, above: number, below: number) => {
       const top = base + tops.cards[pi];
       return top <= scrollY + below * viewH && top + (tops.heights[pi] ?? 0) >= scrollY - above * viewH;
     };
     const shown = tops.cards
-      .map((_top, pi) => (pi === keep || (now.has(pi) ? within(pi, 3, 4) : within(pi, 1, 2)) ? pi : -1))
+      .map((_top, pi) => (pi === keep || pi === revealPart || (now.has(pi) ? within(pi, 3, 4) : within(pi, 1, 2)) ? pi : -1))
       .filter((pi) => pi >= 0)
       .join(",");
     if (shown !== untracked(near)) near.set(shown);
@@ -232,27 +234,34 @@ export function FormPage(props: FormPageProps) {
     if (r) untracked(() => void reveal(r.row, r.part, r.seq, r.focusKey, r.scheduleRow, r.fromPreview));
   });
   async function reveal(row: string | null, part: number, seq: number, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
+    updateNear();
     let asked = false;
     let at: number | null = null;
     let scrolls = 0;
-    for (let tries = 0; tries < 40; tries++) {
+    for (let tries = 0; tries < REVEAL_MAX_TRIES; tries++) {
       await new Promise((done) => setTimeout(done, 50));
       if (s.reveal()?.seq !== seq) return;
       if (!scrollRef) continue;
       const ref = row ? rowRefs.get(row) : cards.get(part);
-      if (!ref) {
-        // A row not drawn yet: its part's list scrolls the page to it with the sizes it knows, and draws it there.
-        // A part far away has no list yet: the page goes to its card first, which brings the list.
-        const list = row ? lists.get(part) : undefined;
-        const index = row && list ? list.indexOf(row) : -1;
-        if (list && index >= 0 && !asked) {
-          list.ref.scrollToIndex({ index, viewOffset: 72, animated: false });
-          asked = true;
-        } else if (row && !list && tops.cards[part] !== undefined) {
-          scrollRef.scrollTo({ y: tops.column + tops.parts + tops.cards[part], animated: false });
-        }
+      const list = row ? lists.get(part) : undefined;
+      const step = nextRevealStep({
+        hasRow: Boolean(row),
+        hasRef: Boolean(ref),
+        hasList: Boolean(list),
+        listIndex: row && list ? list.indexOf(row) : -1,
+        askedList: asked,
+        partTop: tops.cards[part] !== undefined ? tops.column + tops.parts + tops.cards[part] : undefined,
+      });
+      if (step.kind === "list_scroll") {
+        list!.ref.scrollToIndex({ index: step.index, viewOffset: 72, animated: false });
+        asked = true;
         continue;
       }
+      if (step.kind === "outer_scroll") {
+        scrollRef.scrollTo({ y: step.y, animated: false });
+        continue;
+      }
+      if (step.kind === "wait" || !ref) continue;
       const [m, area] = await Promise.all([ref.measure(), scrollRef.measure()]);
       if (!m || !area) continue;
       const to = () => Math.max(0, scrollY + m.pagePosition.y - area.pagePosition.y - (row ? 72 : 0));
