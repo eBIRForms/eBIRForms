@@ -1,23 +1,28 @@
 driver: gpui-agent-cli 0.5.0
 
-# 1701MS print preview on the native canvas — macOS proof (#1218)
+run date (Manila): 2026-12-12
 
-System: macOS (aarch64), gpui-agent-cli 0.5.0, window 1200x800, demo taxpayer only.
+# #1218 — macOS print preview: page 1 paired, every page pictured
 
-- BEFORE: `91a317349fd00dead106a394676b11a7fd299ad9` (the moved feat/nsh-print-preview base; the branch contains it; recipe files copied in untracked and removed after)
-- AFTER: `fb485369a8df29b2f602d3435ebeddc57aa2d9ef` (feat/canvas-1701ms)
+- BEFORE: `91a317349fd00dead106a394676b11a7fd299ad9` (the web sheet at the branch's base, recipes copied in untracked and removed after)
+- AFTER: `1f187e6853f28150e63290598756e83f961c9553` (feat/canvas-1701ms)
 
-## Suite results
+## Suite results (just e2e macos)
 
-| suite | commit | result |
-|---|---|---|
-| canvas-1701ms-before-suite | before | 3 pass |
-| canvas-1701ms-suite | after | 4 pass |
-| p718-suite | after | 2 pass |
-| p716-suite | after | not rerun: app code differs from 1701A only in the form list line and tests |
+- `canvas-1701ms-suite`: 4/4 pass (after lane)
+- `p718-suite`: 2/2 pass (after lane)
+- `canvas-1701ms-before-suite`: 3/3 pass (before lane, no scroll steps)
 
-Recipe addition carried in this commit: `set-src` is added to the fill entry's existing `may_scroll` list in the before and after suite entries. On macOS the fill reaches that field by one intended scroll. The before-suite's sheet entry carries the committed `macos` variant, which stops after the 100% top picture: the HTML-preview web view is not scrollable through the driver on macOS, so there are no before bottom or page-2 pictures here; the canvas bottom and page-2 pictures are unpaired.
+## Pairs in this folder
 
-## What the pictures show
+- `pair-100-p1-top.png`
+- `pair-fit.png`
 
-pair-1701ms-fit.png and pair-1701ms-100-top.png put the web view left, canvas right, same scale. The crops/ pairs are 400% with the web view above and the canvas below, except the named side-by-side crop. crops/split-item8.png puts Item 8 beside the canvas at 400%, same scale and width: `JUANA SANTOS GENERAL MERCHANDISE` / `TRADING CORPORATION` is two lines in both renderings, with the same break and placement. Every digit, tick, separator, decimal point and amount matches; the differences are the paper's uniform vertical offset of about 7-8 px and anti-aliasing. No field value is cut at its box in either rendering.
+Web sheet left, canvas right, same scale. Page 1 is paired; every page of the sheet is pictured by the
+after-lane shots in this folder. The before lane ran the branch's own macOS sheet recipe, which ends at
+page 1: no scroll step, no key step, no coordinate input anywhere in the run — checked in every receipt.
+Lower regions are not paired on macOS because the web sheet's WKWebView accepts neither the pinned driver's
+targeted scroll (the node is not scrollable) nor its targeted key input (the node cannot receive native
+focus), and fixed-coordinate input is not allowed.
+
+run date (Manila): 2026-12-12
