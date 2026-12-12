@@ -1,0 +1,47 @@
+{
+ "v": 1,
+ "description": "#1158 A4 owner requests on loopback mock accounts: three open asks appear on Home, then Decline, Allow view and Allow filing with its confirmation remove them.",
+ "params": {
+  "tin": "00022233300000",
+  "tin_root": "000222333"
+ },
+ "mock_seed_tins": [
+  [
+   "account-a@example.com",
+   "000-222-333-00000",
+   "AlphaServices"
+  ],
+  [
+   "account-a@example.com",
+   "000-444-555-00000",
+   "BravoConsulting"
+  ]
+ ],
+ "recipes": [
+  {
+   "name": "sign-in",
+   "file": "a1-sign-in-mock.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "seeded-profiles",
+   "file": "a1-account-profiles.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "requests-appear",
+   "file": "a4-owner-seed.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "answers",
+   "file": "a4-owner-answer.wants",
+   "required": true,
+   "accounts": "mock"
+  }
+ ]
+}

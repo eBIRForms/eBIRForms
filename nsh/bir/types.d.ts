@@ -611,6 +611,18 @@ export interface TinStatusRow {
     action_url: string | null;
     /** A test TIN: its sends are dry runs, never sent to the BIR. */
     test_only: boolean;
+    /** Another account holds this TIN verified, as the row says. */
+    owned_elsewhere: boolean;
+    /** The live share on this row, or null. */
+    shared: { role: string; since: number | null } | null;
+    /** The row's latest Ask-to-file request, or null. */
+    access_request: { state: string; asked_at: number | null; answered_at: number | null } | null;
+    /** The sharing state the gate and screens use. `full` is role file with can_send true; `held` is role file with can_send false. */
+    share: "none" | "can_ask" | "asked" | "declined" | "view" | "full" | "held" | "ended";
+    /** When a declined row may be asked again, in seconds since the epoch. */
+    ask_again_at: number | null;
+    /** The sharing sentence Queue uses for view, held or ended rows; null otherwise. */
+    share_note: string | null;
     /** Answered from an earlier read (offline, or the server asked to wait). */
     stale: boolean;
     /** When the list was read, in seconds since the epoch. */
@@ -713,6 +725,38 @@ export function create_verify_tin(tin_full: string, input: VerificationInput): P
 export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
 /** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. Rows that cannot be read are counted so the screen says some invites could not be read. */
 export function account_invites(): Promise<AccountInviteList>;
+export interface TinShareRequest {
+    id: string;
+    tax_profile_id: string;
+    state: string;
+    asked_at: number;
+    answered_at: number | null;
+}
+export interface AskToFileResult {
+    state_changed: boolean;
+    request: TinShareRequest | null;
+}
+export interface AccountAccessRequest {
+    id: string;
+    requester_email: string;
+    tax_profile_id: string;
+    tin_masked: string;
+    state: string;
+    asked_at: number;
+    /** The one own row whose digits match the masked TIN, or null when none or more than one matches. */
+    tin_root: string | null;
+    branch: string | null;
+    registered_name: string | null;
+}
+export interface AccountAccessRequestList { requests: AccountAccessRequest[]; }
+/** Ask the owner of this account row for filing access, then read the TIN list fresh. */
+export function ask_to_file(profile_id: string): Promise<AskToFileResult>;
+/** Open Ask-to-file requests on the signed-in account's own rows. */
+export function account_access_requests(): Promise<AccountAccessRequestList>;
+/** Answer one open Ask-to-file request. */
+export function answer_access_request(id: string, answer: "decline" | "view" | "file"): Promise<TinShareRequest>;
+/** Test-only loopback sharing control; production has no such route. */
+export function test_sharing(tin: string, act: string, value: string): Promise<null>;
 /** Read one tax profile's detailed verification state. Throws the server's sentence. */
 export function verification_profile(profile_id: string): Promise<VerificationProfile>;
 /** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */

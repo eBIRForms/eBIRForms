@@ -42,6 +42,19 @@ const PROFILE_READS_WINDOW: Duration = Duration::from_secs(600);
 /// `POST /api/tax-profiles` tries one sign-in may make in [`PROFILE_ADDS_WINDOW`], whatever comes of them.
 pub const PROFILE_ADDS_PER_SIGN_IN: usize = 10;
 const PROFILE_ADDS_WINDOW: Duration = Duration::from_secs(3600);
+/// Ask-to-file calls one sign-in may make in an hour before the sixth is rate limited.
+pub const ACCESS_REQUEST_ASKS_PER_SIGN_IN: usize = 5;
+const ACCESS_REQUEST_ASKS_WINDOW: Duration = Duration::from_secs(3600);
+/// Open asks one asker may hold before `too_many_requests`.
+const MAX_OPEN_ASKS_PER_ASKER: usize = 20;
+/// Open asks one owner row may hold before the ask is rate limited for a day.
+const MAX_OPEN_ASKS_PER_ROW: usize = 50;
+/// Live shares one owner row may hold before `too_many_shares`.
+const MAX_SHARES_PER_ROW: usize = 20;
+/// The server's sentence when a TIN is shared for viewing alone.
+const VIEW_ONLY_REFUSAL: &str = "You can view this TIN, but the owner did not allow filing for it.";
+/// The server's sentence when a TIN's share has ended.
+const SHARE_ENDED_REFUSAL: &str = "Sharing of this TIN with your account has ended.";
 /// The unverified TINs an account may hold before `too_many_unverified`.
 pub const MAX_UNVERIFIED: usize = 20;
 /// The longest registered or trade name, in bytes after trimming.
@@ -103,6 +116,8 @@ pub struct MockOptions {
     pub tax_profile_reads: usize,
     /// `POST /api/tax-profiles` tries per sign-in in an hour ([`PROFILE_ADDS_PER_SIGN_IN`]).
     pub tax_profile_adds: usize,
+    /// Ask-to-file calls per sign-in in an hour ([`ACCESS_REQUEST_ASKS_PER_SIGN_IN`]).
+    pub access_request_asks: usize,
     /// The account site the rows' `action` links point at; `None`: this mock's own address.
     pub account_origin: Option<String>,
     /// `(email, TIN, registered name)` rows to seed as approved when the server starts. The two automatic
@@ -136,6 +151,7 @@ impl Default for MockOptions {
             busy_verify: false,
             tax_profile_reads: PROFILE_READS_PER_SIGN_IN,
             tax_profile_adds: PROFILE_ADDS_PER_SIGN_IN,
+            access_request_asks: ACCESS_REQUEST_ASKS_PER_SIGN_IN,
             account_origin: None,
             seed_tins: Vec::new(),
         }
@@ -259,6 +275,33 @@ struct PinResetRequest {
     attempts_left: u32,
     spent: bool,
 }
+
+/// One Ask-to-file request. The owner is the account with the verified row;
+/// `tax_profile_id` in the API is the asker's own row of the same TIN.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct AccessAsk {
+    id: String,
+    owner_account: String,
+    asker_account: String,
+    asker_profile_id: String,
+    root: String,
+    branch: String,
+    state: String,
+    asked_at: i64,
+    answered_at: Option<i64>,
+}
+
+/// One live share of an owner's TIN with another account.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ShareGrant {
+    id: String,
+    owner_account: String,
+    grantee_account: String,
+    root: String,
+    branch: String,
+    role: String,
+    since: i64,
+}
 #[derive(Default)]
 struct State {
     options: MockOptions,
@@ -285,6 +328,17 @@ struct State {
     claims: Vec<Claim>,
     /// Synthetic sharing-invite rows a test puts on an account, by account id.
     invite_rows: HashMap<String, Vec<Value>>,
+    /// Ask-to-file requests, oldest first.
+    asks: Vec<AccessAsk>,
+    /// Live shares, oldest first.
+    shares: Vec<ShareGrant>,
+    /// Countable id suffixes behind `ask-N` and `share-N`.
+    ask_ids: usize,
+    share_ids: usize,
+    /// Ask-to-file calls per sign-in, for the hourly limit.
+    ask_writes: HashMap<String, Vec<Instant>>,
+    /// `(account, root, branch)` rows whose next ask the test control makes rate limited.
+    limited_shares: std::collections::HashSet<(String, String, String)>,
     /// `GET` and `POST /api/tax-profiles` calls per sign-in (grant session), for their limits.
     profile_reads: HashMap<String, Vec<Instant>>,
     /// Synthetic `GET /api/tax-profiles` failures a test still owes.
@@ -320,6 +374,16 @@ struct Snapshot {
     registered: Vec<RegisteredSnap>,
     registered_sessions: Vec<String>,
     claims: Vec<Claim>,
+    #[serde(default)]
+    asks: Vec<AccessAsk>,
+    #[serde(default)]
+    shares: Vec<ShareGrant>,
+    #[serde(default)]
+    ask_ids: usize,
+    #[serde(default)]
+    share_ids: usize,
+    #[serde(default)]
+    limited_shares: std::collections::HashSet<(String, String, String)>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -406,6 +470,11 @@ fn snapshot(state: &State) -> Snapshot {
             .collect(),
         registered_sessions: state.registered_sessions.iter().cloned().collect(),
         claims: state.claims.clone(),
+        asks: state.asks.clone(),
+        shares: state.shares.clone(),
+        ask_ids: state.ask_ids,
+        share_ids: state.share_ids,
+        limited_shares: state.limited_shares.clone(),
     }
 }
 
@@ -460,6 +529,11 @@ fn restore(state: &mut State, snap: Snapshot) {
         .collect();
     state.registered_sessions = snap.registered_sessions.into_iter().collect();
     state.claims = snap.claims;
+    state.asks = snap.asks;
+    state.shares = snap.shares;
+    state.ask_ids = snap.ask_ids;
+    state.share_ids = snap.share_ids;
+    state.limited_shares = snap.limited_shares;
 }
 
 fn state_file(dir: &std::path::Path) -> std::path::PathBuf {
@@ -1017,6 +1091,13 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
     {
         return tax_profile_details_get(r, state, id);
     }
+    if r.method == "POST"
+        && let Some(id) = path
+            .strip_prefix("/api/access-requests/")
+            .and_then(|rest| rest.strip_suffix("/answer"))
+    {
+        return answer_access_request(r, state, id);
+    }
     match (r.method.as_str(), path) {
         ("POST", "/auth/device/start") => {
             if get("client_id") != "buwiz-desktop" {
@@ -1275,6 +1356,8 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
         ("GET", "/api/tax-profiles") => tax_profiles(r, state, &query),
         ("POST", "/api/tax-profiles") => add_tax_profile(r, state),
         ("GET", "/api/invites") => my_invites(r, state),
+        ("GET", "/api/access-requests") => my_access_requests(r, state),
+        ("POST", "/api/test/sharing") => test_sharing(r, state),
         _ => tax_profile_endpoint(r, state, path, &query),
     }
 }
@@ -1790,6 +1873,55 @@ fn ticket(r: &Request, state: &mut State) -> Response {
             json!({"error":{"code":"account_practice","message":PRACTICE_REFUSAL}}),
         );
     }
+    let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+    if let Some((root, branch)) = body
+        .get("tin")
+        .and_then(Value::as_str)
+        .and_then(parse_combined_tin)
+    {
+        let account = &grant.user.id;
+        if let Some(share) = live_share(state, account, &root, &branch) {
+            if share.role == "view" {
+                println!("[mock-account] ticket refused: tin_view_only");
+                return json_response(
+                    403,
+                    json!({"error":{"code":"tin_view_only","message":VIEW_ONLY_REFUSAL}}),
+                );
+            }
+            if share.role == "file" {
+                let owner = state.claims.iter().find(|claim| {
+                    claim.account == share.owner_account
+                        && claim.root == root
+                        && claim.branch == branch
+                });
+                match owner.map(|claim| &claim.state) {
+                    Some(TinState::Approved) => {}
+                    Some(TinState::Paused) => {
+                        println!("[mock-account] ticket refused: tin_paused");
+                        return json_response(
+                            403,
+                            json!({"error":{"code":"tin_paused","message":PAUSED_MESSAGE}}),
+                        );
+                    }
+                    _ => {
+                        println!("[mock-account] ticket refused: tin_unverified");
+                        return json_response(
+                            403,
+                            json!({"error":{"code":"tin_unverified","message":"This TIN is not verified on your account."}}),
+                        );
+                    }
+                }
+            }
+        } else if latest_ask(state, account, &root, &branch)
+            .is_some_and(|ask| matches!(ask.state.as_str(), "view" | "file"))
+        {
+            println!("[mock-account] ticket refused: tin_share_ended");
+            return json_response(
+                403,
+                json!({"error":{"code":"tin_share_ended","message":SHARE_ENDED_REFUSAL}}),
+            );
+        }
+    }
     json_response(
         403,
         json!({"error":{"code":"tin_test_only","message":"This TIN is for testing only; Buwiz never sends it to the BIR."}}),
@@ -1989,6 +2121,53 @@ fn account_origin(r: &Request, state: &State) -> String {
     })
 }
 
+/// The sharing rows one claim carries in `include=all`, resolved before the
+/// row is built so borrow checking never crosses the list build.
+#[derive(Clone, Default)]
+struct SharingRow {
+    access_request: Option<AccessAsk>,
+    shared: Option<ShareGrant>,
+    owner_state: Option<TinState>,
+    owner_activated_at: Option<i64>,
+}
+
+/// The sharing state of `claim` as this account sees it: its latest ask, its
+/// live share, and the owner row that decides whether a file share can send.
+fn sharing_row(state: &State, claim: &Claim) -> SharingRow {
+    let shared = state
+        .shares
+        .iter()
+        .find(|share| {
+            share.grantee_account == claim.account
+                && share.root == claim.root
+                && share.branch == claim.branch
+        })
+        .cloned();
+    let access_request = state
+        .asks
+        .iter()
+        .rev()
+        .find(|ask| {
+            ask.asker_account == claim.account
+                && ask.root == claim.root
+                && ask.branch == claim.branch
+        })
+        .cloned();
+    let owner = shared.as_ref().and_then(|share| {
+        state.claims.iter().find(|owner| {
+            owner.account == share.owner_account
+                && owner.root == share.root
+                && owner.branch == share.branch
+        })
+    });
+    SharingRow {
+        access_request,
+        shared,
+        owner_state: owner.map(|claim| claim.state.clone()),
+        owner_activated_at: owner.and_then(|claim| claim.activated_at),
+    }
+}
+
 /// One claim as `include=all` lists it (the server's `listed_json`): `next` from the same standing as `status`, so
 /// `next == "fix"` exactly when the BIR app's row has an `action` and `next == "send"` exactly when `can_send`. Only
 /// the BIR app (`full`) sees the TIN, the filing permissions, the links and the note.
@@ -1998,48 +2177,65 @@ fn listed_row(
     origin: &str,
     owned_elsewhere: bool,
     with_details: bool,
+    sharing: SharingRow,
 ) -> Value {
-    let (status, can_send, next, message) = match &claim.state {
-        TinState::Approved => (
+    let file_standing = sharing.shared.as_ref().is_some_and(|share| {
+        share.role == "file" && matches!(sharing.owner_state, Some(TinState::Approved))
+    });
+    let (status, can_send, next, message) = if file_standing {
+        (
             "approved",
             true,
             "send",
             "Active. You can send returns for this TIN.".to_owned(),
-        ),
-        TinState::Paused => ("paused", false, "wait", PAUSED_MESSAGE.to_owned()),
-        TinState::Pending => (
-            "pending",
-            false,
-            "wait",
-            "Waiting for review, usually within one business day.".to_owned(),
-        ),
-        TinState::Unverified => (
-            "unverified",
-            false,
-            "fix",
-            "Not verified. Verify it with its papers to send returns.".to_owned(),
-        ),
-        TinState::NeedsFix { reasons, .. } if reasons.is_empty() => {
-            ("needs_fix", false, "fix", NEEDS_FIX_NO_REASON.to_owned())
-        }
-        TinState::NeedsFix { reasons, .. } => (
-            "needs_fix",
-            false,
-            "fix",
-            format!(
-                "{NEEDS_FIX_PREFIX}{}",
-                reasons
-                    .iter()
-                    .map(|(_, sentence)| sentence.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ")
+        )
+    } else {
+        match &claim.state {
+            TinState::Approved => (
+                "approved",
+                true,
+                "send",
+                "Active. You can send returns for this TIN.".to_owned(),
             ),
-        ),
+            TinState::Paused => ("paused", false, "wait", PAUSED_MESSAGE.to_owned()),
+            TinState::Pending => (
+                "pending",
+                false,
+                "wait",
+                "Waiting for review, usually within one business day.".to_owned(),
+            ),
+            TinState::Unverified => (
+                "unverified",
+                false,
+                "fix",
+                "Not verified. Verify it with its papers to send returns.".to_owned(),
+            ),
+            TinState::NeedsFix { reasons, .. } if reasons.is_empty() => {
+                ("needs_fix", false, "fix", NEEDS_FIX_NO_REASON.to_owned())
+            }
+            TinState::NeedsFix { reasons, .. } => (
+                "needs_fix",
+                false,
+                "fix",
+                format!(
+                    "{NEEDS_FIX_PREFIX}{}",
+                    reasons
+                        .iter()
+                        .map(|(_, sentence)| sentence.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                ),
+            ),
+        }
     };
-    let action = match &claim.state {
-        TinState::Unverified => Some(("Verify to send", "verify")),
-        TinState::NeedsFix { .. } => Some(("Fix and send again", "fix")),
-        _ => None,
+    let action = if file_standing {
+        None
+    } else {
+        match &claim.state {
+            TinState::Unverified => Some(("Verify to send", "verify")),
+            TinState::NeedsFix { .. } => Some(("Fix and send again", "fix")),
+            _ => None,
+        }
     };
     let permissions: &[&str] = match (full, can_send) {
         (true, true) => &PROFILE_PERMISSIONS,
@@ -2050,7 +2246,11 @@ fn listed_row(
         "id": claim.id,
         "tin_masked": format!("***-***-{}-{}", &claim.root[6..], claim.branch),
         "registered_name": claim.registered_name,
-        "activated_at": claim.activated_at.filter(|_| matches!(claim.state, TinState::Approved | TinState::Paused)),
+        "activated_at": if file_standing {
+            sharing.owner_activated_at.or(Some(unix_now()))
+        } else {
+            claim.activated_at.filter(|_| matches!(claim.state, TinState::Approved | TinState::Paused))
+        },
         "permissions": permissions,
         "status": status,
         "can_send": can_send,
@@ -2081,12 +2281,23 @@ fn listed_row(
         row["note"] = json!(note.as_deref().filter(|_| full));
     }
     if full {
-        // D29: the mock has no grants or Ask-to-file writes yet, so a row
-        // without sharing reads as no ask and no live share. Ownership across
-        // the seeded accounts is real because sync proof depends on it.
         row["owned_elsewhere"] = json!(owned_elsewhere);
-        row["access_request"] = Value::Null;
-        row["shared"] = Value::Null;
+        row["access_request"] = sharing
+            .access_request
+            .as_ref()
+            .map(|ask| {
+                json!({
+                    "state": ask.state,
+                    "asked_at": ask.asked_at,
+                    "answered_at": ask.answered_at,
+                })
+            })
+            .unwrap_or(Value::Null);
+        row["shared"] = sharing
+            .shared
+            .as_ref()
+            .map(|share| json!({"role": share.role, "since": share.since}))
+            .unwrap_or(Value::Null);
         if with_details {
             // D25: before the first details write the version is 0, the time is
             // null, and details carries the row's names read-only.
@@ -2194,7 +2405,14 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
                             && other.branch == claim.branch
                             && matches!(other.state, TinState::Approved | TinState::Paused)
                     });
-                listed_row(claim, full, &origin, owned_elsewhere, with_details)
+                listed_row(
+                    claim,
+                    full,
+                    &origin,
+                    owned_elsewhere,
+                    with_details,
+                    sharing_row(state, claim),
+                )
             })
             .collect();
         return json_response(200, json!({"include": "all", "profiles": profiles}));
@@ -2374,7 +2592,7 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
         fix_changed: false,
     };
     let origin = account_origin(r, state);
-    let profile = listed_row(&claim, true, &origin, false, false);
+    let profile = listed_row(&claim, true, &origin, false, false, SharingRow::default());
     state.claims.push(claim);
     json_response(201, json!({"profile": profile}))
 }
@@ -2403,6 +2621,532 @@ fn my_invites(r: &Request, state: &mut State) -> Response {
     }
     let rows = state.invite_rows.get(&account).cloned().unwrap_or_default();
     json_response(200, json!({"invites": rows}))
+}
+
+// ---------- sharing: Ask to file and the owner's answers ----------
+
+fn sharing_rate_limited(seconds: u64) -> Response {
+    let minutes = (seconds.max(1) + 59) / 60;
+    let unit = if minutes == 1 { "minute" } else { "minutes" };
+    let mut refused = api_error(
+        429,
+        "rate_limited",
+        &format!("Too many requests. Try again in {minutes} {unit}."),
+    );
+    refused
+        .headers
+        .push(("retry-after", seconds.max(1).to_string()));
+    refused.headers.push(("cache-control", "no-store".into()));
+    refused
+}
+
+fn expire_access_asks(state: &mut State) {
+    let cutoff = unix_now() - 30 * 86_400;
+    for ask in &mut state.asks {
+        if ask.state == "open" && ask.asked_at <= cutoff {
+            ask.state = "expired".into();
+        }
+    }
+}
+
+fn requester_email(state: &State, account: &str) -> String {
+    state
+        .users
+        .values()
+        .find(|user| user.id == account)
+        .map(|user| user.email.clone())
+        .unwrap_or_default()
+}
+
+fn access_request_json(state: &State, ask: &AccessAsk) -> Value {
+    json!({
+        "id": ask.id,
+        "requester_email": requester_email(state, &ask.asker_account),
+        "tax_profile_id": ask.asker_profile_id,
+        "tin_masked": format!("***-***-{}-{}", &ask.root[6..], ask.branch),
+        "state": ask.state,
+        "asked_at": ask.asked_at,
+        "answered_at": ask.answered_at,
+    })
+}
+
+fn latest_ask<'a>(
+    state: &'a State,
+    asker_account: &str,
+    root: &str,
+    branch: &str,
+) -> Option<&'a AccessAsk> {
+    state
+        .asks
+        .iter()
+        .rev()
+        .find(|ask| ask.asker_account == asker_account && ask.root == root && ask.branch == branch)
+}
+
+fn live_share<'a>(
+    state: &'a State,
+    grantee_account: &str,
+    root: &str,
+    branch: &str,
+) -> Option<&'a ShareGrant> {
+    state.shares.iter().find(|share| {
+        share.grantee_account == grantee_account && share.root == root && share.branch == branch
+    })
+}
+
+fn new_access_ask(
+    state: &mut State,
+    owner_account: &str,
+    asker_account: &str,
+    asker_profile_id: &str,
+    root: &str,
+    branch: &str,
+    ask_state: &str,
+    answered_at: Option<i64>,
+) -> AccessAsk {
+    if let Some(ask) = state
+        .asks
+        .iter_mut()
+        .find(|ask| ask.asker_account == asker_account && ask.root == root && ask.branch == branch)
+    {
+        ask.owner_account = owner_account.to_owned();
+        ask.asker_profile_id = asker_profile_id.to_owned();
+        ask.state = ask_state.to_owned();
+        ask.answered_at = answered_at;
+        if ask_state == "open" {
+            ask.asked_at = unix_now();
+        }
+        return ask.clone();
+    }
+    state.ask_ids += 1;
+    let ask = AccessAsk {
+        id: format!("ask-{}", state.ask_ids),
+        owner_account: owner_account.to_owned(),
+        asker_account: asker_account.to_owned(),
+        asker_profile_id: asker_profile_id.to_owned(),
+        root: root.to_owned(),
+        branch: branch.to_owned(),
+        state: ask_state.to_owned(),
+        asked_at: unix_now(),
+        answered_at,
+    };
+    state.asks.push(ask.clone());
+    ask
+}
+
+fn new_share(
+    state: &mut State,
+    owner_account: &str,
+    grantee_account: &str,
+    root: &str,
+    branch: &str,
+    role: &str,
+) -> ShareGrant {
+    if let Some(share) = state.shares.iter_mut().find(|share| {
+        share.grantee_account == grantee_account && share.root == root && share.branch == branch
+    }) {
+        share.owner_account = owner_account.to_owned();
+        share.role = role.to_owned();
+        share.since = unix_now();
+        return share.clone();
+    }
+    state.share_ids += 1;
+    let share = ShareGrant {
+        id: format!("share-{}", state.share_ids),
+        owner_account: owner_account.to_owned(),
+        grantee_account: grantee_account.to_owned(),
+        root: root.to_owned(),
+        branch: branch.to_owned(),
+        role: role.to_owned(),
+        since: unix_now(),
+    };
+    state.shares.push(share.clone());
+    share
+}
+
+/// `POST /api/tax-profiles/{id}/access-request`.
+fn create_access_request(r: &Request, state: &mut State, id: &str) -> Response {
+    let (session, account, index) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    if account_is_practice(state, &account) {
+        return api_error(
+            403,
+            "account_practice",
+            "This is a practice account: Buwiz never shares its papers.",
+        );
+    }
+    if profile_is_test(&state.claims[index]) {
+        return api_error(400, "test_tin", TEST_TIN_REFUSED);
+    }
+    expire_access_asks(state);
+    let claim = state.claims[index].clone();
+    let Some(owner) = state
+        .claims
+        .iter()
+        .find(|owner| {
+            owner.account != account
+                && owner.root == claim.root
+                && owner.branch == claim.branch
+                && matches!(owner.state, TinState::Approved | TinState::Paused)
+        })
+        .cloned()
+    else {
+        return api_error(
+            404,
+            "tin_not_owned_elsewhere",
+            "No other account has verified this TIN.",
+        );
+    };
+    if state
+        .limited_shares
+        .contains(&(account.clone(), claim.root.clone(), claim.branch.clone()))
+    {
+        return sharing_rate_limited(720);
+    }
+    let limit = state.options.access_request_asks;
+    if let Some(mut refused) = per_sign_in(
+        &mut state.ask_writes,
+        &session,
+        limit,
+        ACCESS_REQUEST_ASKS_WINDOW,
+    ) {
+        refused.headers.push(("cache-control", "no-store".into()));
+        return refused;
+    }
+    let owner_waiting = state
+        .asks
+        .iter()
+        .filter(|ask| {
+            ask.owner_account == owner.account
+                && ask.root == claim.root
+                && ask.branch == claim.branch
+                && ask.state == "open"
+        })
+        .count();
+    if owner_waiting >= MAX_OPEN_ASKS_PER_ROW {
+        return sharing_rate_limited(86_400);
+    }
+    let waiting = state
+        .asks
+        .iter()
+        .filter(|ask| ask.asker_account == account && ask.state == "open")
+        .count();
+    if waiting >= MAX_OPEN_ASKS_PER_ASKER {
+        return api_error(
+            409,
+            "too_many_requests",
+            "You have 20 requests waiting. Wait for an answer first.",
+        );
+    }
+    if let Some(ask) = latest_ask(state, &account, &claim.root, &claim.branch) {
+        if ask.state == "open" {
+            return api_error(
+                409,
+                "request_already_open",
+                "A request for this TIN is already open.",
+            );
+        }
+        if ask.state == "declined"
+            && ask
+                .answered_at
+                .is_some_and(|answered| unix_now() - answered < 7 * 86_400)
+        {
+            return api_error(
+                409,
+                "request_too_soon",
+                "You can ask again 7 days after a decline.",
+            );
+        }
+    }
+    if live_share(state, &account, &claim.root, &claim.branch).is_some() {
+        return api_error(
+            409,
+            "share_exists",
+            "This TIN is already shared with your account.",
+        );
+    }
+    let ask = new_access_ask(
+        state,
+        &owner.account,
+        &account,
+        &claim.id,
+        &claim.root,
+        &claim.branch,
+        "open",
+        None,
+    );
+    json_response(201, json!({"request": access_request_json(state, &ask)}))
+}
+
+/// `GET /api/access-requests`: the caller's owner rows' open asks, oldest first.
+fn my_access_requests(r: &Request, state: &mut State) -> Response {
+    let (_, account, scope) = match api_bearer(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    if scope != SCOPE_APP {
+        return api_error(
+            403,
+            "insufficient_scope",
+            "only the Buwiz BIR app can file returns",
+        );
+    }
+    expire_access_asks(state);
+    let rows: Vec<Value> = state
+        .asks
+        .iter()
+        .filter(|ask| ask.owner_account == account && ask.state == "open")
+        .map(|ask| access_request_json(state, ask))
+        .collect();
+    json_response(200, json!({"requests": rows}))
+}
+
+/// `POST /api/access-requests/{id}/answer` with `decline`, `view` or `file`.
+fn answer_access_request(r: &Request, state: &mut State, id: &str) -> Response {
+    let (_, account, scope) = match api_bearer(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    if scope != SCOPE_APP {
+        return api_error(
+            403,
+            "insufficient_scope",
+            "only the Buwiz BIR app can file returns",
+        );
+    }
+    if account_is_practice(state, &account) {
+        return api_error(
+            403,
+            "account_practice",
+            "This is a practice account: Buwiz never shares its papers.",
+        );
+    }
+    expire_access_asks(state);
+    let Some(index) = state
+        .asks
+        .iter()
+        .position(|ask| ask.id == id && ask.owner_account == account)
+    else {
+        return api_error(404, "not_found", "This request was not found.");
+    };
+    if TEST_ROOTS.contains(&state.asks[index].root.as_str()) {
+        return api_error(400, "test_tin", TEST_TIN_REFUSED);
+    }
+    if state.asks[index].state == "expired" {
+        return api_error(409, "request_expired", "This request has expired.");
+    }
+    if state.asks[index].state != "open" {
+        return api_error(
+            409,
+            "request_already_answered",
+            "This request was already answered.",
+        );
+    }
+    let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+    let answer = body
+        .get("answer")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if !matches!(answer, "decline" | "view" | "file") {
+        return api_error(400, "bad_request", "Send answer as decline, view or file.");
+    }
+    if matches!(answer, "view" | "file") {
+        let ask = &state.asks[index];
+        if live_share(state, &ask.asker_account, &ask.root, &ask.branch).is_some() {
+            return api_error(
+                409,
+                "share_exists",
+                "This TIN is already shared with that account.",
+            );
+        }
+        let shares = state
+            .shares
+            .iter()
+            .filter(|share| {
+                share.owner_account == account
+                    && share.root == ask.root
+                    && share.branch == ask.branch
+            })
+            .count();
+        if shares >= MAX_SHARES_PER_ROW {
+            return api_error(
+                409,
+                "too_many_shares",
+                "This TIN is shared with 20 accounts. Remove one first.",
+            );
+        }
+    }
+    let mut ask = state.asks[index].clone();
+    ask.state = if answer == "decline" {
+        "declined".to_owned()
+    } else {
+        answer.to_owned()
+    };
+    ask.answered_at = Some(unix_now());
+    state.asks[index] = ask.clone();
+    if matches!(answer, "view" | "file") {
+        new_share(
+            state,
+            &account,
+            &ask.asker_account,
+            &ask.root,
+            &ask.branch,
+            answer,
+        );
+    }
+    json_response(200, json!({"request": access_request_json(state, &ask)}))
+}
+
+fn ensure_unverified_claim(
+    state: &mut State,
+    email: &str,
+    root: &str,
+    branch: &str,
+) -> (String, String) {
+    let account = user(state, &email.to_ascii_lowercase()).id;
+    if let Some(claim) = state
+        .claims
+        .iter()
+        .find(|claim| claim.account == account && claim.root == root && claim.branch == branch)
+    {
+        return (account, claim.id.clone());
+    }
+    let id = format!("profile-{root}-{branch}");
+    state.claims.push(Claim {
+        id: id.clone(),
+        account: account.clone(),
+        kind: "personal".into(),
+        root: root.to_owned(),
+        branch: branch.to_owned(),
+        registered_name: "SHARED TIN".into(),
+        state: TinState::Unverified,
+        activated_at: None,
+        documents: Vec::new(),
+        fix_changed: false,
+    });
+    (account, id)
+}
+
+/// `POST /api/test/sharing`: loopback-only control of one TIN's sharing state.
+/// `{tin, act:"state", value}` puts the caller's row into none, asked,
+/// declined, view, full, held, ended or limited. `{tin, act:"ask", value}`
+/// makes `value` (an email) ask the caller for that TIN.
+fn test_sharing(r: &Request, state: &mut State) -> Response {
+    let (_, account, scope) = match api_bearer(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    if scope != SCOPE_APP {
+        return api_error(
+            403,
+            "insufficient_scope",
+            "only the Buwiz BIR app can file returns",
+        );
+    }
+    let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+    let get = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or_default();
+    let Some((root, branch)) = parse_combined_tin(get("tin")) else {
+        return api_error(400, "bad_tin", "The TIN must have 9 digits.");
+    };
+    let Some(index) = state
+        .claims
+        .iter()
+        .position(|claim| claim.account == account && claim.root == root && claim.branch == branch)
+    else {
+        return api_error(404, "not_found", "No such tax profile.");
+    };
+    let caller = state.claims[index].clone();
+    match (get("act"), get("value")) {
+        ("ask", email) if !email.is_empty() => {
+            let (asker_account, asker_profile) =
+                ensure_unverified_claim(state, email, &root, &branch);
+            new_access_ask(
+                state,
+                &account,
+                &asker_account,
+                &asker_profile,
+                &root,
+                &branch,
+                "open",
+                None,
+            );
+            json_response(200, json!({"ok": true}))
+        }
+        ("state", wanted) => {
+            if !matches!(
+                wanted,
+                "none" | "asked" | "declined" | "view" | "full" | "held" | "ended" | "limited"
+            ) {
+                return api_error(400, "bad_request", "Unknown sharing state.");
+            }
+            state.shares.retain(|share| {
+                !(share.grantee_account == account && share.root == root && share.branch == branch)
+            });
+            state
+                .limited_shares
+                .remove(&(account.clone(), root.clone(), branch.clone()));
+            if wanted == "limited" {
+                state.asks.retain(|ask| {
+                    !(ask.asker_account == account && ask.root == root && ask.branch == branch)
+                });
+                state
+                    .limited_shares
+                    .insert((account.clone(), root.clone(), branch.clone()));
+                return json_response(200, json!({"ok": true}));
+            }
+            if wanted == "none" {
+                state.asks.retain(|ask| {
+                    !(ask.asker_account == account && ask.root == root && ask.branch == branch)
+                });
+                return json_response(200, json!({"ok": true}));
+            }
+            let owner_index = state.claims.iter().position(|owner| {
+                owner.account != account
+                    && owner.root == root
+                    && owner.branch == branch
+                    && matches!(owner.state, TinState::Approved | TinState::Paused)
+            });
+            let Some(owner_index) = owner_index else {
+                return api_error(
+                    404,
+                    "tin_not_owned_elsewhere",
+                    "No other account has verified this TIN.",
+                );
+            };
+            let owner_account = state.claims[owner_index].account.clone();
+            let (ask_state, role) = match wanted {
+                "asked" => ("open", None),
+                "declined" => ("declined", None),
+                "view" => ("view", Some("view")),
+                "full" | "held" | "ended" => ("file", Some("file")),
+                _ => unreachable!(),
+            };
+            let answered_at = (ask_state != "open").then(unix_now);
+            new_access_ask(
+                state,
+                &owner_account,
+                &account,
+                &caller.id,
+                &root,
+                &branch,
+                ask_state,
+                answered_at,
+            );
+            if wanted == "held" {
+                state.claims[owner_index].state = TinState::Paused;
+            } else if matches!(state.claims[owner_index].state, TinState::Paused) {
+                state.claims[owner_index].state = TinState::Approved;
+                state.claims[owner_index].activated_at = Some(unix_now());
+            }
+            if let Some(role) = role.filter(|_| wanted != "ended") {
+                new_share(state, &owner_account, &account, &root, &branch, role);
+            }
+            json_response(200, json!({"ok": true}))
+        }
+        _ => api_error(400, "bad_request", "Send act as state or ask with a value."),
+    }
 }
 
 // ---------- S1 verification papers, send-for-review and hand-off ----------
@@ -2485,7 +3229,14 @@ fn verification_json(claim: &Claim) -> Value {
 }
 
 fn profile_answer(r: &Request, state: &State, claim: &Claim) -> Value {
-    let mut row = listed_row(claim, true, &account_origin(r, state), false, false);
+    let mut row = listed_row(
+        claim,
+        true,
+        &account_origin(r, state),
+        false,
+        false,
+        sharing_row(state, claim),
+    );
     row["verification"] = verification_json(claim);
     row
 }
@@ -3073,6 +3824,7 @@ fn tax_profile_endpoint(
         ("POST", [id, "handoff"]) => create_handoff(r, state, id),
         ("GET", [id, "handoff"]) => get_handoff(r, state, id),
         ("POST", [id, "test-state"]) => test_profile_state(r, state, id),
+        ("POST", [id, "access-request"]) => create_access_request(r, state, id),
         _ => oauth(404, "not_found", "no such endpoint"),
     }
 }
@@ -4751,6 +5503,247 @@ mod tests {
             assert!(row.access_request.is_none());
             assert!(row.shared.is_none());
             assert_eq!(row.details_version, Some(0));
+        }
+
+        /// Two accounts ask, answer and read the row shapes through the same
+        /// app token and API the app uses. View, full, held and ended also
+        /// decide the ticket's sharing refusal.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn sharing_two_accounts_flow_rows_and_ticket_refusals() {
+            const OWNER: &str = "owner@example.test";
+            let server = server(MockOptions::default()).await;
+            let tin = "000-123-453-00000";
+            server.add_tin(OWNER, tin, TinState::Approved);
+            let asker_row = server.add_tin(EMAIL, tin, TinState::Unverified);
+            let owner_token = server.app_token(OWNER);
+            let asker_token = server.app_token(EMAIL);
+            let owner = client(&server.url(), &owner_token);
+            let asker = client(&server.url(), &asker_token);
+
+            let asked = asker.ask_to_file(&asker_row).await.unwrap();
+            assert_eq!(asked.id, "ask-1");
+            assert_eq!(asked.tax_profile_id, asker_row);
+            assert_eq!(asked.state, "open");
+            let requests = owner.access_requests().await.unwrap();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(requests[0].id, "ask-1");
+            assert_eq!(requests[0].requester_email, EMAIL);
+            assert_eq!(requests[0].tin_masked, "***-***-453-00000");
+            assert_eq!(requests[0].tax_profile_id, asker_row);
+            let answered = owner
+                .answer_access_request("ask-1", bir_submit::ShareAnswer::Decline)
+                .await
+                .unwrap();
+            assert_eq!(answered.state, "declined");
+            assert!(answered.answered_at.is_some());
+            let row = asker
+                .account_tins(0)
+                .await
+                .unwrap()
+                .find(&key("00012345300000"))
+                .unwrap()
+                .clone();
+            assert_eq!(
+                row.access_request.unwrap().state,
+                bir_submit::tins::AccessRequestState::Declined
+            );
+            assert!(row.shared.is_none());
+            assert!(!row.can_send);
+            assert_eq!(
+                asker.ask_to_file(&asker_row).await.unwrap_err().to_string(),
+                "You can ask again 7 days after a decline."
+            );
+
+            asker.test_sharing(tin, "state", "none").await.unwrap();
+            let asked = asker.ask_to_file(&asker_row).await.unwrap();
+            owner
+                .answer_access_request(&asked.id, bir_submit::ShareAnswer::View)
+                .await
+                .unwrap();
+            let row = asker
+                .account_tins(0)
+                .await
+                .unwrap()
+                .find(&key("00012345300000"))
+                .unwrap()
+                .clone();
+            assert_eq!(row.shared.unwrap().role, bir_submit::tins::ShareRole::View);
+            assert_eq!(
+                row.access_request.unwrap().state,
+                bir_submit::tins::AccessRequestState::View
+            );
+            assert_eq!(row.status, bir_submit::TinStatus::Unverified);
+            assert!(!row.can_send);
+            let ticket_url = format!("{}/api/tickets", server.url());
+            let (status, _, refusal) = raw(
+                reqwest::Method::POST,
+                &ticket_url,
+                &asker_token,
+                Some(json!({"tin":"00012345300000"})),
+            )
+            .await;
+            assert_eq!(status, 403);
+            assert_eq!(refusal["error"]["code"], "tin_view_only");
+            assert_eq!(
+                refusal["error"]["message"],
+                "You can view this TIN, but the owner did not allow filing for it."
+            );
+
+            let tin2 = "000-123-454-00000";
+            server.add_tin(OWNER, tin2, TinState::Approved);
+            let asker_row2 = server.add_tin(EMAIL, tin2, TinState::Unverified);
+            let asked = asker.ask_to_file(&asker_row2).await.unwrap();
+            owner
+                .answer_access_request(&asked.id, bir_submit::ShareAnswer::File)
+                .await
+                .unwrap();
+            let row = asker
+                .account_tins(0)
+                .await
+                .unwrap()
+                .find(&key("00012345400000"))
+                .unwrap()
+                .clone();
+            assert_eq!(
+                row.shared.as_ref().unwrap().role,
+                bir_submit::tins::ShareRole::File
+            );
+            assert_eq!(
+                row.access_request.as_ref().unwrap().state,
+                bir_submit::tins::AccessRequestState::File
+            );
+            assert_eq!(row.status, bir_submit::TinStatus::Approved);
+            assert!(row.can_send);
+            let (status, _, refusal) = raw(
+                reqwest::Method::POST,
+                &ticket_url,
+                &asker_token,
+                Some(json!({"tin":"00012345400000"})),
+            )
+            .await;
+            assert_eq!(status, 403);
+            assert_ne!(refusal["error"]["code"], "tin_view_only");
+            assert_ne!(refusal["error"]["code"], "tin_share_ended");
+
+            asker.test_sharing(tin2, "state", "held").await.unwrap();
+            let row = asker
+                .account_tins(0)
+                .await
+                .unwrap()
+                .find(&key("00012345400000"))
+                .unwrap()
+                .clone();
+            assert_eq!(
+                row.shared.as_ref().unwrap().role,
+                bir_submit::tins::ShareRole::File
+            );
+            assert_eq!(row.status, bir_submit::TinStatus::Unverified);
+            assert!(!row.can_send);
+            let (_, _, refusal) = raw(
+                reqwest::Method::POST,
+                &ticket_url,
+                &asker_token,
+                Some(json!({"tin":"00012345400000"})),
+            )
+            .await;
+            assert_eq!(refusal["error"]["code"], "tin_paused");
+
+            asker.test_sharing(tin2, "state", "full").await.unwrap();
+            let row = asker
+                .account_tins(0)
+                .await
+                .unwrap()
+                .find(&key("00012345400000"))
+                .unwrap()
+                .clone();
+            assert_eq!(row.status, bir_submit::TinStatus::Approved);
+            assert!(row.can_send);
+
+            asker.test_sharing(tin2, "state", "ended").await.unwrap();
+            let row = asker
+                .account_tins(0)
+                .await
+                .unwrap()
+                .find(&key("00012345400000"))
+                .unwrap()
+                .clone();
+            assert!(row.shared.is_none());
+            assert_eq!(
+                row.access_request.as_ref().unwrap().state,
+                bir_submit::tins::AccessRequestState::File
+            );
+            let (_, _, refusal) = raw(
+                reqwest::Method::POST,
+                &ticket_url,
+                &asker_token,
+                Some(json!({"tin":"00012345400000"})),
+            )
+            .await;
+            assert_eq!(refusal["error"]["code"], "tin_share_ended");
+            assert_eq!(
+                refusal["error"]["message"],
+                "Sharing of this TIN with your account has ended."
+            );
+
+            asker.test_sharing(tin2, "state", "limited").await.unwrap();
+            let ask_url = format!(
+                "{}/api/tax-profiles/{asker_row2}/access-request",
+                server.url()
+            );
+            let (status, retry_after, refusal) =
+                raw(reqwest::Method::POST, &ask_url, &asker_token, None).await;
+            assert_eq!(status, 429);
+            assert_eq!(retry_after.as_deref(), Some("720"));
+            assert_eq!(refusal["error"]["code"], "rate_limited");
+        }
+
+        /// The sixth ask of one sign-in is rate limited; fifty open asks on
+        /// the owner's row answer alike with a day of wait.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn sharing_ask_limits_cover_the_sign_in_and_the_owner_row() {
+            const OWNER: &str = "owner@example.test";
+            let server = server(MockOptions::default()).await;
+            let asker_token = server.app_token(EMAIL);
+            let asker = client(&server.url(), &asker_token);
+            for index in 0..6 {
+                let tin = format!("00020{index:04}");
+                server.add_tin(OWNER, &tin, TinState::Approved);
+                let row = server.add_tin(EMAIL, &tin, TinState::Unverified);
+                let asked = asker.ask_to_file(&row).await;
+                if index < 5 {
+                    assert!(asked.is_ok(), "{index}: {asked:?}");
+                } else {
+                    let error = asked.unwrap_err();
+                    assert_eq!(error.code(), "rate_limited");
+                    assert_eq!(
+                        error.to_string(),
+                        "You can't ask right now. Try again in 1 hour."
+                    );
+                }
+            }
+
+            let target = "000-987-654-00000";
+            const QUEUE_OWNER: &str = "queue-owner@example.test";
+            server.add_tin(QUEUE_OWNER, target, TinState::Approved);
+            let owner_token = server.app_token(QUEUE_OWNER);
+            let owner = client(&server.url(), &owner_token);
+            for index in 0..MAX_OPEN_ASKS_PER_ROW {
+                owner
+                    .test_sharing(target, "ask", &format!("asker{index}@example.test"))
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(owner.access_requests().await.unwrap().len(), 50);
+            let waiting_asker = "waiting@example.test";
+            let waiting_token = server.app_token(waiting_asker);
+            let waiting = client(&server.url(), &waiting_token);
+            let row = server.add_tin(waiting_asker, target, TinState::Unverified);
+            let error = waiting.ask_to_file(&row).await.unwrap_err();
+            assert_eq!(error.code(), "rate_limited");
+            assert_eq!(
+                error.to_string(),
+                "You can't ask right now. Try again tomorrow."
+            );
         }
 
         /// Past the read limit the mock answers `429 rate_limited` with `Retry-After`; the client keeps its list and

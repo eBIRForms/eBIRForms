@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "name": "a4-queue-full",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "press",
+   "op": "click",
+   "target": "fp-queue",
+   "screenshot": true
+  },
+  {
+   "id": "sent",
+   "op": "wait_until",
+   "target": "fp-status",
+   "name": "Test send: not filed",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": [
+    "press"
+   ]
+  }
+ ]
+}

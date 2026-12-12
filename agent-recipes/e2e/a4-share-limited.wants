@@ -1,0 +1,5 @@
+# A4: the rate-limited ask keeps the card and shows the neutral wait line.
+invoke sharing.test_state tin=$tin state=limited
+wait_until tp-share-title --name "Verified by another account" --timeout-ms 10000 --screenshot
+click tp-share-ask
+wait_until tp-share-refusal --name "You can't ask right now. Try again in 12 minutes." --timeout-ms 10000 --screenshot

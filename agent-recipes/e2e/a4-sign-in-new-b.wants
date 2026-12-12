@@ -1,0 +1,12 @@
+# A4: account B's first mock sign-in, ending at first-run setup.
+click gate-start-continue
+wait_until gate-email --timeout-ms 5000
+type gate-email $account_b
+click gate-continue
+wait_until gate-code-boxes --timeout-ms 20000
+type gate-code-boxes $code_2
+wait_until set-pin-page --timeout-ms 20000
+type set-pin-first $owner_pin
+type set-pin-again $owner_pin
+click set-pin-done
+wait_until setup-solo --timeout-ms 20000

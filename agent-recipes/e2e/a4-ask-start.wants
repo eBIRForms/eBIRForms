@@ -1,0 +1,10 @@
+# A4: activate a TIN another mock account owns, see the Ask card, and send the ask.
+click tp-tabs-profile
+wait_until tp-verification-activate --timeout-ms 15000 --screenshot
+click tp-verification-activate
+wait_until tp-share-title --name "Verified by another account" --timeout-ms 15000 --screenshot
+wait_until tp-share-text --name "Another Buwiz account verified this TIN. You can still prepare and print. To send returns, ask its owner." --timeout-ms 5000
+wait_until tp-share-ask --timeout-ms 5000 --screenshot
+click tp-share-ask
+wait_until tp-share-title --name "Asked to file" --timeout-ms 15000 --screenshot
+wait_until tp-header-tin-status-asked --timeout-ms 5000 --screenshot

@@ -23,7 +23,7 @@ import { effect, host, mount, signal, Text, untracked, View } from "nsh";
 import "./theme/fonts";
 import { bir, type ReturnRow } from "./bir";
 import { AppButton } from "./ui";
-import { createDemoTaxpayer } from "./bir/testing";
+import { createDemoTaxpayer, installFakeTins } from "./bir/testing";
 import { app } from "./shell/app";
 import { Shell } from "./shell/Shell";
 import { store } from "./shell/store";
@@ -44,6 +44,10 @@ interface Params {
   archived?: boolean;
   lateDraft?: boolean;
   readout?: boolean;
+  /** Open Ask-to-file requests: one, three, one whose masked TIN matches no single row, or a read that fails. */
+  requests?: "one" | "three" | "ambiguous" | "error";
+  /** The sentence answer_access_request throws. */
+  requestError?: string;
   start?: string;
   theme?: string;
 }
@@ -141,6 +145,45 @@ function queuedRow(year = new Date().getFullYear()): ReturnRow {
   };
 }
 
+function requestRows(kind: NonNullable<Params["requests"]>): import("./bir").AccountAccessRequest[] {
+  const now = Math.floor(Date.now() / 1000);
+  const one = (id: string, email: string, matched = true) => ({
+    id,
+    requester_email: email,
+    tax_profile_id: `${id}-asker-row`,
+    tin_masked: "***-***-453-00000",
+    state: "open",
+    asked_at: now - 86400,
+    tin_root: matched ? "000123453" : null,
+    branch: matched ? "00000" : null,
+    registered_name: matched ? "Juana Santos" : null,
+  });
+  if (kind === "three") return [one("ask-1", "asker-one@example.test"), one("ask-2", "asker-two@example.test"), one("ask-3", "asker-three@example.test")];
+  if (kind === "ambiguous") return [one("ask-1", "asker-one@example.test", false)];
+  if (kind === "one") return [one("ask-1", "asker-one@example.test")];
+  return [];
+}
+
+function installRequestFixture(p: Params, readout: (line: string) => void): void {
+  installFakeTins(bir as unknown as Record<string, unknown>, "activated", undefined, () => {});
+  const fake = bir as unknown as Record<string, unknown>;
+  let rows = requestRows(p.requests ?? "one");
+  fake.account_access_requests = async () => {
+    readout("account_access_requests()");
+    if (p.requests === "error") throw new Error("Buwiz can't be reached.");
+    return { requests: rows };
+  };
+  fake.answer_access_request = async (id: string, answer: "decline" | "view" | "file") => {
+    readout(`answer_access_request(${id},${answer})`);
+    if (p.requestError) {
+      if (p.requestError === "This request is no longer open.") rows = rows.filter((row) => row.id !== id);
+      throw new Error(p.requestError);
+    }
+    rows = rows.filter((row) => row.id !== id);
+    return { id, tax_profile_id: `${id}-asker-row`, state: answer === "decline" ? "declined" : answer, asked_at: 1, answered_at: 2 };
+  };
+}
+
 function Demo() {
   const p = host.params as Params;
   if (p.demo !== false) {
@@ -149,6 +192,8 @@ function Demo() {
       .then(() => ready.set(true));
   }
   else ready.set(true);
+  const requestCalls = signal<string[]>([]);
+  if (p.requests) installRequestFixture(p, (line) => requestCalls.set([...requestCalls(), line]));
   // The generated queued row joins the real filed list once the frame is up (the first look at a database is not news).
   if (p.queued) {
     effect(() => {
@@ -170,6 +215,9 @@ function Demo() {
           <AppButton testID="demo-save-draft" label="Save a draft" size="sm" onPress={() => void saveReturn("00012345300000", p.year ?? new Date().getFullYear(), 1)} />
         </View>
       </If>
+      <View class="absolute top-0 left-0" style={{ pointerEvents: "none", opacity: 0 }}>
+        <Each of={requestCalls()}>{(line) => <Text>{`requests ${line()}`}</Text>}</Each>
+      </View>
       <If when={p.readout}>
         <View class="absolute bottom-0 left-0" style={{ pointerEvents: "none" }}>
           <Text testID="demo-route">{`${app.view()} ${JSON.stringify(app.params())}`}</Text>

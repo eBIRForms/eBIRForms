@@ -40,7 +40,7 @@ interface Params {
   savedReturn?: { formCode: string; year: number; period: number };
   elections?: Record<number, "GraduatedUnspecified" | "EightPercent" | null>;
   /** The account's TIN list the fixture fakes: one state for the demo TIN, "multi" adds the peer, "stale" a stale list, "incomplete" a list without the not_activated rows, "error" a list that cannot be read (signed out). */
-  tins?: "activated" | "pending" | "fix" | "unverified" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error";
+  tins?: FakeTinsKind;
   /** The refusal activate_tin throws (the host's own sentence), or "ok" for the added row. */
   activate?: FakeActivateKind;
   /** After this many account_tins reads the fake throws (the good-list-then-error tests). */
@@ -51,6 +51,8 @@ interface Params {
   tinsOwnerFlipAtRead?: number;
   /** First exact 1-based account_tins read that throws. */
   tinsErrorAtRead?: number;
+  /** The refusal ask_to_file throws verbatim. */
+  askError?: string;
   /** The fake account_tins answer is delayed this long. */
   tinsDelayMs?: number;
   /** The fake account_tins read never answers. */
@@ -120,7 +122,7 @@ function fakeTins(kind: NonNullable<Params["tins"]>, p: Params, readout: (line: 
     errorAfter: p.tinsErrorAfter,
     ownerFlipAfter: p.tinsOwnerFlipAfter, ownerFlipAtRead: p.tinsOwnerFlipAtRead, errorAtRead: p.tinsErrorAtRead,
     delayMs: p.tinsDelayMs, neverAnswer: p.tinsNeverAnswer, flipToAfterActivate: p.tinsFlipAfterActivate,
-    refusalText: p.refusalText,
+    refusalText: p.refusalText, askError: p.askError,
   });
 }
 

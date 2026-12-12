@@ -34,6 +34,7 @@ import {
   type ScreenFormSamplePeriod,
   type ScreenFormStatus,
   type SendState,
+  type TinStatusRow,
 } from "../../bir";
 import { refreshTins, tinKeyParts } from "../taxpayer/tins";
 import { errorText } from "../../lib/errors";
@@ -278,7 +279,7 @@ export type Overlay =
   | { kind: "removal"; message: string }
   | { kind: "existing"; existing: ScreenFormExisting }
   | { kind: "queue-confirm"; warns: string[] }
-  | { kind: "tin-blocked"; row: { state: string; message: string | null; action_url: string | null; test_only: boolean; stale: boolean; fetched_at: number } }
+  | { kind: "tin-blocked"; row: TinStatusRow }
   | { kind: "resolve-confirm"; answer: "received" | "not_received"; question: string; button: string }
   | { kind: "profile-ask"; ask: ProfileAsk }
   | { kind: "sample-period"; parts: { key: string; part: ScreenFormPeriodPart["part"]; quarter: number | null; value: string }[]; error: string };
@@ -4297,7 +4298,7 @@ export class FormSession {
     const [tinRoot, branch] = tinKeyParts(pressed.tin);
     // What the press checked is the draft as it then was; an edit during the account read is not in it.
     void (async () => {
-      let blocked: { state: string; message: string | null; action_url: string | null; test_only: boolean; stale: boolean; fetched_at: number } | null = null;
+      let blocked: TinStatusRow | null = null;
       try {
         const answer = await refreshTins(0);
         if (answer && !answer.stale && answer.complete) {

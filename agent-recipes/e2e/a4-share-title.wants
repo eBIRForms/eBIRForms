@@ -1,0 +1,3 @@
+# A4: move the loopback mock's sharing state and wait for the card title (its date text is proofed in TSX).
+invoke sharing.test_state tin=$tin state=$state
+wait_until tp-share-title --name "$title" --timeout-ms 10000 --screenshot

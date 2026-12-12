@@ -1,0 +1,10 @@
+# A4: account A returns with the third mock sign-in code.
+click gate-start-continue
+wait_until gate-email --timeout-ms 5000
+type gate-email $account_a
+click gate-continue
+wait_until gate-code-boxes --timeout-ms 20000
+type gate-code-boxes $code_3
+wait_until owner-lock-page --timeout-ms 20000
+type owner-lock-pin $owner_pin
+wait_until frame --timeout-ms 20000
