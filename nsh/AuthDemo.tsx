@@ -31,7 +31,7 @@ import { firstOwnerTaxpayer } from "./screens/auth/logic";
 import { lastOpenFit } from "./screens/auth/parts";
 import { signInFlow } from "./screens/auth/signInFlow";
 import { auth } from "./screens/auth/state";
-import { type EmailParams, fakeEmail, SIGNED_IN } from "./screens/auth/testEmail";
+import { type EmailParams, fakeEmail, releaseEmailStart, SIGNED_IN } from "./screens/auth/testEmail";
 import { totpCode } from "./screens/auth/testTotp";
 import { app, pollSteps } from "./shell/app";
 import { Shell } from "./shell/Shell";
@@ -847,6 +847,9 @@ function Demo() {
         <Readout />
       </If>
       <View class="absolute bottom-0 right-0 flex-row gap-1">
+        <If when={p.hold === true}>
+          <AppButton testID="demo-email-release" label="Test: release email answer" size="sm" onPress={() => releaseEmailStart()} />
+        </If>
         <If when={p.open2551Q === true}>
           <AppButton
             testID="demo-open-2551q"
