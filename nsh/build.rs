@@ -39,14 +39,19 @@ fn main() {
     generate_canvas_forms(Path::new(&manifest_dir));
 }
 
+include!("canvas_forms_validate.rs");
+
 /// Generates `$OUT_DIR/canvas_forms.rs` from the files in `nsh/canvas-forms/` in sorted order so each
 /// form branch adds only its own file instead of editing a shared line in `src/print.rs`.
+/// Dot-files (such as `.DS_Store`) are skipped; the directory `rerun-if-changed` still fires on them,
+/// which is harmless.
 fn generate_canvas_forms(manifest_dir: &Path) {
     let dir = manifest_dir.join("canvas-forms");
+    println!("cargo:rerun-if-changed=canvas_forms_validate.rs");
     println!("cargo:rerun-if-changed=canvas-forms");
     let entries =
         std::fs::read_dir(&dir).unwrap_or_else(|err| panic!("reading {}: {err}", dir.display()));
-    let mut forms = Vec::new();
+    let mut raw_names = Vec::new();
     for entry in entries {
         let entry = entry.unwrap_or_else(|err| panic!("reading entry in {}: {err}", dir.display()));
         let name = entry
@@ -60,21 +65,11 @@ fn generate_canvas_forms(manifest_dir: &Path) {
         if !path.is_file() {
             panic!("{} must be a regular file", path.display());
         }
-        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric()) {
-            panic!(
-                "{} is not a valid form code filename (ASCII alphanumerics only)",
-                path.display()
-            );
-        }
         println!("cargo:rerun-if-changed=canvas-forms/{name}");
-        forms.push(name);
+        raw_names.push(name);
     }
-    forms.sort();
-    for pair in forms.windows(2) {
-        if pair[0] == pair[1] {
-            panic!("duplicate form entry in {}: {}", dir.display(), pair[0]);
-        }
-    }
+    let forms = validate_canvas_form_names(&raw_names)
+        .unwrap_or_else(|err| panic!("invalid {}: {err}", dir.display()));
     let out_dir = std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR");
     let out_path = Path::new(&out_dir).join("canvas_forms.rs");
     let mut body = String::from(
