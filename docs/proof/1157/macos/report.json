@@ -1,0 +1,122 @@
+{
+ "suite": "verify-tin-create",
+ "target": "macos",
+ "started": "20261211-121241",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241",
+ "cli_version": "0.6.0",
+ "app_commit": "1bf7888a",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261211-121241-4eac8607",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261211-121241-4eac8607/rooms/10fe04b8b4a56d26027770ffcb5af0cb/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 4762,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": null
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 628,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": null
+  },
+  {
+   "name": "verify-fill",
+   "status": "pass",
+   "ms": 7968,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-fill-desktop.wants",
+   "video": null
+  },
+  {
+   "name": "verify-start",
+   "status": "pass",
+   "ms": 1365,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-desktop-handoff.json",
+   "video": null
+  },
+  {
+   "name": "verify-tin-paper",
+   "status": "pass",
+   "ms": 105,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-data-phone-tin.json",
+   "video": null
+  },
+  {
+   "name": "verify-partial",
+   "status": "pass",
+   "ms": 8237,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-desktop-partial.json",
+   "video": null
+  },
+  {
+   "name": "verify-tin-paper-after-switch",
+   "status": "pass",
+   "ms": 99,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-data-paper-tin.json",
+   "video": null
+  },
+  {
+   "name": "verify-selfie-paper",
+   "status": "pass",
+   "ms": 77,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-data-paper-selfie.json",
+   "video": null
+  },
+  {
+   "name": "verify-create-review",
+   "status": "pass",
+   "ms": 2672,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-create-review.json",
+   "video": null
+  },
+  {
+   "name": "verify-needs-fix",
+   "status": "pass",
+   "ms": 66,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-data-needs-fix.json",
+   "video": null
+  },
+  {
+   "name": "verify-fix-card",
+   "status": "pass",
+   "ms": 992,
+   "note": null,
+   "file": "agent-recipes/e2e/verify-fix-card.json",
+   "video": null
+  }
+ ]
+}

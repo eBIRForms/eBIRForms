@@ -8,6 +8,7 @@ receipts name under the listing file names and normalizes every one to an opaque
 import argparse
 import binascii
 import json
+import os
 import struct
 import sys
 import tempfile
@@ -228,7 +229,7 @@ def screenshot_path(evidence, candidates):
                 shot = step.get("screenshot") or {}
                 path = shot.get("path") or (step.get("result") or {}).get("path")
                 if path:
-                    return Path(path)
+                    return Path(os.path.expandvars(path))
                 problems.append(f"{receipt_file}: step {step_id} has no screenshot")
                 break
         else:
