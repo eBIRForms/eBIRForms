@@ -1,0 +1,46 @@
+{
+  "v": 1,
+  "description": "BIR Form 1700 print-preview proof on the native canvas (sheet + form guide).",
+  "params": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2025,
+    "period": 0,
+    "code": "1700"
+  },
+  "recipes": [
+    {
+      "name": "setup-1700",
+      "file": "p716-other-setup.json",
+      "plane": "data",
+      "required": true
+    },
+    {
+      "name": "fill-1700",
+      "file": "canvas-1700-fill.json",
+      "required": true,
+      "needs_cli": "0.4.1",
+      "windows": "canvas-1700-fill-windows.json",
+      "may_scroll": {
+        "windows": [
+          "set-amended",
+          "set-ftc-no",
+          "set-att"
+        ]
+      }
+    },
+    {
+      "name": "sheet-1700",
+      "file": "canvas-1700-sheet.json",
+      "required": true
+    },
+    {
+      "name": "guide-1700",
+      "file": "canvas-1700-guide.json",
+      "required": true
+    }
+  ]
+}
