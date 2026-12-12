@@ -27,8 +27,7 @@
   {
    "name": "sheet-1600wp",
    "file": "canvas-1600wp-sheet.json",
-   "required": true,
-   "macos": "canvas-1600wp-sheet-macos-web.json"
+   "required": true
   }
  ]
 }
