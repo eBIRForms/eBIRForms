@@ -12,7 +12,8 @@
   half applies; the required-reason API list above describes the iOS binary (the import reason 3B52.1 holds on both).
   Collected data must say the same as the App Privacy answers in App Store Connect (listing folder, review-notes.README,
   PRIVACY LABEL). Everything is linked to the person, none of it is used for tracking, and all of it is for app
-  functionality:
+  functionality. Apple's current manifest has no separate fraud-prevention/security purpose: that work is part of
+  NSPrivacyCollectedDataTypePurposeAppFunctionality ("prevent fraud, implement security measures").
   - Email address and user id of the Buwiz account (sign-in, crates/bir-core/src/cloud_account.rs).
   - The return's contact fields: name, physical (registered) address, phone number and email, and on some forms a
     date of birth (Other data types). The relay opens the sealed return to file it and keeps it until the send ends
@@ -24,6 +25,9 @@
   - Other diagnostic data: the reachability record of each relay send (times, outcome, failure classes, app version).
     Declared as linked: its account code is an HMAC under a daily key the server holds, so it is pseudonymous within
     the day, not de-identified when collected.
+  - Photos or videos: the verification photos the person chooses to take or send (TIN ID, government ID, Form 2303,
+    selfie).
+  - Other user content: the ID documents and other verification papers themselves.
 -->
 <plist version="1.0">
 <dict>
@@ -120,6 +124,30 @@
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypePhoneNumber</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypePhotosorVideos</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>

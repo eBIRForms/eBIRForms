@@ -2,10 +2,10 @@
 // them; digits match a TIN (nine digits name a taxpayer, ten or more a branch). The narrow layout's search is the tax-profile
 // picker only: its tabs, sheets and menus already carry the pages and actions. Pure over the app state: Palette.tsx draws it.
 import { computed, keymap, signal, untracked } from "nsh";
-import { doorStatus } from "../bir";
+import { doorStatus, legacy_first_app_retry } from "../bir";
 import { formUi } from "../screens/form/formUi";
 import type { IconName } from "../ui";
-import { app } from "./app";
+import { app, toast } from "./app";
 import { ROUTES, type ViewName } from "./routes";
 import { store } from "./store";
 
@@ -130,6 +130,34 @@ export const paletteItems = computed<PaletteItem[]>(() => {
       run: () => app.togglePanel("notifs"),
     });
     items.push({ group: "Actions", label: "Change theme", icon: "moon", hint: keymap.label("mod+t"), run: app.cycleTheme });
+    // The first app's (0.1.x) encrypted database is staged at an account open, but a keychain refusal is
+    // never asked again there: only this action asks again, then re-opens the account so what it finds
+    // is claimed or offered. With nothing to find it says so and nothing else happens. The verb is
+    // owner-only, so a client session never sees the action (it would only earn the refusal toast).
+    if (!app.isClientSession()) {
+      items.push({
+        group: "Actions",
+        label: "Look again for data from the first eBIRForms app",
+        icon: "archive",
+        run: () => {
+          // The verb is async: its keychain read can wait out a minute-long prompt, and a sync host
+          // call would freeze the engine (repaint, input) for all of it.
+          void (async () => {
+            try {
+              const answer = await legacy_first_app_retry();
+              if (answer.kind === "staged" && answer.opened) toast("The first app's data was found. Opening it.", "archive");
+              else if (answer.kind === "staged") toast("The first app's data is already there.", "archive");
+              else if (answer.kind === "present") toast("Data from an older version is already there. Opening it.", "archive");
+              else if (answer.kind === "none") toast("No data of the first app was found.", "archive");
+              else if (answer.kind === "busy") toast("The account is opening; look again when it is open.", "archive");
+              else toast(`The first app's data could not be read: ${answer.detail}`, "triangle-alert");
+            } catch (error) {
+              toast(`The first app's data could not be read: ${error instanceof Error ? error.message : String(error)}`, "triangle-alert");
+            }
+          })();
+        },
+      });
+    }
   }
   // The add row: the owner and the help desk admin always start a new tax profile (a client session may only ever
   // add the first one — app.canAddTaxpayer decides); the typed query still narrows it away like any other row. On the
