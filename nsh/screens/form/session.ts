@@ -4280,9 +4280,9 @@ export class FormSession {
   private queueGateBusySig = signal(false);
 
   private queueNow(pressSeq: number) {
-    // D2: Queue asks the account first (max_age 0). A fresh, complete list naming this TIN and branch as not activated
-    // stops Queue on a sheet and queues nothing; a stale, incomplete or unreadable list (the read threw included) goes
-    // ahead as today. The read is this call's own answer, never a kept one.
+    // D2: Queue asks the account first (max_age 0). A fresh, complete list whose row for this TIN and branch says it
+    // cannot send stops Queue on a sheet and queues nothing; a stale, incomplete or unreadable list (the read threw
+    // included) goes ahead as today. The read is this call's own answer, never a kept one.
     if (this.queueGateBusySig() || this.disposed) return;
     this.queueGateBusySig.set(true);
     if (this.st.queueDropNote) {
@@ -4303,7 +4303,7 @@ export class FormSession {
         const answer = await refreshTins(0);
         if (answer && !answer.stale && answer.complete) {
           const row = answer.rows.find((r) => r.tin_root === tinRoot && r.branch === branch);
-          if (row && row.state !== "activated") blocked = row;
+          if (row && !row.can_send) blocked = row;
         }
       } finally {
         this.queueGateBusySig.set(false);

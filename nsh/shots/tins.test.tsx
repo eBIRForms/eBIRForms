@@ -68,6 +68,7 @@ for (const look of TIN_LOOKS) {
   test(`sharing chips on home, ${look.name}`, async () => {
     const app = await openSized(ENTRY, { ...size, host: { params: { start: "view=home", tinsSequence: [...CHIP_SEQUENCE] } } });
     await app.waitFor("id:home-dashboard", { timeout: 15000 });
+    if (look.height < 1000) await app.scroll("id:main-scroll", 5000);
     for (const state of CHIP_SEQUENCE) {
       await app.waitUntil(() => app.texts().includes(CHIP_LABELS[state]), { timeout: 12000 });
       await app.wait(150);

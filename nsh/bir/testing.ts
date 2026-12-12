@@ -63,7 +63,7 @@ export function createDemoTaxpayer(): Taxpayer {
 }
 
 /** The canned TIN-list variants of the tins fixtures (D2 tests). */
-export type FakeTinsKind = "activated" | "pending" | "fix" | "unverified" | "paused" | "rejected" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error" | "share_can_ask" | "share_asked" | "share_declined" | "share_view" | "share_full" | "share_held" | "share_ended";
+export type FakeTinsKind = "activated" | "pending" | "fix" | "unverified" | "paused" | "rejected" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error" | "share_can_ask" | "share_asked" | "share_declined" | "share_view" | "share_full" | "share_held" | "share_held_ready" | "share_ended";
 
 /** The refusal fake activate_tin throws (the host's own sentences), or "ok" for the added row. */
 export type FakeActivateKind = "ok" | "bad_tin" | "name_missing" | "name_too_long" | "bad_request" | "forbidden" | "test_tin" | "tin_already_active" | "tin_already_added" | "claim_already_pending" | "too_many_unverified" | "rate_limited" | "other";
@@ -105,6 +105,7 @@ export function installFakeTins(
     action_url: null as string | null,
     server_status: null as string | null,
     test_only: false,
+    can_send: false,
     owned_elsewhere: false,
     shared: null as { role: string; since: number | null } | null,
     access_request: null as { state: string; asked_at: number | null; answered_at: number | null } | null,
@@ -142,12 +143,24 @@ export function installFakeTins(
       server_status: "approved",
       state: "activated",
       message: null,
+      can_send: true,
       share: "full",
       access_request: { state: "file", asked_at: now - 2 * 86400, answered_at: now - 86400 },
       shared: { role: "file", since: now - 86400 },
     }];
     if (k === "share_held") return [{
       ...unverified,
+      share: "held",
+      access_request: { state: "file", asked_at: now - 2 * 86400, answered_at: now - 86400 },
+      shared: { role: "file", since: now - 86400 },
+      share_note: "Sending for this TIN is not available right now. Try again later.",
+    }];
+    if (k === "share_held_ready") return [{
+      ...unverified,
+      server_status: "approved",
+      state: "activated",
+      message: null,
+      action_url: null,
       share: "held",
       access_request: { state: "file", asked_at: now - 2 * 86400, answered_at: now - 86400 },
       shared: { role: "file", since: now - 86400 },
@@ -166,19 +179,19 @@ export function installFakeTins(
     const k = flipped && flipKind ? flipKind : currentKind;
     const sharing = shareRows(k);
     if (sharing) return sharing;
-    if (k === "activated") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null }];
+    if (k === "activated") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, can_send: true }];
     if (k === "pending") return [{ ...base, ...serverRow, server_status: "pending", state: "pending", message: "Buwiz is verifying this TIN. It usually takes a day." }];
     if (k === "fix") return [{ ...base, ...serverRow, server_status: "needs_fix", state: "fix", message: "The registered name does not match. Check it on your account.", action_url: "https://account.buwiz.example.test/tins/fix/1" }];
     if (k === "unverified") return [{ ...base, ...serverRow, server_status: "unverified", state: "fix", message: "Not verified. Verify it with its papers to send returns.", action_url: "https://account.buwiz.example.test/tins/verify/1" }];
     if (k === "paused") return [{ ...base, ...serverRow, server_status: "paused", state: "pending", message: "Sending is paused for this TIN." }];
     if (k === "rejected") return [{ ...base, ...serverRow, server_status: "rejected", state: "fix", message: "Buwiz could not verify this TIN." }];
     if (k === "not_activated") return [{ ...base, state: "not_activated", message: null }];
-    if (k === "test") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, test_only: true }];
+    if (k === "test") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, test_only: true, can_send: true }];
     if (k === "multi") return [
-      { ...base, ...serverRow, server_status: "approved", state: "activated", message: null },
+      { ...base, ...serverRow, server_status: "approved", state: "activated", message: null, can_send: true },
       { ...base, ...serverRow, tin_root: "000111233", branch: "00000", server_status: "pending", state: "pending", message: "Buwiz is verifying this TIN." },
     ];
-    if (k === "stale") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, stale: true, fetched_at: now - 86400 * 3 }];
+    if (k === "stale") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, stale: true, fetched_at: now - 86400 * 3, can_send: true }];
     return [];
   };
   // The sign-in the list belongs to: owner A, or owner B once ownerFlipAfter reads are behind (the account-switch test).

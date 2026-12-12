@@ -302,7 +302,7 @@ export interface SendGrant { tin: string; form: string; granted_at: string; }
 export function list_send_grants(tin: string): SendGrant[];
 export function grant_send(tin: string, form: string): SendGrant;
 export function revoke_send(tin: string, form: string): void;
-/** Where a TIN stands for sending on the Buwiz account: "activated" sends, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. */
+/** Where a TIN stands on the Buwiz account: "activated" is lifecycle-ready, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. `can_send` says whether Queue may go now. */
 export type TinState = "activated" | "pending" | "fix" | "not_activated";
 export interface TinStatusRow {
     /** The account server's row id; null for a local not_activated row. */
@@ -320,6 +320,8 @@ export interface TinStatusRow {
     action_url: string | null;
     /** A test TIN: its sends are dry runs, never sent to the BIR. */
     test_only: boolean;
+    /** Whether the account server says this row may send now. Queue reads this answer, not the lifecycle state. */
+    can_send: boolean;
     /** Another account holds this TIN verified, as the row says. */
     owned_elsewhere: boolean;
     /** The live share on this row, or null. */
@@ -2239,6 +2241,7 @@ fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
         "message": row.message,
         "action_url": row.action_url.as_deref().filter(|_| row.next == Next::Fix),
         "test_only": row.test_only,
+        "can_send": row.can_send,
         "owned_elsewhere": row.owned_elsewhere,
         "shared": shared,
         "access_request": access_request,
@@ -2283,6 +2286,7 @@ fn tin_status_list(
                     "message": null,
                     "action_url": null,
                     "test_only": false,
+                    "can_send": false,
                     "owned_elsewhere": false,
                     "shared": null,
                     "access_request": null,
@@ -3636,6 +3640,7 @@ mod tests {
         row.can_send = true;
         assert_eq!(tin_share_state(&row, now), "full");
         assert_eq!(tin_share_note("full"), None);
+        assert_eq!(tin_status_row(&row, false, 7)["can_send"], true);
     }
 
     /// The request's masked TIN attaches a registered name only when exactly

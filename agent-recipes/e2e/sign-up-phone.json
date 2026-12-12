@@ -49,9 +49,9 @@
   },
   {
    "id": "s7",
-   "op": "set_value",
+   "op": "paste",
    "target": "new-tp-name",
-   "value": "$name"
+   "text": "$name"
   },
   {
    "id": "s7a",
@@ -61,9 +61,9 @@
   },
   {
    "id": "s8",
-   "op": "set_value",
+   "op": "paste",
    "target": "new-tp-registered_address",
-   "value": "$address"
+   "text": "$address"
   },
   {
    "id": "s8e",
@@ -166,6 +166,11 @@
    "target": "new-tp-rdo_code-search",
    "timeout_ms": 5000,
    "exists": false
+  },
+  {
+   "id": "s19w",
+   "op": "system",
+   "action": "keyboard_hide"
   },
   {
    "id": "s19x",

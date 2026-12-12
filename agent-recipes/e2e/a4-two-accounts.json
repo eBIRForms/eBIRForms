@@ -103,7 +103,10 @@
    "phone": "tax-year-narrow.wants",
    "linux": "tax-year-narrow.wants",
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "set": {
+    "name": "BravoConsulting"
+   }
   },
   {
    "name": "facts-two",

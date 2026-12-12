@@ -337,6 +337,15 @@ test("desktop: a file share that cannot send now blocks Queue with its neutral s
   expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
 }, 40_000);
 
+test("desktop: a file share that reads activated but cannot send still blocks Queue", async () => {
+  const app = await pageAndQueue("share_held_ready");
+  await queueToGate(app);
+  await app.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(app.texts()).toContain("You can't file for this TIN right now");
+  expect(app.texts()).toContain("Sending for this TIN is not available right now. Try again later.");
+  expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
+}, 40_000);
+
 test("desktop: a TIN that can be filed queues as an activated one", async () => {
   const app = await pageAndQueue("share_full");
   await queueToGate(app);

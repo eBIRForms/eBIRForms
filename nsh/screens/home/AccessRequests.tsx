@@ -25,32 +25,36 @@ function RequestRow(props: { request: AccountAccessRequest; onAllowFull: () => v
   const running = () => accessRequestBusy(request().id);
   return (
     <ListRow testID={`home-request-${request().id}`}>
-      <NameCell title={request().requester_email} sub={nameAndTin(request())} />
-      <Text variant="meta" tone="fg2" class="shrink-0">{`Asked ${isoDate(new Date(request().asked_at * 1000))}`}</Text>
-      <View class="shrink-0 flex-row flex-wrap gap-1">
-        <AppButton
-          testID={`home-request-${request().id}-decline`}
-          label="Decline"
-          variant="ghost"
-          size="sm"
-          disabled={running()}
-          onPress={() => void answerAccessRequest(request(), "decline")}
-        />
-        <AppButton
-          testID={`home-request-${request().id}-allow-view`}
-          label="Allow view"
-          size="sm"
-          disabled={running()}
-          onPress={() => void answerAccessRequest(request(), "view")}
-        />
-        <AppButton
-          testID={`home-request-${request().id}-allow-full`}
-          label="Allow filing"
-          variant="primary"
-          size="sm"
-          disabled={running()}
-          onPress={props.onAllowFull}
-        />
+      <View class="min-w-0 flex-1 flex-col gap-2 wide:flex-row wide:items-center">
+        <View class="min-w-0 flex-1 flex-row items-center gap-3">
+          <NameCell title={request().requester_email} sub={nameAndTin(request())} />
+          <Text variant="meta" tone="fg2" class="shrink-0">{`Asked ${isoDate(new Date(request().asked_at * 1000))}`}</Text>
+        </View>
+        <View class="shrink-0 flex-row flex-wrap justify-end gap-1">
+          <AppButton
+            testID={`home-request-${request().id}-decline`}
+            label="Decline"
+            variant="ghost"
+            size="sm"
+            disabled={running()}
+            onPress={() => void answerAccessRequest(request(), "decline")}
+          />
+          <AppButton
+            testID={`home-request-${request().id}-allow-view`}
+            label="Allow view"
+            size="sm"
+            disabled={running()}
+            onPress={() => void answerAccessRequest(request(), "view")}
+          />
+          <AppButton
+            testID={`home-request-${request().id}-allow-full`}
+            label="Allow filing"
+            variant="primary"
+            size="sm"
+            disabled={running()}
+            onPress={props.onAllowFull}
+          />
+        </View>
       </View>
     </ListRow>
   );
