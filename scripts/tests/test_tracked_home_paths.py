@@ -47,6 +47,23 @@ class TrackedHomePathTests(unittest.TestCase):
         self.assertTrue(scan_text(f"fixture {windows}"))
         self.assertTrue(scan_text(f"fixture {posix}"))
 
+    def test_windows_short_home_names_are_flagged(self):
+        backslash = joined("C", ":\\Users\\", "ADMINI", "~1", "\\AppData\\x")
+        json_escaped = joined("C", ":\\\\Users\\\\", "ADMINI", "~1", "\\\\x")
+        forward = joined("C", ":/Users/", "RUNNER", "~1", "/x")
+        mount = joined("/mnt/c/Users/", "RUNNER", "~2", "/x")
+        for text in (
+            f"fixture {backslash}",
+            '{"path":"' + json_escaped + '"}',
+            f"fixture {forward}",
+            f"fixture {mount}",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(scan_text(text))
+
+    def test_short_name_placeholder_is_allowed(self):
+        self.assertFalse(scan_text(r"C:\Users\<SHORT~1>\x"))
+
     def test_curly_interpolation_is_not_a_literal_home_owner(self):
         self.assertFalse(scan_text("built in /Users/{USER}/project"))
 
