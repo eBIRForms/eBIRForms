@@ -1176,6 +1176,7 @@ fn fit_two_lines(
     max_size: f64,
     min_size: f64,
 ) -> Option<(String, String, f64)> {
+    // Floor the minimum on the same 0.01 pt grid as fit() so the comparison is like for like for every caller.
     let min_size = floor_size(min_size);
     let mut best: Option<(String, String, f64, usize)> = None;
     let mut consider = |l1: &str, l2: &str| {
@@ -14500,6 +14501,36 @@ no bundle
         assert!(fit.two_lines, "{:?}", fit.text);
         assert!(fit.truncated, "{:?}", fit.text);
         assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    #[test]
+    fn two_line_box_splits_2550_cell_at_legal_floor() {
+        let loaded = super::bundle("2550q-2024").expect("2550q bundle");
+        let sheet = super::SheetType::of_sheet("2550q-2024", loaded.css);
+        assert!(
+            (sheet.print_floor_pt - 9.2).abs() < 1e-6,
+            "got {}",
+            sheet.print_floor_pt
+        );
+        let tag = r#"<input type="text" class="fi fh35" style="inset:0.5pt 1.5pt 0.5pt 0.5pt">"#;
+        let fit = super::fit_plain_text(
+            &sheet,
+            141.43,
+            27.5,
+            tag,
+            "UNIT 1203 TWELFTH FLOOR CU",
+            true,
+            false,
+        )
+        .expect("2550Q p2c210 splits onto two lines at Legal floor");
+        assert!(fit.two_lines, "{:?}", fit.text);
+        assert!(!fit.truncated, "{:?}", fit.text);
+        assert_eq!(fit.text, "UNIT 1203 TWELFTH FLOOR\nCU");
+        assert!(
+            (fit.font_size_pt - 9.19).abs() < 1e-6,
+            "got {}",
+            fit.font_size_pt
+        );
     }
 
     /// A trailing no-break space is not worth a line of its own.
