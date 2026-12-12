@@ -15,8 +15,9 @@ description: >
 inputs:
   cache:
     description: >
-      The cache's name, one per job (and matrix entry) that builds a different
-      set of dependencies, so jobs never overwrite each other's caches.
+      The cache's name, one per job that builds a different set of
+      dependencies. Matrix entries may share one name when they restore the
+      same cache; only one of them may pass save=true.
     required: true
   lockfiles:
     description: >
@@ -26,6 +27,13 @@ inputs:
       every job save its cache again.
     required: false
     default: Cargo.lock
+  save:
+    description: >
+      Whether main's run may save this cache after the job. Jobs sharing one
+      cache key pass true only on the job whose build is complete; release
+      package jobs pass false because their caches crowd out the CI caches.
+    required: false
+    default: "true"
 
 runs:
   using: composite
@@ -168,7 +176,7 @@ runs:
     # A self-hosted runner keeps its own: the fork's builds stay on the
     # machine between jobs, which the cache would only download again.
     - name: Cache dependencies
-      if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'
+      if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' && inputs.save == 'true'
       uses: actions/cache@v4
       with:
         path: |
@@ -178,7 +186,7 @@ runs:
         key: ${{ steps.key.outputs.prefix }}${{ hashFiles(inputs.lockfiles) }}
         restore-keys: ${{ steps.key.outputs.prefix }}
     - name: Restore dependencies
-      if: github.ref != 'refs/heads/main' && runner.environment == 'github-hosted'
+      if: runner.environment == 'github-hosted' && (github.ref != 'refs/heads/main' || inputs.save != 'true')
       uses: actions/cache/restore@v4
       with:
         path: |
