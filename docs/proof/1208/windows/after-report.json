@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-1800-suite",
+ "target": "windows",
+ "started": "20261212-154634",
+ "out": "<home>\\proof-logs\\zip1151\\a1800-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "b064ac3e",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1800",
+   "status": "pass",
+   "ms": 264,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-1800",
+   "status": "pass",
+   "ms": 65045,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1800-fill-windows.json"
+  },
+  {
+   "name": "sheet-1800",
+   "status": "pass",
+   "ms": 8403,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1800-sheet.json"
+  },
+  {
+   "name": "guide-1800",
+   "status": "pass",
+   "ms": 9608,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1800-guide.json"
+  }
+ ]
+}
