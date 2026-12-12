@@ -11,9 +11,11 @@ const SIZES = [
   { name: "phone", size: {} },
   { name: "desktop", size: WIDE },
 ] as const;
-const asking = (params: Record<string, unknown> = {}) => ({ host: { params } });
-/** A clock that stands still at the 5th of November of this year: the 1601C of October (due the 10th) is a week away. */
-const NOV_5 = () => ({ clock: { time: new Date(new Date().getFullYear(), 10, 5, 9, 0) } });
+const HOME_YEAR = 2026;
+const asking = (params: Record<string, unknown> = {}) => ({ host: { params: { ...params, year: HOME_YEAR } } });
+/** A clock that stands still at the 5th of November 2026: the 1601C of October (due the 10th) is a week away. UTC noon is the same week in every time zone. */
+const NOV_5_TIME = Date.UTC(HOME_YEAR, 10, 5, 12, 0);
+const NOV_5 = () => ({ clock: { time: NOV_5_TIME } });
 /** The "when" of a deadline row: a chip or a plain line. Only the wide rows have it. */
 const WHEN = /^(In \d+ days?|Due today|Today)$/;
 
@@ -32,14 +34,10 @@ async function backHome(app: App, size: string): Promise<void> {
 const dueRows = (app: App) => app.count("id:home-due >> role:button");
 
 for (const { name, size } of SIZES) {
-  test(`${name}: the dashboard greets, shows the four tiles, the strip, the open deadlines and each taxpayer`, async () => {
-    const app = await open(ENTRY, { ...size, ...asking() });
+  test(`${name}: the dashboard shows the four tiles, the strip, the open deadlines and each taxpayer`, async () => {
+    const app = await open(ENTRY, { ...size, ...NOV_5(), ...asking() });
     await app.waitFor("id:home-dashboard", { timeout: 30000 });
-    const now = new Date();
-    const h = now.getHours();
     const texts = app.texts();
-    expect(texts).toContain(h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
-    expect(texts).toContain(`${WEEKDAYS[now.getDay()]}, ${MONTHS_LONG[now.getMonth()]} ${now.getDate()}, ${now.getFullYear()}.`);
     for (const label of ["Overdue", "Due in 7 days", "Drafts", "Waiting to send"]) expect(texts).toContain(label);
     for (const caption of ["past the due date", "started, not queued", "queued to send"]) expect(texts).toContain(caption);
     expect(app.count("id:home-tiles >> role:button")).toBe(4);
@@ -56,8 +54,20 @@ for (const { name, size } of SIZES) {
   }, 60_000);
 }
 
-test("phone: the rows are compact, with no when column and no code column", async () => {
+test("the dashboard greets with the real date", async () => {
+  const started = new Date();
   const app = await open(ENTRY, asking());
+  await app.waitFor("id:home-dashboard", { timeout: 30000 });
+  const ended = new Date();
+  const texts = app.texts();
+  const greeting = (now: Date) => (now.getHours() < 12 ? "Good morning" : now.getHours() < 18 ? "Good afternoon" : "Good evening");
+  const longDate = (now: Date) => `${WEEKDAYS[now.getDay()]}, ${MONTHS_LONG[now.getMonth()]} ${now.getDate()}, ${now.getFullYear()}.`;
+  expect([started, ended].some((now) => texts.includes(greeting(now)))).toBe(true);
+  expect([started, ended].some((now) => texts.includes(longDate(now)))).toBe(true);
+});
+
+test("phone: the rows are compact, with no when column and no code column", async () => {
+  const app = await open(ENTRY, { ...NOV_5(), ...asking() });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   expect(app.texts().some((t) => WHEN.test(t))).toBe(false);
   expect(app.texts()).not.toContain("000-123-453");
@@ -66,7 +76,7 @@ test("phone: the rows are compact, with no when column and no code column", asyn
 });
 
 test("desktop at 700 points: the taxpayer and filed rows take their compact forms (so no button is clipped), the deadline rows keep the when column", async () => {
-  const app = await open(ENTRY, { width: 700, height: 900, platform: "macos", ...asking({ queued: true }) });
+  const app = await open(ENTRY, { width: 700, height: 900, platform: "macos", ...NOV_5(), ...asking({ queued: true }) });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   const texts = app.texts();
   expect(texts.includes("000-123-453")).toBe(false); // the wide taxpayer row's TIN line
@@ -76,7 +86,7 @@ test("desktop at 700 points: the taxpayer and filed rows take their compact form
 });
 
 test("desktop: a deadline row has its when column, and the taxpayer row its bar, progress and next deadline", async () => {
-  const app = await open(ENTRY, { ...WIDE, ...asking() });
+  const app = await open(ENTRY, { ...WIDE, ...NOV_5(), ...asking() });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   expect(app.texts().some((t) => WHEN.test(t))).toBe(true);
   expect(app.shows("id:home-tp-000123453-bar")).toBe(true);
@@ -156,7 +166,7 @@ for (const { name, size } of SIZES) {
   }, 90_000);
 
   test(`${name}: Drafts and Waiting to send open Filings with their preset`, async () => {
-    const app = await open(ENTRY, { ...size, ...asking({ drafts: 2, queued: true, filed: 1, readout: true }) });
+    const app = await open(ENTRY, { ...size, ...NOV_5(), ...asking({ drafts: 2, queued: true, filed: 1, readout: true }) });
     await app.waitFor("id:home-dashboard", { timeout: 60000 });
     expect(tileCount(app, "Drafts")).toBe(2);
     expect(tileCount(app, "Waiting to send")).toBe(1);
@@ -173,10 +183,10 @@ for (const { name, size } of SIZES) {
   }, 120_000);
 
   test(`${name}: a dry run leaves its deadline open with a Dry run chip and is not filed; a real send closes it and is filed`, async () => {
-    const year = new Date().getFullYear();
+    const year = HOME_YEAR;
     const january = `id:due-00012345300000-1601C-${year}-1`;
     // Two saved 1601C returns (January, February: past due) whose deadlines read as sent, and a filed return of last year.
-    const dry = await open(ENTRY, { ...size, ...asking({ drafts: 2, dueSent: "dry", filed: 1, sent: "dry" }) });
+    const dry = await open(ENTRY, { ...size, ...NOV_5(), ...asking({ drafts: 2, dueSent: "dry", filed: 1, sent: "dry" }) });
     await dry.waitFor("id:home-dashboard", { timeout: 60000 });
     await dry.waitUntil(() => dry.texts().includes("Recently filed"), { timeout: 20000 });
     const dryOverdue = tileCount(dry, "Overdue");
@@ -185,7 +195,7 @@ for (const { name, size } of SIZES) {
     await dry.press("id:home-tile-overdue");
     await dry.waitFor(january, { timeout: 20000 });
     expect(dry.shows(`${january} >> text:Test send: not filed`)).toBe(true);
-    const real = await open(ENTRY, { ...size, ...asking({ drafts: 2, dueSent: "real", filed: 1, sent: "real" }) });
+    const real = await open(ENTRY, { ...size, ...NOV_5(), ...asking({ drafts: 2, dueSent: "real", filed: 1, sent: "real" }) });
     await real.waitFor("id:home-dashboard", { timeout: 60000 });
     // Three saved returns' deadlines read as sent: January and February, and the filed December of last year (due in January).
     // As dry runs they are still overdue and not filed; sent for real, they are filed and no longer overdue.
@@ -202,7 +212,7 @@ for (const { name, size } of SIZES) {
 }
 
 test("desktop: Drafts is read once per visit: a draft saved behind the store's back shows when Home is visited again", async () => {
-  const app = await open(ENTRY, { ...WIDE, ...asking({ lateDraft: true }) });
+  const app = await open(ENTRY, { ...WIDE, ...NOV_5(), ...asking({ lateDraft: true }) });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   expect(tileCount(app, "Drafts")).toBe(0);
   await app.press("id:demo-save-draft");
@@ -215,7 +225,7 @@ test("desktop: Drafts is read once per visit: a draft saved behind the store's b
 });
 
 test("desktop: Cancel queue asks the host; a refusal is said as it is and the list is read again", async () => {
-  const app = await open(ENTRY, { ...WIDE, ...asking({ queued: true }) });
+  const app = await open(ENTRY, { ...WIDE, ...NOV_5(), ...asking({ queued: true }) });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   expect(app.texts()).toContain("Queued");
   expect(app.shows("id:return-9101-cancel")).toBe(true);
@@ -229,17 +239,17 @@ test("desktop: Cancel queue asks the host; a refusal is said as it is and the li
 });
 
 test("phone: a queued row keeps Cancel queue and Open under its name", async () => {
-  const app = await open(ENTRY, asking({ queued: true }));
+  const app = await open(ENTRY, { ...NOV_5(), ...asking({ queued: true }) });
   await app.waitFor("id:return-9101-cancel", { timeout: 30000 });
   expect(app.shows("id:return-9101-open")).toBe(true);
-  expect(app.texts()).toContain("2551Q · Q" + "1 " + new Date().getFullYear());
+  expect(app.texts()).toContain("2551Q · Q" + "1 " + HOME_YEAR);
 });
 
 for (const { name, size } of SIZES) {
   test(`${name}: Use as template saves a filed return as its form's template, then the row shows its status`, async () => {
-    const app = await open(ENTRY, { ...size, ...asking({ filed: 1 }) });
+    const app = await open(ENTRY, { ...size, ...NOV_5(), ...asking({ filed: 1 }) });
     await app.waitFor("id:home-dashboard", { timeout: 60000 });
-    const year = new Date().getFullYear() - 1;
+    const year = HOME_YEAR - 1;
     expect(app.texts()).toContain(`1601C · December ${year}`);
     expect(app.shows("label:Use as template")).toBe(true);
     await app.press("label:Use as template");
@@ -253,19 +263,19 @@ for (const { name, size } of SIZES) {
   test(`${name}: a dry-run send's rows say Dry run; a real send's say Filed`, async () => {
     const shown = (texts: string[], word: string) => texts.filter((t) => t === word).length;
     // A filed return with its template (so its row shows its chip) and an undated as-needed return, both sent.
-    const dry = await open(ENTRY, { ...size, ...asking({ filed: 1, template: true, undated: true, sent: "dry" }) });
+    const dry = await open(ENTRY, { ...size, ...NOV_5(), ...asking({ filed: 1, template: true, undated: true, sent: "dry" }) });
     await dry.waitFor("id:home-dashboard", { timeout: 60000 });
     await dry.waitUntil(() => shown(dry.texts(), "Test send: not filed") === 1, { timeout: 20000 });
     expect(shown(dry.texts(), "Filed")).toBe(0);
     expect(dry.texts()).toContain("Filed returns show here.");
-    const real = await open(ENTRY, { ...size, ...asking({ filed: 1, template: true, undated: true, sent: "real" }) });
+    const real = await open(ENTRY, { ...size, ...NOV_5(), ...asking({ filed: 1, template: true, undated: true, sent: "real" }) });
     await real.waitFor("id:home-dashboard", { timeout: 60000 });
     await real.waitUntil(() => shown(real.texts(), "Filed") === 2, { timeout: 20000 });
     expect(shown(real.texts(), "Test send: not filed")).toBe(0);
   }, 120_000);
 
   test(`${name}: each taxpayer's button opens the next deadline's return`, async () => {
-    const app = await open(ENTRY, { ...size, ...asking({ second: true, branch: true }) });
+    const app = await open(ENTRY, { ...size, ...NOV_5(), ...asking({ second: true, branch: true, filed: 1 }) });
     await app.waitFor("id:home-dashboard", { timeout: 30000 });
     expect(app.shows("id:home-tp-000123453")).toBe(true);
     expect(app.shows("id:home-tp-000111225")).toBe(true);
@@ -278,7 +288,7 @@ for (const { name, size } of SIZES) {
   }, 90_000);
 
   test(`${name}: an as-needed form starts a return, and a saved one with no trigger date opens`, async () => {
-    const app = await open(ENTRY, { ...size, ...asking({ undated: true }) });
+    const app = await open(ENTRY, { ...size, ...NOV_5(), ...asking({ undated: true }) });
     await app.waitFor("id:home-dashboard", { timeout: 30000 });
     expect(app.texts()).toContain("As needed");
     expect(app.texts()).toContain("2200M · Excise Tax Return for Mineral Products");
@@ -295,14 +305,14 @@ for (const { name, size } of SIZES) {
 }
 
 test("desktop: Open Calendar goes to the Calendar", async () => {
-  const app = await open(ENTRY, { ...WIDE, ...asking({ readout: true }) });
+  const app = await open(ENTRY, { ...WIDE, ...NOV_5(), ...asking({ readout: true }) });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   await app.press("id:home-open-calendar");
   await app.waitFor("text:calendar {}");
 });
 
 test("desktop: with no tax year there is nothing to list, and the lines say so", async () => {
-  const app = await open(ENTRY, { ...WIDE, ...asking({ years: false }) });
+  const app = await open(ENTRY, { ...WIDE, ...NOV_5(), ...asking({ years: false }) });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   const texts = app.texts();
   expect(texts).toContain("Deadlines show here once a taxpayer has forms for a tax year.");
@@ -316,7 +326,7 @@ test("desktop: with no tax year there is nothing to list, and the lines say so",
 });
 
 test("desktop: an archived taxpayer is left out of Home", async () => {
-  const app = await open(ENTRY, { ...WIDE, ...asking({ archived: true }) });
+  const app = await open(ENTRY, { ...WIDE, ...NOV_5(), ...asking({ archived: true }) });
   await app.waitFor("id:home-dashboard", { timeout: 30000 });
   expect(app.texts()).toContain("Archived taxpayers are left out of Home.");
   expect(app.shows("id:home-tp-000123453")).toBe(false);

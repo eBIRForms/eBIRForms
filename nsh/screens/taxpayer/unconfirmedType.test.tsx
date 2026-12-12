@@ -22,9 +22,9 @@ test("phone: templates are replaced by the missing-type ask while the type is un
 
 test("desktop: choosing the type opens forms and Activate; saving without a choice refuses", async () => {
   const app = await openDesktop({ typeUnconfirmed: true, tins: "not_activated", start: "view=profile" });
-  await app.waitFor("id:tp-tin-status-state");
+  await app.waitFor("id:tp-header-tin-status-state");
   expect(app.texts()).toContain("Choose taxpayer type");
-  expect(app.shows("id:tp-tin-status-activate")).toBe(false);
+  expect(app.shows("id:tp-verification-activate")).toBe(false);
 
   await app.press("id:tp-sec-taxpayer-edit");
   await app.waitFor("id:tp-type-trigger");
@@ -33,7 +33,7 @@ test("desktop: choosing the type opens forms and Activate; saving without a choi
   await app.press("id:tp-type-trigger");
   await app.press("text:Corporation");
   await app.press("id:tp-taxpayer-save");
-  await app.waitFor("id:tp-tin-status-activate", { timeout: 10000 });
+  await app.waitFor("id:tp-verification-activate", { timeout: 10000 });
 
   await app.press("id:tp-tabs-forms");
   await app.waitFor("id:tp-form-1601C", { timeout: 10000 });

@@ -1,0 +1,20 @@
+{
+ "v": 1,
+ "name": "verify-data-needs-fix",
+ "app": "bir-shell",
+ "params": [
+  "profile_id"
+ ],
+ "steps": [
+  {
+   "id": "needs-fix",
+   "op": "invoke",
+   "name": "verification.test_state",
+   "args": {
+    "profile_id": "$profile_id",
+    "state": "needs_fix",
+    "message": "The photo is too blurry to read, and the registration document does not show the complete registered name. Retake it in daylight with every edge inside the frame before sending it again."
+   }
+  }
+ ]
+}

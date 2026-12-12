@@ -222,8 +222,8 @@ pub struct SharedAccess {
 /// One TIN on the account.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AccountTin {
-    /// The server row id (`/api/tax-profiles/{id}` in 1.0.1), when the row carries one.
-    pub id: Option<String>,
+    /// The server's row id, which every per-profile endpoint names.
+    pub id: String,
     /// The one key a return's TIN is compared by.
     pub key: TinKey,
     pub registered_name: String,
@@ -261,7 +261,7 @@ pub struct AccountTin {
 }
 
 impl AccountTin {
-    fn parse(row: &Value) -> Option<Self> {
+    pub(crate) fn parse(row: &Value) -> Option<Self> {
         let key = TinKey::parse(row["tin"].as_str()?)?;
         let status = TinStatus::parse(row["status"].as_str());
         let text = |value: &Value| {
@@ -286,7 +286,7 @@ impl AccountTin {
             since: shared.get("since").and_then(Value::as_i64),
         });
         Some(Self {
-            id: text(&row["id"]),
+            id: text(&row["id"]).unwrap_or_default(),
             key,
             registered_name: text(&row["registered_name"]).unwrap_or_default(),
             can_send,
@@ -315,6 +315,7 @@ impl AccountTin {
 impl std::fmt::Debug for AccountTin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AccountTin")
+            .field("id", &self.id)
             .field("key", &self.key)
             .field("status", &self.status)
             .field("can_send", &self.can_send)
@@ -652,8 +653,9 @@ impl Submitter {
     }
 
     /// "Activate this TIN to send": `POST /api/tax-profiles` adds `tin` to
-    /// the account as not verified. Only an explicit press in the app calls
-    /// it, never the creation of a tax profile.
+    /// the account as not verified. In 1.0.1 a profile being created with
+    /// all of its verification papers also calls it through that flow's own
+    /// confirm; it is never a side effect of a plain profile creation.
     ///
     /// - `kind` is sent as `personal` or `business`, the TIN as its 14
     ///   digits with the branch (`123-456-789-00000`), the names trimmed;
@@ -973,7 +975,7 @@ mod tests {
             "details_updated_at": 1767220300,
         }))
         .unwrap();
-        assert_eq!(parsed.id.as_deref(), Some("row-id"));
+        assert_eq!(parsed.id, "row-id");
         assert!(parsed.owned_elsewhere);
         assert_eq!(
             parsed.access_request.as_ref().unwrap().asked_at,

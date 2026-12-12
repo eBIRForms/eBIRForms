@@ -94,27 +94,28 @@ export function installFakeTins(
   kind: FakeTinsKind,
   activateKind: FakeActivateKind | undefined,
   readout: (line: string) => void,
-  opts: { errorAfter?: number; ownerFlipAfter?: number; ownerFlipAtRead?: number; errorAtRead?: number; refusalText?: string; delayMs?: number; flipToAfterActivate?: FakeTinsKind } = {},
+  opts: { errorAfter?: number; ownerFlipAfter?: number; ownerFlipAtRead?: number; errorAtRead?: number; refusalText?: string; delayMs?: number; neverAnswer?: boolean; flipToAfterActivate?: FakeTinsKind } = {},
 ): void {
   const now = Math.floor(Date.now() / 1000);
   const root = DEMO.tinRoot.replaceAll("-", "");
-  const base = { tin_root: root, branch: "00000", status: null as string | null, action_url: null as string | null, test_only: false, stale: false, fetched_at: now };
+  const base = { profile_id: null as string | null, tin_root: root, branch: "00000", action_url: null as string | null, server_status: null as string | null, test_only: false, stale: false, fetched_at: now };
+  const serverRow = { profile_id: "profile-fixture", server_status: "unverified" };
   let flipped = false;
   const rows = () => {
     const k = flipped && opts.flipToAfterActivate ? opts.flipToAfterActivate : kind;
-    if (k === "activated") return [{ ...base, state: "activated", status: "approved", message: null }];
-    if (k === "pending") return [{ ...base, state: "pending", status: "pending", message: "Buwiz is verifying this TIN. It usually takes a day." }];
-    if (k === "fix") return [{ ...base, state: "fix", status: "needs_fix", message: "The registered name does not match. Check it on your account.", action_url: "https://account.buwiz.example.test/tins/fix/1" }];
-    if (k === "unverified") return [{ ...base, state: "fix", status: "unverified", message: "Not verified. Verify it with its papers to send returns.", action_url: "https://account.buwiz.example.test/tins/verify/1" }];
-    if (k === "paused") return [{ ...base, state: "pending", status: "paused", message: "Sending is paused for this TIN." }];
-    if (k === "rejected") return [{ ...base, state: "fix", status: "rejected", message: "Buwiz could not verify this TIN." }];
-    if (k === "not_activated") return [{ ...base, state: "not_activated", status: null, message: null }];
-    if (k === "test") return [{ ...base, state: "activated", status: "approved", message: null, test_only: true }];
+    if (k === "activated") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null }];
+    if (k === "pending") return [{ ...base, ...serverRow, server_status: "pending", state: "pending", message: "Buwiz is verifying this TIN. It usually takes a day." }];
+    if (k === "fix") return [{ ...base, ...serverRow, server_status: "needs_fix", state: "fix", message: "The registered name does not match. Check it on your account.", action_url: "https://account.buwiz.example.test/tins/fix/1" }];
+    if (k === "unverified") return [{ ...base, ...serverRow, server_status: "unverified", state: "fix", message: "Not verified. Verify it with its papers to send returns.", action_url: "https://account.buwiz.example.test/tins/verify/1" }];
+    if (k === "paused") return [{ ...base, ...serverRow, server_status: "paused", state: "pending", message: "Sending is paused for this TIN." }];
+    if (k === "rejected") return [{ ...base, ...serverRow, server_status: "rejected", state: "fix", message: "Buwiz could not verify this TIN." }];
+    if (k === "not_activated") return [{ ...base, state: "not_activated", message: null }];
+    if (k === "test") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, test_only: true }];
     if (k === "multi") return [
-      { ...base, state: "activated", status: "approved", message: null },
-      { ...base, tin_root: "000111233", branch: "00000", state: "pending", status: "pending", message: "Buwiz is verifying this TIN." },
+      { ...base, ...serverRow, server_status: "approved", state: "activated", message: null },
+      { ...base, ...serverRow, tin_root: "000111233", branch: "00000", server_status: "pending", state: "pending", message: "Buwiz is verifying this TIN." },
     ];
-    if (k === "stale") return [{ ...base, state: "activated", status: "approved", message: null, stale: true, fetched_at: now - 86400 * 3 }];
+    if (k === "stale") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, stale: true, fetched_at: now - 86400 * 3 }];
     return [];
   };
   // The sign-in the list belongs to: owner A, or owner B once ownerFlipAfter reads are behind (the account-switch test).
@@ -137,6 +138,7 @@ export function installFakeTins(
   });
   bir.account_tins = async (maxAge: number) => {
     readout(`account_tins(${maxAge})`);
+    if (opts.neverAnswer) await new Promise(() => {});
     if (opts.delayMs) await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
     reads += 1;
     const k = flipped && opts.flipToAfterActivate ? opts.flipToAfterActivate : kind;
@@ -146,15 +148,32 @@ export function installFakeTins(
       (opts.errorAtRead !== undefined && reads >= opts.errorAtRead)
     ) throw new Error("Sign in to Buwiz to see your TINs.");
     // An incomplete list still carries the rows it has: completeness is its own fact, and the gate must read it.
-    if (k === "incomplete") return { rows: [{ ...base, state: "not_activated", status: null, message: null }], complete: false, stale: false, fetched_at: now, sync_changed: false, sync_error: null };
+    if (k === "incomplete") return { rows: [{ ...base, state: "not_activated", message: null }], complete: false, stale: false, fetched_at: now, sync_changed: false, sync_error: null };
     return { rows: rows(), complete: true, stale: k === "stale", fetched_at: now, sync_changed: false, sync_error: null };
+  };
+  bir.verification_profile = async (profileId: string) => {
+    const row = rows()[0] ?? { ...base, state: "not_activated", message: null };
+    const message = row.message;
+    return {
+      profile_id: profileId,
+      tin_root: row.tin_root,
+      branch: row.branch,
+      state: row.state,
+      status: row.server_status ?? "unverified",
+      message,
+      required: ["tin_id", "selfie"],
+      required_if_company: [],
+      documents: [],
+      fix_reasons: row.server_status === "needs_fix" && message ? [{ code: "registered_name", label: "Registered name", message }] : [],
+      fix_note: null,
+    };
   };
   bir.activate_tin = async (tinFull: string) => {
     readout(`activate_tin(${tinFull})`);
     if (opts.flipToAfterActivate) flipped = true;
     if (opts.refusalText) throw new Error(opts.refusalText);
     if (activateKind && activateKind !== "ok") throw new Error(FAKE_REFUSALS[activateKind]);
-    return { ...base, tin_root: tinFull.slice(0, 9), branch: tinFull.slice(9), state: "pending", status: "pending", message: "Buwiz is verifying this TIN." };
+    return { ...base, ...serverRow, server_status: "pending", tin_root: tinFull.slice(0, 9), branch: tinFull.slice(9), state: "pending", message: "Buwiz is verifying this TIN." };
   };
   bir.queue_form_draft = (...args: unknown[]) => {
     readout(`queue_form_draft(${String(args[0])})`);

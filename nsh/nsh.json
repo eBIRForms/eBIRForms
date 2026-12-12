@@ -1,7 +1,7 @@
 {
   "name": "eBIRForms",
   "id": "dev.goldcoders.bir",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "build": 27,
   "rust": ".",
   "icon": {
@@ -46,7 +46,8 @@
       "UIDeviceFamily": [
         1,
         2
-      ]
+      ],
+      "NSCameraUsageDescription": "eBIRForms uses the camera only when you take a photo of your TIN ID, a government ID, Form 2303 or a selfie to send for verification."
     },
     "launchScreen": {
       "background": {
@@ -127,6 +128,12 @@
       "path": "modules/global-menu",
       "targets": [
         "linux"
+      ]
+    },
+    "nsh-extra": {
+      "version": "^0.8.1",
+      "features": [
+        "camera"
       ]
     }
   }

@@ -18,6 +18,7 @@ cloud_account_email_verify
 get_form_draft
 legacy_import
 legacy_unlock_not_mine
+legacy_unlock_not_now
 legacy_unlock_try
 legacy_unlock_state
 legacy_scan_cancel
@@ -25,6 +26,7 @@ legacy_scan_folder
 legacy_scan_standard
 legacy_standard_folders
 list_legacy_filed_returns
+legacy_first_app_retry
 migration_offer_answer
 migration_state
 migration_try_again
@@ -70,3 +72,17 @@ prove_device_owner
 cloud_pin_reset_start
 cloud_pin_reset_verify
 cloud_pin_reset_cancel
+
+# #1157: optional TIN verification at tax-profile creation and the desktop phone hand-off.
+create_verify_tin
+verification_profile
+test_set_verification_state
+delete_verification_paper
+create_verification_handoff
+poll_verification_handoff
+test_handoff_upload
+verification_qr_svg
+replace_verification_profile
+
+# D41/S3 foundation: the practice-account invite read is an empty list, never a reviewer-facing error.
+account_invites

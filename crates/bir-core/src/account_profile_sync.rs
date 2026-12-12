@@ -422,7 +422,7 @@ mod tests {
 
     fn row(root: &str, branch: &str, name: &str) -> AccountTin {
         AccountTin {
-            id: None,
+            id: String::new(),
             key: TinKey::parse(&format!("{root}{branch}")).unwrap(),
             registered_name: name.to_owned(),
             status: bir_submit::TinStatus::Approved,

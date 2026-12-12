@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-data-phone-tin",
+  "fingerprint": "fnv1a64:9f272e1db2278cb4",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "phone-tin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 45,
+      "result": {
+        "queued": true
+      }
+    }
+  ],
+  "elapsed_ms": 45
+}

@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-fix-card",
+  "fingerprint": "fnv1a64:a1cad0f0f6756457",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "fix-reason",
+      "ok": true,
+      "elapsed_ms": 139,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/001-fix-reason.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "fix-card",
+      "ok": true,
+      "elapsed_ms": 133,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/002-fix-card.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "fix-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 913
+    },
+    {
+      "id": "fix-kind-proof",
+      "ok": true,
+      "elapsed_ms": 126,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/004-fix-kind-proof.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/001-fix-reason.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/002-fix-card.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/11-verify-fix-card/004-fix-kind-proof.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1313
+}

@@ -9,6 +9,12 @@ export function signInTarget(tin: string, adminRoot: string | null): SignInTarge
   return { root: tin, admin: false };
 }
 
+/** The account server's reserved test roots: they may sync for dry-run sends,
+ * but neither is the person's first real tax profile. */
+export function isAccountTestRoot(tinRoot: string): boolean {
+  return tinRoot === "000000000" || tinRoot === "111111114";
+}
+
 /** The line under "Sign in": what to type, for the method and the "Forgot PIN?" path. */
 export function signInLine(o: { forgot: boolean; forAdmin: boolean; helpdesk: boolean }): string {
   if (o.forgot) return o.forAdmin ? "Use your recovery key, or your Mac login." : "The admin can open your account with their PIN.";

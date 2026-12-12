@@ -6,6 +6,7 @@
 import { openUrl } from "nsh";
 import type { JSX } from "nsh";
 import { View } from "nsh";
+import type { TinStatusRow } from "../../bir";
 import { isoDate } from "../../lib/dates";
 import { AppButton, Chip, Text } from "../../ui";
 import { activateTin, clearTinRefusal, markAccountSiteOpened, refreshTins, tinActivating, tinRefusal, tinRow } from "./tins";
@@ -16,32 +17,37 @@ function checkedDate(fetchedAt: number): string {
 }
 
 const TONES = { activated: "success", pending: "warning", fix: "danger", not_activated: "neutral" } as const;
-const LABELS = { activated: "Activated", pending: "Pending", fix: "Fix", not_activated: "Not activated" } as const;
+const LABELS = { activated: "Verified", pending: "In review", fix: "Needs a fix", not_activated: "Not verified" } as const;
 const SERVER_LABELS: Record<string, string> = {
-  approved: "Activated",
-  unverified: "Unverified",
-  pending: "Pending",
-  needs_fix: "Needs fix",
+  approved: "Verified",
+  unverified: "Not verified",
+  pending: "In review",
+  needs_fix: "Needs a fix",
   rejected: "Rejected",
   paused: "Paused",
   test_only: "Test only",
 };
 
-/** The server's own state word when one answered; the derived gate label only for a local not-activated row or a server too old to send one. */
-function chipLabel(row: { state: keyof typeof LABELS; status: string | null }): string {
-  if (!row.status) return LABELS[row.state];
-  return SERVER_LABELS[row.status] ?? row.status.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
+/** The owner-facing state: an unverified server row is Not verified even though its legacy next step is the account-site `fix` bucket. */
+function shownState(row: TinStatusRow): keyof typeof LABELS {
+  return row.server_status === "unverified" ? "not_activated" : row.state;
+}
+
+/** The server's status when one answered, in owner-facing words; the derived gate label only for a local not-activated row or a server too old to send one. */
+function chipLabel(row: TinStatusRow): string {
+  if (!row.server_status) return LABELS[row.state];
+  return SERVER_LABELS[row.server_status] ?? row.server_status.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
 }
 
 /** Opens the row's account-site action, already pinned host-side to the account site. The list is asked again when
  * the app becomes active on the filer's return (the shell's listener), never here: nothing has changed yet at open. */
-function openAction(url: string): void {
+export function openAction(url: string): void {
   markAccountSiteOpened();
   void openUrl(url);
 }
 
 /** The Activate button and its refusal line, in the host's own words exactly as thrown. */
-function ActivateRow(props: { tinFull: string; testID: string }) {
+export function ActivateRow(props: { tinFull: string; testID: string }) {
   const refusal = () => tinRefusal(props.tinFull);
   const busy = () => tinActivating(props.tinFull);
   return (
@@ -60,7 +66,7 @@ function ActivateRow(props: { tinFull: string; testID: string }) {
 /** The refusal sentence of the last Activate, in the host's own words, with its Dismiss. Rendered for as long as it
  * stands, whatever the row's new state: a refresh flipping the row to pending or activated must not hide what the
  * server answered to the filer's own button press — that answer, not the row, is what explains the moment. */
-function RefusalRow(props: { tinFull: string; testID: string }) {
+export function RefusalRow(props: { tinFull: string; testID: string }) {
   const refusal = () => tinRefusal(props.tinFull);
   return (
     <If when={refusal()}>
@@ -81,11 +87,12 @@ export function TinChip(props: { tinRoot: string; branch: string; tinFull: strin
   void refreshTins(60);
   const id = () => props.testID ?? "tin-chip";
   const row = () => tinRow(props.tinRoot, props.branch);
+  const shown = () => shownState(row()!);
   return (
     <If when={row()}>
       <View testID={id()} class="gap-1">
         <View class="flex-row flex-wrap items-center gap-1">
-          <Chip testID={`${id()}-state`} label={chipLabel(row()!)} tone={TONES[row()!.state]} />
+          <Chip testID={`${id()}-state`} label={chipLabel(row()!)} tone={TONES[shown()]} />
           <If when={row()!.test_only}>
             <Chip testID={`${id()}-test`} label="Test TIN" tone="accent" />
           </If>
@@ -100,12 +107,12 @@ export function TinChip(props: { tinRoot: string; branch: string; tinFull: strin
           <If when={row()!.state === "fix" && row()!.action_url}>
             <AppButton
               testID={`${id()}-action`}
-              label="Fix on your account"
+              label={row()!.server_status === "unverified" ? "Verify on your account" : "Fix on your account"}
               size="sm"
-                onPress={() => openAction(row()!.action_url!)}
+              onPress={() => openAction(row()!.action_url!)}
             />
           </If>
-          <If when={row()!.state === "not_activated" && props.typeConfirmed !== false}>
+          <If when={shown() === "not_activated" && props.typeConfirmed !== false && !row()!.profile_id}>
             <ActivateRow tinFull={props.tinFull} testID={id()} />
           </If>
           <RefusalRow tinFull={props.tinFull} testID={id()} />

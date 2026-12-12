@@ -130,7 +130,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{hit.path}: {hit.kind}", file=sys.stderr)
         print("Use %USERPROFILE%, $HOME, a relative evidence path, or an angle-bracketed placeholder.", file=sys.stderr)
         return 1
-    print("no absolute user-home paths in tracked files")
     return 0
 
 

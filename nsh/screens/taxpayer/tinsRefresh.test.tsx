@@ -23,7 +23,7 @@ function tinsCalls(app: App): string[] {
 
 test("desktop: at start the account is asked once with max_age 0, before any screen read", async () => {
   const app = (await open(ENTRY, { ...WIDE, ...asking({ tins: "activated" }) })) as unknown as App;
-  await app.waitFor("id:tp-tin-status-state");
+  await app.waitFor("id:tp-header-tin-status-state");
   const calls = tinsCalls(app);
   expect(calls[0]).toBe("account_tins(0)");
   // Nothing asked it again on a timer: wait, then read the calls once more — the count stands.
@@ -35,7 +35,7 @@ test("desktop: at start the account is asked once with max_age 0, before any scr
 
 test("phone: a screen's own reads use max_age 60, never 0 after the start read", async () => {
   const app = (await open(ENTRY, asking({ tins: "activated" }))) as unknown as App;
-  await app.waitFor("id:tp-tin-status-state");
+  await app.waitFor("id:tp-header-tin-status-state");
   await app.waitUntil(() => tinsCalls(app).length > 0, { timeout: 5000 });
   const calls = tinsCalls(app);
   // The start read is the only max_age 0; every read a screen asked for itself is max_age 60.
@@ -47,30 +47,34 @@ test("phone: a screen's own reads use max_age 60, never 0 after the start read",
 
 test("desktop: after Activate the account is asked again at the server", async () => {
   const app = (await open(ENTRY, { ...WIDE, ...asking({ tins: "not_activated", activate: "ok" }) })) as unknown as App;
-  await app.waitFor("id:tp-tin-status-activate");
+  await app.waitFor("id:tp-verification-activate");
   await app.waitUntil(() => tinsCalls(app).filter((c) => c === "account_tins(0)").length === 1, { timeout: 8000 });
-  await app.press("id:tp-tin-status-activate");
+  await app.press("id:tp-verification-activate");
   await app.waitUntil(() => tinsCalls(app).filter((c) => c === "account_tins(0)").length >= 2, { timeout: 10000 });
   expect(tinsCalls(app).some((c) => c.startsWith("activate_tin(00012345300000)"))).toBe(true);
 }, 30_000);
 
-test("desktop: opening the Fix action does not itself re-read the account (nothing has changed yet; the return does)", async () => {
+test("desktop: opening the panel's account action does not itself re-read the account (nothing has changed yet; the return does)", async () => {
   // The read after a visit to the account site happens when the app becomes active on the filer's return (the shell's
   // listener), never when the link opens: at open nothing on the account has changed yet, so no read is asked here.
   const app = (await open(ENTRY, { ...WIDE, ...asking({ tins: "fix" }) })) as unknown as App;
-  await app.waitFor("id:tp-tin-status-action");
+  await app.waitFor("id:tp-header-tin-status-state");
+  await app.press("id:context-pill");
+  await app.waitFor("id:panel-tin-status-action");
   await app.waitUntil(() => tinsCalls(app).filter((c) => c === "account_tins(0)").length === 1, { timeout: 8000 });
   const standing = tinsCalls(app).filter((c) => c === "account_tins(0)").length;
-  await app.press("id:tp-tin-status-action");
+  await app.press("id:panel-tin-status-action");
   await app.wait(1500);
   expect(tinsCalls(app).filter((c) => c === "account_tins(0)").length).toBe(standing);
 }, 30_000);
 
-test("phone: a resume after the Fix link was opened asks fresh once", async () => {
+test("phone: a resume after the unverified row's account link was opened asks fresh once", async () => {
   // The phone has no window focus: the return from the account site is the lifecycle coming back to active.
-  const app = (await open(ENTRY, asking({ tins: "fix" }))) as unknown as App;
-  await app.waitFor("id:tp-tin-status-action");
-  await app.press("id:tp-tin-status-action");
+  const app = (await open(ENTRY, asking({ tins: "unverified" }))) as unknown as App;
+  await app.waitFor("id:tp-verification-account");
+  expect(app.texts()).toContain("Not verified");
+  expect(app.texts()).toContain("Verify on your account");
+  await app.press("id:tp-verification-account");
   const before = tinsCalls(app).filter((c) => c === "account_tins(0)").length;
   await app.setLifecycle("background");
   await app.setLifecycle("active");

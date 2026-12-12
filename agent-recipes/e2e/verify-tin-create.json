@@ -1,0 +1,95 @@
+{
+ "v": 1,
+ "description": "#1157 optional TIN verification at tax-profile creation: empty/partial/all states, remove and switch confirmations, desktop QR phone hand-off through the loopback mock account server, in-review and long needs-fix profile states.",
+ "params": {
+  "tin": "12345678800000",
+  "name": "E2E VERIFY TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "paper_png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "profile_id": "profile-123456788-00000"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "verify-fill",
+   "desktop": "verify-fill-desktop.wants",
+   "phone": "verify-fill-phone.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "verify-start",
+   "desktop": "verify-desktop-handoff.json",
+   "phone": "verify-phone-empty.json",
+   "required": true
+  },
+  {
+   "name": "verify-tin-paper",
+   "desktop": "verify-data-phone-tin.json",
+   "phone": "verify-data-paper-tin.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "verify-partial",
+   "desktop": "verify-desktop-partial.json",
+   "phone": "verify-phone-partial.json",
+   "required": true,
+   "needs_feature": {
+    "ios": "system.keyboard_hide",
+    "android": "system.keyboard_hide"
+   }
+  },
+  {
+   "name": "verify-tin-paper-after-switch",
+   "file": "verify-data-paper-tin.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "verify-selfie-paper",
+   "file": "verify-data-paper-selfie.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "verify-create-review",
+   "file": "verify-create-review.json",
+   "required": true
+  },
+  {
+   "name": "verify-needs-fix",
+   "file": "verify-data-needs-fix.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "verify-fix-card",
+   "file": "verify-fix-card.json",
+   "required": true
+  }
+ ]
+}
