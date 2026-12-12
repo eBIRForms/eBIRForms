@@ -22,7 +22,7 @@
 import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
-import { nextRevealStep, REVEAL_MAX_TRIES } from "./revealPlan";
+import { nextRevealStep, REVEAL_MAX_TRIES, type RevealLastAction } from "./revealPlan";
 import type { SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
 import {
@@ -235,7 +235,7 @@ export function FormPage(props: FormPageProps) {
   });
   async function reveal(row: string | null, part: number, seq: number, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
     updateNear();
-    let asked = false;
+    let lastAction: RevealLastAction = "none";
     let at: number | null = null;
     let scrolls = 0;
     for (let tries = 0; tries < REVEAL_MAX_TRIES; tries++) {
@@ -249,16 +249,17 @@ export function FormPage(props: FormPageProps) {
         hasRef: Boolean(ref),
         hasList: Boolean(list),
         listIndex: row && list ? list.indexOf(row) : -1,
-        askedList: asked,
+        lastAction,
         partTop: tops.cards[part] !== undefined ? tops.column + tops.parts + tops.cards[part] : undefined,
       });
       if (step.kind === "list_scroll") {
         list!.ref.scrollToIndex({ index: step.index, viewOffset: 72, animated: false });
-        asked = true;
+        lastAction = "list_scroll";
         continue;
       }
       if (step.kind === "outer_scroll") {
         scrollRef.scrollTo({ y: step.y, animated: false });
+        lastAction = "outer_scroll";
         continue;
       }
       if (step.kind === "wait" || !ref) continue;

@@ -1,8 +1,9 @@
 import { expect, test } from "nsh/test";
-import { nextRevealStep, REVEAL_MAX_TRIES } from "./revealPlan";
+import { nextRevealStep, REVEAL_MAX_TRIES, type RevealLastAction, type RevealStepAction } from "./revealPlan";
 
 interface SimResult {
   ticks: number;
+  actions: RevealStepAction[];
   listScrolls: number[];
   outerScrolls: number[];
   rowScrolled: boolean;
@@ -14,11 +15,14 @@ function runSimulatedReveal(opts: {
   hasList: boolean;
   listIndex: number;
   partTop: number | undefined;
-  listScrollMaterializes: boolean;
-  outerScrollMaterializes: boolean;
+  onListScroll?: (callNum: number, partInView: boolean) => boolean;
+  onOuterScroll?: (callNum: number) => { partInView: boolean; hasRef: boolean; hasList?: boolean };
 }): SimResult {
   let hasRef = opts.initialHasRef;
-  let askedList = false;
+  let hasList = opts.hasList;
+  let partInView = opts.initialHasRef;
+  let lastAction: RevealLastAction = "none";
+  const actions: RevealStepAction[] = [];
   const listScrolls: number[] = [];
   const outerScrolls: number[] = [];
   let rowScrolled = false;
@@ -30,20 +34,27 @@ function runSimulatedReveal(opts: {
     const step = nextRevealStep({
       hasRow: true,
       hasRef,
-      hasList: opts.hasList,
-      listIndex: opts.listIndex,
-      askedList,
+      hasList,
+      listIndex: hasList ? opts.listIndex : -1,
+      lastAction,
       partTop: opts.partTop,
     });
+    actions.push(step);
     if (step.kind === "list_scroll") {
       listScrolls.push(step.index);
-      askedList = true;
-      if (opts.listScrollMaterializes) hasRef = true;
+      lastAction = "list_scroll";
+      if (opts.onListScroll?.(listScrolls.length, partInView)) hasRef = true;
       continue;
     }
     if (step.kind === "outer_scroll") {
       outerScrolls.push(step.y);
-      if (opts.outerScrollMaterializes) hasRef = true;
+      lastAction = "outer_scroll";
+      const out = opts.onOuterScroll?.(outerScrolls.length);
+      if (out) {
+        partInView = out.partInView;
+        if (out.hasRef) hasRef = true;
+        if (out.hasList !== undefined) hasList = out.hasList;
+      }
       continue;
     }
     if (step.kind === "measure") {
@@ -52,7 +63,7 @@ function runSimulatedReveal(opts: {
       break;
     }
   }
-  return { ticks, listScrolls, outerScrolls, rowScrolled, highlighted };
+  return { ticks, actions, listScrolls, outerScrolls, rowScrolled, highlighted };
 }
 
 test("target already in view: measures immediately with no outer scroll or list scroll", () => {
@@ -61,8 +72,6 @@ test("target already in view: measures immediately with no outer scroll or list 
     hasList: true,
     listIndex: 1,
     partTop: 1850,
-    listScrollMaterializes: true,
-    outerScrollMaterializes: true,
   });
   expect(res.ticks).toBe(1);
   expect(res.listScrolls).toEqual([]);
@@ -77,8 +86,8 @@ test("folded part with unmaterialized list where first scrollToIndex does not mo
     hasList: true,
     listIndex: 1,
     partTop: 2100,
-    listScrollMaterializes: false,
-    outerScrollMaterializes: true,
+    onListScroll: () => false,
+    onOuterScroll: () => ({ partInView: true, hasRef: true }),
   });
   expect(res.listScrolls).toEqual([1]);
   expect(res.outerScrolls).toEqual([2100]);
@@ -87,34 +96,56 @@ test("folded part with unmaterialized list where first scrollToIndex does not mo
   expect(res.ticks).toBe(3);
 });
 
-test("folded part far below with no list yet: outer scroll first, then row scroll and highlight", () => {
-  const res = runSimulatedReveal({
-    initialHasRef: false,
-    hasList: false,
-    listIndex: -1,
-    partTop: 2400,
-    listScrollMaterializes: false,
-    outerScrollMaterializes: true,
-  });
-  expect(res.listScrolls).toEqual([]);
-  expect(res.outerScrolls).toEqual([2400]);
-  expect(res.rowScrolled).toBe(true);
-  expect(res.highlighted).toBe(true);
-  expect(res.ticks).toBe(2);
-});
-
-test("never exceeds the existing tick limit when a row never materializes", () => {
+test("folded part with long list and deep target row (index 60): outer scroll brings part into view, then second list scroll reaches row 60 and highlights it", () => {
   const res = runSimulatedReveal({
     initialHasRef: false,
     hasList: true,
-    listIndex: 1,
+    listIndex: 60,
     partTop: 2100,
-    listScrollMaterializes: false,
-    outerScrollMaterializes: false,
+    // First scrollToIndex fails while part is offscreen; once outer_scroll brings part into view,
+    // only rows 0..10 materialize, so the second scrollToIndex(60) brings row 60 into view.
+    onListScroll: (_call, partInView) => partInView,
+    onOuterScroll: () => ({ partInView: true, hasRef: false }),
+  });
+  expect(res.actions.map((a) => a.kind)).toEqual(["list_scroll", "outer_scroll", "list_scroll", "measure"]);
+  expect(res.listScrolls).toEqual([60, 60]);
+  expect(res.outerScrolls).toEqual([2100]);
+  expect(res.rowScrolled).toBe(true);
+  expect(res.highlighted).toBe(true);
+  expect(res.ticks).toBe(4);
+});
+
+test("folded part far below with no list yet: outer scroll brings part and list, then list scroll reaches deep row and highlights it", () => {
+  const res = runSimulatedReveal({
+    initialHasRef: false,
+    hasList: false,
+    listIndex: 60,
+    partTop: 2400,
+    onListScroll: (_call, partInView) => partInView,
+    onOuterScroll: () => ({ partInView: true, hasRef: false, hasList: true }),
+  });
+  expect(res.actions.map((a) => a.kind)).toEqual(["outer_scroll", "list_scroll", "measure"]);
+  expect(res.outerScrolls).toEqual([2400]);
+  expect(res.listScrolls).toEqual([60]);
+  expect(res.rowScrolled).toBe(true);
+  expect(res.highlighted).toBe(true);
+});
+
+test("never exceeds the tick limit and never issues two outer scrolls in a row without a list ask between when a list exists", () => {
+  const res = runSimulatedReveal({
+    initialHasRef: false,
+    hasList: true,
+    listIndex: 60,
+    partTop: 2100,
+    onListScroll: () => false,
+    onOuterScroll: () => ({ partInView: true, hasRef: false }),
   });
   expect(res.ticks).toBe(REVEAL_MAX_TRIES);
-  expect(res.listScrolls).toEqual([1]);
-  expect(res.outerScrolls.length).toBe(REVEAL_MAX_TRIES - 1);
   expect(res.rowScrolled).toBe(false);
   expect(res.highlighted).toBe(false);
+  for (let i = 1; i < res.actions.length; i++) {
+    expect(res.actions[i - 1].kind === "outer_scroll" && res.actions[i].kind === "outer_scroll").toBe(false);
+  }
+  expect(res.listScrolls.length).toBe(REVEAL_MAX_TRIES / 2);
+  expect(res.outerScrolls.length).toBe(REVEAL_MAX_TRIES / 2);
 });
