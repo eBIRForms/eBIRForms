@@ -1230,10 +1230,11 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     }
 }
 
-/// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands (one
-/// form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the documents that
-/// come with sheets, and `sheet_document_for` is the one gate: the form, then the document.
-const CANVAS_FORMS: &[&str] = &["1702MX", "2551Q"];
+// The forms the preview window's canvases draw: assembled at build time by `nsh/build.rs` from
+// `nsh/canvas-forms/` in sorted order (one file per form, no shared edited line). The window draws
+// on canvases exactly the documents that come with sheets, and `sheet_document_for` is the one
+// gate: the form, then the document.
+include!(concat!(env!("OUT_DIR"), "/canvas_forms.rs"));
 
 /// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
 /// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
@@ -4970,5 +4971,76 @@ mod tests {
                 "the warning carries the folder name, not its home-bearing path: {warning}"
             );
         }
+    }
+
+    #[test]
+    fn canvas_forms_matches_directory_and_is_valid_sorted() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("canvas-forms");
+        let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+        on_disk.sort();
+        let compiled: Vec<String> = CANVAS_FORMS.iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(
+            compiled, on_disk,
+            "generated CANVAS_FORMS must match nsh/canvas-forms/ exactly"
+        );
+        for pair in CANVAS_FORMS.windows(2) {
+            assert!(
+                pair[0] < pair[1],
+                "CANVAS_FORMS must be strictly sorted with no duplicates: {:?} >= {:?}",
+                pair[0],
+                pair[1]
+            );
+        }
+        for &form in CANVAS_FORMS {
+            assert!(
+                bir_app_api::print_slug_for(form).is_some(),
+                "unknown form code in nsh/canvas-forms/: {form}"
+            );
+        }
+    }
+
+    #[test]
+    fn canvas_forms_every_entry_has_a_frozen_sheet_and_is_subset_of_frozen_forms() {
+        let schema_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../forms/forms-schema.json");
+        let raw = std::fs::read_to_string(&schema_path).unwrap();
+        let entries: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
+        let mut frozen_forms: Vec<String> = entries
+            .iter()
+            .filter_map(|v| v.get("c").and_then(|c| c.as_str()))
+            .filter(|code| bir_app_api::print_slug_for(code).is_some())
+            .map(str::to_owned)
+            .collect();
+        frozen_forms.sort();
+        frozen_forms.dedup();
+        assert!(
+            !frozen_forms.is_empty(),
+            "forms/forms-schema.json must list forms with frozen sheets"
+        );
+        for &form in CANVAS_FORMS {
+            let slug = bir_app_api::print_slug_for(form)
+                .unwrap_or_else(|| panic!("{form} has no frozen print slug"));
+            assert!(
+                !bir_print::frozen_html::cell_writer_map(slug).is_empty(),
+                "{form} ({slug}) has an empty frozen writer map"
+            );
+            assert!(
+                frozen_forms.binary_search(&form.to_owned()).is_ok(),
+                "{form} is not in the frozen-sheet form set"
+            );
+        }
+        // Subset invariant while form ports land in parallel (no shared edited remaining-count line).
+        // The final cleanup PR flips this to `assert_eq!(CANVAS_FORMS.len(), frozen_forms.len())`.
+        let remaining = frozen_forms.len().checked_sub(CANVAS_FORMS.len());
+        assert!(
+            remaining.is_some(),
+            "CANVAS_FORMS ({}) cannot exceed frozen forms ({})",
+            CANVAS_FORMS.len(),
+            frozen_forms.len()
+        );
     }
 }
