@@ -1,0 +1,120 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-2553-guide",
+  "fingerprint": "fnv1a64:b1d0fd5553967a23",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 122
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 418
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "press-sheets",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2329
+    },
+    {
+      "id": "lit-sheets",
+      "ok": true,
+      "elapsed_ms": 355,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r2553-evidence\\04-guide-2553\\005-lit-sheets.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-lob",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4949
+    },
+    {
+      "id": "lit-lob",
+      "ok": true,
+      "elapsed_ms": 422,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r2553-evidence\\04-guide-2553\\007-lit-lob.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-treaty",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4827
+    },
+    {
+      "id": "lit-treaty",
+      "ok": true,
+      "elapsed_ms": 386,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r2553-evidence\\04-guide-2553\\009-lit-treaty.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-20b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4901
+    },
+    {
+      "id": "lit-20b",
+      "ok": true,
+      "elapsed_ms": 474,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r2553-evidence\\04-guide-2553\\011-lit-20b.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2924
+    },
+    {
+      "id": "after-off",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "no-box-after",
+      "ok": true,
+      "elapsed_ms": 155
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r2553-evidence\\04-guide-2553\\005-lit-sheets.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r2553-evidence\\04-guide-2553\\007-lit-lob.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r2553-evidence\\04-guide-2553\\009-lit-treaty.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r2553-evidence\\04-guide-2553\\011-lit-20b.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 22278
+}
