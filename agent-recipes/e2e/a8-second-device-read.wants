@@ -1,6 +1,0 @@
-# A8 second device: the account's details are on the profile with nothing typed on this device. The sync line already
-# read "Saved" (a8-open-profile): a fresh device that queued a write of its own would read "Waiting" instead.
-assert tp-read-registered_address --visible --screenshot
-assert tp-read-zip_code --visible --screenshot
-assert tp-account-sync-saved --visible
-assert tp-account-sync-waiting --absent
