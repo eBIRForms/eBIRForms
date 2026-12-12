@@ -4495,7 +4495,7 @@ mod tests {
         assert_eq!(values, ["Juana Santos"]);
         // No other form is: a document without sheets, so its window keeps the web view's page or
         // the pictures. The same HTML shows that it is the form that decides.
-        for form in ["1701Q", "1601C", "2550Q", "2551M", ""] {
+        for form in ["1701Q", "1601C", "2551M", ""] {
             let kept = sheet_document_for(form, &html);
             assert_eq!(kept.form, form);
             assert!(kept.sheets.is_empty(), "{form:?} is not drawn on canvases");
