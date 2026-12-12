@@ -155,25 +155,31 @@ function AccountSyncLine() {
           </Text>
         </If>
         <Each of={merges()}>
-          {([field, entry]) => (
-            <View class="w-full flex-row flex-wrap items-center gap-2">
-              <Text testID={`tp-account-merge-${field}`} variant="meta" tone="fg2" class="min-w-0 flex-1">
-                {entry.kept
-                  ? `Your account kept ${label(field)} as ${entry.kept}.${entry.dropped ? ` You typed ${entry.dropped}.` : ""}`
-                  : `Your account cleared ${label(field)}.${entry.dropped ? ` You typed ${entry.dropped}.` : ""}`}
-              </Text>
-              <If when={entry.dropped}>
-                <AppButton size="sm" testID={`tp-account-merge-use-mine-${field}`} label="Use what you typed" onPress={() => putBack(field)} />
-              </If>
-            </View>
-          )}
+          {(pair) => {
+            const [field, entry] = pair();
+            return (
+              <View class="w-full flex-row flex-wrap items-center gap-2">
+                <Text testID={`tp-account-merge-${field}`} variant="meta" tone="fg2" class="min-w-0 flex-1">
+                  {entry.kept
+                    ? `Your account kept ${label(field)} as ${entry.kept}.${entry.dropped ? ` You typed ${entry.dropped}.` : ""}`
+                    : `Your account cleared ${label(field)}.${entry.dropped ? ` You typed ${entry.dropped}.` : ""}`}
+                </Text>
+                <If when={entry.dropped}>
+                  <AppButton size="sm" testID={`tp-account-merge-use-mine-${field}`} label="Use what you typed" onPress={() => putBack(field)} />
+                </If>
+              </View>
+            );
+          }}
         </Each>
         <Each of={refusals()}>
-          {([field, entry]) => (
-            <Text testID={`tp-account-refused-${field}`} variant="meta" tone="warning" class="w-full">
-              {`Not saved to your account. ${entry.reason ?? ""}`}
-            </Text>
-          )}
+          {(pair) => {
+            const [field, entry] = pair();
+            return (
+              <Text testID={`tp-account-refused-${field}`} variant="meta" tone="warning" class="w-full">
+                {`Not saved to your account. ${entry.reason ?? ""}`}
+              </Text>
+            );
+          }}
         </Each>
       </View>
     </If>

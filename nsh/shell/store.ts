@@ -35,6 +35,18 @@ export const SAVED_RETURNS_KEY = "saved_returns";
 export const QUEUE_FUNCTIONS: ReadonlySet<string> = new Set(["queue_form_draft", "cancel_queued", "screen_form_queue", "screen_form_cancel_queue", "resolve_unknown_send"]);
 /** How long after a queue or a cancel-queue the lists are read again (and they are read at once as well). */
 export const QUEUE_REREAD_MS = [1000, 3000, 10_000] as const;
+/** The host functions that save a profile: the details drain writes to the account behind the app's back within a second or two, and nothing tells the app, so after one of these the details lines are read again at once and then at each of QUEUE_REREAD_MS. */
+export const DETAILS_WRITE_FUNCTIONS: ReadonlySet<string> = new Set([
+  "create_taxpayer",
+  "update_taxpayer",
+  "create_branch",
+  "update_branch",
+  "set_year_facts",
+  "profile_details_merge_apply",
+]);
+/** What the details drain changes behind the app's back: how one profile's details stand with the Buwiz account. */
+export const DETAILS_KEYS = /^details:/;
+
 /** What the worker changes behind the app's back: the returns lists, their deadlines and yearly form rows, the jobs, the drafts count, the as-needed forms. */
 export const WORKER_KEYS = /^(returns:|deadlines|forms:|jobs$|saved_returns$|as_needed:)/;
 /**
@@ -192,6 +204,25 @@ function rereadSoon(): void {
   queueRereads = QUEUE_REREAD_MS.map((ms) => setTimeout(rereadWorkerLists, ms));
 }
 
+/** The pending re-reads of the details lines after a profile save. */
+let detailsRereads: ReturnType<typeof setTimeout>[] = [];
+
+function rereadDetailsLines(): void {
+  store.forgetWhere(DETAILS_KEYS);
+}
+
+function cancelDetailsRereads(): void {
+  for (const timer of detailsRereads) clearTimeout(timer);
+  detailsRereads = [];
+}
+
+/** After a profile save the drain answers the account within a second or two: read the details lines now and again after each of QUEUE_REREAD_MS. */
+function rereadDetailsSoon(): void {
+  cancelDetailsRereads();
+  rereadDetailsLines();
+  detailsRereads = QUEUE_REREAD_MS.map((ms) => setTimeout(rereadDetailsLines, ms));
+}
+
 /** The index could not be built (or came back empty): [] until the retry is due, which waits twice as long each time in a row (2 s, 4 s ... a minute). */
 function formIndexFailed(error: unknown): void {
   const text = String(error);
@@ -242,6 +273,7 @@ export const store = {
       for (const key of [...entries.keys()]) forget(key);
     });
     if (written !== undefined && QUEUE_FUNCTIONS.has(written)) rereadSoon();
+    if (written !== undefined && DETAILS_WRITE_FUNCTIONS.has(written)) rereadDetailsSoon();
   },
   /** A return was queued or taken out of the queue (by a path that does not go through write()): read the lists now and again after 1 s, 3 s and 10 s. */
   afterQueueChange(): void {
@@ -289,6 +321,7 @@ export const store = {
     } finally {
       store.forgetWhere(touches);
       if (QUEUE_FUNCTIONS.has(name)) rereadSoon();
+      if (DETAILS_WRITE_FUNCTIONS.has(name)) rereadDetailsSoon();
     }
   },
   /** write() for a host function that answers a promise: drops the cache once it settles. */
