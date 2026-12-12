@@ -18,6 +18,13 @@
  },
  "recipes": [
   {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
    "name": "setup-start",
    "file": "setup-start.wants",
    "required": true
@@ -52,7 +59,6 @@
    "name": "tax-year",
    "file": "tax-year.wants",
    "linux": "tax-year-narrow.wants",
-   "android": "tax-year-android.json",
    "required": true,
    "phone": "tax-year-narrow.wants"
   },

@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "name": "store-orientation",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "quiet",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "exists": false
+  }
+ ]
+}

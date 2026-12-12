@@ -1,10 +1,13 @@
 {
  "v": 1,
- "description": "App Store screenshot capture on a seeded scratch device: mock sign-in, invented taxpayer, a filled 2551Q, home, form library, totals, print preview, profile and settings. iPhone and iPad use the phone layout.",
+ "description": "App Store screenshot capture on a seeded scratch device: mock sign-in, invented taxpayer, a filled 2551Q, home, form library, totals, print preview, profile and settings. iPhone and iPad use the phone layout; iOS also captures a landscape home shot.",
+ "launch_env": {
+  "BIR_PRINT_PREVIEW_SIZE": "1440x900"
+ },
  "params": {
   "tin": "11111111400000",
-  "name": "STORE DEMO TAXPAYER",
-  "address": "1 INVENTED ST",
+  "name": "Sampaguita Trading (Sample)",
+  "address": "1 Sample Street",
   "zip": "1000",
   "rdo": "040",
   "year": "2026",
@@ -15,15 +18,26 @@
   "start_option": "new-tp-start-opt-none",
   "birth": "01/15/1990",
   "amount_shown": "1,234.56",
-  "bstart": "01/01/2020"
+  "bstart": "10/01/2026",
+  "quarter": "4",
+  "period_shown": "December 2026",
+  "total_tax_shown": "Total Tax Due: 4,500.00"
  },
  "recipes": [
   {
+   "name": "store-orientation-start",
+   "required": true,
+   "observe": true,
+   "ios": "store-orientation.json",
+   "rotate": "portrait"
+  },
+  {
    "name": "store-sign-in",
-   "file": "store-sign-in-mock.json",
    "sign_in": true,
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "desktop": "store-sign-in-mock-desktop.json",
+   "phone": "store-sign-in-mock.json"
   },
   {
    "name": "setup-start",
@@ -55,29 +69,56 @@
    "name": "tax-year",
    "file": "tax-year.wants",
    "linux": "tax-year-narrow.wants",
-   "android": "tax-year-android.json",
    "required": true,
    "phone": "tax-year-narrow.wants"
   },
   {
-   "name": "open-2551q",
-   "desktop": "open-2551q.wants",
-   "windows": "open-2551q-windows.wants",
-   "linux": "open-2551q-phone.wants",
-   "phone": "open-2551q-phone.wants",
+   "name": "store-seed-forms",
+   "file": "store-seed-forms.json",
    "required": true
   },
   {
-   "name": "money-boxes",
-   "desktop": "store-money-phone.json",
-   "phone": "store-money-phone.json",
-   "needs_cli": "0.4.1"
+   "name": "store-seed-facts",
+   "file": "store-seed-facts.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "open-2551q",
+   "required": true,
+   "linux": "store-open-2551q-phone.wants",
+   "phone": "store-open-2551q-phone.wants",
+   "desktop": "store-open-2551q.wants"
   },
   {
    "name": "store-capture",
    "phone": "store-capture-phone.json",
    "required": true,
-   "macos": "store-capture-desktop.json"
+   "macos": "store-capture-desktop.json",
+   "android": "store-capture-android.json"
+  },
+  {
+   "name": "store-print-close",
+   "required": true,
+   "plane": "data",
+   "ios": "store-print-close.json"
+  },
+  {
+   "name": "store-capture-after-print",
+   "required": true,
+   "ios": "store-capture-phone-after-print.json"
+  },
+  {
+   "name": "store-capture-landscape",
+   "required": true,
+   "ios": "store-capture-phone-landscape.json",
+   "rotate": "landscape"
+  },
+  {
+   "name": "store-orientation-finish",
+   "required": true,
+   "ios": "store-orientation.json",
+   "rotate": "portrait"
   }
  ]
 }

@@ -101,9 +101,11 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         for workflow, job in ((self.workflow, "release"), (self.macos_workflow, "publish")):
             publish = self.job(job, workflow)
             self.assertIn("secrets.NSH_UPDATE_KEY", publish)
-            self.assertIn("hexuria/nsh", publish)
-            self.assertIn("88cc9f247be48ced75e5146843efcff13b8dcb67", publish)
+            self.assertIn("./.github/actions/kit-pins", publish)
+            self.assertIn("${{ steps.kit-pins.outputs.kit_repository }}", publish)
+            self.assertIn("${{ steps.kit-pins.outputs.kit_ref }}", publish)
             self.assertIn("cargo install --locked --path", publish)
+            self.assertNotIn("c47f05efb2aa2f3f8e6028400a51a060d24e16a6", publish)
         # The NSH app reads forms/: a change there runs its type check and tests (scripts/ci_plan.py decides for
         # both ci.yml and nsh.yml).
         plan = (REPOSITORY_ROOT / "scripts/ci_plan.py").read_text()
@@ -333,6 +335,16 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
             macos.index("- name: Check the macOS archives against STORE_GMAIL"),
         )
 
+    def test_linux_arm64_runner_build_uses_parallel_thin_lto(self) -> None:
+        script = self.linux_build_script
+        self.assertIn('if [ "$ARCH" = arm64 ]; then', script)
+        self.assertIn('CARGO_PROFILE_RUNNER_LTO:-thin', script)
+        self.assertIn('CARGO_PROFILE_RUNNER_CODEGEN_UNITS:-4', script)
+        self.assertLess(
+            script.index('CARGO_PROFILE_RUNNER_LTO'),
+            script.index('nsh package --target linux'),
+        )
+
     def test_the_store_msix_gets_the_google_client_only_with_store_gmail(self) -> None:
         store = self.job("build-windows-store")
         self.assertIn("uses: ./.github/workflows/release-windows.yml", store)
@@ -427,9 +439,10 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertIn('"linux": {"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu"}', plan)
         self.assertIn('"windows": {"os": "windows-latest", "target": "x86_64-pc-windows-msvc"}', plan)
         self.assertEqual(
-            check.count("cargo install just --version 1.45.0 --locked"),
+            check.count('install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"'),
             1,
         )
+        self.assertEqual(check.count("Install-PinnedPrebuiltTool 'just' $version"), 1)
         self.assertEqual(check.count("run: just --summary"), 1)
         just_install = re.search(
             r"(?ms)^    - name: Install just\n(.*?)(?=^    - |\Z)",
@@ -464,6 +477,26 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertNotIn("secrets: inherit", setup)
         self.assertIn("needs.changes.outputs.installer", setup)
         self.assertNotIn("check_pe_stack_reserve.py", check)
+
+    def test_workflows_never_compile_just_or_gpui_agent_cli(self) -> None:
+        compiled = []
+        for path in sorted((REPOSITORY_ROOT / ".github/workflows").glob("*.yml")):
+            for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if re.search(r"\bcargo\s+install\b", line) and re.search(
+                    r"\b(?:just|gpui-agent-cli)\b", line
+                ):
+                    compiled.append(f"{path.name}:{line_number}: {line.strip()}")
+        self.assertEqual(compiled, [])
+
+        nsh = (REPOSITORY_ROOT / ".github/workflows/nsh.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            'install_pinned_prebuilt_tool gpui-agent-cli "$(prebuilt_pin GPUI_AGENT_CLI_VERSION)"',
+            nsh,
+        )
+        self.assertIn(
+            'install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"',
+            nsh,
+        )
 
     def test_no_store_build_passes_a_dev_or_agent_feature(self) -> None:
         # #556 box 3 (a)+(b): nothing in a store/release build path may compile in a `dev` or `agent`

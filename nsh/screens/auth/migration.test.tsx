@@ -92,6 +92,14 @@ test("computer login calls the legacy unlock verb once and finishes the page", a
   expect(app.shows("id:legacy-unlock")).toBe(false);
 }, 30_000);
 
+test("Not now on the legacy unlock calls the dismissal verb and finishes the page", async () => {
+  const app = await open(DEMO, { width: 1440, height: 900, platform: "macos", host: { params: { page: "unlock", computer: true } } });
+  await app.waitFor("id:legacy-unlock-not-now");
+  await app.press("id:legacy-unlock-not-now");
+  await app.waitFor("text:legacy calls: not_now; migration page: none", { timeout: 5000 });
+  expect(app.shows("id:legacy-unlock")).toBe(false);
+}, 30_000);
+
 test("the older-data move result line reports restored, kept and skipped counts", () => {
   expect(moveCountsSentence({ restored: 2, kept: 1, skipped: 3 })).toBe(
     "Restored 2 items. Kept 1 item already in this account. Skipped 3 items.",

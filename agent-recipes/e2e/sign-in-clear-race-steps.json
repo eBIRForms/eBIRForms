@@ -9,10 +9,10 @@
   {"id": "s4", "op": "click", "target": "gate-continue"},
   {"id": "s5", "op": "wait_until", "target": "gate-code-boxes", "timeout_ms": 20000},
   {"id": "s6", "op": "type", "target": "gate-code-boxes", "text": "${code_2}22"},
-  {"id": "s7", "op": "wait_until", "target": "gate-code-said", "name": "That code is not right. 4 tries left.", "timeout_ms": 20000, "screenshot": true},
+  {"id": "s7", "op": "wait_until", "target": "gate-code-said", "name": "That code is not right. 4 tries left.", "timeout_ms": 20000},
   {"id": "s8", "op": "key", "target": "gate-code-boxes", "key": "Backspace"},
   {"id": "s8b", "op": "key", "target": "gate-code-boxes", "key": "Backspace"},
   {"id": "s9", "op": "type", "target": "gate-code-boxes", "text": "$code_1"},
-  {"id": "s10", "op": "wait_until", "target": "set-pin-page", "timeout_ms": 20000, "screenshot": true}
+  {"id": "s10", "op": "wait_until", "target": "set-pin-page", "timeout_ms": 20000}
  ]
 }

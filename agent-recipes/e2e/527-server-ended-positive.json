@@ -13,6 +13,7 @@
     "zip": "1000",
     "rdo": "040",
     "start_option": "new-tp-start-opt-none",
+    "tin_root": "111111114",
     "year": "2026"
   },
   "recipes": [
@@ -31,6 +32,7 @@
     {
       "name": "sign-up",
       "desktop": "sign-up.wants",
+      "linux": "sign-up-linux.wants",
       "required": true,
       "resolve": {
         "tin_field": {
@@ -47,6 +49,7 @@
     {
       "name": "tax-year",
       "file": "tax-year.wants",
+      "linux": "tax-year-narrow.wants",
       "required": true,
       "phone": "tax-year-narrow.wants"
     },
@@ -59,12 +62,19 @@
     {
       "name": "open-2551q",
       "desktop": "open-2551q.wants",
+      "linux": "open-2551q-phone.wants",
       "required": true,
       "phone": "open-2551q-phone.wants"
     },
     {
       "name": "prepare-queue",
       "desktop": "queue-desktop.json",
+      "linux": "queue-linux.json",
+      "may_scroll": {
+        "linux": [
+          "s19"
+        ]
+      },
       "required": true,
       "phone": "queue-phone.json"
     },

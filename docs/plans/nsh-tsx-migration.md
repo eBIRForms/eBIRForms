@@ -165,8 +165,8 @@ Unix milliseconds and warns on rejection. Producers should atomically rename
 a completed file into place rather than race a partially written command.
 
 The shell dispatches only `lock` to `app.lockApp()` and `logout` to
-`app.logOut()`: the same handlers as Ctrl+L and local Settings Sign out. The
-mailbox adds no Activity/focus operations. Existing print revocation/disposal
+`app.logOut()`: owner sessions lock behind the owner proof; client sessions
+return to the owner-PIN path. The mailbox adds no Activity/focus operations. Existing print revocation/disposal
 above is unchanged, including its Activity navigation to dismiss an unsubmitted
 system preview; the mailbox itself does not first bring the app forward.
 

@@ -1,5 +1,5 @@
 // Buttons and navigation rows, each on nsh/base's Button (presses, keyboard focus, disabled, selected, the role).
-import type { JSX } from "nsh";
+import type { JSX, ViewRef } from "nsh";
 import { View } from "nsh";
 import { Button } from "nsh/base";
 import type { IconName } from "./icons";
@@ -44,6 +44,8 @@ export interface AppButtonProps {
   /** What screen readers say, when the label is not enough. */
   accessibilityLabel?: string;
   testID?: string;
+  /** Receives the button once mounted, for a dialog to put its default choice on the keyboard. */
+  focusRef?: (ref: ViewRef) => void;
   onPress?: () => void;
 }
 
@@ -64,6 +66,7 @@ export function AppButton(props: AppButtonProps) {
   return (
     <Button
       testID={props.testID}
+      ref={props.focusRef}
       class={cls()}
       disabled={props.disabled}
       selected={props.selected}

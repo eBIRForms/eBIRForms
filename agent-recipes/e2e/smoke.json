@@ -54,7 +54,6 @@
    "name": "tax-year",
    "file": "tax-year.wants",
    "linux": "tax-year-narrow.wants",
-   "android": "tax-year-android.json",
    "required": true,
    "phone": "tax-year-narrow.wants"
   },
@@ -85,6 +84,9 @@
    "phone": "money-boxes-paced-phone.json",
    "needs_cli": "0.4.1",
    "may_scroll": {
+    "desktop": [
+     "s5"
+    ],
     "phone": [
      "s1",
      "s14",
@@ -160,6 +162,14 @@
    "phone": "queue-phone.json",
    "linux": "queue-linux.json",
    "send_needs_cli": "0.4.1",
+   "may_scroll": {
+    "linux": [
+     "eoptn"
+    ]
+   },
+   "may_scroll_reason": {
+    "linux": "eoptn may scroll because the narrow Linux form places the exempt-rate choice below the 844 px viewport; eoptv proves the choice is selected"
+   },
    "send_variants": {
     "windows": "queue-after-send-windows.wants",
     "desktop": "queue-after-send-desktop.json",
@@ -177,7 +187,10 @@
   },
   {
    "name": "sign-out",
-   "needs_accounts": "mock",
+   "needs_accounts": [
+    "mock",
+    "test"
+   ],
    "desktop": "sign-out-mock-desktop.wants",
    "linux": "sign-out-mock-phone.wants",
    "phone": "sign-out-mock-phone.wants"

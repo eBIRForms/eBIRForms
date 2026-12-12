@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "name": "linux-enable-client-handoff",
+  "name": "macos-enable-client-handoff",
   "params": [
     "pin"
   ],

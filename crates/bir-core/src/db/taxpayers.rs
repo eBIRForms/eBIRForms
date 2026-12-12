@@ -1872,6 +1872,107 @@ impl Database {
         self.set_taxpayer_credential(tin_root, "pin_hash", pin_hash)
     }
 
+    /// The owner-mediated client-PIN write, in one room-database commit: the exact branch TIN
+    /// resolves to its nine-digit root, client handoff must still be on, the solo owner and the
+    /// reserved help-desk root are refused, stale branch copies are cleared, and a client sign-in
+    /// record naming this root is removed. Answers the root written.
+    pub fn write_client_pin_hash_for_profile(
+        &self,
+        tin: &str,
+        pin_hash: Option<&str>,
+        still_current: impl FnOnce() -> bool,
+    ) -> Result<String> {
+        let tx = self.conn.unchecked_transaction()?;
+        let root = tx
+            .query_row(
+                "SELECT substr(tin, 1, 9) FROM profiles WHERE tin = ?1",
+                [tin],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .ok_or_else(|| TaxProfileError::NotFound(format!("No tax profile with TIN {tin}")))?;
+        reject_reserved_tin_root(&root)?;
+        let handoff = tx
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'client_handoff'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        if handoff.as_deref() != Some("1") {
+            return Err(TaxProfileError::Invalid(
+                "Turn client sign-in on before setting a client PIN.".into(),
+            ));
+        }
+        let solo_root = tx
+            .query_row(
+                "SELECT admin.value FROM settings mode
+                 JOIN settings admin ON admin.key = 'admin_tin_root'
+                 WHERE mode.key = 'access_mode' AND mode.value = 'solo'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        if solo_root.as_deref() == Some(root.as_str()) {
+            return Err(TaxProfileError::Invalid(
+                "This taxpayer is the owner account; the owner PIN is the device lock.".into(),
+            ));
+        }
+        let signed_in_root = tx
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'taxpayer_sign_in_tin_root'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        if signed_in_root.is_some()
+            && signed_in_root.as_deref() != Some(root.as_str())
+            && signed_in_root != solo_root
+        {
+            return Err(TaxProfileError::Invalid(
+                "A client cannot use this part. Sign in as the owner or the help desk admin."
+                    .into(),
+            ));
+        }
+        let taxpayer_exists = tx
+            .query_row(
+                "SELECT 1 FROM taxpayers WHERE tin_root = ?1",
+                [&root],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if !taxpayer_exists {
+            return Err(TaxProfileError::NotFound(format!(
+                "No taxpayer with TIN {}",
+                format_tin_root(&root)
+            )));
+        }
+        tx.execute(
+            "UPDATE taxpayers SET pin_hash = ?2, updated_at = datetime('now') WHERE tin_root = ?1",
+            params![root, pin_hash],
+        )?;
+        tx.execute(
+            "UPDATE profiles
+             SET data_json = json_set(data_json, '$.profile_pin_hash', NULL)
+             WHERE length(tin) >= 9 AND substr(tin, 1, 9) = ?1 AND json_valid(data_json)
+               AND json_type(data_json, '$.profile_pin_hash') <> 'null'",
+            params![root],
+        )?;
+        tx.execute(
+            "DELETE FROM settings WHERE key = 'taxpayer_sign_in_tin_root' AND value = ?1",
+            params![root],
+        )?;
+        if !still_current() {
+            return Err(TaxProfileError::Invalid(
+                "This device was locked before the client PIN was saved. Unlock it and try again."
+                    .into(),
+            ));
+        }
+        tx.commit()?;
+        Ok(root)
+    }
+
     /// The client-PIN rehash (accounts-and-lock PLAN §B.1): the stored PIN `matched` (the old SHA-256 value a PIN
     /// just matched) is replaced by `phc` in `taxpayers.pin_hash`, and the branch copies of the root
     /// (`profiles.profile_pin_hash`) are cleared. `matched` is either the taxpayer's own value or, while the taxpayer

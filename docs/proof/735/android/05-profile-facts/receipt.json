@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "profile-facts",
+  "fingerprint": "fnv1a64:1b03ab32e21bbd3a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 33,
+      "result": {
+        "created": false,
+        "name": "E2E SMOKE TAXPAYER",
+        "status": "ok",
+        "tin": "11111111400000"
+      }
+    }
+  ],
+  "elapsed_ms": 33
+}

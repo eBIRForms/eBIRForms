@@ -23,7 +23,7 @@ test("desktop shell: owner lock then Client sign-in shows the TIN PIN page and i
   expect(app.shows("id:gate-start")).toBe(false);
 }, 30_000);
 
-test("desktop shell: Log out with client hand-off on shows the TIN PIN page and it stays", async () => {
+test("desktop shell: owner Log out with client hand-off on locks the app and it stays", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...OWNER_ROOM, adminPin: "1234" } } });
   await app.waitFor("id:sign-in", { timeout: 5000 });
   await app.type("id:auth-tin", "000123453");
@@ -33,11 +33,11 @@ test("desktop shell: Log out with client hand-off on shows the TIN PIN page and 
   await app.press("id:account-row");
   await app.waitFor("id:menu-logout", { timeout: 5000 });
   await app.press("id:menu-logout");
-  await app.waitFor("id:sign-in", { timeout: 5000 });
-  expect(app.shows("id:auth-tin")).toBe(true);
-  expect(app.shows("id:gate-start")).toBe(false);
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:owner-lock-pin")).toBe(true);
+  expect(app.shows("id:sign-in")).toBe(false);
   await app.wait(600);
-  expect(app.shows("id:sign-in")).toBe(true);
-  expect(app.shows("id:auth-tin")).toBe(true);
-  expect(app.shows("id:gate-start")).toBe(false);
+  expect(app.shows("id:owner-lock-page")).toBe(true);
+  expect(app.shows("id:owner-lock-pin")).toBe(true);
+  expect(app.shows("id:sign-in")).toBe(false);
 }, 30_000);

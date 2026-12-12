@@ -10,6 +10,8 @@ export interface Preview {
   title: string;
   /** The file URL the web view loads. */
   url: string;
+  /** The sheet's document, with the first open: the web view shows it as its page (a `file:` URL is never granted to a web view where capabilities are enforced, as in development). */
+  html: string;
   /** How many documents it has shown; the script of the last one is `script`. */
   revision: number;
   /** Brings the open page to the newest document (empty until the first change after opening). */
@@ -43,6 +45,7 @@ export const previews = {
         key: event.key,
         title: windowTitle ?? now[event.key]?.title ?? event.title,
         url: event.url,
+        html: event.html || now[event.key]?.html || "",
         revision: event.revision,
         script: event.kind === "update" ? event.script : (now[event.key]?.script ?? ""),
         pages: event.pages,

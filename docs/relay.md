@@ -171,7 +171,7 @@ the first native Door call. Restart the app after changing it.
 An opted-in Android dev build with the exact configured value `EBIR_TEST_ENV=1`
 also polls `<engine data_dir>/dev-command` every 500 ms, even with the ordinary
 shell polls disabled or Android PrintActivity in front. Commands are `lock`
-(the existing Ctrl+L handler) and `logout` (local Settings Sign out); the file is
+(the existing Ctrl+L handler) and `logout` (the app's owner-lock/client-return-to-owner-PIN logout path); the file is
 deleted before dispatch. Unknown commands are consumed, rejected and logged.
 No mailbox timer starts on desktop or when either gate is off.
 

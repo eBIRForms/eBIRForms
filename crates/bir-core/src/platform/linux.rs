@@ -9,6 +9,12 @@ use std::path::PathBuf;
 /// Uses `$HOME/.taxman-ebir` following XDG-compatible conventions.
 #[cfg(feature = "sqlcipher")]
 pub(super) fn data_dir_path() -> Option<PathBuf> {
+    sqlcipher_data_dir_path()
+}
+
+/// The data folder of the SQLCipher app (0.1.x): `$HOME/.taxman-ebir`. The plain build only reads the earlier
+/// database there ([`crate::sqlcipher_import`]), never writes it.
+pub(super) fn sqlcipher_data_dir_path() -> Option<PathBuf> {
     crate::test_env::var_os("HOME").map(|home| PathBuf::from(home).join(".taxman-ebir"))
 }
 

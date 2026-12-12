@@ -1,7 +1,7 @@
 {
   "name": "eBIRForms",
   "id": "dev.goldcoders.bir",
-  "version": "0.2.1",
+  "version": "1.0.1",
   "build": 27,
   "rust": ".",
   "icon": {
@@ -13,6 +13,23 @@
     "ios": "../assets/ios/icon-1024.png"
   },
   "singleInstance": true,
+  "capabilities": {
+    "windows": true,
+    "application": true,
+    "clipboard": true,
+    "notifications": true,
+    "openUrl": true,
+    "picker": true,
+    "process": {
+      "env": [
+        "BIR_PRINT_PREVIEW_SIZE",
+        "BIR_SHELL_POLL",
+        "BIR_SHELL_START",
+        "NODE_ENV"
+      ]
+    },
+    "webview": {}
+  },
   "macos": {
     "infoPlist": {
       "NSLocalNetworkUsageDescription": "eBIRForms connects to a device on your local network only if you enter one as the mail server for receipt tracking.",
@@ -29,7 +46,8 @@
       "UIDeviceFamily": [
         1,
         2
-      ]
+      ],
+      "NSCameraUsageDescription": "eBIRForms uses the camera only when you take a photo of your TIN ID, a government ID, Form 2303 or a selfie to send for verification."
     },
     "launchScreen": {
       "background": {
@@ -40,7 +58,14 @@
   },
   "android": {
     "targetSdk": 36,
-    "allowBackup": false
+    "allowBackup": false,
+    "launchScreen": {
+      "background": {
+        "light": "#f4f4f6",
+        "dark": "#0e0e10"
+      },
+      "image": "../assets/icon.png"
+    }
   },
   "updater": {
     "github": "eBIRForms/eBIRForms",
@@ -96,6 +121,20 @@
       "content": 640,
       "partnav": 760,
       "docked": 860
+    }
+  },
+  "dependencies": {
+    "nsh-global-menu": {
+      "path": "modules/global-menu",
+      "targets": [
+        "linux"
+      ]
+    },
+    "nsh-extra": {
+      "version": "^0.8.1",
+      "features": [
+        "camera"
+      ]
     }
   }
 }

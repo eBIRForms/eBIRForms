@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "iPhone #988 switcher-privacy setup for the print-preview state. The recipe drives sign-in, taxpayer creation, a filled 2551Q and stops with the native print preview open. The app-switcher photograph itself is taken with the Simulator menu and simctl because the pinned iOS host does not expose system.background/system.foreground (hexuria/nsh-gpui-agent#52).",
+ "description": "iPhone #988 switcher-privacy setup for the print-preview state. The recipe drives sign-in, taxpayer creation, a filled 2551Q and ends by asserting the test marker that exists only while the native print preview is open. It proves only that open-overlay precondition, not the app-switcher picture. The app-switcher photograph itself is external because the pinned iOS host does not expose system.background/system.foreground (hexuria/nsh-gpui-agent#52).",
  "params": {
   "tin": "11111111400000",
   "name": "E2E SMOKE TAXPAYER",

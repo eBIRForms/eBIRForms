@@ -84,6 +84,7 @@ pub mod official_xml;
 pub mod owner_lock;
 pub mod penalties;
 pub mod pin;
+pub mod pin_reset;
 pub mod platform;
 mod private_temp;
 pub mod profile;
@@ -97,6 +98,7 @@ pub mod safe_fs;
 pub mod schema;
 pub mod send_in_flight;
 pub mod session_epoch;
+pub mod sqlcipher_import;
 pub mod tax_profile;
 #[cfg(test)]
 pub(crate) mod test_logs;

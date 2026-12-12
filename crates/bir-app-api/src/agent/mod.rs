@@ -1008,9 +1008,12 @@ mod tests {
     }
 }
 
+/// How long after a request the host still treats the mailbox as busy.
+pub(crate) const DRAIN_BUSY_WINDOW: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// How long a host waits between mailbox drains, given the time since the
 /// last request (`None` before the first one): 1 ms while a client is sending
-/// requests back to back, `idle` once it has been quiet for 500 ms.
+/// requests back to back, `idle` once it has been quiet for [`DRAIN_BUSY_WINDOW`].
 ///
 /// Only the wait between drains changes: requests are still taken and
 /// answered in arrival order on the one thread that owns the database (and,
@@ -1019,9 +1022,8 @@ pub fn drain_interval(
     since_last_request: Option<std::time::Duration>,
     idle: std::time::Duration,
 ) -> std::time::Duration {
-    const BUSY_WINDOW: std::time::Duration = std::time::Duration::from_millis(500);
     match since_last_request {
-        Some(elapsed) if elapsed < BUSY_WINDOW => std::time::Duration::from_millis(1),
+        Some(elapsed) if elapsed < DRAIN_BUSY_WINDOW => std::time::Duration::from_millis(1),
         _ => idle,
     }
 }

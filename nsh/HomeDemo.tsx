@@ -1,6 +1,7 @@
 // A test fixture, not a screen: the frame over the demo taxpayer (Juana Santos) with what Home shows, for
 // screens/home/*.test.tsx and shots/home.test.tsx. What a test asks for goes in `open(entry, { host: { params } })`:
 //   demo      default true: create the demo taxpayer; false: an empty database (the welcome)
+//   year      the fixture's "this year" (default the clock's year); the tests pin it so the host date cannot move the data
 //   years     default true: tax years last year, this year and next year with 1601C, 2551Q and 2200M; false: no tax year
 //   branch    true: add a second branch (00001, Cebu branch)       second true: add a second taxpayer (generated: Sample Trading Corp)
 //   drafts    N: N saved 1601C returns of this year (periods 1..N)
@@ -29,6 +30,7 @@ import { store } from "./shell/store";
 
 interface Params {
   demo?: boolean;
+  year?: number;
   years?: boolean;
   branch?: boolean;
   second?: boolean;
@@ -74,7 +76,7 @@ function showAsSubmitted(ids: number[], dry: boolean): void {
 async function seed(p: Params): Promise<void> {
   const taxpayer = createDemoTaxpayer();
   const head = taxpayer.branches[0];
-  const year = new Date().getFullYear();
+  const year = p.year ?? new Date().getFullYear();
   if (p.years !== false && bir.list_tax_years(head.tin).length === 0) {
     for (const y of [year - 1, year, year + 1]) {
       bir.add_tax_year(head.tin, y, false);
@@ -118,8 +120,7 @@ function showDraftDeadlinesAsSent(dry: boolean): void {
 }
 
 /** A queued return that nothing will send: generated, so the list shows Waiting to send and Cancel queue. */
-function queuedRow(): ReturnRow {
-  const year = new Date().getFullYear();
+function queuedRow(year = new Date().getFullYear()): ReturnRow {
   return {
     id: 9101,
     tin: "00012345300000",
@@ -153,7 +154,7 @@ function Demo() {
     effect(() => {
       if (!app.booted()) return;
       untracked(() => {
-        const rows = [queuedRow(), ...store.returns("filed")];
+        const rows = [queuedRow(p.year), ...store.returns("filed")];
         store.forget("returns:filed");
         store.read("returns:filed", () => rows, []);
       });
@@ -166,7 +167,7 @@ function Demo() {
       </If>
       <If when={p.lateDraft}>
         <View class="absolute top-0 right-0">
-          <AppButton testID="demo-save-draft" label="Save a draft" size="sm" onPress={() => void saveReturn("00012345300000", new Date().getFullYear(), 1)} />
+          <AppButton testID="demo-save-draft" label="Save a draft" size="sm" onPress={() => void saveReturn("00012345300000", p.year ?? new Date().getFullYear(), 1)} />
         </View>
       </If>
       <If when={p.readout}>

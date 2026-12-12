@@ -45,6 +45,10 @@ pub enum OpenWhy {
     Launch,
     SignIn,
     TryAgain,
+    /// The palette's "Look again for data from the first eBIRForms app" after it staged the
+    /// legacy database: unlike a plain Try again there IS new evidence on disk, so the same-owner
+    /// no-op (X1) does not apply — the claim must run now, in this open, not after a relaunch.
+    LookAgain,
 }
 
 /// What the open room has to tell the page beyond being open (§1: the migration note derives
@@ -60,6 +64,9 @@ pub enum Note {
     },
     /// A locked pre-rooms file waits for its own unlock; it is never opened in place.
     LegacyUnlock,
+    /// A locked pre-rooms file offered into an occupied room: unlike a first claim, its
+    /// credential proves only the older file, never the room's existing owner data.
+    LegacyUnlockOffer,
 }
 
 /// Why nothing opened. The gate is locked; the migration page reads the kind.
@@ -647,12 +654,26 @@ pub fn begin_open(owner: Owner, engine: u64, why: OpenWhy) {
     if same_owner_open(&session, &owner) {
         // Item 5: a same-owner Opening whose claim thread is GONE is stale — nothing will ever
         // commit it. Try again replaces it; any other same-owner phase is still a no-op (X1).
+        // The exception is Look again: the retry just staged the first app's database, evidence
+        // this open has never claimed, so the claim runs again now — but never while a claim thread
+        // is ALIVE: that claim is itself on its way through the same legacy evidence, and a second
+        // claim for the same owner would tear its open down underneath it. The retry's caller is
+        // told separately (opening_claim_alive), so the person is asked to try again in a moment.
         let stale_opening =
             matches!(session.phase, Phase::Opening { .. }) && !claim_thread_alive(session.epoch);
-        if !stale_opening {
+        if matches!(session.phase, Phase::Opening { .. })
+            && matches!(why, OpenWhy::LookAgain)
+            && claim_thread_alive(session.epoch)
+        {
+            tracing::info!("Look again refused: the owner's claim is already running");
             return;
         }
-        tracing::info!("a stale same-owner Opening is replaced: its claim thread is gone");
+        if !stale_opening && !matches!(why, OpenWhy::LookAgain) {
+            return;
+        }
+        if stale_opening {
+            tracing::info!("a stale same-owner Opening is replaced: its claim thread is gone");
+        }
     }
     let (spawn, outcome) = begin_open_locked(&mut session, owner.clone(), engine, why);
     drop(session);
@@ -750,6 +771,12 @@ pub(crate) static CLAIM_THREAD_SPAWNS: std::sync::atomic::AtomicU64 =
 pub(crate) static PANIC_CLAIM: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// Test seam: while set, the claim thread waits at its start, so a test can hold a LIVE claim
+/// and exercise what another open does against it. The test clears it before joining.
+#[cfg(test)]
+pub(crate) static PAUSE_CLAIM: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// Test seam (item 10): the claim-thread spawn is suppressed, so the tests that drive commit()
 /// by hand — the open_hand idiom — never race the real thread. scratch() suppresses; a test
 /// whose subject IS the real thread (the panicking claim, the spawn counts) permits it again.
@@ -771,6 +798,14 @@ pub(crate) fn claim_thread_spawn_count() -> u64 {
 /// guard below — so a same-owner Opening whose thread is gone is stale and a Try again
 /// replaces it instead of no-oping into a phase nothing will ever commit (item 5).
 static LIVE_CLAIMS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+/// Whether a same-owner claim thread is live right now — the state in which a Look again must not
+/// start a second claim (the live one is itself on its way through the legacy evidence). The retry
+/// checks this BEFORE staging, so the person gets a try-again answer instead of a silent no-op.
+pub(crate) fn opening_claim_alive() -> bool {
+    let session = locked();
+    matches!(session.phase, Phase::Opening { .. }) && claim_thread_alive(session.epoch)
+}
 
 /// Whether the epoch's claim thread is still alive.
 fn claim_thread_alive(epoch: u64) -> bool {
@@ -1480,6 +1515,16 @@ fn claim_thread_work(owner: Owner, engine: u64, why: OpenWhy, epoch: u64, guard:
     if PANIC_CLAIM.swap(false, std::sync::atomic::Ordering::SeqCst) {
         panic!("the test's injected claim panic");
     }
+    #[cfg(test)]
+    while PAUSE_CLAIM.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    // Staging the first app's database runs BEFORE the claim's run lock: its keychain read is
+    // bounded and a refusal is recorded, but even a bounded wait must never hold up another
+    // account's open queued behind CLAIM_RUN.
+    if !owner.practice {
+        stage_first_app_database();
+    }
     #[allow(unused_mut)] // test-only force-next-open overrides below
     let (mut target, mut spec) = {
         let _claim_run = lock(&CLAIM_RUN);
@@ -1548,6 +1593,7 @@ enum LookupNote {
     Permanent { detail: String },
     Offered,
     LegacyUnlock,
+    LegacyUnlockOffer,
 }
 
 /// The account's own room id by the device-store lookup (rooms A1): known, or the id a new empty
@@ -1579,6 +1625,7 @@ fn lookup_room_id(layout: &Layout, owner: &Owner) -> Result<bir_core::rooms::Roo
                 .and_then(|stored| stored.email.clone()),
             created_at: chrono::Utc::now().to_rfc3339(),
             from_legacy: false,
+            practice: false,
         };
         if let Err(error) = store.add_room(&record) {
             let already = store
@@ -1616,6 +1663,7 @@ fn lookup_target(layout: &Layout, owner: &Owner, note: LookupNote) -> (Target, O
             room: room_id.clone(),
         },
         LookupNote::LegacyUnlock => Note::LegacyUnlock,
+        LookupNote::LegacyUnlockOffer => Note::LegacyUnlockOffer,
     };
     (
         Target::Room {
@@ -1790,8 +1838,20 @@ fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target 
 
 /// B1(b): legacy mode in place is only for a locked install with no rooms. Once any room exists,
 /// the signed-in account's own room opens and the locked file is only a note for later.
-fn locked_legacy_target(layout: &Layout, owner: &Owner) -> (Target, Option<OpenSpec>) {
-    lookup_target(layout, owner, LookupNote::LegacyUnlock)
+fn locked_legacy_target(
+    layout: &Layout,
+    owner: &Owner,
+    offered: bool,
+) -> (Target, Option<OpenSpec>) {
+    lookup_target(
+        layout,
+        owner,
+        if offered {
+            LookupNote::LegacyUnlockOffer
+        } else {
+            LookupNote::LegacyUnlock
+        },
+    )
 }
 
 /// A migration-record read failure for the page: the OS error and any path stay in the log.
@@ -1806,6 +1866,20 @@ fn migration_record_read_failure(
         }),
         None,
     )
+}
+
+/// The first app's database (0.1.x, SQLCipher, in its own data folder) is decrypted into the legacy path before the
+/// claim looks there, so it is claimed, or offered to a room that has data, like any earlier file. Nothing is staged
+/// while a legacy file is there or once this database was staged. A failure is only logged: the open goes on, and the
+/// next open tries again.
+fn stage_first_app_database() {
+    match bir_core::sqlcipher_import::stage_here() {
+        Ok(bir_core::sqlcipher_import::Staged::Staged { .. }) => {
+            tracing::info!("the first app's database was decrypted into the legacy path");
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!("the first app's database was not staged: {error}"),
+    }
 }
 
 /// The claim decision (§12.2 item 3, with §7's store-error classification). Everything here runs
@@ -1934,6 +2008,13 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
                     None,
                 );
             }
+            // The one older-data gate: an owner PIN owed and not yet given means the silent claim
+            // does not run at the open decision. Nothing is consumed — the file stays exactly where
+            // it is — and the owner proof's unlock path resumes it (resume_gated_legacy_ready).
+            let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+            if crate::bir_module::owner_pin_configured_for(&room_id) {
+                return lookup_target(&layout, owner, LookupNote::None);
+            }
             let outcome = ready.claim(&claim);
             outcome_target(&layout, owner, outcome)
         }
@@ -1945,7 +2026,7 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
             // no rooms.
             (Target::NotHere(PathBuf::new()), Some(OpenSpec::NamedFile))
         }
-        Start::Locked(_locked) => locked_legacy_target(&layout, owner),
+        Start::Locked(_locked) => locked_legacy_target(&layout, owner, false),
         Start::Finished(outcome) => {
             let record = match claim.record() {
                 Ok(record) => record,
@@ -1955,7 +2036,7 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
         }
         Start::Offer(offer) => match offer {
             bir_core::legacy_claim::OfferStart::Locked(_locked_offer) => {
-                locked_legacy_target(&layout, owner)
+                locked_legacy_target(&layout, owner, true)
             }
             bir_core::legacy_claim::OfferStart::Open(_open_offer) => {
                 // The offer waits for the page; the account's room opens, never merged (§A.3.6).
@@ -2205,6 +2286,20 @@ pub fn open_legacy_in_place_for_test(
     Ok((handle, generation))
 }
 
+/// Test door: put the same owner back into its opening phase, keeping the room handles in place.
+#[cfg(test)]
+pub(crate) fn force_opening_phase_for_test() {
+    let mut session = locked();
+    let Some(owner) = session.phase.owner().cloned() else {
+        panic!("no owner phase is installed");
+    };
+    session.phase = Phase::Opening {
+        owner,
+        engine: 0,
+        why: OpenWhy::SignIn,
+    };
+}
+
 /// Test door: a rooms-mode open installed directly into the phase, as
 /// [`open_legacy_in_place_for_test`] installs the legacy-in-place phase.
 #[cfg(test)]
@@ -2214,11 +2309,22 @@ pub fn open_room_in_place_for_test(
     user_id: String,
     origin: String,
 ) -> Result<(Arc<Mutex<Database>>, u64), String> {
+    open_room_in_place_for_test_with_practice(layout, room_id, user_id, origin, false)
+}
+
+#[cfg(test)]
+pub fn open_room_in_place_for_test_with_practice(
+    layout: &bir_core::rooms::Layout,
+    room_id: bir_core::rooms::RoomId,
+    user_id: String,
+    origin: String,
+    practice: bool,
+) -> Result<(Arc<Mutex<Database>>, u64), String> {
     let path = layout.room_database(&room_id);
     let owner = Owner {
         origin,
         user_id,
-        practice: false,
+        practice,
     };
     {
         let mut session = locked();
@@ -2367,12 +2473,74 @@ pub enum MigrationState {
 }
 
 /// The migration state, computed from the phase in one read (§1: MIGRATION is gone).
+/// The one older-data gate's other half: the silent claim of an unlocked older file skipped at
+/// the open decision because an owner PIN was owed runs here instead — the owner proof's unlock
+/// path calls in once the binding lands. Everything the open decision would have checked is
+/// re-read fresh: the session must still be the same owner's open room with no migration note in
+/// play, and the claim's own start decides again whether the file is a first claim at all (it may
+/// have been consumed, removed or turned into an offer since). Never a practice account.
+pub(crate) fn resume_gated_legacy_ready() {
+    let owner = {
+        let session = locked();
+        match &session.phase {
+            Phase::Open {
+                owner,
+                note: Note::None,
+                ..
+            } if !owner.practice => owner.clone(),
+            _ => return,
+        }
+    };
+    if !crate::account_gate::room_unlocked() {
+        return;
+    }
+    let Some(stored) = crate::cloud_account::load_stored().ok().flatten() else {
+        return;
+    };
+    if stored.user_id != owner.user_id {
+        return;
+    }
+    let layout = Layout::here();
+    if !layout.legacy_database().is_file() {
+        return;
+    }
+    let claim = match LegacyClaim::here() {
+        Ok(claim) => claim,
+        Err(error) => {
+            tracing::warn!("legacy claim not opened for the deferred silent claim ({error})");
+            return;
+        }
+    };
+    let who = claimant_of(&stored);
+    let started = claim.start(&who);
+    let Start::Ready(ready) = started else {
+        return;
+    };
+    if crate::open_room::live_entry_for(&layout.legacy_database()) {
+        tracing::warn!("deferred silent legacy claim skipped: the earlier database is in use");
+        return;
+    }
+    // The gate is the owner proof, and it has just been given: nothing here re-checks it. The
+    // move is the same move the open decision would have run, into the same already-open empty
+    // room the locked first claim uses.
+    match ready.claim(&claim) {
+        outcome @ bir_core::legacy_claim::Outcome::Done { .. } => {
+            drop(outcome);
+            post_menu_notice();
+        }
+        outcome => {
+            tracing::warn!("deferred silent legacy claim did not finish: {outcome:?}");
+        }
+    }
+}
+
 pub fn migration_state() -> Option<MigrationState> {
     // The legacy file's presence is read BEFORE SESSION (a metadata stat, never a lock-holder):
     // it is what tells the page a plain relaunch's boot (no file to move) from a real move.
     let legacy_present = bir_core::rooms::Layout::here().legacy_database().is_file();
     let session = locked();
-    match &session.phase {
+    let mut locked_offer = false;
+    let state = match &session.phase {
         Phase::Opening { owner, .. } => Some(if legacy_present {
             // #527: whose move is it? The legacy file's presence says a move is in play, but
             // when the unfinished record names ANOTHER account the finish running here is
@@ -2421,9 +2589,31 @@ pub fn migration_state() -> Option<MigrationState> {
             }),
             Note::Offered { .. } => Some(MigrationState::Offered),
             Note::LegacyUnlock => Some(MigrationState::LegacyUnlock),
+            Note::LegacyUnlockOffer => {
+                locked_offer = true;
+                Some(MigrationState::LegacyUnlock)
+            }
         },
         Phase::SignedOut | Phase::Legacy { .. } | Phase::Quitting => None,
+    };
+    drop(session);
+    if matches!(state, Some(MigrationState::Offered)) || locked_offer {
+        // An offer carries no proof of the room's own rows: an open offer carries no credential,
+        // and a locked offer's credential proves only the older file. Both wait behind the owner
+        // lock; the note stays in the phase and returns after the owner proof.
+        if crate::bir_module::owner_room_lock_up() {
+            return None;
+        }
     }
+    if matches!(state, Some(MigrationState::LegacyUnlock)) && !locked_offer {
+        // The one older-data gate: the first claim's page (every credential on it included) waits
+        // behind the owner PIN exactly as the offers do. The note stays in the phase and returns
+        // after the owner proof.
+        if crate::bir_module::owner_pin_lock_up() {
+            return None;
+        }
+    }
+    state
 }
 
 /// The offer's "Not now", and its answered-in-success end (§5.11): the note leaves the phase
@@ -2874,6 +3064,7 @@ mod tests {
             email: Some(format!("{user_id}@example.test")),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice,
         };
         bir_core::account_session::save_stored(&stored).unwrap();
@@ -3821,8 +4012,6 @@ mod tests {
             user_id: Some(owner.user_id.clone()),
             email: Some(format!("{}@example.test", owner.user_id)),
             unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-            empty_room_aside: false,
-            empty_room_file: None,
             os_login_used: false,
             raw_user_version: None,
             raw_sha256: None,
@@ -3885,6 +4074,7 @@ mod tests {
                 .unwrap()
         };
         let mut schema = sha2::Sha256::new();
+        let mut content = sha2::Sha256::new();
         let mut row_counts = std::collections::BTreeMap::new();
         for (kind, name, table, sql) in objects {
             for part in [
@@ -3909,10 +4099,55 @@ mod tests {
                         |row| row.get(0),
                     )
                     .unwrap();
-                row_counts.insert(name, count.max(0) as u64);
+                row_counts.insert(name.clone(), count.max(0) as u64);
+                content.update((name.len() as u64).to_be_bytes());
+                content.update(name.as_bytes());
+                let mut statement = conn
+                    .prepare(&format!("SELECT * FROM \"{}\"", name.replace('"', "\"\"")))
+                    .unwrap();
+                let columns = statement.column_count();
+                let mut rows = statement.query([]).unwrap();
+                let mut row_hashes = Vec::new();
+                while let Some(row) = rows.next().unwrap() {
+                    let mut row_hash = sha2::Sha256::new();
+                    row_hash.update((columns as u64).to_be_bytes());
+                    for column in 0..columns {
+                        match row.get_ref(column).unwrap() {
+                            rusqlite::types::ValueRef::Null => row_hash.update([0]),
+                            rusqlite::types::ValueRef::Integer(value) => {
+                                row_hash.update([1]);
+                                row_hash.update(value.to_be_bytes());
+                            }
+                            rusqlite::types::ValueRef::Real(value) => {
+                                row_hash.update([2]);
+                                row_hash.update(value.to_bits().to_be_bytes());
+                            }
+                            rusqlite::types::ValueRef::Text(value) => {
+                                row_hash.update([3]);
+                                row_hash.update((value.len() as u64).to_be_bytes());
+                                row_hash.update(value);
+                            }
+                            rusqlite::types::ValueRef::Blob(value) => {
+                                row_hash.update([4]);
+                                row_hash.update((value.len() as u64).to_be_bytes());
+                                row_hash.update(value);
+                            }
+                        }
+                    }
+                    row_hashes.push(row_hash.finalize().to_vec());
+                }
+                row_hashes.sort();
+                for row_hash in row_hashes {
+                    content.update(row_hash);
+                }
             }
         }
         let schema_sha256 = schema
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let content_sha256 = content
             .finalize()
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -3921,6 +4156,7 @@ mod tests {
             user_version,
             schema_sha256,
             row_counts,
+            content_sha256,
         }
     }
 
@@ -3980,8 +4216,6 @@ mod tests {
             user_id: Some(owner.user_id.clone()),
             email: Some(format!("{}@example.test", owner.user_id)),
             unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-            empty_room_aside: false,
-            empty_room_file: None,
             os_login_used: false,
             raw_user_version: None,
             raw_sha256: Some(raw_sha256),
@@ -4151,6 +4385,119 @@ mod tests {
         );
     }
 
+    /// The palette retry's Look again (the #1150 macOS proof's defect): the first open timed the
+    /// keychain out and opened the room plain; the retry then staged the first app's database
+    /// while this owner's room is already open. The same-owner no-op must not swallow that: the
+    /// claim runs again in this same open and the offer arrives now, not after a relaunch.
+    #[test]
+    fn look_again_reruns_the_claim_in_the_open_session_and_reaches_the_offer() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        create_device_store(&scratch);
+        let room_id = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
+        let room_file = scratch.layout.room_database(&room_id);
+        std::fs::create_dir_all(room_file.parent().unwrap()).unwrap();
+        let room_db = Database::open(&room_file).unwrap();
+        add_legacy_taxpayer(&room_db, "123456788", "Owner Trading");
+        room_db.close().unwrap();
+
+        permit_claim_threads();
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        assert!(
+            migration_state().is_none(),
+            "no legacy data yet: a plain open"
+        );
+
+        // A plain Try again stays the no-op X1 rules: nothing new on disk, nothing reruns.
+        begin_open(owner_a.clone(), 1, OpenWhy::TryAgain);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        assert!(
+            migration_state().is_none(),
+            "a plain try-again must not disturb the open room"
+        );
+
+        // The retry stages the first app's database beside the open room.
+        let legacy_db = Database::open(scratch.layout.legacy_database()).unwrap();
+        add_legacy_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        assert!(scratch.layout.legacy_database().is_file());
+
+        begin_open(owner_a.clone(), 1, OpenWhy::LookAgain);
+        join_claim_threads();
+        assert_eq!(
+            snapshot().phase_kind,
+            PhaseKind::Open,
+            "the same owner's room opens again"
+        );
+        let (_, _, opened_room, _) = snapshot().room.expect("the room open");
+        assert_eq!(
+            opened_room,
+            Some(room_id),
+            "the open room is still the owner's own"
+        );
+        assert!(
+            matches!(migration_state(), Some(MigrationState::Offered)),
+            "the staged data reached its offer in this open: {:?}",
+            migration_state()
+        );
+    }
+
+    /// Finding 4's pinning test: Look again while the owner's claim thread is ALIVE never starts a
+    /// second claim for the same owner — the live claim is itself on its way through the legacy
+    /// evidence, and a second one would tear its open down underneath it. The retry's host verb
+    /// answers "busy" in this state instead (opening_claim_alive).
+    #[test]
+    fn look_again_during_a_live_claim_starts_no_second_claim() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        create_device_store(&scratch);
+        permit_claim_threads();
+        // The pause is cleared by a guard, not only at the test's end: a failing assert
+        // unwinds through the guard, so one failure never leaves every claim thread in the
+        // test binary parked behind a flag nobody clears.
+        struct PauseClear;
+        impl Drop for PauseClear {
+            fn drop(&mut self) {
+                PAUSE_CLAIM.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        PAUSE_CLAIM.store(true, std::sync::atomic::Ordering::SeqCst);
+        let pause_clear = PauseClear;
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let spawns_after_first = CLAIM_THREAD_SPAWNS.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
+        assert!(
+            opening_claim_alive(),
+            "the paused claim thread is a live claim"
+        );
+        // Look again here is refused: no second claim thread, the live Opening is not replaced.
+        begin_open(owner_a.clone(), 1, OpenWhy::LookAgain);
+        assert_eq!(
+            CLAIM_THREAD_SPAWNS.load(std::sync::atomic::Ordering::SeqCst),
+            spawns_after_first,
+            "no second claim thread started"
+        );
+        assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
+        drop(pause_clear);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        assert!(
+            !opening_claim_alive(),
+            "once the claim commits there is no live claim"
+        );
+    }
+
     /// L1: the transient-after-move shape. A's finish is still stuck on a transient store write when B
     /// signs in; that transient is A's claim's business, not a reason to keep B out of B's room.
     #[test]
@@ -4241,6 +4588,7 @@ mod tests {
             email: Some("user-b@example.test".into()),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         permit_claim_threads();
@@ -4510,6 +4858,7 @@ mod tests {
                 email: None,
                 created_at: "2026-11-28T00:00:00+00:00".to_owned(),
                 from_legacy: false,
+                practice: false,
             })
             .unwrap();
         drop(store);
@@ -4597,6 +4946,52 @@ mod tests {
         assert!(
             matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
             "no legacy-unlock note: {:?}",
+            migration_state()
+        );
+    }
+
+    /// LB1 with the row a first-pinned practice room can now have: the marked row still is not a real
+    /// account's room, so the next real sign-in opens its own room for the locked legacy file.
+    #[test]
+    fn lb1_a_pinned_practice_room_does_not_hide_the_locked_legacy_file() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        create_device_store(&scratch);
+        locked_legacy_file(&scratch);
+        let practice_origin = "https://buwiz.example.test";
+        let practice_user = "practice-user";
+        let practice_room = bir_core::rooms::room_id_for(practice_origin, practice_user);
+        bir_core::rooms::DeviceStore::open(&scratch.layout)
+            .unwrap()
+            .add_room(&bir_core::rooms::RoomRecord {
+                room_id: practice_room,
+                origin: practice_origin.into(),
+                user_id: practice_user.into(),
+                email: Some("practice@example.test".into()),
+                created_at: "2026-12-06T00:00:00+00:00".into(),
+                from_legacy: false,
+                practice: true,
+            })
+            .unwrap();
+
+        let owner = seed_stored("user-a", false);
+        permit_claim_threads();
+        begin_open(owner.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        let (_, _, room, path) = snapshot().room.expect("the account's room handle");
+        assert_ne!(path, scratch.layout.legacy_database());
+        assert_eq!(
+            room.expect("a room id"),
+            bir_core::rooms::room_id_for(&owner.origin, &owner.user_id)
+        );
+        assert!(
+            matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
+            "the pinned practice room hid the locked legacy file: {:?}",
             migration_state()
         );
     }
@@ -4970,6 +5365,52 @@ mod tests {
             "the failed retry is not Transient: {:?}",
             migration_state()
         );
+    }
+
+    /// ATTACK REVIEW: an UNLOCKED older file is silently claimed at the open decision with no
+    /// proof at all. When the account has an owner PIN and the room is not yet owner-unlocked,
+    /// that silent merge must wait for the owner's proof: the file stays put and nothing of it
+    /// reaches the room.
+    #[test]
+    fn attack_ready_first_claim_merges_before_the_owner_proof() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        std::fs::create_dir_all(scratch.layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&scratch.layout).unwrap());
+        let owner_a = seed_stored("user-a", false);
+        let legacy_db = Database::open(scratch.layout.legacy_database()).unwrap();
+        add_legacy_taxpayer(&legacy_db, "723456788", "Ready Profile");
+        legacy_db.close().unwrap();
+        let room_id = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
+        let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
+        conn.execute(
+            "INSERT INTO rooms (room_id, origin, user_id, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![room_id.as_str(), owner_a.origin.as_str(), "user-a", "user-a@example.test", "2026-01-01T00:00:00Z"],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO owner_lock (room_id, pin_phc, set_at) VALUES (?1, ?2, ?3)",
+            rusqlite::params![room_id.as_str(), "owner-pin-phc", "2026-01-01T00:00:00Z"],
+        )
+        .unwrap();
+        drop(conn);
+        let _decided = decide_claim(&owner_a);
+        assert!(
+            scratch.layout.legacy_database().is_file(),
+            "RULE BREAK: the unlocked older file was silently moved before the owner's proof"
+        );
+        let room_file = scratch.layout.room_database(&room_id);
+        if room_file.is_file() {
+            let room = Database::open(&room_file).unwrap();
+            assert!(
+                room.get_profile_by_tin("72345678800000").unwrap().is_none(),
+                "RULE BREAK: the silent claim wrote the older data into the room before the owner's proof"
+            );
+            room.close().unwrap();
+        }
     }
 
     /// LB5 through the production wiring: A's sign-in really runs decide_claim, where the Done
@@ -6451,6 +6892,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored_b).unwrap();
@@ -6501,6 +6943,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored_b, 1).expect("B's sign-in persists");
@@ -6551,6 +6994,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored_b, 1).expect("B's sign-in persists");
@@ -6600,6 +7044,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored_b, 1).expect("B's sign-in persists");
@@ -6727,6 +7172,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         bir_core::account_session::save_stored(&stored_b).unwrap();
@@ -7109,6 +7555,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 100,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         let saved = {
@@ -7477,6 +7924,7 @@ mod tests {
             email: None,
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice: false,
         };
         signed_in(&stored, 1).unwrap();
@@ -8576,6 +9024,7 @@ mod tests {
             email: Some(format!("{user_id}@example.test")),
             offline: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
             practice,
         };
         bir_core::account_session::save_stored(&stored).unwrap();

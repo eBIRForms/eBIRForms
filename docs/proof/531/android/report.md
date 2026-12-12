@@ -7,7 +7,7 @@ App commit `07f1ab7c1820a15b806cf0e5539de74124d27fab`; emulator Android 36 googl
 - [ ] On Linux it locks on screen lock where the system reports it, and the limit is written down where it does not: NOT SHOWN — Linux is outside this Android device job.
 - [ ] Minimising alone does not lock: NOT SHOWN — Android has no desktop minimise equivalent in this matrix; the desktop box is not shown here.
 
-Privacy gap: `recents-thumbnail.png` shows unlocked filing data in the Android Recents thumbnail. This needs a real cover that is part of the switcher snapshot or FLAG_SECURE; the proof does not hide it.
+Privacy gap: `recents-thumbnail.png` shows filing data in the Android Recents thumbnail. That row was captured in the capture-enabled test mode, which switches the protection off by design; further investigation showed the shipped protection never engages in any mode (the door-path call never reaches the UI thread). The product gap now tracks in #328; this folder's evidence is historical.
 
 
 ## Android rows
@@ -15,7 +15,7 @@ Privacy gap: `recents-thumbnail.png` shows unlocked filing data in the Android R
 - PASS: mock sign-in and owner PIN, `owner-after-setup.png`
 - PASS: filing data visible before background, `owner-filing-data-visible.png`
 - PASS: client handoff switch on, `client-handoff-settings.png`
-- FAIL: Recents thumbnail cover, `recents-thumbnail.png`
+- FAIL: Recents thumbnail cover, `recents-thumbnail.png` — measured in capture-enabled test mode (protection off by design); the protection is inert in every mode, root cause on #328
 - PASS: Home/background return locks, `home-return-owner-lock.png`
 - PASS: Android lock offers no biometric, `../535/android/android-lock-no-biometric.png`
 - PASS: client sign-in scopes the client profile, `client-signin-gate.png`

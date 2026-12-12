@@ -143,6 +143,11 @@ test("desktop: the account lock leaves a focused amount first, and unlocking hol
   // Before the gate takes the keys, the account lock itself has already put the typed amount in the return.
   await app.waitFor("text:/txt15 probe: 500\.25 · txt15 fill: unlocked/", { timeout: 8_000 });
   await unlock();
+  // A sign-in after a sign-out starts at Home; reopening the return finds the amount the lock saved.
+  await app.waitFor("id:home-dashboard", { timeout: 15_000 });
+  await app.press("id:demo-open-2551q");
+  await app.waitFor("text:BIR Form 2551Q", { timeout: 15_000 });
+  for (let i = 0; i < 30 && !app.shows(box); i++) await app.scroll("id:form-scroll", 700).catch(() => {});
   await app.waitFor(box, { timeout: 10_000 });
   expect(app.value(box)).toBe("500.25");
 }, 60_000);
@@ -193,7 +198,7 @@ test("phone: with no admin code the sign-in offers Open without signing in, and 
   await app.waitFor("id:frame");
   expect(app.texts()).toContain("session: open");
   await app.keyboard.press("mod+l");
-  await app.waitFor("text:Set your PIN in Settings first. With no PIN there is nothing to sign back in with.");
+  await app.waitFor("text:With no device PIN there is nothing to sign back in with.");
   expect(app.shows("id:auth-card")).toBe(false);
 });
 

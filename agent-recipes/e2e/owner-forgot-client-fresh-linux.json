@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "name": "owner-forgot-client-fresh-linux",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "wait_until",
+      "target": "sign-in",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s2",
+      "op": "assert",
+      "target": "auth-tin",
+      "value": ""
+    },
+    {
+      "id": "s3",
+      "op": "assert",
+      "target": "auth-tp-pin",
+      "value": ""
+    },
+    {
+      "id": "s4",
+      "op": "assert",
+      "target": "auth-owner-pin-return",
+      "screenshot": true
+    }
+  ]
+}

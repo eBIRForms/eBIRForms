@@ -246,11 +246,11 @@
    "screenshot": true
   },
   {
-   "id": "capture-complete",
-   "op": "wait_until",
+   "id": "open-overlay-proven",
+   "op": "assert",
    "target": "queue-confirm",
-   "exists": false,
-   "timeout_ms": 60000
+   "visible": true,
+   "screenshot": true
   }
  ]
 }

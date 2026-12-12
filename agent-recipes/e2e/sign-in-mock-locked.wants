@@ -1,0 +1,9 @@
+# Sign in through the local mock account server against a fixture already set up as a solo owner.
+# The run then opens on the local sign-in screen; this recipe never types a PIN or code beyond the mock gate code.
+click gate-start-continue
+wait_until gate-email --timeout-ms 5000
+type gate-email $account_a
+click gate-continue
+wait_until gate-code-boxes --timeout-ms 20000
+type gate-code-boxes $code_1
+wait_until auth-tin --timeout-ms 20000

@@ -739,6 +739,7 @@ fn core_data_debug_output_masks_invented_taxpayer_values() {
             email: Some(EMAIL.to_string()),
             created_at: String::new(),
             from_legacy: false,
+            practice: false,
         },
     );
     assert_masked(

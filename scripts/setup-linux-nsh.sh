@@ -9,7 +9,7 @@
 # (buwiz-nsh-2404) with $HOME mounted. Needs Docker usable without sudo.
 #
 # What it sets up (idempotent; finished pieces are skipped):
-#   - ../nsh checked out at NSH_PINNED_REF (.github/workflows/nsh.yml)
+#   - ../nsh checked out at kit_ref (nsh/kit-pins.toml)
 #   - the buwiz-nsh-2404 image (GTK 4, WebKitGTK 6.0, JDK 17, Noto fonts)
 #   - the nsh CLI in ~/BuwizNsh/tools/bin (or $NSH_TOOLS/bin), built in the image at the pin
 #   - Android (x86_64 host): JDK 17, SDK command-line tools, platform-tools, emulator,
@@ -68,8 +68,8 @@ ANDROID_RUNTIME_DEBUG=0
 SYSTEM_IMAGE="system-images;android-35;google_apis;x86_64"
 AVD="buwiz"
 
-REF="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$REPO/.github/workflows/nsh.yml" | head -1)"
-[ -n "$REF" ] || die "NSH_PINNED_REF not found in .github/workflows/nsh.yml"
+REF="$(python3 "$REPO/scripts/kit_pins.py" get kit_ref)"
+[ -n "$REF" ] || die "kit_ref not found in nsh/kit-pins.toml"
 
 # The Android platform the app is built against: nsh/nsh.json's android.targetSdk, never a number written here.
 android_api() {
@@ -234,9 +234,14 @@ android=(); case " $* " in *android*) android=(-e CARGO_PROFILE_DEV_DEBUG=0
 # The account and relay addresses reach the container only when they are this machine's own (a local mock). A debug
 # build pointed at a real server would sign in there, and on Android the address is compiled into the APK.
 urls=()
-for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL; do
+for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL BIR_RELAY_URL; do
   [ -n "${!name:-}" ] || continue
   if [[ "${!name}" =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$) ]]; then
+    urls+=(-e "$name")
+  elif [ "${E2E_ACCOUNTS:-bypass}" = test ] && [ "$name" != BIR_RELAY_URL ] \
+       && [[ "${!name}" =~ ^https://(api\.buwiz\.com|account\.buwiz\.com)(/|$) ]]; then
+    # --accounts test signs in against the real account server by design: exactly
+    # the production account hosts pass, never the relay.
     urls+=(-e "$name")
   else
     echo "nsh2404: $name is not a local address; not passed to the build" >&2
@@ -267,10 +272,10 @@ fi
 NSH_EOF
     local mounts=("${MOUNTS[@]}") sdk
     # Kept on --no-android runs too, so they don't break an existing Android setup.
-    mapfile -t sdk < <(sdk_mount); mounts+=("${sdk[@]}")
+    mapfile -t sdk < <(sdk_mount); mounts+=(${sdk[@]+"${sdk[@]}"})
     printf 'mounts=(%s)\n' "$(printf '%q ' "${mounts[@]}")" >> "$out"
     cat >> "$out" <<'NSH_EOF'
-exec docker run --rm -i "${tty[@]}" "${android[@]}" "${git_env[@]}" --network host --security-opt apparmor=unconfined -u "$uid:$(id -g)" \
+exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${android[@]+"${android[@]}"} ${git_env[@]+"${git_env[@]}"} --network host --security-opt apparmor=unconfined -u "$uid:$(id -g)" \
   -e HOME="$HOME" \
   -e PATH="${NSH_TOOLS:-$tools}/bin:$HOME/.cargo/bin:$android_home/platform-tools:/usr/local/bin:/usr/bin:/bin" \
   -e CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}" \
@@ -283,13 +288,14 @@ exec docker run --rm -i "${tty[@]}" "${android[@]}" "${git_env[@]}" --network ho
   -e XDG_SESSION_ID -e DBUS_SYSTEM_BUS_ADDRESS \
   -e DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
   -e BUWIZ_NO_KEYCHAIN=1 -e EBIR_TEST_ENV=1 -e BIR_SFTP_DRY_RUN=1 \
-  "${accounts_env[@]}" -e BIR_DOTENV_SKIP \
+  ${accounts_env[@]+"${accounts_env[@]}"} -e BIR_DOTENV_SKIP \
   -e GPUI_AGENT -e GPUI_AGENT_ADDR -e GPUI_AGENT_TOKEN -e BIR_DATABASE_PATH -e BUWIZ_ANDROID_DEV \
   -e E2E_ANDROID_DEVICE_DIR -e E2E_ANDROID_DEV_ENV \
   -e EBIR_TEST_FILE_SAVE_PATH -e EBIR_TEST_FILE_OPEN_PATH \
   -e CARGO -e NSH_REAL_CARGO \
-  "${urls[@]}" -e BUWIZ_TRUST_KEYS \
-  "${mounts[@]}" \
+  ${urls[@]+"${urls[@]}"} -e BUWIZ_TRUST_KEYS -e BUWIZ_RELAY_SEND \
+  -e BUWIZ_CLOUD_ACCOUNT_FILE -e BUWIZ_PENDING_SIGN_IN_FILE \
+  ${mounts[@]+"${mounts[@]}"} \
   -v /tmp/.X11-unix:/tmp/.X11-unix \
   -v "/run/user/$uid:/run/user/$uid" \
   -w "$app_dir" \
@@ -459,6 +465,10 @@ main() {
     fi
     command -v cargo >/dev/null 2>&1 || die "run scripts/setup-linux.sh first (needs rustup)"
 
+    # The tools folder must exist before the first docker run that bind-mounts it: Docker would create a missing
+    # bind source itself, owned by root, and the CLI install as the caller would fail (the SDK mount already
+    # expects this of its own folder).
+    mkdir -p "$TOOLS"
     checkout_nsh
     build_image
     install_nsh_cli

@@ -1,0 +1,124 @@
+{
+  "v": 1,
+  "description": "macOS proof that an owner who forgot the PIN while a client is signed in can reset it by email, return to the owner's Home, and find the earlier client session ended",
+  "params": {
+    "tin": "11111111400000",
+    "name": "E2E OWNER TAXPAYER",
+    "address": "1 TEST ST",
+    "zip": "1000",
+    "rdo": "040",
+    "start_option": "new-tp-start-opt-none",
+    "tin_root": "111111114",
+    "owner_tin_root": "111111114",
+    "client_tin": "00065432100000",
+    "client_tin_root": "000654321",
+    "client_name": "E2E CLIENT TAXPAYER",
+    "pin": "1357",
+    "client_pin": "4321"
+  },
+  "recipes": [
+    {
+      "name": "sign-in-mock-fresh",
+      "sign_in": true,
+      "required": true,
+      "accounts": "mock",
+      "file": "sign-in-mock-fresh.wants"
+    },
+    {
+      "name": "setup-start",
+      "required": true,
+      "file": "setup-start.wants"
+    },
+    {
+      "name": "sign-up",
+      "required": true,
+      "resolve": {
+        "tin_field": {
+          "role": [
+            "textbox",
+            "textfield"
+          ],
+          "name_regex": "^TIN, 9 digits",
+          "before_first_use": true
+        }
+      },
+      "macos": "sign-up-macos.wants"
+    },
+    {
+      "name": "client-second-profile",
+      "plane": "data",
+      "required": true,
+      "file": "client-second-profile.json"
+    },
+    {
+      "name": "enable-client-handoff",
+      "required": true,
+      "macos": "macos-enable-client-handoff.json"
+    },
+    {
+      "name": "client-sign-in-open",
+      "required": true,
+      "macos": "macos-client-sign-in-open.json"
+    },
+    {
+      "name": "client-sign-in-submit",
+      "sign_in": true,
+      "required": true,
+      "file": "client-sign-in-submit.json"
+    },
+    {
+      "name": "client-scope-proof",
+      "required": true,
+      "file": "client-scope-proof.json"
+    },
+    {
+      "name": "lock",
+      "required": true,
+      "macos": "macos-owner-forgot-pin-client-lock.json"
+    },
+    {
+      "name": "forgot-pin-open",
+      "required": true,
+      "macos": "macos-owner-forgot-pin-client-forgot.json"
+    },
+    {
+      "name": "reset-pin",
+      "required": true,
+      "accounts": "mock",
+      "file": "owner-forgot-pin-client-reset.json"
+    },
+    {
+      "name": "owner-row-visible",
+      "required": true,
+      "file": "owner-row-visible.json"
+    },
+    {
+      "name": "lock-again",
+      "required": true,
+      "macos": "macos-owner-forgot-pin-client-lock.json"
+    },
+    {
+      "name": "client-form-open",
+      "sign_in": true,
+      "required": true,
+      "file": "owner-forgot-pin-client-open-client-form.json"
+    },
+    {
+      "name": "client-form-empty",
+      "required": true,
+      "file": "owner-forgot-pin-client-empty-form.json"
+    },
+    {
+      "name": "client-form-back-owner",
+      "sign_in": true,
+      "required": true,
+      "file": "owner-forgot-pin-client-back-owner.json"
+    },
+    {
+      "name": "owner-pin-proof",
+      "required": true,
+      "file": "owner-forgot-pin-client-owner-pin-proof.json"
+    }
+  ],
+  "name": null
+}

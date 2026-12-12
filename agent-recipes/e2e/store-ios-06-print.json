@@ -4,9 +4,20 @@
  "app": "bir-shell",
  "steps": [
   {
+   "id": "s0",
+   "op": "scroll_until",
+   "target": "form-scroll",
+   "until": "fp-print",
+   "dy": -600,
+   "max_steps": 10
+  },
+  {
    "id": "s1",
    "op": "click",
-   "target": "fp-print"
+   "target": "fp-print",
+   "needs": [
+    "s0"
+   ]
   },
   {
    "id": "preparing",

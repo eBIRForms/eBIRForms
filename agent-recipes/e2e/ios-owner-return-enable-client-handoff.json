@@ -1,0 +1,83 @@
+{
+  "v": 1,
+  "name": "ios-owner-return-enable-client-handoff",
+  "params": [
+    "pin"
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "wait_until",
+      "target": "nb-avatar",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s2",
+      "op": "click",
+      "target": "nb-avatar"
+    },
+    {
+      "id": "s3",
+      "op": "wait_until",
+      "target": "nb-menu-settings",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s4",
+      "op": "click",
+      "target": "nb-menu-settings"
+    },
+    {
+      "id": "s5",
+      "op": "wait_until",
+      "target": "settings-nav-account",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s6",
+      "op": "click",
+      "target": "settings-nav-account"
+    },
+    {
+      "id": "s7",
+      "op": "wait_until",
+      "target": "settings-security",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s8",
+      "op": "click",
+      "target": "settings-client-handoff-switch"
+    },
+    {
+      "id": "s9",
+      "op": "wait_until",
+      "target": "settings-client-handoff-owner-cells",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s10",
+      "op": "set_value",
+      "target": "settings-client-handoff-owner-cells",
+      "value": "$pin"
+    },
+    {
+      "id": "s11",
+      "op": "press",
+      "target": "settings-client-handoff-off"
+    },
+    {
+      "id": "s12",
+      "op": "wait_until",
+      "target": "settings-client-handoff-owner",
+      "timeout_ms": 10000,
+      "exists": false
+    },
+    {
+      "id": "s13",
+      "op": "assert",
+      "target": "settings-client-handoff-switch",
+      "screenshot": true
+    }
+  ]
+}

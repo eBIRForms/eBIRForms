@@ -1,6 +1,6 @@
 # nsh/ - the NSH (TSX) app
 
-eBIRForms on Native Shell (NSH 0.6.1: the hexuria/nsh fork, commit `c47f05ef` on its `buwiz-next` branch; the pin is `NSH_PINNED_REF` in `.github/workflows/nsh.yml`), mixed mode: TSX screens over a Rust crate.
+eBIRForms on Native Shell (the kit pinned by `nsh/kit-pins.toml`), mixed mode: TSX screens over a Rust crate.
 Id `dev.goldcoders.bir`, version 0.2.1, own cargo workspace (empty `[workspace]` in Cargo.toml). The old app (`app/`,
 the retired gpui shell crate) is deleted; this app replaces it. Contract and Hard rules: `docs/plans/nsh-tsx-migration.md`. Read this file fully first.
 
@@ -13,7 +13,7 @@ the retired gpui shell crate) is deleted; this app replaces it. Contract and Har
 | `just nsh-run [db]` | macOS window with hot TSX edits (Ctrl-C ends it). DB from the arg or BIR_DATABASE_PATH. |
 | `just nsh-shots <name>` | `nsh/shots/<name>.test.tsx` in real windows; PNGs into `~/BuwizNsh/evidence/<name>/`. |
 Gate before you report: `just nsh-check && just nsh-build && just nsh-test`, all green, no unexplained warning.
-- CLI: `~/BuwizNsh/tools/bin/nsh` (`nsh -V` = 0.6.1). Missing? `cargo install --locked --path
+- CLI: `~/BuwizNsh/tools/bin/nsh` (`nsh -V` = the `kit_version` in `nsh/kit-pins.toml`). Missing? `cargo install --locked --path
   <nsh checkout>/crates/nsh-cli --root ~/BuwizNsh/tools` (10 min cold). Never use `~/.nsh` (nsh 0.1.1).
 - NSH source is the checkout that is a SIBLING of this repo's checkout (`../nsh` from the repo root, `../../nsh` from `nsh/`; on the
   owner's machine `/Volumes/goldcoders/features/nsh-tsx/nsh`). `nsh/Cargo.toml` names it by that relative path. Read-only: never edit

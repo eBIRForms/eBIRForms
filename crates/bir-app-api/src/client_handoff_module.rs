@@ -165,6 +165,7 @@ mod tests {
                     email: None,
                     created_at: "2026-11-27T00:00:00+00:00".into(),
                     from_legacy: false,
+                    practice: false,
                 })
                 .unwrap();
             layout.create_room_dir(&id).unwrap();

@@ -58,6 +58,14 @@ test("a filing-file credential never maps to Set PIN, and pinIsSet follows the o
   expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: null, has_credential: false, unlocked: false })).toEqual({ gate: "locked", pinIsSet: false });
 });
 
+test("a locked older-file first PIN asks for proof until one is fresh; NoLock keeps today's Set PIN", () => {
+  const base = { room_open: true, store_lost: false, has_pin: false, has_credential: false, unlocked: false };
+  expect(ownerGateForLockState({ ...base, first_pin_proof_required: true, first_pin_proof_proven: false })).toEqual({ gate: "prove", pinIsSet: false });
+  expect(ownerGateForLockState({ ...base, first_pin_proof_required: true, first_pin_proof_proven: true })).toEqual({ gate: "set", pinIsSet: false });
+  expect(ownerGateForLockState({ ...base, first_pin_proof_required: true, first_pin_proof_proven: false, unlocked: true })).toEqual({ gate: "set", pinIsSet: false });
+  expect(ownerGateForLockState({ ...base, first_pin_proof_required: false, first_pin_proof_proven: false })).toEqual({ gate: "set", pinIsSet: false });
+});
+
 test("the agent is locked during an owner lock", () => {
   expect(agentLockActive({ booted: true, cloudLocked: false, appLocked: false, ownerGate: "locked" })).toBe(true);
   expect(agentLockActive({ booted: true, cloudLocked: false, appLocked: false, ownerGate: "open" })).toBe(false);

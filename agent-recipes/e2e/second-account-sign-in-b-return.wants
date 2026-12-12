@@ -1,0 +1,10 @@
+# Account B back on the same device after A signs out: the email code, then the owner lock's invented PIN.
+click gate-start-continue
+wait_until gate-email --timeout-ms 5000
+type gate-email $account_b
+click gate-continue
+wait_until gate-code-boxes --timeout-ms 20000
+type gate-code-boxes $code_4
+wait_until owner-lock-page --timeout-ms 20000
+type owner-lock-pin $owner_pin
+wait_until frame --timeout-ms 20000

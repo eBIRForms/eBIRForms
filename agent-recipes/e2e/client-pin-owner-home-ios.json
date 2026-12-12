@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "client-pin-owner-home-ios",
+ "params": [
+  "owner_tin_root",
+  "client_tin_root"
+ ],
+ "steps": [
+  {
+   "id": "s0",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 650
+  },
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "home-tp-$owner_tin_root",
+   "visible": true,
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "home-tp-$client_tin_root",
+   "visible": true,
+   "timeout_ms": 10000
+  }
+ ]
+}

@@ -18,8 +18,12 @@ fake.list_returns = (which: string) => {
   reads += 1;
   return [ROW];
 };
-fake.lock_now = () => true;
-fake.owner_lock_state = () => ({ room_open: true, store_lost: false, has_pin: true, has_credential: true, needs_totp: false, totp_proven: false, reset_proven: false, biometrics_on: false, set_at: "2026-01-01T00:00:00Z", unlocked: true, failures: 0, wait_secs: 0 });
+let ownerUnlocked = true;
+fake.lock_now = () => {
+  ownerUnlocked = false;
+  return true;
+};
+fake.owner_lock_state = () => ({ room_open: true, store_lost: false, has_pin: true, has_credential: true, needs_totp: false, totp_proven: false, reset_proven: false, first_pin_proof_required: false, first_pin_proof_proven: false, recovery_key: false, device_proof: false, biometrics_on: false, set_at: "2026-01-01T00:00:00Z", unlocked: ownerUnlocked, failures: 0, wait_secs: 0 });
 
 test("a queued-poll step reads nothing behind the owner PIN lock", async () => {
   createDemoTaxpayer();

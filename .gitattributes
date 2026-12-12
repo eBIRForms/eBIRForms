@@ -2,6 +2,8 @@
 
 # Encrypted IAF samples are opaque bytes; never normalize them.
 crates/bir-core/tests/sample-payloads/*.iaf.xml binary
+# SQLCipher databases (sqlcipher_import.rs tests) are opaque bytes too.
+crates/bir-core/tests/fixtures/sqlcipher-4/*.sqlcipher* binary
 
 # Windows command scripts keep CRLF (cmd.exe misreads labels in LF files).
 *.cmd text eol=crlf

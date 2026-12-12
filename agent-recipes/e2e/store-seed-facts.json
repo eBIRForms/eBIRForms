@@ -1,0 +1,80 @@
+{
+ "v": 1,
+ "name": "store-seed-facts",
+ "app": "bir-shell",
+ "params": [
+  "tin",
+  "year"
+ ],
+ "steps": [
+  {
+   "id": "facts",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "year": "$year",
+    "tax_classification": "SelfEmployed",
+    "income_tax_election": "GraduatedUnspecified",
+    "eopt_tier": "Micro",
+    "business_start_date": "2026-10-01",
+    "line_of_business": "Retail",
+    "birth_date": "1990-01-15",
+    "phone": "09171234567",
+    "email": "sampaguita@example.com",
+    "is_government_withholding_entity": false,
+    "atc_codes": [
+     "PT010"
+    ]
+   }
+  },
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "2551Q",
+    "year": "$year",
+    "period": 4,
+    "tin": "$tin"
+   },
+   "needs": [
+    "facts"
+   ]
+  },
+  {
+   "id": "fill",
+   "op": "invoke",
+   "name": "form.fill",
+   "args": {
+    "fields": {
+     "txtATCAmt1": "150000",
+     "frm2551Qv2018:taxTreaty": "Yes"
+    }
+   },
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "save",
+   "op": "invoke",
+   "name": "form.save_draft",
+   "args": {},
+   "needs": [
+    "fill"
+   ]
+  },
+  {
+   "id": "dismiss",
+   "op": "invoke",
+   "name": "form.dismiss",
+   "args": {
+    "discard": true
+   },
+   "needs": [
+    "save"
+   ]
+  }
+ ]
+}

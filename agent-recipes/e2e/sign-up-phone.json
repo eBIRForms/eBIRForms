@@ -54,6 +54,12 @@
    "value": "$name"
   },
   {
+   "id": "s7a",
+   "op": "assert",
+   "target": "new-tp-name",
+   "value": "$name"
+  },
+  {
    "id": "s8",
    "op": "set_value",
    "target": "new-tp-registered_address",

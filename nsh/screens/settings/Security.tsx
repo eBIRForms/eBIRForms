@@ -46,13 +46,15 @@ export function SecurityCard() {
           <AppButton testID="settings-client-handoff-cancel" label="Cancel" variant="ghost" size="sm" onPress={cancelClientHandoffOff} />
         </StackRow>
       </If>
-      <StackRow testID="settings-pin" title={pinLabel()} hint={pinHint()}>
-        <PinCells testID="settings-pin-cells" length={4} masked label={pinLabel()} value={security.pin()} onChange={security.setPin} />
-        <AppButton testID="settings-pin-save" label={t().has_pin ? "Change" : "Set PIN"} size="sm" onPress={setPin} />
-        <If when={t().has_pin}>
-          <AppButton testID="settings-pin-clear" label="Remove" variant="ghost" size="sm" onPress={clearPin} />
-        </If>
-      </StackRow>
+      <If when={(helpdeskAdmin() && !app.ownerLockApplies()) || !t().admin}>
+        <StackRow testID="settings-pin" title={pinLabel()} hint={pinHint()}>
+          <PinCells testID="settings-pin-cells" length={4} masked label={pinLabel()} value={security.pin()} onChange={security.setPin} />
+          <AppButton testID="settings-pin-save" label={t().has_pin ? "Change" : "Set PIN"} size="sm" onPress={setPin} />
+          <If when={t().has_pin}>
+            <AppButton testID="settings-pin-clear" label="Remove" variant="ghost" size="sm" onPress={clearPin} />
+          </If>
+        </StackRow>
+      </If>
       <If when={biometricSecurity() !== null}>
         <StackRow
           testID="settings-biometric"

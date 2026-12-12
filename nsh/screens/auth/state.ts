@@ -21,6 +21,8 @@ const adminPin = signal("");
 const adminTotp = signal("");
 const recovery = signal("");
 
+export const CLIENT_ENTRY_OWNER_PROOF = "This page is only for client sign-in. Use Back to owner PIN.";
+
 function clearCodes(): void {
   batch(() => {
     for (const s of [tpPin, tpTotp, adminPin, adminTotp, recovery]) s.set("");
@@ -69,12 +71,23 @@ function clientHandoffNow(): boolean {
   }
 }
 
+/** Client entry waits while a reset proof is still owed its new PIN. */
+function ownerResetPendingNow(): boolean {
+  try {
+    return store.call("owner_lock_state").reset_waiting === true;
+  } catch {
+    return false;
+  }
+}
+
 /** TIN plus that account's own PIN or authenticator code. */
 function submitSignIn(): void {
   dismissWaitingNotice();
   const t = target();
   if ("error" in t) return fail(t.error);
+  if (t.admin && app.clientSignInEntry()) return fail(CLIENT_ENTRY_OWNER_PROOF);
   if (!t.admin && !clientHandoffNow()) return fail("Client sign-in is off.");
+  if (ownerResetPendingNow()) return fail("The owner is setting a new PIN. Try again after that.");
   const totp = method() === "totp";
   const code = totp ? tpTotp() : tpPin();
   const short = codeLengthError(totp, code);
@@ -132,6 +145,7 @@ function recoveredAdmin(message: string): void {
 
 /** The admin's one-time recovery key: signs the admin in, then a new PIN is set in Settings. */
 function submitRecoveryKey(): void {
+  if (app.clientSignInEntry()) return fail(CLIENT_ENTRY_OWNER_PROOF);
   const key = recovery().trim();
   if (!key) return fail("Type the recovery key you wrote down when the admin PIN was set.");
   let ok = false;
@@ -146,6 +160,7 @@ function submitRecoveryKey(): void {
 
 /** Last resort: whoever can log in to this Mac can reset the admin PIN. The OS prompt runs off the engine thread. */
 async function submitMacLogin(): Promise<void> {
+  if (app.clientSignInEntry()) return fail(CLIENT_ENTRY_OWNER_PROOF);
   if (busy()) return;
   batch(() => {
     busy.set(true);
@@ -214,8 +229,14 @@ const setupPin = signal("");
 const setupKey = signal<string | null>(null);
 let chosenHelpdeskPin: string | null = null;
 
+/** First-run setup is owner data while the owner gate is up: its actions never write, navigate or start there. */
+function ownerGateBlocksSetup(): boolean {
+  return !app.ownerProven();
+}
+
 /** "Just me or my business": the owner's taxpayer becomes the admin account; with none yet it is typed first. */
 function chooseSolo(): void {
+  if (ownerGateBlocksSetup()) return;
   const first = store.taxpayers()[0];
   if (first) {
     try {
@@ -232,6 +253,7 @@ function chooseSolo(): void {
 
 /** The New taxpayer page was left during first launch: back to the choice. */
 function cancelSetup(): void {
+  if (ownerGateBlocksSetup()) return;
   batch(() => {
     error.set(null);
     app.setSetup(null, "choose");
@@ -240,7 +262,7 @@ function cancelSetup(): void {
 
 /** The first taxpayer exists and first launch chose "solo": it is the owner, the admin. */
 function finishSoloSetup(root: string): void {
-  if (app.setup().pending !== "solo") return;
+  if (ownerGateBlocksSetup() || app.setup().pending !== "solo") return;
   try {
     store.write("setup_solo", root);
   } catch (e) {
@@ -251,6 +273,7 @@ function finishSoloSetup(root: string): void {
 
 /** "I help other taxpayers": choose the admin PIN, then the recovery key is shown once. */
 function chooseHelpdesk(): void {
+  if (ownerGateBlocksSetup()) return;
   batch(() => {
     setupPin.set("");
     error.set(null);
@@ -259,6 +282,7 @@ function chooseHelpdesk(): void {
 }
 
 function submitHelpdeskPin(): void {
+  if (ownerGateBlocksSetup()) return;
   const pin = setupPin();
   if (pin.length !== 4) return fail("Type all 4 digits of the admin PIN.");
   try {
@@ -294,6 +318,7 @@ function submitHelpdeskPin(): void {
  * written down, which keeps the frame hidden behind these pages.
  */
 function back(): boolean {
+  if (ownerGateBlocksSetup()) return true;
   const step = app.setup().step;
   if (step === "helpdesk-pin") {
     if (app.setup().pending === "helpdesk") return true;
@@ -309,8 +334,8 @@ function back(): boolean {
 
 /** The recovery key was written down: the admin starts on an empty Home. */
 function finishHelpdeskSetup(): void {
-  // Only the key screen right after choosing the PIN signs the admin in.
-  if (app.setup().step !== "helpdesk-key") return;
+  // Only the key screen right after choosing the PIN signs the admin in, and never while the owner gate is up.
+  if (ownerGateBlocksSetup() || app.setup().step !== "helpdesk-key") return;
   batch(() => {
     setupKey.set(null);
     setupPin.set("");

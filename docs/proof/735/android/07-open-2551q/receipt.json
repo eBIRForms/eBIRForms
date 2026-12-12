@@ -1,0 +1,56 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "open-2551q-phone",
+  "fingerprint": "fnv1a64:f3d4a0e21f11a476",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1359
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 237,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/07-open-2551q/002-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 846
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1022
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 300,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/07-open-2551q/005-s5.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/07-open-2551q/002-s2.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/07-open-2551q/005-s5.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3766
+}

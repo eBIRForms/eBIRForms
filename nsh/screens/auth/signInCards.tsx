@@ -36,14 +36,12 @@ function SaidLine(props: { said: Said | null; testID: string }) {
 
 /**
  * Back from Change email: the field takes the focus with the whole address selected, so typing replaces it instead of adding to
- * its end (a tap places the caret). After the mount, once the box is there to take the focus.
+ * its end (a tap places the caret). After the mount, once the box is there to take the focus; select-on-focus is the input's
+ * own path, because upstream headless does not model an arbitrary setSelection range.
  */
-function selectAfterChange(input: InputRef): void {
-  if (!signInFlow.takeReselect()) return;
-  setTimeout(() => {
-    input.focus();
-    input.setSelection(0, signInFlow.emailText().length);
-  }, 0);
+function focusAfterChange(input: InputRef): void {
+  if (!signInFlow.reselecting()) return;
+  setTimeout(() => input.focus(), 0);
 }
 
 /**
@@ -124,7 +122,9 @@ export function EmailPage(props: { prefix: string }) {
           returnKeyType="go"
           value={signInFlow.emailText()}
           onChange={signInFlow.setEmail}
-          inputRef={selectAfterChange}
+          inputRef={focusAfterChange}
+          selectTextOnFocus={signInFlow.reselecting()}
+          onFocus={() => signInFlow.clearReselect()}
           onSubmit={() => void signInFlow.sendCode()}
           error={said()?.danger === true}
         />
@@ -192,7 +192,7 @@ export function CodePage(props: { prefix: string }) {
         testID={`${props.prefix}-resend`}
         accessibilityLabel={resendLabel(page().request, signInFlow.now(), page().tooMany)}
         disabled={locked()}
-        onPress={() => void (page().tooMany ? signInFlow.newCode().then(() => focusWhenOpen(focusBoxes)) : signInFlow.resendCode())}
+        onPress={() => void (page().tooMany ? signInFlow.newCode() : signInFlow.resendCode()).then(() => focusWhenOpen(focusBoxes))}
         class={`flex-row items-center justify-center gap-2 self-center rounded-(--radius-ctl) px-2 enabled:hover:opacity-80 focus-visible:ring-2 focus-visible:ring-accent-blue ${TOUCH ? T_MIN_H : "min-h-8"}`}
       >
         <If when={page().resending}>

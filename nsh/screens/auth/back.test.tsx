@@ -44,7 +44,7 @@ test("android: Back on the code page goes to the email page (the address kept), 
   expect(app.value("id:gate-email")).toBe("juana@example.com");
 }, 90_000);
 
-test("android: Back on the first sign-in page after a sign-out walks nothing of the hidden app: signed in again, the same page shows", async () => {
+test("android: Back on the first sign-in page after a sign-out walks nothing of the hidden app: signed in again starts at Home", async () => {
   const app = await open(ENTRY, { ...ANDROID, host: { params: { gate: true, demo: true, mode: "solo", firstRun: false, signOut: true, readout: true } } });
   await signInByEmail(app);
   await app.press("id:tab-calendar");
@@ -55,9 +55,12 @@ test("android: Back on the first sign-in page after a sign-out walks nothing of 
   await app.wait(200);
   expect(app.shows("id:gate-start")).toBe(true);
   await signInByEmail(app);
-  // The calendar, where the person was: the hidden history did not go back to Home.
-  await app.waitFor("id:calendar-narrow");
-  expect(app.shows("id:home")).toBe(false);
+  // A sign-in after a sign-out starts at Home with an empty history: nothing of where the person was, and Back finds nothing.
+  await app.waitFor("id:home-dashboard", { timeout: 15000 });
+  expect(app.shows("id:calendar-narrow")).toBe(false);
+  await app.back();
+  await app.wait(200);
+  expect(app.shows("id:home-dashboard")).toBe(true);
 }, 90_000);
 
 test("android: Back on the PIN sign-in walks nothing of the hidden app: signed in again, the same page shows", async () => {

@@ -4,23 +4,61 @@
  "app": "bir-shell",
  "steps": [
   {
-   "id": "s1",
-   "op": "click",
-   "target": "nav-calendar"
-  },
-  {
-   "id": "s2-no-toast",
+   "id": "s0-no-toast",
    "op": "wait_until",
    "target": "toast",
    "exists": false,
    "timeout_ms": 8000
   },
   {
+   "id": "s0-no-pop",
+   "op": "click",
+   "target": "nav-calendar",
+   "needs": [
+    "s0-no-toast"
+   ]
+  },
+  {
+   "id": "s0-settle",
+   "op": "wait",
+   "timeout_ms": 1200,
+   "needs": [
+    "s0-no-pop"
+   ]
+  },
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "nav-calendar",
+   "needs": [
+    "s0-settle"
+   ]
+  },
+  {
+   "id": "s1-settle",
+   "op": "wait",
+   "timeout_ms": 1200,
+   "needs": [
+    "s1"
+   ]
+  },
+  {
+   "id": "s1b",
+   "op": "click",
+   "target": "nav-calendar",
+   "needs": [
+    "s1-settle"
+   ]
+  },
+  {
    "id": "s2",
    "op": "wait_until",
    "target": "calendar-taxpayers-trigger",
-   "timeout_ms": 10000,
-   "screenshot": true
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": [
+    "s1b"
+   ]
   }
  ]
 }

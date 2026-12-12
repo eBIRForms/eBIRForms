@@ -1,0 +1,13 @@
+# Sign in as the invented practice review account through the local mock account server on a fresh scratch device,
+# with no BIR_AUTH_BYPASS and no seeded room row. The first owner PIN is what registers the practice room as used.
+click gate-start-continue
+wait_until gate-email --timeout-ms 5000
+type gate-email $account_review
+click gate-continue
+wait_until gate-code-boxes --timeout-ms 20000
+type gate-code-boxes $code_1
+wait_until set-pin-page --timeout-ms 20000
+type set-pin-first $owner_pin
+type set-pin-again $owner_pin
+click set-pin-done
+wait_until setup-solo --timeout-ms 20000

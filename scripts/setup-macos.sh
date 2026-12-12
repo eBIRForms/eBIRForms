@@ -13,8 +13,8 @@
 #     (the gpui-agent-cli crate), installed at the exact CLI pin in
 #     scripts/impeccable.pin so recipes and host speak the same protocol
 #   - NSH app (nsh/) on macOS and the iOS Simulator: the Rust iOS targets,
-#     a checkout of hexuria/nsh at the commit CI pins (NSH_PINNED_REF in
-#     .github/workflows/nsh.yml) next to this repo, and the `nsh` command line
+#     a checkout of hexuria/nsh at the commit CI pins (kit_ref in
+#     nsh/kit-pins.toml) next to this repo, and the `nsh` command line
 #     built from it into ~/BuwizNsh/tools (where the just nsh-* recipes look).
 #     The iOS Simulator needs Apple Silicon (the pinned NSH builds an arm64
 #     simulator host only) and the full Xcode app with an iOS runtime, not
@@ -212,7 +212,7 @@ install_gpui_agent() {
 NSH_STAMP="$NSH_TOOLS/.buwiz-nsh-ref"
 
 nsh_pinned_ref() {
-    sed -n 's/^ *NSH_PINNED_REF: *\([0-9a-fA-F]\{7,64\}\).*/\1/p' "$REPO_ROOT/.github/workflows/nsh.yml" 2>/dev/null | head -1 || true
+    python3 "$REPO_ROOT/scripts/kit_pins.py" get kit_ref 2>/dev/null || true
 }
 
 # Tracked changes only: they reach the app through its path dependencies.
@@ -251,7 +251,7 @@ install_nsh() {
 
     local ref
     ref="$(nsh_pinned_ref)"
-    [ -n "$ref" ] || die "could not read NSH_PINNED_REF from $REPO_ROOT/.github/workflows/nsh.yml"
+    [ -n "$ref" ] || die "could not read kit_ref from $REPO_ROOT/nsh/kit-pins.toml"
     if [ ! -e "$NSH_DIR/.git" ]; then
         log "Cloning hexuria/nsh into $NSH_DIR"
         git clone https://github.com/hexuria/nsh "$NSH_DIR"
@@ -374,7 +374,7 @@ check() {
         local ref
         ref="$(nsh_pinned_ref)"
         if [ -z "$ref" ]; then
-            printf '  %-14s MISSING (no NSH_PINNED_REF in %s/.github/workflows/nsh.yml)\n' "nsh-pin" "$REPO_ROOT"
+            printf '  %-14s MISSING (no kit_ref in %s/nsh/kit-pins.toml)\n' "nsh-pin" "$REPO_ROOT"
             ok=0
         fi
         if [ ! -f "$NSH_DIR/crates/nsh-core/Cargo.toml" ]; then

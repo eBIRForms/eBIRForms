@@ -797,7 +797,7 @@ class WorkflowTests(unittest.TestCase):
                       "    runs-on: windows-latest\n", windows)
         self.assertIn("python-version: '3.13'", windows)
         self.assertIn("toolchain: 1.99.0", windows)
-        self.assertIn("cargo install just --version 1.45.0 --locked", windows)
+        self.assertIn("Install-PinnedPrebuiltTool 'just' $version", windows)
         self.assertIn("run: python scripts/sharded_unittest.py ${{ matrix.shard }} 2 -v", windows)
         self.assertIn("shard: [0, 1]", windows)
         for gate_name in ("ci-ok", "tests-ok"):
@@ -1053,9 +1053,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("contents: write", linux)
         self.assertNotIn("gh release", linux)
 
-    def test_nsh_check_reads_the_pin_from_nsh_yml(self):
-        self.assertEqual(CI.count("88cc9f247be48ced75e5146843efcff13b8dcb67"), 0)
-        self.assertIn("NSH_PINNED_REF", job(CI, "nsh-check"))
+    def test_nsh_check_reads_the_pin_from_kit_pins_toml(self):
+        self.assertEqual(CI.count("c47f05efb2aa2f3f8e6028400a51a060d24e16a6"), 0)
+        self.assertIn("./buwiz-forms/.github/actions/kit-pins", job(CI, "nsh-check"))
+        self.assertIn("steps.pin.outputs.kit_ref", job(CI, "nsh-check"))
         self.assertIn("run: just nsh-check -v", job(CI, "nsh-check"))
 
     def test_agent_compile_check_compiles_the_linux_plug_and_counts_in_ci_ok(self):

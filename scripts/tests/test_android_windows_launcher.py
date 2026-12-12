@@ -18,7 +18,7 @@ class LauncherTests(unittest.TestCase):
         copy = SCRIPT.index('Copy-Item "$tools\\android\\bin-dev\\*"')
         self.assertLess(check, copy)
         block = SCRIPT[check:copy]
-        self.assertIn("NSH_PINNED_REF", SCRIPT[:check])
+        self.assertIn("kit_pins.py", SCRIPT[:check])
         self.assertIn("$item.LinkType", block)
         self.assertIn("$ref -ne $pin", block)
         self.assertIn("throw", block)

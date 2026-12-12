@@ -1,0 +1,7 @@
+# Sign-out starts the next sign-in at Home, the narrow layout: the account just signed in is inside on
+# Home and no form route or error of the last session is here. The narrow bar shows no Back control on
+# a tab view at all, so the press check of the desktop variant has no control to press here.
+wait_until frame --timeout-ms 20000
+wait_until home-dashboard --timeout-ms 10000 --screenshot
+wait_until form-page --absent --timeout-ms 3000
+wait_until fp-error --absent --timeout-ms 3000

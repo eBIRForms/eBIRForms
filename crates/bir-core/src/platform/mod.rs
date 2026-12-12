@@ -48,6 +48,21 @@ pub fn data_dir() -> std::path::PathBuf {
     os_data_dir()
 }
 
+/// The data folder of the SQLCipher app (0.1.x) on this system, not created: the App Group container on macOS,
+/// `%LOCALAPPDATA%\Taxman\eBIRForms` on Windows, `~/.taxman-ebir` on Linux. The plain build keeps its own data
+/// elsewhere ([`data_dir`]); this folder is only where [`crate::sqlcipher_import`] looks for the earlier database.
+/// `None` on a phone (the SQLCipher app never shipped there) or without a home folder.
+pub fn sqlcipher_app_dir() -> Option<std::path::PathBuf> {
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    {
+        os::sqlcipher_data_dir_path()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        None
+    }
+}
+
 /// The system's data folder for this app, without the test-build rule of [`data_dir`].
 pub(crate) fn os_data_dir() -> std::path::PathBuf {
     os::data_dir()

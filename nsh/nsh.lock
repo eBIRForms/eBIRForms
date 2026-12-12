@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "nsh-extra",
+      "version": "0.8.1",
+      "path": "../../nsh/crates/nsh-extra",
+      "module": "nsh-extra"
+    },
+    {
+      "name": "nsh-global-menu",
+      "version": "0.1.0",
+      "path": "modules/global-menu",
+      "module": "nsh-global-menu"
+    }
+  ]
+}

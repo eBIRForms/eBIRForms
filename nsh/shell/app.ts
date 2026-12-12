@@ -166,12 +166,35 @@ function lockCloudGate(): void {
 }
 
 /** The account room's own gate: checking (fail closed), open, the PIN lock, or the first PIN still to set. */
-type OwnerGate = "checking" | "open" | "locked" | "set" | "offer";
+type OwnerGate = "checking" | "open" | "locked" | "set" | "offer" | "prove";
 const ownerGate = signal<OwnerGate>("checking");
 /** The open database is an account room (never a legacy/test single-room database). */
 const ownerLockApplies = signal(false);
-/** True only for the sign-in page entered through the owner lock's Client sign-in link. */
+/** True only while the sign-in page entered through the owner lock's Client sign-in link is up. */
 const clientSignInEntry = signal(false);
+/** True while a client's sign-out page sits in front of an owner lock it has already written to the host. */
+const clientSignOutBehindOwnerLock = signal(false);
+/** The client link put an owner session away and no client credential has passed; an owner proof restores it. */
+let restoreOwnerSessionAfterClientEntry = false;
+/** The owner is proven only when the room gate is really open; the client page gate is never owner proof. */
+const ownerProven = () => !ownerLockApplies() || (ownerGate() === "open" && !clientSignInEntry());
+
+/** Owner-gate transitions decide the client-entry page in the same step; no proof or lock can leave it up. */
+function setOwnerGate(gate: OwnerGate, clientEntry = false): void {
+  batch(() => {
+    ownerGate.set(gate);
+    clientSignInEntry.set(clientEntry);
+  });
+}
+/** Older data the shell saw before the owner lock hid it; cleared only once owner-proven migration state says none. */
+const migrationSeenBehindOwnerLock = signal(false);
+/** Started in boot(), not at module load: the migration screen and this module import each other, so a module-load effect can run before that screen's state exists. */
+function watchMigrationBehindOwnerLock(): void {
+  effect(() => {
+    if (migrationPage() !== null) migrationSeenBehindOwnerLock.set(true);
+    else if (ownerProven()) migrationSeenBehindOwnerLock.set(false);
+  });
+}
 /** Counted signals packages B and C can subscribe to: the lock page came up / the owner PIN opened the room. */
 const ownerUnlockOffered = signal(0);
 const ownerUnlockSucceeded = signal(0);
@@ -259,6 +282,8 @@ const isAdmin = () => session().kind === "admin" || (session().kind === "open" &
 // never does, not even the first one: the create routes themselves refuse a client session.
 // Never while the app is locked, so no surface can leak it there.
 const canAddTaxpayer = () => !appLocked() && session().kind !== "taxpayer";
+/** A taxpayer client session — the access class the owner-only host verbs refuse. */
+const isClientSession = () => session().kind === "taxpayer";
 
 /** The owner-lock host state, or null when even it cannot be read. Reading nothing is never "open". */
 function readOwnerLockState() {
@@ -281,7 +306,7 @@ function readOwnerGate(): OwnerGate {
   const decision = ownerGateForLockState(state);
   if (decision.gate === "locked" && ownerGate() !== "locked") prefetchBiometricKind();
   if (decision.pinIsSet && !pinIsSetSeen()) pinIsSet.update((n) => n + 1);
-  pinIsSetSeen.set(decision.pinIsSet);
+  if (state.has_pin !== null) pinIsSetSeen.set(decision.pinIsSet);
   return decision.gate;
 }
 
@@ -292,6 +317,16 @@ function ownerAccountMasked(): string {
   } catch {
     return "•••";
   }
+}
+
+/** A first-run step is incomplete even while the owner lock hides it. */
+function setupStepPending(): boolean {
+  return (FIRST_RUN_GATE() && !authState().setup_complete) || setup().pending !== null || setup().step !== "choose";
+}
+
+/** Older data is pending while visible, and still pending after a lock hid a page this shell saw. */
+function olderDataPendingForClientGate(): boolean {
+  return migrationPage() !== null || migrationSeenBehindOwnerLock();
 }
 
 /** The page-facing lock state: host facts plus presentation facts the host does not know. */
@@ -310,6 +345,11 @@ function ownerLockPageState() {
     has_credential: true,
     needs_totp: false,
     totp_proven: false,
+    first_pin_proof_required: false,
+    first_pin_proof_proven: false,
+    recovery_key: false,
+    device_proof: false,
+    reset_proven: false,
     set_at: null,
     unlocked: false,
     failures: 0,
@@ -327,15 +367,45 @@ function ownerLockPageState() {
   } catch {
     clientSignIn = false;
   }
-  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn };
+  const preAppPagePending = olderDataPendingForClientGate() || setupStepPending();
+  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn && !preAppPagePending };
 }
 
 /** The account room is open now: reload/enter the app through the ordinary account-open path. */
 async function ownerPinAccepted(): Promise<void> {
+  const restoreClientEntry = restoreOwnerSessionAfterClientEntry;
+  restoreOwnerSessionAfterClientEntry = false;
+  // A deferred first claim may have replaced what the room holds inside the owner proof. Drop the
+  // first-run/auth read before the owner-gate signal can redraw it, then read migration the same way.
+  store.forget("auth_state");
+  // The host hides an offer while the owner lock is up. Read it again after every owner proof and
+  // before the frame can open: an offer page or the legacy unlock page then stands in front of Home.
+  rereadMigration();
   ownerUnlockSucceeded.update((n) => n + 1);
   await accountOpened(bootStart);
+  // Client entry put the owner's session away without any client credential passing. Every verified
+  // owner proof restores it here, once the room gate is really open; a verified client never takes this path.
+  // A client sign-out leaves the taxpayer frame it dropped in lockedFrom: the owner proof ends on
+  // the owner's Home, never back on the client page and never in the client's frame.
+  if ((restoreClientEntry || appLocked()) && ownerGate() === "open") {
+    // A client sign-out leaves the legacy sign-in lock up; owner proof ends on owner Home, never a client frame.
+    const restore = restoreClientEntry && lockedFrom?.kind !== "taxpayer" ? (lockedFrom ?? { kind: "open" as const }) : { kind: "open" as const };
+    startSession(restore);
+  }
 }
 
+
+/** Drop a client frame after the host ends its record while the owner room stays locked; this is not an owner session start. */
+function dropTaxpayerSessionForLockedOwner(): void {
+  if (session().kind !== "taxpayer") return;
+  batch(() => {
+    session.set({ kind: "open" });
+  });
+  lockedFrom = null;
+  sessionChanged();
+  store.bump();
+  applyScope();
+}
 
 /** The platforms whose OS owner proof can use a fresh email sign-in's one locked reset. */
 function ownerProofCanReset(): boolean {
@@ -352,12 +422,10 @@ const ownerLockFace: LockInterface = {
       // A failed first read proves nothing either way: it must never turn into "Wrong PIN".
       const clientBefore = session().kind === "taxpayer" || before === null || (before?.has_pin as boolean | null) === null;
       const matched = await bir.verify_owner_pin(pin);
+      if (matched) setOwnerGate(readOwnerGate());
       // A verified owner proof in a client session has already ended that session in the host;
       // mirror that here before opening the owner's room, or the frame keeps the client's scope.
       if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
-      // The owner came back from Client sign-in before any client credential passed: the proof restores
-      // exactly the session that link put away, rather than leaving the legacy sign-in page up.
-      if (matched && clientSignInEntry()) startSession(lockedFrom ?? { kind: "open" });
       if (matched) await ownerPinAccepted();
       if (matched) return { kind: "ok" as const };
       // owner_lock_state is redacted in a client session. A correct first proof clears that client record
@@ -380,7 +448,7 @@ const ownerLockFace: LockInterface = {
   verifyTotp: async (token) => {
     try {
       const matched = bir.verify_owner_totp(token);
-      if (matched) ownerGate.set(readOwnerGate());
+      if (matched) setOwnerGate(readOwnerGate());
       return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
     } catch (error) {
       const state = readOwnerLockState();
@@ -390,7 +458,14 @@ const ownerLockFace: LockInterface = {
     }
   },
   set: async (pin) => {
-    await bir.set_owner_pin(pin);
+    try {
+      await bir.set_owner_pin(pin);
+    } catch (error) {
+      const message = errorText(error);
+      if (message.includes("Prove this older data is yours first")) setOwnerGate(readOwnerGate());
+      else if (message.includes("Unlock with your current PIN first")) setOwnerGate("locked");
+      throw error;
+    }
     pinIsSet.update((n) => n + 1);
     const lockState = readOwnerLockState();
     if (lockState && !lockState.unlocked) {
@@ -403,7 +478,7 @@ const ownerLockFace: LockInterface = {
     const offer = await bir.owner_biometric_state().catch(() => ({ kind: "none" as const, enabled: false }));
     if (offer.kind !== "none" && !offer.enabled) {
       biometricOffer.set(offer.kind);
-      ownerGate.set("offer");
+      setOwnerGate("offer");
     } else {
       await ownerPinAccepted();
     }
@@ -416,7 +491,7 @@ const ownerLockFace: LockInterface = {
     clientEnded: () => {
       // The host ended the client record but deliberately kept the owner room locked. Drop the
       // frame's stale taxpayer session without opening the room; the owner proof is asked next.
-      if (session().kind === "taxpayer") startSession({ kind: "open" });
+      dropTaxpayerSessionForLockedOwner();
       toast("Client sign-in ended. Enter the owner PIN or recovery key to open eBIRForms.", "lock");
     },
   }),
@@ -427,7 +502,11 @@ const ownerLockFace: LockInterface = {
     try {
       const answer = await proveOwnerForForgotPin();
       if (answer.proof === "verified") {
-        ownerGate.set("set");
+        dropTaxpayerSessionForLockedOwner();
+        const state = readOwnerLockState();
+        if (state?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
+        else if (state?.reset_proven === true) setOwnerGate("set");
+        else return false;
         return true;
       }
     } catch {
@@ -435,28 +514,70 @@ const ownerLockFace: LockInterface = {
     }
     return false;
   },
+  deviceProofAvailable: () => ownerProofCanReset() && readOwnerLockState()?.device_proof === true,
+  useRecoveryKey: (key) => {
+    try {
+      const ok = bir.use_recovery_key(key);
+      if (ok) setOwnerGate(readOwnerGate());
+      return ok;
+    } catch {
+      return false;
+    }
+  },
+  startReset: async () => {
+    try {
+      const answer = await bir.cloud_pin_reset_start(null);
+      return answer.step === "code"
+        ? { kind: "code" as const, expires_in: answer.expires_in }
+        : { kind: "unavailable" as const, message: answer.message };
+    } catch {
+      return { kind: "unavailable" as const, message: null };
+    }
+  },
+  verifyReset: async (code) => {
+    try {
+      const answer = await bir.cloud_pin_reset_verify(code);
+      if (answer.outcome === "verified") {
+        dropTaxpayerSessionForLockedOwner();
+        if (readOwnerLockState()?.first_pin_proof_required === true) setOwnerGate(readOwnerGate());
+        else setOwnerGate("set");
+        return { kind: "verified" as const };
+      }
+      return { kind: answer.outcome, message: answer.message };
+    } catch {
+      return { kind: "unavailable" as const, message: null };
+    }
+  },
   signOut: async () => {
+    bir.cloud_pin_reset_cancel();
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();
     lockCloud();
   },
   clientSignIn: () => {
+    if (olderDataPendingForClientGate() || setupStepPending()) return;
     endSession(undefined, true, true);
     // Only the page gate opens: the host room stays locked until the client's own verified PIN
     // signs in through sign_in_taxpayer_pin/totp, which writes exactly that client's scope.
-    clientSignInEntry.set(true);
-    ownerGate.set("open");
+    restoreOwnerSessionAfterClientEntry = true;
+    setOwnerGate("open", true);
   },
 };
 
-/** Leave the client sign-in page without opening anything: the host room never left its lock. */
+/** Leave the client sign-in page without opening anything: locking still asks the owner's PIN. */
 function backToOwnerPin(): void {
-  if (!clientSignInEntry()) return;
+  if (!ownerPinLockAvailable()) return;
   lockOwnerNow();
 }
 
-/** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
+/** Whether the sign-in page can offer the way back to the owner's PIN lock. */
+function ownerPinLockAvailable(): boolean {
+  return clientSignInEntry() || (ownerLockApplies() && pinIsSetSeen());
+}
+
+/** Lock the account room now. False only where this database is not an account room or it has no credential to lock behind. */
 function lockOwnerNow(): boolean {
+  clientSignOutBehindOwnerLock.set(false);
   // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
   // no-op there too; never reset the email page the person was typing into.
   if (cloudLocked()) return false;
@@ -477,9 +598,14 @@ function lockOwnerNow(): boolean {
     batch(() => {
       panel.set(null);
       overlay.set(null);
-      ownerGate.set("locked");
+      // The host decides what the lock leaves in front: a room with only client credentials
+      // still has no owner PIN to type, so its owner proof page is "set", not "locked".
+      setOwnerGate(readOwnerGate());
       ownerUnlockOffered.update((n) => n + 1);
     });
+    // The host now hides older data behind this lock; drop the cached migration page in the same
+    // reset, or its dead page stays in front of the owner gate until restart.
+    rereadMigration();
     return true;
   }, sessionChanged);
 }
@@ -489,7 +615,7 @@ const chromeVisible = computed(
   () =>
     booted() &&
     migrationPage() === null &&
-    (ownerGate() === "open" || !ownerLockApplies()) &&
+    ownerProven() &&
     shellChromeVisible({
       booted: true,
       cloudLocked: cloudLocked(),
@@ -501,7 +627,7 @@ const chromeVisible = computed(
 );
 
 /** First launch has not picked "Just me" or "I help other taxpayers" yet (only where first-run setup is on). */
-const needsSetup = () => FIRST_RUN_GATE() && !authState().setup_complete && (ownerGate() === "open" || !ownerLockApplies());
+const needsSetup = () => FIRST_RUN_GATE() && !authState().setup_complete && ownerProven();
 
 function applyScope(): void {
   const s = session();
@@ -792,12 +918,19 @@ async function flushLeaveHooks(): Promise<string[]> {
   return runLeaveHooks();
 }
 
+/** Bumped each time the account gate closes: a move queued before the gate belongs to the session that is gone. */
+let sessionGeneration = 0;
+
 /** Does `move` now when no screen has a hook to wait for, else once the hooks are done (after any move that waits already). */
 function leave(move: () => void): void {
-  if (!leaveHooks.size && leaving === null) return move();
+  const generation = sessionGeneration;
+  const moveIfCurrent = () => {
+    if (sessionGeneration === generation) move();
+  };
+  if (!leaveHooks.size && leaving === null) return moveIfCurrent();
   const step: Promise<void> = (leaving ?? Promise.resolve())
     .then(runLeaveHooks)
-    .then(() => move())
+    .then(() => moveIfCurrent())
     .catch((error) => store.logScreen("error", `moving: ${errorText(error)}`))
     .then(() => {
       if (leaving === step) leaving = null;
@@ -863,6 +996,8 @@ export function go(name: ViewName | "cron_tasks", params: ViewParams = {}): void
 
 /** go() for a caller that changed the selection as part of the move: `from` is what the screen being left was on. */
 function navigate(name: ViewName | "cron_tasks", params: ViewParams, from: Selection): void {
+  // Behind the account gate there is no frame to move: a click that reaches here anyway goes nowhere.
+  if (cloudLocked()) return;
   leave(() => {
     let target: ViewName;
     if (name === "cron_tasks") {
@@ -891,6 +1026,8 @@ function navigate(name: ViewName | "cron_tasks", params: ViewParams, from: Selec
 
 /** Shows another view in place of the current one: no history entry (a switch between two views of one page, a redirect). */
 export function replace(name: ViewName, params: ViewParams = {}): void {
+  // Behind the account gate there is no frame to retarget: a resolution that arrives here anyway goes nowhere.
+  if (cloudLocked()) return;
   leave(() => {
     const meta = ROUTES[name];
     if ((meta.needsTaxpayer && isFresh()) || (meta.dev && !devRouteAllowed(name))) return;
@@ -985,6 +1122,7 @@ function settleAmendment(saved: SavedReturn): void {
  */
 function retarget(target: FormTarget): void {
   const cur = route();
+  // No gate refusal needed here: the reset to Home has removed the form route, so a late retarget writes nothing.
   if (cur.view === "form") route.set({ ...cur, params: { target } });
   if (target.mode === "return") {
     settleAmendment({ tin: target.tin, formCode: target.formCode, year: target.year, period: target.period, key: targetKey(target.key) });
@@ -1626,12 +1764,13 @@ function endSession(message: string | undefined, keepClientBit: boolean, ownerLo
   // Asked of the host now: a read that fails locks anyway (the lock screen says why and offers Retry), never opens.
   // Client sign-in starts from the owner lock itself, so that page's existence is already the proof of a PIN.
   if (!ownerLockAlreadyProven && s.kind !== "taxpayer" && readAccess() === false) {
-    toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
+    toast("With no device PIN there is nothing to sign back in with.", "lock");
     return;
   }
   // The focused amount is part of the session being put away: leave it now, as quitting or navigating does, before the lock hides the page.
   formUi.leaveFocused();
   clientSignInEntry.set(false);
+  restoreOwnerSessionAfterClientEntry = false;
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
@@ -1654,13 +1793,17 @@ function endSession(message: string | undefined, keepClientBit: boolean, ownerLo
 
 /** Sign-in succeeded (wave 4's sign-in screens call it): a different person starts from Home, with nothing of the last session. */
 function startSession(next: Session, hostRecordWritten = false): boolean {
+  const verifiedClient = next.kind === "taxpayer" && hostRecordWritten;
+  if (!verifiedClient && !ownerProven()) return false;
   const same = lockedFrom !== null && lockedFrom.kind === next.kind && (lockedFrom as { root?: string }).root === (next as { root?: string }).root;
   const taxpayer = next.kind === "taxpayer";
   clientSessionRefusal.set(null);
   batch(() => {
     clientSignInEntry.set(false);
+    restoreOwnerSessionAfterClientEntry = false;
     session.set(next);
     appLocked.set(false);
+    clientSignOutBehindOwnerLock.set(false);
   });
   lockedFrom = null;
   sessionChanged();
@@ -1687,17 +1830,39 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
 }
 
 function lockApp(): void {
-  if (!chromeVisible()) return;
-  // Read the room gate now: the first-launch signal starts false before any room exists.
+  // Read the room gate now: the first-launch signal starts false before any room exists. An
+  // older-data page hides the chrome but is still an unlocked owner session, so the key must lock it.
   readOwnerGate();
   if (ownerLockApplies()) {
     lockOwnerNow();
     return;
   }
+  if (!chromeVisible()) return;
   endSession(undefined, true);
 }
 
 function logOut(): void {
+  readOwnerGate();
+  if (ownerLockApplies() && session().kind !== "taxpayer") {
+    lockOwnerNow();
+    return;
+  }
+  if (ownerLockApplies() && session().kind === "taxpayer") {
+    // Lock the room before the client session is cleared; the signed-out page is only a way back, never an open room.
+    formUi.leaveFocused();
+    let hostLocked = false;
+    try {
+      hostLocked = bir.lock_now();
+    } catch {
+      hostLocked = true;
+    }
+    if (hostLocked) clientSignOutBehindOwnerLock.set(true);
+    endSession("Signed out.", false);
+    if (hostLocked) setOwnerGate(readOwnerGate());
+    // A sign-in after Log out starts from Home, whoever signs in.
+    lockedFrom = null;
+    return;
+  }
   endSession("Signed out.", false);
   // A sign-in after Log out starts from Home, whoever signs in.
   lockedFrom = null;
@@ -1840,7 +2005,7 @@ async function accountOpened(start?: string): Promise<void> {
   gateError.set(null);
   const wasLocked = cloudLocked();
   const owner = readOwnerGate();
-  ownerGate.set(owner);
+  setOwnerGate(owner);
   if (owner !== "open") {
     unlockCloudGate();
     if (owner === "locked") ownerUnlockOffered.update((n) => n + 1);
@@ -1915,6 +2080,7 @@ async function watchAccountOpen(): Promise<AccountOpenOutcome> {
 
 export function boot(requested?: string, opts: { firstRun?: boolean; testEnvironment?: boolean } = {}): Promise<void> {
   bootPromise ??= (async () => {
+    watchMigrationBehindOwnerLock();
     const start = allowedStart(requested, opts.testEnvironment ?? doorStatus().testEnvironment);
     FIRST_RUN_GATE.set(opts.firstRun === true);
     bootStart = start;
@@ -1989,10 +2155,25 @@ function lockCloud(): void {
   // it is empty, and nothing is read or written between rooms.
   databasePath = "";
   ownerLockApplies.set(false);
-  ownerGate.set("checking");
+  setOwnerGate("checking");
   pinIsSetSeen.set(false);
   databaseRecoveryCopy.set(null);
   clientSignInEntry.set(false);
+  restoreOwnerSessionAfterClientEntry = false;
+  // The gate is a stranger boundary: whoever signs in next — another account, another person — starts
+  // from Home, never in the last account's frame. The owner-lock resume (lockedFrom) is a room feature
+  // and must not survive the room closing. The generation bump drops every move still queued behind the
+  // before-leave hooks: those moves were asked for inside the session that just ended.
+  sessionGeneration += 1;
+  lockedFrom = null;
+  batch(() => {
+    history.set([]);
+    forward.set([]);
+    route.set({ view: "home", params: {}, seq: ++seq });
+    panel.set(null);
+    overlay.set(null);
+    selYear.set(null);
+  });
   sessionChanged();
 }
 
@@ -2056,6 +2237,7 @@ export const app = {
   cloudLocked: readOnly(cloudLocked),
   ownerGate: readOnly(ownerGate),
   ownerLockApplies: readOnly(ownerLockApplies),
+  ownerProven,
   ownerUnlockOffered: readOnly(ownerUnlockOffered),
   ownerUnlockSucceeded: readOnly(ownerUnlockSucceeded),
   pinIsSet: readOnly(pinIsSet),
@@ -2069,6 +2251,8 @@ export const app = {
   accessError: readOnly(accessError),
   clientSessionRefusal: readOnly(clientSessionRefusal),
   clientSignInEntry: readOnly(clientSignInEntry),
+  clientSignOutBehindOwnerLock: readOnly(clientSignOutBehindOwnerLock),
+  ownerPinLockAvailable,
   backToOwnerPin,
   retryAccess,
   /** Whether the admin has a PIN or an authenticator, asked of the host now: null when it could not say. Never the cached read. */
@@ -2088,6 +2272,7 @@ export const app = {
   isHelpdesk,
   adminHasCode,
   canAddTaxpayer,
+  isClientSession,
   authState,
   updateStatus: readOnly(updateStatus),
   // Actions.

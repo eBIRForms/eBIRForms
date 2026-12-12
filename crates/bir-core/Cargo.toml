@@ -81,7 +81,7 @@ path = "src/bin/legacy_fixture.rs"
 required-features = ["test-support"]
 
 [dependencies]
-bir-rules = { path = "../bir-rules", version = "0.2.1" }
+bir-rules = { path = "../bir-rules", version = "1.0.1" }
 bir-submit = { path = "../bir-submit" }
 serde = { workspace = true }
 serde_json = { workspace = true }

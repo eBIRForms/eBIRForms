@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "store-00-window-mac",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "first-layout",
+   "op": "wait_until",
+   "target": "gate-start-continue",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "vp",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  }
+ ]
+}

@@ -110,6 +110,8 @@ export function auth_state(): AuthState;
 export function taxpayer_auth(tin_root: string): ProfileAuth;
 /** pin: exactly 4 digits, or null to clear. */
 export function set_taxpayer_pin(tin_root: string, pin: string | null): null;
+/** Set, change (`pin`) or clear (`null`) one client profile's PIN after the owner PIN in the same call matches. True means the write committed. */
+export function set_client_pin(tin: string, pin: string | null, owner_pin: string): Promise<boolean>;
 /** Set (with a current code from the app) or clear (null) a taxpayer's authenticator. */
 export function set_taxpayer_totp(tin_root: string, secret: string | null, code?: string): null;
 export function verify_taxpayer_pin(tin_root: string, pin: string): boolean;
@@ -301,6 +303,19 @@ export function cloud_account_email_verify(code: string): Promise<CloudEmailChec
 export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
+
+export interface CloudPinResetStep {
+    step: "code" | "unavailable";
+    expires_in: number;
+    message: string | null;
+}
+export interface CloudPinResetCheck {
+    outcome: "verified" | "wrong" | "expired" | "unavailable";
+    message: string | null;
+}
+export function cloud_pin_reset_start(device_name: string | null): Promise<CloudPinResetStep>;
+export function cloud_pin_reset_verify(code: string): Promise<CloudPinResetCheck>;
+export function cloud_pin_reset_cancel(): null;
 
 export interface ClientHandoffState {
     /** Whether the device offers client sign-in. */
@@ -583,11 +598,15 @@ export function revoke_send(tin: string, form: string): void;
 /** Where a TIN stands for sending on the Buwiz account: "activated" sends, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. */
 export type TinState = "activated" | "pending" | "fix" | "not_activated";
 export interface TinStatusRow {
+    /** The account server's row id; null for a local not_activated row. */
+    profile_id: string | null;
     /** 9 digits. */
     tin_root: string;
     /** 5 digits. */
     branch: string;
     state: TinState;
+    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused` or a newer word); null for a local not_activated row. */
+    server_status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
     /** The row's Verify or Fix page, only on the account site and only for "fix"; open it as it is. */
@@ -609,8 +628,103 @@ export interface TinStatusList {
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;
-/** "Activate this TIN to send": adds the tax profile's TIN and branch (14 digits) to the account as not verified, with the profile's kind and registered name. Only from that button, never when a profile is created. The added row (null when the answer could not be read), or throws the refusal's sentence; after one saying the account already holds the TIN, the next account_tins asks the server. */
+/** "Activate this TIN to send": adds the tax profile's TIN and branch (14 digits) to the account as not verified, with the profile's kind and registered name. Only from an explicit activate or verify choice, never as a side effect of a plain profile creation. The added row (null when the answer could not be read), or throws the refusal's sentence; after one saying the account already holds the TIN, the next account_tins asks the server. */
 export function activate_tin(tin_full: string): Promise<TinStatusRow | null>;
+export interface VerificationPaperInput {
+    kind: string;
+    filename: string;
+    content_type: string;
+    /** Standard base64 of the photo or PDF bytes. They stay in memory only. */
+    data_base64: string;
+}
+export interface VerificationInput {
+    /** The account row made by the desktop's phone hand-off, when there is one. */
+    profile_id?: string | null;
+    /** The form's registered name. A hand-off can be made before the local profile exists; create-and-verify ignores this and uses the created profile's own name. */
+    registered_name?: string;
+    /** Personal TIN verification unless true; an individual with Form 2303 chooses true. */
+    business?: boolean;
+    papers?: VerificationPaperInput[];
+}
+export interface VerificationDocument {
+    kind: string;
+    filename: string;
+    content_type: string;
+    size_bytes: number;
+    sha256: string | null;
+}
+export interface VerificationFixReason {
+    code: string;
+    label: string;
+    message: string;
+}
+export interface VerificationProfile {
+    profile_id: string;
+    tin_root: string;
+    branch: string;
+    state: TinState;
+    status: string;
+    message: string | null;
+    required: string[];
+    required_if_company: string[];
+    documents: VerificationDocument[];
+    fix_reasons: VerificationFixReason[];
+    fix_note: string | null;
+}
+export interface VerificationHandoff {
+    url: string | null;
+    state: string | null;
+    expires_at: number | null;
+    received: string[];
+}
+export interface VerificationProfileReplacement {
+    /** The old account row was deleted. */
+    deleted: boolean;
+    /** The replacement row's id when it was made; null when deletion failed or the replacement create did. */
+    profile_id: string | null;
+    /** The row could not be deleted through the API: remove it on My TINs, then switch again. */
+    needs_website: boolean;
+    my_tins_url: string | null;
+    /** The server's sentence, or the local failure sentence. */
+    error: string | null;
+}
+export interface AccountInvite {
+    id: string;
+    tin_masked: string;
+    registered_name: string;
+    role: string;
+    inviter_email: string;
+    created_at: number;
+    expires_at: number;
+}
+export interface AccountInviteList {
+    /** The readable open invites. */
+    invites: AccountInvite[];
+    /** Rows the server sent that this app could not read. */
+    unreadable_count: number;
+    /** The sentence the invites screen shows when unreadable rows were left out; null when every row read. */
+    unreadable_notice: string | null;
+}
+/** Create the account row when needed, add every paper, send it for review and answer the row's detailed verification state. The profile itself has already been created locally; a failure never removes it. Throws the server's sentence. */
+export function create_verify_tin(tin_full: string, input: VerificationInput): Promise<VerificationProfile>;
+/** Delete the account row named by input.profile_id and add it again with input's employee/business kind. 404, 405 and 409 deletion answers are a My TINs website fallback, never an unhandled error. */
+export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
+/** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. Rows that cannot be read are counted so the screen says some invites could not be read. */
+export function account_invites(): Promise<AccountInviteList>;
+/** Read one tax profile's detailed verification state. Throws the server's sentence. */
+export function verification_profile(profile_id: string): Promise<VerificationProfile>;
+/** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */
+export function test_set_verification_state(profile_id: string, state: string, message: string): Promise<VerificationProfile>;
+/** Remove one draft paper. On pending and needs-fix rows a required paper is refused with the server's sentence. */
+export function delete_verification_paper(profile_id: string, kind: string): Promise<null>;
+/** Create the desktop-to-phone hand-off for this TIN, creating the account row first when this TIN does not have one yet. */
+export function create_verification_handoff(tin_full: string, input: VerificationInput & { kinds?: string[] }): Promise<{ profile_id: string; handoff: VerificationHandoff }>;
+/** Poll only this call while the QR is shown. It has the server's hand-off rate limit. */
+export function poll_verification_handoff(profile_id: string): Promise<VerificationHandoff>;
+/** Test-only loopback phone upload through a hand-off link; refuses outside EBIR_TEST_ENV and non-loopback links. */
+export function test_handoff_upload(url: string, kind: string, content_type: string, data_base64: string): Promise<null>;
+/** SVG markup of the QR for text, rendered in Rust because the kit has no QR generator. */
+export function verification_qr_svg(text: string): string;
 
 export interface ScreenFormIndexEntry {
     c: string;
@@ -1043,6 +1157,16 @@ export interface OwnerLockState {
     totp_proven: boolean;
     /** A fresh email-code sign-in for this same account succeeded in this session; the next Set PIN is the reset. */
     reset_proven: boolean;
+    /** A PIN-reset verification from this session is still waiting for its replacement PIN. */
+    reset_waiting: boolean;
+    /** This room came from a locked older file and its first owner PIN still needs a fresh proof in this process. */
+    first_pin_proof_required: boolean;
+    /** That fresh proof exists in this process; a relaunch or lock forgets it. */
+    first_pin_proof_proven: boolean;
+    /** The filing file still carries the administrator recovery key, so it can be offered as a proof. */
+    recovery_key: boolean;
+    /** The upgrade page's own device-login fallback is still available for this file on this device. */
+    device_proof: boolean;
     /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
     biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
@@ -1108,6 +1232,13 @@ export function migration_state(): {
 };
 /** The transient page's Try again: the claim and the room open run again for the saved sign-in. */
 export function migration_try_again(): void;
+/** "Look again for the first app's data" (the palette action): clears a recorded keychain refusal and
+ *  retries the staging with the person present (the store may prompt, bounded), then re-runs the account
+ *  open so a staged database is claimed or offered. kind: staged (the first app's data was decrypted
+ *  now), present (a legacy file already waits there — nothing of the first app's was staged), none
+ *  (nothing to stage), refused (the key read failed again), error. opened says the account open was
+ *  asked again because evidence waits at the legacy path. */
+export function legacy_first_app_retry(): Promise<{ kind: "staged" | "present" | "none" | "refused" | "busy" | "error"; detail: string; opened: boolean }>;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
 export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
@@ -1118,6 +1249,9 @@ export function legacy_unlock_state(): { offered: boolean; pin: boolean; authent
 export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
+/** Not now: leave the older file exactly where it is and answer nothing — the page is dismissed for
+ *  this open and comes back on a later one, because nothing is written and the note is recomputed at every open. */
+export function legacy_unlock_not_now(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
 export function returns_waiting_count(): number;
 /** The pre-rooms safety copy of the open room's claim, for Settings › Import / Export: kept-until

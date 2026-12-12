@@ -1,18 +1,20 @@
 [package]
 name = "nsh-app-ebirforms"
-version = "0.2.1"
+version = "1.0.1"
 edition = "2024"
 publish = false
 
 # Its own workspace, as the retired shell's was: the root workspace (and its Cargo.lock) never sees this crate.
 [workspace]
 
-# Every nsh-* crate comes from the one NSH checkout, by path (the hexuria/nsh fork, branch buwiz-next, NSH 0.6.1; the pin is NSH_PINNED_REF in .github/workflows/nsh.yml).
+# Every nsh-* crate comes from the one NSH checkout, by path. The checkout commit is `kit_ref` in `nsh/kit-pins.toml`.
 # The checkout is a SIBLING of the buwiz-forms checkout: <parent>/buwiz-forms and <parent>/nsh, so from this folder it is ../../nsh.
 # The worktree layout (features/nsh-tsx/{buwiz-forms,nsh}) and CI (.github/workflows/nsh.yml) both follow it. The nsh CLI takes
 # the source from these paths (`cargo metadata` makes them absolute), so relative paths work with nsh check/build/test/run.
 # Never mix sources: a version or source mismatch is a cargo error. See nsh/AGENTS.md and docs/platforms/nsh.md.
 [dependencies]
+nsh-extra = { path = "../../nsh/crates/nsh-extra", features = ["camera"] }
+nsh-global-menu = { path = "modules/global-menu" }
 nsh-core = { path = "../../nsh/crates/nsh-core" }
 
 # The door: the UI-free host functions of the Rust brain, in plain SQLite (no sqlcipher, no database key).
@@ -47,7 +49,7 @@ libc = "0.2"
 jni = "0.21"
 # The window's own control plane on Android is the plug's nsh-gpui-agent-android crate, linked for the
 # constructor it self-installs with; same rev as the other platform crates.
-nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "8e0968ae5f66615e90816e860a7dbb49f082c75e", optional = true }
+nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
 
 # The database guard on Windows: the account's profile folder from its token (GetUserProfileDirectoryW), never
 # USERPROFILE, and a file or folder known by volume and file index (GetFileInformationByHandle). The version the lock
@@ -74,7 +76,7 @@ webkit6 = "0.6"
 # macOS crate, a development listener gated on GPUI_AGENT=1 (there is no in-process server feature on this crate).
 # Every platform dep must name the same rev or the plug's shared crates (nsh-gpui-agent, nsh-agent-actions)
 # resolve twice.
-nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "8e0968ae5f66615e90816e860a7dbb49f082c75e", optional = true }
+nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Shell"] }
@@ -87,7 +89,7 @@ windows = { version = "0.62", features = ["Foundation", "Security_Credentials_UI
 windows-future = "0.3"
 # The window's own control plane on Windows is the plug's, in nsh-gpui-agent-windows; same rev as the other
 # platform crates.
-nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "8e0968ae5f66615e90816e860a7dbb49f082c75e", optional = true }
+nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
 
 # Touch ID / the account password and Windows Hello (admin recovery, `mac_login`): the old host's crate and version
 # (the retired shell's Cargo.toml). Used by src/auth.rs.
@@ -120,7 +122,7 @@ nsh-platform-apple = { path = "../../nsh/crates/nsh-platform-apple" }
 ctor = "1"
 # The window's own control plane on iOS is the plug's `nsh-gpui-agent` crate's ios feature (the driver lives in
 # the shared crate; same rev as the other platform crates).
-nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "8e0968ae5f66615e90816e860a7dbb49f082c75e", features = ["ios"], optional = true }
+nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", features = ["ios"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # The window's own control plane (semantic tree, press, type, paste, scroll, screenshot) is the plug's, in
@@ -129,7 +131,7 @@ nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "8e0
 # `scroll`, and each `type` or `key` presses the box again, which moved the caret in a filled money box. Only under
 # `agent`; see nsh/AGENTS.md "Agent remote control". The plug's NSH pin is redirected to this app's checkout by the
 # [patch] below.
-nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "8e0968ae5f66615e90816e860a7dbb49f082c75e", optional = true }
+nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
 
 [features]
 default = []
@@ -138,9 +140,43 @@ mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # and the plug's window control plane on every native platform. Compiled in only here; the listener still needs GPUI_AGENT=1 (see src/agent.rs).
 agent = ["bir-app-api/agent", "dep:gpui-agent", "dep:nsh-gpui-agent-macos", "dep:nsh-gpui-agent-linux", "dep:nsh-gpui-agent-windows", "dep:nsh-gpui-agent", "dep:nsh-gpui-agent-android"]
 
+# The module uses the published upstream crates so the generated workspace can patch them to this checkout. Give
+# direct cargo builds the same one-kit rule here; otherwise Linux links a second nsh-core through nsh-global-menu.
+[patch.crates-io]
+nsh-macros = { path = "../../nsh/crates/nsh-macros" }
+nsh-core = { path = "../../nsh/crates/nsh-core" }
+nsh-base = { path = "../../nsh/crates/nsh-base" }
+nsh-package = { path = "../../nsh/crates/nsh-package" }
+nsh-js = { path = "../../nsh/crates/nsh-js" }
+nsh-engine = { path = "../../nsh/crates/nsh-engine" }
+nsh-gpu = { path = "../../nsh/crates/nsh-gpu" }
+nsh-testing = { path = "../../nsh/crates/nsh-testing" }
+nsh-bundler = { path = "../../nsh/crates/nsh-bundler" }
+nsh-dev = { path = "../../nsh/crates/nsh-dev" }
+nsh-platform-apple = { path = "../../nsh/crates/nsh-platform-apple" }
+nsh-platform-ios = { path = "../../nsh/crates/nsh-platform-ios" }
+nsh-platform-android = { path = "../../nsh/crates/nsh-platform-android" }
+nsh-platform-linux = { path = "../../nsh/crates/nsh-platform-linux" }
+nsh-platform-macos = { path = "../../nsh/crates/nsh-platform-macos" }
+nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows" }
+nsh-platform-web = { path = "../../nsh/crates/nsh-platform-web" }
+nsh-platform-tui = { path = "../../nsh/crates/nsh-platform-tui" }
+nsh-i18n = { path = "../../nsh/crates/nsh-i18n" }
+nsh-updater = { path = "../../nsh/crates/nsh-updater" }
+nsh-tui-host = { path = "../../nsh/crates/nsh-tui-host" }
+nsh-ios-host = { path = "../../nsh/crates/nsh-ios-host" }
+nsh-ios-app = { path = "../../nsh/crates/nsh-ios-app" }
+nsh-linux-host = { path = "../../nsh/crates/nsh-linux-host" }
+nsh-linux-app = { path = "../../nsh/crates/nsh-linux-app" }
+nsh-macos-host = { path = "../../nsh/crates/nsh-macos-host" }
+nsh-macos-app = { path = "../../nsh/crates/nsh-macos-app" }
+nsh-windows-host = { path = "../../nsh/crates/nsh-windows-host" }
+nsh-windows-app = { path = "../../nsh/crates/nsh-windows-app" }
+nsh-extra = { path = "../../nsh/crates/nsh-extra" }
+
 # One NSH per build: the plug declares its nsh-* crates as git dependencies on hexuria/nsh, and cargo treats the
 # same crate from two sources as two different crates. Redirect every nsh-* the plug pulls to this app's own
-# checkout (the sibling ../nsh at the pin, which has every door the plug's NSH branch `gpui-agent` has). Keep this
+# checkout (the sibling ../nsh at `kit_ref`). Keep this
 # list covering every nsh-* git dependency of the plug. nsh carries this table into the workspace it generates
 # (nsh/.nsh/rust), which is a workspace root of its own and would otherwise build the Git copy as well.
 [patch."https://github.com/hexuria/nsh"]

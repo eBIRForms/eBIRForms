@@ -349,10 +349,54 @@ impl KeychainStore for NativeKeychain {
 pub(crate) struct SecurityCli;
 
 impl SecurityCli {
+    /// The CLI, bounded like the native calls — but with the child in hand, not lost on a helper
+    /// thread: a `security` process that does not answer in time (a locked keychain waiting on a
+    /// prompt no one answers) is KILLED and reaped, so a write reported as failed cannot still
+    /// commit when its prompt is answered later, and retries never leave parked `security`
+    /// processes behind. Both output pipes are drained on helper threads while the child is
+    /// polled: output over the pipe buffer would otherwise block the child in a write until the
+    /// timeout killed it, mistaking a talkative answer for a hang.
     fn run(args: &[&str]) -> std::io::Result<std::process::Output> {
-        std::process::Command::new("/usr/bin/security")
+        fn drain(
+            mut pipe: impl std::io::Read + Send + 'static,
+        ) -> std::thread::JoinHandle<Vec<u8>> {
+            std::thread::spawn(move || {
+                let mut bytes = Vec::new();
+                let _ = std::io::Read::read_to_end(&mut pipe, &mut bytes);
+                bytes
+            })
+        }
+        let mut child = std::process::Command::new("/usr/bin/security")
             .args(args)
-            .output()
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()?;
+        let stdout = drain(child.stdout.take().expect("stdout is piped"));
+        let stderr = drain(child.stderr.take().expect("stderr is piped"));
+        let deadline = std::time::Instant::now() + NATIVE_CALL_TIMEOUT;
+        loop {
+            match child.try_wait()? {
+                Some(status) => {
+                    return Ok(std::process::Output {
+                        status,
+                        stdout: stdout.join().unwrap_or_default(),
+                        stderr: stderr.join().unwrap_or_default(),
+                    });
+                }
+                None if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                None => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "the security tool did not answer in time",
+                    ));
+                }
+            }
+        }
     }
 
     fn stderr(output: &std::process::Output) -> String {

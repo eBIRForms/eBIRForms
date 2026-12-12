@@ -2,7 +2,7 @@
 # Phones and tablets have no account-row: the only lock affordance in the narrow layout is the mod+l keybinding
 # (Shell.tsx), driven here through the app's own keybinding catalog; the menu route of lock-forgot-owner-proof.wants
 # is the wide desktop one. A mock-account run does not answer the real system sheet: its owner proof is unavailable,
-# so the plain note is the correct driven expectation here (#1052).
+# so the account-server email reset is the correct driven path here: the mock mails the deterministic reset code and records the notice before answering verified.
 wait_until frame --timeout-ms 20000
 keybinding --id "$lock_key" --scope focused
 wait_until owner-lock-page --timeout-ms 10000 --screenshot
@@ -10,5 +10,18 @@ wait_until owner-lock-account --timeout-ms 5000
 wait_until owner-lock-pin --timeout-ms 5000
 wait_until lock-sign-out --timeout-ms 5000
 click lock-forgot
-wait_until lock-forgot-note --timeout-ms 5000 --screenshot
-assert owner-lock-page --visible
+wait_until lock-reset-code --timeout-ms 10000 --screenshot
+type lock-reset-code 000000
+wait_until lock-reset-message --timeout-ms 5000 --screenshot
+type owner-lock-pin $owner_pin
+wait_until frame --timeout-ms 20000
+keybinding --id "$lock_key" --scope focused
+wait_until owner-lock-page --timeout-ms 10000
+click lock-forgot
+wait_until lock-reset-code --timeout-ms 10000
+type lock-reset-code $code_2
+wait_until set-pin-page --timeout-ms 10000 --screenshot
+type set-pin-first $owner_pin_reset
+type set-pin-again $owner_pin_reset
+click set-pin-done
+wait_until frame --timeout-ms 20000 --screenshot

@@ -1,0 +1,90 @@
+{
+ "v": 1,
+ "name": "legacy-v020-relaunch-admin",
+ "app": "bir-shell",
+ "params": [
+  "legacy_pin",
+  "quit_key"
+ ],
+ "steps": [
+  {
+   "id": "quit",
+   "op": "keybinding",
+   "binding": "$quit_key",
+   "scope": "global",
+   "confirm": true
+  },
+  {
+   "id": "relaunch",
+   "op": "relaunch"
+  },
+  {
+   "id": "owner-page",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "no-sign-in-at-lock",
+   "op": "assert",
+   "target": "sign-in",
+   "exists": false
+  },
+  {
+   "id": "type-owner-pin",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$legacy_pin"
+  },
+  {
+   "id": "home-as-admin",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "home-page",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "open-taxpayer-picker",
+   "op": "click",
+   "target": "context-pill"
+  },
+  {
+   "id": "admin-new-taxpayer",
+   "op": "wait_until",
+   "target": "panel-new-tp",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "admin-add-branch",
+   "op": "assert",
+   "target": "panel-add-branch",
+   "screenshot": true
+  },
+  {
+   "id": "close-picker",
+   "op": "click",
+   "target": "context-pill"
+  },
+  {
+   "id": "home-final",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "no-sign-in-page",
+   "op": "assert",
+   "target": "sign-in",
+   "exists": false
+  }
+ ]
+}

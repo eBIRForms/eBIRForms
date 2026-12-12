@@ -27,8 +27,6 @@ env:
   CARGO_TERM_COLOR: always
   RUSTUP_TOOLCHAIN: '1.99.0'
   CARGO_INCREMENTAL: '0'
-  NSH_REPOSITORY: hexuria/nsh
-  NSH_PINNED_REF: 88cc9f247be48ced75e5146843efcff13b8dcb67
   # bir-core compiles Google's OAuth client in (option_env!). No build carries it unless the repository variable
   # STORE_GMAIL is exactly 1 (owner, 2026-11-28: 1.0.0 ships no Google client; the name predates it governing every
   # build). Gmail sign-in returns after 1.0.0 with native clients that hold no secret, and this switch's
@@ -60,11 +58,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: buwiz-forms
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
       - name: Check out NSH beside buwiz-forms
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.NSH_REPOSITORY }}
-          ref: ${{ env.NSH_PINNED_REF }}
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -91,7 +94,7 @@ jobs:
         id: nsh-cli
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
       - name: Build NSH command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
         working-directory: nsh

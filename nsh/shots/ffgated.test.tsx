@@ -144,6 +144,9 @@ for (const width of [420, 640]) {
 
   test(`g1 heights ${width}: 0619E part 2 closed then open`, async () => {
     const app = await open(ANY, { ...size, host: { params: { formCode: "0619E", year: 2025, period: 3, mode: "return", openParts: [0, 2] } } });
+    // Upstream 0.8's hidden desktop host can miss the launch-time resize before the implicit window exists;
+    // once mounted, size the window exactly as the shot asks. The assertions below are unchanged.
+    await app.setViewport(size.width, size.height);
     await app.waitFor("id:fp-part-0-toggle", { timeout: 30_000 });
     await jump(app, 2, false);
     await app.wait(300);
@@ -159,6 +162,7 @@ for (const width of [420, 640]) {
 
   test(`g1 heights ${width}: 1700 spouse part empty then full`, async () => {
     const app = await open(ANY, { ...size, host: { params: { formCode: "1700", year: 2025, period: 1, mode: "return" } } });
+    await app.setViewport(size.width, size.height);
     await app.waitFor("id:fp-part-0-toggle", { timeout: 30_000 });
     await jump(app, 2, false);
     await app.wait(300);

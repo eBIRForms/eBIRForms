@@ -56,6 +56,7 @@ Desktop.ini
 
 *.lock
 !/Cargo.lock
+!/nsh/nsh.lock
 
 # AI Agent Artifacts & Scratchpads
 .scratch/

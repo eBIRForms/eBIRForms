@@ -22,6 +22,11 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   const clientEnded = signal(false);
   const readRetry = signal(false);
   const forgotNote = signal(false);
+  const forgotMessage = signal("PIN reset is not available yet. Try again later.");
+  const resetOpen = signal(false);
+  const resetCode = signal("");
+  const resetError = signal(false);
+  const resetMessage = signal<string | null>(null);
   const signOutAsk = signal(false);
   const reread = () => state.set(props.face.lockState());
   let automaticAsked = false;
@@ -69,8 +74,46 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   const biometric = () => props.face.biometricKind?.() ?? state().biometric;
   const forgot = () => {
     void Promise.resolve(props.face.forgot())
-      .then((verified) => forgotNote.set(!verified))
-      .catch(() => forgotNote.set(true));
+      .then(async (verified) => {
+        if (verified) return;
+        try {
+          const started = await props.face.startReset();
+          if (started.kind === "code") {
+            forgotNote.set(false);
+            resetMessage.set(null);
+            resetError.set(false);
+            resetCode.set("");
+            resetOpen.set(true);
+          } else {
+            forgotMessage.set(started.message || "PIN reset is not available yet. Try again later.");
+            forgotNote.set(true);
+          }
+        } catch {
+          forgotMessage.set("PIN reset is not available yet. Try again later.");
+          forgotNote.set(true);
+        }
+      })
+      .catch(() => {
+        forgotMessage.set("PIN reset is not available yet. Try again later.");
+        forgotNote.set(true);
+      });
+  };
+  const verifyReset = (typed: string) => {
+    void Promise.resolve(props.face.verifyReset(typed)).then((result) => {
+      resetCode.set("");
+      if (result.kind === "verified") {
+        resetOpen.set(false);
+        resetError.set(false);
+        resetMessage.set(null);
+        return;
+      }
+      resetError.set(result.kind === "wrong");
+      resetMessage.set(result.message || (result.kind === "expired" ? "That reset code has expired. Ask for a new one." : "PIN reset is not available yet. Try again later."));
+    }).catch(() => {
+      resetCode.set("");
+      resetError.set(false);
+      resetMessage.set("PIN reset is not available yet. Try again later.");
+    });
   };
   const signOutPressed = () => {
     if (state().returns_waiting > 0) signOutAsk.set(true);
@@ -111,8 +154,17 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
       </If>
       <View class="items-center gap-1">
         <TextLink testID="lock-forgot" label="Forgot PIN?" onPress={forgot} />
+        <If when={resetOpen()}>
+          <View class="w-full items-center gap-2" testID="lock-reset-panel">
+            <Text variant="meta" tone="fg2" class="text-center" testID="lock-reset-sent">We sent a 6-digit reset code to {maskAccount(state().account_masked)}</Text>
+            <PinCells testID="lock-reset-code" label="PIN reset code" length={6} value={resetCode()} onChange={(v) => { resetCode.set(v); resetError.set(false); }} onComplete={verifyReset} error={resetError()} />
+            <If when={resetMessage() !== null}>
+              <Text variant="meta" tone={resetError() ? "danger" : "fg2"} class="text-center" testID="lock-reset-message">{resetMessage()}</Text>
+            </If>
+          </View>
+        </If>
         <If when={forgotNote()}>
-          <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">PIN reset is not available yet. Try again later.</Text>
+          <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">{forgotMessage()}</Text>
         </If>
         <TextLink testID="lock-sign-out" label="Not you? Sign out" onPress={signOutPressed} />
         <If when={state().client_sign_in && !state().store_lost}>

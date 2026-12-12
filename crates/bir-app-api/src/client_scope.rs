@@ -43,6 +43,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("auth_state", Rule::Always),
     ("taxpayer_auth", Rule::OwnTin(0)),
     ("set_taxpayer_pin", Rule::OwnTin(0)),
+    ("set_client_pin", Rule::Owner),
     ("set_taxpayer_totp", Rule::OwnTin(0)),
     ("verify_taxpayer_pin", Rule::OwnTin(0)),
     ("verify_taxpayer_totp", Rule::OwnTin(0)),
@@ -100,6 +101,9 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_email_resend", Rule::Always),
     ("cloud_account_email_cancel", Rule::Always),
     ("cloud_account_email_pending", Rule::Always),
+    ("cloud_pin_reset_start", Rule::Owner),
+    ("cloud_pin_reset_verify", Rule::Owner),
+    ("cloud_pin_reset_cancel", Rule::Owner),
     ("client_handoff_state", Rule::Always),
     ("set_client_handoff", Rule::Owner),
     ("list_taxpayers", Rule::ScopedRead),
@@ -148,6 +152,16 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("revoke_send", Rule::OwnTin(0)),
     ("account_tins", Rule::Owner),
     ("activate_tin", Rule::Owner),
+    ("create_verify_tin", Rule::Owner),
+    ("replace_verification_profile", Rule::Owner),
+    ("account_invites", Rule::Owner),
+    ("verification_profile", Rule::Owner),
+    ("test_set_verification_state", Rule::Owner),
+    ("delete_verification_paper", Rule::Owner),
+    ("create_verification_handoff", Rule::Owner),
+    ("poll_verification_handoff", Rule::Owner),
+    ("test_handoff_upload", Rule::Owner),
+    ("verification_qr_svg", Rule::Always),
     ("screen_form_schema", Rule::Always),
     ("screen_forms_index", Rule::Always),
     ("screen_form_open", Rule::OwnTin(0)),
@@ -187,6 +201,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("migration_state", Rule::Always),
     ("migration_try_again", Rule::Always),
     ("migration_offer_answer", Rule::Owner),
+    ("legacy_first_app_retry", Rule::Owner),
     ("returns_waiting_count", Rule::Owner),
     ("safety_copy_status", Rule::Owner),
     ("import_safety_copy_status", Rule::Owner),
@@ -194,11 +209,215 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("legacy_unlock_state", Rule::Owner),
     ("legacy_unlock_try", Rule::Owner),
     ("legacy_unlock_not_mine", Rule::Owner),
+    ("legacy_unlock_not_now", Rule::Owner),
     ("owner_biometric_state", Rule::Always),
     ("set_owner_biometrics", Rule::Owner),
     ("unlock_owner_biometric", Rule::Always),
     ("prove_device_owner", Rule::Always),
     ("verify_owner_totp", Rule::Always),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FirstPinRule {
+    Allow,
+    Refuse,
+}
+
+/// Every export's answer while a first owner PIN is still owed. Anything outside the
+/// allow-list is refused before its body runs; a verb added without a row is refused here
+/// and fails the registration-walking test below.
+const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
+    ("system_info", FirstPinRule::Allow),
+    ("set_global_hotkey", FirstPinRule::Refuse),
+    ("set_log_retention", FirstPinRule::Refuse),
+    ("update_status", FirstPinRule::Allow),
+    ("install_update", FirstPinRule::Refuse),
+    ("dismiss_update", FirstPinRule::Refuse),
+    ("check_for_updates", FirstPinRule::Refuse),
+    ("set_auto_update_download", FirstPinRule::Refuse),
+    ("list_profiles", FirstPinRule::Refuse),
+    ("forms_catalog", FirstPinRule::Allow),
+    ("get_setting", FirstPinRule::Refuse),
+    ("set_setting", FirstPinRule::Refuse),
+    ("profile_detail", FirstPinRule::Refuse),
+    ("save_profile", FirstPinRule::Refuse),
+    ("set_profile_archived", FirstPinRule::Refuse),
+    ("delete_profile", FirstPinRule::Refuse),
+    ("set_profile_pin", FirstPinRule::Refuse),
+    ("set_profile_totp", FirstPinRule::Refuse),
+    ("auth_state", FirstPinRule::Allow),
+    ("taxpayer_auth", FirstPinRule::Refuse),
+    ("set_taxpayer_pin", FirstPinRule::Refuse),
+    ("set_client_pin", FirstPinRule::Refuse),
+    ("set_taxpayer_totp", FirstPinRule::Refuse),
+    ("verify_taxpayer_pin", FirstPinRule::Allow),
+    ("verify_taxpayer_totp", FirstPinRule::Allow),
+    ("sign_in_taxpayer_pin", FirstPinRule::Allow),
+    ("sign_in_taxpayer_totp", FirstPinRule::Allow),
+    ("open_taxpayer_with_admin_pin", FirstPinRule::Allow),
+    ("open_taxpayer_with_admin_totp", FirstPinRule::Allow),
+    ("verify_admin_pin", FirstPinRule::Allow),
+    ("verify_admin_totp", FirstPinRule::Allow),
+    ("set_admin_pin", FirstPinRule::Refuse),
+    ("set_admin_totp", FirstPinRule::Refuse),
+    ("setup_solo", FirstPinRule::Refuse),
+    ("setup_helpdesk", FirstPinRule::Refuse),
+    ("change_owner", FirstPinRule::Refuse),
+    ("change_to_helpdesk", FirstPinRule::Refuse),
+    ("create_recovery_key", FirstPinRule::Refuse),
+    ("use_recovery_key", FirstPinRule::Allow),
+    ("mac_login", FirstPinRule::Refuse),
+    ("set_taxpayer_archived", FirstPinRule::Refuse),
+    ("delete_taxpayer", FirstPinRule::Refuse),
+    ("generate_totp_secret", FirstPinRule::Refuse),
+    ("delete_setting", FirstPinRule::Refuse),
+    ("list_drafts", FirstPinRule::Refuse),
+    ("get_form_draft", FirstPinRule::Refuse),
+    ("save_form_draft", FirstPinRule::Refuse),
+    ("list_queued", FirstPinRule::Refuse),
+    ("queue_form_draft", FirstPinRule::Refuse),
+    ("cancel_queued", FirstPinRule::Refuse),
+    ("resolve_unknown_send", FirstPinRule::Refuse),
+    ("list_deadlines", FirstPinRule::Refuse),
+    ("import_archive", FirstPinRule::Refuse),
+    ("export_profile", FirstPinRule::Refuse),
+    ("form_print_html", FirstPinRule::Refuse),
+    ("list_background_jobs", FirstPinRule::Refuse),
+    ("delete_background_job", FirstPinRule::Refuse),
+    ("archive_background_job", FirstPinRule::Refuse),
+    ("purge_archived_jobs", FirstPinRule::Refuse),
+    ("job_log_tail", FirstPinRule::Refuse),
+    ("record_screen_log", FirstPinRule::Allow),
+    ("agent_take", FirstPinRule::Refuse),
+    ("pull_device_filings", FirstPinRule::Refuse),
+    ("shell_set_chrome", FirstPinRule::Allow),
+    ("cloud_account_status", FirstPinRule::Allow),
+    ("cloud_account_gate", FirstPinRule::Allow),
+    ("cloud_account_refresh", FirstPinRule::Allow),
+    ("cloud_account_sign_out", FirstPinRule::Allow),
+    ("cloud_account_session_opened", FirstPinRule::Allow),
+    ("cloud_account_session_closed", FirstPinRule::Allow),
+    ("cloud_account_server_ended_notice", FirstPinRule::Allow),
+    ("welcome_first_time", FirstPinRule::Refuse),
+    ("cloud_account_email_start", FirstPinRule::Allow),
+    ("cloud_account_email_verify", FirstPinRule::Allow),
+    ("cloud_account_email_resend", FirstPinRule::Allow),
+    ("cloud_account_email_cancel", FirstPinRule::Allow),
+    ("cloud_account_email_pending", FirstPinRule::Allow),
+    ("cloud_pin_reset_start", FirstPinRule::Allow),
+    ("cloud_pin_reset_verify", FirstPinRule::Allow),
+    ("cloud_pin_reset_cancel", FirstPinRule::Allow),
+    ("client_handoff_state", FirstPinRule::Allow),
+    ("set_client_handoff", FirstPinRule::Refuse),
+    ("list_taxpayers", FirstPinRule::Refuse),
+    ("get_taxpayer", FirstPinRule::Refuse),
+    ("create_taxpayer", FirstPinRule::Refuse),
+    ("update_taxpayer", FirstPinRule::Refuse),
+    ("move_taxpayer_tin", FirstPinRule::Refuse),
+    ("create_branch", FirstPinRule::Refuse),
+    ("update_branch", FirstPinRule::Refuse),
+    ("move_branch_code", FirstPinRule::Refuse),
+    ("suggest_next_branch_code", FirstPinRule::Refuse),
+    ("tax_year_bounds", FirstPinRule::Allow),
+    ("list_tax_years", FirstPinRule::Refuse),
+    ("add_tax_year", FirstPinRule::Refuse),
+    ("yearly_forms", FirstPinRule::Refuse),
+    ("set_yearly_forms", FirstPinRule::Refuse),
+    ("list_setups", FirstPinRule::Refuse),
+    ("apply_setup", FirstPinRule::Refuse),
+    ("save_setup", FirstPinRule::Refuse),
+    ("delete_setup", FirstPinRule::Refuse),
+    ("copy_setup_from", FirstPinRule::Refuse),
+    ("list_form_templates", FirstPinRule::Refuse),
+    ("create_template_from_latest", FirstPinRule::Refuse),
+    ("create_template_from_return", FirstPinRule::Refuse),
+    ("delete_form_template", FirstPinRule::Refuse),
+    ("template_stops", FirstPinRule::Refuse),
+    ("set_template_stop", FirstPinRule::Refuse),
+    ("record_income_tax_election", FirstPinRule::Refuse),
+    ("income_tax_election_readiness", FirstPinRule::Refuse),
+    ("confirm_income_registration", FirstPinRule::Refuse),
+    ("year_facts", FirstPinRule::Refuse),
+    ("set_year_facts", FirstPinRule::Refuse),
+    ("tax_types_for_year", FirstPinRule::Refuse),
+    ("annual_return_conflicts", FirstPinRule::Allow),
+    ("list_rdos", FirstPinRule::Allow),
+    ("list_zip_codes", FirstPinRule::Allow),
+    ("inbox_state", FirstPinRule::Refuse),
+    ("set_inbox_app_password", FirstPinRule::Refuse),
+    ("set_inbox_tracking", FirstPinRule::Refuse),
+    ("disconnect_inbox_oauth", FirstPinRule::Refuse),
+    ("connect_inbox_oauth", FirstPinRule::Refuse),
+    ("test_inbox_connection", FirstPinRule::Refuse),
+    ("check_inbox_now", FirstPinRule::Refuse),
+    ("list_send_grants", FirstPinRule::Refuse),
+    ("grant_send", FirstPinRule::Refuse),
+    ("revoke_send", FirstPinRule::Refuse),
+    ("account_tins", FirstPinRule::Refuse),
+    ("activate_tin", FirstPinRule::Refuse),
+    ("create_verify_tin", FirstPinRule::Refuse),
+    ("replace_verification_profile", FirstPinRule::Refuse),
+    ("account_invites", FirstPinRule::Refuse),
+    ("verification_profile", FirstPinRule::Refuse),
+    ("test_set_verification_state", FirstPinRule::Refuse),
+    ("delete_verification_paper", FirstPinRule::Refuse),
+    ("create_verification_handoff", FirstPinRule::Refuse),
+    ("poll_verification_handoff", FirstPinRule::Refuse),
+    ("test_handoff_upload", FirstPinRule::Refuse),
+    ("verification_qr_svg", FirstPinRule::Allow),
+    ("screen_form_schema", FirstPinRule::Allow),
+    ("screen_forms_index", FirstPinRule::Allow),
+    ("screen_form_open", FirstPinRule::Refuse),
+    ("screen_form_sample", FirstPinRule::Refuse),
+    ("screen_form_amend", FirstPinRule::Refuse),
+    ("screen_form_filed_original", FirstPinRule::Refuse),
+    ("screen_form_sample_period", FirstPinRule::Refuse),
+    ("screen_form_fill", FirstPinRule::Refuse),
+    ("screen_form_remove_row", FirstPinRule::Refuse),
+    ("screen_form_use_profile", FirstPinRule::Refuse),
+    ("screen_form_validate", FirstPinRule::Refuse),
+    ("screen_form_save", FirstPinRule::Refuse),
+    ("screen_form_print", FirstPinRule::Refuse),
+    ("screen_form_print_sample", FirstPinRule::Refuse),
+    ("screen_form_preview_sync", FirstPinRule::Refuse),
+    ("screen_form_queue_check", FirstPinRule::Refuse),
+    ("screen_form_save_to_profile", FirstPinRule::Refuse),
+    ("screen_form_profile_asked", FirstPinRule::Refuse),
+    ("screen_form_queue", FirstPinRule::Refuse),
+    ("screen_form_cancel_queue", FirstPinRule::Refuse),
+    ("screen_form_notes_seen", FirstPinRule::Refuse),
+    ("screen_form_check_notice", FirstPinRule::Refuse),
+    ("screen_form_forget_inline_clearances", FirstPinRule::Refuse),
+    ("deadlines_between", FirstPinRule::Refuse),
+    ("as_needed_forms", FirstPinRule::Refuse),
+    ("list_returns", FirstPinRule::Refuse),
+    ("legacy_standard_folders", FirstPinRule::Refuse),
+    ("legacy_scan_folder", FirstPinRule::Refuse),
+    ("legacy_scan_standard", FirstPinRule::Refuse),
+    ("legacy_import", FirstPinRule::Refuse),
+    ("legacy_scan_cancel", FirstPinRule::Refuse),
+    ("list_legacy_filed_returns", FirstPinRule::Refuse),
+    ("owner_lock_state", FirstPinRule::Allow),
+    ("set_owner_pin", FirstPinRule::Allow),
+    ("verify_owner_pin", FirstPinRule::Allow),
+    ("lock_now", FirstPinRule::Allow),
+    ("migration_state", FirstPinRule::Allow),
+    ("migration_try_again", FirstPinRule::Allow),
+    ("migration_offer_answer", FirstPinRule::Allow),
+    ("legacy_first_app_retry", FirstPinRule::Allow),
+    ("returns_waiting_count", FirstPinRule::Allow),
+    ("safety_copy_status", FirstPinRule::Refuse),
+    ("import_safety_copy_status", FirstPinRule::Refuse),
+    ("undo_last_import", FirstPinRule::Refuse),
+    ("legacy_unlock_state", FirstPinRule::Allow),
+    ("legacy_unlock_try", FirstPinRule::Allow),
+    ("legacy_unlock_not_mine", FirstPinRule::Allow),
+    ("legacy_unlock_not_now", FirstPinRule::Allow),
+    ("owner_biometric_state", FirstPinRule::Allow),
+    ("set_owner_biometrics", FirstPinRule::Refuse),
+    ("unlock_owner_biometric", FirstPinRule::Allow),
+    ("prove_device_owner", FirstPinRule::Allow),
+    ("verify_owner_totp", FirstPinRule::Allow),
 ];
 
 fn tin_root(raw: &str) -> Option<String> {
@@ -299,7 +518,31 @@ fn cloud_sign_out_verb(name: &str) -> bool {
     )
 }
 
+fn first_pin_entry_restricted() -> bool {
+    crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
+        || crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room()
+}
+
+pub(crate) fn first_pin_allows(name: &str) -> bool {
+    FIRST_PIN_RULES
+        .iter()
+        .find_map(|(n, rule)| (*n == name).then_some(*rule))
+        .unwrap_or(FirstPinRule::Refuse)
+        == FirstPinRule::Allow
+}
+
+fn first_pin_refusal() -> HostError {
+    if scope_here().ok().flatten().is_some() {
+        HostError::new(CLIENT_WRITE_REFUSED)
+    } else {
+        HostError::new("Set the owner PIN for this device first.")
+    }
+}
+
 pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostError> {
+    if first_pin_entry_restricted() && !first_pin_allows(name) {
+        return Err(first_pin_refusal());
+    }
     // Account sign-in is the way back from every signed-out state, even one whose closed room still
     // holds a client record. Inside an open client session it is not a way out: only an owner proof is.
     if cloud_sign_in_verb(name) {
@@ -326,6 +569,15 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
     let Some(client) = scope_for_guard()? else {
         return Ok(());
     };
+    // A locked owner page may use only the emailed PIN reset; the same verbs stay refused inside
+    // the client's unlocked frame. Sign-out is never part of this exception.
+    if matches!(
+        name,
+        "cloud_pin_reset_start" | "cloud_pin_reset_verify" | "cloud_pin_reset_cancel"
+    ) && crate::bir_module::owner_credential_lock_up()
+    {
+        return Ok(());
+    }
     match rule {
         Rule::Always => Ok(()),
         Rule::Owner | Rule::ScopedRead | Rule::Import => Err(HostError::new(CLIENT_WRITE_REFUSED)),
@@ -456,6 +708,10 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                                     | "has_credential"
                                     | "needs_totp"
                                     | "totp_proven"
+                                    | "first_pin_proof_required"
+                                    | "first_pin_proof_proven"
+                                    | "recovery_key"
+                                    | "device_proof"
                                     | "biometrics_on"
                                     | "set_at"
                                     | "failures"
@@ -624,6 +880,7 @@ mod tests {
                 email: None,
                 created_at: "2026-12-02T00:00:00+00:00".into(),
                 from_legacy: false,
+                practice: false,
             })
             .unwrap();
         drop(store);
@@ -694,6 +951,7 @@ mod tests {
                         email: None,
                         created_at: "2026-12-03T00:00:00+00:00".into(),
                         from_legacy: false,
+                        practice: false,
                     })
                     .unwrap();
                 drop(store);
@@ -764,6 +1022,21 @@ mod tests {
             owner_verb.as_ref().err().map(|error| error.to_string()),
             Some(CLIENT_WRITE_REFUSED.into()),
             "a client reached an owner verb: {owner_verb:?}"
+        );
+    }
+
+    #[test]
+    fn a_client_cannot_start_an_owner_pin_reset() {
+        crate::bir_module::use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        let reset = before("cloud_pin_reset_start", &HostArguments::new(vec![]));
+        assert_eq!(
+            reset.as_ref().err().map(|error| error.to_string()),
+            Some(CLIENT_WRITE_REFUSED.into()),
+            "a client reached the PIN-reset start verb: {reset:?}"
         );
     }
 
@@ -921,6 +1194,24 @@ mod tests {
             ruled.len(),
             RULES.len(),
             "a verb appears twice in the client-scope table"
+        );
+        let first_pin = FIRST_PIN_RULES
+            .iter()
+            .map(|(name, _)| *name)
+            .collect::<BTreeSet<_>>();
+        for name in &registered {
+            assert!(first_pin.contains(name), "{name} has no first-PIN rule");
+        }
+        for name in &first_pin {
+            assert!(
+                registered.contains(name),
+                "{name} has a first-PIN rule but is not an exported bir verb"
+            );
+        }
+        assert_eq!(
+            first_pin.len(),
+            FIRST_PIN_RULES.len(),
+            "a verb appears twice in the first-PIN table"
         );
     }
 }

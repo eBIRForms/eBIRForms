@@ -2,12 +2,8 @@
 //!
 //! Stores profiles, form data, submission history.
 //!
-//! With the cargo feature `sqlcipher` (default) the data is transparently
-//! AES-256 encrypted using SQLCipher, and the master key is stored in the OS
-//! keychain. With the feature off (the NSH app) it is plain SQLite: no key, no
-//! keychain, and a file that is not plain SQLite is an error that is never
-//! renamed. Either way a file of the other kind is refused and left in place
-//! (see [`database_file_kind`]).
+//! The app ships plain SQLite: no key and no keychain. A file that is not plain
+//! SQLite is refused and left in place (see [`database_file_kind`]).
 //!
 //! This module is split into domain-specific sub-modules:
 //! - `profiles` — Taxpayer profile CRUD
@@ -669,7 +665,7 @@ pub fn test_environment() -> bool {
 }
 
 /// Whether single-room mode may exist in this process: a debug build, or a
-/// test environment ([`test_environment`]). Accounts-and-lock PLAN §A.2, I3.
+/// test environment ([`test_environment`]).
 pub fn single_room_allowed() -> bool {
     single_room_allowed_in(cfg!(debug_assertions), test_environment())
 }
@@ -697,7 +693,7 @@ pub fn ignored_database_path() -> Option<PathBuf> {
     (!single_room_allowed()).then(named_database).flatten()
 }
 
-/// Single-room mode (PLAN §A.2): one file, named by an explicit override
+/// Single-room mode: one file, named by an explicit override
 /// ([`set_database_path_override`] or `BIR_DATABASE_PATH`), *is* the room.
 /// Only in a debug build or a test environment (I3). In a release build
 /// outside a test environment the name is ignored, with one warning line, so
@@ -776,7 +772,7 @@ pub fn room_path_test_read() -> std::sync::RwLockReadGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The open room's database file, once a room is open (PLAN §A.4): process-wide, never per-thread.
+/// The open room's database file, once a room is open: process-wide, never per-thread.
 /// The slot is one room for the whole process, so every engine thread — the print preview's included —
 /// reads the same room, and a sign-out written on any thread (the account thread's) clears it for all.
 static OPEN_ROOM_DATABASE: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);

@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "description": "A database produced by the released v0.2.0 macOS app reaches the migration page, then uses the macOS computer-login route. The real OS sheet is only enabled through EBIR_TEST_OS_LOGIN=1 and the proof never enters the machine password.",
+ "plant": "released-v020-lock",
+ "recipes": [
+  {
+   "name": "sign-in-legacy-mock",
+   "file": "sign-in-legacy-mock.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "legacy-v020-computer",
+   "file": "legacy-v020-computer.wants",
+   "required": true
+  }
+ ]
+}

@@ -1,15 +1,15 @@
 # Shared pinned-tool installer for the Windows setup script. Dot-sourced, not run:
-# gpui-agent-cli and impeccable may be downloaded from their own hexuria GitHub
+# gpui-agent-cli, impeccable and just may be downloaded from their fixed GitHub
 # release archives after a sha256 check against the digest pinned in this
-# repository; everything else and every failure is a pinned cargo install from
-# source. Install-PinnedTool returns one Boolean and sends tool output to the
-# host, never to the success output stream.
+# repository. Install-PinnedTool retries a failed download as a pinned cargo
+# install from source; Install-PinnedPrebuiltTool never does. Both return one
+# Boolean and send tool output to the host, never to the success output stream.
 
 $script:PrebuiltScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $script:PrebuiltPinFile = Join-Path (Split-Path $script:PrebuiltScriptDir -Parent) 'impeccable.pin'
+$script:PrebuiltKitPinsFile = Join-Path (Split-Path (Split-Path $script:PrebuiltScriptDir -Parent) -Parent) 'nsh\kit-pins.toml'
 
-# The fixed release table. Only these two repositories are ours; no other crate
-# may take the download route.
+# The fixed release table. No crate outside it may take the download route.
 $script:PrebuiltReleaseTable = @{
     'gpui-agent-cli' = @{
         Repo = 'hexuria/gpui-agent'
@@ -34,10 +34,25 @@ $script:PrebuiltReleaseTable = @{
             'aarch64-pc-windows-msvc'
         )
     }
+    'just' = @{
+        Repo = 'casey/just'
+        Binary = 'just'
+        Targets = @(
+            'aarch64-apple-darwin',
+            'x86_64-unknown-linux-musl',
+            'x86_64-pc-windows-msvc'
+        )
+    }
 }
 $script:PrebuiltFailedStep = ''
 
 function Read-PrebuiltPin([string]$Key) {
+    if ($Key -eq 'GPUI_AGENT_CLI_VERSION' -and (Test-Path -LiteralPath $script:PrebuiltKitPinsFile)) {
+        foreach ($line in Get-Content -LiteralPath $script:PrebuiltKitPinsFile -ErrorAction SilentlyContinue) {
+            if ($line -match '^gpui_agent_version = "([^"]+)"$') { return $matches[1] }
+        }
+        return
+    }
     foreach ($line in Get-Content -LiteralPath $script:PrebuiltPinFile -ErrorAction SilentlyContinue) {
         if ($line -match "^$([regex]::Escape($Key))=(\S+)") { return $matches[1] }
     }
@@ -87,10 +102,21 @@ function Get-PrebuiltArchiveName([string]$Crate, [string]$Target, [string]$Versi
     if ($Crate -eq 'gpui-agent-cli') {
         return "gpui-agent-cli-$Target-v$Version.tgz"
     }
+    if ($Crate -eq 'just') {
+        if ($Target -like '*-pc-windows-msvc') {
+            return "just-$Version-$Target.zip"
+        }
+        return "just-$Version-$Target.tar.gz"
+    }
     if ($Target -like '*-pc-windows-msvc') {
         return "impeccable-$Target-v$Version.zip"
     }
     return "impeccable-$Target-v$Version.tar.gz"
+}
+
+function Get-PrebuiltReleaseTag([string]$Crate, [string]$Version) {
+    if ($Crate -eq 'just') { return $Version }
+    return "v$Version"
 }
 
 function Get-PrebuiltSha256([string]$Path) {
@@ -264,7 +290,8 @@ function Try-InstallPrebuilt([string]$Crate, [string]$Version, [string]$Binary) 
         return $false
     }
     $repo = $script:PrebuiltReleaseTable[$Crate].Repo
-    $url = "https://github.com/$repo/releases/download/v$Version/$archive"
+    $tag = Get-PrebuiltReleaseTag $Crate $Version
+    $url = "https://github.com/$repo/releases/download/$tag/$archive"
     $temp = Join-Path ([IO.Path]::GetTempPath()) ("buwiz-prebuilt-" + [guid]::NewGuid().ToString('N'))
     try {
         New-Item -ItemType Directory -Force -Path $temp -ErrorAction Stop | Out-Null
@@ -339,4 +366,24 @@ function Install-PinnedTool([string]$Crate, [string]$Version, [string[]]$ExtraAr
     }
     Write-Host "$Crate prebuilt $($script:PrebuiltFailedStep) failed; building from source"
     return (Invoke-PrebuiltSourceInstall $Crate $Version $binary $ExtraArgs)
+}
+
+# Install-PinnedPrebuiltTool <crate> <version>: CI's fail-closed form. It
+# installs only the digest-checked release archive and never compiles a fallback.
+function Install-PinnedPrebuiltTool([string]$Crate, [string]$Version) {
+    Use-PrebuiltCargoBin
+    $binary = Get-PrebuiltBinaryName $Crate
+    $installed = Get-PrebuiltInstalledVersion $Crate $binary
+    if ($installed -eq $Version) {
+        Write-Host "$Crate already at $Version"
+        return $true
+    }
+    $started = Get-Date
+    if (Try-InstallPrebuilt $Crate $Version $binary) {
+        $seconds = [int][Math]::Floor(((Get-Date) - $started).TotalSeconds)
+        Write-Host "$Crate $Version prebuilt ${seconds}s"
+        return $true
+    }
+    Write-Host "$Crate prebuilt $($script:PrebuiltFailedStep) failed; no source fallback"
+    return $false
 }

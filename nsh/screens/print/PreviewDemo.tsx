@@ -21,6 +21,7 @@ function Demo() {
     requestId: "preview-demo-1",
     title: "BIR Form 2551Q · Q1 2026",
     url: "",
+    html: "",
     script: "",
     revision: 1,
     pages: 4,

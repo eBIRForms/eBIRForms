@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "name": "ios-owner-return-client-page-lock",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "wait_until",
+      "target": "nb-avatar",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s2",
+      "op": "click",
+      "target": "nb-avatar"
+    },
+    {
+      "id": "s3",
+      "op": "wait_until",
+      "target": "nb-menu-lock",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s4",
+      "op": "click",
+      "target": "nb-menu-lock"
+    },
+    {
+      "id": "s5",
+      "op": "wait_until",
+      "target": "owner-lock-pin",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s6",
+      "op": "click",
+      "target": "lock-client-sign-in"
+    }
+  ]
+}

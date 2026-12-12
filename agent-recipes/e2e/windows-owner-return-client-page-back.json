@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "name": "windows-owner-return-client-page-back",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "wait_until",
+      "target": "sign-in",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s2",
+      "op": "click",
+      "target": "auth-owner-pin-return"
+    },
+    {
+      "id": "s3",
+      "op": "wait_until",
+      "target": "owner-lock-pin",
+      "timeout_ms": 10000
+    }
+  ]
+}

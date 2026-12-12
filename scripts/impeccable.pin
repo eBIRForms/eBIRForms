@@ -1,19 +1,26 @@
 # Pins for the impeccable verification CLI and its agent skill, the gpui-agent
-# CLI, and the Linux cargo-binstall helper. The only place these versions live:
-# scripts/setup-impeccable.sh (sourced by setup-linux.sh and setup-macos.sh),
-# scripts/setup-windows.ps1, scripts/lib/prebuilt.sh and scripts/lib/Prebuilt.ps1
-# read this file, and the Devin blueprint uses it through the shell helper. One
-# KEY=value per line, no spaces or trailing comments.
+# CLI, the just command runner, and the Linux cargo-binstall helper. The only
+# place these versions live: scripts/setup-impeccable.sh (sourced by
+# setup-linux.sh and setup-macos.sh), scripts/setup-windows.ps1,
+# scripts/lib/prebuilt.sh and scripts/lib/Prebuilt.ps1 read this file, and the
+# Devin blueprint uses it through the shell helper. One KEY=value per line, no
+# spaces or trailing comments.
 #
 # IMPECCABLE_VERSION       crates.io version of the `impeccable` CLI
 # IMPECCABLE_SKILL_COMMIT  hexuria/impeccable-rust commit the skill/ files come from
-# GPUI_AGENT_CLI_VERSION   crates.io version of the `gpui-agent-cli` CLI the setup scripts install
+# GPUI_AGENT_CLI_VERSION   compatibility copy of nsh/kit-pins.toml gpui_agent_version; the helpers prefer the kit file
+# JUST_VERSION             upstream release version of the `just` CLI
 # <TOOL>_SHA256_FOR        version whose release archive digests are pinned
 # <TOOL>_SHA256_<target>   sha256 of that release archive, with target dashes as underscores
 # CARGO_BINSTALL_VERSION   prebuilt cargo-binstall the Devin Linux blueprint installs for impeccable's host setup
 # CARGO_BINSTALL_SHA256_*  sha256 of each Linux musl cargo-binstall archive the blueprint may download
 IMPECCABLE_VERSION=0.2.1
 IMPECCABLE_SKILL_COMMIT=6c52a01007b260b71183b7599e8afa0bc26799ed
+JUST_VERSION=1.45.0
+JUST_SHA256_FOR=1.45.0
+JUST_SHA256_aarch64_apple_darwin=5bcffd1e4b2b24f71a2acff52a604e9da03615679c0b3045a8c921c95cf1532c
+JUST_SHA256_x86_64_pc_windows_msvc=cf5c1684de8b8c00b0edeac40f47a3fbba9df2830e2451dd9b26f99ec4d8b788
+JUST_SHA256_x86_64_unknown_linux_musl=dc3f958aaf8c6506dd90426e9b03f86dd15e74a6467ee0e54929f750af3d9e49
 GPUI_AGENT_CLI_VERSION=0.5.0
 GPUI_AGENT_CLI_SHA256_FOR=0.5.0
 GPUI_AGENT_CLI_SHA256_aarch64_apple_darwin=a465aeb5b8eb9aa5c0a99483e1c06fd8503ed98ddeb1ba881ffdb90e299f4bf8

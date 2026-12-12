@@ -1,0 +1,114 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "tax-year-narrow",
+  "fingerprint": "fnv1a64:81bba34d90c38547",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 950
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2493
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1134
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 521
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 865
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 469
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 438
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1965
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1290
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 162,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/04-tax-year/017-s17.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/iosbed/main772-smoke/r1/04-tax-year/017-s17.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 10360
+}

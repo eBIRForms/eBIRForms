@@ -122,7 +122,7 @@ test("a form open changes nothing: its page owns the text fields, the menu never
   }
 });
 
-test("locked (first-run setup, sign-in, the account gate): only About, Hide, Quit and editing are there", () => {
+test("locked (first-run setup, sign-in, the account gate): only About, the macOS hide roles, Quit and editing are there", () => {
   const BANNED = [
     "Settings…",
     "New Return…",
@@ -143,12 +143,12 @@ test("locked (first-run setup, sign-in, the account gate): only About, Hide, Qui
     expect(lines.some((l) => l.path.includes("About"))).toBe(true);
     expect(lines.some((l) => l.path.includes("Quit"))).toBe(true);
     // A locked app still hides and quits with its keys.
-    expect(linesOf(state(os, { unlocked: false }), "eBIRForms")).toEqual(["About eBIRForms", "Hide eBIRForms  mod+h", "Quit eBIRForms  mod+q"]);
+    expect(linesOf(state(os, { unlocked: false }), "eBIRForms")).toEqual(os === "macos" ? ["About eBIRForms", "Hide eBIRForms  mod+h", "role:hideOthers", "role:showAll", "Quit eBIRForms  mod+q"] : ["About eBIRForms", "Hide eBIRForms  mod+h", "Quit eBIRForms  mod+q"]);
     expect(lines.filter((l) => l.disabled)).toEqual([]);
   }
   const mac = state("macos", { unlocked: false });
   expect(titles(mac)).toEqual(["eBIRForms", "Edit"]);
-  expect(shape(mac, "eBIRForms")).toEqual(["About eBIRForms", "-", "Hide eBIRForms", "-", "Quit eBIRForms"]);
+  expect(shape(mac, "eBIRForms")).toEqual(["About eBIRForms", "-", "Hide eBIRForms", "role:hideOthers", "role:showAll", "-", "Quit eBIRForms"]);
   expect(shape(mac, "Edit")).toContain("role:paste");
   expect(titles(state("windows", { unlocked: false }))).toEqual(["eBIRForms", "File", "Edit", "Help"]);
   expect(titles(state("linux", { unlocked: false }))).toEqual(["eBIRForms", "File", "Edit", "Help"]);
@@ -282,7 +282,7 @@ test("remapped keys show in the menu: Cmd+Q hides and Option+Cmd+Q quits", () =>
   expect(linesOf(state("macos", { keys }), "eBIRForms")).toContain("Hide eBIRForms  cmd+q");
   expect(linesOf(state("macos", { keys }), "eBIRForms")).toContain("Quit eBIRForms  alt+cmd+q");
   // The same on the locked app menu, and on Windows and Linux in the eBIRForms menu.
-  expect(linesOf(state("macos", { keys, unlocked: false }), "eBIRForms")).toEqual(["About eBIRForms", "Hide eBIRForms  cmd+q", "Quit eBIRForms  alt+cmd+q"]);
+  expect(linesOf(state("macos", { keys, unlocked: false }), "eBIRForms")).toEqual(["About eBIRForms", "Hide eBIRForms  cmd+q", "role:hideOthers", "role:showAll", "Quit eBIRForms  alt+cmd+q"]);
   const win = { quit: "ctrl+shift+q", hide: "ctrl+q" };
   for (const os of ["windows", "linux"] as Os[]) {
     expect(linesOf(state(os, { keys: win }), "eBIRForms")).toContain("Hide eBIRForms  ctrl+q");

@@ -1,0 +1,109 @@
+{
+ "v": 1,
+ "description": "Linux: with client hand-off on and the client signed in, locking and opening the client page but going back to the owner PIN instead lets the owner PIN open the owner's room: Home lists the owner's row and the client's row.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E OWNER TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "tin_root": "111111114",
+  "owner_tin_root": "111111114",
+  "client_tin": "00065432100000",
+  "client_tin_root": "000654321",
+  "client_name": "E2E CLIENT TAXPAYER",
+  "pin": "1357",
+  "client_pin": "4321"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock",
+   "file": "sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "required": true,
+   "file": "setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   },
+   "linux": "sign-up-linux.wants",
+   "macos": "sign-up-macos.wants",
+   "ios": "sign-up-phone.json",
+   "windows": "sign-up-windows.wants"
+  },
+  {
+   "name": "client-second-profile",
+   "plane": "data",
+   "required": true,
+   "file": "client-second-profile.json"
+  },
+  {
+   "name": "enable-client-handoff",
+   "required": true,
+   "linux": "linux-enable-client-handoff.json",
+   "macos": "macos-enable-client-handoff.json",
+   "ios": "ios-enable-client-handoff.json",
+   "may_scroll": {
+    "ios": [
+     "s8"
+    ]
+   },
+   "may_scroll_reason": {
+    "ios": "s8 may scroll because the phone Settings account pane places the client hand-off switch below the first viewport"
+   },
+   "windows": "windows-enable-client-handoff.json"
+  },
+  {
+   "name": "client-sign-in-open",
+   "required": true,
+   "linux": "client-sign-in-open.json",
+   "macos": "macos-client-sign-in-open.json",
+   "ios": "client-sign-in-open.json",
+   "windows": "windows-client-sign-in-open.json"
+  },
+  {
+   "name": "client-sign-in-submit",
+   "required": true,
+   "sign_in": true,
+   "file": "client-sign-in-submit.json"
+  },
+  {
+   "name": "client-scope-proof",
+   "required": true,
+   "file": "client-scope-proof.json"
+  },
+  {
+   "name": "linux-owner-return-client-page-lock",
+   "file": "linux-owner-return-client-page-lock.json",
+   "required": true
+  },
+  {
+   "name": "linux-owner-return-client-page-back",
+   "file": "linux-owner-return-client-page-back.json",
+   "required": true,
+   "sign_in": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "linux-owner-return-client-page-owner",
+   "file": "linux-owner-return-client-page-owner.json",
+   "required": true
+  }
+ ]
+}

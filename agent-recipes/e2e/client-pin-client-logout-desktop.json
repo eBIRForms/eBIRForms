@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "name": "client-pin-client-logout-desktop",
+ "params": [],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "account-row",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "account-row"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "menu-logout",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "menu-logout"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "sign-in",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s6",
+   "op": "wait_until",
+   "target": "auth-owner-pin-return",
+   "timeout_ms": 10000
+  }
+ ]
+}

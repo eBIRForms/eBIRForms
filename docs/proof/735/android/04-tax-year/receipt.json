@@ -9,52 +9,52 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 786
+      "elapsed_ms": 1115
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 983
+      "elapsed_ms": 347
     },
     {
       "id": "s3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 720
+      "elapsed_ms": 1223
     },
     {
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 322
+      "elapsed_ms": 921
     },
     {
       "id": "s5",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 323
+      "elapsed_ms": 228
     },
     {
       "id": "s6",
       "ok": true,
-      "elapsed_ms": 419
+      "elapsed_ms": 439
     },
     {
       "id": "s7",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 424
+      "elapsed_ms": 474
     },
     {
       "id": "s8",
       "ok": true,
-      "elapsed_ms": 19
+      "elapsed_ms": 29
     },
     {
       "id": "s9",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 871
+      "elapsed_ms": 764
     },
     {
       "id": "s10",
@@ -65,56 +65,56 @@
       "id": "s11",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 572
+      "elapsed_ms": 1159
     },
     {
       "id": "s12",
       "ok": true,
-      "elapsed_ms": 366
+      "elapsed_ms": 90
     },
     {
       "id": "s13",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 426
+      "elapsed_ms": 453
     },
     {
       "id": "s14",
       "ok": true,
-      "elapsed_ms": 44
+      "elapsed_ms": 39
     },
     {
       "id": "s15",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2057
+      "elapsed_ms": 2568
     },
     {
       "id": "s16",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1267
+      "elapsed_ms": 1317
     },
     {
       "id": "s17",
       "ok": true,
-      "elapsed_ms": 321
+      "elapsed_ms": 389
     },
     {
       "id": "s18",
       "ok": true,
-      "elapsed_ms": 207,
+      "elapsed_ms": 217,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261202-171438/04-tax-year/018-s18.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/04-tax-year/018-s18.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261202-171438/04-tax-year/018-s18.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/android-20261206-175612/04-tax-year/018-s18.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 10161
+  "elapsed_ms": 11810
 }

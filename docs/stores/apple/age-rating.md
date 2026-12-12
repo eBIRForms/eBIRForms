@@ -1,0 +1,35 @@
+# App Store Connect age-rating answers for 1.0.0
+
+Apple's age-rating form changed in 2026: it asks content questions per topic with frequency choices, plus feature questions (user content, messaging, advertising, purchases, controls). The exact live form in App Store Connect is the authority; the owner answers and attests to what is shown there. This file is the factual answer sheet a person can use, with the repository line that backs each answer. Where the repository cannot prove an answer the row says UNPROVEN and what would prove it; nothing here guesses a legal answer.
+
+## Factual content answers
+
+| Topic | Answer for eBIRForms | Basis |
+|---|---|---|
+| Violence of any kind (cartoon, realistic, sexualized) | None | `nsh/screens/` holds these folders: auth, base, calendar, filings, form, home, library, placeholder, print, settings, taxpayer. `base` is a developer gallery of interface parts and is not a screen of the app; the others are tax-filing, navigation, settings or account screens. None of them contains violent, sexual, gambling or other restricted content. |
+| Sexual content or nudity | None | No such content exists in the app or in the listing text (`docs/stores/apple/listing.md`). |
+| Profanity or crude humor | None | No such content exists in the app or listing text. |
+| Alcohol, tobacco, drug references | None | No such content exists in the app or listing text. |
+| Gambling, simulated gambling, loot boxes or contests | None | No gambling, contest or sweepstakes feature exists anywhere in the repository. |
+| Horror or fear themes | None | No such content exists in the app. |
+| Medical or health information | None | The app handles tax returns, not health data; the collected data types are the nine in `docs/stores/apple/privacy-answers.md`. |
+| Dating or relationship features | None | No such feature exists. |
+| User-generated content other users can see | No | Users do not publish or exchange content in the app; taxpayer data is private input stored on the device (the `TaxpayerProfile` record in `crates/bir-core/src/profile.rs`). |
+| User-to-user messaging or chat | No | No messaging feature exists; the only mail reading is the user's own BIR-confirmation mailbox over IMAP (`crates/bir-core/src/email/fetcher.rs:103-117`). |
+| Unfiltered web content / an embedded browser open to the internet | No | The only web view shows the return's own print sheet, produced by the app (`nsh/screens/print/PreviewWindow.tsx`); there is no browser the user can point at arbitrary pages. `openUrl` in `nsh/nsh.json:21` opens the privacy policy and similar fixed links in the system browser, which Apple's rating does not count as embedded web content — UNPROVEN phrasing: confirm against the live question's exact wording in App Store Connect. |
+| Location collection or sharing | No | No location API is used anywhere in the repository (no `NSLocation` usage description exists in `nsh/nsh.json`). |
+| In-app purchases or subscriptions in the app | None present in the repository | No StoreKit or purchase UI exists in the repository. Any external Buwiz account or billing relationship is an owner fact: OWNER confirms how the live form's purchase question applies to an account the app signs into but does not sell in the app. |
+| Advertising or advertising content | None | The app carries no advertising; see the privacy answers in `docs/stores/apple/privacy-answers.md`. |
+| Age assurance or parental-control features | None | No such feature exists; the app is a business tool not directed at children. |
+| Violence/horror/etc. frequency questions | Never/none where the form offers frequency | Follows from the rows above. |
+
+## Expected outcome
+
+With no content in any restricted category, the factual answers support the lowest age tier the live form offers for a business application. The assigned tier is Apple's calculation from the live answers, not something this repository can prove: UNPROVEN — what proves it is the saved App Store Connect page read back after answering.
+
+## Related answers
+
+Privacy policy URL: `https://ebirforms.buwiz.com/privacy`.
+Account deletion path: `https://ebirforms.buwiz.com/delete-account`.
+
+Do not paste this file wholesale into App Store Connect. Answer the exact live questions, save the page, reload it, and read the answers back as issue #560 requires.

@@ -1,0 +1,51 @@
+{
+ "v": 1,
+ "name": "verify-fill-phone",
+ "app": "bir-shell",
+ "params": [
+  "start_option"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "new-tp-start-trigger",
+   "needs": [
+    "s1"
+   ]
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "$start_option",
+   "timeout_ms": 5000,
+   "needs": [
+    "s2"
+   ]
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "$start_option",
+   "needs": [
+    "s3"
+   ]
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "$start_option",
+   "timeout_ms": 5000,
+   "exists": false,
+   "needs": [
+    "s4"
+   ]
+  }
+ ]
+}

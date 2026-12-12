@@ -15,7 +15,7 @@ for (const platform of ["ios", "android", "macos"] as const) {
     expect(note).toContain(platform === "macos"
       ? "New return (the + button or Cmd/Ctrl+N) starts a blank one."
       : "New return (the + button) starts a blank one.");
-    expect(app.count("id:fp-pager-clearance")).toBe(platform === "macos" ? 0 : 1);
+    expect(app.count("id:fp-pager-clearance")).toBe(1);
   });
 }
 

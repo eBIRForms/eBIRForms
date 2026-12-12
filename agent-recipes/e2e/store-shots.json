@@ -1,10 +1,10 @@
 {
  "v": 1,
- "description": "Microsoft Store asset walk (issue #573): the 1.0.0 first-launch screens, main, forms, a filled form, totals, validation, print preview, calendar and profile at 1600x900. Invented data only; run `just e2e windows store-shots --accounts mock`, then `python scripts/store_shots_collect.py <evidence> <output>` for the ten Store filenames.",
+ "description": "Microsoft Store asset walk (issue #573): the 1.0.0 first-launch screens, main, forms, a filled form, totals, validation, print preview, calendar and profile at 1600x900. Invented data only; run `just e2e windows store-shots --accounts mock`, then `python scripts/store_shots_collect.py <evidence> <output>` for the ten Store filenames and the sign-in/lock proof extras.",
  "params": {
   "tin": "11111111400000",
-  "name": "STORE DEMO TAXPAYER",
-  "address": "1 INVENTED ST",
+  "name": "Sampaguita Trading (Sample)",
+  "address": "1 Sample Street",
   "zip": "1000",
   "rdo": "040",
   "start_option": "new-tp-start-opt-none",
@@ -14,9 +14,18 @@
   "amount_shown": "1,234.56",
   "tin_root": "111111114",
   "year": "2026",
-  "bstart": "01/01/2020"
+  "bstart": "01/01/2020",
+  "owner_pin": "1357"
  },
  "recipes": [
+  {
+   "name": "store-00-window",
+   "observe": true,
+   "required": true,
+   "desktop": "store-00-window.json",
+   "linux": "store-00-window-linux.json",
+   "macos": "store-00-window-mac.json"
+  },
   {
    "name": "store-01-signin",
    "sign_in": true,
@@ -27,7 +36,8 @@
   {
    "name": "store-01-setup",
    "required": true,
-   "desktop": "store-01-setup.json"
+   "desktop": "store-01-setup.json",
+   "macos": "store-01-setup-mac.json"
   },
   {
    "name": "sign-up",
@@ -56,9 +66,29 @@
    "required": true
   },
   {
+   "name": "store-seed-forms",
+   "file": "store-seed-forms.json",
+   "required": true
+  },
+  {
+   "name": "store-seed-facts",
+   "file": "store-seed-facts.json",
+   "required": true,
+   "plane": "data"
+  },
+  {
    "name": "store-02-main",
    "required": true,
    "desktop": "store-02-main.json"
+  },
+  {
+   "name": "store-lock-page",
+   "desktop": "store-lock-page.json",
+   "accounts": "mock",
+   "known_gap": {
+    "linux": "Linux is not a store target; the lock page proof runs on the desktop shells"
+   },
+   "linux": "store-lock-page-linux.json"
   },
   {
    "name": "store-03-forms",
@@ -77,6 +107,9 @@
    "phone": "money-boxes-paced-phone.json",
    "needs_cli": "0.4.1",
    "may_scroll": {
+    "desktop": [
+     "s5"
+    ],
     "phone": [
      "s1",
      "s14",
@@ -88,6 +121,12 @@
     ],
     "linux": [
      "s10"
+    ],
+    "macos": [
+     "s5"
+    ],
+    "desktop": [
+     "s5"
     ]
    },
    "fallback": {
@@ -111,7 +150,8 @@
   {
    "name": "store-07-print",
    "required": true,
-   "desktop": "store-07-print.json"
+   "desktop": "store-07-print.json",
+   "macos": "store-07-print-mac.json"
   },
   {
    "name": "store-08-calendar",
@@ -126,7 +166,8 @@
   {
    "name": "store-10-main-dark",
    "required": true,
-   "windows": "store-10-main-dark.json"
+   "windows": "store-10-main-dark.json",
+   "macos": "store-10-main-dark.json"
   }
  ]
 }

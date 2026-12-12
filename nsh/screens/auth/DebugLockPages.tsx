@@ -5,6 +5,7 @@ import { maskAccount, type BiometricKind, type LockInterface, type LockPresentat
 import { BiometricOffer } from "./BiometricOffer";
 import { LockPage } from "./LockPage";
 import { SetPinPage } from "./SetPinPage";
+import { FirstPinProofPage } from "./FirstPinProofPage";
 
 export interface DebugLockParams {
   page?: string;
@@ -17,9 +18,14 @@ export interface DebugLockParams {
   client?: boolean;
   auto?: boolean;
   forgotVerified?: boolean;
+  resetCode?: boolean;
+  resetWrong?: boolean;
+  resetExpired?: boolean;
   clientEnded?: boolean;
   totp?: boolean;
   retry?: boolean;
+  recoveryKey?: boolean;
+  deviceProof?: boolean;
 }
 
 const calls = signal<string[]>([]);
@@ -35,6 +41,11 @@ const state = signal<DebugLockState>({
   has_credential: true,
   needs_totp: false,
   totp_proven: false,
+  first_pin_proof_required: false,
+  first_pin_proof_proven: false,
+  recovery_key: false,
+  device_proof: false,
+  reset_proven: false,
   set_at: null,
   unlocked: false,
   failures: 0,
@@ -56,6 +67,11 @@ export function resetDebugLock(params: DebugLockParams): void {
     has_credential: true,
     needs_totp: params.totp === true,
     totp_proven: false,
+    first_pin_proof_required: true,
+    first_pin_proof_proven: false,
+    recovery_key: params.recoveryKey === true,
+    device_proof: params.deviceProof === true,
+    reset_proven: false,
     set_at: null,
     unlocked: false,
     failures: 0,
@@ -92,6 +108,21 @@ const stub: LockInterface = {
     calls.set([...calls(), "forgot"]);
     return current.forgotVerified === true;
   },
+  deviceProofAvailable: () => state().device_proof,
+  useRecoveryKey: async (key) => {
+    calls.set([...calls(), `useRecoveryKey ${key}`]);
+    return key === "AAAA-BBBB-CCCC-DDDD";
+  },
+  startReset: async () => {
+    calls.set([...calls(), "startReset"]);
+    return current.resetCode === true ? { kind: "code", expires_in: 600 } : { kind: "unavailable", message: null };
+  },
+  verifyReset: async (code) => {
+    calls.set([...calls(), `verifyReset ${code}`]);
+    if (current.resetWrong === true) return { kind: "wrong", message: "That code is not right." };
+    if (current.resetExpired === true) return { kind: "expired", message: "That reset code has expired. Ask for a new one." };
+    return { kind: "verified" };
+  },
   signOut: () => calls.set([...calls(), "signOut"]),
   clientSignIn: () => calls.set([...calls(), "clientSignIn"]),
 };
@@ -109,6 +140,8 @@ export function DebugLockPages(props: DebugLockParams & { controls?: boolean }) 
         <If when={version() % 2 === 0}>
           {page() === "set" ? (
             <SetPinPage face={stub} />
+          ) : page() === "prove" ? (
+            <FirstPinProofPage face={stub} />
           ) : page() === "offer" ? (
             <BiometricOffer
               kind={state().biometric}
@@ -122,6 +155,8 @@ export function DebugLockPages(props: DebugLockParams & { controls?: boolean }) 
         <If when={version() % 2 === 1}>
           {page() === "set" ? (
             <SetPinPage face={stub} />
+          ) : page() === "prove" ? (
+            <FirstPinProofPage face={stub} />
           ) : page() === "offer" ? (
             <BiometricOffer
               kind={state().biometric}

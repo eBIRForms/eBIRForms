@@ -29,6 +29,7 @@ import { bir } from "./bir";
 import { createDemoTaxpayer } from "./bir/testing";
 import { lastOpenFit } from "./screens/auth/parts";
 import { signInFlow } from "./screens/auth/signInFlow";
+import { auth } from "./screens/auth/state";
 import { type EmailParams, fakeEmail, SIGNED_IN } from "./screens/auth/testEmail";
 import { totpCode } from "./screens/auth/testTotp";
 import { app, pollSteps } from "./shell/app";
@@ -63,6 +64,12 @@ interface Params extends EmailParams {
   commitAfter?: number;
   flip?: "opening" | "moving" | "transient" | "permanent" | "offered";
   migrationBlocked?: "transient" | "moved_not_opened" | "permanent" | "offered";
+  /** An offer the owner lock hides until the room is owner-unlocked, as the real host answers it. */
+  ownerUnlockMigration?: "offered" | "legacy_unlock";
+  /** Add of the unlocked offer writes one older profile directly in the room, as the host import does behind the shell. */
+  offerAddsProfile?: boolean;
+  /** The deferred first claim runs inside the owner proof: its data and first-run answer appear before the proof returns. */
+  deferredClaim?: "solo" | "fail";
   /** The commit lands between the two host reads: the first gate read answers locked, every later one unlocked. */
   lateCommit?: boolean;
   /** Show the fake gate's host answer in the readout (migration-commit tests). */
@@ -75,8 +82,25 @@ interface Params extends EmailParams {
   ownerRoomAfterSignIn?: boolean;
   ownerPin?: string;
   ownerPinSet?: boolean;
+  /** A TOTP-only owner lock (the pre-owner-PIN upgrade): this is the correct six-digit code. */
+  ownerTotp?: string;
   ownerLocked?: boolean;
+  /** The filing data has a client PIN but no owner credential: lockable, yet owner_lock_state has no owner credential. */
+  clientCredentialOnly?: boolean;
+  /** The room came from a locked older file; its first owner PIN needs a fresh proof in this process. */
+  firstPinProofRequired?: boolean;
+  firstPinRecoveryKey?: string;
+  /** Count the owner-proof verbs and answer them as passed, without an OS prompt or a real one-time key. */
+  ownerProofProbe?: boolean;
   ownerProof?: "verified" | "unavailable";
+  /** The account email proof a fresh sign-in or verified reset code would have left; false also models its ten-minute expiry. */
+  ownerResetProof?: boolean;
+  /** The email reset can send the invented fixture code 246810. */
+  ownerResetCode?: boolean;
+  /** A verified reset proof is still waiting for its replacement PIN. */
+  ownerPinResetWaiting?: boolean;
+  /** The proof is present when Set PIN opens but has expired by the time Done is pressed. */
+  ownerProofExpiresBeforeSet?: boolean;
   /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
   ownerLockReadFailAfterLockNow?: number;
   ownerWaiting?: number;
@@ -88,6 +112,8 @@ interface Params extends EmailParams {
   ownerBiometricOffer?: boolean;
   /** Which biometric the fake device offers; face_id unless named. */
   ownerBiometricKind?: "face_id" | "touch_id" | "windows_hello";
+  /** Show a fixture button that directly calls first-run setup's finish action inside this app engine. */
+  setupActionProbe?: boolean;
   /** Delay the fake biometric proof this many milliseconds, so a test can inspect the prompt-pending state. */
   ownerBiometricUnlockMs?: number;
   /** Delay the fake biometric availability read this many milliseconds, as a host round trip can arrive after the lock page. */
@@ -245,9 +271,12 @@ function replaceWithSecondRoom(): void {
 
 function fakeAccount(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
-  type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered";
+  type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered" | "legacy_unlock";
   setFakeGateOpen(p.unlocked === true);
-  let migrationKind = (p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
+  let migrationKind = (p.ownerUnlockMigration ?? p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
+  let ownerMigrationLocked = () => false;
+  let ownerResetProof = false;
+  let ownerPinResetWaiting = false;
   if (p.keptThrow) {
     // A synchronous throw, not a rejection: the migration note's storage read inside loadKept is not
     // try-wrapped, so this lands before the admin-lock read exactly as an unexpected exception would.
@@ -356,7 +385,8 @@ function fakeAccount(p: Params): void {
     h.migration_state = () => {
       migrationReadCount += 1;
       migrationReads.set(migrationReadCount);
-      return { kind: migrationKind ?? "none", copy_saved: migrationKind === "transient", detail: migrationKind === "transient" || migrationKind === "moved_not_opened" || migrationKind === "permanent" ? "The move stopped here." : "" };
+      const hidden = p.ownerUnlockMigration !== undefined && ownerMigrationLocked();
+      return { kind: hidden ? "none" : (migrationKind ?? "none"), copy_saved: migrationKind === "transient", detail: migrationKind === "transient" || migrationKind === "moved_not_opened" || migrationKind === "permanent" ? "The move stopped here." : "" };
     };
     h.migration_try_again = () => {
       called("migration_try_again");
@@ -364,13 +394,27 @@ function fakeAccount(p: Params): void {
       migrationKind = "moving";
       return null;
     };
+    h.legacy_unlock_state = () => {
+      const offered = migrationKind === "legacy_unlock";
+      return { offered, pin: offered, authenticator: false, recovery_key: false, computer_login: false };
+    };
+    h.legacy_unlock_try = async () => ({ kind: "wrong" as const, wait_secs: 0, profiles: 0, restored: 0, kept: 0, skipped: 0 });
     h.migration_offer_answer = (answer: string) => {
       called(`migration_offer_answer ${answer}`);
+      if (answer === "add" && p.offerAddsProfile === true) {
+        if (!bir.list_taxpayers().some((t) => t.tin_root === "123456788")) {
+          bir.create_taxpayer({ tin_root: "123-456-788", name: "Legacy Fixture Taxpayer", taxpayer_type: "Corporation", head_office: { rdo_code: "039", registered_address: "Pasig", zip_code: "1600" } });
+        }
+        migrationKind = null;
+        return { restored: 1, kept: 0, skipped: 0 };
+      }
       if (answer !== "not_now" && answer !== "no") throw new Error("the offer answer is not_now, no, or add");
       migrationKind = null;
+      return { restored: 0, kept: 0, skipped: 0 };
     };
     h.cloud_account_session_opened = () => {
       called("cloud_account_session_opened");
+      ownerResetProof = true;
       gateReads = 0;
       roomSignIns += 1;
       if (p.rooms && roomSignIns === 2) replaceWithSecondRoom();
@@ -386,17 +430,25 @@ function fakeAccount(p: Params): void {
   }
   if (p.clientHandoff === true) h.client_handoff_state = () => ({ enabled: true });
   if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
+    ownerResetProof = p.ownerResetProof === true;
+    ownerPinResetWaiting = p.ownerPinResetWaiting === true;
     let expected = p.ownerPin ?? "1234";
     const owner = {
       room_open: p.ownerRoom === true,
       store_lost: false,
       has_pin: p.ownerPinSet === true,
-      has_credential: p.ownerPinSet === true,
+      has_credential: p.ownerPinSet === true || p.ownerTotp !== undefined,
       set_at: null,
+      totp_proven: false,
+      first_pin_proof_required: p.firstPinProofRequired === true,
+      first_pin_proof_proven: false,
+      recovery_key: p.firstPinRecoveryKey !== undefined,
+      device_proof: false,
       unlocked: p.ownerLocked !== true,
       failures: 0,
       wait_secs: 0,
     };
+    ownerMigrationLocked = () => owner.has_pin === true && !owner.unlocked;
     const realSignInPin = bir.sign_in_taxpayer_pin;
     h.sign_in_taxpayer_pin = (tinRoot: string, pin: string) => {
       const ok = realSignInPin(tinRoot, pin);
@@ -409,6 +461,7 @@ function fakeAccount(p: Params): void {
       if (ok) writeOwnerClientRecord(true);
       return ok;
     };
+    const realVerifyAdminPin = bir.verify_admin_pin;
     // ownerLockReadFailAfterLockNow: once the backgrounding lock_now lands, skip that many
     // display reads and throw exactly once — landing inside the verify() check a typed PIN
     // drives on the idle lock page, as a transient store read failure would (#1056).
@@ -429,13 +482,32 @@ function fakeAccount(p: Params): void {
         room_open: p.ownerRoom === true || gateOpen,
         has_pin: redacted ? null : owner.has_pin,
         has_credential: redacted ? null : owner.has_credential,
-        needs_totp: redacted ? null : false,
-        totp_proven: redacted ? null : false,
+        needs_totp: redacted ? null : p.ownerTotp !== undefined && !owner.has_pin,
+        totp_proven: redacted ? null : owner.totp_proven,
+        first_pin_proof_required: redacted ? null : owner.first_pin_proof_required,
+        first_pin_proof_proven: redacted ? null : owner.first_pin_proof_proven || (owner.first_pin_proof_required && ownerResetProof),
+        recovery_key: redacted ? null : owner.recovery_key,
+        device_proof: redacted ? null : owner.device_proof,
+        reset_proven: redacted ? null : ownerResetProof,
+        reset_waiting: redacted ? null : ownerPinResetWaiting,
         set_at: redacted ? null : owner.set_at,
       };
     };
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
+      if (p.ownerProofExpiresBeforeSet === true) {
+        ownerResetProof = false;
+        ownerPinResetWaiting = false;
+      }
+      const firstProof = owner.first_pin_proof_proven || ownerResetProof;
+      if (owner.first_pin_proof_required && !owner.unlocked && !firstProof) throw new Error("Prove this older data is yours first.");
+      const adoptingTotp = !owner.has_pin && p.ownerTotp !== undefined && owner.totp_proven;
+      if (!owner.first_pin_proof_required && owner.has_credential && !owner.unlocked && !ownerResetProof && !adoptingTotp) {
+        throw new Error("Unlock with your current PIN first.");
+      }
+      owner.first_pin_proof_proven = false;
+      ownerResetProof = false;
+      ownerPinResetWaiting = false;
       owner.has_pin = true;
       owner.has_credential = true;
       // The real host writes the PIN and nothing more: the room opens only through verify_owner_pin, so a
@@ -443,13 +515,33 @@ function fakeAccount(p: Params): void {
       expected = pin;
       return null;
     };
+    h.verify_owner_totp = (token: string) => {
+      called("verify_owner_totp");
+      if (token === p.ownerTotp) {
+        owner.totp_proven = true;
+        return true;
+      }
+      return false;
+    };
     h.verify_owner_pin = async (pin: string) => {
       called("verify_owner_pin");
       if (pin === expected) {
         // The host's one-step client-session rule (#1058): a correct owner PIN after a client session
         // opens the owner's frame directly, and the client record clears because the owner is back.
-        if (ownerClientRecord) writeOwnerClientRecord(false);
+        if (ownerClientRecord) {
+          writeOwnerClientRecord(false);
+          // The fake's PIN is outside the real host. Where the fixture has an admin PIN, that real
+          // owner proof ends the real host-side client record exactly as the real owner PIN would.
+          if (p.adminPin) realVerifyAdminPin(p.adminPin);
+        }
         owner.unlocked = true;
+        if (p.deferredClaim === "solo") {
+          createDemoTaxpayer();
+          if (!bir.auth_state().setup_complete) bir.setup_solo("000123453");
+        }
+        if (p.deferredClaim === "fail") {
+          bir.record_screen_log("warn", "deferred silent legacy claim did not finish: Transient");
+        }
         return true;
       }
       owner.failures += 1;
@@ -458,9 +550,32 @@ function fakeAccount(p: Params): void {
     h.lock_now = () => {
       called("lock_now");
       lockNowSeen = true;
-      if (!owner.has_pin) return false;
+      if (!owner.has_credential && p.clientCredentialOnly !== true) return false;
+      ownerResetProof = false;
+      ownerPinResetWaiting = false;
       owner.unlocked = false;
       return true;
+    };
+    h.cloud_pin_reset_start = async () => {
+      called("cloud_pin_reset_start");
+      if (ownerClientRecord && owner.unlocked) return { step: "unavailable" as const, message: null };
+      return p.ownerResetCode === true ? { step: "code" as const, expires_in: 600 } : { step: "unavailable" as const, message: null };
+    };
+    h.cloud_pin_reset_verify = async (code: string) => {
+      called(`cloud_pin_reset_verify ${code}`);
+      if (code !== "246810") return { outcome: "wrong" as const, message: "That code is not right." };
+      if (ownerClientRecord) {
+        owner.unlocked = false;
+        writeOwnerClientRecord(false);
+        if (p.adminPin) realVerifyAdminPin(p.adminPin);
+      }
+      ownerResetProof = true;
+      ownerPinResetWaiting = true;
+      return { outcome: "verified" as const, message: null };
+    };
+    h.cloud_pin_reset_cancel = () => {
+      called("cloud_pin_reset_cancel");
+      return null;
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
     const biometricKind = p.ownerBiometricKind ?? ("face_id" as const);
@@ -477,13 +592,53 @@ function fakeAccount(p: Params): void {
     };
     h.prove_device_owner = async () => {
       called("prove_device_owner");
-      return { proof: p.ownerProof === "unavailable" ? ("unavailable" as const) : ("verified" as const) };
+      const proof = p.ownerProof === "unavailable" ? ("unavailable" as const) : ("verified" as const);
+      if (proof === "verified" && ownerClientRecord) {
+        owner.unlocked = false;
+        writeOwnerClientRecord(false);
+        // The owner proof also ends the fixture host's own client scope; the fake device proof is outside that host.
+        if (p.adminPin) realVerifyAdminPin(p.adminPin);
+      }
+      if (proof === "verified" && owner.first_pin_proof_required) owner.first_pin_proof_proven = true;
+      return { proof };
+    };
+    h.use_recovery_key = (key: string) => {
+      called("use_recovery_key");
+      const ok = key === p.firstPinRecoveryKey;
+      if (ok && owner.first_pin_proof_required) owner.first_pin_proof_proven = true;
+      return ok;
     };
     h.unlock_owner_biometric = async () => {
       called("unlock_owner_biometric");
       if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
+      if (ownerClientRecord) {
+        writeOwnerClientRecord(false);
+        return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: false, client_ended: true };
+      }
       owner.unlocked = true;
       return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: true, client_ended: false };
+    };
+  }
+  if (p.ownerProofProbe === true) {
+    const realAuthState = bir.auth_state;
+    const realVerifyAdminPin = bir.verify_admin_pin;
+    const realVerifyAdminTotp = bir.verify_admin_totp;
+    h.auth_state = () => ({ ...realAuthState(), mac_login_available: true });
+    h.verify_admin_pin = (pin: string) => {
+      called("verify_admin_pin");
+      return realVerifyAdminPin(pin);
+    };
+    h.verify_admin_totp = (token: string) => {
+      called("verify_admin_totp");
+      return realVerifyAdminTotp(token);
+    };
+    h.use_recovery_key = () => {
+      called("use_recovery_key");
+      return true;
+    };
+    h.mac_login = async () => {
+      called("mac_login");
+      return true;
     };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
@@ -534,6 +689,7 @@ function Readout() {
       <Text testID="demo-migration-reads">{`migration reads: ${migrationReads()}`}</Text>
       <Text testID="demo-fit">{fitLine()}</Text>
       <Text testID="demo-key">{`key: ${recoveryKey}`}</Text>
+      <Text testID="demo-setup-state">{`setup state: step=${app.setup().step} pending=${app.setup().pending ?? "none"} key=${auth.setupKey() === null ? "none" : "held"}`}</Text>
       <Text testID="demo-rooms-backing">{`rooms backing ${backingSummary()}`}</Text>
     </View>
   );
@@ -706,6 +862,31 @@ function Demo() {
             }}
           />
           <Text testID="demo-probe-result">{probeResult()}</Text>
+        </If>
+        <If when={p.ownerProofProbe === true}>
+          <AppButton
+            testID="demo-submit-recovery"
+            label="Test: submit recovery"
+            size="sm"
+            onPress={() => {
+              auth.setTin("000000000");
+              auth.setRecovery("probe-key");
+              auth.submitRecoveryKey();
+            }}
+          />
+          <AppButton
+            testID="demo-submit-mac-login"
+            label="Test: submit computer login"
+            size="sm"
+            onPress={() => {
+              auth.setTin("000000000");
+              void auth.submitMacLogin();
+            }}
+          />
+        </If>
+        <If when={p.setupActionProbe === true}>
+          <AppButton testID="demo-finish-helpdesk" label="Test: finish helpdesk" size="sm" onPress={() => auth.finishHelpdeskSetup()} />
+          <AppButton testID="demo-client-sign-in" label="Test: client sign-in" size="sm" onPress={() => app.ownerLockFace.clientSignIn()} />
         </If>
         <If when={p.signOut === true}>
           <AppButton

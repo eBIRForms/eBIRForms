@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "name": "owner-forgot-pin-client-reset",
+  "params": [
+    "code_2",
+    "owner_pin_reset"
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "wait_until",
+      "target": "lock-reset-code",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s2",
+      "op": "type",
+      "target": "lock-reset-code",
+      "text": "$code_2"
+    },
+    {
+      "id": "s3",
+      "op": "wait_until",
+      "target": "set-pin-page",
+      "timeout_ms": 10000,
+      "screenshot": true
+    },
+    {
+      "id": "s4",
+      "op": "type",
+      "target": "set-pin-first",
+      "text": "$owner_pin_reset"
+    },
+    {
+      "id": "s5",
+      "op": "type",
+      "target": "set-pin-again",
+      "text": "$owner_pin_reset"
+    },
+    {
+      "id": "s6",
+      "op": "click",
+      "target": "set-pin-done"
+    },
+    {
+      "id": "s7",
+      "op": "wait_until",
+      "target": "frame",
+      "timeout_ms": 20000,
+      "screenshot": true
+    }
+  ]
+}

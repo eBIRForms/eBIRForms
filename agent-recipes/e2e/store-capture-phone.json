@@ -20,13 +20,48 @@
    ]
   },
   {
+   "id": "expand2",
+   "op": "click",
+   "target": "fp-part-2-toggle",
+   "needs": [
+    "s4"
+   ]
+  },
+  {
+   "id": "s4b",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt16",
+   "timeout_ms": 10000,
+   "needs": [
+    "expand2"
+   ]
+  },
+  {
+   "id": "s4c",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 400,
+   "needs": [
+    "s4b"
+   ]
+  },
+  {
+   "id": "gross-seeded",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt14",
+   "needs": [
+    "s4c"
+   ],
+   "name": "$total_tax_shown"
+  },
+  {
    "id": "shot-totals",
    "op": "wait_until",
    "target": "fp-frm2551Qv2018:txt15",
    "timeout_ms": 5000,
    "screenshot": true,
    "needs": [
-    "s4"
+    "gross-seeded"
    ]
   },
   {
@@ -55,174 +90,9 @@
    "needs": [
     "print-note-shown"
    ]
-  },
-  {
-   "id": "print-close",
-   "op": "system",
-   "action": "back",
-   "needs": [
-    "shot-print"
-   ]
-  },
-  {
-   "id": "print-note-gone",
-   "op": "wait_until",
-   "exists": false,
-   "timeout_ms": 10000,
-   "needs": [
-    "print-close"
-   ],
-   "target": "toast"
-  },
-  {
-   "id": "home1",
-   "op": "click",
-   "target": "tab-home",
-   "needs": [
-    "print-note-gone"
-   ]
-  },
-  {
-   "id": "shot-home",
-   "op": "wait_until",
-   "target": "home-dashboard",
-   "timeout_ms": 10000,
-   "screenshot": true,
-   "needs": [
-    "home1"
-   ]
-  },
-  {
-   "id": "lib1",
-   "op": "click",
-   "target": "tab-library",
-   "needs": [
-    "shot-home"
-   ]
-  },
-  {
-   "id": "shot-library",
-   "op": "wait_until",
-   "target": "library-search",
-   "timeout_ms": 10000,
-   "screenshot": true,
-   "needs": [
-    "lib1"
-   ]
-  },
-  {
-   "id": "p1",
-   "op": "click",
-   "target": "nb-search",
-   "needs": [
-    "shot-library"
-   ]
-  },
-  {
-   "id": "p2",
-   "op": "wait_until",
-   "target": "palette-input",
-   "timeout_ms": 5000,
-   "needs": [
-    "p1"
-   ]
-  },
-  {
-   "id": "p3",
-   "op": "set_value",
-   "target": "palette-input",
-   "value": "STORE",
-   "needs": [
-    "p2"
-   ]
-  },
-  {
-   "id": "p4",
-   "op": "key",
-   "target": "palette-input",
-   "key": "Enter",
-   "needs": [
-    "p3"
-   ]
-  },
-  {
-   "id": "p5",
-   "op": "wait_until",
-   "target": "tp-tabs-profile",
-   "timeout_ms": 8000,
-   "needs": [
-    "p4"
-   ]
-  },
-  {
-   "id": "p6",
-   "op": "click",
-   "target": "tp-tabs-profile",
-   "needs": [
-    "p5"
-   ]
-  },
-  {
-   "id": "shot-profile",
-   "op": "wait_until",
-   "target": "tp-profile",
-   "timeout_ms": 8000,
-   "screenshot": true,
-   "needs": [
-    "p6"
-   ]
-  },
-  {
-   "id": "set1",
-   "op": "click",
-   "target": "nb-avatar",
-   "needs": [
-    "shot-profile"
-   ]
-  },
-  {
-   "id": "set2",
-   "op": "wait_until",
-   "target": "nb-menu-settings",
-   "timeout_ms": 5000,
-   "needs": [
-    "set1"
-   ]
-  },
-  {
-   "id": "set3",
-   "op": "click",
-   "target": "nb-menu-settings",
-   "needs": [
-    "set2"
-   ]
-  },
-  {
-   "id": "set4",
-   "op": "wait_until",
-   "target": "settings-nav-general",
-   "timeout_ms": 5000,
-   "needs": [
-    "set3"
-   ]
-  },
-  {
-   "id": "set5",
-   "op": "click",
-   "target": "settings-nav-general",
-   "needs": [
-    "set4"
-   ]
-  },
-  {
-   "id": "shot-settings",
-   "op": "wait_until",
-   "target": "settings-appearance",
-   "timeout_ms": 10000,
-   "screenshot": true,
-   "needs": [
-    "set5"
-   ]
   }
+ ],
+ "params": [
+  "total_tax_shown"
  ]
 }

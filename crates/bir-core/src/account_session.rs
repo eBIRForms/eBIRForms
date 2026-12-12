@@ -31,15 +31,23 @@ pub struct SendContext {
     pub owner: OwnerKey,
     /// The session epoch at the spawn.
     pub epoch: u64,
+    /// The room row of this send is marked practice, whatever the process-wide account flag says.
+    pub practice: bool,
     credential: Mutex<Option<String>>,
 }
 
 impl SendContext {
     /// The spawn's record: owner and epoch fixed, the credential empty until the token fetch.
     pub fn new(owner: OwnerKey, epoch: u64) -> Arc<Self> {
+        Self::new_with_practice(owner, epoch, false)
+    }
+
+    /// The spawn's record, with the room row's own practice fact carried beside the account identity.
+    pub fn new_with_practice(owner: OwnerKey, epoch: u64, practice: bool) -> Arc<Self> {
         Arc::new(Self {
             owner,
             epoch,
+            practice,
             credential: Mutex::new(None),
         })
     }
@@ -232,6 +240,7 @@ pub fn merge_profile_if(
     email: Option<String>,
     practice: bool,
     offline: bool,
+    practice_confirmed_at_unix: Option<i64>,
 ) -> Result<bool, CloudError> {
     // #648: the check and the write are one locked section — a sign-out landing between
     // them can never be overwritten back into existence by the merge.
@@ -245,6 +254,8 @@ pub fn merge_profile_if(
             email,
             practice,
             offline,
+            practice_confirmed_at_unix: practice_confirmed_at_unix
+                .unwrap_or(current.practice_confirmed_at_unix),
             ..current.clone()
         })
     })
@@ -262,6 +273,7 @@ pub fn merge_profile_for_owner(
     email: Option<String>,
     practice: bool,
     offline: bool,
+    practice_confirmed_at_unix: Option<i64>,
 ) -> Result<bool, CloudError> {
     // #648: the check and the write are one locked section — a sign-out landing between
     // them can never be overwritten back into existence by the merge. A newer token than
@@ -279,9 +291,104 @@ pub fn merge_profile_for_owner(
             email,
             practice,
             offline,
+            practice_confirmed_at_unix: practice_confirmed_at_unix
+                .unwrap_or(current.practice_confirmed_at_unix),
             ..current.clone()
         })
     })
+}
+
+/// Thirty seconds is the freshness bound: a worker revalidates before using the answer, so the
+/// bound only covers same-send sequencing and whole-second clock granularity — never the shell's
+/// one-minute or five-minute validation cadence. A future or missing timestamp is never fresh.
+pub const PRACTICE_CONFIRMED_FRESH_SECONDS: i64 = 30;
+
+pub fn fresh_not_practice(
+    stored: &cloud_account::StoredAccount,
+    owner: &OwnerKey,
+    now: i64,
+) -> bool {
+    OwnerKey::of(stored).as_ref() == Some(owner)
+        && !stored.practice
+        && stored.practice_confirmed_at_unix > 0
+        && stored.practice_confirmed_at_unix <= now
+        && now.saturating_sub(stored.practice_confirmed_at_unix) <= PRACTICE_CONFIRMED_FRESH_SECONDS
+}
+
+/// The fail-closed practice decision and whether either source carries practice evidence.
+/// No evidence (a not-practice row and a not-practice stored status) stays exactly main's
+/// ordinary-account path, fresh or not; evidence requires fresh server-confirmed not-practice
+/// to clear it. Another owner's stored status never decides here.
+pub fn practice_decision(
+    row_practice: bool,
+    stored: Option<&cloud_account::StoredAccount>,
+    owner: Option<&OwnerKey>,
+    now: i64,
+) -> (bool, bool) {
+    let owned = match (stored, owner) {
+        (Some(stored), Some(owner)) if OwnerKey::of(stored).as_ref() == Some(owner) => Some(stored),
+        _ => None,
+    };
+    let evidence = row_practice || owned.is_some_and(|stored| stored.practice);
+    if !evidence {
+        return (false, false);
+    }
+    let fresh_clear = owned.is_some_and(|stored| {
+        OwnerKey::of(stored)
+            .as_ref()
+            .is_some_and(|owner| fresh_not_practice(stored, owner, now))
+    });
+    (!fresh_clear, true)
+}
+
+/// Confirm the current account status with `/me` for a send that has practice evidence. The
+/// production token path gets an access token and `/me` is merged through the owner-checked
+/// compare-and-save. Token rotation alone never renews freshness; only this successful profile
+/// merge does, and a missing practice answer is never not-practice proof here.
+pub fn confirm_not_practice_for_send(owner: &OwnerKey) -> bool {
+    let now = cloud_account::unix_now();
+    let Some(stored) = cloud_account::load_stored_account().ok().flatten() else {
+        return false;
+    };
+    if OwnerKey::of(&stored).as_ref() != Some(owner) {
+        return false;
+    }
+    // A send never trusts an already-fresh timestamp without asking the server again: this
+    // function's own `/me` answer is the proof. The 30-second window is only for display and
+    // room decisions outside the send path; here the checked timestamp was written a moment
+    // ago by this same call, so the device clock's absolute correctness is irrelevant.
+    let mut http = cloud_account::BlockingHttp::new();
+    let Ok(access) = access_token(&mut http, now, false, owner) else {
+        return false;
+    };
+    let Ok((user_id, email, practice)) =
+        cloud_account::load_profile_with_practice_presence(&mut http, &stored.server_url, &access)
+    else {
+        return false;
+    };
+    let practice = practice.unwrap_or(true);
+    let confirmed = cloud_account::unix_now();
+    let saved = {
+        let _one = lock();
+        merge_profile_for_owner(
+            owner,
+            &stored.refresh_token,
+            &user_id,
+            email,
+            practice,
+            false,
+            Some(confirmed),
+        )
+    }
+    .unwrap_or(false);
+    if !saved {
+        return false;
+    }
+    crate::transport::set_practice_account(practice);
+    cloud_account::load_stored_account()
+        .ok()
+        .flatten()
+        .is_some_and(|stored| fresh_not_practice(&stored, owner, cloud_account::unix_now()))
 }
 
 /// Clear the stored sign-in through the one path: the file write. The caller holds [`lock`],
@@ -1197,6 +1304,7 @@ mod tests {
             offline: true,
             last_refresh_unix,
             practice: true,
+            practice_confirmed_at_unix: 0,
         }
     }
 
@@ -2138,6 +2246,226 @@ mod tests {
         });
     }
 
+    /// Freshness is exact owner-scoped `/me` proof: missing, future or old timestamps fail closed;
+    /// no-evidence ordinary accounts stay on main's path even when that proof is absent.
+    fn pre_send_case(
+        server_practice: bool,
+        omit_practice: bool,
+        wrong_user: bool,
+        stop_server: bool,
+        confirmed_at_unix: i64,
+    ) -> bool {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars_scoped(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (
+                    crate::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(path.to_str().unwrap()),
+                ),
+            ],
+            || {
+                let runtime = tokio::runtime::Runtime::new().unwrap();
+                let options = crate::mock_account::MockOptions {
+                    auto_approve: true,
+                    practice: if server_practice {
+                        vec!["dev@buwiz.local".to_string()]
+                    } else {
+                        Vec::new()
+                    },
+                    omit_practice,
+                    ..crate::mock_account::MockOptions::default()
+                };
+                let mock = runtime
+                    .block_on(crate::mock_account::MockAccount::start_with(
+                        "127.0.0.1:0".parse().unwrap(),
+                        options,
+                    ))
+                    .unwrap();
+                let mut http = crate::cloud_account::BlockingHttp::new();
+                let challenge = crate::cloud_account::start_device(
+                    &mut http,
+                    &mock.url(),
+                    crate::cloud_account::unix_now(),
+                    "pre-send-confirmation-test",
+                )
+                .unwrap();
+                let tokens = crate::cloud_account::poll_until(
+                    &mut http,
+                    &challenge,
+                    &mut crate::cloud_account::unix_now,
+                    &mut |_| {},
+                )
+                .unwrap();
+                let (user_id, email, _) = crate::cloud_account::load_profile(
+                    &mut http,
+                    &mock.url(),
+                    &tokens.access_token,
+                )
+                .unwrap();
+                let stored = crate::cloud_account::StoredAccount {
+                    server_url: mock.url(),
+                    access_token: tokens.access_token,
+                    refresh_token: tokens.refresh_token,
+                    access_expires_at_unix: crate::cloud_account::unix_now() + 900,
+                    user_id: if wrong_user {
+                        "someone-else".to_string()
+                    } else {
+                        user_id
+                    },
+                    email,
+                    offline: false,
+                    last_refresh_unix: 0,
+                    practice_confirmed_at_unix: confirmed_at_unix,
+                    practice: false,
+                };
+                save_stored(&stored).unwrap();
+                let owner = OwnerKey::of(&stored).unwrap();
+                if stop_server {
+                    drop(mock);
+                }
+                let practice_before = crate::transport::practice_account();
+                let confirmed = confirm_not_practice_for_send(&owner);
+                crate::transport::set_practice_account(practice_before);
+                confirmed
+            },
+        )
+    }
+
+    /// The send path's pre-transport account proof: ordinary refreshes; failure, practice,
+    /// and another user refuse. The final row is the clock attack: a timestamp that looks
+    /// fresh never skips `/me`, and the server's current practice answer wins.
+    #[test]
+    fn pre_send_confirmation_rows() {
+        let now = crate::cloud_account::unix_now();
+        assert!(pre_send_case(false, false, false, false, now - 3600));
+        assert!(!pre_send_case(false, false, false, true, now - 3600));
+        assert!(!pre_send_case(true, false, false, false, now - 3600));
+        assert!(!pre_send_case(false, false, true, false, now - 3600));
+        assert!(!pre_send_case(true, false, false, false, now));
+        assert!(
+            !pre_send_case(false, true, false, false, now - 3600),
+            "a missing practice answer proved not-practice"
+        );
+    }
+
+    #[test]
+    fn practice_freshness_and_decision_rows() {
+        let now = 1_000;
+        let owner = test_owner();
+        let mut stored = account(0, 0);
+        stored.practice = false;
+        assert!(
+            !fresh_not_practice(&stored, &owner, now),
+            "missing is fresh"
+        );
+        stored.practice_confirmed_at_unix = now;
+        assert!(
+            fresh_not_practice(&stored, &owner, now),
+            "just-confirmed is not fresh"
+        );
+        stored.practice_confirmed_at_unix = now + 1;
+        assert!(!fresh_not_practice(&stored, &owner, now), "future is fresh");
+        stored.practice_confirmed_at_unix = now - PRACTICE_CONFIRMED_FRESH_SECONDS - 1;
+        assert!(!fresh_not_practice(&stored, &owner, now), "old is fresh");
+        stored.practice_confirmed_at_unix = now;
+        let mut other_account = stored.clone();
+        other_account.user_id = "user-2".into();
+        let other_owner = OwnerKey::of(&other_account).unwrap();
+        assert!(
+            !fresh_not_practice(&stored, &other_owner, now),
+            "A decided for B"
+        );
+
+        assert_eq!(
+            practice_decision(false, Some(&stored), Some(&owner), now),
+            (false, false)
+        );
+        assert_eq!(
+            practice_decision(true, Some(&stored), Some(&owner), now),
+            (false, true)
+        );
+        stored.practice_confirmed_at_unix = 0;
+        assert_eq!(
+            practice_decision(true, Some(&stored), Some(&owner), now),
+            (true, true)
+        );
+        assert_eq!(
+            practice_decision(false, Some(&stored), Some(&owner), now),
+            (false, false)
+        );
+        stored.practice = true;
+        assert_eq!(
+            practice_decision(false, Some(&stored), Some(&owner), now),
+            (true, true)
+        );
+    }
+
+    /// Token rotation preserves credentials and timestamps; it is not `/me` proof and never
+    /// renews practice freshness by itself.
+    #[test]
+    fn token_rotation_never_renews_practice_freshness() {
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _turn = turn();
+        let mut initial = account(0, 0);
+        initial.practice_confirmed_at_unix = 111;
+        let store = MemoryStore::with(initial);
+        let server = FakeServer::new(&["refresh-0"]);
+        let hook = AtomicUsize::new(0);
+        let mut http = FakeHttp(server);
+        assert!(ask(&store, &mut http, 1_000, true, &hook).is_ok());
+        assert_eq!(
+            store.current().unwrap().practice_confirmed_at_unix,
+            111,
+            "token rotation rewrote the `/me` confirmation timestamp"
+        );
+    }
+
+    /// The offline merge keeps the account reachable offline but does not renew the server
+    /// confirmation timestamp: `None` preserves exactly what was already stored.
+    #[test]
+    fn offline_merge_never_renews_practice_freshness() {
+        let _turn = turn();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        crate::test_env::with_vars_scoped(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (
+                    crate::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(path.to_str().unwrap()),
+                ),
+            ],
+            || {
+                let mut stored = account(0, 0);
+                stored.practice_confirmed_at_unix = 111;
+                save_stored(&stored).unwrap();
+                let owner = test_owner();
+                assert!(
+                    merge_profile_if(
+                        &owner,
+                        &stored.refresh_token,
+                        &stored.user_id,
+                        stored.email.clone(),
+                        stored.practice,
+                        true,
+                        None,
+                    )
+                    .unwrap()
+                );
+                assert_eq!(
+                    cloud_account::load_stored_account()
+                        .unwrap()
+                        .unwrap()
+                        .practice_confirmed_at_unix,
+                    111,
+                    "an offline merge renewed `/me` freshness"
+                );
+            },
+        );
+    }
+
     /// #648: the REAL merge_profile_if path.
     #[test]
     fn a_profile_merge_if_racing_a_sign_out_stays_signed_out() {
@@ -2149,6 +2477,7 @@ mod tests {
                 Some("newer@example.test".into()),
                 true,
                 false,
+                Some(1),
             )
             .unwrap();
             assert!(merged, "the merge writes while the sign-in stands");
@@ -2166,6 +2495,7 @@ mod tests {
                 Some("newer@example.test".into()),
                 true,
                 false,
+                Some(1),
             )
             .unwrap();
             assert!(merged, "the merge writes while the sign-in stands");

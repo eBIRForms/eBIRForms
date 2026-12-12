@@ -4,9 +4,8 @@ name: NSH app
 # tests on macOS, Linux and Windows; on Linux also the Linux development host and the first real-window test, on
 # Windows also the Windows development host; plus the plain-SQLite tests of the two crates the app is built on.
 #
-# The app depends on NSH 0.5.1 by relative path (nsh/Cargo.toml, ../../nsh/crates/...), so CI checks NSH out next to
-# this repository. The commit it needs is the hexuria/nsh fork with upstream v0.5.1 merged and two Windows fixes:
-# 87e0a4ea4, the tip of the `buwiz` branch since hexuria/nsh#13. It runs on GitHub's hosted runners (macos-15 for the
+# The app depends on the NSH kit by relative path (nsh/Cargo.toml, ../../nsh/crates/...), so CI checks the pinned
+# repository and commit of nsh/kit-pins.toml out next to this repository. It runs on GitHub's hosted runners (macos-15 for the
 # app, windows-2025 for the app on Windows, ubuntu-24.04 for the plain-SQLite tests) and has run and passed there; its
 # steps are the ones that pass on the owner's Mac (nsh/AGENTS.md "Commands"), and the Windows job's those that pass by
 # hand on Windows Server 2022.
@@ -72,14 +71,8 @@ env:
   # No debug info in CI's debug builds, as NSH's own CI: faster builds and much smaller dependency caches (the
   # repository's cache storage is full); panics still name their file and line.
   CARGO_PROFILE_DEV_DEBUG: "0"
-  # THE PIN: the NSH commit every job builds against. Change it here and nowhere else.
-  # 88cc9f247be48ced75e5146843efcff13b8dcb67 = hexuria/nsh, branch buwiz-next: upstream v0.6.1, the doors the window's
-  # control plane plugs into (branch gpui-agent, SOCKET.md there), the app's own changes, Taffy 0.16 with its compat
-  # backport, and the headless paste fix (paste/insertText replace the selection, the caret after the inserted text).
-  # The control plane itself is hexuria/nsh-gpui-agent, pinned in nsh/Cargo.toml. The release workflows and their
-  # policy test name this commit too.
-  NSH_PINNED_REF: 88cc9f247be48ced75e5146843efcff13b8dcb67
-  NSH_REPOSITORY: hexuria/nsh
+  # THE PIN: nsh/kit-pins.toml is the one source. Each job that checks out or caches the kit reads it through
+  # ./buwiz-forms/.github/actions/kit-pins, so a pin move changes no workflow.
   # The four safety variables: nothing reaches the keychain, a real database or the BIR.
   BUWIZ_NO_KEYCHAIN: "1"
   EBIR_TEST_ENV: "1"
@@ -176,11 +169,17 @@ jobs:
         with:
           path: buwiz-forms
 
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
       - name: Check out NSH (the pinned commit, beside buwiz-forms)
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.NSH_REPOSITORY }}
-          ref: ${{ env.NSH_PINNED_REF }}
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -198,7 +197,9 @@ jobs:
           components: clippy, rustfmt
 
       - name: Install just
-        run: cargo install just --version 1.45.0 --locked
+        run: |
+          . buwiz-forms/scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
       # huacnlee/cargo, as NSH's own CI and the owner's Mac use it: the NSH checkout's action installs the release it
       # pins in place of rustup's cargo and restores the dependency builds (main saves them, pull requests restore).
@@ -216,7 +217,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -263,7 +264,10 @@ jobs:
         run: |
           cargo test --manifest-path nsh/Cargo.toml --features agent --no-run
           cargo test --manifest-path nsh/Cargo.toml --features agent --test agent --test agent_send
-          cargo tree --manifest-path nsh/.nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-macos-host \
+          NSH_AGENT_PATCH_ONLY=1 nsh/agent/cargo-with-agent.sh build \
+            --manifest-path nsh/.nsh/rust/Cargo.toml
+          host="$(sed -n 's/^name = "\(.*-macos-host\)"$/\1/p' nsh/.nsh/rust/macos-host/Cargo.toml | head -n 1)"
+          cargo tree --manifest-path nsh/.nsh/rust/Cargo.toml -p "$host" \
             --features app_nsh_app_ebirforms/agent -i nsh-testing --depth 1
           # The iOS arm of the agent code is compiled nowhere else (it once named a crate the app does not have).
           rustup target add aarch64-apple-ios-sim
@@ -321,11 +325,17 @@ jobs:
         with:
           path: buwiz-forms
 
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
       - name: Check out NSH (the pinned commit, beside buwiz-forms)
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.NSH_REPOSITORY }}
-          ref: ${{ env.NSH_PINNED_REF }}
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -382,7 +392,9 @@ jobs:
           components: clippy, rustfmt
 
       - name: Install just
-        run: cargo install just --version 1.45.0 --locked
+        run: |
+          . buwiz-forms/scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
       - name: Install huacnlee/cargo
         uses: ./buwiz-forms/.github/actions/cargo
@@ -395,7 +407,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -474,7 +486,10 @@ jobs:
         run: |
           cargo test --manifest-path nsh/Cargo.toml --features agent --no-run
           cargo test --manifest-path nsh/Cargo.toml --features agent --test agent --test agent_send
-          cargo tree --manifest-path nsh/.nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-linux-host \
+          NSH_AGENT_PATCH_ONLY=1 nsh/agent/cargo-with-agent.sh build \
+            --manifest-path nsh/.nsh/rust/Cargo.toml
+          host="$(sed -n 's/^name = "\(.*-linux-host\)"$/\1/p' nsh/.nsh/rust/linux-host/Cargo.toml | head -n 1)"
+          cargo tree --manifest-path nsh/.nsh/rust/Cargo.toml -p "$host" \
             --features app_nsh_app_ebirforms/agent -i nsh-testing --depth 1
 
       # The host `nsh run --target linux` builds, from the workspace nsh check generated in .nsh/rust: it links NSH's GTK
@@ -482,7 +497,9 @@ jobs:
       - name: Build the Linux development host
         if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms/nsh
-        run: cargo build --manifest-path .nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-linux-host
+        run: |
+          host="$(sed -n 's/^name = "\(.*-linux-host\)"$/\1/p' .nsh/rust/linux-host/Cargo.toml | head -n 1)"
+          cargo build --manifest-path .nsh/rust/Cargo.toml -p "$host"
 
       # The base screen in GTK windows (wide and narrow, light and dark), as NSH's own Linux CI runs real windows: a
       # session bus of its own and a virtual display. The four safety variables are the workflow's; nothing sets
@@ -514,9 +531,8 @@ jobs:
         if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms
         run: |
-          version="$(sed -n 's/^GPUI_AGENT_CLI_VERSION=//p' scripts/impeccable.pin)"
-          cargo install --locked gpui-agent-cli --version "$version"
-          export PATH="$HOME/.cargo/bin:$PATH"
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool gpui-agent-cli "$(prebuilt_pin GPUI_AGENT_CLI_VERSION)"
           # env -u BIR_AUTH_BYPASS: the job env sets the bypass for the test suites, but the mock-account
           # runner rightly refuses it ("the app would open without the account gate"); the runner pins the
           # other three safety variables itself (REMOVABLE/PINNED_LAUNCH_VARS in scripts/e2e/runner.py).
@@ -587,11 +603,17 @@ jobs:
         with:
           path: buwiz-forms
 
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
       - name: Check out NSH (the pinned commit, beside buwiz-forms)
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.NSH_REPOSITORY }}
-          ref: ${{ env.NSH_PINNED_REF }}
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -628,7 +650,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -702,11 +724,17 @@ jobs:
         with:
           path: buwiz-forms
 
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
       - name: Check out NSH (the pinned commit, beside buwiz-forms)
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.NSH_REPOSITORY }}
-          ref: ${{ env.NSH_PINNED_REF }}
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -743,7 +771,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -794,7 +822,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --manifest-path Cargo.toml --features agent --test agent --test agent_send
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo tree --manifest-path .nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-windows-host `
+          $env:NSH_AGENT_PATCH_ONLY = '1'
+          & agent\cargo-with-agent.cmd build --manifest-path .nsh/rust/Cargo.toml | Out-Null
+          $patch_rc = $LASTEXITCODE
+          Remove-Item Env:NSH_AGENT_PATCH_ONLY
+          if ($patch_rc -ne 0) { exit $patch_rc }
+          $hostPackage = (Select-String -Path .nsh/rust/windows-host/Cargo.toml -Pattern '^name = "(.*-windows-host)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          cargo tree --manifest-path .nsh/rust/Cargo.toml -p $hostPackage `
             --features app_nsh_app_ebirforms/agent -i nsh-testing --depth 1
           exit $LASTEXITCODE
 
@@ -804,7 +838,9 @@ jobs:
         if: env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms/nsh
         shell: pwsh
-        run: cargo build --manifest-path .nsh/rust/Cargo.toml -p nsh-app-nsh-app-ebirforms-windows-host
+        run: |
+          $hostPackage = (Select-String -Path .nsh/rust/windows-host/Cargo.toml -Pattern '^name = "(.*-windows-host)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          cargo build --manifest-path .nsh/rust/Cargo.toml -p $hostPackage
 
 
   # bir-core and bir-app-api with --no-default-features: the plain-SQLite build the NSH app ships (no sqlcipher).
@@ -832,7 +868,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install just
-        run: cargo install just --version 1.45.0 --locked
+        run: |
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
       - name: Install Linux dependencies
         run: |

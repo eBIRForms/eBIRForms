@@ -44,7 +44,8 @@
    },
    "linux": "sign-up-linux.wants",
    "macos": "sign-up-macos.wants",
-   "ios": "sign-up-phone.json"
+   "ios": "sign-up-phone.json",
+   "windows": "sign-up-windows.wants"
   },
   {
    "name": "client-second-profile",
@@ -65,25 +66,27 @@
    },
    "may_scroll_reason": {
     "ios": "s8 may scroll because the phone Settings account pane places the client hand-off switch below the first viewport"
-   }
+   },
+   "windows": "windows-enable-client-handoff.json"
   },
   {
    "name": "client-sign-in-open",
    "required": true,
-   "linux": "linux-client-sign-in-open.json",
+   "linux": "client-sign-in-open.json",
    "macos": "macos-client-sign-in-open.json",
-   "ios": "linux-client-sign-in-open.json"
+   "ios": "client-sign-in-open.json",
+   "windows": "windows-client-sign-in-open.json"
   },
   {
    "name": "client-sign-in-submit",
    "required": true,
    "sign_in": true,
-   "file": "linux-client-sign-in-submit.json"
+   "file": "client-sign-in-submit.json"
   },
   {
    "name": "client-scope-proof",
    "required": true,
-   "file": "linux-client-scope-proof.json"
+   "file": "client-scope-proof.json"
   },
   {
    "name": "owner-return-first-pin",
@@ -91,7 +94,8 @@
    "file": "owner-return-first-pin.json",
    "linux": "linux-owner-return-first-pin.json",
    "ios": "ios-owner-return-first-pin.json",
-   "android": "owner-return-first-pin-android.json"
+   "android": "owner-return-first-pin-android.json",
+   "windows": "windows-owner-return.json"
   }
  ]
 }

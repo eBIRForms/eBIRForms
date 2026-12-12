@@ -44,8 +44,10 @@ export function ownerGateForLockState(state: {
   has_credential: boolean;
   needs_totp?: boolean;
   totp_proven?: boolean;
+  first_pin_proof_required?: boolean;
+  first_pin_proof_proven?: boolean;
   unlocked: boolean;
-}): { gate: "open" | "set" | "locked"; pinIsSet: boolean } {
+}): { gate: "open" | "set" | "locked" | "prove"; pinIsSet: boolean } {
   const pinIsSet = state.room_open && state.has_pin === true;
   if (!state.room_open) return { gate: "open", pinIsSet };
   if (state.store_lost) return { gate: "locked", pinIsSet };
@@ -53,6 +55,7 @@ export function ownerGateForLockState(state: {
   if (state.has_pin === null) return { gate: "locked", pinIsSet: false };
   if (!state.has_pin) {
     if (state.needs_totp) return { gate: state.totp_proven ? "set" : "locked", pinIsSet };
+    if (state.first_pin_proof_required && !state.unlocked && !state.first_pin_proof_proven) return { gate: "prove", pinIsSet };
     return { gate: state.has_credential ? "locked" : "set", pinIsSet };
   }
   return { gate: state.unlocked ? "open" : "locked", pinIsSet };
@@ -60,7 +63,7 @@ export function ownerGateForLockState(state: {
 
 /** The agent is closed whenever any lock is up, including the owner-room lock. */
 export function agentLockActive(state: { booted: boolean; cloudLocked: boolean; appLocked: boolean; ownerGate: string }): boolean {
-  return !state.booted || state.cloudLocked || state.appLocked || state.ownerGate === "locked";
+  return !state.booted || state.cloudLocked || state.appLocked || state.ownerGate === "locked" || state.ownerGate === "prove";
 }
 
 /** A successful owner lock always resets session screens before the caller answers true. */

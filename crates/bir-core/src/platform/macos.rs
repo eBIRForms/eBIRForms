@@ -11,6 +11,12 @@ use std::path::PathBuf;
 /// app and background tasks, even under App Sandbox.
 #[cfg(feature = "sqlcipher")]
 pub(super) fn data_dir_path() -> Option<PathBuf> {
+    sqlcipher_data_dir_path()
+}
+
+/// The data folder of the SQLCipher app (0.1.x): the App Group container. The plain build only reads the
+/// earlier database there ([`crate::sqlcipher_import`]), never writes it.
+pub(super) fn sqlcipher_data_dir_path() -> Option<PathBuf> {
     let home = crate::test_env::var_os("HOME")?;
     Some(
         PathBuf::from(home)

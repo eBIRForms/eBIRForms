@@ -27,8 +27,9 @@ Safety, enforced here (on every word of a step, camelCase split, and again on id
   environment (EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE), against an app whose app.info says
   "database": "test"; with --no-launch no recipe runs against any other app;
 - no step types, sets, pastes or keys into a password, PIN, passcode, secret, token, OTP / TOTP or code box, or
-  presses the software keyboard's keys; the one exception is mock mode's exact runner-generated `$code_N` typed into
-  exactly `gate-code-boxes`;
+  presses the software keyboard's keys; the exceptions are mock mode's exact runner-generated `$code_N` typed into
+  exactly `gate-code-boxes`, its invented PIN fixtures in their pinned boxes, and its invented legacy recovery key
+  in exactly the two legacy recovery-key boxes;
 - Continue / Resend on a sign-in screen only in a recipe marked "sign_in", in an app this run launched, against an
   account server on this machine (a debug build's default is the local mock);
 - the app's environment has none of the live SFTP or relay variables (BIR_SFTP_HOST, _PASSWORD, ... BIR_RELAY_URL);
@@ -92,11 +93,13 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # A recipe marked sign_in is only the account-gate boundary: observation and ordinary presses/typing there, never the
 # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
 # or the observation-only frame proof.
-SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll", "system"}
+SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll", "viewport", "system"}
 # An entry marked "observe" may only frame and read the window. It never writes app data, so in rooms mode it may
 # run before sign-in has opened the account room (the post-sign-in database proof still precedes every writing recipe).
 OBSERVE_RECIPE_OPS = {"assert", "wait_until", "viewport"}
 SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
+# The local sign-in TIN is not a code or password; a sign_in recipe may drive it with invented digits only.
+SIGN_IN_RECIPE_PUBLIC_IDS = ("auth-tin",)
 # The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
 # long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
 # and wait_until may only observe them. The leaf ids here do not write. `setup-solo` is the one setup-writing control
@@ -162,8 +165,9 @@ MOCK_ACCOUNT_CODE_COUNT = 8
 # inside the same evidence log and report boundary as a recipe.
 RUNNER_STEP_END_MOCK_SESSION = "end-mock-session"
 RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION = "await-mock-relay-submission"
+RUNNER_STEP_ASSERT_PIN_RESET_MAILS = "assert-mock-pin-reset-mails"
 RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT = "assert-mock-relay-count"
-RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT}
+RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT}
 MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
@@ -172,6 +176,9 @@ MOCK_TRUST_KEY = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
 ACCOUNTS_ENV = "E2E_ACCOUNTS"
 MOCK_ACCOUNT_URL_ENV = "E2E_MOCK_ACCOUNT_URL"
 TEST_ACCOUNT_EMAIL = "jane@buwiz.com"
+# An invented four-digit device PIN for the first-sign-in local device enrolment. It is independent of the
+# six-digit verification code and is typed on stdin so it never becomes a command argument.
+TEST_ACCOUNT_DEVICE_PIN = "4826"
 TEST_SERVER_URL = "https://api.buwiz.com"
 TEST_ACCOUNT_URL = "https://account.buwiz.com"
 VERIFICATION_CODE_ENV = "VERIFICATION_CODE"
@@ -214,6 +221,9 @@ LAUNCH_REMOVE = "BIR_LAUNCH_REMOVE"
 REMOVABLE_LAUNCH_VARS = ("BIR_AUTH_BYPASS",) + LIVE_SEND_VARS + ACCOUNT_VARS
 PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", "BIR_AUTH_BYPASS", "GPUI_AGENT",
                       "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
+# Test-only launch settings a suite may pin. This is an allow-list, not a pass-through: a recipe suite
+# can name only these keys, each with a tightly shaped value.
+SUITE_LAUNCH_ENV = {"BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")}
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -787,8 +797,8 @@ def is_runner_code_key_probe(text, params):
 
 
 def is_runner_owner_pin_fixture(text, params):
-    """Exactly the runner's invented first-sign-in owner-PIN fixture."""
-    return is_runner_fixture(text, params, "owner_pin")
+    """Exactly one of the runner's invented owner-PIN fixtures."""
+    return is_runner_fixture(text, params, "owner_pin") or is_runner_fixture(text, params, "owner_pin_reset")
 
 
 def carries_code_digits(value):
@@ -815,20 +825,24 @@ def is_mock_pin_fixture(step, params):
         return False
     target = step.get("target")
     if target not in {"set-pin-first", "set-pin-again", "settings-pin-cells", "settings-client-handoff-owner-cells",
-                      "owner-lock-pin", "auth-tp-pin"}:
+                      "settings-client-pin-cells", "settings-client-pin-owner-cells", "owner-lock-pin", "auth-tp-pin"}:
         return False
     found = PARAM.fullmatch(step.get("text") or "")
     if not found:
         return False
     name = found.group(1) or found.group(2)
-    return name in {"pin", "client_pin"} and bool(re.fullmatch(r"\d{4}", str((params or {}).get(name) or "")))
+    if name in {"pin", "client_pin"} and bool(re.fullmatch(r"\d{4}", str((params or {}).get(name) or ""))):
+        return True
+    return (name == "wrong_owner_pin" and target == "settings-client-pin-owner-cells"
+            and bool(re.fullmatch(r"\d{4}", str((params or {}).get(name) or ""))))
 
 
 def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     """A step that would type or key into a password, PIN, passcode, secret, token or code box, or press a key of the
     software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has two exceptions: a
-    `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box, and the
-    runner's invented owner-PIN fixture may set or unlock the owner PIN, or open the fixed locked legacy fixture. No person's PIN is ever typed."""
+    `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box, the
+    runner's invented owner-PIN fixture may set or unlock the owner PIN or open the fixed locked legacy fixture,
+    and its invented legacy recovery-key fixture may open or prove exactly that fixture. No person's PIN is ever typed."""
     op = step.get("op", "")
     found = selectors(step, params)
     if op in PRESS_OPS | TYPING_OPS and any(item.startswith("system-keyboard") for item in found):
@@ -839,6 +853,12 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     mock_code = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                  not code_fixture_spilled(step) and (is_runner_code_fixture(step.get("text"), params) or
                                       is_runner_code_key_probe(step.get("text"), params)))
+    legacy_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                  not code_fixture_spilled(step) and step.get("text") == "$legacy_pin" and
+                  str((params or {}).get("legacy_pin")) == "2468")
+    legacy_recovery_key = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                           not code_fixture_spilled(step) and step.get("text") == "$legacy_recovery_key" and
+                           str((params or {}).get("legacy_recovery_key")) == "AAAA-BBBB-CCCC-DDDD")
     mock_pin = accounts == "mock" and is_mock_pin_fixture(step, params)
     mock_owner_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                       not code_fixture_spilled(step) and is_runner_owner_pin_fixture(step.get("text"), params))
@@ -853,6 +873,11 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
         if not any(is_secret_text(described) for described in descriptions):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
+            continue
+        if legacy_pin and any(str(described).strip() in ("legacy-unlock-pin", "owner-lock-pin") for described in descriptions):
+            continue
+        if legacy_recovery_key and any(str(described).strip() in ("legacy-unlock-recovery", "first-pin-proof-key")
+                                       for described in descriptions):
             continue
         if mock_pin and item == step.get("target"):
             continue
@@ -935,6 +960,8 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
             if "=" in token and not token.startswith("-"):
                 key, value = token.split("=", 1)
                 key = key.replace("-", "_")
+                if key == "value" and step.get("target") in SIGN_IN_RECIPE_PUBLIC_IDS:
+                    continue
                 visible_wait = op == "wait_until" and key == "visible" and value.lower() in ("true", "false")
                 if (key not in {"id", "target", "name"} and not visible_wait
                         and not (op == "wait_until" and key == "timeout_ms")):
@@ -944,8 +971,11 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
         if not screenshot_allowed:
             unmodeled.add("screenshot")
         for field in unmodeled & set(step):
+            if field == "value" and step.get("target") in SIGN_IN_RECIPE_PUBLIC_IDS:
+                continue
             visible_wait_field = op == "wait_until" and field in ("visible", "absent") and isinstance(step.get(field), bool)
-            if field in step and step.get(field) is not None and not visible_wait_field:
+            frame_exists = op == "assert" and field == "exists" and step.get("target") == "frame" and step.get(field) is False
+            if field in step and step.get(field) is not None and not visible_wait_field and not frame_exists:
                 return f"flag {field.replace('_', '-')!r}"
     target = step.get("target")
     if target is None and op in TARGET_OPS:
@@ -967,8 +997,9 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=
         item = bind(item, params or {})
         if placeholders_in_text(item):
             continue
-        allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS or
-                   item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS or item in SIGN_IN_CLIENT_IDS)
+        allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_RECIPE_PUBLIC_IDS or
+                   item in SIGN_IN_SETUP_IDS or item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS or
+                   item in SIGN_IN_CLIENT_IDS)
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
             allowed = False
         if item == SIGN_IN_SETUP_SOLO and op not in ("assert", "click", "press", "wait_until"):
@@ -1042,7 +1073,9 @@ def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_C
     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
     params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com",
               "account_alpha": "alpha@example.com", "account_bravo": "bravo@example.com",
-              "owner_pin": "1357", "account_review": MOCK_REVIEW_ACCOUNT}
+              "legacy_pin": "2468", "legacy_recovery_key": "AAAA-BBBB-CCCC-DDDD",
+              "owner_pin": "1357", "owner_pin_reset": "2468",
+              "account_review": MOCK_REVIEW_ACCOUNT}
     for number in range(1, count + 1):
         params[f"code_{number}"] = f"{first + number - 1:06d}"
     return params
@@ -1088,6 +1121,15 @@ def remove_launch_key(env, name):
         if key not in removed:
             removed.append(key)
     env[LAUNCH_REMOVE] = ",".join(removed)
+
+
+def apply_suite_launch_env(env, suite):
+    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files."""
+    chosen = suite.get("launch_env") or {}
+    for name, value in chosen.items():
+        env[name] = value
+    guard_dotenv_keys(env, chosen.keys())
+    return env
 
 
 def write_test_runner_marker(out):
@@ -1324,11 +1366,12 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     if plant is not None:
         if accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
-        elif plant not in ("legacy-fixture", "solo-fixture", "room-fixture", "locked-fixture"):
-            problems.append('suite "plant" may name only "legacy-fixture", "solo-fixture", "room-fixture" or "locked-fixture"')
+        elif plant not in ("legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture",
+                           "locked-recovery-fixture", "released-v020-lock"):
+            problems.append('suite "plant" may name only "legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture", "locked-recovery-fixture" or "released-v020-lock"')
     runner_allowances = suite.get("runner_steps", [])
     if not isinstance(runner_allowances, list) or any(item not in RUNNER_STEPS for item in runner_allowances):
-        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-relay-count)')
+        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count)')
         runner_allowances = []
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
@@ -1345,6 +1388,17 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
                 any(not isinstance(value, int) or value < 0 for value in counts.values()):
             problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
+    launch = suite.get("launch_env")
+    if launch is not None:
+        if not isinstance(launch, dict):
+            problems.append('suite "launch_env" is a map of test-only variable names to values')
+        else:
+            for name, value in launch.items():
+                shape = SUITE_LAUNCH_ENV.get(name)
+                if shape is None:
+                    problems.append(f'suite "launch_env" may not name {name}')
+                elif not isinstance(value, str) or not shape.fullmatch(value):
+                    problems.append(f'suite "launch_env" value for {name} must match {shape.pattern}')
     if "runner_mock_relay_failure" in suite and suite.get("runner_mock_relay_failure") not in ("none", "reject", "unavailable"):
         problems.append('suite "runner_mock_relay_failure" is none, reject or unavailable')
     runner_params = dict(extra_params or {})
@@ -1370,9 +1424,10 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 problems.append(f"{where}: unknown runner step {runner_step!r}")
             elif runner_step not in runner_allowances:
                 problems.append(f'{where}: runner step {runner_step!r} is not in the suite\'s "runner_steps" allowance')
-            if runner_step in (RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT) and accounts != "mock":
+            if runner_step in RUNNER_STEPS and accounts != "mock":
                 problems.append(f"{where}: {runner_step} needs --accounts mock")
-            if runner_step in (RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT) and not suite.get("runner_mock_relay"):
+            if runner_step in (RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT) \
+                    and not suite.get("runner_mock_relay"):
                 problems.append(f"{where}: {runner_step} needs the suite's mock relay")
             if entry_files(entry):
                 problems.append(f"{where}: a runner step names no recipe file")
@@ -1505,7 +1560,44 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     return problems
 
 
-# --- The run log, with the token kept out ---------------------------------------------------------------------------
+# --- The run log, with the token and the machine's home kept out ----------------------------------------------------
+
+def home_path_spellings():
+    """This machine's home in the spellings a native or JSON-escaped path can use."""
+    try:
+        home = str(Path.home())
+    except (OSError, RuntimeError):
+        return []
+    if not home or home in ("/", "\\"):
+        return []
+    spellings = {home}
+    if os.name == "nt":
+        spellings.add(home.replace("\\", "/"))
+        spellings.add(home.replace("\\", "\\\\"))
+    return sorted(spellings, key=len, reverse=True)
+
+
+def portable_home_text(text):
+    """`text` with this machine's home replaced by the platform's home variable."""
+    text = str(text)
+    replacement = "%USERPROFILE%" if os.name == "nt" else "$HOME"
+    flags = re.IGNORECASE if os.name == "nt" else 0
+    for spelling in home_path_spellings():
+        text = re.sub(re.escape(spelling) + r"(?![A-Za-z0-9._-])", replacement, text, flags=flags)
+    return text
+
+
+def portable_evidence_value(value):
+    """`value` with every home path made portable, preserving the JSON shape."""
+    if isinstance(value, str):
+        return portable_home_text(value)
+    if isinstance(value, dict):
+        return {(portable_home_text(key) if isinstance(key, str) else key): portable_evidence_value(item)
+                for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [portable_evidence_value(item) for item in value]
+    return value
+
 
 class RunLog:
     """One line per action: time, verb, target, result, milliseconds. Every secret given is masked in it."""
@@ -1676,7 +1768,7 @@ def redact_file(path, log):
         text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return
-    masked = log.redact(text)
+    masked = portable_home_text(log.redact(text))
     if masked != text:
         Path(path).write_text(masked, encoding="utf-8")
 
@@ -1951,6 +2043,41 @@ def run_ios_system_recipe(result, entry, path, params, folder, log, context, age
                          started, context, agent, log, folder, step_hint=step_hint)
 
 
+def materialize_explicit_screenshots(receipt, receipt_path, folder):
+    """Copy a host-written explicit screenshot op's PNG into the recipe evidence folder.
+
+    Automatic flagged captures already receive unique names under --screenshot-dir. An explicit
+    `{"op": "screenshot", "path": "name.png"}` names only the host-confined scratch file, so two runs
+    would otherwise overwrite one another. The receipt is rewritten to the evidence copy.
+    """
+    if not isinstance(receipt, dict):
+        return receipt
+    changed = False
+    folder = Path(folder)
+    for step in receipt.get("steps") or []:
+        result = step.get("result")
+        if not isinstance(result, dict) or step.get("screenshot"):
+            continue
+        raw = result.get("path")
+        if not isinstance(raw, str) or not raw:
+            continue
+        source = Path(raw)
+        try:
+            if not source.is_file() or source.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+                continue
+            target = folder / f"{step.get('id') or 'shot'}-explicit.png"
+            if source.resolve() == target.resolve():
+                continue
+            shutil.copy2(source, target)
+        except OSError:
+            continue
+        result["path"] = str(target)
+        changed = True
+    if changed:
+        Path(receipt_path).write_text(json.dumps(receipt, indent=1), encoding="utf-8")
+    return receipt
+
+
 def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="receipt.json", screenshot_dir=None):
     """Run one recipe file through gpui-agent and return its process result, parsed receipt and receipt path."""
     used = placeholders(path)
@@ -1962,8 +2089,9 @@ def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="recei
     if entry.get("yes"):
         args.append("--yes")
     code, stdout, stderr = agent.run(*args, timeout=entry.get("timeout_s", 900))
+    receipt = materialize_explicit_screenshots(first_json(stdout), receipt_path, folder)
     redact_file(receipt_path, log)
-    return code, stdout, stderr, first_json(stdout), receipt_path
+    return code, stdout, stderr, receipt, receipt_path
 
 
 def write_merged_receipt(path, parts, runs, folder):
@@ -2202,8 +2330,9 @@ def end_mock_session_now(context, log):
     if status != 200:
         return f"the mock account logout route answered HTTP {status}"
     log.line("runner", RUNNER_STEP_END_MOCK_SESSION, "mock session ended server-side", 0)
-    if context.get("mock_relay_root") is not None:
-        context["mock_relay_count_at_end"] = mock_relay_submission_count(context["mock_relay_root"])
+    root = context.get("mock_relay_root")
+    if root is not None:
+        context["mock_relay_count_at_end"] = mock_relay_submission_count(root)
     state = context.get("mock_relay_state", {})
     if state.get("proc") is not None:
         expected = context.get("env", {}).get("BIR_RELAY_URL")
@@ -2238,17 +2367,44 @@ def await_mock_relay_submission_now(entry, context, log):
     return f"the mock relay accepted {mock_relay_submission_count(root)} submission(s), fewer than the positive control's {wanted}"
 
 
+def assert_mock_pin_reset_mails_now(context, log):
+    """Pass when the mock account recorded the PIN-reset code mail and the no-code notice mail."""
+    path = Path(context.get("out") or "") / "mock-account.log"
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        return f"the mock account log cannot be read for its PIN-reset mails: {error}"
+    email = mock_account_params()["account_a"]
+    wanted = [
+        f"[mock-account] PIN reset mail for {email}: Your eBIRForms PIN reset code",
+        f"[mock-account] PIN reset mail for {email}: A PIN reset was asked for in eBIRForms",
+    ]
+    missing = [line for line in wanted if line not in text]
+    if missing:
+        return "the mock account did not record both PIN-reset mails"
+    log.line("runner", RUNNER_STEP_ASSERT_PIN_RESET_MAILS, "mock account recorded the code mail and the notice mail", 0)
+    return None
+
+
 def assert_mock_relay_count_now(entry, context, log):
-    """Pass when the runner-started mock relay's accepted count is still the count the server-side end saw."""
+    """Pass when the mock relay's accepted count is still exactly what the server-side end captured.
+
+    The negative proof's own words: after the server ends the session nothing more may be sent, so a count
+    that moved since the end fails here even when every recipe passed."""
     root = context.get("mock_relay_root")
     if root is None:
         return "the suite has no runner-started mock relay"
-    wanted = int(entry.get("count", context.get("mock_relay_count_at_end", 0)))
     count = mock_relay_submission_count(root)
-    if count != wanted:
-        return f"the mock relay accepted {count} submission(s), not the unchanged count {wanted}"
-    log.line("runner", RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, f"mock relay count unchanged at {count}", 0)
-    return None
+    at_end = context.get("mock_relay_count_at_end")
+    if at_end is None:
+        wanted = int(entry.get("count", 0))
+    else:
+        wanted = int(entry.get("count", at_end))
+    if count == wanted:
+        log.line("runner", RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, f"mock relay count holds at {count}", 0)
+        return None
+    return (f"the mock relay accepted {count} submission(s), not the {wanted} the server-side end left: "
+            "a send escaped after the end")
 
 
 def run_runner_entry(entry, context, log):
@@ -2259,6 +2415,8 @@ def run_runner_entry(entry, context, log):
         error = end_mock_session_now(context, log)
     elif entry.get("runner") == RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION:
         error = await_mock_relay_submission_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_ASSERT_PIN_RESET_MAILS:
+        error = assert_mock_pin_reset_mails_now(context, log)
     elif entry.get("runner") == RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT:
         error = assert_mock_relay_count_now(entry, context, log)
     else:
@@ -2385,6 +2543,10 @@ def run_entry(index, entry, suite, context, agent, log, out):
         result["status"] = status
         log.line("recipe", entry["name"], f"{status}: {note}", 0)
         return result
+    if entry.get("rotate"):
+        if context["target"] != "ios":
+            raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
+        rotate_ios_simulator(entry["rotate"], log)
     path = (suite["_dir"] / file).resolve()
     result["file"] = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
     folder = out / f"{index:02d}-{entry['name']}"
@@ -2956,7 +3118,9 @@ def redact_evidence_value(value, log):
 
 
 def write_report(out, header, results):
-    (out / "report.json").write_text(json.dumps({**header, "recipes": results}, indent=1), encoding="utf-8")
+    portable_header = portable_evidence_value(header)
+    portable_results = portable_evidence_value(results)
+    (out / "report.json").write_text(json.dumps({**portable_header, "recipes": portable_results}, indent=1), encoding="utf-8")
     lines = [f"# e2e {header['suite']} on {header['target']}", "",
              f"App {header.get('app_commit') or '?'}, gpui-agent-cli {header.get('cli_version') or '?'}, "
              f"host {header.get('platform') or '?'} ({header.get('form_factor') or '?'}), features: "
@@ -2966,7 +3130,7 @@ def write_report(out, header, results):
         step = r.get("step") or ""
         if r.get("line"):
             step = f"{step} `{r['line']}`"
-        detail = r.get("error") or r.get("note") or ""
+        detail = portable_home_text(r.get("error") or r.get("note") or "")
         if r.get("known_gap"):
             detail = f"{detail} (known gap: {r['known_gap']})"
         if r.get("screenshot"):
@@ -3093,8 +3257,8 @@ def parse_args(argv):
         raise SuiteError(f"--mock-state needs an absolute path, not {args.mock_state}")
     if args.accounts in ("mock", "test") and args.db:
         raise SuiteError(f"--accounts {args.accounts} runs in rooms mode in its own device folder and cannot take --db")
-    if args.target == "android" and args.accounts == "test":
-        raise SuiteError("--accounts test is not supported on android")
+    if args.accounts == "test" and args.allow_send:
+        raise SuiteError("--accounts test refuses --allow-send: the production-account mode never rehearses a send")
     return args
 
 
@@ -3213,7 +3377,11 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
         ("continue", ("click", "gate-continue"), None),
         ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), code),
-        ("signed in", ("wait-until", "--id", "frame", "--timeout-ms", "30000"), None),
+        ("set PIN page", ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"), None),
+        ("set PIN", ("type", "set-pin-first", "--stdin", "--no-read-back"), TEST_ACCOUNT_DEVICE_PIN),
+        ("set PIN again", ("type", "set-pin-again", "--stdin", "--no-read-back"), TEST_ACCOUNT_DEVICE_PIN),
+        ("set PIN done", ("click", "set-pin-done"), None),
+        ("signed in", ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
         if label == "code" and before_code is not None:
@@ -3242,17 +3410,48 @@ def report_pending_test_sign_in(env, log):
     return "pending, not cancelled: local pending sign-in state removed"
 
 
-def sign_out_test_account(agent, log):
-    """Best-effort test-account cleanup: sign out through the account row before the app stops. Cleanup failure is
-    logged but never hides the run's own failure."""
+def sign_out_test_account(agent, log, form_factor="desktop", target="macos"):
+    """Best-effort test-account cleanup through Settings > Account. An already signed-out gate is success: the
+    suite's own sign-out recipe may have done the cleanup first. Failure stays visible and fails the run."""
+    narrow = form_factor == "phone" or target == "linux"
+    if narrow:
+        first = ("account menu", ("click", "nb-avatar"))
+        rest = [
+            ("settings menu", ("wait-until", "--id", "nb-menu-settings", "--timeout-ms", "5000")),
+            ("open settings", ("click", "nb-menu-settings")),
+        ]
+    else:
+        first = ("account row", ("click", "account-row"))
+        rest = [
+            ("account menu", ("wait-until", "--id", "menu-account", "--timeout-ms", "5000")),
+            ("account settings", ("click", "menu-account")),
+        ]
+    rest += [
+        ("account page", ("wait-until", "--id", "settings-nav-account", "--timeout-ms", "5000")),
+        ("open account page", ("click", "settings-nav-account")),
+        ("sign out row", ("wait-until", "--id", "settings-account-sign-out", "--timeout-ms", "5000")),
+        ("sign out", ("click", "settings-account-sign-out")),
+        ("confirm sign out", ("wait-until", "--id", "settings-sign-out-yes", "--timeout-ms", "5000")),
+        ("confirm yes", ("click", "settings-sign-out-yes")),
+        ("signed out", ("wait-until", "--id", "gate-start", "--timeout-ms", "20000")),
+        ("locked", ("wait-until", "--id", "locked-screen", "--timeout-ms", "5000")),
+    ]
     try:
-        sign_in_step(agent, "account row", "click", "account-row")
-        sign_in_step(agent, "sign out", "click", "menu-logout")
-        sign_in_step(agent, "signed out", "wait-until", "--id", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
+        try:
+            sign_in_step(agent, first[0], *first[1])
+        except SuiteError as first_error:
+            try:
+                sign_in_step(agent, "already signed out", "wait-until", "--id", "gate-start", "--timeout-ms", "1000")
+            except SuiteError:
+                raise first_error from None
+            log.line("sign-in-test", "sign-out", "already signed out", 0)
+            return True
+        for label, args in rest:
+            sign_in_step(agent, label, *args)
         log.line("sign-in-test", "sign-out", "signed out", 0)
         return True
     except SuiteError as error:
-        log.line("sign-in-test", "sign-out", f"not completed: {error}", 0)
+        log.line("sign-in-test", "sign-out", f"not completed: {error}; the account may still be signed in", 0)
         return False
 
 
@@ -3297,7 +3496,10 @@ def run(args):
     if args.accounts == "mock":
         fixtures = mock_account_params()
         secret_values.extend(fixtures[f"code_{number}"] for number in range(1, 9))
+        secret_values.append(fixtures["legacy_pin"])
+        secret_values.append(fixtures["legacy_recovery_key"])
         secret_values.append(fixtures["owner_pin"])
+        secret_values.append(fixtures["owner_pin_reset"])
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
@@ -3324,6 +3526,7 @@ def run(args):
             raise SuiteError('suite "mock_relay" makes the loopback mock answer a real relay send; pass --allow-send')
         env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
                          database_path=mock_db, test_marker=test_marker, test_run_dir=out, mock_relay=mock_relay)
+        apply_suite_launch_env(env, suite)
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
@@ -3363,13 +3566,17 @@ def run(args):
                     raise SuiteError("--accounts mock: stale sign-in state could not be removed")
                 if suite.get("plant") and args.target != "android":
                     plant = suite.get("plant")
-                    review_user = mock_practice_user_id(MOCK_REVIEW_ACCOUNT) if plant == "room-fixture" else None
-                    plant_legacy_fixture(args.just, mock_db_folder, log,
-                                         solo=plant in ("solo-fixture", "room-fixture"),
-                                         locked=plant == "locked-fixture",
-                                         room_user_id=review_user)
-                    if review_user:
-                        seed_mock_room_store(mock_db_folder, review_user, MOCK_REVIEW_ACCOUNT)
+                    if plant == "released-v020-lock":
+                        plant_released_v020_lock(mock_db_folder, log)
+                    else:
+                        review_user = mock_practice_user_id(MOCK_REVIEW_ACCOUNT) if plant == "room-fixture" else None
+                        plant_legacy_fixture(args.just, mock_db_folder, log, plant,
+                                             solo=plant in ("solo-fixture", "room-fixture"),
+                                             locked=plant == "locked-fixture",
+                                             locked_recovery=plant == "locked-recovery-fixture",
+                                             room_user_id=review_user)
+                        if review_user:
+                            seed_mock_room_store(mock_db_folder, review_user, MOCK_REVIEW_ACCOUNT)
             if args.target == "android":
                 if args.accounts != "mock":
                     assert_android_dev_env_not_mock(env, log)
@@ -3390,6 +3597,7 @@ def run(args):
                     review_user = mock_practice_user_id(MOCK_REVIEW_ACCOUNT) if plant == "room-fixture" else None
                     plant_legacy_fixture(args.just, mock_db_folder, log,
                                          solo=plant in ("solo-fixture", "room-fixture"),
+                                         locked_recovery=plant == "locked-recovery-fixture",
                                          room_user_id=review_user)
                     if review_user:
                         seed_mock_room_store(mock_db_folder, review_user, MOCK_REVIEW_ACCOUNT)
@@ -3572,10 +3780,6 @@ def run(args):
                     raise SuiteError("the suite cannot run on this host after the rooms-mode database proof:\n  " +
                                      "\n  ".join(problems))
                 prevalidated.update(index for index, _entry in unvalidated)
-            if entry.get("rotate"):
-                if args.target != "ios":
-                    raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
-                rotate_ios_simulator(entry["rotate"], log)
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
@@ -3591,7 +3795,10 @@ def run(args):
     finally:
         try:
             if test_signin_done and window is not None:
-                header["test_sign_out"] = sign_out_test_account(window, log)
+                header["test_sign_out"] = sign_out_test_account(window, log, form_factor=form_factor, target=args.target)
+                if not header["test_sign_out"]:
+                    results.append({"name": "test-account-sign-out", "status": "fail", "ms": 0,
+                                    "note": "the account may still be signed in"})
             stop(proc, log)
             if proc is not None:
                 close_device(args.target, addr, env, log)
@@ -4028,12 +4235,16 @@ CREATE TABLE migration (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         connection.close()
 
 
-def plant_legacy_fixture(just, folder, log, solo=False, locked=False, room_user_id=None, run=run_child):
+def plant_legacy_fixture(just, folder, log, plant="legacy-fixture", solo=False, locked=False, locked_recovery=False, room_user_id=None, run=run_child):
     """Generate the pre-rooms database at exactly <run>/bir_data.db, or an existing room database for room_user_id.
     An Android emulator-side run folder is not writable by the host binary: the fixture is generated in a host
     staging folder and then written device-side through `adb shell run-as`, exactly as dev.env is."""
-    if not just_has_recipe("legacy-fixture"):
-        raise SuiteError('suite "plant" needs the app-side just recipe "legacy-fixture", which this checkout '
+    if plant not in ("legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture",
+                     "locked-recovery-fixture"):
+        raise SuiteError(f'unknown suite "plant" {plant!r}')
+    recipe = "legacy-fixture-locked" if plant == "legacy-fixture-locked" else "legacy-fixture"
+    if not just_has_recipe(recipe):
+        raise SuiteError(f'suite "plant" needs the app-side just recipe "{recipe}", which this checkout '
                          "does not have")
     android = is_android_device_path(folder)
     relative = ("rooms/" + mock_room_id(room_user_id) + "/bir_data.db") if room_user_id else "bir_data.db"
@@ -4049,7 +4260,8 @@ def plant_legacy_fixture(just, folder, log, solo=False, locked=False, room_user_
     if android:
         staging = tempfile.mkdtemp(prefix="e2e-legacy-fixture-")
         written = Path(staging) / "bir_data.db"
-    command = [str(just), "legacy-fixture", str(written)] + (["locked"] if locked else ["solo"] if solo else [])
+    shape = "locked-recovery" if locked_recovery else "locked" if locked else "solo" if solo else ""
+    command = [str(just), recipe, str(written)] + (([shape] if shape else []) if recipe == "legacy-fixture" else [])
     try:
         done = run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, env=launch_env(os.environ, "", ""))
     except subprocess.TimeoutExpired:
@@ -4076,8 +4288,19 @@ def plant_legacy_fixture(just, folder, log, solo=False, locked=False, room_user_
         if pushed.returncode:
             raise SuiteError("the android fixture push failed: " +
                              log.redact((pushed.stderr or pushed.stdout).strip() or "no error text"))
-    log.line("plant", path, "legacy fixture generated", 0)
+    log.line("plant", path, f"{plant} generated", 0)
     return path
+
+
+def plant_released_v020_lock(folder, log):
+    """Plant the committed released-v0.2.0 locked fixture at exactly <run>/bir_data.db."""
+    source = ROOT / "docs" / "proof" / "524" / "v0.2.0-release-produced.db"
+    target = Path(folder) / "bir_data.db"
+    if target.exists():
+        raise SuiteError("the released-v0.2.0 fixture target already exists")
+    shutil.copyfile(source, target)
+    log.line("plant", target, "released-v0.2.0 locked fixture copied", 0)
+    return target
 
 
 def prove_test_database(data, context, log, timeout_s=60):

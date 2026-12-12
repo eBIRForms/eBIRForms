@@ -119,6 +119,10 @@ pub struct PrintEvent {
     pub title: String,
     /// The file URL of the sheet: what the window's web view loads.
     pub url: String,
+    /// The sheet's document, with the first `open` only: the window's web view shows it as its page
+    /// (a `file:` URL is never granted to a web view where capabilities are enforced, as in
+    /// development, so the page cannot come from the file there; later documents arrive as scripts).
+    pub html: String,
     /// A script that brings the open page to the newest document (`update`); empty otherwise.
     pub script: String,
     /// How many documents this preview has shown; grows with every change.
@@ -596,6 +600,11 @@ fn event(
         request_id: String::new(),
         title: title.to_owned(),
         url: url.to_owned(),
+        html: if revision == 1 {
+            html.to_owned()
+        } else {
+            String::new()
+        },
         script,
         revision,
         pages: info.pages,

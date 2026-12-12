@@ -111,6 +111,10 @@ legacy-fixture target extra="":
     cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- {{quote(target)}} {{extra}}
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+# The same fixture already set up behind its local sign-in (the TIN proof; test-support only).
+legacy-fixture-locked target:
+    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + " --locked-solo" } else { "EBIR_TEST_ENV=1 cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + " --locked-solo" } }}
+
 # In-memory development accounts on localhost:3008 (docs/cloud-account.md).
 mock-account *args="":
     cargo run --locked -p bir-core --features mock-account --bin mock_account -- {{args}}
@@ -769,9 +773,9 @@ _package-mac-appstore args="": build-frozen-html-identity
     # checkouts of the same crate version apart, so a shared folder can link another worktree's bir-core (its forms) with no
     # error, and the package would carry another branch's form data. A CARGO_TARGET_DIR set by the caller still wins.
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/nsh-store}"
-    # A store package comes only from the pinned NSH: the nsh tool built at NSH_PINNED_REF (NSH_TOOLS names its folder,
+    # A store package comes only from the pinned NSH: the nsh tool built at kit_ref in nsh/kit-pins.toml (NSH_TOOLS names its folder,
     # docs/platforms/ios.md) and the ../nsh checkout beside this one at that commit. Anything else is refused.
-    pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$root/.github/workflows/nsh.yml" | head -1)"
+    pin="$({{PYTHON}} "$root/scripts/kit_pins.py" get kit_ref)"
     tool="$(nsh --version 2>/dev/null || echo missing)"
     tool_ref="$(printf '%s' "$tool" | sed -n 's/.*(\([0-9a-f]\{7,\}\)).*/\1/p')"
     kit="$(git -C "$root/../nsh" rev-parse HEAD 2>/dev/null || true)"
@@ -896,6 +900,8 @@ play-bundle *args:
         BUILD="$(uv run scripts/bump_build.py --print-next)"
     fi
     case "$BUILD" in ''|*[!0-9]*) echo "Invalid build number: $BUILD" >&2; exit 1 ;; esac
+    # STORE_GMAIL=1 without both Google values is refused before the build, not by the bundle check after it.
+    {{PYTHON}} scripts/play_bundle_guard.py gmail-env
     TARGET_SDK="$({{PYTHON}} -c 'import json; print(json.load(open("nsh/nsh.json"))["android"]["targetSdk"])')"
     # The build folder is this checkout's own (target/play-bundle) unless CARGO_TARGET_DIR is set: Cargo cannot tell two
     # checkouts of the same crate version apart in a shared folder, so a bundle could link another worktree's bir-core,
@@ -921,13 +927,23 @@ play-bundle *args:
         WRAPPER="${NSH_WRAPPER:-$DEFAULT_WRAPPER}"
         [ -x "$WRAPPER" ] || { echo "❌ No $WRAPPER: run scripts/setup-linux-nsh.sh (NSH_TOOLS=<folder> for a fresh one)." >&2; exit 1; }
         {{PYTHON}} scripts/play_bundle_guard.py wrapper "$WRAPPER" "$root/nsh" "$TOOLS" "$HOME"
+        # A caller's CARGO_TARGET_DIR outside the container's mounts disappears with it: refuse before the build.
+        if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+            {{PYTHON}} scripts/play_bundle_guard.py target-dir "$CARGO_TARGET_DIR" --home "$HOME" --root "$root" --root "$(cd "$root/.." && pwd)/nsh" --root "$TOOLS" --wrapper "$WRAPPER"
+        fi
         export NSH_TOOLS="$TOOLS"
         NSH_RUN=("$WRAPPER")
     fi
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
-    scripts/build-line.sh --strict
-    PIN="$(sed -n 's/^ *NSH_PINNED_REF: *//p' .github/workflows/nsh.yml | head -1)"
+    # The strict check answers for the cargo the build will use: inside the container through the wrapper on Linux
+    # (the wrapper's own PATH, not the host's, decides there), on the host where there is no container.
+    if [ ${#NSH_RUN[@]} -gt 0 ]; then
+        "${NSH_RUN[@]}" bash -c 'cd .. && scripts/build-line.sh --strict'
+    else
+        scripts/build-line.sh --strict
+    fi
+    PIN="$({{PYTHON}} scripts/kit_pins.py get kit_ref)"
     HAVE="$(${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh --version 2>/dev/null || true)"
     case "$HAVE" in
         *"(${PIN:0:7})"*) ;;
@@ -980,7 +996,12 @@ play-bundle *args:
     {{PYTHON}} scripts/android_bundle.py prepare "$OUT/{{APP_NAME}}.aab" "$AAB"
     # The proof: the bundle's own library is a release build with the production addresses, under its size ceiling, and
     # carries the Google client exactly when STORE_GMAIL=1.
-    {{PYTHON}} scripts/android_bundle.py check "$AAB" --package com.buwiz.ebirforms --version-code "$BUILD" --target-sdk "$TARGET_SDK" ${GMAIL[@]+"${GMAIL[@]}"}
+    if ! {{PYTHON}} scripts/android_bundle.py check "$AAB" --package com.buwiz.ebirforms --version-code "$BUILD" --target-sdk "$TARGET_SDK" ${GMAIL[@]+"${GMAIL[@]}"}; then
+        # A refused bundle never keeps the signable name: play-sign signs the newest unsigned bundle, and this one is not it.
+        mv -f "$AAB" "${AAB%.aab}-refused.aab"
+        echo "❌ the bundle failed its check and was moved aside: ${AAB%.aab}-refused.aab" >&2
+        exit 1
+    fi
     echo "✅ $AAB ({{VERSION}}, versionCode $BUILD, unsigned): the owner signs it with just play-sign"
 
 [windows]
@@ -1012,17 +1033,24 @@ play-sign bundle="":
     [ -f "$KEYSTORE" ] || { echo "❌ No upload key at $KEYSTORE (just play-upload-key, once)." >&2; exit 1; }
     AAB="{{bundle}}"
     if [ -z "$AAB" ]; then
-        AAB="$(ls -t {{RELEASE_DIR}}/{{APP_NAME}}-Android-*.aab 2>/dev/null | grep -v -- '-signed\.aab$' | head -1 || true)"
+        AAB="$(ls -t {{RELEASE_DIR}}/{{APP_NAME}}-Android-*.aab 2>/dev/null | grep -v -- '-signed\.aab$' | grep -v -- '-refused\.aab$' | head -1 || true)"
     fi
     [ -f "$AAB" ] || { echo "❌ No bundle to sign: run just play-bundle first." >&2; exit 1; }
     if unzip -l "$AAB" | grep -q ' META-INF/'; then
         echo "❌ $AAB is already signed: sign the unsigned bundle play-bundle wrote." >&2; exit 1
     fi
+    # Only a bundle whose check passes is signed, and what is signed is a private copy: the original path is
+    # never read again, so a concurrent play-bundle recreating it cannot change what the signature covers.
+    STAGE="$({{PYTHON}} scripts/play_sign_guard.py stage "$AAB")" || exit 1
+    COPY="${STAGE% *}"; SHA="${STAGE##* }"
     JDK="$(just _play-jdk)"
     SIGNED="${AAB%.aab}-signed.aab"
-    cp "$AAB" "$SIGNED"
-    "$JDK/jarsigner" -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KEYSTORE" "$SIGNED" upload
-    "$JDK/jarsigner" -verify "$SIGNED" | grep -q "jar verified" || { echo "❌ $SIGNED does not verify." >&2; exit 1; }
+    # The sha256 is proved again immediately before jarsigner reads the copy; any change since the check refuses.
+    {{PYTHON}} scripts/play_sign_guard.py verify "$COPY" "$SHA" || { rm -rf "$(dirname "$COPY")"; exit 1; }
+    "$JDK/jarsigner" -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KEYSTORE" "$COPY" upload
+    "$JDK/jarsigner" -verify "$COPY" | grep -q "jar verified" || { rm -rf "$(dirname "$COPY")"; echo "❌ the signed copy does not verify." >&2; exit 1; }
+    cp "$COPY" "$SIGNED"
+    rm -rf "$(dirname "$COPY")"
     echo "✅ $SIGNED: drag it into the Play Console (Test and release > the track > Create new release)."
     open -R "$SIGNED"
 
@@ -1069,9 +1097,9 @@ ios-appstore: build-frozen-html-identity
     # checkouts of the same crate version apart, so a shared folder can link another worktree's bir-core (its forms) with no
     # error, and the package would carry another branch's form data. A CARGO_TARGET_DIR set by the caller still wins.
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/nsh-store}"
-    # A store package comes only from the pinned NSH: the nsh tool built at NSH_PINNED_REF (NSH_TOOLS names its folder,
+    # A store package comes only from the pinned NSH: the nsh tool built at kit_ref in nsh/kit-pins.toml (NSH_TOOLS names its folder,
     # docs/platforms/ios.md) and the ../nsh checkout beside this one at that commit. Anything else is refused.
-    pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$root/.github/workflows/nsh.yml" | head -1)"
+    pin="$({{PYTHON}} "$root/scripts/kit_pins.py" get kit_ref)"
     tool="$(nsh --version 2>/dev/null || echo missing)"
     tool_ref="$(printf '%s' "$tool" | sed -n 's/.*(\([0-9a-f]\{7,\}\)).*/\1/p')"
     kit="$(git -C "$root/../nsh" rev-parse HEAD 2>/dev/null || true)"
@@ -1147,6 +1175,7 @@ nsh-check *args="":
     #!/usr/bin/env bash
     set -euo pipefail
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
+    {{PYTHON}} scripts/check_nsh_cli_pin.py
     cd nsh
     exec nsh check {{args}}
 
@@ -1158,6 +1187,8 @@ nsh-check *args="":
     $tools = if ($env:NSH_TOOLS) { $env:NSH_TOOLS } else { "$HOME\BuwizNsh\tools" }
     $env:PATH = "$tools\bin;$env:PATH"
     if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "$HOME\BuwizNsh\target-nsh" }
+    python scripts\check_nsh_cli_pin.py
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Set-Location nsh
     nsh check {{args}}
     exit $LASTEXITCODE
@@ -1593,7 +1624,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     if [ "{{target}}" = android ] && [ "$(uname -s)" = Linux ]; then
         # The runtimes `nsh run` (dev) and `nsh package` (release) take, checked against the pin: a runtime that is a
         # link into a checkout's build folder, or was built at another commit, made every test on it a test of another NSH.
-        pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$root/.github/workflows/nsh.yml" | head -1)"
+        pin="$({{PYTHON}} "$root/scripts/kit_pins.py" get kit_ref)"
         for variant in dev release; do
             dir="${NSH_RUNTIME:-$HOME/BuwizNsh/tools/runtime}/android/$variant"
             if [ -L "$dir" ] || [ "$(cat "$dir/nsh-ref" 2>/dev/null || true)" != "$pin" ]; then
@@ -1620,10 +1651,15 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         device_settings=""
         if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
             account_settings="BUWIZ_SERVER_URL=$E2E_MOCK_ACCOUNT_URL;BUWIZ_ACCOUNT_URL=$E2E_MOCK_ACCOUNT_URL;"
-            device_settings="BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR};BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: mock mode needs BIR_DATABASE_PATH};"
+        fi
+        # Test mode names no account host here: the production pair is the crate build's own, passed into the
+        # Linux image by the wrapper's test-mode exception (scripts/setup-linux-nsh.sh). Baking them would make
+        # the wrapper refuse the whole development list, seam included, as not this machine's own.
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+            device_settings="BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DEVICE_DIR};BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: $E2E_ACCOUNTS mode needs BIR_DATABASE_PATH};"
         fi
         export BUWIZ_ANDROID_DEV_ENV="${android_dev_env};${account_settings}${device_settings}GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
-        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
             # Those paths are device-side on Android. Leave them exported and the host-side describe/build tools read
             # them as their own desktop paths; the Android app receives the same values only through the baked list.
             unset BIR_DEVICE_DIR BIR_DATABASE_PATH BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE
@@ -1659,10 +1695,14 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         else
             unset SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS
         fi
-        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
             export SIMCTL_CHILD_BIR_AUTH_BYPASS=0
-            export SIMCTL_CHILD_BIR_DEVICE_DIR="${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR}"
-            export SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
+            export SIMCTL_CHILD_BIR_DEVICE_DIR="${BIR_DEVICE_DIR:?nsh-run-agent: controlled account mode needs BIR_DEVICE_DIR}"
+            if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+                export SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
+            else
+                export SIMCTL_CHILD_BUWIZ_SERVER_URL="$BUWIZ_SERVER_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$BUWIZ_ACCOUNT_URL"
+            fi
             case "$mock_relay_child" in
                 "") unset SIMCTL_CHILD_BIR_RELAY_URL ;;
                 *) export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child" ;;
@@ -2035,11 +2075,15 @@ e2e target="check" suite="smoke" *args="":
 
 # Microsoft Store screenshots on a seeded scratch device; default Windows, pass another target only for a port of the suite.
 store-shots target="windows" *args="":
-    {{PYTHON}} scripts/e2e {{quote(target)}} store-shots --accounts mock {{args}}
+    {{PYTHON}} scripts/store_window_restore.py wrap {{quote(target)}} -- {{PYTHON}} scripts/e2e {{quote(target)}} store-shots --accounts mock {{args}}
 
 # App Store screenshots on a seeded scratch device; default iOS, pass macos/linux/windows/android for another target.
+# On iOS/macOS the runner then writes opaque 8-bit RGB listing PNGs to <evidence>/apple-store and validates them.
+# For android (the Google Play phone set): set the display to a Play-safe size first — `adb shell wm size 1080x1920`
+# before the run, `adb shell wm size reset` after; no recipe changes wm size silently. Then
+# `python3 scripts/store_shots_play_check.py <evidence>` validates the seven shots against Play's phone rule.
 store-shots-apple target="ios" *args="":
-    {{PYTHON}} scripts/e2e {{quote(target)}} store-shots-apple --accounts mock {{args}}
+    {{PYTHON}} scripts/store_window_restore.py wrap {{quote(target)}} -- {{PYTHON}} scripts/store_shots_apple_run.py {{quote(target)}} {{args}}
 
 # NSH: the Android device choice and token hand-off of nsh-run-agent, against a stand-in adb (no device needed).
 [unix]

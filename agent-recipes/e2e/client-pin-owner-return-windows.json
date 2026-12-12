@@ -1,0 +1,38 @@
+{
+ "params": [
+  "pin"
+ ],
+ "steps": [
+  {
+   "op": "wait_until",
+   "target": "sign-in",
+   "timeout_ms": 10000,
+   "id": "s1"
+  },
+  {
+   "op": "click",
+   "target": "auth-owner-pin-return",
+   "id": "s2"
+  },
+  {
+   "op": "wait_until",
+   "target": "owner-lock-pin",
+   "timeout_ms": 10000,
+   "id": "s3"
+  },
+  {
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin",
+   "id": "s4"
+  },
+  {
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000,
+   "id": "s5"
+  }
+ ],
+ "v": 1,
+ "name": "client-pin-owner-return-windows"
+}

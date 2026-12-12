@@ -1,0 +1,22 @@
+[package]
+name = "nsh-global-menu"
+version = "0.1.0"
+edition = "2024"
+description = "The application menu in KDE Plasma's Global Menu, as an NSH module (nshm)"
+license = "MIT OR Apache-2.0"
+keywords = ["nshm"]
+
+[dependencies]
+nsh-core = "0.8.1"
+log = "0.4"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nsh-platform-linux = "0.8.1"
+gtk4 = "0.11"
+gdk4-x11 = "0.11"
+gdk4-wayland = { version = "0.11", features = ["wayland_crate"] }
+wayland-client = "0.31"
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }
+
+[features]
+default = []

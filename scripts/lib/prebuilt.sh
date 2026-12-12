@@ -1,13 +1,19 @@
 # Shared pinned-tool installer for the Bash setup scripts. Sourced, not run:
-# gpui-agent-cli and impeccable may be downloaded from their own hexuria GitHub
+# gpui-agent-cli, impeccable and just may be downloaded from their fixed GitHub
 # release archives after a sha256 check against the digest pinned in this
-# repository; everything else and every failure is a pinned cargo install from
-# source.
+# repository. install_pinned_tool retries a failed download as a pinned cargo
+# install from source; install_pinned_prebuilt_tool never does.
 
-PREBUILT_PIN_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/impeccable.pin"
+PREBUILT_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PREBUILT_PIN_FILE="$PREBUILT_SCRIPT_DIR/impeccable.pin"
+PREBUILT_KIT_PINS_FILE="$(cd "$PREBUILT_SCRIPT_DIR/.." && pwd)/nsh/kit-pins.toml"
 
-prebuilt_pin() {  # prebuilt_pin <KEY> → its value in scripts/impeccable.pin
-    sed -n "s/^$1=\([^[:space:]]*\).*/\1/p" "$PREBUILT_PIN_FILE" 2>/dev/null | head -1 || true
+prebuilt_pin() {  # prebuilt_pin <KEY> → scripts/impeccable.pin, except the one gpui-agent version source
+    if [ "$1" = GPUI_AGENT_CLI_VERSION ] && [ -f "$PREBUILT_KIT_PINS_FILE" ]; then
+        sed -n 's/^gpui_agent_version = "\([^"]*\)"$/\1/p' "$PREBUILT_KIT_PINS_FILE" 2>/dev/null | head -1 || true
+    else
+        sed -n "s/^$1=\([^[:space:]]*\).*/\1/p" "$PREBUILT_PIN_FILE" 2>/dev/null | head -1 || true
+    fi
 }
 
 # cargo install writes to $CARGO_INSTALL_ROOT, else $CARGO_HOME, else ~/.cargo.
@@ -31,12 +37,12 @@ prebuilt_binary_name() {  # prebuilt_binary_name <crate> → the binary cargo in
     esac
 }
 
-# The fixed release table. Only these two repositories are ours; no other crate
-# may take the download route.
+# The fixed release table. No crate outside it may take the download route.
 prebuilt_release_repo() {  # prebuilt_release_repo <crate> → owner/repo
     case "$1" in
         gpui-agent-cli) printf '%s\n' hexuria/gpui-agent ;;
         impeccable) printf '%s\n' hexuria/impeccable-rust ;;
+        just) printf '%s\n' casey/just ;;
         *) return 1 ;;
     esac
 }
@@ -72,6 +78,13 @@ prebuilt_release_target() {  # prebuilt_release_target <crate> → target triple
                 *) return 1 ;;
             esac
             ;;
+        just)
+            case "$system:$machine" in
+                Darwin:aarch64) printf '%s\n' aarch64-apple-darwin ;;
+                Linux:x86_64) printf '%s\n' x86_64-unknown-linux-musl ;;
+                *) return 1 ;;
+            esac
+            ;;
         *)
             return 1 ;;
     esac
@@ -84,6 +97,10 @@ prebuilt_release_archive() {  # prebuilt_release_archive <crate> <target> <versi
         gpui-agent-cli:aarch64-unknown-linux-gnu|gpui-agent-cli:x86_64-unknown-linux-gnu|\
         gpui-agent-cli:x86_64-pc-windows-msvc)
             printf '%s\n' "gpui-agent-cli-$target-v$version.tgz" ;;
+        just:aarch64-apple-darwin|just:x86_64-unknown-linux-musl)
+            printf '%s\n' "just-$version-$target.tar.gz" ;;
+        just:x86_64-pc-windows-msvc)
+            printf '%s\n' "just-$version-$target.zip" ;;
         impeccable:aarch64-apple-darwin|impeccable:x86_64-apple-darwin|\
         impeccable:aarch64-unknown-linux-musl|impeccable:x86_64-unknown-linux-musl)
             printf '%s\n' "impeccable-$target-v$version.tar.gz" ;;
@@ -91,6 +108,13 @@ prebuilt_release_archive() {  # prebuilt_release_archive <crate> <target> <versi
             printf '%s\n' "impeccable-$target-v$version.zip" ;;
         *)
             return 1 ;;
+    esac
+}
+
+prebuilt_release_tag() {  # prebuilt_release_tag <crate> <version> → release tag
+    case "$1" in
+        just) printf '%s\n' "$2" ;;
+        *) printf 'v%s\n' "$2" ;;
     esac
 }
 
@@ -218,7 +242,7 @@ prebuilt_cargo_source_install() {  # prebuilt_cargo_source_install <crate> <vers
 # failed step; every temporary file or directory has already been removed.
 prebuilt_direct_install() {  # prebuilt_direct_install <crate> <version> <binary>
     local crate="$1" version="$2" binary="$3"
-    local repo target archive url tmp downloaded extract
+    local repo target archive tag url tmp downloaded extract
     local tool_key target_key version_pin digest_generation expected actual binary_path source bin
     PREBUILT_FAILED_STEP=""
 
@@ -247,7 +271,8 @@ prebuilt_direct_install() {  # prebuilt_direct_install <crate> <version> <binary
         PREBUILT_FAILED_STEP="digest pin"
         return 1
     fi
-    url="https://github.com/$repo/releases/download/v$version/$archive"
+    tag="$(prebuilt_release_tag "$crate" "$version")"
+    url="https://github.com/$repo/releases/download/$tag/$archive"
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/buwiz-prebuilt.XXXXXX")" || {
         PREBUILT_FAILED_STEP="temporary directory"
         return 1
@@ -347,6 +372,27 @@ install_pinned_tool() {
     step="$PREBUILT_FAILED_STEP"
     printf '%s prebuilt %s failed; building from source\n' "$crate" "$step"
     prebuilt_cargo_source_install "$crate" "$version" "$binary" "$@"
+}
+
+# install_pinned_prebuilt_tool <crate> <version>: CI's fail-closed form. It
+# installs only the digest-checked release archive and never compiles a fallback.
+install_pinned_prebuilt_tool() {
+    local crate="$1" version="$2" binary installed step started
+    prebuilt_use_cargo_bin
+    binary="$(prebuilt_binary_name "$crate")"
+    installed="$(installed_pinned_version "$crate" "$binary")"
+    if [ "$installed" = "$version" ]; then
+        printf '%s already at %s\n' "$crate" "$version"
+        return 0
+    fi
+    started="$SECONDS"
+    if prebuilt_direct_install "$crate" "$version" "$binary"; then
+        printf '%s %s prebuilt %ss\n' "$crate" "$version" "$((SECONDS - started))"
+        return 0
+    fi
+    step="$PREBUILT_FAILED_STEP"
+    printf '%s prebuilt %s failed; no source fallback\n' "$crate" "$step" >&2
+    return 1
 }
 
 # cargo-binstall is still needed by impeccable's host setup in the Linux Devin

@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "name": "client-sign-in-open",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "click",
+      "target": "tab-home"
+    },
+    {
+      "id": "s2",
+      "op": "wait_until",
+      "target": "nb-avatar",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s3",
+      "op": "click",
+      "target": "nb-avatar"
+    },
+    {
+      "id": "s4",
+      "op": "wait_until",
+      "target": "nb-menu-lock",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s5",
+      "op": "click",
+      "target": "nb-menu-lock"
+    },
+    {
+      "id": "s6",
+      "op": "wait_until",
+      "target": "owner-lock-page",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s7",
+      "op": "assert",
+      "target": "lock-client-sign-in",
+      "screenshot": true
+    },
+    {
+      "id": "s8",
+      "op": "click",
+      "target": "lock-client-sign-in"
+    },
+    {
+      "id": "s9",
+      "op": "wait_until",
+      "target": "sign-in",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "s10",
+      "op": "assert",
+      "target": "auth-tin",
+      "screenshot": true
+    },
+    {
+      "id": "s11-settle",
+      "op": "wait",
+      "timeout_ms": 700
+    },
+    {
+      "id": "s12",
+      "op": "assert",
+      "target": "auth-tin",
+      "screenshot": true
+    },
+    {
+      "id": "s13",
+      "op": "assert",
+      "target": "gate-start",
+      "exists": false
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import {
 } from "./mask";
 import { Chip } from "./status";
 import { Icon, Text } from "./text";
+import { PressCard } from "./press";
 
 // ---------------------------------------------------------------- text field
 
@@ -68,6 +69,8 @@ export interface TextFieldProps {
   autoComplete?: string;
   maxLength?: number;
   autoFocus?: boolean;
+  /** Select the whole text when the input takes the focus (used for a programmatic re-edit, not for later taps). */
+  selectTextOnFocus?: boolean;
   returnKeyType?: "default" | "done" | "go" | "next" | "search" | "send";
   onFocus?: () => void;
   onBlur?: () => void;
@@ -131,6 +134,7 @@ export function TextField(props: TextFieldProps) {
           autoComplete={props.autoComplete as never}
           maxLength={props.maxLength}
           autoFocus={props.autoFocus}
+          selectTextOnFocus={props.selectTextOnFocus}
           returnKeyType={props.returnKeyType}
           accessibilityLabel={props.label ?? props.accessibilityLabel}
           accessibilityDescribedBy={props.accessibilityDescribedBy ?? (message() ? messageRef() : null)}
@@ -538,6 +542,8 @@ function MaskedField(props: MaskedProps) {
           measure: () => r.measure(),
           reveal: (options?: Parameters<typeof r.reveal>[0]) => r.reveal(options),
           animateLayout: (transition?: Parameters<typeof r.animateLayout>[0]) => r.animateLayout(transition),
+          clearSelection: () => r.clearSelection(),
+          selectAll: () => r.selectAll(),
           setSelection: (start: number, end?: number) => r.setSelection(start, end),
           insertText: (value: string) => r.insertText(value),
         });
@@ -953,6 +959,8 @@ export function DateField(props: DateFieldProps) {
           measure: () => r.measure(),
           reveal: (options?: Parameters<typeof r.reveal>[0]) => r.reveal(options),
           animateLayout: (transition?: Parameters<typeof r.animateLayout>[0]) => r.animateLayout(transition),
+          clearSelection: () => r.clearSelection(),
+          selectAll: () => r.selectAll(),
           setSelection: (start: number, end?: number) => r.setSelection(start, end),
           insertText: (value: string) => r.insertText(value),
         });
@@ -1308,6 +1316,8 @@ function DigitCellInput(props: DigitCellEditProps) {
         testID={props.testID}
         value={field()}
         onChange={(e) => change(e.value)}
+        onPress={() => input?.focus()}
+        onPressDown={() => input?.focus()}
         onKeyPress={() => {
           pasteEdit = false;
         }}
@@ -1588,18 +1598,28 @@ export function FieldCell(props: { full?: boolean; children?: JSX.Element }) {
 }
 
 /** Cancel (ghost) and a primary save at the bottom right of a section. */
-export function FormActions(props: { onCancel: () => void; onSave: () => void; saveLabel?: string; saveDisabled?: boolean; testID?: string }) {
+export function FormActions(props: { onCancel: () => void; onSave: () => void; saveLabel?: string; saveDisabled?: boolean; onSaveDisabledPress?: () => void; testID?: string }) {
   return (
     <View class="mt-5 flex-row justify-end gap-2">
       <AppButton label="Cancel" variant="ghost" size="sm" testID={props.testID ? `${props.testID}-cancel` : undefined} onPress={props.onCancel} />
-      <AppButton
-        label={props.saveLabel ?? "Save changes"}
-        variant="primary"
-        size="sm"
-        disabled={props.saveDisabled}
-        testID={props.testID ? `${props.testID}-save` : undefined}
-        onPress={props.onSave}
-      />
+      <View class="relative">
+        <AppButton
+          label={props.saveLabel ?? "Save changes"}
+          variant="primary"
+          size="sm"
+          disabled={props.saveDisabled}
+          testID={props.testID ? `${props.testID}-save` : undefined}
+          onPress={props.onSave}
+        />
+        <If when={props.saveDisabled && props.onSaveDisabledPress}>
+          <PressCard
+            label="Show what is missing"
+            testID={props.testID ? `${props.testID}-save-disabled` : undefined}
+            onPress={props.onSaveDisabledPress}
+            class="absolute inset-0 rounded-none border-transparent bg-transparent px-0 py-0"
+          />
+        </If>
+      </View>
     </View>
   );
 }

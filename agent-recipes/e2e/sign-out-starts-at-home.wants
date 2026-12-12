@@ -1,0 +1,10 @@
+# Sign-out starts the next sign-in at Home: the account just signed in is inside on Home with its own
+# taxpayer in the pill, no form route or error of the last session is here, and Back on the empty
+# history changes nothing (mod+[ is the shell's Back shortcut; nothing consumes it with no history).
+wait_until frame --timeout-ms 20000
+wait_until home-dashboard --timeout-ms 10000 --screenshot
+assert context-pill name="Tax profile: $name_b"
+wait_until form-page --absent --timeout-ms 3000
+wait_until fp-error --absent --timeout-ms 3000
+key nav-home mod+[
+wait_until home-dashboard --timeout-ms 5000 --screenshot

@@ -188,6 +188,24 @@
    "needs": [
     "s15"
    ]
+  },
+  {
+   "id": "s17",
+   "op": "set_value",
+   "target": "fp-frm2551Qv2018:txt15",
+   "value": "0",
+   "needs": [
+    "s16"
+   ]
+  },
+  {
+   "id": "s18",
+   "op": "set_value",
+   "target": "fp-frm2551Qv2018:txt16",
+   "value": "0",
+   "needs": [
+    "s17"
+   ]
   }
  ]
 }

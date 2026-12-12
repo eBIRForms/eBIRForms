@@ -11,11 +11,15 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import kit_pins
+
 JUSTFILE = (ROOT / "justfile").read_text(encoding="utf-8")
 
 
@@ -54,7 +58,8 @@ class BuildFolderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             nsh = Path(tmp) / "bin" / "nsh"
             nsh.parent.mkdir()
-            nsh.write_text('#!/bin/sh\necho "tool=$0 folder=$CARGO_TARGET_DIR args=$*"\n')
+            pin = kit_pins.read_pins()["kit_ref"][:7]
+            nsh.write_text(f'#!/bin/sh\necho "tool=$0 folder=$CARGO_TARGET_DIR args=$* ({pin})"\n')
             nsh.chmod(nsh.stat().st_mode | stat.S_IEXEC)
             env = {**os.environ, "NSH_TOOLS": tmp, "CARGO_TARGET_DIR": str(Path(tmp) / "own")}
             result = subprocess.run(["just", "nsh-check"], cwd=ROOT, env=env, text=True, encoding="utf-8", capture_output=True)

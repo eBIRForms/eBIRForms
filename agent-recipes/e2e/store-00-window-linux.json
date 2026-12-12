@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "store-00-window-linux",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "first-layout",
+   "op": "wait_until",
+   "target": "gate-start-continue",
+   "timeout_ms": 30000
+  }
+ ]
+}

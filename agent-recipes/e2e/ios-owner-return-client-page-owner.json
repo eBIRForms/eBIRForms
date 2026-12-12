@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "name": "ios-owner-return-client-page-owner",
+  "params": [
+    "pin",
+    "owner_tin_root"
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "type",
+      "target": "owner-lock-pin",
+      "text": "$pin"
+    },
+    {
+      "id": "s2",
+      "op": "wait_until",
+      "target": "frame",
+      "timeout_ms": 20000
+    },
+    {
+      "id": "s3",
+      "op": "scroll",
+      "target": "main-scroll",
+      "dy": 650
+    },
+    {
+      "id": "s4",
+      "op": "assert",
+      "target": "home-tp-$owner_tin_root",
+      "visible": true,
+      "screenshot": true
+    }
+  ]
+}

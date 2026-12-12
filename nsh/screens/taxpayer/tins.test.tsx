@@ -13,62 +13,61 @@ function tinsCalls(app: { texts: () => string[] }): string[] {
   return app.texts().filter((t) => t.startsWith("tins ")).map((t) => t.slice("tins ".length));
 }
 
-test("desktop: an activated TIN shows the Activated chip on the tax-profile page, the panel and the picker rows", async () => {
+test("desktop: an approved TIN shows the Verified chip on the tax-profile page, the panel and the picker rows", async () => {
   const app = await desk({ tins: "activated" });
-  await app.waitFor("id:tp-tin-status-state");
-  expect(app.texts()).toContain("Activated");
+  await app.waitFor("id:tp-header-tin-status-state");
+  expect(app.texts()).toContain("Verified");
   // The profile panel (opened from the context pill) and its branch row's compact chip.
   await app.press("id:context-pill");
   await app.waitFor("id:panel-tin-status-state");
   expect(app.shows("id:panel-branch-tin-00000-state")).toBe(true);
   // No Activate button, no message, no stale note, no Test chip.
-  expect(app.shows("id:tp-tin-status-activate")).toBe(false);
-  expect(app.shows("id:tp-tin-status-test")).toBe(false);
-  expect(app.shows("id:tp-tin-status-stale")).toBe(false);
+  expect(app.shows("id:tp-verification-activate")).toBe(false);
+  expect(app.shows("id:tp-header-tin-status-test")).toBe(false);
+  expect(app.shows("id:tp-header-tin-status-stale")).toBe(false);
   // The read at start asks the server (max_age 0).
   expect(tinsCalls(app)[0]).toBe("account_tins(0)");
 });
 
-test("phone: a pending TIN shows Pending and the row's message", async () => {
+test("phone: a pending TIN shows only the In review chip on the profile", async () => {
   const app = await phone({ tins: "pending" });
-  await app.waitFor("id:tp-tin-status-state");
-  expect(app.texts()).toContain("Pending");
-  expect(app.texts()).toContain("Buwiz is verifying this TIN. It usually takes a day.");
-  expect(app.shows("id:tp-tin-status-activate")).toBe(false);
+  await app.waitFor("id:tp-header-tin-status-state");
+  expect(app.texts()).toContain("In review");
+  expect(app.texts()).not.toContain("Buwiz is verifying this TIN. It usually takes a day.");
+  expect(app.shows("id:tp-verification-activate")).toBe(false);
 });
 
-test("desktop: a fix row shows the message and its action, which opens the account link", async () => {
+test("desktop: a needs-fix row writes its reason only in the status card, with Fix it", async () => {
   const app = await desk({ tins: "fix" });
-  await app.waitFor("id:tp-tin-status-message");
+  await app.waitFor("id:tp-header-tin-status-state");
+  expect(app.texts()).toContain("Needs a fix");
+  await app.waitFor("id:tp-verification-fix-reason");
   expect(app.texts()).toContain("The registered name does not match. Check it on your account.");
-  expect(app.shows("id:tp-tin-status-action")).toBe(true);
-  await app.press("id:tp-tin-status-action");
-  // Opening the link itself asks nothing: the account is asked again when the app becomes active on the return.
-  await app.wait(1200);
-  expect(tinsCalls(app).filter((c) => c === "account_tins(0)").length).toBe(1);
+  expect(app.shows("id:tp-verification-fix")).toBe(true);
+  expect(app.shows("id:tp-header-tin-status-action")).toBe(false);
 });
 
 test("phone: a not-activated TIN shows the Activate button, which activates and refreshes", async () => {
   const app = await phone({ tins: "not_activated", activate: "ok" });
-  await app.waitFor("id:tp-tin-status-activate");
+  await app.waitFor("id:tp-verification-activate");
   expect(app.texts()).toContain("Activate this TIN to send");
-  await app.press("id:tp-tin-status-activate");
+  await app.press("id:tp-verification-activate");
   await app.waitUntil(() => tinsCalls(app).some((c) => c.startsWith("activate_tin(00012345300000)")), { timeout: 10000 });
   // After Activate the list is asked again at the server.
   await app.waitUntil(() => tinsCalls(app).filter((c) => c === "account_tins(0)").length >= 2, { timeout: 10000 });
-  expect(app.shows("id:tp-tin-status-refusal")).toBe(false);
+  expect(app.shows("id:tp-verification-refusal")).toBe(false);
 });
 
 test("desktop: a test TIN adds the Test TIN chip", async () => {
   const app = await desk({ tins: "test" });
-  await app.waitFor("id:tp-tin-status-test");
+  await app.waitFor("id:tp-header-tin-status-test");
   expect(app.texts()).toContain("Test TIN");
-  expect(app.texts()).toContain("Activated");
+  expect(app.texts()).toContain("Verified");
 });
 
 test("desktop: a stale row says when it was checked", async () => {
   const app = await desk({ tins: "stale" });
-  await app.waitFor("id:tp-tin-status-stale");
+  await app.waitFor("id:tp-header-tin-status-stale");
   expect(app.texts().some((t) => /^Checked \d{4}-\d{2}-\d{2}$/.test(t) || t.startsWith("Checked "))).toBe(true);
 });
 
@@ -85,9 +84,9 @@ const REFUSAL_CASES_B = [
 
 async function refusalShows(kind: string, sentence: string): Promise<void> {
   const app = await phone({ tins: "not_activated", activate: kind });
-  await app.waitFor("id:tp-tin-status-activate");
-  await app.press("id:tp-tin-status-activate");
-  await app.waitFor("id:tp-tin-status-refusal");
+  await app.waitFor("id:tp-verification-activate");
+  await app.press("id:tp-verification-activate");
+  await app.waitFor("id:tp-verification-refusal");
   expect(app.texts()).toContain(sentence);
 }
 
@@ -102,20 +101,20 @@ test("phone: each refusal shows the host's own sentence, second half", async () 
 test("phone: a refusal the fixture makes up passes through word for word (nothing is reworded or mapped)", async () => {
   const sentence = "Zebra crossing ahead, exactly as the host worded it.";
   const app = await phone({ tins: "not_activated", refusalText: sentence });
-  await app.waitFor("id:tp-tin-status-activate");
-  await app.press("id:tp-tin-status-activate");
-  await app.waitFor("id:tp-tin-status-refusal");
+  await app.waitFor("id:tp-verification-activate");
+  await app.press("id:tp-verification-activate");
+  await app.waitFor("id:tp-verification-refusal");
   expect(app.texts()).toContain(sentence);
 }, 30_000);
 
 test("desktop: the picker rows carry the chip: the demo taxpayer activated, the peer pending", async () => {
   const app = await desk({ tins: "multi", peer: true });
-  await app.waitFor("id:tp-tin-status-state");
+  await app.waitFor("id:tp-header-tin-status-state");
   await app.press("id:context-pill");
   await app.waitFor("id:panel-tin-status-state");
-  // The branch row's compact chip is Activated.
+  // The branch row's compact chip is Verified.
   expect(app.shows("id:panel-branch-tin-00000-state")).toBe(true);
-  // The switch-taxpayer row's compact chip (the peer's head office) is Pending.
+  // The switch-taxpayer row's compact chip (the peer's head office) is In review.
   await app.waitFor("id:panel-tp-tin-000111233-state");
 });
 
@@ -123,14 +122,14 @@ test("phone: when the list cannot be read no chip shows and nothing breaks", asy
   const app = await phone({ tins: "error" });
   await app.waitFor("id:tp-page-profile");
   await new Promise((r) => setTimeout(r, 1500));
-  expect(app.shows("id:tp-tin-status")).toBe(false);
+  expect(app.shows("id:tp-header-tin-status")).toBe(false);
 });
 
 test("desktop: a good list then a failed refresh keeps the list but marks it stale for the chips", async () => {
   // The start read answers (the fix row shows); the re-read the action would have triggered is forced here by the
   // erroring second read: the chips keep the last list but must say when it was checked, never pass it as fresh.
   const app = await desk({ tins: "fix", tinsErrorAfter: 1 });
-  await app.waitFor("id:tp-tin-status-state");
+  await app.waitFor("id:tp-header-tin-status-state");
   await app.waitUntil(() => tinsCalls(app).length >= 1, { timeout: 8000 });
   // Force another read: the account-tins mount read of a second surface. Activate is not there (a fix row), so
   // use the panel's open-close cycle, which mounts its chip and reads with max_age 60 — unless the erroring read
@@ -138,21 +137,22 @@ test("desktop: a good list then a failed refresh keeps the list but marks it sta
   await app.press("id:context-pill");
   await app.waitFor("id:panel-tin-status-state", { timeout: 8000 }).catch(() => {});
   await app.waitUntil(() => tinsCalls(app).length >= 2, { timeout: 10000 });
-  await app.waitFor("id:tp-tin-status-stale", { timeout: 10000 });
+  await app.waitFor("id:tp-header-tin-status-stale", { timeout: 10000 });
   expect(app.texts().some((t) => t.startsWith("Checked "))).toBe(true);
   // The state line still shows the kept row: it is stale, not gone.
-  expect(app.shows("id:tp-tin-status-state")).toBe(true);
+  expect(app.shows("id:tp-header-tin-status-state")).toBe(true);
 }, 40_000);
 
 test("desktop: when the signed-in owner changes a failing read clears the old owner's chips", async () => {
-  // Owner A's list was read at start; the owner flips and B's read fails: nothing of A's may show for B.
-  const app = await desk({ tins: "activated", tinsErrorAfter: 1, tinsOwnerFlipAfter: 1 });
-  await app.waitFor("id:tp-tin-status-state");
+  // Owner A's list was read at start; upstream 0.8 reports the startup focus as a return, so one cached lifecycle read
+  // happens before the press. The owner then flips and B's read fails: nothing of A's may show for B.
+  const app = await desk({ tins: "activated", tinsErrorAfter: 1, tinsOwnerFlipAfter: 2 });
+  await app.waitFor("id:tp-header-tin-status-state");
   await app.waitUntil(() => tinsCalls(app).length >= 1, { timeout: 8000 });
   await app.press("id:context-pill");
   await app.waitUntil(() => tinsCalls(app).length >= 2, { timeout: 10000 });
   // B's read failed and A's list is not B's: no chip state anywhere.
-  await app.waitUntil(() => !app.shows("id:tp-tin-status-state"), { timeout: 10000 });
+  await app.waitUntil(() => !app.shows("id:tp-header-tin-status-state"), { timeout: 10000 });
   expect(app.shows("id:panel-tin-status-state")).toBe(false);
 }, 40_000);
 
@@ -161,12 +161,12 @@ test("desktop: a chip mounted during an in-flight read after an owner switch fil
   // nothing of A's; when the read lands the chip fills — it never stays empty until remounted.
   // ownerFlipAfter 0: the first read is still owner A (the flip is read at its start), every later read owner B.
   const app = await desk({ tins: "activated", tinsOwnerFlipAfter: 0, tinsDelayMs: 900 });
-  await app.waitFor("id:tp-tin-status-state");
+  await app.waitFor("id:tp-header-tin-status-state");
   await app.waitUntil(() => tinsCalls(app).length >= 1, { timeout: 8000 });
   await app.press("id:context-pill");
   // B's read is in flight now: nothing of A's may show, observed as the chip going EMPTY — then it refills when B's read lands.
   await app.waitUntil(() => tinsCalls(app).length >= 2, { timeout: 10000 });
-  await app.waitUntil(() => !app.shows("id:tp-tin-status-state"), { timeout: 10000 });
-  await app.waitFor("id:tp-tin-status-state", { timeout: 10000 });
-  expect(app.shows("id:tp-tin-status-state")).toBe(true);
+  await app.waitUntil(() => !app.shows("id:tp-header-tin-status-state"), { timeout: 10000 });
+  await app.waitFor("id:tp-header-tin-status-state", { timeout: 10000 });
+  expect(app.shows("id:tp-header-tin-status-state")).toBe(true);
 }, 40_000);

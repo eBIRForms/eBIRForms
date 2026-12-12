@@ -12,12 +12,14 @@ import { app, go, store } from "../../shell";
 import { revealAndFocus } from "../../ui/focus";
 import {
   AppButton, Card, Chip, Code, DateField, DateTouchField, DigitCells, Disclosure, DisclosureGroup, Dropdown, Field, FieldCell, FieldGrid,
-  FormActions, Line, phoneLayout, SectionTitle, Segmented, SettingRow, Sheet, Switch, Text, TextField,
+  FormActions, Line, phoneLayout, PinCells, SectionTitle, Segmented, SettingRow, Sheet, Switch, Text, TextField,
 } from "../../ui";
 import { SearchPick } from "../form/controls";
+import { StackRow } from "../settings/parts";
+import { askClientPinRemove, askClientPinWrite, cancelClientPinWrite, clientHandoffEnabled, confirmClientPinWrite, security } from "../settings/securityState";
 import { canRemove, deleteTaxpayer, setGrant, setSectionOpen, shared, toggleArchive } from "./actions";
 import { ReplaceBanner } from "./Banners";
-import { TinChip } from "./TinChip";
+import { VerificationActionCard, VerificationFailureCard, VerificationStatusCard } from "./VerificationStatus";
 import { FactsBody, factsSummary } from "./Facts";
 import { InboxBody } from "./Inbox";
 import {
@@ -97,9 +99,6 @@ function TaxpayerRead(props: { s: PageState }) {
           <ReadCell label="Birth date" value={t()?.birth_date ? shownDate(t()?.birth_date) : null} flag={flag("birth_date")} />
         </If>
       </FieldGrid>
-      <If when={t() && app.branch()}>
-        <TinChip testID="tp-tin-status" tinRoot={t()!.tin_root} branch={app.branch()!.code} tinFull={`${t()!.tin_root}${app.branch()!.code}`} />
-      </If>
     </View>
   );
 }
@@ -493,6 +492,64 @@ function AgentBody() {
   );
 }
 
+// ---------------------------------------------------------------- client sign-in
+
+function clientPinProfile() {
+  const p = app.taxpayer();
+  if (!p || app.session().kind === "taxpayer" || !clientHandoffEnabled()) return null;
+  const a = app.authState();
+  if (p.tin_root === "000000000" || (a.mode === "solo" && p.tin_root === a.admin_root)) return null;
+  return p;
+}
+
+function clientPinHint() {
+  const p = clientPinProfile();
+  if (!p) return "";
+  const shared = p.branches.length > 1 ? " All branches of this TIN share the PIN." : "";
+  const has = store.taxpayerCreds(p.tin_root).has_pin;
+  return (has ? `Asked when ${p.name} uses Client sign-in.` : `${p.name} cannot use Client sign-in yet.`) + shared;
+}
+
+/** The selected tax profile's client-PIN row. It follows the hand-off switch, never a stored hash alone. */
+function ClientPinCard() {
+  const profile = () => clientPinProfile();
+  const creds = () => store.taxpayerCreds(profile()?.tin_root ?? "");
+  return (
+    <If when={profile()}>
+      <View class="mt-4 w-full">
+        <SectionTitle>Settings</SectionTitle>
+        <Card testID="tp-client-pin-card">
+          <StackRow testID="settings-client-pin" title="Client PIN" hint={clientPinHint()}>
+            <PinCells testID="settings-client-pin-cells" length={4} masked label="Client PIN" value={security.clientPin()} onChange={security.setClientPin} />
+            <AppButton testID="settings-client-pin-save" label={creds().has_pin ? "Change" : "Set PIN"} size="sm" onPress={askClientPinWrite} />
+            <If when={creds().has_pin}>
+              <AppButton testID="settings-client-pin-remove" label="Remove" variant="ghost" size="sm" onPress={askClientPinRemove} />
+            </If>
+          </StackRow>
+          <If when={security.clientPinAsked() !== null}>
+            <StackRow testID="settings-client-pin-owner" title="Owner PIN" hint="Changing this profile's client PIN needs the owner's PIN">
+              <PinCells
+                testID="settings-client-pin-owner-cells"
+                length={4}
+                masked
+                label="Owner PIN"
+                value={security.clientOwnerPin()}
+                onChange={security.setClientOwnerPin}
+                onComplete={(v) => {
+                  security.setClientOwnerPin(v);
+                  void confirmClientPinWrite(app.branch()?.tin ?? "");
+                }}
+              />
+              <AppButton testID="settings-client-pin-confirm" label="Confirm" size="sm" disabled={security.clientPinBusy()} onPress={() => void confirmClientPinWrite(app.branch()?.tin ?? "")} />
+              <AppButton testID="settings-client-pin-cancel" label="Cancel" variant="ghost" size="sm" onPress={cancelClientPinWrite} />
+            </StackRow>
+          </If>
+        </Card>
+      </View>
+    </If>
+  );
+}
+
 // ---------------------------------------------------------------- archive or delete
 
 function RemoveCard(props: { s: PageState }) {
@@ -559,6 +616,9 @@ export function ProfileTab(props: { s: PageState }) {
         </View>
       </If>
       <ReplaceBanner />
+      <VerificationActionCard />
+      <VerificationFailureCard />
+      <VerificationStatusCard />
       <DisclosureGroup testID="tp-profile">
         <Disclosure
           testID="tp-sec-taxpayer"
@@ -612,6 +672,7 @@ export function ProfileTab(props: { s: PageState }) {
           <AgentBody />
         </Disclosure>
       </DisclosureGroup>
+      <ClientPinCard />
       <If when={canRemove()}>
         <RemoveCard s={s} />
       </If>

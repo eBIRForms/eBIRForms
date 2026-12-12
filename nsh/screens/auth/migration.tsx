@@ -8,7 +8,7 @@ import { signal, View } from "nsh";
 import { OsLogin } from "ebirforms/native";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { app, toast } from "../../shell";
+import { app, store, toast } from "../../shell";
 import { PinCells, Spinner, Text, TextField } from "../../ui";
 import { withSystemProof } from "./biometricFlow";
 import { OpenPage, PageButton, PageHeading, SoftLine, TextLink } from "./parts";
@@ -314,11 +314,23 @@ export function LegacyUnlockPage() {
       busy.set(false);
     }
   };
+  const notNow = async () => {
+    busy.set(true);
+    error.set(null);
+    try {
+      await bir.legacy_unlock_not_now();
+      rereadMigration();
+    } catch (e) {
+      error.set(errorText(e));
+    } finally {
+      busy.set(false);
+    }
+  };
   return (
     <OpenPage testID="legacy-unlock">
       <View class="items-center gap-3">
         <PageHeading testID="legacy-unlock-title">This older data is locked.</PageHeading>
-        <Text variant="body" tone="fg2" class="text-center">Open it with its old PIN, authenticator code or recovery key. Not mine leaves it exactly where it is and opens an empty room.</Text>
+        <Text variant="body" tone="fg2" class="text-center">Open it with its old PIN, authenticator code or recovery key. Not now leaves it locked for later; Not mine leaves it exactly where it is.</Text>
         <If when={error() !== null}><Text variant="meta" tone="danger" testID="legacy-unlock-error">{error()}</Text></If>
       </View>
       <View class="w-full gap-4">
@@ -348,7 +360,8 @@ export function LegacyUnlockPage() {
         <If when={!state().computer_login}>
           <Text variant="meta" tone="fg2" class="text-center">If the old lock is not yours or cannot be opened, write to support@buwiz.com.</Text>
         </If>
-        <View class="items-center">
+        <View class="items-center gap-2">
+          <TextLink testID="legacy-unlock-not-now" label="Not now" onPress={() => void notNow()} />
           <TextLink testID="legacy-unlock-not-mine" label="Not mine" onPress={() => void notMine()} />
         </View>
       </View>
@@ -366,7 +379,12 @@ export function OfferPage() {
     error.set(null);
     try {
       const counts = await bir.migration_offer_answer(answer);
-      if (answer === "add") noteMoveCounts(counts);
+      if (answer === "add") {
+        noteMoveCounts(counts);
+        // The import writes inside the already open room behind the shell's back. Drop every cached read
+        // before the page can clear, or Home keeps the pre-offer taxpayer list while reading deadlines fresh.
+        store.bump();
+      }
       rereadMigration();
     } catch (e) {
       error.set(errorText(e));

@@ -44,7 +44,7 @@
   {
    "id": "la7note",
    "op": "wait_until",
-   "target": "lock-forgot-note",
+   "target": "lock-reset-sent",
    "timeout_ms": 5000,
    "screenshot": true
   },

@@ -157,6 +157,144 @@ class ArgsTests(unittest.TestCase):
         self.assertNotIn("{{quote(args)}}", body)
 
 
+class GmailEnvTests(unittest.TestCase):
+    def run_guard(self, env):
+        with mock.patch.dict(os.environ, env, clear=True):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                code = guard.main(["gmail-env"])
+        return code, err.getvalue()
+
+    def test_store_gmail_without_the_secret_is_refused_before_the_build(self):
+        code, err = self.run_guard({"STORE_GMAIL": "1", "GOOGLE_CLIENT_ID": "id"})
+        self.assertEqual(code, 1)
+        self.assertIn("GOOGLE_CLIENT_SECRET", err)
+        self.assertNotIn("id", err or "")
+
+    def test_store_gmail_with_an_empty_secret_is_refused(self):
+        code, _ = self.run_guard({"STORE_GMAIL": "1", "GOOGLE_CLIENT_ID": "x", "GOOGLE_CLIENT_SECRET": ""})
+        self.assertEqual(code, 1)
+
+    def test_store_gmail_with_both_passes(self):
+        code, _ = self.run_guard({"STORE_GMAIL": "1", "GOOGLE_CLIENT_ID": "x", "GOOGLE_CLIENT_SECRET": "y"})
+        self.assertEqual(code, 0)
+
+    def test_without_store_gmail_nothing_is_asked(self):
+        code, _ = self.run_guard({})
+        self.assertEqual(code, 0)
+
+
+class TargetDirTests(unittest.TestCase):
+    def test_a_target_dir_outside_home_and_the_mounts_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            outside = Path(tmp) / "elsewhere" / "target"
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                code = guard.main(["target-dir", str(outside), "--home", str(home)])
+            self.assertEqual(code, 1)
+            self.assertIn("does not see it", err.getvalue())
+
+    def test_a_target_dir_under_home_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            inside = home / "BuwizNsh" / "target-nsh"
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(guard.main(["target-dir", str(inside), "--home", str(home)]), 0)
+
+    @UNIX_ONLY
+    def test_a_target_dir_under_an_sdk_the_wrapper_mounts_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            sdk = Path(tmp) / "mnt-build-android"
+            target = sdk / "cargo-cache"
+            wrapper = Path(tmp) / "nsh2404.sh"
+            wrapper.write_text(f"mounts=(-v {home}:{home} -v {sdk}:{sdk} )\n")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(guard.main(["target-dir", str(target), "--home", str(home), "--wrapper", str(wrapper)]), 0)
+            # and without the wrapper the same folder is still refused
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(guard.main(["target-dir", str(target), "--home", str(home)]), 1)
+
+    def test_a_target_dir_under_an_extra_mount_root_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            repo = Path(tmp) / "checkout"
+            inside = repo / "target" / "play-bundle"
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(guard.main(["target-dir", str(inside), "--home", str(home), "--root", str(repo)]), 0)
+
+
+class RecipeWiringTests(unittest.TestCase):
+    @staticmethod
+    def recipe(name):
+        text = (Path(__file__).resolve().parents[2] / "justfile").read_text(encoding="utf-8")
+        match = re.search(rf"(?m)^{re.escape(name)}(?= |:)", text)
+        if not match:
+            raise AssertionError(f"recipe {name} not found")
+        rest = text[match.start():]
+        end = re.search(r"(?m)^\n(?=\S)", rest)
+        return rest[:end.start() + 1] if end else rest
+
+    def test_the_build_refuses_store_gmail_without_its_secret_before_building(self):
+        body = self.recipe("play-bundle")
+        self.assertIn("play_bundle_guard.py gmail-env", body)
+        # before the build itself
+        self.assertLess(body.index("play_bundle_guard.py gmail-env"), body.index("nsh package"))
+
+    def test_the_strict_check_runs_inside_the_container_on_linux(self):
+        body = self.recipe("play-bundle")
+        strict = body.index("build-line.sh --strict")
+        # the wrapper path answers for the cargo the build uses, not the host's
+        self.assertIn('"${NSH_RUN[@]}" bash -c', body)
+        inside = body.index('"${NSH_RUN[@]}" bash -c')
+        self.assertLess(inside, strict)
+
+    def test_a_target_dir_the_container_cannot_see_is_refused(self):
+        body = self.recipe("play-bundle")
+        self.assertIn("play_bundle_guard.py target-dir", body)
+        self.assertLess(body.index("play_bundle_guard.py target-dir"), body.index("nsh package"))
+
+    def test_a_refused_bundle_is_moved_aside_and_the_recipe_fails(self):
+        body = self.recipe("play-bundle")
+        self.assertIn('-refused.aab', body)
+        check = body.index("android_bundle.py check")
+        move = body.index('mv -f "$AAB"')
+        self.assertLess(check, move)
+        # play-sign never picks a moved-aside bundle
+        sign = self.recipe("play-sign")
+        self.assertIn("grep -v -- '-refused", sign)
+
+    def test_play_sign_proves_the_check_before_signing(self):
+        sign = self.recipe("play-sign")
+        guard = sign.index("play_sign_guard.py")
+        jarsigner = sign.index("jarsigner")
+        self.assertLess(guard, jarsigner)
+
+
+class NshRunDeclarationTests(unittest.TestCase):
+    def test_every_recipe_that_expands_nsh_run_declares_it_first(self):
+        # set -u makes an expansion of an undeclared array abort the recipe at startup; the strict-check branch
+        # once landed in recipes that never select a wrapper (nsh-test, nsh-agent-check, nsh-shots) and killed them.
+        text = (Path(__file__).resolve().parents[2] / "justfile").read_text(encoding="utf-8")
+        recipes = re.split(r"(?m)^(?=\S)", text)
+        offenders = []
+        for chunk in recipes:
+            header = chunk.split("\n", 1)[0]
+            if not re.match(r"^[a-z][a-z0-9_-]*(:| )", header):
+                continue
+            body = chunk[chunk.index("\n"):] if "\n" in chunk else ""
+            for m in re.finditer(r"\$\{?#?NSH_RUN", body):
+                line_start = body.rindex("\n", 0, m.start()) + 1
+                line_end = body.index("\n", m.start()) if "\n" in body[m.start():] else len(body)
+                line = body[line_start:line_end]
+                # expansions guarded by the +form are safe with set -u; declarations are assignments
+                if "+\"" in line or "NSH_RUN=()" in line or "NSH_RUN=(" in line or "declare" in line:
+                    continue
+                before = body[:m.start()]
+                if "NSH_RUN=()" not in before and not re.search(r"NSH_RUN=\(", before):
+                    offenders.append(f"{header.split()[0].rstrip(':')}: {line.strip()[:80]}")
+        self.assertEqual(offenders, [])
+
+
 class DotenvReportTests(unittest.TestCase):
     def test_names_only_and_the_google_client_only_with_store_gmail(self):
         with tempfile.TemporaryDirectory() as tmp:

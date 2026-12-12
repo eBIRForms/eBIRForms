@@ -474,7 +474,6 @@ fn env_flag_disabled(name: &str) -> bool {
 /// The signed-in Buwiz account is the app-store reviewers' practice login.
 /// The account layer keeps it in step with sign-in, launch and sign-out.
 static PRACTICE_ACCOUNT: AtomicBool = AtomicBool::new(false);
-
 /// Mark the signed-in account as a practice account (`false` when signed out).
 pub fn set_practice_account(on: bool) {
     PRACTICE_ACCOUNT.store(on, Ordering::SeqCst);
@@ -483,6 +482,9 @@ pub fn set_practice_account(on: bool) {
 /// A practice account never sends to BIR: every send is a dry run.
 pub fn practice_account() -> bool {
     PRACTICE_ACCOUNT.load(Ordering::SeqCst)
+        || crate::account_session::SEND_CONTEXT
+            .try_with(|context| context.practice)
+            .unwrap_or(false)
 }
 
 /// Dry run from the environment, or from the Dev Mode panel (debug builds

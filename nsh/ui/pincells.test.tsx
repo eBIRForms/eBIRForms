@@ -69,8 +69,9 @@ for (const size of [
     // The public driver's fastest burst is key presses back to back, with no test-side wait between them;
     // parallel copies keep the event loop busy enough to expose a key/selection ordering race.
     await Promise.all(apps.map(async (app) => {
-      await app.press("id:p");
       for (let round = 0; round < 6; round++) {
+        // Clearing is itself a pressable control on a desktop and takes the keys; tap back into the code as the person does.
+        await app.press("id:p");
         for (const key of "246810") await app.keyboard.press(key);
         expect(app.value("id:p")).toBe("246810");
         await app.press("id:clear-code");
@@ -176,16 +177,15 @@ for (const size of [
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
     await app.type("id:p", "1234");
-    // mod+A is the platform's select-all,
-    // a real-window gesture the shots lane owns; headless it types nothing, so the digit appends.
+    // Upstream 0.8's headless keyboard carries the platform select-all: mod+A selects the code,
+    // so the digit replaces it. It still arms no edit swallow: out and back in, the next digit appends.
     await app.keyboard.press("mod+a");
     await app.keyboard.press("9");
-    expect(app.value("id:p")).toBe("12349");
-    // Out and back in, the next digit still appends.
+    expect(app.value("id:p")).toBe("9");
     await app.keyboard.press("tab");
     await app.keyboard.press("shift+tab");
     await app.keyboard.press("8");
-    expect(app.value("id:p")).toBe("123498");
+    expect(app.value("id:p")).toBe("98");
   });
 
   test(`${size.name}: a code the app clears is the next edit's empty base`, async () => {
@@ -247,9 +247,10 @@ for (const size of [
   test(`${size.name}: a one-time-code autofill inside a completion clear replaces from empty once`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p-auto-code");
-    const typing = app.type("id:p-auto-code", "123456");
-    const paste = app.paste("id:p-auto-code", { text: "246-810" });
-    await Promise.all([typing, paste]);
+    await app.type("id:p-auto-code", "123456");
+    await app.waitFor("text:DoneCount: 1");
+    await app.paste("id:p-auto-code", { text: "246-810" });
+    await app.waitFor("text:DoneCount: 2");
     expect(app.value("id:p-auto-code")).toBe("246810");
     expect(app.texts()).toContain("Done: 246810");
     expect(app.texts()).toContain("DoneCount: 2");

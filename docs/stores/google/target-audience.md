@@ -1,0 +1,20 @@
+# Google Play target-audience answers for 1.0.0
+
+Play Console asks who the app is for and, for child-directed or mixed audiences, the Families-policy questions. eBIRForms is a business tax-filing application for adults preparing Philippine BIR returns; nothing in it is directed at children. The live form in Play Console is the authority. Where the repository cannot prove an answer the row says UNPROVEN and what would prove it; nothing here guesses a legal answer.
+
+## Factual answers
+
+| Question | Answer for eBIRForms | Basis |
+|---|---|---|
+| Target age groups | Adults only (the highest age band the form offers, typically 18 and over) | The app prepares and files business tax returns; every screen is forms, validation, filing status, calendar and account/settings: `nsh/screens/`. Nothing is designed for children: no child-oriented artwork, characters, games or simple-user content exists anywhere in the repository. |
+| Is the app designed for children, or for children and adults (mixed)? | No | Same basis: the content is tax preparation and filing; the listing (`docs/stores/google/listing.md`) speaks only of returns, filings and deadlines. |
+| Families-policy follow-ups (child-directed ads, child data, child content) | Not applicable — they appear only when a child audience is selected | Follows from the row above. UNPROVEN phrasing: if the live form asks a mixed-audience question anyway, answer factually that no content targets children and confirm the saved page reads back that way. |
+| Store presence / appeal to children check | Nothing child-appealing in the listing | The listing text is `docs/stores/google/listing.md` — forms, deadlines and filing only; the screenshots are the app's own business screens (`agent-recipes/e2e/store-*`). |
+| Data practices for the audience questions | Consistent with the data-safety sheet | `docs/stores/google/data-safety.md`: tax data is collected for filing; no advertising, no analytics, no sale. |
+
+## Owner confirmations
+
+- OWNER: the legal statement that the app is not child-directed under Google's Families policy is the owner's attestation in Play Console; the repository can only show that nothing child-directed exists in the product, not certify a legal classification.
+- OWNER: if any Buwiz account or billing relationship exists outside the app, confirm how Play's financial-features questions apply to it.
+
+Do not paste this file wholesale into Play Console. Answer the exact live questions, save the page, reload it, and read the answers back as issue #560 requires.

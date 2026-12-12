@@ -73,7 +73,7 @@ $env:BUWIZ_ANDROID_DEV = '1'
 $env:BUWIZ_ANDROID_DEV_ENV = 'EBIR_TEST_ENV=1;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1'
 # Each runtime must be the copy setup-android-windows.ps1 made at the NSH pin (nsh-ref beside classes.dex), never a link:
 # otherwise every run tests another NSH than the one CI tested.
-$pin = (Select-String -Path "$repo\.github\workflows\nsh.yml" -Pattern '^\s*NSH_PINNED_REF:\s*(\S+)' | Select-Object -First 1).Matches[0].Groups[1].Value
+$pin = (& python "$repo\scripts\kit_pins.py" get kit_ref 2>$null | Select-Object -First 1)
 foreach ($built in 'bin-dev', 'bin') {
     $dir = "$tools\android\$built"
     $item = Get-Item $dir -ErrorAction SilentlyContinue

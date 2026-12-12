@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "name": "client-pin-client-logout-ios",
+ "params": [],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "nb-avatar",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "nb-menu-logout",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "nb-menu-logout"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "sign-in",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s6",
+   "op": "wait_until",
+   "target": "auth-owner-pin-return",
+   "timeout_ms": 10000
+  }
+ ]
+}

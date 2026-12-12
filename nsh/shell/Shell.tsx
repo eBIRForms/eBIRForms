@@ -298,7 +298,9 @@ export function Shell(props: ShellProps) {
   void refreshTins(0);
   let tinWasFocused = untracked(() => focusedWindow() !== null);
   let tinWasActive = untracked(() => lifecycle() === "active");
-  let lastFocusRead = 0;
+  // The startup read above is already fresh when the first window-focus notification arrives;
+  // upstream 0.8 reports that initial focus where the old kit did not.
+  let lastFocusRead = Date.now();
   effect(() => {
     const focused = focusedWindow() !== null;
     // Phones have no window focus: the return there is the lifecycle coming back to active, as clock.ts reads it.

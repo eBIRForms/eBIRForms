@@ -1,0 +1,12 @@
+# Store opener, desktop: New return > 2551Q in the seed's exact quarter of the seed's exact year (the default period
+# follows the calendar, the seeded gross is Q4 $year). Asserts the opened return's identity before any picture.
+click sb-new
+wait_until new-return-2551Q --timeout-ms 5000
+click new-return-2551Q
+wait_until new-return-period-trigger --timeout-ms 5000
+click new-return-period-trigger
+wait_until new-return-period-opt-$quarter --timeout-ms 5000
+click new-return-period-opt-$quarter
+click new-return-open
+wait_until form-page --timeout-ms 20000 --screenshot
+assert fp-frm2551Qv2018:qtr_$quarter checked=true

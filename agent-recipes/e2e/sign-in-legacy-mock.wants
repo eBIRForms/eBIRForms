@@ -1,0 +1,8 @@
+# Sign in through the loopback mock account server, stopping when the account sign-in is complete.
+# The locked pre-rooms page is driven by the following non-sign-in recipe.
+click gate-start-continue
+wait_until gate-email --timeout-ms 5000
+type gate-email $account_a
+click gate-continue
+wait_until gate-code-boxes --timeout-ms 20000
+type gate-code-boxes $code_1

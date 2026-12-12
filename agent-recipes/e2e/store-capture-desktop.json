@@ -4,11 +4,20 @@
  "app": "bir-shell",
  "steps": [
   {
+   "id": "form-clear-pager",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 5000
+  },
+  {
    "id": "shot-form-filled",
    "op": "wait_until",
    "target": "form-page",
    "timeout_ms": 10000,
-   "screenshot": true
+   "screenshot": true,
+   "needs": [
+    "form-clear-pager"
+   ]
   },
   {
    "id": "s4",
@@ -20,13 +29,101 @@
    ]
   },
   {
+   "id": "expand2",
+   "op": "click",
+   "target": "fp-part-2-toggle",
+   "needs": [
+    "s4"
+   ]
+  },
+  {
+   "id": "s4b",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt16",
+   "timeout_ms": 10000,
+   "needs": [
+    "expand2"
+   ]
+  },
+  {
+   "id": "s4c",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 540,
+   "needs": [
+    "s4b"
+   ]
+  },
+  {
+   "id": "gross-seeded",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt14",
+   "needs": [
+    "s4c"
+   ],
+   "name": "$total_tax_shown"
+  },
+  {
    "id": "shot-totals",
    "op": "wait_until",
    "target": "fp-frm2551Qv2018:txt15",
    "timeout_ms": 5000,
    "screenshot": true,
    "needs": [
-    "s4"
+    "gross-seeded"
+   ]
+  },
+  {
+   "id": "print-open",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "shot-totals"
+   ]
+  },
+  {
+   "id": "print-window-shown",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "print-open"
+   ]
+  },
+  {
+   "id": "print-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 10000,
+   "needs": [
+    "print-window-shown"
+   ]
+  },
+  {
+   "id": "print-sheet-shown",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "print-no-toast"
+   ]
+  },
+  {
+   "id": "shot-print",
+   "op": "screenshot",
+   "path": "print-preview.png",
+   "target": "print-window",
+   "needs": [
+    "print-sheet-shown"
+   ]
+  },
+  {
+   "id": "print-close",
+   "op": "click",
+   "target": "nav-home",
+   "needs": [
+    "shot-print"
    ]
   },
   {
@@ -34,7 +131,7 @@
    "op": "click",
    "target": "nav-home",
    "needs": [
-    "shot-totals"
+    "print-close"
    ]
   },
   {
@@ -86,7 +183,7 @@
    "id": "p3",
    "op": "set_value",
    "target": "palette-input",
-   "value": "STORE",
+   "value": "$name",
    "needs": [
     "p2"
    ]
@@ -179,5 +276,9 @@
     "set5"
    ]
   }
+ ],
+ "params": [
+  "name",
+  "total_tax_shown"
  ]
 }

@@ -2,7 +2,8 @@
 // Every action goes through the frame's own API (shell/app.ts): navigation, the layers, the theme; none reaches into a screen.
 import { openUrl, platform, signal, untracked } from "nsh";
 import type { CloseReason } from "nsh/desktop";
-import { Application, Tray, Window } from "nsh/desktop";
+import { Application, Window } from "nsh/desktop";
+import { Tray as GlobalMenuTray } from "nsh-global-menu";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app } from "../app";
@@ -43,10 +44,10 @@ export function windowShown(): void {
   setDockIcon(true);
 }
 
-/** A tray icon shows, so a window hidden to it can come back (nsh/desktop Tray.available(): always on macOS and Windows; on Linux
- * while a panel hosts tray icons, which GNOME without the AppIndicator extension does not). Reactive. */
+/** A tray icon shows, so a window hidden to it can come back: always on macOS and Windows; on Linux while a panel hosts
+ * tray icons, which GNOME without the AppIndicator extension does not (`nsh-global-menu`'s StatusNotifier host query). */
 export function trayShows(): boolean {
-  return Tray.available();
+  return platform.os !== "linux" || GlobalMenuTray.available();
 }
 
 /** Brings the window back and gives it the keyboard (tray Show, the hotkey, a second launch); on macOS the Dock icon first. */

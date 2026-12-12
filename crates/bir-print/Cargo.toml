@@ -1,6 +1,6 @@
 [package]
 name = "bir-print"
-version = "0.2.1"
+version = "1.0.1"
 edition = "2021"
 license.workspace = true
 description = "eBIRForms print and frozen-HTML rendering."
@@ -15,7 +15,7 @@ name = "verify_certification_pdf"
 path = "src/bin/verify_certification_pdf.rs"
 
 [dependencies]
-bir-core = { path = "../bir-core", version = "0.2.1", default-features = false }
+bir-core = { path = "../bir-core", version = "1.0.1", default-features = false }
 tempfile = "3.27.0"
 serde.workspace = true
 serde_json.workspace = true
@@ -29,5 +29,5 @@ windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Storage
 
 [dev-dependencies]
 # Tests keep out of the real data folder and keychain (bir-core's test-build rule).
-bir-core = { path = "../bir-core", version = "0.2.1", default-features = false, features = ["test-support"] }
+bir-core = { path = "../bir-core", version = "1.0.1", default-features = false, features = ["test-support"] }
 sha2 = "0.10"

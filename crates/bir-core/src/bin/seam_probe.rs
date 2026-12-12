@@ -51,6 +51,7 @@ fn main() {
             offline: false,
             practice: false,
             last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
         },
     );
     println!(

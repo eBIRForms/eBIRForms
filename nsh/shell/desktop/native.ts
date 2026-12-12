@@ -25,6 +25,11 @@ export function poll(): DesktopPoll {
   return Desktop.poll();
 }
 
+/** Starts the Windows session-lock watch, once, on the main thread. Call it where a reactive runtime is entered (the desktop host's mount): the 250 ms poll has none. Does nothing off Windows. */
+export function startSessionWatch(): void {
+  Desktop.startSessionWatch();
+}
+
 /** Says what the updater is doing: bir.update_status() answers it. */
 export function publishUpdate(report: UpdateReport): void {
   Desktop.publishUpdate({ configured: report.configured, phase: report.phase, version: report.version, message: report.message });

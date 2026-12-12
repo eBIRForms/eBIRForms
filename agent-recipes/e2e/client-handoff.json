@@ -43,7 +43,8 @@
     }
    },
    "linux": "sign-up-linux.wants",
-   "macos": "sign-up-macos.wants"
+   "macos": "sign-up-macos.wants",
+   "windows": "sign-up-windows.wants"
   },
   {
    "name": "client-second-profile",
@@ -52,16 +53,18 @@
    "file": "client-second-profile.json"
   },
   {
-   "name": "linux-enable-client-handoff",
+   "name": "enable-client-handoff",
    "required": true,
    "linux": "linux-enable-client-handoff.json",
-   "macos": "macos-enable-client-handoff.json"
+   "macos": "macos-enable-client-handoff.json",
+   "windows": "windows-enable-client-handoff.json"
   },
   {
-   "name": "linux-client-sign-in-open",
+   "name": "client-sign-in-open",
    "required": true,
-   "linux": "linux-client-sign-in-open.json",
-   "macos": "macos-client-sign-in-open.json"
+   "linux": "client-sign-in-open.json",
+   "macos": "macos-client-sign-in-open.json",
+   "windows": "windows-client-sign-in-open.json"
   },
   {
    "name": "client-sign-in-back",
@@ -70,21 +73,22 @@
    "file": "client-sign-in-back.json"
   },
   {
-   "name": "linux-client-sign-in-submit",
+   "name": "client-sign-in-submit",
    "required": true,
    "sign_in": true,
-   "file": "linux-client-sign-in-submit.json"
+   "file": "client-sign-in-submit.json"
   },
   {
-   "name": "linux-client-scope-proof",
+   "name": "client-scope-proof",
    "required": true,
-   "file": "linux-client-scope-proof.json"
+   "file": "client-scope-proof.json"
   },
   {
-   "name": "linux-owner-return",
+   "name": "owner-return",
    "required": true,
    "linux": "linux-owner-return.json",
-   "macos": "macos-owner-return.json"
+   "macos": "macos-owner-return.json",
+   "windows": "windows-owner-return.json"
   }
  ]
 }

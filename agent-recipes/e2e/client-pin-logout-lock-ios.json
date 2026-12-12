@@ -1,0 +1,28 @@
+{
+ "steps": [
+  {
+   "op": "click",
+   "target": "nb-avatar",
+   "id": "s1"
+  },
+  {
+   "op": "wait_until",
+   "target": "nb-menu-logout",
+   "timeout_ms": 5000,
+   "id": "s2"
+  },
+  {
+   "op": "click",
+   "target": "nb-menu-logout",
+   "id": "s3"
+  },
+  {
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 5000,
+   "id": "s4"
+  }
+ ],
+ "v": 1,
+ "name": "client-pin-logout-lock-ios"
+}

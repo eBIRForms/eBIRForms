@@ -54,9 +54,14 @@
    "name": "tax-year",
    "file": "tax-year.wants",
    "linux": "tax-year-narrow.wants",
-   "android": "tax-year-android.json",
    "required": true,
    "phone": "tax-year-narrow.wants"
+  },
+  {
+   "name": "profile-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "queue-send",

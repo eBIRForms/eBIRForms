@@ -1,0 +1,7 @@
+# From the practice account's first-run setup, use the app's real lock shortcut and prove the same owner PIN unlocks it again.
+wait_until setup-solo --timeout-ms 20000
+keybinding --id "$lock_key" --scope focused
+wait_until owner-lock-page --timeout-ms 10000 --screenshot
+assert owner-lock-pin --visible
+type owner-lock-pin $owner_pin
+wait_until setup-solo --timeout-ms 20000 --screenshot

@@ -24,9 +24,8 @@
 E-BIRForms is an offline-first desktop app to prepare, validate, print and
 submit Philippine BIR returns. It is a native app: a Rust back end and screens
 built on NSH (Native Shell). It covers 43 eBIRForms 7.9.6.2.1 forms.
-In this version Queue is refused — pressing it says the return cannot be
-sent to the BIR yet and keeps it a draft; a return queued by an older
-version stays queued (see "Sending is switched off" below). Profiles, TINs and
+Queue files through Buwiz; a practice account is refused before the return is
+sealed or uploaded (see "Sending goes through Buwiz" below). Profiles, TINs and
 drafts stay in a SQLite database on your own machine. The app does not encrypt
 that file; see [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
@@ -121,29 +120,26 @@ form. Pick a form and a period to open its editor.
 totals are computed for you.
 
 **Validate, print, queue.** The editor header has
-`[Print preview] [Check] [Queue]`. Check validates the return. In this
-version Queue refuses — it says the return cannot be sent to the BIR yet
-and keeps it a draft. After an amendment
-the header shows the amendment state instead.
+`[Print preview] [Check] [Queue]`. Check validates the return. Queue starts
+filing it through Buwiz. After an amendment the header shows the amendment
+state instead.
 
 **Statuses.** A return moves through Draft, Queued, Submitted, Confirmed and
-Paid. In this version Queue refuses, so returns stay Draft; a return an
-older version queued keeps its Queued status. When BIR receipt emails
-arrive in the
-inbox you configured, the status moves to Confirmed and then to Paid. A
-submitted return is read-only.
+Paid. When BIR receipt emails arrive in the inbox you configured, the status
+moves to Confirmed. A submitted return is read-only.
 
 **Sending goes through Buwiz.** When you queue a return, the app sends it to
 the BIR through Buwiz's server: the return is sealed for that server on your
 computer, the BIR's own servers are reached from your computer, and the app
 keeps Buwiz's signed receipt. It needs your Buwiz sign-in and a TIN that is
 approved on your Buwiz account; a return for any other TIN comes back to Draft
-with the reason. A return queued by an earlier version is not sent: it goes
-back to Draft once, to be checked and queued again. To simulate a submission,
-start the app with `BIR_SFTP_DRY_RUN=1`; nothing is sent. Debug builds are dry
-by default, and never send through Buwiz's production server. The code that
-files with the BIR itself is compiled only with bir-core's `direct-bir` cargo
-feature, which no build that ships enables.
+with the reason. A return queued by an earlier version is not sent
+automatically. An unclaimed one goes back to Draft once, to be checked and
+queued again; a claimed one stays Queued because its outcome is unknown. To
+simulate a submission, start the app with `BIR_SFTP_DRY_RUN=1`; nothing is
+sent. Debug builds are dry by default, and never send through Buwiz's
+production server. The code that files with the BIR itself is compiled only
+with bir-core's `direct-bir` cargo feature, which no build that ships enables.
 
 **Revert to Draft as an amendment.** Queued, Submitted and Confirmed returns
 can be reverted to Draft. Paid returns cannot. Reverting a Submitted or

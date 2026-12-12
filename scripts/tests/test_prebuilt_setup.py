@@ -103,7 +103,7 @@ function Get-FileHash {
     [CmdletBinding()]
     param([string]$LiteralPath, [string]$Algorithm)
     $name = Split-Path -Leaf $LiteralPath
-    if (($name -like 'gpui-agent-cli-*') -or ($name -like 'impeccable-*')) {
+    if (($name -like 'gpui-agent-cli-*') -or ($name -like 'impeccable-*') -or ($name -like 'just-*')) {
         return [pscustomobject]@{ Hash = $env:FAKE_PS_ARCHIVE_HASH }
     }
     $sha256 = [System.Security.Cryptography.SHA256]::Create()
@@ -276,7 +276,7 @@ else
 fi
 if [ -n "${FAKE_HASH_OUTPUT:-}" ]; then
     case "$(basename "$file")" in
-        gpui-agent-cli-*|impeccable-*|cargo-binstall-*)
+        gpui-agent-cli-*|impeccable-*|just-*|cargo-binstall-*)
             printf '%s  %s\n' "$FAKE_HASH_OUTPUT" "$file"
             exit 0
             ;;
@@ -401,6 +401,45 @@ class PrebuiltShellTests(unittest.TestCase):
         )
         self.assertEqual(data["bin_contents"]["gpui-agent"], b"prebuilt binary payload")
 
+    def test_just_direct_download_uses_the_unprefixed_release_tag(self):
+        version = read_pin("JUST_VERSION")
+        pin = read_pin("JUST_SHA256_x86_64_unknown_linux_musl")
+        with FakeToolchain(archive_paths=("just",)) as fake:
+            data = run_bash_helper(
+                fake,
+                f"install_pinned_prebuilt_tool just {version}\n",
+                {"FAKE_HASH_OUTPUT": pin},
+            )
+        self.assertEqual(data["result"].returncode, 0, data["output"])
+        self.assertNotIn("cargo ", data["log"])
+        archive = f"just-{version}-x86_64-unknown-linux-musl.tar.gz"
+        self.assertIn(
+            f"https://github.com/casey/just/releases/download/{version}/{archive}",
+            data["log"],
+        )
+        digest = sha256_bytes(b"prebuilt binary payload")
+        self.assertEqual(
+            data["stamps"][".just.buwiz-installed"].splitlines(),
+            [version, "prebuilt", digest],
+        )
+        self.assertEqual(data["bin_contents"]["just"], b"prebuilt binary payload")
+
+    def test_strict_prebuilt_digest_mismatch_fails_without_calling_cargo(self):
+        with FakeToolchain() as fake:
+            data = run_bash_helper(
+                fake,
+                f"install_pinned_prebuilt_tool gpui-agent-cli {CLI}\n",
+                {"FAKE_HASH_OUTPUT": "0" * 64},
+            )
+        self.assertNotEqual(data["result"].returncode, 0, data["output"])
+        self.assertIn("digest", data["output"])
+        self.assertIn("no source fallback", data["output"])
+        self.assertEqual(
+            [line for line in data["log"].splitlines() if line.startswith("cargo [install]")],
+            [],
+        )
+        self.assertEqual(data["tmp_entries"], [])
+
     def test_digest_mismatch_builds_from_source_once_and_leaves_no_downloads(self):
         with FakeToolchain() as fake:
             data = run_bash_helper(
@@ -497,15 +536,15 @@ class PrebuiltShellTests(unittest.TestCase):
 
     def test_a_crate_outside_the_table_never_downloads(self):
         with FakeToolchain() as fake:
-            data = run_bash_helper(fake, "install_pinned_tool just 1.45.0\n")
+            data = run_bash_helper(fake, "install_pinned_tool cargo-audit 0.22.1\n")
         self.assertEqual(data["result"].returncode, 0, data["output"])
         self.assertNotIn("curl ", data["log"])
         self.assertEqual(
             [line for line in data["log"].splitlines() if line.startswith("cargo ")],
-            ["cargo [install] [just] [--version] [=1.45.0]"],
+            ["cargo [install] [cargo-audit] [--version] [=0.22.1]"],
         )
         self.assertEqual(
-            data["stamps"][".just.buwiz-installed"].splitlines()[1],
+            data["stamps"][".cargo-audit.buwiz-installed"].splitlines()[1],
             "source",
         )
 
@@ -688,6 +727,11 @@ class PrebuiltPinTests(unittest.TestCase):
                 "x86_64-pc-windows-msvc",
                 "aarch64-pc-windows-msvc",
             },
+            "just": {
+                "aarch64-apple-darwin",
+                "x86_64-unknown-linux-musl",
+                "x86_64-pc-windows-msvc",
+            },
         }
         actual_targets = {
             tool: set(targets) for tool, targets in powershell_target_table().items()
@@ -708,12 +752,12 @@ class PrebuiltPinTests(unittest.TestCase):
             key = line.split("=", 1)[0]
             if key in sha_for_keys:
                 continue
-            if re.match(r"^(GPUI_AGENT_CLI|IMPECCABLE)_SHA256_", key):
+            if re.match(r"^(GPUI_AGENT_CLI|IMPECCABLE|JUST)_SHA256_", key):
                 actual_keys.add(key)
         self.assertEqual(actual_keys, expected_keys)
 
     def test_sha256_for_tracks_each_tool_version_pin(self):
-        for tool in ("gpui-agent-cli", "impeccable"):
+        for tool in ("gpui-agent-cli", "impeccable", "just"):
             prefix = tool_pin_prefix(tool)
             self.assertEqual(
                 read_pin(f"{prefix}_SHA256_FOR"),
@@ -839,6 +883,39 @@ class PrebuiltPowerShellRunTests(unittest.TestCase):
             [CLI, "prebuilt", digest],
         )
 
+    def test_just_strict_download_uses_the_unprefixed_release_tag(self):
+        version = read_pin("JUST_VERSION")
+        pin = read_pin("JUST_SHA256_x86_64_pc_windows_msvc")
+        with FakeToolchain(archive_paths=("just.exe",)) as fake:
+            data = run_pwsh_helper(
+                fake,
+                pwsh_archive_hash_override()
+                + f"$env:FAKE_PS_ARCHIVE_HASH = '{pin}'\n"
+                + f"$out = @(Install-PinnedPrebuiltTool 'just' '{version}')\n"
+                "'VALUE:' + $out[0]\n",
+            )
+        self.assertEqual(data["result"].returncode, 0, data["output"])
+        self.assertIn("VALUE:True", data["stdout"], data["output"])
+        archive = f"just-{version}-x86_64-pc-windows-msvc.zip"
+        self.assertIn(
+            f"https://github.com/casey/just/releases/download/{version}/{archive}",
+            data["log"],
+        )
+        self.assertNotIn("cargo [install]", data["log"])
+        self.assertIn("just.exe", data["bin_contents"])
+
+    def test_strict_digest_mismatch_returns_false_without_calling_cargo(self):
+        with FakeToolchain(archive_paths=("gpui-agent-cli/gpui-agent.exe",)) as fake:
+            data = run_pwsh_helper(
+                fake,
+                f"$out = @(Install-PinnedPrebuiltTool 'gpui-agent-cli' '{CLI}')\n"
+                "'VALUE:' + $out[0]\n",
+            )
+        self.assertEqual(data["result"].returncode, 0, data["output"])
+        self.assertIn("VALUE:False", data["stdout"], data["output"])
+        self.assertIn("no source fallback", data["output"])
+        self.assertNotIn("cargo [install]", data["log"])
+
     def test_digest_mismatch_falls_back_to_source_and_returns_boolean(self):
         with FakeToolchain(archive_paths=("gpui-agent-cli/gpui-agent.exe",)) as fake:
             data = run_pwsh_helper(
@@ -953,6 +1030,9 @@ class UpdatePrebuiltPinsTests(unittest.TestCase):
     def asset_name(tool, target, version):
         if tool == "gpui-agent-cli":
             return f"gpui-agent-cli-{target}-v{version}.tgz"
+        if tool == "just":
+            suffix = "zip" if target.endswith("-pc-windows-msvc") else "tar.gz"
+            return f"just-{version}-{target}.{suffix}"
         if target.endswith("-pc-windows-msvc"):
             return f"impeccable-{target}-v{version}.zip"
         return f"impeccable-{target}-v{version}.tar.gz"
@@ -983,6 +1063,9 @@ class UpdatePrebuiltPinsTests(unittest.TestCase):
             pin_file = scripts / "impeccable.pin"
             shutil.copyfile(UPDATE_PINS, script)
             shutil.copyfile(PIN_FILE, pin_file)
+            nsh_dir = root / "nsh"
+            nsh_dir.mkdir()
+            shutil.copyfile(ROOT / "nsh" / "kit-pins.toml", nsh_dir / "kit-pins.toml")
             payload_file = root / "release.json"
             payload_file.write_text(json.dumps(payload))
             fakebin = root / "fakebin"
@@ -1025,6 +1108,8 @@ cat "$FAKE_GH_PAYLOAD"
                 gh_log.read_text(),
             )
             self.assertEqual(read_pin("GPUI_AGENT_CLI_VERSION", pin_file), version)
+            kit_text = (pin_file.parents[1] / "nsh" / "kit-pins.toml").read_text()
+            self.assertIn(f'gpui_agent_version = "{version}"', kit_text)
             self.assertEqual(read_pin("GPUI_AGENT_CLI_SHA256_FOR", pin_file), version)
             for target in self.TARGETS["gpui-agent-cli"]:
                 key = digest_pin_key("gpui-agent-cli", target)
@@ -1039,6 +1124,29 @@ cat "$FAKE_GH_PAYLOAD"
                     key,
                 )
             self.assertEqual(read_pin("IMPECCABLE_VERSION", pin_file), read_pin("IMPECCABLE_VERSION"))
+
+    def test_just_update_uses_the_unprefixed_tag_and_release_archive_names(self):
+        version = "1.45.1"
+        payload = self.release_payload("just", version)
+        with self.copied_update_tree(payload) as (script, pin_file, gh_log, env):
+            result = self.run_update(script, env, "just", version)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertIn(
+                f"repos/casey/just/releases/tags/{version}",
+                gh_log.read_text(),
+            )
+            self.assertNotIn(
+                f"repos/casey/just/releases/tags/v{version}",
+                gh_log.read_text(),
+            )
+            self.assertEqual(read_pin("JUST_VERSION", pin_file), version)
+            self.assertEqual(read_pin("JUST_SHA256_FOR", pin_file), version)
+            for target in self.TARGETS["just"]:
+                self.assertEqual(
+                    read_pin(digest_pin_key("just", target), pin_file),
+                    sha256_bytes(f"just-{target}-{version}".encode()),
+                    target,
+                )
 
     def test_impeccable_update_uses_the_release_archive_names_for_every_target(self):
         version = "0.2.2"

@@ -66,17 +66,16 @@ jobs:
           path: buwiz-forms
           persist-credentials: false
 
-      - name: Read the NSH pin
+      - name: Read the kit pins
         id: pin
-        run: |
-          $pin = Select-String -Path .github/workflows/nsh.yml -Pattern '^\s*NSH_PINNED_REF:\s*([a-f0-9]{40})\s*$'
-          if (@($pin).Count -ne 1) { throw 'Expected one NSH_PINNED_REF in nsh.yml' }
-          "ref=$($pin.Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
 
       - uses: actions/checkout@v4
         with:
-          repository: hexuria/nsh
-          ref: ${{ steps.pin.outputs.ref }}
+          repository: ${{ steps.pin.outputs.kit_repository }}
+          ref: ${{ steps.pin.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -127,7 +126,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.ref }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.kit_ref }}
 
       - name: Build the NSH CLI
         if: steps.nsh-cli.outputs.cache-hit != 'true'

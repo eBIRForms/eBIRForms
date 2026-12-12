@@ -11,7 +11,7 @@ there, but nobody has run it on that platform.
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
 | Profiles, tax form library, editors, Check, Save draft | ✓ | ✓ | ✓ |
-| Submission queue (in shipped builds Queue is refused — the return stays a draft; a return queued by an older version stays Queued) | ✓ | ✓ | ✓ |
+| Submission queue (Queue files through Buwiz; a practice account is refused before the return is sealed or uploaded) | ✓ | ✓ | ✓ |
 | Database storage (plain SQLite, not encrypted) | ✓ | ✓ | ✓ |
 | Account sign-in (Buwiz account, device flow in the browser) | ✓ | partial | ✓ |
 | Close button (X) and quit shortcut | ✓ | untested | ✓ |
@@ -25,7 +25,7 @@ there, but nobody has run it on that platform.
 | PIN or authenticator app lock | ✓ | ✓ | ✓ |
 | In-app notifications drawer and toasts | ✓ | ✓ | ✓ |
 | Background refresh when the database changes | ✓ | ✓ | ✓ |
-| Gmail connect for BIR receipt tracking (Settings → Account → Google; host opens the browser; only in a build given a Google client, none in 1.0.0) | ✓ | partial | ✓ |
+| Gmail Connect is not included in 1.0.0; receipt tracking uses a mail-provider app password. | n/a | n/a | n/a |
 | Keyboard shortcuts | ✓ | ✓ | ✓ |
 | Store builds never self-update (Mac App Store, Microsoft Store) | ✓ | ✓ | n/a |
 | Packaging | ✓ | untested | ✓ |
@@ -59,10 +59,10 @@ there, but nobody has run it on that platform.
 - Features whose code exists but which no screen offers were removed from
   this table: adding deadlines to a calendar (the .ics builder,
   `crates/bir-core/src/calendar_ics.rs`, is not called from `nsh/screens`
-  or `nsh/shell`), Google Calendar credentials storage, unlocking with the
-  OS (Touch ID / Windows Hello — `nsh/src/auth.rs` `os_authenticate` has no
-  caller), and printing an email receipt as PDF (the receipt code in
-  `crates/bir-core/src/email/` is not reached from a screen).
+  or `nsh/shell`), Google Calendar credentials storage, and printing an
+  email receipt as PDF (the receipt code in `crates/bir-core/src/email/` is
+  not reached from a screen). Unlocking with the OS owner proof is offered
+  where the platform and enrollment support it, with PIN fallback.
 
 ## Features that are the same everywhere
 
@@ -86,8 +86,8 @@ TypeScript code:
   the path, and [PRIVACY_POLICY.md](../PRIVACY_POLICY.md) for what is stored
   and sent.
 - **App lock.** A 4-digit PIN or an authenticator app (Settings → Account →
-  Security). OS unlock (Touch ID / Windows Hello) exists in
-  `nsh/src/auth.rs` but no screen calls it, so the app does not offer it.
+  Security). OS owner proof can unlock or permit the bounded PIN-reset proof
+  where offered; the PIN remains the fallback.
 - **Profile snapshot at save time.** A saved form keeps the profile data as
   it was when you saved. Changing the profile later does not change the
   saved form.
@@ -100,6 +100,6 @@ TypeScript code:
   the queue. No separate daemon is needed. In shipped builds it cannot
   send to the BIR itself.
 - **Receipt tracking.** Reading your inbox for BIR receipts moves returns
-  from Submitted to Confirmed and Paid.
+  from Submitted to Confirmed.
 - **Filters.** The library and calendar filter by period (Q1 to Q4,
   monthly, yearly) and by status.

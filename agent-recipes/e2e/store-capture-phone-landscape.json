@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "name": "store-capture-phone-landscape",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "home",
+   "op": "click",
+   "target": "tab-home"
+  },
+  {
+   "id": "quiet",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "exists": false,
+   "needs": [
+    "home"
+   ]
+  },
+  {
+   "id": "shot-home-landscape",
+   "op": "wait_until",
+   "target": "home-dashboard",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "quiet"
+   ]
+  }
+ ]
+}
