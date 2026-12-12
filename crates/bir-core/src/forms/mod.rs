@@ -433,6 +433,14 @@ impl FormDraft {
     }
 }
 
+/// `true` when the form is a certificate or other document that is never
+/// filed with the BIR (2307): every filing entry point — queue, submit,
+/// cancel, claim, receipt, deadline — refuses it with
+/// [`form_2307::NEVER_FILED_REASON`].
+pub fn never_filed(form_code: &str) -> bool {
+    queueable::QueueableKind::from_form_code(form_code).is_some_and(|kind| kind.never_filed())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;

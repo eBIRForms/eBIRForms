@@ -202,20 +202,16 @@ fn form_debug_output_masks_invented_taxpayer_values() {
         assert_masked("Form1702ExDraft", &value);
     }
     {
-        let value = bir_core::forms::form_2307::Form2307Draft {
-            id: None,
-            payee_tin: TIN.to_string(),
-            payee_name: NAME.to_string(),
-            payor_tin: TIN.to_string(),
-            payor_name: NAME.to_string(),
-            issue_date: chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap(),
-            income_payments: vec![],
-            total_amount: 0.0,
-            total_tax_withheld: 0.0,
-            status: FilingStatus::Draft,
-            created_at: String::new(),
-            updated_at: String::new(),
-        };
+        let mut value = bir_core::forms::form_2307::Form2307Draft::new_blank();
+        value.tin = TIN.to_string();
+        value.payee_tin1 = TIN[..3].to_string();
+        value.payee_name = NAME.to_string();
+        value.payee_registered_address = "1 PAYEE ST".to_string();
+        value.payee_zip_code = "3513".to_string();
+        value.payee_foreign_address = "1 FOREIGN ST".to_string();
+        value.payor_name = NAME.to_string();
+        value.payor_registered_address = "2 PAYOR AVE".to_string();
+        value.payor_zip_code = "2200".to_string();
         assert_masked("Form2307Draft", &value);
     }
     {

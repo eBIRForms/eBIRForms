@@ -532,6 +532,11 @@ pub fn queue_failure_message(form_label: &str, error: &str) -> String {
 pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 'static {
     /// Short code used in `form_drafts.form_code`, e.g. `"2550Q"`.
     const FORM_CODE: &'static str;
+    /// `true` for a form that is never filed with the BIR at all (2307, a
+    /// certificate handed to the payee): every filing entry point refuses it
+    /// and the page shows no file/queue/submit control. The dispatch still
+    /// opens, fills, saves and prints it like every other form.
+    const NEVER_FILED: bool = false;
     /// Official form type in filenames and transport, e.g. `"2550Qv2024"`.
     const FORM_TYPE: &'static str;
     /// Rule-package id of the official layout, e.g. `"2550q-v2024"`.
@@ -850,6 +855,9 @@ pub enum QueueableKind {
     Form1701,
     Form1702MX,
     Form2550Q,
+    /// The certificate of creditable tax withheld at source joins the
+    /// open/save dispatch only; it is never filed (`NEVER_FILED`).
+    Form2307,
     #[cfg(test)]
     Test,
 }
@@ -898,6 +906,7 @@ impl QueueableKind {
         QueueableKind::Form1701,
         QueueableKind::Form1702MX,
         QueueableKind::Form2550Q,
+        QueueableKind::Form2307,
     ];
 
     fn candidates() -> impl Iterator<Item = QueueableKind> {
@@ -910,6 +919,13 @@ impl QueueableKind {
     /// `form_drafts.form_code`, e.g. `"2553"`.
     pub fn form_code(self) -> &'static str {
         crate::with_queueable_kind!(self, F => <F as QueueableForm>::FORM_CODE)
+    }
+
+    /// `true` when the form is never filed with the BIR (see
+    /// [`QueueableForm::NEVER_FILED`]), so queue, submit, cancel, claim,
+    /// receipt and deadline entry points must refuse it.
+    pub fn never_filed(self) -> bool {
+        crate::with_queueable_kind!(self, F => <F as QueueableForm>::NEVER_FILED)
     }
 
     /// Official form type in filenames and transport, e.g. `"2553"`.
@@ -1139,6 +1155,10 @@ macro_rules! with_queueable_kind {
             }
             $crate::forms::queueable::QueueableKind::Form2550Q => {
                 type $ty = $crate::forms::form_2550q::Form2550QDraft;
+                $body
+            }
+            $crate::forms::queueable::QueueableKind::Form2307 => {
+                type $ty = $crate::forms::form_2307::Form2307Draft;
                 $body
             }
         )

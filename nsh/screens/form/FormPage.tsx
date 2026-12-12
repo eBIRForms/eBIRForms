@@ -444,7 +444,9 @@ function Header(props: { s: FormSession; narrow: Accessor<boolean> }) {
               }
               onPress={() => s.check()}
             />
-            <AppButton testID="fp-queue" size="sm" icon="send" label="Queue" variant={formUi.reviewing() ? "primary" : undefined} disabled={h().loading || s.queueBusy()} onPress={() => s.queue()} />
+            <If when={!h().neverFiled}>
+              <AppButton testID="fp-queue" size="sm" icon="send" label="Queue" variant={formUi.reviewing() ? "primary" : undefined} disabled={h().loading || s.queueBusy()} onPress={() => s.queue()} />
+            </If>
           </If>
           <If when={h().status === "Queued" && !h().sample && !h().canResolve && !h().checkingSend}>
             <AppButton testID="fp-cancel-queue" size="sm" label="Cancel queue" onPress={() => s.cancelQueue()} />

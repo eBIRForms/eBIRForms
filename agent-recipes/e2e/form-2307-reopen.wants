@@ -1,0 +1,39 @@
+# 2307 fill-save-reopen proof, part 2: leave the form page for Filings, open the certificate again from the
+# returns list and read every filled group back. Empty means the edit never reached the database.
+wait_until frame --timeout-ms 20000
+click tab-filings
+wait_until filings-search --timeout-ms 8000
+click $ret_row
+wait_until form-page --timeout-ms 20000
+click fp-part-2-toggle
+wait_until fp-frm2307:txtPayeeTIN1 --timeout-ms 8000
+assert fp-frm2307:txtPayeeTIN1 value=$payee_tin1
+assert fp-frm2307:txtPayeeTIN2 value=$payee_tin2
+assert fp-frm2307:txtPayeeTIN3 value=$payee_tin3
+assert fp-frm2307:txtPayeeBranchCode value=$payee_branch
+assert fp-frm2307:txtPayeeName value=$payee_name --screenshot
+assert fp-frm2307:txtPayeeAddress value=$payee_address
+assert fp-frm2307:txtPayeeZip value=$payee_zip
+assert fp-frm2307:txtPayeeForeignAddress value=$payee_foreign
+click fp-part-4-toggle
+wait_until fp-frm2307:txtExpDesc1 --timeout-ms 8000
+assert fp-frm2307:txtExpDesc1 value=$exp_desc
+assert fp-frm2307:txtExpATC1 value=$exp_atc
+assert fp-frm2307:txtExpMonth11 value=$exp_m1_shown
+assert fp-frm2307:txtExpMonth21 value=$exp_m2_shown
+assert fp-frm2307:txtExpMonth31 value=$exp_m3_shown
+assert fp-frm2307:txtExpTax1 value=$exp_tax_shown --screenshot
+click fp-part-5-toggle
+wait_until fp-frm2307:txtBusDesc1 --timeout-ms 8000
+assert fp-frm2307:txtBusDesc1 value=$bus_desc
+assert fp-frm2307:txtBusATC1 value=$bus_atc
+assert fp-frm2307:txtBusMonth11 value=$bus_m1_shown
+assert fp-frm2307:txtBusTax1 value=$bus_tax_shown
+click fp-part-6-toggle
+wait_until fp-frm2307:txtPayorSignatoryName --timeout-ms 8000
+assert fp-frm2307:txtPayorSignatoryName value=$payor_sig_name
+assert fp-frm2307:txtPayorSignatoryTitle value=$payor_sig_title
+assert fp-frm2307:txtPayorSignatoryTIN value=$payor_sig_tin
+assert fp-frm2307:txtPayeeSignatoryName value=$payee_sig_name
+assert fp-frm2307:txtPayeeSignatoryTitle value=$payee_sig_title
+assert fp-frm2307:txtPayeeSignatoryTIN value=$payee_sig_tin --screenshot

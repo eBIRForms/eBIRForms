@@ -3246,6 +3246,11 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
     let form_code = arguments.string(1)?.to_owned();
     let year = arguments.integer(2)? as u16;
     let quarter = optional_quarter(arguments, 3)?;
+    if bir_core::forms::never_filed(&form_code) {
+        return Err(HostError::new(
+            bir_core::forms::form_2307::NEVER_FILED_REASON,
+        ));
+    }
     if !bir_core::forms::can_queue_for_submission(&form_code) {
         return Err(HostError::new(format!(
             "{form_code} cannot be queued for submission yet"
@@ -3345,6 +3350,11 @@ fn cancel_queued(arguments: &gpui_shell::HostArguments) -> HostResult {
     let form_code = arguments.string(1)?.to_owned();
     let year = arguments.integer(2)? as u16;
     let quarter = optional_quarter(arguments, 3)?;
+    if bir_core::forms::never_filed(&form_code) {
+        return Err(HostError::new(
+            bir_core::forms::form_2307::NEVER_FILED_REASON,
+        ));
+    }
     let cancelled = with_database(|db| {
         let result: Result<(), HostError> = (|| match form_code.as_str() {
             "2551Q" => crate::screen_form_module::out_of_line(|| {
@@ -6629,6 +6639,42 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    /// 2307 is a certificate handed to the payee and never filed with the BIR:
+    /// every filing entry point a form code can reach refuses it with the
+    /// certificate's own reason, never the "not yet" wording of the other forms.
+    #[test]
+    fn every_filing_entry_point_refuses_2307_with_the_certificate_reason() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let host = module();
+        let reason = bir_core::forms::form_2307::NEVER_FILED_REASON;
+        for (name, arguments) in [
+            (
+                "queue_form_draft",
+                args(vec![
+                    s("12345678800000"),
+                    s("2307"),
+                    HostValue::Number(2026.0),
+                    HostValue::Number(1.0),
+                ]),
+            ),
+            (
+                "cancel_queued",
+                args(vec![
+                    s("12345678800000"),
+                    s("2307"),
+                    HostValue::Number(2026.0),
+                    HostValue::Number(1.0),
+                ]),
+            ),
+        ] {
+            let error = host.call(name, &arguments).unwrap_err();
+            assert_eq!(error.message(), reason, "{name}");
+        }
     }
 
     /// An amendment is a new send generation even when its filename is the original's.
