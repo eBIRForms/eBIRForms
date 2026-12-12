@@ -22,6 +22,24 @@
 import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
+import {
+  advanceRevealListAsk,
+  canRearmStoppedReveal,
+  createRevealState,
+  MAX_REVEAL_REARMS,
+  REVEAL_BUDGET_MS,
+  REVEAL_REARM_WINDOW_MS,
+  REVEAL_TICK_MS,
+  classifyScrollOffsetChange,
+  noteExplicitUserScroll,
+  noteRevealListAsk,
+  noteRevealTargetScroll,
+  revealScrollTargetReached,
+  stepReveal,
+  type RevealScrollObservation,
+  type RevealScrollOwnership,
+  type StoppedReveal,
+} from "./revealPlan";
 import type { SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
 import {
@@ -206,19 +224,47 @@ export function FormPage(props: FormPageProps) {
   const updateNear = () => {
     const base = tops.column + tops.parts;
     const keep = s.focusedPart();
+    const revealPart = untracked(() => s.reveal()?.part ?? -1);
     const now = new Set(untracked(near).split(",").filter(Boolean).map(Number));
     const within = (pi: number, above: number, below: number) => {
+      if (tops.cards[pi] === undefined) return false;
       const top = base + tops.cards[pi];
       return top <= scrollY + below * viewH && top + (tops.heights[pi] ?? 0) >= scrollY - above * viewH;
     };
-    const shown = tops.cards
-      .map((_top, pi) => (pi === keep || (now.has(pi) ? within(pi, 3, 4) : within(pi, 1, 2)) ? pi : -1))
-      .filter((pi) => pi >= 0)
-      .join(",");
+    const count = Math.max(tops.cards.length, s.schema?.parts.length ?? 0, (keep ?? -1) + 1, revealPart + 1);
+    const shownList: number[] = [];
+    for (let pi = 0; pi < count; pi++) {
+      if (pi === keep || pi === revealPart || (now.has(pi) ? within(pi, 3, 4) : within(pi, 1, 2))) {
+        shownList.push(pi);
+      }
+    }
+    const shown = shownList.join(",");
     if (shown !== untracked(near)) near.set(shown);
   };
   const isNear = (pi: number) => near().split(",").includes(String(pi));
-  const followScroll = (y: number) => {
+  let userScrollSeq = 0;
+  let stoppedReveal: (StoppedReveal & {
+    focusKey?: string;
+    scheduleRow?: number;
+    fromPreview?: boolean;
+  }) | null = null;
+  let layoutVersion = 0;
+  const revealScrollOwnership: RevealScrollOwnership = {};
+  let lastScrollObservation: RevealScrollObservation | undefined;
+  const noteRevealScroll = (to: number) => noteRevealTargetScroll(revealScrollOwnership, scrollY, to);
+  const markUserScroll = () => {
+    noteExplicitUserScroll(revealScrollOwnership);
+    userScrollSeq += 1;
+    stoppedReveal = null;
+  };
+  const followScroll = (y: number, contentHeight: number, viewportHeight: number) => {
+    const next = { y, contentHeight, viewportHeight, layoutVersion };
+    const previous = lastScrollObservation ?? { ...next, y: scrollY };
+    const request = revealScrollOwnership.target;
+    const kind = classifyScrollOffsetChange(previous, next, revealScrollOwnership);
+    if (kind === "reveal" && request && revealScrollTargetReached(request, next)) revealScrollOwnership.target = undefined;
+    if (kind === "user") markUserScroll();
+    lastScrollObservation = next;
     scrollY = y;
     let at = 0;
     tops.cards.forEach((top, pi) => {
@@ -227,37 +273,126 @@ export function FormPage(props: FormPageProps) {
     s.setCurrent(at);
     updateNear();
   };
+  const noteColumnTop = (y: number) => {
+    if (Math.abs(tops.column - y) <= 0.5) return;
+    tops.column = y;
+    layoutVersion += 1;
+  };
+  const notePartsTop = (y: number) => {
+    if (Math.abs(tops.parts - y) <= 0.5) return;
+    tops.parts = y;
+    layoutVersion += 1;
+  };
+  const notePartTop = (pi: number, y: number, h: number) => {
+    const unchanged =
+      tops.cards[pi] !== undefined && Math.abs(tops.cards[pi] - y) <= 0.5 && Math.abs((tops.heights[pi] ?? 0) - h) <= 0.5;
+    tops.cards[pi] = y;
+    tops.heights[pi] = h;
+    if (!unchanged) layoutVersion += 1;
+    updateNear();
+  };
+  const scrollKey = (key: string, code: string, modifiers: { platform: boolean; control: boolean; alt: boolean; altGraph: boolean }) => {
+    const named = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"].includes(key);
+    const space = key === " " || key === "Spacebar" || code === "Space";
+    if (!named && !space) return false;
+    if (!modifiers.platform && !modifiers.control && !modifiers.alt && !modifiers.altGraph) return true;
+    if (modifiers.alt && !modifiers.platform && !modifiers.control && !modifiers.altGraph && (key === "ArrowUp" || key === "ArrowDown")) return true;
+    if (modifiers.platform && !modifiers.control && !modifiers.alt && !modifiers.altGraph && (key === "ArrowUp" || key === "ArrowDown")) return true;
+    if (modifiers.control && !modifiers.platform && !modifiers.alt && !modifiers.altGraph && (key === "Home" || key === "End")) return true;
+    return false;
+  };
+  const maybeRearmReveal = (matchPart?: number, matchRow?: string) => {
+    const pending = stoppedReveal;
+    if (!pending) return;
+    const currentSeq = untracked(() => s.reveal()?.seq);
+    const nowMs = Date.now();
+    if (
+      currentSeq !== pending.seq ||
+      pending.rearms >= MAX_REVEAL_REARMS ||
+      nowMs - pending.stoppedAtMs > REVEAL_REARM_WINDOW_MS
+    ) {
+      stoppedReveal = null;
+      return;
+    }
+    if (!canRearmStoppedReveal(pending, { currentSeq, nowMs, matchPart, matchRow })) return;
+    stoppedReveal = null;
+    void reveal(pending.row, pending.part, pending.seq, pending.focusKey, pending.scheduleRow, pending.fromPreview, pending.rearms + 1);
+  };
   effect(() => {
     const r = s.reveal();
-    if (r) untracked(() => void reveal(r.row, r.part, r.seq, r.focusKey, r.scheduleRow, r.fromPreview));
+    stoppedReveal = null;
+    if (r) untracked(() => void reveal(r.row, r.part, r.seq, r.focusKey, r.scheduleRow, r.fromPreview, 0));
   });
-  async function reveal(row: string | null, part: number, seq: number, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
-    let asked = false;
+  async function reveal(
+    row: string | null,
+    part: number,
+    seq: number,
+    focusKey?: string,
+    scheduleRow?: number,
+    fromPreview?: boolean,
+    rearms = 0,
+  ) {
+    updateNear();
+    const startUserScrollSeq = userScrollSeq;
+    const state = createRevealState(Date.now(), scrollY);
     let at: number | null = null;
     let scrolls = 0;
-    for (let tries = 0; tries < 40; tries++) {
-      await new Promise((done) => setTimeout(done, 50));
+    while (true) {
+      await new Promise((done) => setTimeout(done, REVEAL_TICK_MS));
       if (s.reveal()?.seq !== seq) return;
-      if (!scrollRef) continue;
-      const ref = row ? rowRefs.get(row) : cards.get(part);
-      if (!ref) {
-        // A row not drawn yet: its part's list scrolls the page to it with the sizes it knows, and draws it there.
-        // A part far away has no list yet: the page goes to its card first, which brings the list.
-        const list = row ? lists.get(part) : undefined;
-        const index = row && list ? list.indexOf(row) : -1;
-        if (list && index >= 0 && !asked) {
-          list.ref.scrollToIndex({ index, viewOffset: 72, animated: false });
-          asked = true;
-        } else if (row && !list && tops.cards[part] !== undefined) {
-          scrollRef.scrollTo({ y: tops.column + tops.parts + tops.cards[part], animated: false });
-        }
+      if (!scrollRef) {
+        if (Date.now() - state.startedAtMs >= REVEAL_BUDGET_MS) return;
         continue;
       }
+      const ref = row ? rowRefs.get(row) : cards.get(part);
+      const list = row ? lists.get(part) : undefined;
+      let partTop = tops.cards[part] !== undefined ? tops.column + tops.parts + tops.cards[part] : undefined;
+      if (partTop === undefined && !ref) {
+        const cardRef = cards.get(part);
+        if (cardRef) {
+          const [cm, area] = await Promise.all([cardRef.measure(), scrollRef.measure()]);
+          if (s.reveal()?.seq !== seq) return;
+          if (cm && area) partTop = Math.max(0, scrollY + cm.pagePosition.y - area.pagePosition.y);
+        }
+      }
+      const nowMs = Date.now();
+      advanceRevealListAsk(revealScrollOwnership, scrollY, Boolean(ref));
+      const step = stepReveal(state, {
+        nowMs,
+        scrollY,
+        hasRow: Boolean(row),
+        hasRef: Boolean(ref),
+        hasList: Boolean(list),
+        listIndex: row && list ? list.indexOf(row) : -1,
+        partTop,
+        viewHeight: viewH,
+        userScrolled: userScrollSeq !== startUserScrollSeq,
+      });
+      if (step.kind === "stop") {
+        if (step.reason !== "user_scroll" && rearms < MAX_REVEAL_REARMS && s.reveal()?.seq === seq) {
+          stoppedReveal = { row, part, seq, focusKey, scheduleRow, fromPreview, rearms, stoppedAtMs: nowMs };
+        }
+        return;
+      }
+      if (step.kind === "list_scroll") {
+        noteRevealListAsk(revealScrollOwnership, scrollY);
+        list!.ref.scrollToIndex({ index: step.index, viewOffset: 72, animated: false });
+        continue;
+      }
+      if (step.kind === "outer_scroll") {
+        noteRevealScroll(step.y);
+        scrollRef.scrollTo({ y: step.y, animated: false });
+        continue;
+      }
+      if (step.kind === "wait" || !ref) continue;
       const [m, area] = await Promise.all([ref.measure(), scrollRef.measure()]);
+      if (s.reveal()?.seq !== seq) return;
       if (!m || !area) continue;
       const to = () => Math.max(0, scrollY + m.pagePosition.y - area.pagePosition.y - (row ? 72 : 0));
       if (row) {
-        scrollRef.scrollTo({ y: to(), animated: true });
+        const targetY = to();
+        noteRevealScroll(targetY);
+        scrollRef.scrollTo({ y: targetY, animated: true });
         // A preview click's highlight starts its full 5 seconds here, once the row is in view
         // (the session's own pulse covers a headless session with no page to scroll). The field
         // key rides along: a click that named one control of a multi-field row pulses just it.
@@ -275,7 +410,9 @@ export function FormPage(props: FormPageProps) {
         continue;
       }
       if (Math.abs(m.pagePosition.y - area.pagePosition.y) < 1 || scrolls === 3) return;
-      scrollRef.scrollTo({ y: to(), animated: scrolls === 0 });
+      const targetY = to();
+      noteRevealScroll(targetY);
+      scrollRef.scrollTo({ y: targetY, animated: scrolls === 0 });
       scrolls += 1;
       at = null;
     }
@@ -312,33 +449,44 @@ export function FormPage(props: FormPageProps) {
           class="min-h-0 flex-1"
           style={{ marginBottom: narrow() ? NARROW_PILL_HEIGHT + 32 : 0 }}
           contentClass={wide() ? "pt-7 pr-7.5 pb-28 pl-5.5" : narrow() ? "px-4 pt-5 pb-32" : "px-8 pt-7 pb-28"}
-          onScroll={(e) => followScroll(e.offset.y)}
+          onScroll={(e) => followScroll(e.offset.y, e.contentSize.height, e.size.height)}
+          onScrollDragStart={markUserScroll}
+          onWheel={markUserScroll}
+          onKeyDown={(e) => {
+            if (scrollKey(e.key, e.code, e.modifiers)) markUserScroll();
+          }}
           onLayout={(e) => {
             viewH = e.bounds.size.height;
             updateNear();
           }}
           scrollEventThrottle={50}
         >
-          <View class="w-full" classList={{ "self-center": !wide() }} style={{ maxWidth: wide() ? formW() : column() }} onLayout={(e) => (tops.column = e.bounds.origin.y)}>
+          <View class="w-full" classList={{ "self-center": !wide() }} style={{ maxWidth: wide() ? formW() : column() }} onLayout={(e) => noteColumnTop(e.bounds.origin.y)}>
             <Header s={s} narrow={narrow} />
             <Notes s={s} />
             <If when={schema && !s.header().loading && !s.header().error}>
-              <View class="gap-4" onLayout={(e) => (tops.parts = e.bounds.origin.y)}>
+              <View class="gap-4" onLayout={(e) => notePartsTop(e.bounds.origin.y)}>
                 {(schema?.parts || []).map((_p, pi) => (
                   <PartCard
                     s={s}
                     pi={pi}
                     narrow={narrow}
-                    onRef={(id, ref) => rowRefs.set(id, ref)}
+                    onRef={(id, ref) => {
+                      rowRefs.set(id, ref);
+                      maybeRearmReveal(pi, id);
+                    }}
                     onUnref={(id, ref) => rowRefs.get(id) === ref && rowRefs.delete(id)}
-                    onList={(list) => (list ? lists.set(pi, list) : lists.delete(pi))}
+                    onList={(list) => {
+                      if (list) {
+                        lists.set(pi, list);
+                        maybeRearmReveal(pi);
+                      } else {
+                        lists.delete(pi);
+                      }
+                    }}
                     onCard={(ref) => cards.set(pi, ref)}
                     near={() => isNear(pi)}
-                    onTop={(y, h) => {
-                      tops.cards[pi] = y;
-                      tops.heights[pi] = h;
-                      updateNear();
-                    }}
+                    onTop={(y, h) => notePartTop(pi, y, h)}
                   />
                 ))}
               </View>
