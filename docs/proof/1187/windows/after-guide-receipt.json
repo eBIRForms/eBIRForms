@@ -9,19 +9,19 @@
       "id": "scroll-top",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1612
+      "elapsed_ms": 1661
     },
     {
       "id": "fit-first",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 456
+      "elapsed_ms": 432
     },
     {
       "id": "zoom-100",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 440
+      "elapsed_ms": 439
     },
     {
       "id": "settle-100",
@@ -32,7 +32,7 @@
       "id": "guide-on",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 438
+      "elapsed_ms": 383
     },
     {
       "id": "after-on",
@@ -43,14 +43,14 @@
       "id": "press-quarter",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2337
+      "elapsed_ms": 2316
     },
     {
       "id": "lit-quarter",
       "ok": true,
-      "elapsed_ms": 365,
+      "elapsed_ms": 398,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\008-lit-quarter.png",
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\008-lit-quarter.png",
         "ok": true
       }
     },
@@ -59,7 +59,7 @@
       "ok": true,
       "elapsed_ms": 349,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\009-shot-quarter-print.png",
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\009-shot-quarter-print.png",
         "ok": true
       }
     },
@@ -67,23 +67,23 @@
       "id": "press-sheets",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 4552
+      "elapsed_ms": 4533
     },
     {
       "id": "lit-sheets",
       "ok": true,
-      "elapsed_ms": 367,
+      "elapsed_ms": 375,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\011-lit-sheets.png",
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\011-lit-sheets.png",
         "ok": true
       }
     },
     {
       "id": "shot-sheets-print",
       "ok": true,
-      "elapsed_ms": 362,
+      "elapsed_ms": 402,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\012-shot-sheets-print.png",
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\012-shot-sheets-print.png",
         "ok": true
       }
     },
@@ -91,23 +91,23 @@
       "id": "press-name",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 4625
+      "elapsed_ms": 4499
     },
     {
       "id": "lit-name",
       "ok": true,
-      "elapsed_ms": 487,
+      "elapsed_ms": 452,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\014-lit-name.png",
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\014-lit-name.png",
         "ok": true
       }
     },
     {
       "id": "shot-name-print",
       "ok": true,
-      "elapsed_ms": 441,
+      "elapsed_ms": 436,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\015-shot-name-print.png",
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\015-shot-name-print.png",
         "ok": true
       }
     },
@@ -115,23 +115,23 @@
       "id": "press-tax19",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 4381
+      "elapsed_ms": 4450
     },
     {
       "id": "lit-tax19",
       "ok": true,
-      "elapsed_ms": 422,
+      "elapsed_ms": 376,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\017-lit-tax19.png",
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\017-lit-tax19.png",
         "ok": true
       }
     },
     {
       "id": "shot-tax19-print",
       "ok": true,
-      "elapsed_ms": 400,
+      "elapsed_ms": 373,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\018-shot-tax19-print.png",
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\018-shot-tax19-print.png",
         "ok": true
       }
     },
@@ -139,7 +139,7 @@
       "id": "guide-off",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2559
+      "elapsed_ms": 2664
     },
     {
       "id": "after-guide-off",
@@ -149,42 +149,42 @@
     {
       "id": "hover-gone",
       "ok": true,
-      "elapsed_ms": 150
+      "elapsed_ms": 145
     }
   ],
   "screenshots": [
     {
-      "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\008-lit-quarter.png",
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\008-lit-quarter.png",
       "ok": true
     },
     {
-      "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\009-shot-quarter-print.png",
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\009-shot-quarter-print.png",
       "ok": true
     },
     {
-      "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\011-lit-sheets.png",
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\011-lit-sheets.png",
       "ok": true
     },
     {
-      "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\012-shot-sheets-print.png",
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\012-shot-sheets-print.png",
       "ok": true
     },
     {
-      "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\014-lit-name.png",
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\014-lit-name.png",
       "ok": true
     },
     {
-      "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\015-shot-name-print.png",
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\015-shot-name-print.png",
       "ok": true
     },
     {
-      "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\017-lit-tax19.png",
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\017-lit-tax19.png",
       "ok": true
     },
     {
-      "path": "<home>\\proof-logs\\zip1151\\c605a-evidence\\04-guide-0605\\018-shot-tax19-print.png",
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\018-shot-tax19-print.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 24761
+  "elapsed_ms": 24703
 }

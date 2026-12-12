@@ -4,15 +4,15 @@ driver: gpui-agent-cli 0.5.0
 
 - **System**: Windows Server 2022 (1600x1200, 96 dpi), `nsh 0.8.1+hexuria.1` per nsh/kit-pins.toml, gpui-agent-cli 0.5.0
 - **BEFORE commit**: `2f2e92e6521bd78163478048d2d03804d5253be9` (HTML web-view preview)
-- **AFTER commit**: `e6367b40cfe4d3e71f08ac0e58ef3fc298b6bed1` (`feat/canvas-0605`, native Canvas preview)
+- **AFTER commit**: `9eb82fbc1` (`feat/canvas-0605` at the `feat/canvas-field-lines` merge, native Canvas preview) — re-proved, after pictures and pairs refreshed (first proof at `e6367b40c`)
 
 ## Suite results (just e2e windows)
 
 | suite | app commit | result |
 |---|---|---|
 | `canvas-0605-before-suite` | `2f2e92e6` | 3/3 pass (setup, fill, sheet) |
-| `canvas-0605-suite` | `e6367b40c` | 4/4 pass (setup, fill, sheet, guide) |
-| `p718-suite` | `e6367b40c` | 2/2 pass |
+| `canvas-0605-suite` | `9eb82fbc1` | 4/4 pass (setup, fill, sheet, guide) |
+| `p718-suite` | `9eb82fbc1` | 2/2 pass |
 | `p716-suite` | `e6367b40c` | 5/5 pass (setup, toolbar-and-keys, form-guide, outline, info) |
 
 ## Recipe portability additions for Windows
@@ -26,6 +26,10 @@ Shutdown Event Tracker dialog dismissed, Chrome for Testing not running, the poi
 ## The tick question — Item 9 (TIN)
 
 YES: the Windows web view shows the small tick marks between the digits at the bottom of each TIN group (see `crops/item9-tin.png`, web above), and the canvas rendering shows the same ticks.
+
+## Re-proof at the field-lines head
+
+`crops/split-item12.png` is the split box of this form at 400%, web view beside canvas at the same scale and width: Item 12 (Line of Business/Occupation) renders `RETAIL TRADE AND GENERAL` / `MERCHANDISE SERVICES` in two lines on the canvas, the same break and placement as the web view. The web side of the crop is the committed upstream web-view capture (`docs/proof/1187/before-100-p1-top.png`, same sheet HTML/CSS at the same scale) because the Windows BEFORE pictures of the first proof predate the fill recipe's long value. The after pictures, pairs and receipts in this folder are refreshed from the re-run at `9eb82fbc1`; the older crop pairs of single-line values stand (single-line rendering is unchanged by the field-lines merge).
 
 ## What the pictures show
 

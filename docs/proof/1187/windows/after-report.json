@@ -1,10 +1,10 @@
 {
  "suite": "canvas-0605-suite",
  "target": "windows",
- "started": "20261211-232641",
- "out": "<home>\\proof-logs\\zip1151\\c605a-evidence",
+ "started": "20261212-020321",
+ "out": "<home>\\proof-logs\\zip1151\\r0605-evidence",
  "cli_version": "0.5.0",
- "app_commit": "e6367b40",
+ "app_commit": "9eb82fbc",
  "platform": "desktop",
  "os": "windows",
  "features": [
@@ -30,28 +30,28 @@
   {
    "name": "setup-0605",
    "status": "pass",
-   "ms": 250,
+   "ms": 252,
    "note": null,
    "file": "agent-recipes\\e2e\\p716-other-setup.json"
   },
   {
    "name": "fill-0605",
    "status": "pass",
-   "ms": 21225,
+   "ms": 47651,
    "note": null,
    "file": "agent-recipes\\e2e\\canvas-0605-fill.json"
   },
   {
    "name": "sheet-0605",
    "status": "pass",
-   "ms": 4723,
+   "ms": 4790,
    "note": null,
    "file": "agent-recipes\\e2e\\canvas-0605-sheet.json"
   },
   {
    "name": "guide-0605",
    "status": "pass",
-   "ms": 24788,
+   "ms": 24735,
    "note": null,
    "file": "agent-recipes\\e2e\\canvas-0605-guide.json"
   }
