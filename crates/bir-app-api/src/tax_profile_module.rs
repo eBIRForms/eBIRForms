@@ -1408,6 +1408,10 @@ struct DrainStep {
     refusals: Vec<(String, String)>,
     registered_name: Option<String>,
     row_state: Option<String>,
+    /// The outbox row exactly as read: the conditional drop after an answer
+    /// deletes the row only while it still holds these.
+    queued_payload_json: String,
+    queued_at: String,
 }
 
 /// Read the oldest pending write and build its payload. Rows whose profile
@@ -1421,7 +1425,7 @@ fn drain_step_read(
     use bir_core::account_details as ad;
     let rows =
         ad::outbox_list(db.connection()).map_err(|error| HostError::new(error.to_string()))?;
-    for (tin, values, base_version) in rows {
+    for (tin, values, base_version, payload_json, enqueued_at) in rows {
         let memory = ad::memory_read(db.connection(), &tin)
             .map_err(|error| HostError::new(error.to_string()))?;
         let Some(memory) = memory else {
@@ -1472,9 +1476,37 @@ fn drain_step_read(
             refusals,
             registered_name: base_name,
             row_state,
+            queued_payload_json: payload_json,
+            queued_at: enqueued_at,
         }));
     }
     Ok(None)
+}
+
+/// The writeback after a PUT answers: the memory learns what the account now
+/// holds, a refusal is marked, and the row drops only while it is still the
+/// row that was sent. An edit saved while the PUT was in flight re-queued the
+/// row with a new payload and queue time, so the conditional drop keeps it
+/// and the drain's loop sends it next.
+fn drain_answer_written(
+    conn: &rusqlite::Connection,
+    step: &DrainStep,
+    answer_version: u64,
+) -> Result<(), bir_core::db::DbError> {
+    use bir_core::account_details as ad;
+    bir_core::account_details_sync::write_memory_full(
+        conn,
+        &step.tin,
+        &step.row_id,
+        answer_version,
+        &step.payload_values,
+        step.registered_name.as_deref(),
+        step.row_state.as_deref(),
+    )?;
+    if !step.refusals.is_empty() {
+        bir_core::account_details_sync::add_refusal_notice(conn, &step.tin, &step.refusals)?;
+    }
+    ad::outbox_drop_if_unchanged(conn, &step.tin, &step.queued_payload_json, &step.queued_at)
 }
 
 /// The drain: one versioned PUT per queued profile, oldest first, never on
@@ -1520,23 +1552,7 @@ async fn drain_details_outbox(
             Ok(answer) => {
                 conflict_retries = 0;
                 bad_field_retries = 0;
-                let _ = bir_core::account_details_sync::write_memory_full(
-                    room.connection(),
-                    &step.tin,
-                    &step.row_id,
-                    answer.version,
-                    &step.payload_values,
-                    step.registered_name.as_deref(),
-                    step.row_state.as_deref(),
-                );
-                if !step.refusals.is_empty() {
-                    let _ = bir_core::account_details_sync::add_refusal_notice(
-                        room.connection(),
-                        &step.tin,
-                        &step.refusals,
-                    );
-                }
-                let _ = ad::outbox_drop(room.connection(), &step.tin);
+                let _ = drain_answer_written(room.connection(), &step, answer.version);
             }
             Err(DetailsError::VersionConflict(version, current)) => {
                 conflict_retries += 1;
@@ -1555,7 +1571,12 @@ async fn drain_details_outbox(
                 ) {
                     Ok(true) => {}
                     Ok(false) => {
-                        let _ = ad::outbox_drop(room.connection(), &step.tin);
+                        let _ = ad::outbox_drop_if_unchanged(
+                            room.connection(),
+                            &step.tin,
+                            &step.queued_payload_json,
+                            &step.queued_at,
+                        );
                     }
                     Err(_) => return,
                 }
@@ -6049,6 +6070,71 @@ mod tests {
             })
             .unwrap();
         });
+    }
+
+    /// An edit saved while its write is in flight re-queues the row, so the
+    /// answer's drop must not take the new payload with it: the row survives
+    /// with the newer values and is the next write the drain sends.
+    #[test]
+    fn an_edit_saved_during_an_in_flight_put_is_sent_next() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let tin = "12345678800000";
+        let base = ad::DetailsValues {
+            zip_code: Some("1100".to_owned()),
+            ..Default::default()
+        };
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params![tin, r#"{"full_name": "AlphaServices"}"#],
+        )
+        .unwrap();
+        ad::memory_write(conn, tin, Some("row-1"), 1, &base).unwrap();
+        let sent = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        ad::outbox_upsert(conn, tin, &sent, 1).unwrap();
+        let suppress = std::collections::BTreeSet::new();
+        let step = drain_step_read(&db, &suppress)
+            .unwrap()
+            .expect("the queued row reads");
+        assert_eq!(step.payload_values.zip_code.as_deref(), Some("1111"));
+
+        // The save lands while the PUT is in flight: the row now carries 1112.
+        let newer = ad::DetailsValues {
+            zip_code: Some("1112".to_owned()),
+            ..Default::default()
+        };
+        ad::outbox_upsert(conn, tin, &newer, 1).unwrap();
+        drain_answer_written(conn, &step, 2).unwrap();
+        let rows = ad::outbox_list(conn).unwrap();
+        assert_eq!(
+            rows.len(),
+            1,
+            "the in-flight edit's row survives the answer"
+        );
+        assert_eq!(rows[0].1.zip_code.as_deref(), Some("1112"));
+
+        // The loop reads it next, and its answer drops the row for good.
+        let step = drain_step_read(&db, &suppress)
+            .unwrap()
+            .expect("the newer row reads");
+        assert_eq!(step.payload_values.zip_code.as_deref(), Some("1112"));
+        drain_answer_written(conn, &step, 3).unwrap();
+        assert!(ad::outbox_list(conn).unwrap().is_empty());
+
+        // Control: an untouched row drops with the first answer.
+        ad::outbox_upsert(conn, tin, &sent, 3).unwrap();
+        let step = drain_step_read(&db, &suppress)
+            .unwrap()
+            .expect("the requeued row reads");
+        drain_answer_written(conn, &step, 4).unwrap();
+        assert!(
+            ad::outbox_list(conn).unwrap().is_empty(),
+            "an unchanged row drops with its answer"
+        );
     }
 
     fn account_tins_rechecks_the_epoch_under_the_room_lock_before_sync_writes() {

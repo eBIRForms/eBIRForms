@@ -403,29 +403,50 @@ pub fn outbox_drop(conn: &rusqlite::Connection, tin: &str) -> Result<(), DbError
     Ok(())
 }
 
-/// Every pending write, oldest first: `(tin, payload, base_version)`.
-pub fn outbox_list(
-    conn: &rusqlite::Connection,
-) -> Result<Vec<(String, DetailsValues, u64)>, DbError> {
+/// One pending write as queued: `(tin, payload, base_version, payload_json, enqueued_at)`.
+pub type OutboxEntry = (String, DetailsValues, u64, String, String);
+
+/// Every pending write, oldest first. The raw payload and the queue time come back
+/// exactly as stored so the drain can tell whether the row it sent is still the row
+/// the table holds.
+pub fn outbox_list(conn: &rusqlite::Connection) -> Result<Vec<OutboxEntry>, DbError> {
     let rows = conn
-        .prepare("SELECT tin, payload_json, base_version FROM details_outbox ORDER BY enqueued_at")?
+        .prepare("SELECT tin, payload_json, base_version, enqueued_at FROM details_outbox ORDER BY enqueued_at")?
         .query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
+                row.get::<_, String>(3)?,
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(rows
         .into_iter()
-        .map(|(tin, payload, version)| {
+        .map(|(tin, payload, version, enqueued_at)| {
             let values = serde_json::from_str::<Value>(&payload)
                 .map(|value| values_from_json(&value))
                 .unwrap_or_default();
-            (tin, values, version as u64)
+            (tin, values, version as u64, payload, enqueued_at)
         })
         .collect())
+}
+
+/// Drop the row only when it still holds exactly what was sent: the same
+/// payload queued at the same time. An edit saved while its write was in
+/// flight re-queued the row with a new payload and time, so the row stays
+/// and the drain loops to send it next.
+pub fn outbox_drop_if_unchanged(
+    conn: &rusqlite::Connection,
+    tin: &str,
+    payload_json: &str,
+    enqueued_at: &str,
+) -> Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM details_outbox WHERE tin = ?1 AND payload_json = ?2 AND enqueued_at = ?3",
+        params![tin, payload_json, enqueued_at],
+    )?;
+    Ok(())
 }
 
 pub fn outbox_attempt(conn: &rusqlite::Connection, tin: &str) -> Result<(), DbError> {
