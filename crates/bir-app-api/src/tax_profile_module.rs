@@ -872,12 +872,10 @@ fn create_taxpayer(arguments: &HostArguments) -> HostResult {
     };
     let result = with_database(|db| {
         let created = db.create_taxpayer(new).map_err(host_error)?;
-        let queued = bir_core::account_details_sync::enqueue_root_after_save(
-            db,
-            &created.taxpayer.tin_root,
-        )
-        .unwrap_or(0)
-        > 0;
+        let queued =
+            bir_core::account_details_sync::enqueue_root_after_save(db, &created.taxpayer.tin_root)
+                .unwrap_or(0)
+                > 0;
         Ok((taxpayer_record(&created), queued))
     })?;
     if result.1 {
@@ -907,13 +905,13 @@ fn update_taxpayer(arguments: &HostArguments) -> HostResult {
     };
     let result = with_database(|db| {
         let updated = db.update_taxpayer(tin_root, update).map_err(host_error)?;
-        let queued = bir_core::account_details_sync::enqueue_root_after_save(
-            db,
-            &updated.tin_root,
-        )
-        .unwrap_or(0)
-        > 0;
-        Ok((taxpayer_record(&load_taxpayer(db, &updated.tin_root)?), queued))
+        let queued = bir_core::account_details_sync::enqueue_root_after_save(db, &updated.tin_root)
+            .unwrap_or(0)
+            > 0;
+        Ok((
+            taxpayer_record(&load_taxpayer(db, &updated.tin_root)?),
+            queued,
+        ))
     })?;
     if result.1 {
         kick_details_drain();
@@ -954,8 +952,8 @@ fn create_branch(arguments: &HostArguments) -> HostResult {
     let result = with_database(|db| {
         crate::client_session::ensure_profile_creation_allowed(db)?;
         let branch = db.create_branch(tin_root, new).map_err(host_error)?;
-        let queued = bir_core::account_details_sync::enqueue_after_save(db, &branch.tin)
-            .unwrap_or(false);
+        let queued =
+            bir_core::account_details_sync::enqueue_after_save(db, &branch.tin).unwrap_or(false);
         Ok((branch_record(&branch), queued))
     })?;
     if result.1 {
@@ -973,8 +971,8 @@ fn update_branch(arguments: &HostArguments) -> HostResult {
     };
     let result = with_database(|db| {
         let branch = db.update_branch(tin, update).map_err(host_error)?;
-        let queued = bir_core::account_details_sync::enqueue_after_save(db, &branch.tin)
-            .unwrap_or(false);
+        let queued =
+            bir_core::account_details_sync::enqueue_after_save(db, &branch.tin).unwrap_or(false);
         Ok((branch_record(&branch), queued))
     })?;
     if result.1 {
@@ -1396,7 +1394,6 @@ fn annual_return_conflicts(arguments: &HostArguments) -> HostResult {
     )
 }
 
-
 // ---------- account details writes (#1247) ----------
 
 /// One outbox row read for the drain: the payload exactly as the PUT carries
@@ -1422,15 +1419,19 @@ fn drain_step_read(
     suppress_names: &std::collections::BTreeSet<String>,
 ) -> Result<Option<DrainStep>, HostError> {
     use bir_core::account_details as ad;
-    let rows = ad::outbox_list(db.connection()).map_err(|error| HostError::new(error.to_string()))?;
+    let rows =
+        ad::outbox_list(db.connection()).map_err(|error| HostError::new(error.to_string()))?;
     for (tin, values, base_version) in rows {
-        let memory = ad::memory_read(db.connection(), &tin).map_err(|error| HostError::new(error.to_string()))?;
+        let memory = ad::memory_read(db.connection(), &tin)
+            .map_err(|error| HostError::new(error.to_string()))?;
         let Some(memory) = memory else {
-            ad::outbox_drop(db.connection(), &tin).map_err(|error| HostError::new(error.to_string()))?;
+            ad::outbox_drop(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
             continue;
         };
         let Some(row_id) = memory.row_id.clone().filter(|id| !id.is_empty()) else {
-            ad::outbox_drop(db.connection(), &tin).map_err(|error| HostError::new(error.to_string()))?;
+            ad::outbox_drop(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
             continue;
         };
         let name: Option<String> = db
@@ -1445,7 +1446,8 @@ fn drain_step_read(
         let Some(local_name) = name else {
             // The profile itself is gone (deleted on this device): its write
             // is gone with it; the TIN and its details stay on the account.
-            ad::outbox_drop(db.connection(), &tin).map_err(|error| HostError::new(error.to_string()))?;
+            ad::outbox_drop(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
             continue;
         };
         let (payload_values, refusals) = ad::split_refusals(&values, &memory.base);
@@ -1582,7 +1584,8 @@ async fn drain_details_outbox(
                     swap!(email);
                     swap!(line_of_business);
                     swap!(birth_date);
-                    let _ = ad::outbox_upsert(room.connection(), &step.tin, &values, step.base_version);
+                    let _ =
+                        ad::outbox_upsert(room.connection(), &step.tin, &values, step.base_version);
                     let _ = bir_core::account_details_sync::add_refusal_notice(
                         room.connection(),
                         &step.tin,
@@ -1630,12 +1633,11 @@ fn kick_details_drain() {
     }
 }
 
-
 /// The details-sync state of one profile, as the screen draws it.
 fn profile_details_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
     use bir_core::account_details as ad;
-    let memory = ad::memory_read(db.connection(), tin)
-        .map_err(|error| HostError::new(error.to_string()))?;
+    let memory =
+        ad::memory_read(db.connection(), tin).map_err(|error| HostError::new(error.to_string()))?;
     let on_account = memory
         .as_ref()
         .and_then(|memory| memory.row_id.as_deref())
@@ -2558,6 +2560,7 @@ fn account_tins(
             let list = read.map_err(|error| HostError::new(error.to_string()))?;
             let mut sync_changed = false;
             let mut sync_error: Option<String> = None;
+            let mut drain_due = false;
             if !list.stale {
                 match bir_core::lock_timing::lock(&sync_room) {
                     Ok(room) => {
@@ -2621,7 +2624,7 @@ fn account_tins(
                             sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
                         }
                         if sync_error.is_none() {
-                            kick_details_drain();
+                            drain_due = true;
                         }
                     }
                     Err(_) => {
@@ -2629,6 +2632,12 @@ fn account_tins(
                         sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
                     }
                 }
+            }
+            // The drain is kicked with the room lock released: the drain's own
+            // first step takes that lock, and a kick inside the scope would
+            // start the thread against a lock the caller still holds.
+            if drain_due {
+                kick_details_drain();
             }
             Ok(crate::bir_module::json(tin_status_list(
                 &list,

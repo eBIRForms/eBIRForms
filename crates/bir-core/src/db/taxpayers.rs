@@ -522,7 +522,6 @@ fn write_profile_keys(conn: &Connection, tin: &str, updates: &[(&str, Value)]) -
     Ok(())
 }
 
-
 // ---------------------------------------------------------------------
 // Account details sync (#1247) helpers. The merge lives in
 // crate::account_details_sync; these are the reads and writes of the
@@ -575,7 +574,11 @@ pub(crate) fn type_birth_on(
     let taxpayer_type = serde_json::from_value::<TaxpayerType>(Value::String(raw_type)).ok();
     let birth_date = serde_json::from_str::<Value>(&data_json)
         .ok()
-        .and_then(|data| data.get("birth_date").and_then(Value::as_str).map(str::to_owned))
+        .and_then(|data| {
+            data.get("birth_date")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
         .and_then(|raw| chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d").ok());
     Ok((taxpayer_type, birth_date))
 }
@@ -647,7 +650,12 @@ pub(crate) fn write_account_line_of_business_on(
     for (year, raw) in &rows {
         let has = serde_json::from_str::<Value>(raw)
             .ok()
-            .and_then(|facts| facts.get("line_of_business").and_then(Value::as_str).map(str::to_owned))
+            .and_then(|facts| {
+                facts
+                    .get("line_of_business")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
             .is_some_and(|lob| !lob.trim().is_empty());
         if has {
             target = Some(*year);

@@ -1000,14 +1000,22 @@ impl std::fmt::Display for DetailsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             DetailsError::SignedOut => write!(f, "Sign in to save profile details."),
-            DetailsError::Network(error) => write!(f, "could not reach the account server: {error}"),
+            DetailsError::Network(error) => {
+                write!(f, "could not reach the account server: {error}")
+            }
             DetailsError::NotFound => write!(f, "This profile is not on the account."),
-            DetailsError::VersionConflict(..) => write!(f, "The details changed on another device."),
+            DetailsError::VersionConflict(..) => {
+                write!(f, "The details changed on another device.")
+            }
             DetailsError::BadField(_, message) => write!(f, "{message}"),
             DetailsError::UnknownField(field) => write!(f, "The account does not take `{field}`."),
-            DetailsError::NameLocked => write!(f, "The name is locked once the profile is verified."),
+            DetailsError::NameLocked => {
+                write!(f, "The name is locked once the profile is verified.")
+            }
             DetailsError::RateLimited(_) => write!(f, "Too many details writes. Try again later."),
-            DetailsError::Server(status, message) => write!(f, "account server {status}: {message}"),
+            DetailsError::Server(status, message) => {
+                write!(f, "account server {status}: {message}")
+            }
             DetailsError::Account(message) => write!(f, "{message}"),
         }
     }

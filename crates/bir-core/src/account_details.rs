@@ -223,7 +223,9 @@ pub fn validate_value(
                 || digits.len() == 12 && digits.starts_with("639");
             let landline = (9..=11).contains(&digits.len()) && digits.starts_with('0') && !mobile;
             if !mobile && !landline {
-                return Err("The phone number must be a Philippine mobile or landline number.".to_owned());
+                return Err(
+                    "The phone number must be a Philippine mobile or landline number.".to_owned(),
+                );
             }
             Ok(Some(text))
         }
@@ -346,7 +348,12 @@ pub fn memory_write(
         "INSERT INTO details_sync (tin, row_id, version, base_json)
          VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(tin) DO UPDATE SET row_id = ?2, version = ?3, base_json = ?4",
-        params![tin, row_id, version as i64, values_to_json(base).to_string()],
+        params![
+            tin,
+            row_id,
+            version as i64,
+            values_to_json(base).to_string()
+        ],
     )?;
     Ok(())
 }
@@ -472,7 +479,10 @@ mod tests {
         let server = values(Some("1200"), None, None);
         let outcome = merge_three_way(&base, &local, &server);
         assert_eq!(outcome.values.zip_code.as_deref(), Some("1200"));
-        assert!(!outcome.write_needed, "the account already holds the kept value");
+        assert!(
+            !outcome.write_needed,
+            "the account already holds the kept value"
+        );
         assert_eq!(
             outcome.losses,
             vec![MergeLoss {
@@ -500,8 +510,16 @@ mod tests {
         let local = values(Some("1100"), Some("a@x.test"), None);
         let server = values(Some("1600"), Some("b@x.test"), None);
         let outcome = merge_three_way(&base, &local, &server);
-        assert_eq!(outcome.values.zip_code.as_deref(), Some("1100"), "device's field");
-        assert_eq!(outcome.values.email.as_deref(), Some("b@x.test"), "account's field");
+        assert_eq!(
+            outcome.values.zip_code.as_deref(),
+            Some("1100"),
+            "device's field"
+        );
+        assert_eq!(
+            outcome.values.email.as_deref(),
+            Some("b@x.test"),
+            "account's field"
+        );
         assert!(outcome.write_needed, "the zip still goes up");
         assert!(outcome.losses.is_empty());
     }
@@ -512,7 +530,11 @@ mod tests {
         assert_eq!(parsed.zip_code, None);
         assert_eq!(parsed.email, None);
         let parsed = values_from_json(&json!({"zip_code": " 1600 "}));
-        assert_eq!(parsed.zip_code.as_deref(), Some("1600"), "trimmed like the server");
+        assert_eq!(
+            parsed.zip_code.as_deref(),
+            Some("1600"),
+            "trimmed like the server"
+        );
     }
 
     #[test]
@@ -521,8 +543,16 @@ mod tests {
         let mut merged = values(Some("12345"), None, None);
         merged.line_of_business = Some("Consulting".to_owned());
         let (payload, refusals) = split_refusals(&merged, &base);
-        assert_eq!(payload.zip_code.as_deref(), Some("1600"), "last agreed, not the refusal");
-        assert_eq!(payload.line_of_business.as_deref(), Some("Consulting"), "the rest still saves");
+        assert_eq!(
+            payload.zip_code.as_deref(),
+            Some("1600"),
+            "last agreed, not the refusal"
+        );
+        assert_eq!(
+            payload.line_of_business.as_deref(),
+            Some("Consulting"),
+            "the rest still saves"
+        );
         assert_eq!(refusals.len(), 1);
         assert_eq!(refusals[0].0, "zip_code");
     }
@@ -543,9 +573,17 @@ mod tests {
         assert!(validate_value("rdo_code", "999", None).is_err());
         assert!(validate_value("email", "a@b.co", None).unwrap().is_some());
         assert!(validate_value("email", "not-an-email", None).is_err());
-        assert!(validate_value("phone", "09170000000", None).unwrap().is_some());
+        assert!(
+            validate_value("phone", "09170000000", None)
+                .unwrap()
+                .is_some()
+        );
         assert!(validate_value("phone", "123", None).is_err());
-        assert!(validate_value("birth_date", "1990-01-15", Some("individual")).unwrap().is_some());
+        assert!(
+            validate_value("birth_date", "1990-01-15", Some("individual"))
+                .unwrap()
+                .is_some()
+        );
         assert!(validate_value("birth_date", "1990-01-15", Some("corporation")).is_err());
         assert!(validate_value("birth_date", "1990-13-45", Some("individual")).is_err());
         assert!(validate_value("birth_date", "2999-01-01", Some("individual")).is_err());
@@ -557,7 +595,14 @@ mod tests {
         let conn = &db.conn;
         assert!(memory_read(conn, "12345678900000").unwrap().is_none());
         let base = values(Some("1600"), None, None);
-        memory_write(conn, "12345678900000", Some("profile-123456789-00000"), 3, &base).unwrap();
+        memory_write(
+            conn,
+            "12345678900000",
+            Some("profile-123456789-00000"),
+            3,
+            &base,
+        )
+        .unwrap();
         let memory = memory_read(conn, "12345678900000").unwrap().unwrap();
         assert_eq!(memory.version, 3);
         assert_eq!(memory.row_id.as_deref(), Some("profile-123456789-00000"));

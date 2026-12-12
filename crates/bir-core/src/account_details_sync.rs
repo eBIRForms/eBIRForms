@@ -43,7 +43,6 @@ pub fn type_from_server(raw: &str) -> Option<crate::profile::TaxpayerType> {
     }
 }
 
-
 fn conv<T>(result: Result<T, crate::tax_profile::TaxProfileError>) -> Result<T, DbError> {
     result.map_err(|error| DbError::Other(error.to_string()))
 }
@@ -62,9 +61,7 @@ fn local_line_of_business(
     data_json: &Value,
 ) -> Result<Option<String>, DbError> {
     let rows = conn
-        .prepare(
-            "SELECT facts_json FROM year_facts WHERE tin = ?1 ORDER BY taxable_year DESC",
-        )?
+        .prepare("SELECT facts_json FROM year_facts WHERE tin = ?1 ORDER BY taxable_year DESC")?
         .query_map([tin], |row| row.get::<_, String>(0))?
         .collect::<Result<Vec<_>, _>>()?;
     for raw in rows {
@@ -103,7 +100,8 @@ pub fn local_details_values(
     let data: Value = serde_json::from_str(&data_json).unwrap_or_default();
     let facts = conv(crate::db::taxpayers::resolved_facts_on(conn, tin))?.unwrap_or_default();
     let fact = |value: &str| normalize_text(value);
-    let (mut taxpayer_type, birth_date) = conv(crate::db::taxpayers::type_birth_on(conn, root_of_tin(tin)))?;
+    let (mut taxpayer_type, birth_date) =
+        conv(crate::db::taxpayers::type_birth_on(conn, root_of_tin(tin)))?;
     // A type the person never confirmed is the default, not a typed value:
     // it must not write itself up over the account's silence.
     let confirmed = data
@@ -160,7 +158,9 @@ pub fn apply_details_values(
         }
     }
     if !updates.is_empty() {
-        conv(crate::db::taxpayers::write_profile_keys_pub(conn, tin, &updates))?;
+        conv(crate::db::taxpayers::write_profile_keys_pub(
+            conn, tin, &updates,
+        ))?;
         changed = true;
     }
     if local.line_of_business != merged.line_of_business {
@@ -171,14 +171,8 @@ pub fn apply_details_values(
         ))?;
         changed = true;
     }
-    let local_type = local
-        .taxpayer_type
-        .as_deref()
-        .and_then(type_from_server);
-    let merged_type = merged
-        .taxpayer_type
-        .as_deref()
-        .and_then(type_from_server);
+    let local_type = local.taxpayer_type.as_deref().and_then(type_from_server);
+    let merged_type = merged.taxpayer_type.as_deref().and_then(type_from_server);
     let merged_birth = merged
         .birth_date
         .as_deref()
@@ -243,7 +237,16 @@ pub fn merge_one_row(
     registered_name: Option<&str>,
     state: Option<&str>,
 ) -> Result<bool, DbError> {
-    merge_one_row_with_type_base(conn, tin, row_id, version, server, registered_name, state, None)
+    merge_one_row_with_type_base(
+        conn,
+        tin,
+        row_id,
+        version,
+        server,
+        registered_name,
+        state,
+        None,
+    )
 }
 
 /// [`merge_one_row`] with the root's agreed type and birth as the base for
@@ -276,15 +279,7 @@ pub fn merge_one_row_with_type_base(
     // local change still waiting for its write must keep measuring against
     // the account's own value, or the next read would call it unchanged and
     // hand the field back to the server.
-    write_memory_full(
-        conn,
-        tin,
-        row_id,
-        version,
-        server,
-        registered_name,
-        state,
-    )?;
+    write_memory_full(conn, tin, row_id, version, server, registered_name, state)?;
     if !outcome.losses.is_empty() {
         add_merge_notice(conn, tin, &outcome.losses)?;
     }
@@ -429,7 +424,10 @@ pub fn merge_rows_for_root(
         };
         let tin = format!("{}{}", row.key.root(), branch);
         if let Some(memory) = memory_read(conn, &tin)? {
-            type_birth_base = Some((memory.base.taxpayer_type.clone(), memory.base.birth_date.clone()));
+            type_birth_base = Some((
+                memory.base.taxpayer_type.clone(),
+                memory.base.birth_date.clone(),
+            ));
             break;
         }
     }
@@ -554,7 +552,8 @@ pub fn apply_dropped_value(
             let Ok(date) = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d") else {
                 return Ok(false);
             };
-            let (taxpayer_type, _) = conv(crate::db::taxpayers::type_birth_on(conn, root_of_tin(tin)))?;
+            let (taxpayer_type, _) =
+                conv(crate::db::taxpayers::type_birth_on(conn, root_of_tin(tin)))?;
             conv(crate::db::taxpayers::write_type_birth_on(
                 conn,
                 root_of_tin(tin),
@@ -583,7 +582,13 @@ mod tests {
     use bir_submit::{AccountTin, TinKey};
     use serde_json::json;
 
-    fn row_with_details(root: &str, branch: &str, name: &str, details: serde_json::Value, version: u64) -> AccountTin {
+    fn row_with_details(
+        root: &str,
+        branch: &str,
+        name: &str,
+        details: serde_json::Value,
+        version: u64,
+    ) -> AccountTin {
         AccountTin {
             id: format!("row-{root}-{branch}"),
             key: TinKey::parse(&format!("{root}{branch}")).unwrap(),
@@ -625,7 +630,11 @@ mod tests {
     fn profile_facts(db: &crate::db::Database, tin: &str) -> serde_json::Value {
         let raw: String = db
             .connection()
-            .query_row("SELECT data_json FROM profiles WHERE tin = ?1", [tin], |row| row.get(0))
+            .query_row(
+                "SELECT data_json FROM profiles WHERE tin = ?1",
+                [tin],
+                |row| row.get(0),
+            )
             .unwrap();
         serde_json::from_str(&raw).unwrap()
     }
@@ -635,16 +644,30 @@ mod tests {
     #[test]
     fn fresh_device_sync_queues_no_write() {
         let db = open();
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
-        assert!(outbox_list(db.connection()).unwrap().is_empty(), "a fresh device must not write");
-        let memory = memory_read(db.connection(), "12345678900000").unwrap().unwrap();
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "a fresh device must not write"
+        );
+        let memory = memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .unwrap();
         assert_eq!(memory.version, 7);
         assert_eq!(memory.base.zip_code.as_deref(), Some("1100"));
         assert_eq!(memory.base.rdo_code.as_deref(), Some("039"));
         let facts = profile_facts(&db, "12345678900000");
         assert_eq!(facts["zip_code"].as_str(), Some("1100"));
-        assert_eq!(facts["registered_address"].as_str(), Some("1 Rizal St, Quezon City"));
+        assert_eq!(
+            facts["registered_address"].as_str(),
+            Some("1 Rizal St, Quezon City")
+        );
     }
 
     /// Correction C: two devices in step exchange no writes on a second sync.
@@ -652,11 +675,20 @@ mod tests {
     #[test]
     fn second_sync_in_step_queues_no_write() {
         let db = open();
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         assert!(outbox_list(db.connection()).unwrap().is_empty());
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
-        assert!(outbox_list(db.connection()).unwrap().is_empty(), "a second in-step sync must not write");
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "a second in-step sync must not write"
+        );
     }
 
     /// First contact: the account's row carries no details yet, the device
@@ -666,7 +698,13 @@ mod tests {
     fn typed_values_before_the_account_has_details_queue_a_write() {
         let db = open();
         // The person types the profile first: an empty row read creates it.
-        let empty = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", json!({}), 0)];
+        let empty = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            json!({}),
+            0,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &empty).unwrap();
         assert!(outbox_list(db.connection()).unwrap().is_empty());
         crate::db::taxpayers::write_profile_keys_pub(
@@ -682,22 +720,41 @@ mod tests {
         assert_eq!(queued[0].1.zip_code.as_deref(), Some("1100"));
         assert_eq!(queued[0].2, 0);
         let facts = profile_facts(&db, "12345678900000");
-        assert_eq!(facts["zip_code"].as_str(), Some("1100"), "the typed value stays");
+        assert_eq!(
+            facts["zip_code"].as_str(),
+            Some("1100"),
+            "the typed value stays"
+        );
     }
 
     /// A change made on another device replaces the locally untouched value.
     #[test]
     fn server_change_replaces_an_untouched_local_value() {
         let db = open();
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         let mut changed = full_details();
         changed["zip_code"] = json!("1600");
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", changed, 8)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            changed,
+            8,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         let facts = profile_facts(&db, "12345678900000");
         assert_eq!(facts["zip_code"].as_str(), Some("1600"));
-        assert!(outbox_list(db.connection()).unwrap().is_empty(), "converged: no write");
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "converged: no write"
+        );
     }
 
     /// Both changed differently: the account's value is kept, the dropped
@@ -705,7 +762,13 @@ mod tests {
     #[test]
     fn both_changed_keeps_the_account_value_with_a_notice() {
         let db = open();
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         // The device edits its ZIP without a sync in between.
         crate::db::taxpayers::write_profile_keys_pub(
@@ -716,11 +779,23 @@ mod tests {
         .unwrap();
         let mut changed = full_details();
         changed["zip_code"] = json!("1600");
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", changed, 8)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            changed,
+            8,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         let facts = profile_facts(&db, "12345678900000");
-        assert_eq!(facts["zip_code"].as_str(), Some("1600"), "the account's value is kept");
-        let memory = memory_read(db.connection(), "12345678900000").unwrap().unwrap();
+        assert_eq!(
+            facts["zip_code"].as_str(),
+            Some("1600"),
+            "the account's value is kept"
+        );
+        let memory = memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .unwrap();
         let notice = memory.notice.expect("the merge leaves a notice");
         assert_eq!(notice["zip_code"]["dropped"].as_str(), Some("1111"));
         assert_eq!(notice["zip_code"]["kept"].as_str(), Some("1600"));
@@ -732,7 +807,13 @@ mod tests {
     #[test]
     fn device_change_survives_the_sync_and_writes_up() {
         let db = open();
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         crate::db::taxpayers::write_profile_keys_pub(
             db.connection(),
@@ -755,15 +836,43 @@ mod tests {
     fn line_of_business_reads_the_newest_year_that_has_one() {
         let db = open();
         // Empty details: nothing is written back, the records stand alone.
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", json!({}), 0)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            json!({}),
+            0,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         let tin = "12345678900000";
-        db.set_year_facts(tin, 2024, &crate::tax_profile::YearFactsPatch::from_json(&json!({"line_of_business": "Trading"})).unwrap()).unwrap();
+        db.set_year_facts(
+            tin,
+            2024,
+            &crate::tax_profile::YearFactsPatch::from_json(&json!({"line_of_business": "Trading"}))
+                .unwrap(),
+        )
+        .unwrap();
         let values = local_details_values(db.connection(), tin).unwrap().unwrap();
-        assert_eq!(values.line_of_business.as_deref(), Some("Trading"), "the year record wins over the flat field");
-        db.set_year_facts(tin, 2026, &crate::tax_profile::YearFactsPatch::from_json(&json!({"line_of_business": "Services"})).unwrap()).unwrap();
+        assert_eq!(
+            values.line_of_business.as_deref(),
+            Some("Trading"),
+            "the year record wins over the flat field"
+        );
+        db.set_year_facts(
+            tin,
+            2026,
+            &crate::tax_profile::YearFactsPatch::from_json(
+                &json!({"line_of_business": "Services"}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
         let values = local_details_values(db.connection(), tin).unwrap().unwrap();
-        assert_eq!(values.line_of_business.as_deref(), Some("Services"), "the newest year that has one wins");
+        assert_eq!(
+            values.line_of_business.as_deref(),
+            Some("Services"),
+            "the newest year that has one wins"
+        );
     }
 
     /// The read rule's write-back: a server change lands in the newest year
@@ -771,23 +880,57 @@ mod tests {
     #[test]
     fn server_line_of_business_lands_in_the_newest_year_only() {
         let db = open();
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         let tin = "12345678900000";
-        db.set_year_facts(tin, 2024, &crate::tax_profile::YearFactsPatch::from_json(&json!({"line_of_business": "Trading"})).unwrap()).unwrap();
-        db.set_year_facts(tin, 2026, &crate::tax_profile::YearFactsPatch::from_json(&json!({"line_of_business": "Services"})).unwrap()).unwrap();
+        db.set_year_facts(
+            tin,
+            2024,
+            &crate::tax_profile::YearFactsPatch::from_json(&json!({"line_of_business": "Trading"}))
+                .unwrap(),
+        )
+        .unwrap();
+        db.set_year_facts(
+            tin,
+            2026,
+            &crate::tax_profile::YearFactsPatch::from_json(
+                &json!({"line_of_business": "Services"}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
         // The sync runs so the memory agrees with the device state.
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         outbox_list(db.connection()).unwrap();
         // The account changes the line of business.
         let mut changed = full_details();
         changed["line_of_business"] = json!("Consulting");
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", changed, 8)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            changed,
+            8,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         let facts2026 = db.year_facts(tin, 2026).unwrap().unwrap();
-        assert_eq!(facts2026.line_of_business.as_deref(), Some("Consulting"), "the newest year takes the change");
+        assert_eq!(
+            facts2026.line_of_business.as_deref(),
+            Some("Consulting"),
+            "the newest year takes the change"
+        );
         let facts2024 = db.year_facts(tin, 2024).unwrap().unwrap();
-        assert_eq!(facts2024.line_of_business.as_deref(), Some("Trading"), "a year with its own value keeps it");
+        assert_eq!(
+            facts2024.line_of_business.as_deref(),
+            Some("Trading"),
+            "a year with its own value keeps it"
+        );
     }
 
     /// The type the account carries replaces the device's by the merge, and
@@ -798,10 +941,20 @@ mod tests {
         let mut details = full_details();
         details["taxpayer_type"] = json!("corporation");
         details["birth_date"] = serde_json::Value::Null;
-        let rows = vec![row_with_details("123456789", "00000", "ABC Corp", details, 3)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "ABC Corp",
+            details,
+            3,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
-        let (taxpayer_type, _) = crate::db::taxpayers::type_birth_on(db.connection(), "123456789").unwrap();
-        assert_eq!(taxpayer_type, Some(crate::profile::TaxpayerType::Corporation));
+        let (taxpayer_type, _) =
+            crate::db::taxpayers::type_birth_on(db.connection(), "123456789").unwrap();
+        assert_eq!(
+            taxpayer_type,
+            Some(crate::profile::TaxpayerType::Corporation)
+        );
     }
 
     /// The enqueue verb path: an edit after the sync queues exactly one
@@ -809,7 +962,13 @@ mod tests {
     #[test]
     fn enqueue_after_save_coalesces_and_skips_when_in_step() {
         let db = open();
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         let tin = "12345678900000";
         // In step: nothing to write.
@@ -848,7 +1007,13 @@ mod tests {
     #[test]
     fn applying_a_dropped_value_writes_it_back_and_requeues() {
         let db = open();
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         // Both sides moved: the device typed another ZIP, the account moved to a third.
         crate::db::taxpayers::write_profile_keys_pub(
@@ -859,19 +1024,36 @@ mod tests {
         .unwrap();
         let mut moved = full_details();
         moved["zip_code"] = serde_json::Value::from("1600");
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", moved, 8)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            moved,
+            8,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         // The merge kept the account's 1600 on the device and noticed the dropped 1111.
         let facts = profile_facts(&db, "12345678900000");
         assert_eq!(facts["zip_code"], serde_json::Value::from("1600"));
-        let memory = memory_read(db.connection(), "12345678900000").unwrap().unwrap();
+        let memory = memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .unwrap();
         let notice = memory.notice.unwrap().to_string();
-        assert!(notice.contains("\"merge\""), "the merge is noticed: {notice}");
-        assert!(apply_dropped_value(db.connection(), "12345678900000", "zip_code", "1111").unwrap());
+        assert!(
+            notice.contains("\"merge\""),
+            "the merge is noticed: {notice}"
+        );
+        assert!(
+            apply_dropped_value(db.connection(), "12345678900000", "zip_code", "1111").unwrap()
+        );
         // The verb's other half: the re-applied value is a fresh local change and queues its write.
         assert!(enqueue_after_save(&db, "12345678900000").unwrap());
         let facts = profile_facts(&db, "12345678900000");
-        assert_eq!(facts["zip_code"], serde_json::Value::from("1111"), "the device's value is back");
+        assert_eq!(
+            facts["zip_code"],
+            serde_json::Value::from("1111"),
+            "the device's value is back"
+        );
         let queued = outbox_list(db.connection()).unwrap();
         assert_eq!(queued.len(), 1, "the re-applied value queues a fresh write");
         assert_eq!(queued[0].1.zip_code.as_deref(), Some("1111"));
@@ -881,9 +1063,22 @@ mod tests {
     #[test]
     fn applying_an_unknown_type_writes_nothing() {
         let db = open();
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", full_details(), 7)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
-        assert!(!apply_dropped_value(db.connection(), "12345678900000", "taxpayer_type", "not-a-type").unwrap());
+        assert!(
+            !apply_dropped_value(
+                db.connection(),
+                "12345678900000",
+                "taxpayer_type",
+                "not-a-type"
+            )
+            .unwrap()
+        );
     }
-
 }

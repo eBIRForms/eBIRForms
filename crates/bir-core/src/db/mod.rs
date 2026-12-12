@@ -1534,7 +1534,6 @@ impl Database {
         &self.conn
     }
 
-
     fn with_owner_lock(mut self, lock: OwnerLock) -> Self {
         self._owner_lock = Some(lock);
         self

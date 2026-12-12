@@ -2128,13 +2128,8 @@ fn listed_row(
 /// names read-only (D24). A trade name of none is absent, never an empty
 /// string. Before the first write only the names are there.
 fn details_carrier(claim: &Claim, details: Option<&DetailsRow>) -> Value {
-    let mut object = details
-        .map(|d| d.fields.clone())
-        .unwrap_or_default();
-    object.insert(
-        "registered_name".to_owned(),
-        json!(claim.registered_name),
-    );
+    let mut object = details.map(|d| d.fields.clone()).unwrap_or_default();
+    object.insert("registered_name".to_owned(), json!(claim.registered_name));
     if !claim.trade_name.is_empty() {
         object.insert("trade_name".to_owned(), json!(claim.trade_name));
     }
@@ -2179,7 +2174,8 @@ fn validate_details_field(
         Value::String(text) => text.trim().to_owned(),
         _ => return Err(bad_field(field, &format!("`{field}` must be text."))),
     };
-    let too_long = |bytes: usize| bad_field(field, &format!("`{field}` can be {bytes} bytes at most."));
+    let too_long =
+        |bytes: usize| bad_field(field, &format!("`{field}` can be {bytes} bytes at most."));
     match field {
         "taxpayer_type" => match text.as_str() {
             "individual" | "corporation" | "partnership" | "cooperative" | "estate" | "trust" => {
@@ -2226,7 +2222,10 @@ fn validate_details_field(
                 return Ok(None);
             }
             if crate::reference::get_rdo(&text).is_none() {
-                return Err(bad_field(field, "The RDO must be a code in the official list."));
+                return Err(bad_field(
+                    field,
+                    "The RDO must be a code in the official list.",
+                ));
             }
             Ok(Some(json!(text)))
         }
@@ -2235,11 +2234,14 @@ fn validate_details_field(
                 return Ok(None);
             }
             if text.len() > 32 {
-                return Err(bad_field(field, "The phone number can be 32 characters at most."));
+                return Err(bad_field(
+                    field,
+                    "The phone number can be 32 characters at most.",
+                ));
             }
             let digits: String = text.chars().filter(|c| c.is_ascii_digit()).collect();
-            let mobile =
-                digits.len() == 11 && digits.starts_with("09") || digits.len() == 12 && digits.starts_with("639");
+            let mobile = digits.len() == 11 && digits.starts_with("09")
+                || digits.len() == 12 && digits.starts_with("639");
             let landline = (9..=11).contains(&digits.len()) && digits.starts_with('0') && !mobile;
             if !mobile && !landline {
                 return Err(bad_field(
@@ -2257,7 +2259,10 @@ fn validate_details_field(
                 return Err(too_long(254));
             }
             if !email_shape(&text) {
-                return Err(bad_field(field, "The email must be a name@host.domain address."));
+                return Err(bad_field(
+                    field,
+                    "The email must be a name@host.domain address.",
+                ));
             }
             Ok(Some(json!(text)))
         }
@@ -2272,7 +2277,10 @@ fn validate_details_field(
                 return Ok(None);
             }
             let Ok(date) = chrono::NaiveDate::parse_from_str(&text, "%Y-%m-%d") else {
-                return Err(bad_field(field, "The birth date must be YYYY-MM-DD, a real date."));
+                return Err(bad_field(
+                    field,
+                    "The birth date must be YYYY-MM-DD, a real date.",
+                ));
             };
             let today = chrono::DateTime::from_timestamp(unix_now(), 0)
                 .map(|now| now.date_naive())
@@ -3452,7 +3460,11 @@ fn test_details_write(r: &Request, state: &mut State, id: &str) -> Response {
     let mut stored = state.details.get(&row_id).cloned().unwrap_or_default();
     for (key, value) in fields {
         if !DETAILS_FIELDS.contains(&key.as_str()) {
-            return api_error(400, "unknown_field", "The details store keeps only the explicit list of fields.");
+            return api_error(
+                400,
+                "unknown_field",
+                "The details store keeps only the explicit list of fields.",
+            );
         }
         if value.is_null() {
             stored.fields.remove(&key);
@@ -5588,7 +5600,10 @@ mod tests {
             assert_eq!(body["version"], 1);
             assert!(body["updated_at"].as_i64().unwrap() > 0);
             // Text is trimmed before storage.
-            assert_eq!(body["details"]["registered_address"], "1 Example Street, Pasig");
+            assert_eq!(
+                body["details"]["registered_address"],
+                "1 Example Street, Pasig"
+            );
             assert_eq!(body["details"]["zip_code"], "1600");
             // The row's name rides read-only.
             assert_eq!(body["details"]["registered_name"], "SYNTHETIC TAXPAYER");
@@ -5728,7 +5743,8 @@ mod tests {
                 assert_eq!(status, 200, "round {round}: {body}");
             }
             let write = json!({"version": 60, "details": {"zip_code": "1600"}});
-            let (status, retry_after, body) = raw(reqwest::Method::PUT, &url, &token, Some(write.clone())).await;
+            let (status, retry_after, body) =
+                raw(reqwest::Method::PUT, &url, &token, Some(write.clone())).await;
             assert_eq!(status, 429);
             assert_eq!(body["error"]["code"], "rate_limited");
             assert!(retry_after.is_some());
@@ -5792,6 +5808,5 @@ mod tests {
             let missing = other_app.details_get(&id).await.unwrap_err();
             assert!(matches!(missing, bir_submit::DetailsError::NotFound));
         }
-
     }
 }
