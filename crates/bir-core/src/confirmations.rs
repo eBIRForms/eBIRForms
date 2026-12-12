@@ -695,9 +695,13 @@ mod tests {
     #[test]
     fn the_account_receipt_path_does_not_use_mailbox_authentication() {
         let db = Database::open_in_memory_for_tests().unwrap();
+        let draft = submit_relay_1601c(&db, "ticket-1");
         let receipt = crate::receipt::BirReceiptConfirmation {
-            filename: "123456789000-1601Cv2018-092026#person@example.test#.xml".into(),
-            date_received: chrono::NaiveDate::from_ymd_opt(2026, 10, 11).unwrap(),
+            filename: draft
+                .submission_filename
+                .clone()
+                .expect("submitted filename"),
+            date_received: chrono::NaiveDate::from_ymd_opt(2099, 12, 31).unwrap(),
             time_received: chrono::NaiveTime::from_hms_opt(15, 13, 0).unwrap(),
             source_from: None,
             raw_text: String::new(),
@@ -706,11 +710,14 @@ mod tests {
         let (stored, _) = db
             .save_account_server_receipt("server", "account", "c1", &receipt, None)
             .unwrap();
-        assert_ne!(
-            db.confirm_account_server_submission_from_receipt(&stored, 0)
-                .unwrap(),
+        assert_eq!(
+            db.confirm_account_server_submission_from_receipt(
+                &stored,
+                draft.id.expect("submitted draft id")
+            )
+            .unwrap(),
             ReceiptConfirmationOutcome::Confirmed,
-            "there is no submitted return here; the point is that no mailbox row or verdict is required before the matcher runs"
+            "the account-server path needs no mailbox row or verdict before the matcher runs"
         );
     }
     #[test]

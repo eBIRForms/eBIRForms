@@ -312,7 +312,7 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
     // opens it: never again while a send of an earlier sign-in could still be in flight against it.
     let mut requeued = RequeueLedger::default();
     let mut feed_open_epochs = std::collections::HashMap::<String, u64>::new();
-    let mut feed_open_tasks = Vec::new();
+    let mut feed_open_tasks = Vec::<tokio::task::JoinHandle<()>>::new();
 
     loop {
         if stopping() {
@@ -338,6 +338,7 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
                 if let Some(feed_owner) = tick.owner.clone() {
                     let feed_db = tick.db.clone();
                     let feed_epoch = tick.epoch;
+                    feed_open_tasks.retain(|task| !task.is_finished());
                     feed_open_tasks.push(tokio::spawn(async move {
                         let outcome = crate::confirmation_sync::sync_account_confirmations_for(
                             feed_db,
