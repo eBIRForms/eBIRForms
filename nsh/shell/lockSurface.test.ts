@@ -21,6 +21,10 @@ const DATALESS = new Set([
   "cloud_account_refresh",
   "cloud_account_session_closed",
   "cloud_account_session_opened",
+  "cloud_account_server_ended_notice",
+  "cloud_account_server_ending_notice",
+  "cloud_account_server_ending_save_done",
+  "cloud_account_server_ending_unwatch",
   "cloud_account_sign_out",
   "cloud_account_status",
   "cloud_pin_reset_cancel",
@@ -74,10 +78,6 @@ const ROOM = new Set([
   "archive_background_job",
   "as_needed_forms",
   "cancel_queued",
-  "cloud_account_server_ended_notice",
-  "cloud_account_server_ending_notice",
-  "cloud_account_server_ending_save_done",
-  "cloud_account_server_ending_unwatch",
   "change_owner",
   "change_to_helpdesk",
   "check_inbox_now",
@@ -228,4 +228,13 @@ test("every exported room verb refuses while the room is locked", async () => {
     if (ROOM.has(name) && (await answered(name))) opened.push(name);
   }
   expect(opened).toEqual([]);
+
+  // The notice read mounts the watch and the acknowledgement finishes its save: both must answer while the close's
+  // own gate has the room locked, or the host would wait its whole grace for an answer that could never come.
+  const notice = await bir.cloud_account_server_ending_notice("lock-surface-test");
+  expect(typeof notice).toBe("number");
+  await bir.cloud_account_server_ending_save_done("lock-surface-test", notice);
+  await bir.cloud_account_server_ending_unwatch("lock-surface-test");
+  expect(typeof (await bir.cloud_account_server_ended_notice())).toBe("number");
 }, 60_000);
+

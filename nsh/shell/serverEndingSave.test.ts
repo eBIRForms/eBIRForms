@@ -108,8 +108,9 @@ test("a save still in flight when the cap fires writes nothing when it resolves 
   // release — went out with the save still suspended.
   await page.waitFor("text:saveack 1", { timeout: 15_000 });
   // The late resolution then wrote nothing: the focused box was never read, the save never finished into the room,
-  // and the probe the acknowledgement took shows the host's zero default — the typed digits never landed.
-  await page.waitUntil(() => readout(page, "saveresults") === "saveresults ok", { timeout: 15_000 });
+  // and the probe the acknowledgement took shows the host's zero default — the typed digits never landed. The save
+  // answers failed, not ok — a dropped save never reads as saved — and the drop is said.
+  await page.waitUntil(() => readout(page, "saveresults") === "saveresults failed", { timeout: 15_000 });
   expect(readout(page, "readcalls")).toBe("readcalls 0");
   expect(readout(page, "reads")).toBe("reads ");
   expect(readout(page, "roomprobe")).toBe("roomprobe 0.00");

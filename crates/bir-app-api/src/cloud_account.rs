@@ -63,20 +63,17 @@ pub fn register(module: HostModule) -> HostModule {
         .function("cloud_account_session_opened", |_| session_opened())
         .function("cloud_account_session_closed", |_| session_closed())
         .function("cloud_account_server_ended_notice", |_| {
-            crate::account_gate::ensure_unlocked()?;
             Ok(HostValue::Number(
                 crate::session::server_ended_notice() as f64
             ))
         })
         .function("cloud_account_server_ending_notice", |arguments| {
-            crate::account_gate::ensure_unlocked()?;
             let watcher = arguments.string(0)?;
             Ok(HostValue::Number(
                 crate::session::server_ending_notice(watcher) as f64,
             ))
         })
         .function("cloud_account_server_ending_save_done", |arguments| {
-            crate::account_gate::ensure_unlocked()?;
             let watcher = arguments.string(0)?;
             let generation = arguments.integer(1)?;
             let generation = u64::try_from(generation)
@@ -85,7 +82,6 @@ pub fn register(module: HostModule) -> HostModule {
             Ok(HostValue::Null)
         })
         .function("cloud_account_server_ending_unwatch", |arguments| {
-            crate::account_gate::ensure_unlocked()?;
             let watcher = arguments.string(0)?;
             crate::session::server_ending_unwatch(watcher);
             Ok(HostValue::Null)

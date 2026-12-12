@@ -5205,15 +5205,31 @@ export class FormSession {
     // room's, and a room that ended (or this page's own dispose) must never see them. finish() itself is one
     // synchronous turn, so the check before it covers every host write it makes.
     const stale = () => this.disposed || token !== this.token || roomGenerationNow() !== generation;
+    // A save the staleness check stops is not a save: with typed edits still unwritten it answers false and says
+    // so — the close or reopen that moved on must never read as the room holding them. True only when nothing was
+    // pending, because then nothing is dropped.
+    const dropped = (): boolean => {
+      // What a focused amount box holds is unsaved typing too: the box keeps its keys until it is read, so a save
+      // dropped with a number box focused may lose digits the session never staged. Nothing is read or staged here
+      // — the room may already be another's — a focused number box is itself the evidence.
+      const heldKey = this.st.focusKey;
+      const heldKind = heldKey ? this.kindOf.get(heldKey) : undefined;
+      const typingInBox = heldKey !== undefined && NUMBER_KINDS.has(heldKind ?? "");
+      if (!typingInBox && !Object.keys(this.st.pending).length && !this.st.dirty) return false;
+      const said = "The session moved on before the last edit could be saved.";
+      this.toast(said, "triangle-alert");
+      this.leaveSaid = said;
+      return true;
+    };
     if (this.reopening || this.st.loading) await this.ready();
-    if (stale()) return true;
+    if (stale()) return !dropped();
     if (this.reopening) await this.idle();
-    if (stale()) return true;
+    if (stale()) return !dropped();
     this.readFocusedNow();
-    if (stale()) return true;
+    if (stale()) return !dropped();
     const failed = this.finish();
     this.syncPreviewNow();
-    if (stale()) return true;
+    if (stale()) return !dropped();
     this.publish();
     if (failed) this.toast(failed, "triangle-alert");
     this.leaveSaid = failed;

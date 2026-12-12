@@ -1594,11 +1594,13 @@ const SERVER_ENDING_SAVE_CAP_MS = 2500;
  */
 export function startServerEndedNoticeWatch(tickMs = 250, capMs = SERVER_ENDING_SAVE_CAP_MS): () => void {
   const watcher = `shell-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  // A remounted watch meets the ending notice as it is: the ending it already shows was saved for (or deliberately
-  // capped) before the remount, so it is not a new ending to save across again. The ended generation is NOT seeded:
-  // an end this watch never processed still wants the gate checked — a dead session locks even across a remount,
-  // and a valid re-sign-in answers the gate check with unlocked.
-  let endingSeen = bir.cloud_account_server_ending_notice(watcher);
+  // No seeding: an ending this watch has not answered is unsaved typing, whenever it was posted — a watch mounted
+  // after the posting still saves across it and answers it, so the host's wait never runs its full grace for want
+  // of the acknowledgement, and the keystrokes are never dropped behind a seed. The notice counts per process,
+  // so zero can only precede generations this process really posted. The ended generation starts at zero for the
+  // same reason: an end this watch never processed still wants the gate checked — a dead session locks even across
+  // a remount, and a valid re-sign-in answers the gate check with unlocked.
+  let endingSeen = 0;
   let endedSeen = 0;
   const stop = startPolls(
     [{
@@ -1621,8 +1623,11 @@ export function startServerEndedNoticeWatch(tickMs = 250, capMs = SERVER_ENDING_
               const finished = saveNowDetailed().then((r) => (r.ok ? ("finished" as const) : r));
               const raced = await Promise.race([finished, cap]);
               if (raced === "capped") {
-                // Item 8: never silent. The room generation the close bumps keeps the still-running save from
-                // writing after it; what was typed and not saved is said before the gate comes up.
+                // The close moves on now: its generation bump lands here, before the acknowledgement releases the
+                // host — not in lockCloud on a later tick — so the still-running save is already stale when it
+                // resolves and writes nothing, in the closing room or the one a re-sign-in reopens. Never silent:
+                // what was typed and not saved is said before the gate comes up.
+                bumpRoomGeneration();
                 store.logScreen("warn", `server-ending save: still running after ${capMs / 1000} seconds; the close moved on`);
                 toast("The server ended the session before the last keystrokes finished saving.", "triangle-alert");
               } else if (raced !== "finished") {

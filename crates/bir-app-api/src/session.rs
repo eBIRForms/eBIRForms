@@ -1235,8 +1235,21 @@ pub fn server_ending_save_done(watcher: &str, generation: u64) {
 /// The shell's watch unmounted: its registration goes with it, so a shell that never mounts again
 /// stays unarmed instead of waiting out the freshness window on the next end.
 pub fn server_ending_unwatch(watcher: &str) {
-    let mut state = server_ending_lock();
-    state.watchers.remove(watcher);
+    {
+        let mut state = server_ending_lock();
+        state.watchers.remove(watcher);
+        // An unmounted watch can never answer the ending in flight, so its answer is recorded as given up,
+        // not waited on: the close's grace is for shells that still run, never for one that went away.
+        if state.notice > 0 {
+            let notice_now = state.notice;
+            state
+                .acks
+                .entry(notice_now)
+                .or_default()
+                .insert(watcher.to_owned());
+        }
+    }
+    server_ending_save().1.notify_all();
 }
 
 /// Post the pre-close generation and, only where a live shell watcher is reading, give it a bounded
@@ -3783,9 +3796,15 @@ mod tests {
         );
         stop.store(true, std::sync::atomic::Ordering::SeqCst);
         reader.join().expect("the other watcher thread panicked");
+        let _ = started;
+        // The stalled watch's first miss suspends it: the state, not a wall-clock bound, is the proof that
+        // the second end never armed it.
         assert!(
-            started.elapsed() < std::time::Duration::from_millis(30),
-            "a stalled shell made the next server end wait the whole save grace again"
+            server_ending_lock()
+                .watchers
+                .get("shell")
+                .is_some_and(|watch| watch.suspended),
+            "a watch that missed its ending was not suspended"
         );
     }
 

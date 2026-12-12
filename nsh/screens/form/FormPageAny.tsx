@@ -140,7 +140,6 @@ function Fixture() {
             // What the host's close does once the acknowledgement releases it: a new room generation. A save still
             // in flight from before it must write nothing when it resolves — release the fixture's gate now and see.
             if (p.serverEndingSaveHold) {
-              bumpRoomGeneration();
               const release = fixtureSaveGate;
               fixtureSaveGate = undefined;
               release?.();
