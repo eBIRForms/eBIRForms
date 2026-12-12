@@ -1,0 +1,143 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2200c-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "amended-yes",
+   "op": "click",
+   "target": "fp-frm2200C:rdoPg1I2AmendedYes",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "go-part2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "amended-yes"
+   ]
+  },
+  {
+   "id": "part2-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200C:rdoPg1Pt2MOPPaymentActual",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part2"
+   ]
+  },
+  {
+   "id": "mop-actual",
+   "op": "click",
+   "target": "fp-frm2200C:rdoPg1Pt2MOPPaymentActual",
+   "needs": [
+    "part2-ready"
+   ]
+  },
+  {
+   "id": "go-part3",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "mop-actual"
+   ]
+  },
+  {
+   "id": "part3-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200C:txtPg1P3I19PmntOnRtrnPrevFiled",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part3"
+   ]
+  },
+  {
+   "id": "prev-pmt",
+   "op": "type",
+   "target": "fp-frm2200C:txtPg1P3I19PmntOnRtrnPrevFiled",
+   "text": "45678.90",
+   "key_delay_ms": 30,
+   "needs": [
+    "part3-ready"
+   ]
+  },
+  {
+   "id": "go-sched1",
+   "op": "click",
+   "target": "fp-nav-5",
+   "needs": [
+    "prev-pmt"
+   ]
+  },
+  {
+   "id": "s1-add-ready",
+   "op": "wait_until",
+   "target": "fp-table-frm2200C:CPPexmpt1-add",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-sched1"
+   ]
+  },
+  {
+   "id": "s1-add",
+   "op": "click",
+   "target": "fp-table-frm2200C:CPPexmpt1-add",
+   "needs": [
+    "s1-add-ready"
+   ]
+  },
+  {
+   "id": "s1-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200C:GRexciseNet1",
+   "timeout_ms": 10000,
+   "needs": [
+    "s1-add"
+   ]
+  },
+  {
+   "id": "s1-vat",
+   "op": "type",
+   "target": "fp-frm2200C:GRnetVat1",
+   "text": "1111111.01",
+   "key_delay_ms": 30,
+   "needs": [
+    "s1-ready"
+   ]
+  },
+  {
+   "id": "s1-excise",
+   "op": "type",
+   "target": "fp-frm2200C:GRexciseNet1",
+   "text": "2345678.90",
+   "key_delay_ms": 30,
+   "needs": [
+    "s1-vat"
+   ]
+  },
+  {
+   "id": "s1-done",
+   "op": "click",
+   "target": "fp-table-frm2200C:CPPexmpt1-done",
+   "needs": [
+    "s1-excise"
+   ]
+  },
+  {
+   "id": "settle-fill",
+   "op": "wait",
+   "timeout_ms": 400,
+   "needs": [
+    "s1-done"
+   ]
+  }
+ ]
+}

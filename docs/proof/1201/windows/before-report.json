@@ -1,0 +1,52 @@
+{
+ "suite": "canvas-2200c-before-suite",
+ "target": "windows",
+ "started": "20261212-013841",
+ "out": "<home>\\proof-logs\\zip1151\\b2200c-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "2f2e92e6",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2200c",
+   "status": "pass",
+   "ms": 249,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-2200c",
+   "status": "pass",
+   "ms": 19864,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2200c-fill.json"
+  },
+  {
+   "name": "sheet-2200c",
+   "status": "pass",
+   "ms": 5764,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2200c-sheet.json"
+  }
+ ]
+}
