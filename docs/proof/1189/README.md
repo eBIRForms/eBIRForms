@@ -70,3 +70,7 @@ Every digit sits in its group with none under a separator. Items 1, 3, 6, 10, 12
 
 - [Animated GIF](https://raw.githubusercontent.com/eBIRForms/eBIRForms/3bae08408383db4df0d5f532b4941315c1319ea9/canvas-1600wp-tour.gif)
 - [MP4 video](https://raw.githubusercontent.com/eBIRForms/eBIRForms/3bae08408383db4df0d5f532b4941315c1319ea9/canvas-1600wp-tour.mp4)
+
+## Multi-line field check (#1202)
+
+Merged `origin/feat/canvas-field-lines` (#1202) and re-ran `canvas-1600wp-suite` on Linux (4/4 pass) with the original values. The long-value two-line crop for Items 8/9 is pending PR #1205.
