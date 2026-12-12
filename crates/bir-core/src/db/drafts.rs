@@ -1497,6 +1497,7 @@ impl Database {
         existing.submitted_dry_run = draft.submitted_dry_run;
         existing.submitted_via_relay = draft.submitted_via_relay;
         existing.relay_receipt = draft.relay_receipt.clone();
+        existing.relay_ticket_jti = draft.relay_ticket_jti.clone();
         existing.submission_attempts = 0;
         existing.next_retry_at = None;
         existing.last_error = None;
@@ -6312,6 +6313,7 @@ mod tests {
         );
 
         claimed.transition_to_submitted(expected_filename.clone(), false);
+        claimed.relay_ticket_jti = Some("finished-ticket".to_string());
         assert!(
             db.finish_claimed_2551q_submission(&claimed, "wrong-token")
                 .is_err()
@@ -6333,6 +6335,10 @@ mod tests {
         );
         assert!(submitted.submission_claim_token.is_none());
         assert!(submitted.submission_claimed_at.is_none());
+        assert_eq!(
+            submitted.relay_ticket_jti.as_deref(),
+            Some("finished-ticket")
+        );
     }
 
     #[test]
