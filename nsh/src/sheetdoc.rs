@@ -948,6 +948,9 @@ fn open_div(
         f.is_fillable = f.classes.iter().any(|c| c == "f");
         f.cell_kind = attr(list, "data-cell-kind").unwrap_or("").to_owned();
         f.rule6_of = attr(list, "data-rule6-of").unwrap_or("").to_owned();
+        if let Some(form) = doc.sheets.get_mut(sheet).and_then(|s| s.pages.get_mut(page)) {
+            push_cell_chrome(&mut form.rules, &f.style, f.bx, f.by, f.bw, f.bh);
+        }
         stack.push(f);
     } else if is_slot {
         f.kind = Kind::Slot;
@@ -955,6 +958,18 @@ fn open_div(
         f.by = style_pt(&f, "top");
         f.bw = style_pt(&f, "width");
         f.bh = style_pt(&f, "height");
+        if let Some(cell) = stack.iter().rev().find(|g| g.kind == Kind::Cell)
+            && let Some(form) = doc.sheets.get_mut(sheet).and_then(|s| s.pages.get_mut(page))
+        {
+            push_slot_chrome(
+                &mut form.rules,
+                &f.style,
+                cell.bx + f.bx,
+                cell.by + f.by,
+                f.bw,
+                f.bh,
+            );
+        }
         stack.push(f);
     } else if is_caption {
         f.kind = Kind::Caption;
@@ -962,6 +977,130 @@ fn open_div(
     } else {
         stack.push(f);
     }
+}
+
+/// Solid filled rectangle rule in page points.
+fn solid_rect(x: f64, y: f64, w: f64, h: f64, fill: String) -> Rule {
+    Rule {
+        image: false,
+        x,
+        y,
+        w,
+        h,
+        fill,
+        href: String::new(),
+        path: String::new(),
+        stroke: String::new(),
+        stroke_width: 0.0,
+        fill_rule: String::new(),
+        matrix: IDENTITY,
+    }
+}
+
+/// Emit rules for a `.c` cell's inline `background` fill (`#hex`) and uniform
+/// `box-shadow:inset 0 0 0 <spread> <color>` border so cells that paint over
+/// the `.rl` SVG layer (such as comb-segment cells and shaded spacers) render
+/// identically on the canvas.
+fn push_cell_chrome(
+    rules: &mut Vec<Rule>,
+    style: &BTreeMap<String, String>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) {
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    if let Some(bg) = style.get("background").map(|s| s.trim()) {
+        if bg.starts_with('#') && !bg.contains(char::is_whitespace) {
+            rules.push(solid_rect(x, y, w, h, bg.to_owned()));
+        }
+    }
+    if let Some(bs) = style.get("box-shadow").map(|s| s.trim()) {
+        let tokens: Vec<&str> = bs.split_whitespace().collect();
+        if tokens.len() == 6 && tokens[0].eq_ignore_ascii_case("inset") {
+            let ox = pt(tokens[1]);
+            let oy = pt(tokens[2]);
+            let blur = pt(tokens[3]);
+            let spread = pt(tokens[4]);
+            let color = tokens[5];
+            if ox == 0.0 && oy == 0.0 && blur == 0.0 && spread > 0.0 && !color.is_empty() {
+                let t = spread.min(w / 2.0).min(h / 2.0);
+                rules.push(solid_rect(x, y, w, t, color.to_owned()));
+                rules.push(solid_rect(x, y + h - t, w, t, color.to_owned()));
+                let inner_h = (h - 2.0 * t).max(0.0);
+                if inner_h > 0.0 {
+                    rules.push(solid_rect(x, y + t, t, inner_h, color.to_owned()));
+                    rules.push(solid_rect(x + w - t, y + t, t, inner_h, color.to_owned()));
+                }
+            }
+        }
+    }
+}
+
+/// Emit rules for a `.s` comb slot's inline `background:linear-gradient(...)`
+/// tick mark (e.g. `linear-gradient(#000,#000) right bottom / 0.72pt 5.76pt no-repeat`).
+fn push_slot_chrome(
+    rules: &mut Vec<Rule>,
+    style: &BTreeMap<String, String>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) {
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let Some(bg) = style.get("background").map(|s| s.trim()) else {
+        return;
+    };
+    let lower = bg.to_ascii_lowercase();
+    let Some(g_start) = lower.find("linear-gradient(") else {
+        return;
+    };
+    let after_open = g_start + "linear-gradient(".len();
+    let Some(rel_close) = bg[after_open..].find(')') else {
+        return;
+    };
+    let g_close = after_open + rel_close;
+    let color = bg[after_open..g_close]
+        .split(',')
+        .next()
+        .map(str::trim)
+        .unwrap_or("");
+    if color.is_empty() {
+        return;
+    }
+    let rest = bg[g_close + 1..].trim();
+    let Some((pos_part, size_part)) = rest.split_once('/') else {
+        return;
+    };
+    let size_tokens: Vec<&str> = size_part.split_whitespace().collect();
+    if size_tokens.len() < 2 {
+        return;
+    }
+    let tw = pt(size_tokens[0]);
+    let th = pt(size_tokens[1]);
+    if tw <= 0.0 || th <= 0.0 {
+        return;
+    }
+    let pos_lower = pos_part.to_ascii_lowercase();
+    let rx = if pos_lower.contains("right") {
+        x + w - tw
+    } else if pos_lower.contains("center") {
+        x + (w - tw) / 2.0
+    } else {
+        x
+    };
+    let ry = if pos_lower.contains("bottom") {
+        y + h - th
+    } else if pos_lower.contains("center") {
+        y + (h - th) / 2.0
+    } else {
+        y
+    };
+    rules.push(solid_rect(rx, ry, tw, th, color.to_owned()));
 }
 
 /// A `<span>`: a `.fi.fs` field becomes a [`Kind::Field`]; anything else is
@@ -1938,6 +2077,44 @@ mod tests {
     }
 
     #[test]
+    fn parses_cell_background_inset_border_and_slot_comb_tick() {
+        let html = r#"<!doctype html><html><head><style id="preview-paper">
+.sheet{width:595.28pt;height:840.89pt;padding-top:10pt}
+.sheet>.page{transform:scale(1);margin:0}
+</style></head><body>
+<div class="sheet" data-preview-label="Page 1 of 1">
+  <div class="page" style="width:612pt;height:936pt">
+    <div id="p1c23" class="c f" data-cell-kind="field" style="left:30pt;top:246pt;width:33.9pt;height:18.96pt;background:#fff;box-shadow:inset 0 0 0 0.72pt #000">
+      <div class="s" data-slot="0" style="left:0pt;top:0.75pt;width:11.3pt;height:17.46pt;background:linear-gradient(#000,#000) right bottom / 0.72pt 5.76pt no-repeat">
+        <span class="fi fs" id="p1c23-s0">0</span>
+      </div>
+    </div>
+    <div id="p1c24" class="c" data-cell-kind="shaded" style="left:63.9pt;top:246pt;width:12.57pt;height:18.96pt;background:#c0c0c0;box-shadow:inset 0 0 0 0.72pt #000"></div>
+  </div>
+</div>
+</body></html>"#;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let rules = &doc.sheets[0].pages[0].rules;
+        // p1c23: 1 white fill + 4 border edges + 1 slot comb tick = 6 rules
+        // p1c24: 1 gray fill + 4 border edges = 5 rules -> total 11 rules
+        assert_eq!(rules.len(), 11, "expected 11 cell/slot chrome rules, got {}", rules.len());
+        assert_eq!(rules[0].fill, "#fff");
+        assert!((rules[0].x - 30.0).abs() < 0.01);
+        assert!((rules[0].w - 33.9).abs() < 0.01);
+        // Comb tick at right bottom of slot 0: x = 30 + 11.3 - 0.72 = 40.58, y = 246 + 0.75 + 17.46 - 5.76 = 258.45
+        let tick = &rules[5];
+        assert_eq!(tick.fill, "#000");
+        assert!((tick.x - 40.58).abs() < 0.01, "tick.x={}", tick.x);
+        assert!((tick.y - 258.45).abs() < 0.01, "tick.y={}", tick.y);
+        assert!((tick.w - 0.72).abs() < 0.01);
+        assert!((tick.h - 5.76).abs() < 0.01);
+        // Shaded spacer fill
+        assert_eq!(rules[6].fill, "#c0c0c0");
+        assert!((rules[6].x - 63.9).abs() < 0.01);
+    }
+
+    #[test]
     fn parses_word_spacing_on_caption_and_field_runs() {
         let html = r#"<!doctype html><style>
             .sheet { width: 612pt; height: 936pt }
@@ -1957,6 +2134,7 @@ mod tests {
         assert!((texts[0].letter_spacing - 0.0575).abs() < 1e-4, "got {}", texts[0].letter_spacing);
         assert_eq!(texts[1].word_spacing, 0.0);
     }
+
     #[test]
     fn parses_field_line_height_and_wrap() {
         let html = r#"<!doctype html><html><head><style>
@@ -1976,32 +2154,6 @@ mod tests {
         assert_eq!(fields[1].text, "WRAPPED VALUE");
         assert!((fields[1].line_height - 11.0).abs() < 1e-4, "got {}", fields[1].line_height);
         assert!(fields[1].wrap);
-    }
-
-    #[test]
-    fn parses_2200t_whole_with_filled_values() {
-        let mut values = std::collections::BTreeMap::new();
-        values.insert("frm2200Tv2020:tinA".into(), "000".into());
-        values.insert("frm2200Tv2020:tinB".into(), "123".into());
-        values.insert("frm2200Tv2020:tinC".into(), "453".into());
-        values.insert("frm2200Tv2020:branchCode".into(), "00000".into());
-        values.insert("frm2200Tv2020:rdoCode".into(), "039".into());
-        values.insert("frm2200Tv2020:registeredName".into(), "JUANA SANTOS".into());
-        values.insert("frm2200Tv2020:registeredAddress".into(), "QUEZON CITY".into());
-        values.insert("frm2200Tv2020:zipCode".into(), "1100".into());
-        values.insert("frm2200Tv2020:txtSheets".into(), "4".into());
-        values.insert("frm2200Tv2020:txtLess_Balance".into(), "123456.78".into());
-        values.insert("frm2200Tv2020:txtLess_Excise".into(), "23456.78".into());
-        let html = bir_print::frozen_html::filled_document("2200t-2020", &values)
-            .expect("2200t filled_document");
-        let html = bir_app_api::static_html::staticize(
-            &bir_app_api::print_sheet::prepare_html_for("2200t-2020", &html, true),
-        );
-        let doc = parse(&html);
-        assert_eq!(doc.unread, None, "2200T has unread elements: {:?}", doc.unread);
-        assert_eq!(doc.sheets.len(), 3, "expected 3 sheets for 2200T");
-        assert!(doc.sheets.iter().all(|s| !s.flow));
-        assert!(doc.sheets.iter().all(|s| s.pages.len() == 1));
     }
 
     #[test]
@@ -2053,5 +2205,31 @@ mod tests {
             (pb.cells[1].x, pb.cells[1].y, pb.cells[1].w, pb.cells[1].h),
             (pa.cells[1].x, pa.cells[1].y, pa.cells[1].w, pa.cells[1].h)
         );
+    }
+
+    #[test]
+    fn parses_2200t_whole_with_filled_values() {
+        let mut values = std::collections::BTreeMap::new();
+        values.insert("frm2200Tv2020:tinA".into(), "000".into());
+        values.insert("frm2200Tv2020:tinB".into(), "123".into());
+        values.insert("frm2200Tv2020:tinC".into(), "453".into());
+        values.insert("frm2200Tv2020:branchCode".into(), "00000".into());
+        values.insert("frm2200Tv2020:rdoCode".into(), "039".into());
+        values.insert("frm2200Tv2020:registeredName".into(), "JUANA SANTOS".into());
+        values.insert("frm2200Tv2020:registeredAddress".into(), "QUEZON CITY".into());
+        values.insert("frm2200Tv2020:zipCode".into(), "1100".into());
+        values.insert("frm2200Tv2020:txtSheets".into(), "4".into());
+        values.insert("frm2200Tv2020:txtLess_Balance".into(), "123456.78".into());
+        values.insert("frm2200Tv2020:txtLess_Excise".into(), "23456.78".into());
+        let html = bir_print::frozen_html::filled_document("2200t-2020", &values)
+            .expect("2200t filled_document");
+        let html = bir_app_api::static_html::staticize(
+            &bir_app_api::print_sheet::prepare_html_for("2200t-2020", &html, true),
+        );
+        let doc = parse(&html);
+        assert_eq!(doc.unread, None, "2200T has unread elements: {:?}", doc.unread);
+        assert_eq!(doc.sheets.len(), 3, "expected 3 sheets for 2200T");
+        assert!(doc.sheets.iter().all(|s| !s.flow));
+        assert!(doc.sheets.iter().all(|s| s.pages.len() == 1));
     }
 }
