@@ -1190,6 +1190,10 @@ pub struct SheetText {
     pub transform: Vec<f64>,
     /// CSS `letter-spacing` in points, 0.0 when none.
     pub letter_spacing: f64,
+    /// CSS `line-height` in points.
+    pub line_height: f64,
+    /// Whether CSS `white-space` wraps lines by box width.
+    pub wrap: bool,
 }
 
 fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
@@ -1210,6 +1214,8 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
         origin: t.origin.to_vec(),
         transform: t.transform.to_vec(),
         letter_spacing: t.letter_spacing,
+        line_height: t.line_height,
+        wrap: t.wrap,
     }
 }
 
