@@ -347,6 +347,8 @@ export interface Taxpayer {
     tin_display: string;
     name: string;
     taxpayer_type: "Individual" | "Corporation" | "Partnership" | "Cooperative" | "Estate" | "Trust";
+    /** False for an account-synced profile whose type the server did not say. The stored `taxpayer_type` is then a placeholder until the person chooses one; forms and Activate stay closed. */
+    taxpayer_type_confirmed: boolean;
     birth_date: string | null;
     needs_grouping_review: boolean;
     /** Every branch is archived (set_taxpayer_archived). Archived taxpayers stay listed. */
@@ -594,11 +596,15 @@ export function revoke_send(tin: string, form: string): void;
 /** Where a TIN stands for sending on the Buwiz account: "activated" sends, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. */
 export type TinState = "activated" | "pending" | "fix" | "not_activated";
 export interface TinStatusRow {
+    /** The account server's row id; null for a local not_activated row. */
+    profile_id: string | null;
     /** 9 digits. */
     tin_root: string;
     /** 5 digits. */
     branch: string;
     state: TinState;
+    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused`, `rejected` or a newer word); null for a local not_activated row. */
+    server_status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
     /** The row's Verify or Fix page, only on the account site and only for "fix"; open it as it is. */
@@ -617,11 +623,110 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
+    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    sync_changed: boolean;
+    /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
+    sync_error: string | null;
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;
-/** "Activate this TIN to send": adds the tax profile's TIN and branch (14 digits) to the account as not verified, with the profile's kind and registered name. Only from that button, never when a profile is created. The added row (null when the answer could not be read), or throws the refusal's sentence; after one saying the account already holds the TIN, the next account_tins asks the server. */
+/** "Activate this TIN to send": adds the tax profile's TIN and branch (14 digits) to the account as not verified, with the profile's kind and registered name. Only from an explicit activate or verify choice, never as a side effect of a plain profile creation. The added row (null when the answer could not be read), or throws the refusal's sentence; after one saying the account already holds the TIN, the next account_tins asks the server. */
 export function activate_tin(tin_full: string): Promise<TinStatusRow | null>;
+export interface VerificationPaperInput {
+    kind: string;
+    filename: string;
+    content_type: string;
+    /** Standard base64 of the photo or PDF bytes. They stay in memory only. */
+    data_base64: string;
+}
+export interface VerificationInput {
+    /** The account row made by the desktop's phone hand-off, when there is one. */
+    profile_id?: string | null;
+    /** The form's registered name. A hand-off can be made before the local profile exists; create-and-verify ignores this and uses the created profile's own name. */
+    registered_name?: string;
+    /** Personal TIN verification unless true; an individual with Form 2303 chooses true. */
+    business?: boolean;
+    papers?: VerificationPaperInput[];
+}
+export interface VerificationDocument {
+    kind: string;
+    filename: string;
+    content_type: string;
+    size_bytes: number;
+    sha256: string | null;
+}
+export interface VerificationFixReason {
+    code: string;
+    label: string;
+    message: string;
+}
+export interface VerificationProfile {
+    profile_id: string;
+    tin_root: string;
+    branch: string;
+    state: TinState;
+    status: string;
+    message: string | null;
+    required: string[];
+    required_if_company: string[];
+    documents: VerificationDocument[];
+    fix_reasons: VerificationFixReason[];
+    fix_note: string | null;
+}
+export interface VerificationHandoff {
+    url: string | null;
+    state: string | null;
+    expires_at: number | null;
+    received: string[];
+}
+export interface VerificationProfileReplacement {
+    /** The old account row was deleted. */
+    deleted: boolean;
+    /** The replacement row's id when it was made; null when deletion failed or the replacement create did. */
+    profile_id: string | null;
+    /** The row could not be deleted through the API: remove it on My TINs, then switch again. */
+    needs_website: boolean;
+    my_tins_url: string | null;
+    /** The server's sentence, or the local failure sentence. */
+    error: string | null;
+}
+export interface AccountInvite {
+    id: string;
+    tin_masked: string;
+    registered_name: string;
+    role: string;
+    inviter_email: string;
+    created_at: number;
+    expires_at: number;
+}
+export interface AccountInviteList {
+    /** The readable open invites. */
+    invites: AccountInvite[];
+    /** Rows the server sent that this app could not read. */
+    unreadable_count: number;
+    /** The sentence the invites screen shows when unreadable rows were left out; null when every row read. */
+    unreadable_notice: string | null;
+}
+/** Create the account row when needed, add every paper, send it for review and answer the row's detailed verification state. The profile itself has already been created locally; a failure never removes it. Throws the server's sentence. */
+export function create_verify_tin(tin_full: string, input: VerificationInput): Promise<VerificationProfile>;
+/** Delete the account row named by input.profile_id and add it again with input's employee/business kind. 404, 405 and 409 deletion answers are a My TINs website fallback, never an unhandled error. */
+export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
+/** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. Rows that cannot be read are counted so the screen says some invites could not be read. */
+export function account_invites(): Promise<AccountInviteList>;
+/** Read one tax profile's detailed verification state. Throws the server's sentence. */
+export function verification_profile(profile_id: string): Promise<VerificationProfile>;
+/** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */
+export function test_set_verification_state(profile_id: string, state: string, message: string): Promise<VerificationProfile>;
+/** Remove one draft paper. On pending and needs-fix rows a required paper is refused with the server's sentence. */
+export function delete_verification_paper(profile_id: string, kind: string): Promise<null>;
+/** Create the desktop-to-phone hand-off for this TIN, creating the account row first when this TIN does not have one yet. */
+export function create_verification_handoff(tin_full: string, input: VerificationInput & { kinds?: string[] }): Promise<{ profile_id: string; handoff: VerificationHandoff }>;
+/** Poll only this call while the QR is shown. It has the server's hand-off rate limit. */
+export function poll_verification_handoff(profile_id: string): Promise<VerificationHandoff>;
+/** Test-only loopback phone upload through a hand-off link; refuses outside EBIR_TEST_ENV and non-loopback links. */
+export function test_handoff_upload(url: string, kind: string, content_type: string, data_base64: string): Promise<null>;
+/** SVG markup of the QR for text, rendered in Rust because the kit has no QR generator. */
+export function verification_qr_svg(text: string): string;
 
 export interface ScreenFormIndexEntry {
     c: string;
