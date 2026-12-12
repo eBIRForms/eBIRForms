@@ -1,0 +1,39 @@
+{
+ "v": 1,
+ "description": "BIR Form 1601FQ print-preview baseline on the HTML path (before moving 1601FQ to the native canvas).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1601FQ"
+ },
+ "recipes": [
+  {
+   "name": "setup-1601fq",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1601fq",
+   "file": "canvas-1601fq-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "macos": [
+     "set-sheets"
+    ]
+   }
+  },
+  {
+   "name": "sheet-1601fq",
+   "file": "canvas-1601fq-sheet.json",
+   "required": true,
+   "macos": "canvas-1601fq-sheet-macos-web.json"
+  }
+ ]
+}

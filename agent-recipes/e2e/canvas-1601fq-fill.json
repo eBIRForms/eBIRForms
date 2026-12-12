@@ -1,0 +1,180 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1601fq-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "wait-amended",
+   "op": "wait_until",
+   "target": "fp-frm1601FQ:AmendedRtn_1",
+   "timeout_ms": 6000,
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-amended",
+   "op": "click",
+   "target": "fp-frm1601FQ:AmendedRtn_1",
+   "needs": [
+    "wait-amended"
+   ]
+  },
+  {
+   "id": "set-withheld",
+   "op": "click",
+   "target": "fp-frm1601FQ:TaxWithheld_1",
+   "needs": [
+    "set-amended"
+   ]
+  },
+  {
+   "id": "set-sheets",
+   "op": "type",
+   "target": "fp-frm1601FQ:txtSheets",
+   "text": "2",
+   "key_delay_ms": 25,
+   "needs": [
+    "set-withheld"
+   ]
+  },
+  {
+   "id": "blur-sheets",
+   "op": "key",
+   "target": "fp-frm1601FQ:txtSheets",
+   "key": "Tab",
+   "needs": [
+    "set-sheets"
+   ]
+  },
+  {
+   "id": "nav-p1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "blur-sheets"
+   ]
+  },
+  {
+   "id": "wait-cat",
+   "op": "wait_until",
+   "target": "fp-frm1601FQ:CatAgent_P",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p1"
+   ]
+  },
+  {
+   "id": "set-cat",
+   "op": "click",
+   "target": "fp-frm1601FQ:CatAgent_P",
+   "needs": [
+    "wait-cat"
+   ]
+  },
+  {
+   "id": "set-special-no",
+   "op": "click",
+   "target": "fp-frm1601FQ:SpecialTax_2",
+   "needs": [
+    "set-cat"
+   ]
+  },
+  {
+   "id": "nav-p2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "set-special-no"
+   ]
+  },
+  {
+   "id": "wait-tax23",
+   "op": "wait_until",
+   "target": "fp-frm1601FQ:txtTax23",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p2"
+   ]
+  },
+  {
+   "id": "set-tax23",
+   "op": "type",
+   "target": "fp-frm1601FQ:txtTax23",
+   "text": "123456.78",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-tax23"
+   ]
+  },
+  {
+   "id": "blur-tax23",
+   "op": "key",
+   "target": "fp-frm1601FQ:txtTax23",
+   "key": "Tab",
+   "needs": [
+    "set-tax23"
+   ]
+  },
+  {
+   "id": "set-tax24",
+   "op": "type",
+   "target": "fp-frm1601FQ:txtTax24",
+   "text": "98765.43",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-tax23"
+   ]
+  },
+  {
+   "id": "blur-tax24",
+   "op": "key",
+   "target": "fp-frm1601FQ:txtTax24",
+   "key": "Tab",
+   "needs": [
+    "set-tax24"
+   ]
+  },
+  {
+   "id": "set-tax25",
+   "op": "type",
+   "target": "fp-frm1601FQ:txtTax25",
+   "text": "15000.00",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-tax24"
+   ]
+  },
+  {
+   "id": "blur-tax25",
+   "op": "key",
+   "target": "fp-frm1601FQ:txtTax25",
+   "key": "Tab",
+   "needs": [
+    "set-tax25"
+   ]
+  },
+  {
+   "id": "nav-p0",
+   "op": "click",
+   "target": "fp-nav-0",
+   "needs": [
+    "blur-tax25"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "nav-p0"
+   ]
+  }
+ ]
+}
