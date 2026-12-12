@@ -145,6 +145,8 @@ pub struct Text {
     pub transform: [f64; 6],
     /// CSS `letter-spacing` in points, 0.0 when none.
     pub letter_spacing: f64,
+    /// CSS `word-spacing` in points, 0.0 when none.
+    pub word_spacing: f64,
     /// CSS `line-height` in points (resolved against `size` when unitless).
     pub line_height: f64,
     /// Whether CSS `white-space` wraps by box width (`normal`, `pre-wrap`,
@@ -987,11 +989,11 @@ fn solid_rect(x: f64, y: f64, w: f64, h: f64, fill: String) -> Rule {
         h,
         fill,
         href: String::new(),
-        matrix: IDENTITY,
         path: String::new(),
         stroke: String::new(),
         stroke_width: 0.0,
         fill_rule: String::new(),
+        matrix: IDENTITY,
     }
 }
 
@@ -1305,6 +1307,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     let x = ax + style.get("left").map(|v| pt(v)).unwrap_or(0.0);
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
     let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let word_spacing = style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let Some(form) = painting_page(doc, &frame, stack) else { return unplaced(doc, stack, &text) };
     form.texts.push(Text {
         id: frame.id,
@@ -1323,6 +1326,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         origin,
         transform,
         letter_spacing,
+        word_spacing,
         line_height,
         wrap: false,
     });
@@ -1440,6 +1444,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .map(|v| pt(v))
         .or_else(|| fh.map(|f| f.2))
         .unwrap_or(0.0);
+    let word_spacing = frame.style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let line_height = frame
         .style
         .get("line-height")
@@ -1482,6 +1487,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         origin,
         transform,
         letter_spacing,
+        word_spacing,
         line_height,
         wrap,
     });
@@ -2109,56 +2115,26 @@ mod tests {
     }
 
     #[test]
-    fn parses_1603q_cells_with_writer_keys() {
-        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
-            "full_name": "JUANA SANTOS",
-            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
-            "rdo_code": "039",
-            "line_of_business": "RETAIL",
-            "registered_address": "QUEZON CITY",
-            "zip_code": "1100",
-            "phone": "09123456789",
-            "email": "e2e@example.com",
-            "default_form_type": "2551Qv2018",
-            "taxpayer_type": "Individual"
-        }))
-        .unwrap();
-        let mut draft = bir_core::forms::form_1603q::Form1603QDraft::new_from_profile(&profile, 2026, 1);
-        draft.is_amended = true;
-        draft.any_tax_withheld = Some(true);
-        draft.number_of_attached_sheets = 2;
-        draft.category = Some(bir_core::forms::form_1603q::Form1603QCategory::Private);
-        draft.monetary_value[0] = 65_000.0;
-        draft.tax_remitted_previous = 5_000.0;
-        draft.recompute();
-        let fields = draft.to_print_field_map();
-        let html = bir_print::frozen_html::filled_document("1603q-2018", &fields).unwrap();
-        let prepared = bir_app_api::print_sheet::prepare_html_for("1603q-2018", &html, true);
-        let static_html = bir_app_api::static_html::staticize(&prepared);
-        let writers = bir_print::frozen_html::cell_writer_map("1603q-2018");
-        let doc = parse_with_writers(&static_html, &writers);
-        assert_eq!(doc.unread, None, "1603Q has unread words: {:?}", doc.unread);
-        assert_eq!(doc.sheets.len(), 2);
-        assert!(!doc.sheets[0].flow);
-        assert!(!doc.sheets[1].flow);
-        let p1 = &doc.sheets[0].pages[0];
-        let p2 = &doc.sheets[1].pages[0];
-        fn cell<'a>(page: &'a FormPage, id: &str) -> &'a CellBox {
-            page.cells
-                .iter()
-                .find(|c| c.id == id)
-                .unwrap_or_else(|| panic!("missing cell {id}"))
-        }
-        assert_eq!(cell(p1, "p1c15").writer_key, "frm1603Q:txtSheets");
-        assert_eq!(cell(p1, "p1c37").writer_key, "frm1603Q:txtTaxpayerName");
-        assert_eq!(cell(p1, "p1c61").writer_key, "frm1603Q:txtTax15");
-        assert_eq!(cell(p2, "p2c6").writer_key, "frm1603Q:txtPg2TaxpayerName");
-        for page in [p1, p2] {
-            for c in &page.cells {
-                assert!(c.w > 0.0 && c.h > 0.0, "cell {} has no area", c.id);
-            }
-        }
+    fn parses_word_spacing_on_caption_and_field_runs() {
+        let html = r#"<!doctype html><style>
+            .sheet { width: 612pt; height: 936pt }
+            .fi { font-family: "eBIRForms Arimo", Arimo, sans-serif; font-weight: 400 }
+        </style>
+        <div class="sheet" data-sheet="1">
+          <div class="page page-1" style="width:612pt;height:936pt">
+            <div class="t" id="p1t38" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;letter-spacing:0.0575pt;word-spacing:7.7298pt;transform:translate(395.11pt,0.83pt) scaleX(0.820047);transform-origin:0 11pt">0 0</div>
+            <div class="t" id="p1t39" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;transform:translate(424.51pt,0.83pt);transform-origin:0 11pt">0</div>
+          </div>
+        </div>"#;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let texts = &doc.sheets[0].pages[0].texts;
+        assert_eq!(texts.len(), 2);
+        assert!((texts[0].word_spacing - 7.7298).abs() < 1e-4, "got {}", texts[0].word_spacing);
+        assert!((texts[0].letter_spacing - 0.0575).abs() < 1e-4, "got {}", texts[0].letter_spacing);
+        assert_eq!(texts[1].word_spacing, 0.0);
     }
+
     #[test]
     fn parses_field_line_height_and_wrap() {
         let html = r#"<!doctype html><html><head><style>
@@ -2229,5 +2205,57 @@ mod tests {
             (pb.cells[1].x, pb.cells[1].y, pb.cells[1].w, pb.cells[1].h),
             (pa.cells[1].x, pa.cells[1].y, pa.cells[1].w, pa.cells[1].h)
         );
+    }
+
+    #[test]
+    fn parses_1603q_cells_with_writer_keys() {
+        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "full_name": "JUANA SANTOS",
+            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
+            "rdo_code": "039",
+            "line_of_business": "RETAIL",
+            "registered_address": "QUEZON CITY",
+            "zip_code": "1100",
+            "phone": "09123456789",
+            "email": "e2e@example.com",
+            "default_form_type": "2551Qv2018",
+            "taxpayer_type": "Individual"
+        }))
+        .unwrap();
+        let mut draft = bir_core::forms::form_1603q::Form1603QDraft::new_from_profile(&profile, 2026, 1);
+        draft.is_amended = true;
+        draft.any_tax_withheld = Some(true);
+        draft.number_of_attached_sheets = 2;
+        draft.category = Some(bir_core::forms::form_1603q::Form1603QCategory::Private);
+        draft.monetary_value[0] = 65_000.0;
+        draft.tax_remitted_previous = 5_000.0;
+        draft.recompute();
+        let fields = draft.to_print_field_map();
+        let html = bir_print::frozen_html::filled_document("1603q-2018", &fields).unwrap();
+        let prepared = bir_app_api::print_sheet::prepare_html_for("1603q-2018", &html, true);
+        let static_html = bir_app_api::static_html::staticize(&prepared);
+        let writers = bir_print::frozen_html::cell_writer_map("1603q-2018");
+        let doc = parse_with_writers(&static_html, &writers);
+        assert_eq!(doc.unread, None, "1603Q has unread words: {:?}", doc.unread);
+        assert_eq!(doc.sheets.len(), 2);
+        assert!(!doc.sheets[0].flow);
+        assert!(!doc.sheets[1].flow);
+        let p1 = &doc.sheets[0].pages[0];
+        let p2 = &doc.sheets[1].pages[0];
+        fn cell<'a>(page: &'a FormPage, id: &str) -> &'a CellBox {
+            page.cells
+                .iter()
+                .find(|c| c.id == id)
+                .unwrap_or_else(|| panic!("missing cell {id}"))
+        }
+        assert_eq!(cell(p1, "p1c15").writer_key, "frm1603Q:txtSheets");
+        assert_eq!(cell(p1, "p1c37").writer_key, "frm1603Q:txtTaxpayerName");
+        assert_eq!(cell(p1, "p1c61").writer_key, "frm1603Q:txtTax15");
+        assert_eq!(cell(p2, "p2c6").writer_key, "frm1603Q:txtPg2TaxpayerName");
+        for page in [p1, p2] {
+            for c in &page.cells {
+                assert!(c.w > 0.0 && c.h > 0.0, "cell {} has no area", c.id);
+            }
+        }
     }
 }
