@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "description": "BIR Form 1702Q print-preview baseline on the HTML path (before moving 1702Q to the native canvas).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1702Q"
+ },
+ "recipes": [
+  {
+   "name": "setup-1702q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1702q",
+   "file": "canvas-1702q-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1"
+  },
+  {
+   "name": "sheet-1702q",
+   "file": "canvas-1702q-sheet.json",
+   "required": true,
+   "macos": "canvas-1702q-sheet-macos-web.json"
+  }
+ ]
+}

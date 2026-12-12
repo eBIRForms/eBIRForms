@@ -1,0 +1,43 @@
+{
+ "v": 1,
+ "description": "After-port verification for BIR Form 1707A on the native NSH Canvas print preview.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1707A"
+ },
+ "recipes": [
+  {
+   "name": "setup-1707a",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1707a",
+   "file": "canvas-1707a-fill.json",
+   "needs_cli": "0.4.1",
+   "required": true,
+   "may_scroll": {
+    "macos": [
+     "atc-ind"
+    ]
+   }
+  },
+  {
+   "name": "sheet-1707a",
+   "file": "canvas-1707a-sheet.json",
+   "required": true
+  },
+  {
+   "name": "guide-1707a",
+   "file": "canvas-1707a-guide.json",
+   "required": true
+  }
+ ]
+}

@@ -1,0 +1,64 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-2200an-guide",
+  "fingerprint": "fnv1a64:fce808c9eaeaacbb",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 26
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 374
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1243
+    },
+    {
+      "id": "settle-top",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-sheets",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2459
+    },
+    {
+      "id": "lit-sheets",
+      "ok": true,
+      "elapsed_ms": 113,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-021010/04-guide-2200an/007-lit-sheets.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3259
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-021010/04-guide-2200an/007-lit-sheets.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 7481
+}

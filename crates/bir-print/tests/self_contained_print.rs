@@ -27,7 +27,7 @@ fn sheet_slugs() -> Vec<String> {
 #[test]
 fn filled_documents_reference_nothing_outside_themselves() {
     let slugs = sheet_slugs();
-    assert_eq!(slugs.len(), 43, "the frozen corpus is 43 sheets");
+    assert_eq!(slugs.len(), 44, "the frozen corpus is 44 sheets");
     let mut offenders = Vec::new();
     for slug in &slugs {
         let doc = filled_document(slug, &BTreeMap::new()).unwrap();

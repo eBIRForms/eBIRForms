@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "description": "BIR Form 1600WP print-preview baseline on the HTML path (before moving 1600WP to the native canvas).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos General Merchandise Trading and Integrated Logistics Services Corporation Philippines Incorporated Metro Manila Branch",
+  "rdo": "039",
+  "address": "Unit 1408 Fourteenth Floor East Tower Exchange Building Commonwealth Avenue Diliman Quezon City Metro Manila Philippines",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1600WP"
+ },
+ "recipes": [
+  {
+   "name": "setup-1600wp",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1600wp",
+   "file": "canvas-1600wp-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1"
+  },
+  {
+   "name": "sheet-1600wp",
+   "file": "canvas-1600wp-sheet.json",
+   "required": true
+  }
+ ]
+}

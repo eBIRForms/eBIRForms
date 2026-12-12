@@ -1,0 +1,154 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-0619f-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "amend-wait",
+   "op": "wait_until",
+   "target": "fp-frm0619F:optAmend:Y",
+   "timeout_ms": 10000,
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "amend-yes",
+   "op": "click",
+   "target": "fp-frm0619F:optAmend:Y",
+   "needs": [
+    "amend-wait"
+   ]
+  },
+  {
+   "id": "withheld-yes",
+   "op": "click",
+   "target": "fp-frm0619F:optWithheld:Y",
+   "needs": [
+    "amend-yes"
+   ]
+  },
+  {
+   "id": "open-part1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "withheld-yes"
+   ]
+  },
+  {
+   "id": "tel-wait",
+   "op": "wait_until",
+   "target": "fp-frm0619F:txtTelNum",
+   "timeout_ms": 10000,
+   "needs": [
+    "open-part1"
+   ]
+  },
+  {
+   "id": "tel-type",
+   "op": "type",
+   "target": "fp-frm0619F:txtTelNum",
+   "text": "0287654321",
+   "key_delay_ms": 30,
+   "needs": [
+    "tel-wait"
+   ]
+  },
+  {
+   "id": "cat-gov",
+   "op": "click",
+   "target": "fp-frm0619F:optCategory:G",
+   "needs": [
+    "tel-type"
+   ]
+  },
+  {
+   "id": "profile-ask-wait",
+   "op": "wait_until",
+   "target": "profile-ask-only",
+   "timeout_ms": 5000,
+   "needs": [
+    "cat-gov"
+   ]
+  },
+  {
+   "id": "profile-ask-dismiss",
+   "op": "click",
+   "target": "profile-ask-only",
+   "needs": [
+    "profile-ask-wait"
+   ]
+  },
+  {
+   "id": "email-type",
+   "op": "type",
+   "target": "fp-txtEmail",
+   "text": "e2e@example.com",
+   "key_delay_ms": 30,
+   "needs": [
+    "profile-ask-dismiss"
+   ]
+  },
+  {
+   "id": "open-part2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "email-type"
+   ]
+  },
+  {
+   "id": "tax13-wait",
+   "op": "wait_until",
+   "target": "fp-frm0619F:txtTax13",
+   "timeout_ms": 10000,
+   "needs": [
+    "open-part2"
+   ]
+  },
+  {
+   "id": "tax13-type",
+   "op": "type",
+   "target": "fp-frm0619F:txtTax13",
+   "text": "12345678901.45",
+   "key_delay_ms": 30,
+   "needs": [
+    "tax13-wait"
+   ]
+  },
+  {
+   "id": "tax16-type",
+   "op": "type",
+   "target": "fp-frm0619F:txtTax16",
+   "text": "2345678901.20",
+   "key_delay_ms": 30,
+   "needs": [
+    "tax13-type"
+   ]
+  },
+  {
+   "id": "tax16-blur",
+   "op": "key",
+   "target": "fp-frm0619F:txtTax16",
+   "key": "Tab",
+   "needs": [
+    "tax16-type"
+   ]
+  },
+  {
+   "id": "settle-fill",
+   "op": "wait",
+   "timeout_ms": 1000,
+   "needs": [
+    "tax16-blur"
+   ]
+  }
+ ]
+}
