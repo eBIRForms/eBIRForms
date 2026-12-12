@@ -1,24 +1,28 @@
 driver: gpui-agent-cli 0.5.0
 
-# #1182 — BIR Form 0619-F print preview on the native canvas — macOS proof
+# #1182 — BIR Form 0619F print preview on the native canvas — macOS proof
 
-- **System**: macOS (Apple Silicon), `nsh 0.8.1+hexuria.1` at `719b986`, gpui-agent-cli 0.5.0
-- **BEFORE commit**: `2f2e92e6521bd78163478048d2d03804d5253be9` (HTML web-view preview)
-- **AFTER commit**: `13b3679d6ba8efcb4a83c0438629c35adbd8d166` (`feat/canvas-0619f`, native Canvas preview)
+run date (Manila): 2026-12-12
+
+- **BEFORE commit**: `91a317349fd00dead106a394676b11a7fd299ad9` (HTML web-view preview)
+- **AFTER commit**: `40216bad05ff502e910f034c14e2e0127e74fd14` (native Canvas preview)
+- **macOS web-sheet movement**: the WKWebView's semantic `print-sheet` node is not marked scrollable, so the macOS BEFORE variant delivers the same scroll deltas as a point scroll over the sheet; no app control is scrolled for filling.
 
 ## Suite results (just e2e macos)
 
 | suite | app commit | result |
 |---|---|---|
-| `canvas-0619f-before-suite` | `2f2e92e6` | 3/3 pass (setup, fill, sheet) |
-| `canvas-0619f-suite` | `13b3679d` | 4/4 pass (setup, fill, sheet, guide) |
-| `p718-suite` | `13b3679d` | 2/2 pass |
-| `p716-suite` | `13b3679d` | 5/5 pass |
+| `canvas-0619f-before-suite` | `91a31734` | 3/3 pass (setup-0619f/fill-0619f/sheet-0619f) |
+| `canvas-0619f-suite` | `40216bad` | 4/4 pass (setup-0619f/fill-0619f/sheet-0619f/guide-0619f) |
+| `p718-suite` | `40216bad` | 2/2 pass (setup-2551q/proof) |
 
-## macOS notes
+## 100% pairs
 
-- **No `before-100-p1-bottom.png` on macOS**: the HTML preview is a WKWebView here, and its `print-sheet` node is not scrollable through the driver (`scroll-p1-bottom` fails with "node is not scrollable"). The before-suite picks `canvas-0619f-sheet-macos-web.json` through the suite entry's `"macos"` variant key; Linux and Windows keep the full recipe. The AFTER canvas path scrolls fine on macOS, so `after-100-p1-bottom.png` exists.
-- The fill needed no `may_scroll` entries on macOS for this form.
+- `pair-fit.png`
+- `pair-100-p1-top.png`
+- `pair-100-p1-bottom.png`
+
+run date (Manila): 2026-12-12
 
 ## What the pictures show
 

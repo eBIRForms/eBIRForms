@@ -1,10 +1,10 @@
 {
  "suite": "canvas-0619f-suite",
  "target": "macos",
- "started": "20261211-135557",
- "out": "macos-20261211-135557",
+ "started": "20261212-015240",
+ "out": "<run>/0619f-after",
  "cli_version": "0.5.0",
- "app_commit": "13b3679d",
+ "app_commit": "40216bad",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -30,28 +30,28 @@
   {
    "name": "setup-0619f",
    "status": "pass",
-   "ms": 189,
+   "ms": 184,
    "note": null,
    "file": "agent-recipes/e2e/p716-other-setup.json"
   },
   {
    "name": "fill-0619f",
    "status": "pass",
-   "ms": 29722,
+   "ms": 27696,
    "note": null,
    "file": "agent-recipes/e2e/canvas-0619f-fill.json"
   },
   {
    "name": "sheet-0619f",
    "status": "pass",
-   "ms": 4243,
+   "ms": 8703,
    "note": null,
    "file": "agent-recipes/e2e/canvas-0619f-sheet.json"
   },
   {
    "name": "guide-0619f",
    "status": "pass",
-   "ms": 24494,
+   "ms": 24289,
    "note": null,
    "file": "agent-recipes/e2e/canvas-0619f-guide.json"
   }
