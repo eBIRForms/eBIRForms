@@ -3560,7 +3560,8 @@ fn apply_replacements(html: &str, replacements: Vec<(usize, usize, String)>) -> 
 
 /// Map every frozen HTML cell id (`p1c7`, `p2c15`, …) in `slug`'s
 /// `writer-cells.json` to its writer key (`joins`, both peso and cent
-/// cells of `money_joins`, and `xbox_joins`).
+/// cells of `money_joins`, `peso_joins`, all date cells of `date_joins`,
+/// and `xbox_joins`).
 pub fn cell_writer_map(slug: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     let Some(json) = writer_cells_json(slug) else {
@@ -3569,23 +3570,31 @@ pub fn cell_writer_map(slug: &str) -> BTreeMap<String, String> {
     let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json) else {
         return map;
     };
-    for entry in parsed["joins"].as_array().into_iter().flatten() {
-        if let (Some(id), Some(key)) = (entry["html_id"].as_str(), entry["writer_key"].as_str()) {
-            map.insert(id.to_string(), key.to_string());
+    for group in ["joins", "peso_joins", "xbox_joins"] {
+        for entry in parsed[group].as_array().into_iter().flatten() {
+            if let (Some(id), Some(key)) =
+                (entry["html_id"].as_str(), entry["writer_key"].as_str())
+            {
+                map.insert(id.to_string(), key.to_string());
+            }
         }
     }
     for entry in parsed["money_joins"].as_array().into_iter().flatten() {
         if let Some(key) = entry["writer_key"].as_str() {
-            for cell in ["peso_html_id", "cent_html_id"] {
+            for cell in ["peso_html_id", "cent_html_id", "decimal_html_id"] {
                 if let Some(id) = entry[cell].as_str() {
                     map.insert(id.to_string(), key.to_string());
                 }
             }
         }
     }
-    for entry in parsed["xbox_joins"].as_array().into_iter().flatten() {
-        if let (Some(id), Some(key)) = (entry["html_id"].as_str(), entry["writer_key"].as_str()) {
-            map.insert(id.to_string(), key.to_string());
+    for entry in parsed["date_joins"].as_array().into_iter().flatten() {
+        if let Some(key) = entry["writer_key"].as_str() {
+            for cell in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
+                if let Some(id) = entry[cell].as_str() {
+                    map.insert(id.to_string(), key.to_string());
+                }
+            }
         }
     }
     map
@@ -9192,6 +9201,162 @@ mod tests {
         );
         // A slug without a writer-cells.json maps nothing.
         assert!(cell_writer_map("no-such-form").is_empty());
+    }
+
+    #[test]
+    fn cell_writer_map_covers_every_mapping_group_on_every_frozen_sheet() {
+        // Keys in writer-cells.json that are by design not cell-to-field mappings.
+        const NON_MAPPING_KEYS: &[(&str, &str)] = &[
+            ("form_id", "metadata naming the form schema id"),
+            ("html_slug", "metadata naming the frozen sheet directory"),
+            ("rule", "documentation describing the file's mapping rule"),
+            ("not_joined", "writer keys intentionally without a printed cell"),
+            ("not_joined_cells", "printed cells intentionally not mapped to a writer key"),
+        ];
+
+        // Explicit 1701Q peso_joins spot checks.
+        let q1701 = cell_writer_map("1701q-2018");
+        assert_eq!(q1701.get("p2c14").map(String::as_str), Some("frm1701q:txt36A"));
+        assert_eq!(q1701.get("p1c108").map(String::as_str), Some("frm1701q:txt26A"));
+
+        // Collect every form-page field key per frozen sheet slug from forms-schema.json +
+        // schema-overrides.json so we can verify newly mapped cells resolve to real form fields.
+        fn collect_schema_keys(val: &serde_json::Value, out: &mut std::collections::HashSet<String>) {
+            match val {
+                serde_json::Value::Object(map) => {
+                    if let Some(k) = map.get("k").and_then(|v| v.as_str()) {
+                        out.insert(k.to_string());
+                    }
+                    if let Some(arr) = map.get("keys").and_then(|v| v.as_array()) {
+                        for row in arr {
+                            match row {
+                                serde_json::Value::Array(cells) => {
+                                    for c in cells {
+                                        if let Some(s) = c.as_str() {
+                                            out.insert(s.to_string());
+                                        }
+                                    }
+                                }
+                                serde_json::Value::String(s) => {
+                                    out.insert(s.clone());
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    for v in map.values() {
+                        collect_schema_keys(v, out);
+                    }
+                }
+                serde_json::Value::Array(arr) => {
+                    for v in arr {
+                        collect_schema_keys(v, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let forms_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../forms");
+        let base_schema: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(forms_dir.join("forms-schema.json"))
+                .expect("read forms-schema.json"),
+        )
+        .expect("parse forms-schema.json");
+        let overrides: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(forms_dir.join("schema-overrides.json"))
+                .expect("read schema-overrides.json"),
+        )
+        .expect("parse schema-overrides.json");
+        let mut keys_by_slug: std::collections::HashMap<String, std::collections::HashSet<String>> =
+            std::collections::HashMap::new();
+        for form in base_schema.as_array().expect("forms-schema array") {
+            let Some(slug) = form.get("s").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let code = form.get("c").and_then(|v| v.as_str());
+            let mut ks = std::collections::HashSet::new();
+            collect_schema_keys(form, &mut ks);
+            if let Some(ov) = code.and_then(|c| overrides.get(c)) {
+                collect_schema_keys(ov, &mut ks);
+            }
+            keys_by_slug.insert(slug.to_string(), ks);
+        }
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../html-frozen");
+        let mut sheet_count = 0usize;
+        let mut checked_cells = 0usize;
+
+        for entry in std::fs::read_dir(&root).expect("read html-frozen dir") {
+            let dir = entry.expect("dir entry").path();
+            let path = dir.join("writer-cells.json");
+            if !path.is_file() {
+                continue;
+            }
+            let slug = dir.file_name().and_then(|s| s.to_str()).expect("slug");
+            let map = cell_writer_map(slug);
+            let form_keys = keys_by_slug.get(slug);
+            let parsed: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(&path).expect("read writer-cells.json"),
+            )
+            .expect("parse writer-cells.json");
+            let obj = parsed.as_object().expect("writer-cells.json root object");
+            sheet_count += 1;
+
+            for (group, value) in obj {
+                if NON_MAPPING_KEYS.iter().any(|(k, _)| *k == group.as_str()) {
+                    continue;
+                }
+                let arr = value.as_array().unwrap_or_else(|| {
+                    panic!("{slug}: unexpected non-array group `{group}` in writer-cells.json")
+                });
+                for item in arr {
+                    let row = item.as_object().unwrap_or_else(|| {
+                        panic!("{slug}: `{group}` entry is not an object")
+                    });
+                    let expected_key = row
+                        .get("writer_key")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_else(|| {
+                            panic!("{slug}: `{group}` entry missing writer_key: {item}")
+                        });
+                    let mut saw_cell = false;
+                    for (field, fv) in row {
+                        if field == "html_id" || field.ends_with("_html_id") {
+                            if let Some(cell_id) = fv.as_str() {
+                                saw_cell = true;
+                                checked_cells += 1;
+                                assert_eq!(
+                                    map.get(cell_id).map(String::as_str),
+                                    Some(expected_key),
+                                    "{slug}: `{group}` cell `{cell_id}` should map to `{expected_key}`"
+                                );
+                                // Every cell newly mapped by peso_joins, date_joins, or
+                                // money_joins.decimal_html_id must resolve to a real field key on
+                                // that form's page schema.
+                                if group == "peso_joins"
+                                    || group == "date_joins"
+                                    || (group == "money_joins" && field == "decimal_html_id")
+                                {
+                                    let ks = form_keys.unwrap_or_else(|| {
+                                        panic!("{slug}: missing form schema entry for `{group}`")
+                                    });
+                                    assert!(
+                                        ks.contains(expected_key),
+                                        "{slug}: `{group}` cell `{cell_id}` maps to `{expected_key}` which is not a field on that form's page"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    assert!(
+                        saw_cell,
+                        "{slug}: `{group}` entry had no html_id / *_html_id field: {item}"
+                    );
+                }
+            }
+        }
+        assert!(sheet_count >= 43, "expected all frozen sheets, got {sheet_count}");
+        assert!(checked_cells > 0, "expected to check mapped cells");
     }
 
     /// Writes the (section, column) amount groups of every sheet as a
