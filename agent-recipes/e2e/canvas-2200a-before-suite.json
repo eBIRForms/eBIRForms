@@ -27,7 +27,8 @@
   {
    "name": "sheet-2200a",
    "file": "canvas-2200a-sheet.json",
-   "required": true
+   "required": true,
+   "macos": "canvas-2200a-sheet-macos-web.json"
   }
  ]
 }
