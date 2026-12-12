@@ -44,6 +44,22 @@ test("desktop: Cmd+K searches taxpayers by name and by TIN, and Enter runs the r
   await app.waitFor("id:palette-input", { state: "gone" });
 });
 
+test("desktop: the first-app retry action is listed for the owner but never for a client session", async () => {
+  // The verb behind the row is owner-only (client_scope): a client session would only earn the
+  // refusal toast, so the row itself is hidden then.
+  const owner = await open(ENTRY, { ...WIDE, ...asking() });
+  await owner.waitFor("id:sidebar");
+  await owner.keyboard.press("mod+k");
+  await owner.waitFor("text:Look again for data from the first eBIRForms app");
+
+  const client = await open(ENTRY, { ...WIDE, ...asking({ client: true }) });
+  await client.waitFor("id:sidebar");
+  await client.keyboard.press("mod+k");
+  await client.waitFor("id:palette-input");
+  expect(client.texts()).toContain("Toggle sidebar");
+  expect(client.texts()).not.toContain("Look again for data from the first eBIRForms app");
+});
+
 test("desktop: the arrows move the highlight, a page runs, a form opens the start-a-return dialog, the dev kit is listed", async () => {
   const app = await open(ENTRY, { ...WIDE, ...asking() });
   await app.waitFor("id:sidebar");

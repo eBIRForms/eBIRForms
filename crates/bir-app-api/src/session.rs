@@ -45,6 +45,10 @@ pub enum OpenWhy {
     Launch,
     SignIn,
     TryAgain,
+    /// The palette's "Look again for data from the first eBIRForms app" after it staged the
+    /// legacy database: unlike a plain Try again there IS new evidence on disk, so the same-owner
+    /// no-op (X1) does not apply — the claim must run now, in this open, not after a relaunch.
+    LookAgain,
 }
 
 /// What the open room has to tell the page beyond being open (§1: the migration note derives
@@ -650,12 +654,26 @@ pub fn begin_open(owner: Owner, engine: u64, why: OpenWhy) {
     if same_owner_open(&session, &owner) {
         // Item 5: a same-owner Opening whose claim thread is GONE is stale — nothing will ever
         // commit it. Try again replaces it; any other same-owner phase is still a no-op (X1).
+        // The exception is Look again: the retry just staged the first app's database, evidence
+        // this open has never claimed, so the claim runs again now — but never while a claim thread
+        // is ALIVE: that claim is itself on its way through the same legacy evidence, and a second
+        // claim for the same owner would tear its open down underneath it. The retry's caller is
+        // told separately (opening_claim_alive), so the person is asked to try again in a moment.
         let stale_opening =
             matches!(session.phase, Phase::Opening { .. }) && !claim_thread_alive(session.epoch);
-        if !stale_opening {
+        if matches!(session.phase, Phase::Opening { .. })
+            && matches!(why, OpenWhy::LookAgain)
+            && claim_thread_alive(session.epoch)
+        {
+            tracing::info!("Look again refused: the owner's claim is already running");
             return;
         }
-        tracing::info!("a stale same-owner Opening is replaced: its claim thread is gone");
+        if !stale_opening && !matches!(why, OpenWhy::LookAgain) {
+            return;
+        }
+        if stale_opening {
+            tracing::info!("a stale same-owner Opening is replaced: its claim thread is gone");
+        }
     }
     let (spawn, outcome) = begin_open_locked(&mut session, owner.clone(), engine, why);
     drop(session);
@@ -753,6 +771,12 @@ pub(crate) static CLAIM_THREAD_SPAWNS: std::sync::atomic::AtomicU64 =
 pub(crate) static PANIC_CLAIM: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// Test seam: while set, the claim thread waits at its start, so a test can hold a LIVE claim
+/// and exercise what another open does against it. The test clears it before joining.
+#[cfg(test)]
+pub(crate) static PAUSE_CLAIM: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// Test seam (item 10): the claim-thread spawn is suppressed, so the tests that drive commit()
 /// by hand — the open_hand idiom — never race the real thread. scratch() suppresses; a test
 /// whose subject IS the real thread (the panicking claim, the spawn counts) permits it again.
@@ -774,6 +798,14 @@ pub(crate) fn claim_thread_spawn_count() -> u64 {
 /// guard below — so a same-owner Opening whose thread is gone is stale and a Try again
 /// replaces it instead of no-oping into a phase nothing will ever commit (item 5).
 static LIVE_CLAIMS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+/// Whether a same-owner claim thread is live right now — the state in which a Look again must not
+/// start a second claim (the live one is itself on its way through the legacy evidence). The retry
+/// checks this BEFORE staging, so the person gets a try-again answer instead of a silent no-op.
+pub(crate) fn opening_claim_alive() -> bool {
+    let session = locked();
+    matches!(session.phase, Phase::Opening { .. }) && claim_thread_alive(session.epoch)
+}
 
 /// Whether the epoch's claim thread is still alive.
 fn claim_thread_alive(epoch: u64) -> bool {
@@ -1331,6 +1363,16 @@ fn claim_thread_work(owner: Owner, engine: u64, why: OpenWhy, epoch: u64, guard:
     if PANIC_CLAIM.swap(false, std::sync::atomic::Ordering::SeqCst) {
         panic!("the test's injected claim panic");
     }
+    #[cfg(test)]
+    while PAUSE_CLAIM.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    // Staging the first app's database runs BEFORE the claim's run lock: its keychain read is
+    // bounded and a refusal is recorded, but even a bounded wait must never hold up another
+    // account's open queued behind CLAIM_RUN.
+    if !owner.practice {
+        stage_first_app_database();
+    }
     #[allow(unused_mut)] // test-only force-next-open overrides below
     let (mut target, mut spec) = {
         let _claim_run = lock(&CLAIM_RUN);
@@ -1672,6 +1714,20 @@ fn migration_record_read_failure(
         }),
         None,
     )
+}
+
+/// The first app's database (0.1.x, SQLCipher, in its own data folder) is decrypted into the legacy path before the
+/// claim looks there, so it is claimed, or offered to a room that has data, like any earlier file. Nothing is staged
+/// while a legacy file is there or once this database was staged. A failure is only logged: the open goes on, and the
+/// next open tries again.
+fn stage_first_app_database() {
+    match bir_core::sqlcipher_import::stage_here() {
+        Ok(bir_core::sqlcipher_import::Staged::Staged { .. }) => {
+            tracing::info!("the first app's database was decrypted into the legacy path");
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!("the first app's database was not staged: {error}"),
+    }
 }
 
 /// The claim decision (§12.2 item 3, with §7's store-error classification). Everything here runs
@@ -3892,6 +3948,119 @@ mod tests {
             claim_record(&scratch).step,
             bir_core::legacy_claim::Step::Done,
             "A's finish did not stand"
+        );
+    }
+
+    /// The palette retry's Look again (the #1150 macOS proof's defect): the first open timed the
+    /// keychain out and opened the room plain; the retry then staged the first app's database
+    /// while this owner's room is already open. The same-owner no-op must not swallow that: the
+    /// claim runs again in this same open and the offer arrives now, not after a relaunch.
+    #[test]
+    fn look_again_reruns_the_claim_in_the_open_session_and_reaches_the_offer() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        create_device_store(&scratch);
+        let room_id = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
+        let room_file = scratch.layout.room_database(&room_id);
+        std::fs::create_dir_all(room_file.parent().unwrap()).unwrap();
+        let room_db = Database::open(&room_file).unwrap();
+        add_legacy_taxpayer(&room_db, "123456788", "Owner Trading");
+        room_db.close().unwrap();
+
+        permit_claim_threads();
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        assert!(
+            migration_state().is_none(),
+            "no legacy data yet: a plain open"
+        );
+
+        // A plain Try again stays the no-op X1 rules: nothing new on disk, nothing reruns.
+        begin_open(owner_a.clone(), 1, OpenWhy::TryAgain);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        assert!(
+            migration_state().is_none(),
+            "a plain try-again must not disturb the open room"
+        );
+
+        // The retry stages the first app's database beside the open room.
+        let legacy_db = Database::open(scratch.layout.legacy_database()).unwrap();
+        add_legacy_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        assert!(scratch.layout.legacy_database().is_file());
+
+        begin_open(owner_a.clone(), 1, OpenWhy::LookAgain);
+        join_claim_threads();
+        assert_eq!(
+            snapshot().phase_kind,
+            PhaseKind::Open,
+            "the same owner's room opens again"
+        );
+        let (_, _, opened_room, _) = snapshot().room.expect("the room open");
+        assert_eq!(
+            opened_room,
+            Some(room_id),
+            "the open room is still the owner's own"
+        );
+        assert!(
+            matches!(migration_state(), Some(MigrationState::Offered)),
+            "the staged data reached its offer in this open: {:?}",
+            migration_state()
+        );
+    }
+
+    /// Finding 4's pinning test: Look again while the owner's claim thread is ALIVE never starts a
+    /// second claim for the same owner — the live claim is itself on its way through the legacy
+    /// evidence, and a second one would tear its open down underneath it. The retry's host verb
+    /// answers "busy" in this state instead (opening_claim_alive).
+    #[test]
+    fn look_again_during_a_live_claim_starts_no_second_claim() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        create_device_store(&scratch);
+        permit_claim_threads();
+        // The pause is cleared by a guard, not only at the test's end: a failing assert
+        // unwinds through the guard, so one failure never leaves every claim thread in the
+        // test binary parked behind a flag nobody clears.
+        struct PauseClear;
+        impl Drop for PauseClear {
+            fn drop(&mut self) {
+                PAUSE_CLAIM.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        PAUSE_CLAIM.store(true, std::sync::atomic::Ordering::SeqCst);
+        let pause_clear = PauseClear;
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let spawns_after_first = CLAIM_THREAD_SPAWNS.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
+        assert!(
+            opening_claim_alive(),
+            "the paused claim thread is a live claim"
+        );
+        // Look again here is refused: no second claim thread, the live Opening is not replaced.
+        begin_open(owner_a.clone(), 1, OpenWhy::LookAgain);
+        assert_eq!(
+            CLAIM_THREAD_SPAWNS.load(std::sync::atomic::Ordering::SeqCst),
+            spawns_after_first,
+            "no second claim thread started"
+        );
+        assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
+        drop(pause_clear);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        assert!(
+            !opening_claim_alive(),
+            "once the claim commits there is no live claim"
         );
     }
 
