@@ -63,7 +63,7 @@ export function createDemoTaxpayer(): Taxpayer {
 }
 
 /** The canned TIN-list variants of the tins fixtures (D2 tests). */
-export type FakeTinsKind = "activated" | "pending" | "fix" | "unverified" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error";
+export type FakeTinsKind = "activated" | "pending" | "fix" | "unverified" | "paused" | "rejected" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error";
 
 /** The refusal fake activate_tin throws (the host's own sentences), or "ok" for the added row. */
 export type FakeActivateKind = "ok" | "bad_tin" | "name_missing" | "name_too_long" | "bad_request" | "forbidden" | "test_tin" | "tin_already_active" | "tin_already_added" | "claim_already_pending" | "too_many_unverified" | "rate_limited" | "other";
@@ -94,7 +94,7 @@ export function installFakeTins(
   kind: FakeTinsKind,
   activateKind: FakeActivateKind | undefined,
   readout: (line: string) => void,
-  opts: { errorAfter?: number; ownerFlipAfter?: number; refusalText?: string; delayMs?: number; neverAnswer?: boolean; flipToAfterActivate?: FakeTinsKind } = {},
+  opts: { errorAfter?: number; ownerFlipAfter?: number; ownerFlipAtRead?: number; errorAtRead?: number; refusalText?: string; delayMs?: number; neverAnswer?: boolean; flipToAfterActivate?: FakeTinsKind } = {},
 ): void {
   const now = Math.floor(Date.now() / 1000);
   const root = DEMO.tinRoot.replaceAll("-", "");
@@ -106,7 +106,9 @@ export function installFakeTins(
     if (k === "activated") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null }];
     if (k === "pending") return [{ ...base, ...serverRow, server_status: "pending", state: "pending", message: "Buwiz is verifying this TIN. It usually takes a day." }];
     if (k === "fix") return [{ ...base, ...serverRow, server_status: "needs_fix", state: "fix", message: "The registered name does not match. Check it on your account.", action_url: "https://account.buwiz.example.test/tins/fix/1" }];
-    if (k === "unverified") return [{ ...base, ...serverRow, server_status: "unverified", state: "fix", message: "Verify this TIN on your account.", action_url: "https://account.buwiz.example.test/tins/verify/1" }];
+    if (k === "unverified") return [{ ...base, ...serverRow, server_status: "unverified", state: "fix", message: "Not verified. Verify it with its papers to send returns.", action_url: "https://account.buwiz.example.test/tins/verify/1" }];
+    if (k === "paused") return [{ ...base, ...serverRow, server_status: "paused", state: "pending", message: "Sending is paused for this TIN." }];
+    if (k === "rejected") return [{ ...base, ...serverRow, server_status: "rejected", state: "fix", message: "Buwiz could not verify this TIN." }];
     if (k === "not_activated") return [{ ...base, state: "not_activated", message: null }];
     if (k === "test") return [{ ...base, ...serverRow, server_status: "approved", state: "activated", message: null, test_only: true }];
     if (k === "multi") return [
@@ -119,7 +121,10 @@ export function installFakeTins(
   // The sign-in the list belongs to: owner A, or owner B once ownerFlipAfter reads are behind (the account-switch test).
   // Both are signed in: the chips only make sense signed in, and the switch is what must clear the kept list.
   let reads = 0;
-  const ownerId = () => (opts.ownerFlipAfter !== undefined && reads > opts.ownerFlipAfter ? "owner-b" : "owner-a");
+  const ownerId = () => {
+    if (opts.ownerFlipAtRead !== undefined) return reads + 1 >= opts.ownerFlipAtRead ? "owner-b" : "owner-a";
+    return opts.ownerFlipAfter !== undefined && reads > opts.ownerFlipAfter ? "owner-b" : "owner-a";
+  };
   bir.cloud_account_status = () => ({
     server_url: "http://localhost:3008",
     server_url_source: "build",
@@ -137,10 +142,14 @@ export function installFakeTins(
     if (opts.delayMs) await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
     reads += 1;
     const k = flipped && opts.flipToAfterActivate ? opts.flipToAfterActivate : kind;
-    if ((!flipped && kind === "error") || (opts.errorAfter !== undefined && reads > opts.errorAfter)) throw new Error("Sign in to Buwiz to see your TINs.");
+    if (
+      (!flipped && kind === "error") ||
+      (opts.errorAfter !== undefined && reads > opts.errorAfter) ||
+      (opts.errorAtRead !== undefined && reads >= opts.errorAtRead)
+    ) throw new Error("Sign in to Buwiz to see your TINs.");
     // An incomplete list still carries the rows it has: completeness is its own fact, and the gate must read it.
-    if (k === "incomplete") return { rows: [{ ...base, state: "not_activated", message: null }], complete: false, stale: false, fetched_at: now };
-    return { rows: rows(), complete: true, stale: k === "stale", fetched_at: now };
+    if (k === "incomplete") return { rows: [{ ...base, state: "not_activated", message: null }], complete: false, stale: false, fetched_at: now, sync_changed: false, sync_error: null };
+    return { rows: rows(), complete: true, stale: k === "stale", fetched_at: now, sync_changed: false, sync_error: null };
   };
   bir.verification_profile = async (profileId: string) => {
     const row = rows()[0] ?? { ...base, state: "not_activated", message: null };

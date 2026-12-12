@@ -63,7 +63,7 @@ export function VerificationActionCard(): JSX.Element {
             />
           </View>
         </If>
-        <If when={localUnverified()}>
+        <If when={localUnverified() && tp()?.taxpayer_type_confirmed !== false}>
           <View class="gap-1">
             <ActivateRow tinFull={tinFull()} testID="tp-verification" />
             <RefusalRow tinFull={tinFull()} testID="tp-verification" />
@@ -162,7 +162,7 @@ export function VerificationStatusCard(): JSX.Element {
 
   effect(() => {
     const profileId = row()?.profile_id;
-    const key = `${profileId ?? ""}:${row()?.state ?? ""}`;
+    const key = `${profileId ?? ""}:${row()?.state ?? ""}:${row()?.server_status ?? ""}`;
     if (!profileId || asked === key) return;
     asked = key;
     void (async () => {
@@ -227,12 +227,16 @@ export function VerificationStatusCard(): JSX.Element {
   const fixKind = () => inferredFixKind(detail(), taxpayerType());
   const fixKinds = () => detailRequiredKinds(detail(), taxpayerType());
   const reasons = () => detail()?.fix_reasons ?? [];
+  const rejected = () => row()?.server_status === "rejected";
+  const shown = () => row()?.server_status === "needs_fix" || rejected();
 
   return (
-    <If when={row()?.server_status === "needs_fix"}>
+    <If when={shown()}>
       <Card testID="tp-verification-status" class="mt-4 gap-3 py-4">
         <View class="gap-1">
-          <Text variant="emph" tone="danger">Needs a fix</Text>
+          <Text testID="tp-verification-status-heading" variant="emph" tone="danger">
+            {rejected() ? "Rejected" : "Needs a fix"}
+          </Text>
           <If when={reasons().length > 0}>
             <View class="gap-2" style={{ maxWidth: 300 }}>
               <Each of={reasons()} key={(reason) => `${reason.code}-${reason.message}`}>
@@ -259,23 +263,25 @@ export function VerificationStatusCard(): JSX.Element {
             <Text variant="meta" tone="danger">{readError()}</Text>
           </If>
         </View>
-        <View class="flex-row items-center gap-2">
-          <AppButton
-            label={busy() ? "Sending…" : "Fix it"}
-            size="sm"
-            variant="primary"
-            testID="tp-verification-fix"
-            disabled={busy() !== null}
-            onPress={() => {
-              const kind = fixKind();
-              if (kind) void replacePaper(kind);
-              else chooseKind.set(true);
-            }}
-          />
-          <If when={writeError()}>
-            <Text variant="meta" tone="danger" testID="tp-verification-write-error">{writeError()}</Text>
-          </If>
-        </View>
+        <If when={!rejected()}>
+          <View class="flex-row items-center gap-2">
+            <AppButton
+              label={busy() ? "Sending…" : "Fix it"}
+              size="sm"
+              variant="primary"
+              testID="tp-verification-fix"
+              disabled={busy() !== null}
+              onPress={() => {
+                const kind = fixKind();
+                if (kind) void replacePaper(kind);
+                else chooseKind.set(true);
+              }}
+            />
+            <If when={writeError()}>
+              <Text variant="meta" tone="danger" testID="tp-verification-write-error">{writeError()}</Text>
+            </If>
+          </View>
+        </If>
       </Card>
       <Dialog open={chooseKind()} onOpenChange={(open) => !open && chooseKind.set(false)} testID="tp-verification-fix-kind" width={390}>
         <View class="gap-4 p-4">
