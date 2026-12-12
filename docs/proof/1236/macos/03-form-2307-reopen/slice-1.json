@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "name": "e2e-form-2307-reopen",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "frame",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "filings",
+   "op": "click",
+   "target": "nav-filings"
+  },
+  {
+   "id": "search",
+   "op": "wait_until",
+   "target": "filings-search",
+   "timeout_ms": 8000
+  }
+ ]
+}
