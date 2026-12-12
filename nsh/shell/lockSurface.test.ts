@@ -30,6 +30,8 @@ const DATALESS = new Set([
   "dismiss_update",
   "install_update",
   "legacy_unlock_not_mine",
+  // Dismisses the migration unlock page, which the shell can surface behind the owner lock (migrationSeenBehindOwnerLock); clears only the session's offer note, never room data.
+  "legacy_unlock_not_now",
   "legacy_unlock_state",
   "legacy_unlock_try",
   "client_handoff_state",
@@ -96,6 +98,7 @@ const ROOM = new Set([
   "inbox_state",
   "income_tax_election_readiness",
   "job_log_tail",
+  "legacy_first_app_retry",
   "legacy_import",
   "legacy_scan_cancel",
   "legacy_scan_folder",

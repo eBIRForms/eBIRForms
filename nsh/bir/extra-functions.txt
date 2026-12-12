@@ -18,6 +18,7 @@ cloud_account_email_verify
 get_form_draft
 legacy_import
 legacy_unlock_not_mine
+legacy_unlock_not_now
 legacy_unlock_try
 legacy_unlock_state
 legacy_scan_cancel
@@ -25,6 +26,7 @@ legacy_scan_folder
 legacy_scan_standard
 legacy_standard_folders
 list_legacy_filed_returns
+legacy_first_app_retry
 migration_offer_answer
 migration_state
 migration_try_again
