@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-share-title-window",
+  "fingerprint": "fnv1a64:7546ee517871aea0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 130,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/08-declined-shown/001-s1.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/08-declined-shown/001-s1.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 130
+}

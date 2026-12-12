@@ -1,0 +1,147 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "tax-year-narrow",
+  "fingerprint": "fnv1a64:6f3cf6cb9c453a7c",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 921
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 414
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2070
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 930
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 435
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 737
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 652
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 996
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 459
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 435
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1866
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1286
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "elapsed_ms": 120,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/04-tax-year-one/023-s23.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/04-tax-year-one/023-s23.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 11407
+}

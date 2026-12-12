@@ -1,0 +1,2 @@
+# A4 data plane: move the loopback mock's sharing state.
+invoke sharing.test_state tin=$tin state=$state

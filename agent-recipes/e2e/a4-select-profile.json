@@ -1,0 +1,17 @@
+{
+ "v": 1,
+ "name": "a4-select-profile",
+ "app": "bir-shell",
+ "params": ["tin"],
+ "steps": [
+  {
+   "id": "select",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "$tin",
+    "view": "profile"
+   }
+  }
+ ]
+}

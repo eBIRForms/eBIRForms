@@ -86,3 +86,9 @@ replace_verification_profile
 
 # D41/S3 foundation: the practice-account invite read is an empty list, never a reviewer-facing error.
 account_invites
+
+# A4: shared TIN rows, Ask to file, and the owner's open requests.
+ask_to_file
+account_access_requests
+answer_access_request
+test_sharing

@@ -66,14 +66,17 @@ const DATALESS = new Set([
 ]);
 
 const ROOM = new Set([
+  "account_access_requests",
   "account_invites",
   "account_tins",
   "activate_tin",
   "add_tax_year",
   "annual_return_conflicts",
   "apply_setup",
+  "answer_access_request",
   "archive_background_job",
   "as_needed_forms",
+  "ask_to_file",
   "cancel_queued",
   "change_owner",
   "change_to_helpdesk",
@@ -175,6 +178,7 @@ const ROOM = new Set([
   "suggest_next_branch_code",
   "taxpayer_auth",
   "tax_types_for_year",
+  "test_sharing",
   "test_inbox_connection",
   "test_set_verification_state",
   "undo_last_import",
