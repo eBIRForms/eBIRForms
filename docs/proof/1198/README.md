@@ -71,3 +71,7 @@ driver: gpui-agent-cli 0.5.0
 - [receipt-before-sheet.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/04ae854b42cb0c06c3bc2a90337c9fb4c2e0b141/docs/proof/1198/receipt-before-sheet.json)
 - [receipt-after-sheet.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/04ae854b42cb0c06c3bc2a90337c9fb4c2e0b141/docs/proof/1198/receipt-after-sheet.json)
 - [receipt-after-guide.json](https://raw.githubusercontent.com/eBIRForms/eBIRForms/04ae854b42cb0c06c3bc2a90337c9fb4c2e0b141/docs/proof/1198/receipt-after-guide.json)
+
+## Multi-line field check (#1202)
+
+Merged `origin/feat/canvas-field-lines` (#1202) and re-ran `canvas-1702q-suite` on Linux (4/4 pass). BIR Form 1702Q has no editable splittable plain-text box ≥ 15.55 pt.
