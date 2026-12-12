@@ -1,0 +1,61 @@
+{
+ "suite": "smoke",
+ "target": "ios",
+ "started": "20261212-112309",
+ "out": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-112309",
+ "cli_version": "0.6.0",
+ "app_commit": "d1316969",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261212-112309-04262447",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261212-112309-04262447/rooms/c9ee78bf464852672542040944aa8dea/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 10524,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-112309/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1683,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-112309/02-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 25091,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-112309/03-sign-up/recording.mp4"
+  }
+ ]
+}
