@@ -8,13 +8,17 @@ driver: gpui-agent-cli 0.5.0
 - **Before reference:** HTML print preview at `1aabea541923cef601a3419eb965cccc14d97ee8` (`canvas-2553-before-suite`, 3/3 pass)
 - **After build:** Native NSH Canvas preview (`canvas-2553-suite`, 4/4 pass)
 
+## Capture-label correction (before-fit vs. before-100)
+
+The Linux `before-fit.png` and `before-100.png` were originally committed with their names swapped: the file named `before-fit.png` showed the 100% toolbar state and a 794 px sheet, and the file named `before-100.png` showed fit-width and a 908 px sheet. The after-lane captures were correctly named. The two before files were corrected by renaming only — no capture was retaken or edited. Because the pair composites had been built from the misnamed files, each original pair mixed a before half of one zoom with an after half of the other; `pair-fit.png` and `pair-100.png` were recomposed in this commit from the corrected captures (every panel is pixel-identical to its individual capture, verified). The 400% crop pairs below were derived before the correction from the files as then named, so their before halves came from the fit-width capture; they were not regenerated.
+
 ## Side-by-side comparison
 
 ### Fit width (full page)
 
 ![Before vs after fit width](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f84a7c355f44642fe920609e8894911c17c5ff69/docs/proof/1184/pair-fit.png)
 
-- Full window ImageMagick RMSE: `18307 (0.2793)` (includes the Form guide switch in the canvas toolbar and zoom-level paper scaling difference between the HTML baseline and Canvas).
+- Full window ImageMagick RMSE: `6784.31 (0.103522)` recomputed on the corrected same-zoom pair (see the correction note below; the figure first published here, `18307 (0.2793)`, had been measured on cross-zoom imagery).
 - Individual captures:
   - [before-fit.png](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f84a7c355f44642fe920609e8894911c17c5ff69/docs/proof/1184/before-fit.png)
   - [after-fit.png](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f84a7c355f44642fe920609e8894911c17c5ff69/docs/proof/1184/after-fit.png)
@@ -23,7 +27,7 @@ driver: gpui-agent-cli 0.5.0
 
 ![Before vs after 100% zoom](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f84a7c355f44642fe920609e8894911c17c5ff69/docs/proof/1184/pair-100.png)
 
-- Full window ImageMagick RMSE: `17797.9 (0.2716)`.
+- Full window ImageMagick RMSE: `7669.76 (0.117033)` recomputed on the corrected same-zoom pair (the first-published `17797.9 (0.2716)` was likewise cross-zoom).
 - Individual captures:
   - [before-100.png](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f84a7c355f44642fe920609e8894911c17c5ff69/docs/proof/1184/before-100.png)
   - [after-100.png](https://raw.githubusercontent.com/eBIRForms/eBIRForms/f84a7c355f44642fe920609e8894911c17c5ff69/docs/proof/1184/after-100.png)
