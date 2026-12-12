@@ -1,0 +1,190 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-0605-guide",
+  "fingerprint": "fnv1a64:a1eb339b7a09c5c1",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1661
+    },
+    {
+      "id": "fit-first",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 432
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 439
+    },
+    {
+      "id": "settle-100",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 383
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "press-quarter",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2316
+    },
+    {
+      "id": "lit-quarter",
+      "ok": true,
+      "elapsed_ms": 398,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\008-lit-quarter.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "shot-quarter-print",
+      "ok": true,
+      "elapsed_ms": 349,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\009-shot-quarter-print.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-sheets",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4533
+    },
+    {
+      "id": "lit-sheets",
+      "ok": true,
+      "elapsed_ms": 375,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\011-lit-sheets.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "shot-sheets-print",
+      "ok": true,
+      "elapsed_ms": 402,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\012-shot-sheets-print.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-name",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4499
+    },
+    {
+      "id": "lit-name",
+      "ok": true,
+      "elapsed_ms": 452,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\014-lit-name.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "shot-name-print",
+      "ok": true,
+      "elapsed_ms": 436,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\015-shot-name-print.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-tax19",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4450
+    },
+    {
+      "id": "lit-tax19",
+      "ok": true,
+      "elapsed_ms": 376,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\017-lit-tax19.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "shot-tax19-print",
+      "ok": true,
+      "elapsed_ms": 373,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\018-shot-tax19-print.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2664
+    },
+    {
+      "id": "after-guide-off",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "hover-gone",
+      "ok": true,
+      "elapsed_ms": 145
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\008-lit-quarter.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\009-shot-quarter-print.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\011-lit-sheets.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\012-shot-sheets-print.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\014-lit-name.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\015-shot-name-print.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\017-lit-tax19.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\04-guide-0605\\018-shot-tax19-print.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 24703
+}

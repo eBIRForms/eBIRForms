@@ -1,0 +1,105 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "canvas-0605-sheet",
+  "fingerprint": "fnv1a64:fef55452eadb25dc",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "print-btn",
+      "ok": true,
+      "elapsed_ms": 83
+    },
+    {
+      "id": "open-print",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1047
+    },
+    {
+      "id": "window",
+      "ok": true,
+      "elapsed_ms": 621
+    },
+    {
+      "id": "sheet",
+      "ok": true,
+      "elapsed_ms": 115
+    },
+    {
+      "id": "zoom-fit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 441
+    },
+    {
+      "id": "settle-fit",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "shot-fit",
+      "ok": true,
+      "elapsed_ms": 304,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\03-sheet-0605\\007-shot-fit.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 576
+    },
+    {
+      "id": "settle-100-top",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "shot-100-top",
+      "ok": true,
+      "elapsed_ms": 319,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\03-sheet-0605\\010-shot-100-top.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-bottom",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 979
+    },
+    {
+      "id": "settle-100-bottom",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "shot-100-bottom",
+      "ok": true,
+      "elapsed_ms": 263,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\03-sheet-0605\\013-shot-100-bottom.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\03-sheet-0605\\007-shot-fit.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\03-sheet-0605\\010-shot-100-top.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\r0605-evidence\\03-sheet-0605\\013-shot-100-bottom.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4762
+}
