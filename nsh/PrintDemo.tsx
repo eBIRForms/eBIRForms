@@ -8,14 +8,21 @@
 //             `Test: open the 2551Q` and `Test: open the Q2 return` open the two returns the frame shows
 // Under the frame (a line the window shows, so a test reads what the preview did):
 //   `preview ${code}: revision N`  while a preview of that form code is open
+//   `move N`                       the route's move: a new one makes the page again
 //   test-only buttons in the corner: `Test: switch to the second taxpayer` (Sample Trading Corp, added on first use), `Test: go Home` (the window's own layout can change once a second window opens: headless, the
 //   frame reads a 0 x 0 surface then), `Test: save PDF` saves the open preview's PDF to savePath (the toolbar's own button
-//   opens a panel a test cannot press), `Test: read PDF` reads that file back (pages, bytes, drawing, text).
+//   opens a panel a test cannot press), `Test: read PDF` reads that file back (pages, bytes, drawing, text),
+//   `Test: open the 2551Q again` opens the same return by another route (its first part asked open: a new move, so the
+//   page is made again while its preview stays), `Test: Form guide` asks the form page what the open preview's canvases
+//   ask on a hover and a click of the TIN's first box (screens/print/focusBridge), and says which press and which move's
+//   page answered (`guide 2 at move 3: hover 1:1, click true`, or `... no page answers`).
 import { host, mount, signal, Text, View, windowSize } from "nsh";
 import { Button } from "nsh/base";
 import "./theme/fonts";
+import "./theme/sheet-fonts";
 import { bir } from "./bir";
 import { createDemoTaxpayer, DEMO, warmForms } from "./bir/testing";
+import { focusPreviewTarget, resolvePreviewCell } from "./screens/print/focusBridge";
 import { Print, REAL_ACTIONS, testing } from "./screens/print/native";
 import { previews } from "./screens/print/store";
 import "./screens/print/host";
@@ -37,6 +44,9 @@ const OTHER_ROOT = "000111225";
 
 const saved = signal("no pdf yet");
 const read = signal("pdf not read");
+const guide = signal("guide: not asked");
+/** How many times `Test: Form guide` was pressed: its line says which press it answers. */
+let guideAsked = 0;
 
 function seed(pin: boolean) {
   const taxpayer = createDemoTaxpayer();
@@ -120,6 +130,24 @@ function Demo() {
           >
             <Text>Test: read PDF</Text>
           </Button>
+        </View>
+        <View class="flex-row items-center gap-2">
+          <Button testID="px-reopen" onPress={() => app.openReturn({ tin: DEMO.tin, code: "2551Q", year: 2026, period: 3, openParts: [0] })}>
+            <Text>Test: open the 2551Q again</Text>
+          </Button>
+          <Button
+            testID="px-guide"
+            onPress={() => {
+              const key = current()?.key;
+              const target = key ? resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1") : null;
+              const clicked = key && target ? focusPreviewTarget(key, target) : false;
+              guide.set(`guide ${++guideAsked} at move ${app.route().seq}: ${target ? `hover ${target.rowId}, click ${clicked}` : "no page answers"}`);
+            }}
+          >
+            <Text>Test: Form guide</Text>
+          </Button>
+          <Text testID="px-move">{`move ${app.route().seq}`}</Text>
+          <Text testID="px-guide-line">{guide()}</Text>
         </View>
       </View>
     </View>

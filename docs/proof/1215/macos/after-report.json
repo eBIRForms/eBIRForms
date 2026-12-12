@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-1606-suite",
+ "target": "macos",
+ "started": "20261211-193016",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-193016",
+ "cli_version": "0.5.0",
+ "app_commit": "3f9de507",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1606",
+   "status": "pass",
+   "ms": 183,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-1606",
+   "status": "pass",
+   "ms": 20611,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1606-fill.json"
+  },
+  {
+   "name": "sheet-1606",
+   "status": "pass",
+   "ms": 5689,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1606-sheet.json"
+  },
+  {
+   "name": "guide-1606",
+   "status": "pass",
+   "ms": 22081,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1606-guide.json"
+  }
+ ]
+}

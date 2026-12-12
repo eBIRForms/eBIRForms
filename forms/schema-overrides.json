@@ -53615,5 +53615,31 @@
       "kind": "sel",
       "evidence": "PR 4 review (2553 manual-1): every row's ATC is a choice from the official popup (BIR-Form2553.hta: each of rows 14-18 has its own popup button, showModalATC('17'), filled by getATCCode); the host lists Form2553Draft's FORM_2553_ATC_OPTIONS (rows_dst_pt_vat.rs) and writes the row through Form2553Draft::set_atc. The sheet's printed entry is the blank row's default, shown in column A."
     }
+  },
+  "2307": {
+    "frm2307:txtPayorSignatoryTaxAgentNo": {
+      "kind": "hidden",
+      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+    },
+    "frm2307:txtPayorSignatoryDateIssue": {
+      "kind": "hidden",
+      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+    },
+    "frm2307:txtPayorSignatoryDateExpiry": {
+      "kind": "hidden",
+      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+    },
+    "frm2307:txtPayeeSignatoryTaxAgentNo": {
+      "kind": "hidden",
+      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+    },
+    "frm2307:txtPayeeSignatoryDateIssue": {
+      "kind": "hidden",
+      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+    },
+    "frm2307:txtPayeeSignatoryDateExpiry": {
+      "kind": "hidden",
+      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+    }
   }
 }
