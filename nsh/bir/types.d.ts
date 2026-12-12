@@ -249,6 +249,30 @@ export function pull_device_filings(): { message: string; icon: string } | null;
 /** True once the main window is up. False through the gate, first launch, and sign-in. */
 export function shell_set_chrome(open: boolean): null;
 
+export interface AccountConfirmationRow {
+    id: string;
+    tin: string;
+    file_name: string | null;
+    form_type: string | null;
+    period: string | null;
+    /** Unix seconds of the BIR's filing time; null when the feed item did not carry it. */
+    bir_received_at: number | null;
+    /** Unix seconds when the account server received the mail. */
+    received_at: number;
+    /** Unix seconds when the account server stored the item. */
+    stored_at: number;
+    size_bytes: number;
+    sent_through_share: boolean;
+    match_state: "pending" | "matched" | "missing_time" | "unmatched" | "shared";
+    receipt_id: number | null;
+    raw_fetched: boolean;
+}
+export function list_account_confirmations(): AccountConfirmationRow[];
+/** Fetches the original mail the first time and keeps it on this device. */
+export function fetch_account_confirmation(id: string): Promise<{ ready: boolean }>;
+/** Opens the original mail already kept on this device. */
+export function open_account_confirmation(id: string): { path: string };
+
 export interface CloudAccountStatus {
     server_url: string;
     server_url_source: string;
@@ -557,6 +581,12 @@ export interface InboxState {
     last_check_at: string | null;
     last_check_status: string | null;
     last_check_log: string | null;
+    /** A return whose filename carried its own TIN root at buwiz.com still waits for the account feed. */
+    feed_pending: boolean;
+    /** Last run of the account-wide `bir_poll_confirmations` job, when one exists. */
+    feed_last_check_at: string | null;
+    feed_last_check_status: string | null;
+    feed_last_check_log: string | null;
 }
 export interface InboxCredentialsInput {
     imap_email: string;
@@ -568,12 +598,24 @@ export interface InboxCredentialsInput {
     app_password?: string | null;
 }
 export interface InboxVerifyResult { ok: boolean; message: string; state: InboxState; }
+export interface AccountFeedCheckState {
+    state: "signed_out" | "no_waiting_return" | "no_confirmation_address" | "rate_limited" | "failed" | "synced";
+    pages?: number;
+    items?: number;
+    confirmed?: number;
+    missing_time?: number;
+    unmatched?: number;
+    retry_after_unix?: number | null;
+    error?: string;
+}
 export interface InboxCheckResult {
     ok: boolean;
     still_pending: boolean;
     /** The inbox was searched: something was waiting for a BIR email. False: nothing was, so nothing was looked at. */
     looked: boolean;
     error: string | null;
+    /** The account feed leg of this manual check. */
+    feed: AccountFeedCheckState;
     state: InboxState;
 }
 export function inbox_state(tin: string): InboxState;
@@ -800,6 +842,8 @@ export interface ScreenFormOpened {
     confirmed_at: string | null;
     /** What the page says about the stored return's send (refused, held, waiting, needs attention, sent ...); null for a sample, a new return, and where the status says it all. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation?: AccountConfirmationRow | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -1058,6 +1102,8 @@ export interface ReturnRow {
     submitted_via_relay: boolean;
     /** What the screens say about its send (refused, held, waiting, needs attention ...); null where they keep the status alone. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation: AccountConfirmationRow | null;
 }
 /** What a screen says about a return's send (bir-app-api `send_state.rs`). */
 export interface SendState {

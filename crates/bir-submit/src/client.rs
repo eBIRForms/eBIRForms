@@ -564,6 +564,56 @@ impl Submitter {
         self.bearer_send(reqwest::Method::GET, path, None).await
     }
 
+    /// `GET path` as bytes, for answers that are not JSON. It follows the same
+    /// bearer-token rule as [`Self::bearer_get`]; the caller judges the content
+    /// type and size.
+    pub(crate) async fn bearer_get_bytes(
+        &self,
+        path: &str,
+    ) -> Result<(Option<String>, Vec<u8>), ClientError> {
+        let mut refreshed = false;
+        loop {
+            let access_token = self.tokens.access_token(refreshed).await?;
+            let response = self
+                .request(reqwest::Method::GET, path)
+                .bearer_auth(&access_token)
+                .timeout(std::time::Duration::from_secs(15))
+                .send()
+                .await?;
+            let status = response.status();
+            if status.is_success() {
+                let content_type = response
+                    .headers()
+                    .get(reqwest::header::CONTENT_TYPE)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                let bytes = response.bytes().await?.to_vec();
+                return Ok((content_type, bytes));
+            }
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<i64>().ok());
+            let bytes = response.bytes().await.unwrap_or_default();
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            let error = server_error(status.as_u16(), retry_after, &body, Utc::now());
+            if matches!(
+                error,
+                ClientError::Server {
+                    status: 401,
+                    ref code,
+                    ..
+                } if code == "invalid_token"
+            ) && !refreshed
+            {
+                refreshed = true;
+                continue;
+            }
+            return Err(error);
+        }
+    }
+
     /// [`Self::bearer_get`] with any method and an optional JSON body. Asked
     /// once more only after `401 invalid_token`, which the server answers
     /// before it does anything.

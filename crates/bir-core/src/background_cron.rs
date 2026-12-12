@@ -311,6 +311,7 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
     // Crash recovery (jobs left Running) runs once per distinct room, the first time the worker
     // opens it: never again while a send of an earlier sign-in could still be in flight against it.
     let mut requeued = RequeueLedger::default();
+    let mut feed_open_epochs = std::collections::HashMap::<String, u64>::new();
 
     loop {
         if stopping() {
@@ -324,6 +325,35 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
             // the address of a dropped one, and then the new room's cut-off jobs never requeue.
             if requeued.should_requeue(&tick.key) {
                 requeue_jobs_left_running(&tick.db);
+            }
+            // App start and every sign-in read the feed once. The epoch comes
+            // from the same room snapshot as the database handle; a lock or
+            // unlock that does not change the sign-in does not read again.
+            if feed_open_epochs.get(&tick.key) != Some(&tick.epoch) {
+                feed_open_epochs.insert(tick.key.clone(), tick.epoch);
+                if let Ok(guard) = lock_timing::lock(&tick.db) {
+                    reconcile_account_confirmation_poll(&guard);
+                }
+                if let Some(feed_owner) = tick.owner.clone() {
+                    let feed_db = tick.db.clone();
+                    let feed_epoch = tick.epoch;
+                    tokio::spawn(async move {
+                        let outcome = crate::confirmation_sync::sync_account_confirmations_for(
+                            feed_db,
+                            crate::confirmation_sync::AccountConfirmationSyncCause::Open,
+                            feed_owner,
+                            feed_epoch,
+                        )
+                        .await;
+                        if !matches!(
+                            outcome,
+                            crate::confirmation_sync::AccountConfirmationSyncOutcome::SignedOut
+                                | crate::confirmation_sync::AccountConfirmationSyncOutcome::NoConfirmationAddress
+                        ) {
+                            crate::ipc::post_db_changed();
+                        }
+                    });
+                }
             }
             run_queue_tick_until(
                 tick.db.clone(),
@@ -1855,6 +1885,7 @@ fn finish_sent_queueable<F: QueueableForm>(
         .transition_to_submitted(filename, session_source.is_dry_run() || report.simulated);
     draft.lifecycle_mut().submitted_via_relay = session_source.is_relay();
     draft.lifecycle_mut().relay_receipt = report.relay_receipt;
+    draft.lifecycle_mut().relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
         match db_guard.finish_claimed_queueable_submission(&draft, claim_token) {
             Ok(_) => {
@@ -1868,20 +1899,24 @@ fn finish_sent_queueable<F: QueueableForm>(
                     &notice_body,
                 );
                 if !skip_email_poll {
-                    let (month, quarter) = match draft.filing_period() {
-                        crate::forms::FilingPeriod::Monthly(month) => (Some(month), None),
-                        crate::forms::FilingPeriod::Quarterly(quarter) => (None, Some(quarter)),
-                        _ => (None, None),
-                    };
-                    schedule_email_poll(
-                        profile,
-                        F::FORM_CODE,
-                        draft.tin(),
-                        draft.taxable_year(),
-                        month,
-                        quarter,
-                        &db_guard,
-                    );
+                    if crate::confirmations::feed_path_submission_filename(&submitted_file) {
+                        schedule_account_confirmation_poll(&db_guard);
+                    } else {
+                        let (month, quarter) = match draft.filing_period() {
+                            crate::forms::FilingPeriod::Monthly(month) => (Some(month), None),
+                            crate::forms::FilingPeriod::Quarterly(quarter) => (None, Some(quarter)),
+                            _ => (None, None),
+                        };
+                        schedule_email_poll(
+                            profile,
+                            F::FORM_CODE,
+                            draft.tin(),
+                            draft.taxable_year(),
+                            month,
+                            quarter,
+                            &db_guard,
+                        );
+                    }
                 }
                 crate::dev_mode::maybe_auto_confirm(&db_guard, session_source, &submitted_file);
             }
@@ -2450,6 +2485,7 @@ fn finish_sent_2551q(
     );
     draft.submitted_via_relay = session_source.is_relay();
     draft.relay_receipt = report.relay_receipt;
+    draft.relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
         match db_guard.finish_claimed_2551q_submission(&draft, claim_token) {
             Ok(_) => {
@@ -2464,6 +2500,8 @@ fn finish_sent_2551q(
                 );
                 if skip_email_poll {
                     info!("Cron: 2551Q dry-run PUT succeeded; skipping IMAP poll (source=dry-run)");
+                } else if crate::confirmations::feed_path_submission_filename(&filename) {
+                    schedule_account_confirmation_poll(&db_guard);
                 } else {
                     schedule_email_poll(
                         current_profile,
@@ -3113,6 +3151,60 @@ fn record_submission_alert(
     );
 }
 
+pub const ACCOUNT_CONFIRMATION_POLL_COMMAND: &str = "bir_poll_confirmations";
+pub const ACCOUNT_CONFIRMATION_POLL_JOB_NAME: &str =
+    "Waiting for BIR confirmations in your Buwiz account";
+
+/// Keep the account feed on the same cadence as a waiting return's mailbox
+/// poll. One job serves the whole account because one feed read is account-wide.
+pub fn schedule_account_confirmation_poll(db_guard: &Database) {
+    let jobs = db_guard.list_jobs().unwrap_or_default();
+    let exists = jobs.iter().any(|job| {
+        job.command.as_deref() == Some(ACCOUNT_CONFIRMATION_POLL_COMMAND)
+            && job.status != "Archived"
+            && job.status != "Done"
+    });
+    if exists {
+        return;
+    }
+    let _ = db_guard.save_job(crate::db::Job {
+        id: None,
+        name: ACCOUNT_CONFIRMATION_POLL_JOB_NAME.to_string(),
+        job_type: "System".to_string(),
+        cron_expr: Some("0 * * * * *".to_string()),
+        command: Some(ACCOUNT_CONFIRMATION_POLL_COMMAND.to_string()),
+        status: "Queued".to_string(),
+        retries: 0,
+        last_run_at: None,
+        next_run_at: None,
+        created_at: Utc::now().to_rfc3339(),
+        output_log: None,
+    });
+}
+
+/// Schedule the feed while a feed-path return waits and end its job when none does.
+pub fn reconcile_account_confirmation_poll(db_guard: &Database) {
+    let waiting = db_guard
+        .returns_awaiting_account_confirmation(Utc::now())
+        .map(|rows| !rows.is_empty())
+        .unwrap_or(false);
+    if waiting {
+        schedule_account_confirmation_poll(db_guard);
+        return;
+    }
+    for mut job in db_guard.list_jobs().unwrap_or_default() {
+        if job.command.as_deref() == Some(ACCOUNT_CONFIRMATION_POLL_COMMAND)
+            && job.status != "Archived"
+            && job.status != "Done"
+        {
+            job.status = "Archived".to_string();
+            job.output_log =
+                Some("No return is waiting for a confirmation in the Buwiz account.".to_string());
+            let _ = db_guard.save_job(job);
+        }
+    }
+}
+
 pub fn schedule_email_poll(
     profile: &TaxpayerProfile,
     form_code: &str,
@@ -3258,6 +3350,7 @@ fn finish_sent_1601c(
     draft.transition_to_submitted(filename, session_source.is_dry_run() || report.simulated);
     draft.submitted_via_relay = session_source.is_relay();
     draft.relay_receipt = report.relay_receipt;
+    draft.relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
         match db_guard.finish_claimed_1601c_submission(&draft, claim_token) {
             Ok(_) => {
@@ -3272,6 +3365,8 @@ fn finish_sent_1601c(
                 );
                 if skip_email_poll {
                     info!("Cron: 1601C dry-run PUT succeeded; skipping IMAP poll (source=dry-run)");
+                } else if crate::confirmations::feed_path_submission_filename(&submitted_file) {
+                    schedule_account_confirmation_poll(&db_guard);
                 } else {
                     schedule_email_poll(
                         profile,
@@ -3715,7 +3810,11 @@ pub(crate) fn tin_shell_command_for_tests() -> &'static str {
 /// A job whose command is run through the platform shell, as opposed to the
 /// built-in `bir_poll_email` command handled in-process.
 pub fn is_shell_command_job(command: Option<&str>) -> bool {
-    command.is_some_and(|cmd| !cmd.trim().is_empty() && !cmd.starts_with("bir_poll_email "))
+    command.is_some_and(|cmd| {
+        !cmd.trim().is_empty()
+            && !cmd.starts_with("bir_poll_email ")
+            && cmd.trim() != ACCOUNT_CONFIRMATION_POLL_COMMAND
+    })
 }
 
 /// Mark a shell-command job unavailable without running or deleting it.
@@ -3957,6 +4056,67 @@ pub(crate) async fn process_generic_jobs_until(
                             if !still_pending {
                                 job.status = "Archived".to_string();
                             }
+                        }
+                    } else if cmd.trim() == ACCOUNT_CONFIRMATION_POLL_COMMAND {
+                        let outcome = crate::confirmation_sync::sync_account_confirmations_for(
+                            db_clone.clone(),
+                            crate::confirmation_sync::AccountConfirmationSyncCause::Scheduled,
+                            owner_at_spawn.clone(),
+                            epoch_at_spawn,
+                        )
+                        .await;
+                        let (feed_success, log) = match outcome {
+                            crate::confirmation_sync::AccountConfirmationSyncOutcome::Synced {
+                                pages,
+                                items,
+                                matches,
+                            } => (
+                                true,
+                                format!(
+                                    "Account confirmation feed read {items} items in {pages} pages; {} returns confirmed.",
+                                    matches.confirmed
+                                ),
+                            ),
+                            crate::confirmation_sync::AccountConfirmationSyncOutcome::NoWaitingReturn => (
+                                true,
+                                "No return is waiting for a confirmation in the Buwiz account.".to_string(),
+                            ),
+                            crate::confirmation_sync::AccountConfirmationSyncOutcome::NoConfirmationAddress => (
+                                true,
+                                "No account TIN carries a Buwiz confirmation address.".to_string(),
+                            ),
+                            crate::confirmation_sync::AccountConfirmationSyncOutcome::RateLimited {
+                                retry_after_unix,
+                            } => (
+                                true,
+                                format!(
+                                    "The account server asked the feed check to wait until {}.",
+                                    retry_after_unix
+                                        .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
+                                        .map(|time| time.to_rfc3339())
+                                        .unwrap_or_else(|| "the server's retry time".to_string())
+                                ),
+                            ),
+                            crate::confirmation_sync::AccountConfirmationSyncOutcome::SignedOut => {
+                                (true, "No Buwiz account is signed in.".to_string())
+                            }
+                            crate::confirmation_sync::AccountConfirmationSyncOutcome::Failed(error) => {
+                                (false, format!("Account confirmation feed check failed: {error}"))
+                            }
+                        };
+                        success = feed_success;
+                        job.output_log = Some(log);
+                        let still_pending = lock_timing::lock(&db_clone)
+                            .ok()
+                            .and_then(|guard| {
+                                guard
+                                    .returns_awaiting_account_confirmation(Utc::now())
+                                    .ok()
+                                    .map(|rows| !rows.is_empty())
+                            })
+                            .unwrap_or(false);
+                        if !still_pending {
+                            job.status = "Archived".to_string();
                         }
                     } else {
                         // Unreachable in the App Store build (such jobs are
@@ -6945,10 +7105,12 @@ mod tests {
                     TestTransportOutcome::Success => Ok(crate::transport::StoreReport::default()),
                     TestTransportOutcome::BuwizSent => Ok(crate::transport::StoreReport {
                         relay_receipt: Some(BUWIZ_RECEIPT.into()),
+                        relay_ticket_jti: None,
                         simulated: false,
                     }),
                     TestTransportOutcome::BuwizSimulated => Ok(crate::transport::StoreReport {
                         relay_receipt: Some(BUWIZ_RECEIPT.into()),
+                        relay_ticket_jti: None,
                         simulated: true,
                     }),
                     TestTransportOutcome::BuwizDryRunResult => {
@@ -7336,6 +7498,46 @@ mod tests {
         assert!(
             !stored.contains("submitted_dry_run"),
             "a real send stores no dry-run key: {stored}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_feed_path_send_schedules_the_account_feed_not_the_mailbox_poll() {
+        let mut profile = test_profile();
+        profile.email_tracking_enabled = true;
+        profile.email = "123456789@buwiz.com".to_string();
+        profile.imap_email = Some("receipts@example.com".to_string());
+        let queued = queued_1601c_draft(&profile);
+        let db = Arc::new(Mutex::new(
+            Database::open_in_memory_for_tests()
+                .expect("the in-memory cron database should initialize"),
+        ));
+        let id = db
+            .lock()
+            .expect("the cron database should not be poisoned")
+            .save_queued_1601c_draft(&queued)
+            .expect("the reviewed 1601C queue snapshot should persist");
+        let summary = queued_1601c_summary(id, &queued);
+        let transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
+
+        process_queued_1601c_with_transport(&summary, &profile, db.clone(), &transport).await;
+
+        let db_guard = db.lock().expect("the cron database should not be poisoned");
+        let jobs = db_guard.list_jobs().expect("the job lookup should succeed");
+        assert!(
+            jobs.iter().any(|job| {
+                job.command.as_deref() == Some(ACCOUNT_CONFIRMATION_POLL_COMMAND)
+                    && job.status == "Queued"
+            }),
+            "the feed-path send should schedule the account feed: {jobs:?}"
+        );
+        assert!(
+            !jobs.iter().any(|job| {
+                job.command
+                    .as_deref()
+                    .is_some_and(|command| command.starts_with("bir_poll_email "))
+            }),
+            "the feed-path send should not schedule the mailbox poll: {jobs:?}"
         );
     }
 
@@ -10295,6 +10497,48 @@ mod tests {
     }
 
     #[test]
+    fn the_confirmation_poll_is_scheduled_only_while_a_feed_path_return_waits() {
+        let db = Database::open_in_memory_for_tests()
+            .expect("the in-memory cron database should initialize");
+        reconcile_account_confirmation_poll(&db);
+        assert!(db.list_jobs().unwrap().is_empty());
+        assert!(!is_shell_command_job(Some(
+            ACCOUNT_CONFIRMATION_POLL_COMMAND
+        )));
+
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                 VALUES ('12345678900000', '1601C', 2026, 9, NULL, 'Submitted', ?1)",
+                rusqlite::params![serde_json::json!({
+                    "submission_filename": "12345678900000-1601Cv2018-092026#123456789@buwiz.com#.xml",
+                    "submitted_at": Utc::now().to_rfc3339(),
+                    "submitted_dry_run": false
+                })
+                .to_string()],
+            )
+            .unwrap();
+        reconcile_account_confirmation_poll(&db);
+        reconcile_account_confirmation_poll(&db);
+        let jobs = db.list_jobs().unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(
+            jobs[0].command.as_deref(),
+            Some(ACCOUNT_CONFIRMATION_POLL_COMMAND)
+        );
+        assert_eq!(jobs[0].status, "Queued");
+        assert_eq!(jobs[0].cron_expr.as_deref(), Some("0 * * * * *"));
+
+        db.conn
+            .execute("UPDATE form_drafts SET status = 'Confirmed'", [])
+            .unwrap();
+        reconcile_account_confirmation_poll(&db);
+        let jobs = db.list_jobs().unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].status, "Archived");
+    }
+
+    #[test]
     fn schedule_email_poll_creates_distinct_jobs_per_period() {
         let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
         profile.email_tracking_enabled = true;
@@ -10768,6 +11012,7 @@ mod tests {
     fn sent_receipt(_: &bir_submit::PendingSend) -> crate::relay::Settlement {
         crate::relay::Settlement::Sent(crate::transport::StoreReport {
             relay_receipt: Some(BUWIZ_RECEIPT.into()),
+            relay_ticket_jti: None,
             simulated: false,
         })
     }
@@ -10910,6 +11155,7 @@ mod tests {
         fn simulated(_: &bir_submit::PendingSend) -> crate::relay::Settlement {
             crate::relay::Settlement::Sent(crate::transport::StoreReport {
                 relay_receipt: Some(BUWIZ_RECEIPT.into()),
+                relay_ticket_jti: None,
                 simulated: true,
             })
         }

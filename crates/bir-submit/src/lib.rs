@@ -21,6 +21,7 @@
 //! crate's README for what differs.
 
 pub mod client;
+pub mod confirmations;
 pub mod device;
 pub mod ios_storage;
 #[cfg(any(target_os = "ios", test))]
@@ -43,6 +44,7 @@ pub use client::{
     CLIENT_HEADER, ClientError, DEFAULT_SERVER_URL, DEVICE_ID, DEVICE_KEY, Note, PendingSend,
     Registered, SendError, Sent, Settled, SubmitConfig, Submitter, TokenSource,
 };
+pub use confirmations::{BirConfirmation, BirConfirmationPage, RAW_CONFIRMATION_LIMIT};
 pub use sharing::{AccountInvite, AccountInvites};
 pub use tins::{
     AccountTin, AccountTins, AddTinError, Next, TinKind, TinStatus, TinsError, TinsRead,

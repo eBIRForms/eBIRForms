@@ -97,6 +97,8 @@ export interface ReturnRow {
     submitted_via_relay: boolean;
     /** What the screens say about its send (refused, held, waiting, needs attention ...); null where they keep the status alone. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation: AccountConfirmationRow | null;
 }
 /** What a screen says about a return's send (bir-app-api `send_state.rs`). */
 export interface SendState {
@@ -524,6 +526,7 @@ fn return_rows(db: &Database, which: &str) -> Result<Vec<Value>, HostError> {
             }
         }
     }
+    let confirmation_scope = crate::account_confirmations_module::current_scope().map_err(error)?;
     let mut rows = Vec::new();
     for summary in summaries {
         // A return whose TIN no longer matches a branch (a removed profile)
@@ -550,6 +553,19 @@ fn return_rows(db: &Database, which: &str) -> Result<Vec<Value>, HostError> {
         row.insert(
             "send".into(),
             crate::send_state::stored_send(db, summary.id).map_err(error)?,
+        );
+        row.insert(
+            "account_confirmation".into(),
+            confirmation_scope
+                .as_ref()
+                .map(|scope| {
+                    crate::account_confirmations_module::confirmation_json_for_draft_id_in_scope(
+                        db, scope, summary.id,
+                    )
+                })
+                .transpose()
+                .map_err(error)?
+                .unwrap_or(Value::Null),
         );
         rows.push(Value::Object(row));
     }

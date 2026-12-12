@@ -252,6 +252,8 @@ pub struct AccountTin {
     pub access_request: Option<AccessRequest>,
     /// A live share on this row, or null (D29).
     pub shared: Option<SharedAccess>,
+    /// The TIN's Buwiz confirmation address, when this account may use it.
+    pub confirmation_email: Option<String>,
     /// S2's one-call details carrier (`include=all,details`), unparsed here;
     /// bir-core's details mapper interprets only the fields it owns.
     pub details: Option<Value>,
@@ -305,6 +307,7 @@ impl AccountTin {
             owned_elsewhere: row["owned_elsewhere"].as_bool().unwrap_or(false),
             access_request,
             shared,
+            confirmation_email: text(&row["confirmation_email"]),
             details: (!row["details"].is_null()).then(|| row["details"].clone()),
             details_version: row["details_version"].as_u64(),
             details_updated_at: row["details_updated_at"].as_i64(),
@@ -1191,7 +1194,7 @@ mod tests {
     async fn account_tins_reads_today_servers_list() {
         let (url, seen) = fake_server(0, |_, _| {
             ok(
-                json!({"profiles":[{"id":"p1","tin":"000-123-453-00000","registered_name":"X","permissions":["filing.submit"]}]}),
+                json!({"profiles":[{"id":"p1","tin":"000-123-453-00000","registered_name":"X","permissions":["filing.submit"],"confirmation_email":"000123453@buwiz.com"}]}),
             )
         });
         let list = submitter(&url, true).account_tins(60).await.unwrap();
@@ -1200,6 +1203,10 @@ mod tests {
         assert_eq!(row.key, key("000123453"));
         assert_eq!(row.status, TinStatus::Approved);
         assert!(row.can_send);
+        assert_eq!(
+            row.confirmation_email.as_deref(),
+            Some("000123453@buwiz.com")
+        );
         assert!(!list.complete);
         assert!(!list.stale);
         assert_eq!(

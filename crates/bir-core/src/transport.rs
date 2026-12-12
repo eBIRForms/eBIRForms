@@ -110,6 +110,9 @@ pub enum TransportError {
 pub struct StoreReport {
     /// The Buwiz relay's signed receipt (a compact JWS), when the send went through it.
     pub relay_receipt: Option<String>,
+    /// The `jti` inside that verified receipt, kept plaintext for the account
+    /// confirmation feed's exact match.
+    pub relay_ticket_jti: Option<String>,
     /// The relay's receipt says nothing reached the BIR: the server ran in its `dry_run` or `lab` mode.
     pub simulated: bool,
 }

@@ -4041,7 +4041,7 @@ pub(crate) fn preview_unique_name() -> String {
 
 /// Makes `dir` (and any folder above it that is missing) readable by this user only (0700 where modes exist). A folder that
 /// is there already must be a real folder of this user (not a link someone left at the predictable name); it is made 0700 too.
-fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -4068,7 +4068,7 @@ fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
 
 /// Writes `bytes` to a NEW file at `path` that only this user can read (0600 where modes exist): `create_new`, so a
 /// name someone else made first — or a link left at it — is an error, never a file written through.
-fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -5794,6 +5794,7 @@ pub fn module() -> HostModule {
         .function("agent_take", |_| agent_take())
         .function("pull_device_filings", |_| pull_device_filings())
         .function("shell_set_chrome", shell_set_chrome);
+    let module = crate::account_confirmations_module::register(module);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
     let module = crate::cloud_pin_reset::register(module);
@@ -5809,7 +5810,8 @@ pub fn module() -> HostModule {
     module
         .hook_functions(crate::client_scope::before, crate::client_scope::after)
         .declarations(format!(
-            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}",
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}{}",
+            crate::account_confirmations_module::DECLARATIONS,
             crate::cloud_account::DECLARATIONS,
             crate::cloud_email::DECLARATIONS,
             crate::cloud_pin_reset::DECLARATIONS,

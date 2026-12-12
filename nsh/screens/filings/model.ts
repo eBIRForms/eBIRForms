@@ -2,7 +2,7 @@
 // filters use, and which returns the search and the four filters keep. No signals and no host calls here, so every
 // rule is tested without a window (model.test.ts). Ported from the old shell's filings.js (STATUSES, COLUMNS, periodKey,
 // localMonth, returnTitle, namedBranch, whoLine, dateLine, FilingsFilters.rows and applyPreset).
-import type { ReturnRow } from "../../bir";
+import type { AccountConfirmationRow, ReturnRow } from "../../bir";
 import { MONTHS, shortDate } from "../../lib/dates";
 import { countsAsFiled, isDryRun, statusWord } from "../../lib/statusWord";
 import { type FormIndexEntry, frequencyOf, periodLabel } from "../../lib/periods";
@@ -52,6 +52,35 @@ export function effectiveTab(rows: readonly ReturnRow[], tab: string): string {
   return tab === "test-sends" && !rows.some((r) => isDryRun(r)) ? "all" : tab;
 }
 
+
+
+/** The exact line for a confirmation sent through a TIN share. */
+export const SHARED_CONFIRMATION_LINE = "Sent by someone you share this TIN with.";
+/** The exact line for a confirmation whose ticket matches but whose BIR filing time is absent. */
+export const MISSING_CONFIRMATION_TIME_LINE = "The BIR's filing time could not be read from this confirmation.";
+
+/** A Unix time as "Oct 9, 2026" in local time. */
+export function unixShortDate(unix: number): string {
+  const d = new Date(unix * 1000);
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+/** How one unmatched account confirmation is titled. */
+export function confirmationTitle(row: AccountConfirmationRow): string {
+  if (row.form_type && row.period) return `${row.form_type} ${row.period}`;
+  if (row.file_name) return row.file_name;
+  return "BIR confirmation";
+}
+
+/** Its TIN and received date. */
+export function confirmationMeta(row: AccountConfirmationRow): string {
+  return `TIN ${row.tin} · ${unixShortDate(row.received_at)}`;
+}
+
+/** The unmatched or shared line the person reads. */
+export function confirmationLine(row: AccountConfirmationRow): string {
+  return row.sent_through_share ? SHARED_CONFIRMATION_LINE : "No sent return on this device matches it.";
+}
 
 /** The rows in one board column or narrow-list tab. A test send is never a submitted return. */
 export function columnRows(rows: readonly ReturnRow[], column: Column): ReturnRow[] {
@@ -119,6 +148,18 @@ export const SEND_CHIPS: Readonly<Record<string, { label: string; tone: "neutral
   test_sent: { label: "Test send: not filed", tone: "neutral" },
   receipt_unverified: { label: "Receipt not verified", tone: "warning" },
 };
+
+
+/** The account-confirmation line a return card carries, or "" when it carries none. */
+export function returnConfirmationLine(row: ReturnRow): string {
+  const confirmation = row.account_confirmation;
+  if (!confirmation) return "";
+  if (confirmation.match_state === "missing_time") return MISSING_CONFIRMATION_TIME_LINE;
+  if (confirmation.match_state === "matched" && (row.status === "Confirmed" || row.status === "Paid")) {
+    return "Confirmed by the BIR through your Buwiz account.";
+  }
+  return "";
+}
 
 /** A card's send chip and its line (the host's `send.line`), or null where the card says only its status. */
 export function sendChip(r: ReturnRow): { label: string; tone: "neutral" | "warning" | "danger"; line: string } | null {

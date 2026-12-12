@@ -339,16 +339,48 @@ pub(crate) fn period_from_legacy_slot(
     }
 }
 
-/// A stored return's send time as text: its `submitted_at`, at the top level or under `lifecycle` (every real send
-/// writes it: 1601C, 2551Q and the queueable forms); empty counts as missing. No fallback to `updated_at`: a later
-/// write (an amendment link, a migration, an import) must not make an old send look recent.
-const SEND_TIME_TEXT_SQL: &str = "(CASE WHEN json_valid(data_json) THEN COALESCE(\
-    NULLIF(json_extract(data_json, '$.submitted_at'), ''), \
-    NULLIF(json_extract(data_json, '$.lifecycle.submitted_at'), '')) END)";
-/// [`SEND_TIME_TEXT_SQL`] as a Julian day (offsets included); NULL when missing or unreadable.
+/// A stored return's send time as a Julian day (offsets included); NULL when missing or unreadable.
 const SEND_TIME_SQL: &str = "julianday(CASE WHEN json_valid(data_json) THEN COALESCE(\
     NULLIF(json_extract(data_json, '$.submitted_at'), ''), \
     NULLIF(json_extract(data_json, '$.lifecycle.submitted_at'), '')) END)";
+
+fn json_text_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            value
+                .get("lifecycle")
+                .and_then(|lifecycle| lifecycle.get(key))
+                .and_then(serde_json::Value::as_str)
+        })
+        .filter(|text| !text.is_empty())
+}
+
+fn stored_json_text(data_json: &str, key: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(data_json)
+        .ok()
+        .and_then(|value| json_text_field(&value, key).map(str::to_owned))
+}
+
+fn stored_submission_filename(data_json: &str) -> Option<String> {
+    stored_json_text(data_json, "submission_filename")
+}
+
+fn stored_send_time(data_json: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    let text = stored_json_text(data_json, "submitted_at")?;
+    chrono::DateTime::parse_from_rfc3339(&text)
+        .ok()
+        .map(|time| time.with_timezone(&chrono::Utc))
+}
+
+/// True exactly when the send's own filename carries that filename's TIN root
+/// at buwiz.com. Nothing about the profile's current address enters here.
+fn stored_submission_is_feed_path(data_json: &str) -> bool {
+    stored_submission_filename(data_json)
+        .as_deref()
+        .is_some_and(crate::confirmations::feed_path_submission_filename)
+}
 
 fn period_from_row(
     form_code: &str,
@@ -1465,6 +1497,7 @@ impl Database {
         existing.submitted_dry_run = draft.submitted_dry_run;
         existing.submitted_via_relay = draft.submitted_via_relay;
         existing.relay_receipt = draft.relay_receipt.clone();
+        existing.relay_ticket_jti = draft.relay_ticket_jti.clone();
         existing.submission_attempts = 0;
         existing.next_retry_at = None;
         existing.last_error = None;
@@ -3555,81 +3588,75 @@ impl Database {
     }
 
     /// Whether `tin` holds a return that waits for the BIR's confirmation email at `now`: Submitted (or the legacy
-    /// "Filed"), not a dry run (which reached nobody and is sent no email, [`crate::forms::dry_run`]), and sent within
-    /// the last [`crate::email::BIR_EMAIL_WINDOW_DAYS`] days, the inbox search's window. It goes by the return's own
-    /// state, whatever its taxable year: a December return sent in January, an annual return sent in April, a return
-    /// sent on 29 December whose email comes on 2 January all wait.
+    /// "Filed"), not a dry run, not feed-path, and sent within the last [`crate::email::BIR_EMAIL_WINDOW_DAYS`] days.
     pub fn has_return_awaiting_bir_email(
         &self,
         tin: &str,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, DbError> {
-        let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
-        self.has_unconfirmed_send(tin, &format!("{SEND_TIME_SQL} >= julianday(?2)"), since)
+        Ok(!self.returns_awaiting_bir_email(tin, now)?.is_empty())
     }
 
-    /// Whether `tin` holds an unconfirmed return (as above) sent more than [`crate::email::BIR_EMAIL_WINDOW_DAYS`]
-    /// days before `now`, or whose send time cannot be read: it is no longer checked automatically (an explicit check
-    /// still searches back for it, [`Self::oldest_unconfirmed_send_date`]). Never neither: a return with an empty or
-    /// unreadable `submitted_at`, such as an imported or rewritten one, counts here rather than going untracked.
+    /// Whether `tin` holds an unconfirmed email-path return sent more than
+    /// [`crate::email::BIR_EMAIL_WINDOW_DAYS`] days before `now`, or whose send time
+    /// cannot be read. Feed-path returns never count here: their confirmation does
+    /// not come through the mailbox.
     pub fn has_return_past_bir_email_window(
         &self,
         tin: &str,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, DbError> {
         let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
-        self.has_unconfirmed_send(
-            tin,
-            &format!("({SEND_TIME_SQL} IS NULL OR {SEND_TIME_SQL} < julianday(?2))"),
-            since,
-        )
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT data_json FROM form_drafts
+             WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}",
+            crate::forms::dry_run::STORED_DRY_RUN_SQL
+        ))?;
+        let rows = stmt.query_map(params![tin], |row| row.get::<_, String>(0))?;
+        for row in rows {
+            let data_json = row?;
+            if stored_submission_is_feed_path(&data_json) {
+                continue;
+            }
+            if stored_send_time(&data_json).is_none_or(|sent| sent < since) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
-    /// The day the oldest unconfirmed return of `tin` was sent, no earlier than `floor` (an unreadable send time counts
-    /// as `floor`); `None` when nothing is unconfirmed. An explicit inbox check searches back to it.
+    /// The day the oldest unconfirmed email-path return of `tin` was sent, no earlier than `floor`
+    /// (an unreadable send time counts as `floor`); `None` when nothing is unconfirmed. An explicit
+    /// inbox check searches back to it.
     pub fn oldest_unconfirmed_send_date(
         &self,
         tin: &str,
         floor: chrono::NaiveDate,
     ) -> Result<Option<chrono::NaiveDate>, DbError> {
-        let oldest: Option<String> = self.conn.query_row(
-            &format!(
-                "SELECT MIN(COALESCE(date({SEND_TIME_TEXT_SQL}), ?2)) FROM form_drafts
-                  WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}",
-                crate::forms::dry_run::STORED_DRY_RUN_SQL
-            ),
-            params![tin, floor.format("%Y-%m-%d").to_string()],
-            |row| row.get(0),
-        )?;
-        Ok(oldest
-            .and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok())
-            .map(|day| day.max(floor)))
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT data_json FROM form_drafts
+             WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}",
+            crate::forms::dry_run::STORED_DRY_RUN_SQL
+        ))?;
+        let rows = stmt.query_map(params![tin], |row| row.get::<_, String>(0))?;
+        let mut oldest: Option<chrono::NaiveDate> = None;
+        for row in rows {
+            let data_json = row?;
+            if stored_submission_is_feed_path(&data_json) {
+                continue;
+            }
+            let day = stored_send_time(&data_json)
+                .map(|sent| sent.date_naive())
+                .unwrap_or(floor)
+                .max(floor);
+            oldest = Some(oldest.map_or(day, |known| known.min(day)));
+        }
+        Ok(oldest)
     }
 
-    /// A Submitted (or "Filed"), not-dry-run return of `tin` whose send time meets `test` (SQL over ?2, `since`).
-    fn has_unconfirmed_send(
-        &self,
-        tin: &str,
-        test: &str,
-        since: chrono::DateTime<chrono::Utc>,
-    ) -> Result<bool, DbError> {
-        Ok(self.conn.query_row(
-            &format!(
-                "SELECT EXISTS(SELECT 1 FROM form_drafts
-                  WHERE tin = ?1
-                    AND status IN ('Submitted', 'Filed')
-                    AND NOT {}
-                    AND {test})",
-                crate::forms::dry_run::STORED_DRY_RUN_SQL
-            ),
-            params![tin, since.to_rfc3339()],
-            |row| row.get(0),
-        )?)
-    }
-
-    /// The returns of `tin`, whatever their taxable year, that wait for the BIR's confirmation email at `now`: the rows
-    /// [`Self::has_return_awaiting_bir_email`] counts (Submitted or the legacy "Filed", not a dry run, sent within the
-    /// inbox search's window). A return past the window is not listed, so no poll is queued for it.
+    /// The returns of `tin`, whatever their taxable year, that wait for the BIR's confirmation email at `now`:
+    /// Submitted or the legacy "Filed", not a dry run, not feed-path, and sent within the inbox search's window.
+    /// A return past the window is not listed, so no poll is queued for it.
     pub fn returns_awaiting_bir_email(
         &self,
         tin: &str,
@@ -3637,19 +3664,48 @@ impl Database {
     ) -> Result<Vec<FormDraftSummary>, DbError> {
         let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT id, tin, form_code, taxable_year, quarter, period_key, status, updated_at
+            "SELECT id, tin, form_code, taxable_year, quarter, period_key, status, updated_at, data_json
              FROM form_drafts
              WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}
-               AND NOT (json_valid(data_json) AND
-                    COALESCE(NULLIF(json_type(data_json, '$.submitted_via_relay'), 'null'),
-                             json_type(data_json, '$.lifecycle.submitted_via_relay'), 'false') = 'true')
                AND {SEND_TIME_SQL} >= julianday(?2)",
             crate::forms::dry_run::STORED_DRY_RUN_SQL
         ))?;
-        let rows = stmt.query_map(params![tin, since.to_rfc3339()], draft_summary_from_row)?;
+        let rows = stmt.query_map(params![tin, since.to_rfc3339()], |row| {
+            Ok((draft_summary_from_row(row)?, row.get::<_, String>(8)?))
+        })?;
         let mut summaries = Vec::new();
         for row in rows {
-            summaries.push(row?);
+            let (summary, data_json) = row?;
+            if !stored_submission_is_feed_path(&data_json) {
+                summaries.push(summary);
+            }
+        }
+        Ok(summaries)
+    }
+
+    /// Every feed-path return in this room still inside the automatic check window.
+    /// The feed itself is account-wide, so this scan is not limited to one profile's TIN.
+    pub fn returns_awaiting_account_confirmation(
+        &self,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<FormDraftSummary>, DbError> {
+        let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT id, tin, form_code, taxable_year, quarter, period_key, status, updated_at, data_json
+             FROM form_drafts
+             WHERE status IN ('Submitted', 'Filed') AND NOT {}
+               AND {SEND_TIME_SQL} >= julianday(?1)",
+            crate::forms::dry_run::STORED_DRY_RUN_SQL
+        ))?;
+        let rows = stmt.query_map(params![since.to_rfc3339()], |row| {
+            Ok((draft_summary_from_row(row)?, row.get::<_, String>(8)?))
+        })?;
+        let mut summaries = Vec::new();
+        for row in rows {
+            let (summary, data_json) = row?;
+            if stored_submission_is_feed_path(&data_json) {
+                summaries.push(summary);
+            }
         }
         Ok(summaries)
     }
@@ -6257,6 +6313,7 @@ mod tests {
         );
 
         claimed.transition_to_submitted(expected_filename.clone(), false);
+        claimed.relay_ticket_jti = Some("finished-ticket".to_string());
         assert!(
             db.finish_claimed_2551q_submission(&claimed, "wrong-token")
                 .is_err()
@@ -6278,6 +6335,10 @@ mod tests {
         );
         assert!(submitted.submission_claim_token.is_none());
         assert!(submitted.submission_claimed_at.is_none());
+        assert_eq!(
+            submitted.relay_ticket_jti.as_deref(),
+            Some("finished-ticket")
+        );
     }
 
     #[test]

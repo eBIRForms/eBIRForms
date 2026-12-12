@@ -1,0 +1,82 @@
+{
+ "v": 1,
+ "description": "A6 proof on a fresh scratch database and the local mock account server: type an invented non-test TIN, fill a valid 2551Q without sending it, stage only its already-sent test state, insert account-server confirmation fixture rows, run the real feed read and exact-ticket match, then show Confirmed, unmatched and shared rows and open the raw mail. Windows proof; the recipes remain platform-shaped for iOS and Android runs.",
+ "params": {
+  "account_a": "account-a@example.com",
+  "tin": "12345678800000",
+  "tin_root": "123456788",
+  "name": "A6 CONFIRMATION TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "year": "2026"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "linux": "sign-up-linux.wants",
+   "android": "sign-up-android.json",
+   "phone": "sign-up-phone.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "linux": "tax-year-narrow.wants",
+   "phone": "tax-year-narrow.wants",
+   "required": true
+  },
+  {
+   "name": "profile-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-valid-2551q",
+   "windows": "queue-windows.wants",
+   "desktop": "queue-desktop.json",
+   "linux": "queue-linux.json",
+   "android": "queue-android.json",
+   "phone": "queue-phone.json",
+   "required": true
+  },
+  {
+   "name": "feed-stage-sync",
+   "file": "account-confirmations-stage.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "feed-match-raw-proof",
+   "file": "account-confirmations-proof.json",
+   "phone": "account-confirmations-proof-phone.json",
+   "android": "account-confirmations-proof-phone.json",
+   "required": true
+  }
+ ]
+}

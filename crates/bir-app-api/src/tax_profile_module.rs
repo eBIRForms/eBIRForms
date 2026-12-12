@@ -264,6 +264,12 @@ export interface InboxState {
     last_check_at: string | null;
     last_check_status: string | null;
     last_check_log: string | null;
+    /** A return whose filename carried its own TIN root at buwiz.com still waits for the account feed. */
+    feed_pending: boolean;
+    /** Last run of the account-wide `bir_poll_confirmations` job, when one exists. */
+    feed_last_check_at: string | null;
+    feed_last_check_status: string | null;
+    feed_last_check_log: string | null;
 }
 export interface InboxCredentialsInput {
     imap_email: string;
@@ -275,12 +281,24 @@ export interface InboxCredentialsInput {
     app_password?: string | null;
 }
 export interface InboxVerifyResult { ok: boolean; message: string; state: InboxState; }
+export interface AccountFeedCheckState {
+    state: "signed_out" | "no_waiting_return" | "no_confirmation_address" | "rate_limited" | "failed" | "synced";
+    pages?: number;
+    items?: number;
+    confirmed?: number;
+    missing_time?: number;
+    unmatched?: number;
+    retry_after_unix?: number | null;
+    error?: string;
+}
 export interface InboxCheckResult {
     ok: boolean;
     still_pending: boolean;
     /** The inbox was searched: something was waiting for a BIR email. False: nothing was, so nothing was looked at. */
     looked: boolean;
     error: string | null;
+    /** The account feed leg of this manual check. */
+    feed: AccountFeedCheckState;
     state: InboxState;
 }
 export function inbox_state(tin: string): InboxState;
@@ -1370,12 +1388,24 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
     };
     // "Last check" lives on the cron-side `bir_poll_email <address>` job row.
     let poll_command = format!("bir_poll_email {inbox}");
-    let poll_job = db
-        .list_jobs()
-        .unwrap_or_default()
-        .into_iter()
+    let jobs = db.list_jobs().unwrap_or_default();
+    let poll_job = jobs
+        .iter()
         .filter(|job| job.command.as_deref() == Some(poll_command.as_str()))
-        .max_by_key(|job| job.last_run_at.clone().unwrap_or_default());
+        .max_by_key(|job| job.last_run_at.clone().unwrap_or_default())
+        .cloned();
+    let feed_job = jobs
+        .iter()
+        .filter(|job| {
+            job.command.as_deref()
+                == Some(bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
+        })
+        .max_by_key(|job| job.last_run_at.clone().unwrap_or_default())
+        .cloned();
+    let feed_pending = db
+        .returns_awaiting_account_confirmation(chrono::Utc::now())
+        .map(|rows| !rows.is_empty())
+        .unwrap_or(false);
     let verification_needed = profile.email_tracking_enabled
         && profile.email_auth_method == EmailAuthMethod::AppPassword
         && profile
@@ -1468,6 +1498,27 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
         .field(
             "last_check_log",
             poll_job
+                .and_then(|job| job.output_log)
+                .map_or(HostValue::Null, HostValue::Str),
+        )
+        .field("feed_pending", feed_pending)
+        .field(
+            "feed_last_check_at",
+            feed_job
+                .as_ref()
+                .and_then(|job| job.last_run_at.clone())
+                .map_or(HostValue::Null, HostValue::Str),
+        )
+        .field(
+            "feed_last_check_status",
+            feed_job
+                .as_ref()
+                .map(|job| job.status.clone())
+                .map_or(HostValue::Null, HostValue::Str),
+        )
+        .field(
+            "feed_last_check_log",
+            feed_job
                 .and_then(|job| job.output_log)
                 .map_or(HostValue::Null, HostValue::Str),
         )
@@ -1843,63 +1894,227 @@ fn run_inbox_poll(
     }
 }
 
+fn feed_check_value(
+    outcome: &bir_core::confirmation_sync::AccountConfirmationSyncOutcome,
+) -> HostValue {
+    use bir_core::confirmation_sync::AccountConfirmationSyncOutcome as Outcome;
+    let object = HostObject::new().field(
+        "state",
+        match outcome {
+            Outcome::SignedOut => "signed_out",
+            Outcome::NoWaitingReturn => "no_waiting_return",
+            Outcome::NoConfirmationAddress => "no_confirmation_address",
+            Outcome::RateLimited { .. } => "rate_limited",
+            Outcome::Failed(_) => "failed",
+            Outcome::Synced { .. } => "synced",
+        },
+    );
+    match outcome {
+        Outcome::Synced {
+            pages,
+            items,
+            matches,
+        } => object
+            .field("pages", HostValue::Number(*pages as f64))
+            .field("items", HostValue::Number(*items as f64))
+            .field("confirmed", HostValue::Number(matches.confirmed as f64))
+            .field(
+                "missing_time",
+                HostValue::Number(matches.missing_time as f64),
+            )
+            .field("unmatched", HostValue::Number(matches.unmatched as f64))
+            .into(),
+        Outcome::RateLimited { retry_after_unix } => object
+            .field(
+                "retry_after_unix",
+                retry_after_unix
+                    .map(|time| HostValue::Number(time as f64))
+                    .unwrap_or(HostValue::Null),
+            )
+            .into(),
+        Outcome::Failed(error) => object.field("error", error.clone()).into(),
+        _ => object.into(),
+    }
+}
+
+fn feed_check_success(
+    outcome: &bir_core::confirmation_sync::AccountConfirmationSyncOutcome,
+) -> bool {
+    use bir_core::confirmation_sync::AccountConfirmationSyncOutcome as Outcome;
+    matches!(
+        outcome,
+        Outcome::Synced { .. }
+            | Outcome::NoWaitingReturn
+            | Outcome::NoConfirmationAddress
+            | Outcome::RateLimited { .. }
+    )
+}
+
+fn run_feed_check_now(
+    db: std::sync::Arc<std::sync::Mutex<Database>>,
+) -> Result<bir_core::confirmation_sync::AccountConfirmationSyncOutcome, HostError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| HostError::new(error.to_string()))?;
+    Ok(
+        runtime.block_on(bir_core::confirmation_sync::sync_account_confirmations(
+            db,
+            bir_core::confirmation_sync::AccountConfirmationSyncCause::Manual,
+        )),
+    )
+}
+
 /// One user-triggered "check now" — the same inline run the legacy Cron Tasks
 /// "Run now" performs, including stamping the job row with the outcome.
 fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>>) -> HostResult {
-    let email = {
+    let (email, feed_waiting_before) = {
         let guard = lock_db(db)?;
         let email = load_inbox_profile(&guard, tin)?.inbox_email().to_string();
-        if email.trim().is_empty() {
-            return Err(HostError::new(
-                "No inbox email is set on this profile. Save App Password credentials or connect Google first.",
+        let feed_waiting = guard
+            .returns_awaiting_account_confirmation(chrono::Utc::now())
+            .map(|rows| !rows.is_empty())
+            .unwrap_or(false);
+        (email, feed_waiting)
+    };
+
+    // The account feed is account-wide and exact-ticket based. It runs first:
+    // a confirmation it stores can take a return out of the mailbox plan below.
+    let feed_outcome = run_feed_check_now(db.clone())?;
+    let feed_relevant = feed_waiting_before
+        || !matches!(
+            feed_outcome,
+            bir_core::confirmation_sync::AccountConfirmationSyncOutcome::SignedOut
+                | bir_core::confirmation_sync::AccountConfirmationSyncOutcome::NoConfirmationAddress
+        );
+    let feed_ok = feed_check_success(&feed_outcome)
+        && (!feed_waiting_before
+            || !matches!(
+                feed_outcome,
+                bir_core::confirmation_sync::AccountConfirmationSyncOutcome::NoConfirmationAddress
             ));
-        }
-        email
-    };
-    // Whether the check will really search the inbox: an explicit check does whenever a return is unconfirmed, waiting
-    // within the window or past it (bir_core fetch_and_process_emails_for_address), and the answer says so rather than
-    // "everything is confirmed" without having looked.
-    let looked = {
+
+    if email.trim().is_empty() && !feed_relevant {
+        return Err(HostError::new(
+            "No inbox email is set on this profile. Save App Password credentials or connect Google first.",
+        ));
+    }
+
+    let mut poll_success = true;
+    let mut email_still_pending = false;
+    let mut err_msg = None;
+    let mut looked = false;
+    if !email.trim().is_empty() {
+        // Whether the check will really search the inbox: an explicit check does whenever an email-path return is
+        // unconfirmed, waiting within the window or past it.
+        looked = {
+            let guard = lock_db(db)?;
+            let plan =
+                bir_core::email::plan_email_poll_for_address(&guard, &email, chrono::Utc::now());
+            plan.still_pending || plan.past_window
+        };
+        let email_poll = run_inbox_poll(&email, db.clone())?;
+        poll_success = email_poll.0;
+        email_still_pending = email_poll.1;
+        err_msg = email_poll.2;
+    }
+
+    let feed_waiting_after = {
         let guard = lock_db(db)?;
-        let plan = bir_core::email::plan_email_poll_for_address(&guard, &email, chrono::Utc::now());
-        plan.still_pending || plan.past_window
+        guard
+            .returns_awaiting_account_confirmation(chrono::Utc::now())
+            .map(|rows| !rows.is_empty())
+            .unwrap_or(false)
     };
-    let (poll_success, still_pending, err_msg) = run_inbox_poll(&email, db.clone())?;
 
     let guard = lock_db(db)?;
-    let command = format!("bir_poll_email {email}");
+    if feed_waiting_after {
+        bir_core::background_cron::schedule_account_confirmation_poll(&guard);
+    }
     let now = chrono::Utc::now().to_rfc3339();
+    if !email.trim().is_empty() {
+        let command = format!("bir_poll_email {email}");
+        for mut job in guard.list_jobs().unwrap_or_default() {
+            if job.command.as_deref() != Some(command.as_str())
+                || matches!(job.status.as_str(), "Archived" | "Done")
+            {
+                continue;
+            }
+            job.last_run_at = Some(now.clone());
+            if poll_success {
+                job.output_log = Some("Email polling completed successfully.".to_string());
+                job.retries = 0;
+                if !email_still_pending {
+                    job.status = "Archived".to_string();
+                }
+            } else {
+                job.output_log = Some(
+                    err_msg
+                        .clone()
+                        .unwrap_or_else(|| "Email polling failed (unknown).".to_string()),
+                );
+                job.retries += 1;
+                job.status = if email_still_pending {
+                    "Queued"
+                } else {
+                    "Archived"
+                }
+                .to_string();
+            }
+            let _ = guard.save_job(job);
+        }
+    }
+
     for mut job in guard.list_jobs().unwrap_or_default() {
-        if job.command.as_deref() != Some(command.as_str())
+        if job.command.as_deref()
+            != Some(bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
             || matches!(job.status.as_str(), "Archived" | "Done")
         {
             continue;
         }
+        if !feed_relevant {
+            if !feed_waiting_after {
+                job.status = "Archived".to_string();
+                let _ = guard.save_job(job);
+            }
+            continue;
+        }
         job.last_run_at = Some(now.clone());
-        if poll_success {
-            job.output_log = Some("Email polling completed successfully.".to_string());
+        if feed_ok {
+            job.output_log = Some("Account confirmation feed check completed.".to_string());
             job.retries = 0;
-            if !still_pending {
+            if !feed_waiting_after {
                 job.status = "Archived".to_string();
             }
         } else {
-            job.output_log = Some(
-                err_msg
-                    .clone()
-                    .unwrap_or_else(|| "Email polling failed (unknown).".to_string()),
-            );
+            job.output_log = Some("Account confirmation feed check failed.".to_string());
             job.retries += 1;
-            // A failure that leaves nothing pending (a Google grant this build cannot renew) ends the job, as the
-            // scheduler does; anything else stays queued for the next try.
-            job.status = if still_pending { "Queued" } else { "Archived" }.to_string();
+            job.status = if feed_waiting_after {
+                "Queued"
+            } else {
+                "Archived"
+            }
+            .to_string();
         }
         let _ = guard.save_job(job);
     }
+
+    let feed_error = match &feed_outcome {
+        bir_core::confirmation_sync::AccountConfirmationSyncOutcome::Failed(error) => {
+            Some(error.clone())
+        }
+        _ => None,
+    };
+    let feed_counts = feed_relevant && !feed_ok;
+    let ok = poll_success && (!feed_counts);
+    let error = err_msg.or(if feed_counts { feed_error } else { None });
+    let still_pending = email_still_pending || feed_waiting_after;
     Ok(HostObject::new()
-        .field("ok", poll_success)
+        .field("ok", ok)
         .field("still_pending", still_pending)
         .field("looked", looked)
-        .field("error", err_msg.map_or(HostValue::Null, HostValue::Str))
+        .field("error", error.map_or(HostValue::Null, HostValue::Str))
+        .field("feed", feed_check_value(&feed_outcome))
         .field("state", inbox_state_value(&guard, tin)?)
         .into())
 }
@@ -3047,10 +3262,15 @@ fn check_inbox_now(
         },
     };
     let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
+    // The account file and device keys live beside the database the caller named.
+    // Feed access on this new thread must inherit those names exactly.
+    let database = bir_core::db::capture_database_path_override();
+    let device = bir_core::platform::capture_device_dir_override();
     std::thread::Builder::new()
         .name("inbox-check".into())
         .spawn(move || {
-            let _ = sender.send(check_inbox_now_run(&tin, &db));
+            let _ = sender
+                .send(database.run(move || device.run(move || check_inbox_now_run(&tin, &db))));
         })
         .map_err(|error| HostError::new(error.to_string()))?;
     Ok(async move { finish_room_thread(generation, receiver, "inbox check thread failed").await })

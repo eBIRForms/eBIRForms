@@ -1,10 +1,11 @@
 // Filings' pure rules, without a window: how a return is named, dated and grouped, what the search and filters keep, and what
 // a navigation preset sets. Rows are generated (the demo taxpayer's name and TIN, a Cebu branch, a second generated taxpayer).
 import { expect, test } from "nsh/test";
-import type { ReturnRow, SendState } from "../../bir";
+import type { AccountConfirmationRow, ReturnRow, SendState } from "../../bir";
 import {
   cardLabel, columnRows, COLUMNS, dateLine, type FilterValues, filterRows, localMonth, monthLabel, namedBranch, newestFirst, periodKey, periodRank,
-  plural, presetFilters, presetOf, returnTitle, sendChip, shownColumns, effectiveTab, STATUSES, visibleColumns, whoLine,
+  plural, presetFilters, presetOf, returnConfirmationLine, returnTitle, sendChip, shownColumns, effectiveTab, STATUSES, visibleColumns, whoLine,
+  confirmationLine, confirmationMeta, confirmationTitle, MISSING_CONFIRMATION_TIME_LINE, SHARED_CONFIRMATION_LINE,
 } from "./model";
 
 const INDEX = [
@@ -17,9 +18,37 @@ const INDEX = [
 function row(over: Partial<ReturnRow>): ReturnRow {
   return {
     id: 1, tin: "00012345300000", tin_root: "000123453", branch_code: "00000", branch_name: "Head office", taxpayer_name: "Juana Santos", branch_count: 2,
-    form_code: "2551Q", taxable_year: 2026, period: 3, period_label: "Q3 2026", status: "Draft", updated_at: "2026-11-14 09:30:00", return_key: 3, submitted_via_relay: false, send: null, ...over,
+    form_code: "2551Q", taxable_year: 2026, period: 3, period_label: "Q3 2026", status: "Draft", updated_at: "2026-11-14 09:30:00", return_key: 3, submitted_via_relay: false, send: null, account_confirmation: null, ...over,
   };
 }
+
+
+function confirmation(over: Partial<AccountConfirmationRow>): AccountConfirmationRow {
+  return {
+    id: "conf-1", tin: "12345678800000", file_name: null, form_type: "2551Qv2018", period: "122026Q1", bir_received_at: 1798302000,
+    received_at: 1798302060, stored_at: 1798302120, size_bytes: 4200, sent_through_share: false, match_state: "unmatched", receipt_id: null,
+    raw_fetched: false, ...over,
+  };
+}
+
+test("an unmatched or shared confirmation reads plainly and is never matched to a return here", () => {
+  const own = confirmation({});
+  expect(confirmationTitle(own)).toBe("2551Qv2018 122026Q1");
+  expect(confirmationMeta(own)).toContain("TIN 12345678800000");
+  expect(confirmationLine(own)).toBe("No sent return on this device matches it.");
+  expect(confirmationLine(confirmation({ sent_through_share: true, match_state: "shared" }))).toBe(SHARED_CONFIRMATION_LINE);
+  expect(SHARED_CONFIRMATION_LINE).toBe("Sent by someone you share this TIN with.");
+});
+
+test("a matched confirmation carries its account words; a missing BIR time carries the exact warning", () => {
+  const matched = confirmation({ match_state: "matched", receipt_id: 41 });
+  expect(returnConfirmationLine(row({ status: "Confirmed", account_confirmation: matched }))).toBe("Confirmed by the BIR through your Buwiz account.");
+  expect(returnConfirmationLine(row({ status: "Submitted", account_confirmation: matched }))).toBe("");
+  const missing = confirmation({ match_state: "missing_time", bir_received_at: null });
+  expect(returnConfirmationLine(row({ status: "Submitted", account_confirmation: missing }))).toBe(MISSING_CONFIRMATION_TIME_LINE);
+  expect(MISSING_CONFIRMATION_TIME_LINE).toBe("The BIR's filing time could not be read from this confirmation.");
+  expect(returnConfirmationLine(row({ account_confirmation: null }))).toBe("");
+});
 
 const sendState = (stage: SendState["stage"]): SendState => ({ stage, line: "", code: null, next_try_at: null, can_resolve: false });
 

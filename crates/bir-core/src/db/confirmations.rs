@@ -1,0 +1,606 @@
+//! Account-server confirmation feed state and cached confirmation rows.
+
+use rusqlite::{OptionalExtension, params};
+
+use super::{Database, DbError};
+
+/// The durable position of one account's feed walk on one server.
+#[derive(Clone, PartialEq, Eq)]
+pub struct AccountConfirmationFeedState {
+    pub server_url: String,
+    pub account_key: String,
+    /// Newest `stored_at` completed before the current walk.
+    pub newest_stored_at: Option<i64>,
+    pub last_completed_at: Option<String>,
+    pub walk_in_progress: bool,
+    /// The server's opaque next-page cursor for an interrupted walk.
+    pub walk_cursor: Option<String>,
+    /// The stop floor of the interrupted walk, when it is an incremental one.
+    pub walk_floor_stored_at: Option<i64>,
+    /// The newest item already seen in the interrupted walk.
+    pub walk_max_stored_at: Option<i64>,
+    pub retry_after_unix: Option<i64>,
+}
+
+impl AccountConfirmationFeedState {
+    pub fn new(server_url: &str, account_key: &str) -> Self {
+        Self {
+            server_url: server_url.to_owned(),
+            account_key: account_key.to_owned(),
+            newest_stored_at: None,
+            last_completed_at: None,
+            walk_in_progress: false,
+            walk_cursor: None,
+            walk_floor_stored_at: None,
+            walk_max_stored_at: None,
+            retry_after_unix: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for AccountConfirmationFeedState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccountConfirmationFeedState")
+            .field("newest_stored_at", &self.newest_stored_at)
+            .field("walk_in_progress", &self.walk_in_progress)
+            .field("walk_floor_stored_at", &self.walk_floor_stored_at)
+            .field("walk_max_stored_at", &self.walk_max_stored_at)
+            .field("retry_after_unix", &self.retry_after_unix)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One cached feed item. Raw mail is deliberately not part of this metadata
+/// row: it is read only when a person opens the confirmation.
+#[derive(Clone, PartialEq, Eq)]
+pub struct AccountConfirmation {
+    pub server_url: String,
+    pub account_key: String,
+    pub id: String,
+    pub profile_id: String,
+    pub tin: String,
+    pub file_name: Option<String>,
+    pub form_type: Option<String>,
+    pub period: Option<String>,
+    pub bir_received_at: Option<i64>,
+    pub received_at: i64,
+    pub stored_at: i64,
+    pub size_bytes: i64,
+    pub ticket: Option<String>,
+    pub sent_through_share: bool,
+    pub match_state: String,
+    pub matched_return_key: Option<String>,
+    pub receipt_id: Option<i64>,
+    pub raw_fetched_at: Option<String>,
+}
+
+impl std::fmt::Debug for AccountConfirmation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccountConfirmation")
+            .field("id", &self.id)
+            .field("form_type", &self.form_type)
+            .field("period", &self.period)
+            .field("stored_at", &self.stored_at)
+            .field("match_state", &self.match_state)
+            .field("sent_through_share", &self.sent_through_share)
+            .finish_non_exhaustive()
+    }
+}
+
+fn state_from_row(
+    row: &rusqlite::Row<'_>,
+) -> Result<AccountConfirmationFeedState, rusqlite::Error> {
+    Ok(AccountConfirmationFeedState {
+        server_url: row.get(0)?,
+        account_key: row.get(1)?,
+        newest_stored_at: row.get(2)?,
+        last_completed_at: row.get(3)?,
+        walk_in_progress: row.get::<_, i64>(4)? != 0,
+        walk_cursor: row.get(5)?,
+        walk_floor_stored_at: row.get(6)?,
+        walk_max_stored_at: row.get(7)?,
+        retry_after_unix: row.get(8)?,
+    })
+}
+
+fn confirmation_from_row(row: &rusqlite::Row<'_>) -> Result<AccountConfirmation, rusqlite::Error> {
+    Ok(AccountConfirmation {
+        server_url: row.get(0)?,
+        account_key: row.get(1)?,
+        id: row.get(2)?,
+        profile_id: row.get(3)?,
+        tin: row.get(4)?,
+        file_name: row.get(5)?,
+        form_type: row.get(6)?,
+        period: row.get(7)?,
+        bir_received_at: row.get(8)?,
+        received_at: row.get(9)?,
+        stored_at: row.get(10)?,
+        size_bytes: row.get(11)?,
+        ticket: row.get(12)?,
+        sent_through_share: row.get::<_, i64>(13)? != 0,
+        match_state: row.get(14)?,
+        matched_return_key: row.get(15)?,
+        receipt_id: row.get(16)?,
+        raw_fetched_at: row.get(17)?,
+    })
+}
+
+const CONFIRMATION_COLUMNS: &str = "server_url, account_key, id, profile_id, tin, file_name,
+    form_type, period, bir_received_at, received_at, stored_at, size_bytes, ticket,
+    sent_through_share, match_state, matched_return_key, receipt_id, raw_fetched_at";
+
+/// One locally Submitted relay send the account feed can match. `return_key`
+/// is the draft row's durable key inside this database.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SubmittedRelayDraft {
+    pub return_key: String,
+    pub draft_id: i64,
+    pub tin: String,
+    pub form_code: String,
+    pub taxable_year: u16,
+    pub quarter: Option<i64>,
+    pub period_key: Option<String>,
+    pub submission_filename: Option<String>,
+    pub relay_ticket_jti: String,
+    pub submitted_dry_run: bool,
+}
+
+impl std::fmt::Debug for SubmittedRelayDraft {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SubmittedRelayDraft")
+            .field("return_key", &self.return_key)
+            .field("form_code", &self.form_code)
+            .field("taxable_year", &self.taxable_year)
+            .field("submitted_dry_run", &self.submitted_dry_run)
+            .finish_non_exhaustive()
+    }
+}
+
+fn json_text<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            value
+                .get("lifecycle")
+                .and_then(|lifecycle| lifecycle.get(key))
+                .and_then(serde_json::Value::as_str)
+        })
+        .filter(|text| !text.is_empty())
+}
+
+fn json_bool(value: &serde_json::Value, key: &str) -> bool {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_bool)
+        .or_else(|| {
+            value
+                .get("lifecycle")
+                .and_then(|lifecycle| lifecycle.get(key))
+                .and_then(serde_json::Value::as_bool)
+        })
+        .unwrap_or(false)
+}
+
+/// The payload of the compact receipt the client verified before the worker
+/// stored it. This is the upgrade path for rows written before plaintext
+/// `relay_ticket_jti` existed; no signature decision is made here.
+fn jti_from_stored_receipt(compact: &str) -> Option<String> {
+    let payload = compact.split('.').nth(1)?;
+    let bytes = data_encoding::BASE64URL_NOPAD
+        .decode(payload.as_bytes())
+        .ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    value
+        .get("jti")
+        .and_then(serde_json::Value::as_str)
+        .filter(|jti| !jti.is_empty())
+        .map(str::to_owned)
+}
+
+fn save_state_with(
+    conn: &rusqlite::Connection,
+    state: &AccountConfirmationFeedState,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "INSERT OR REPLACE INTO account_confirmation_feed_state
+            (server_url, account_key, newest_stored_at, last_completed_at,
+             walk_in_progress, walk_cursor, walk_floor_stored_at,
+             walk_max_stored_at, retry_after_unix, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            state.server_url,
+            state.account_key,
+            state.newest_stored_at,
+            state.last_completed_at,
+            state.walk_in_progress as i64,
+            state.walk_cursor,
+            state.walk_floor_stored_at,
+            state.walk_max_stored_at,
+            state.retry_after_unix,
+            chrono::Utc::now().to_rfc3339(),
+        ],
+    )?;
+    Ok(())
+}
+
+fn insert_confirmation_with(
+    conn: &rusqlite::Connection,
+    server_url: &str,
+    account_key: &str,
+    item: &bir_submit::BirConfirmation,
+) -> Result<bool, rusqlite::Error> {
+    let match_state = if item.sent_through_share {
+        "shared"
+    } else if item.ticket.is_none() {
+        "unmatched"
+    } else {
+        "pending"
+    };
+    let changes = conn.execute(
+        "INSERT OR IGNORE INTO account_confirmations
+            (server_url, account_key, id, profile_id, tin, file_name, form_type,
+             period, bir_received_at, received_at, stored_at, size_bytes, ticket,
+             sent_through_share, match_state)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+        params![
+            server_url,
+            account_key,
+            item.id,
+            item.profile_id,
+            item.tin,
+            item.file_name,
+            item.form_type,
+            item.period,
+            item.bir_received_at,
+            item.received_at,
+            item.stored_at,
+            item.size_bytes as i64,
+            item.ticket,
+            item.sent_through_share as i64,
+            match_state,
+        ],
+    )?;
+    Ok(changes > 0)
+}
+
+impl Database {
+    /// Every waiting relay send, keyed by the plaintext jti written at send
+    /// completion or by the already verified receipt payload on older rows.
+    pub fn submitted_relay_drafts(&self) -> Result<Vec<SubmittedRelayDraft>, DbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, tin, form_code, taxable_year, quarter, period_key, data_json
+             FROM form_drafts
+             WHERE status IN ('Submitted', 'Filed')",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, Option<i64>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, String>(6)?,
+            ))
+        })?;
+        let mut drafts = Vec::new();
+        for row in rows {
+            let (id, tin, form_code, year, quarter, period_key, data_json) = row?;
+            let Ok(data) = serde_json::from_str::<serde_json::Value>(&data_json) else {
+                continue;
+            };
+            let jti = json_text(&data, "relay_ticket_jti")
+                .map(str::to_owned)
+                .or_else(|| json_text(&data, "relay_receipt").and_then(jti_from_stored_receipt));
+            let Some(jti) = jti else {
+                continue;
+            };
+            drafts.push(SubmittedRelayDraft {
+                return_key: format!("form_draft:{id}"),
+                draft_id: id,
+                tin,
+                form_code,
+                taxable_year: year as u16,
+                quarter,
+                period_key,
+                submission_filename: json_text(&data, "submission_filename").map(str::to_owned),
+                relay_ticket_jti: jti,
+                submitted_dry_run: json_bool(&data, "submitted_dry_run"),
+            });
+        }
+        Ok(drafts)
+    }
+
+    pub fn account_confirmation_feed_state(
+        &self,
+        server_url: &str,
+        account_key: &str,
+    ) -> Result<Option<AccountConfirmationFeedState>, DbError> {
+        self.conn
+            .query_row(
+                "SELECT server_url, account_key, newest_stored_at, last_completed_at,
+                        walk_in_progress, walk_cursor, walk_floor_stored_at,
+                        walk_max_stored_at, retry_after_unix
+                 FROM account_confirmation_feed_state
+                 WHERE server_url = ?1 AND account_key = ?2",
+                params![server_url, account_key],
+                state_from_row,
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
+    pub fn save_account_confirmation_feed_state(
+        &self,
+        state: &AccountConfirmationFeedState,
+    ) -> Result<(), DbError> {
+        save_state_with(&self.conn, state)?;
+        Ok(())
+    }
+
+    /// Store one fetched page and the walk position after it in one commit.
+    /// A crash lands before or after the page, never between the rows and the cursor.
+    pub fn store_account_confirmation_page(
+        &self,
+        state: &AccountConfirmationFeedState,
+        items: &[bir_submit::BirConfirmation],
+    ) -> Result<(), DbError> {
+        let tx = self.conn.unchecked_transaction()?;
+        for item in items {
+            insert_confirmation_with(&tx, &state.server_url, &state.account_key, item)?;
+        }
+        save_state_with(&tx, state)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Cache a feed item. Feed metadata is immutable: an existing row is left
+    /// exactly as it is, including its match state and raw bytes.
+    pub fn insert_account_confirmation(
+        &self,
+        server_url: &str,
+        account_key: &str,
+        item: &bir_submit::BirConfirmation,
+    ) -> Result<bool, DbError> {
+        insert_confirmation_with(&self.conn, server_url, account_key, item).map_err(DbError::from)
+    }
+
+    pub fn account_confirmation(
+        &self,
+        server_url: &str,
+        account_key: &str,
+        id: &str,
+    ) -> Result<Option<AccountConfirmation>, DbError> {
+        self.conn
+            .query_row(
+                &format!(
+                    "SELECT {CONFIRMATION_COLUMNS} FROM account_confirmations
+                     WHERE server_url = ?1 AND account_key = ?2 AND id = ?3"
+                ),
+                params![server_url, account_key, id],
+                confirmation_from_row,
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
+    /// Ticketed rows that may still match a local send. `unmatched` is
+    /// deliberately retried: a confirmation can be read before the local send's
+    /// own commit is visible to the matcher.
+    pub fn account_confirmations_for_match(
+        &self,
+        server_url: &str,
+        account_key: &str,
+    ) -> Result<Vec<AccountConfirmation>, DbError> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {CONFIRMATION_COLUMNS} FROM account_confirmations
+                 WHERE server_url = ?1 AND account_key = ?2
+                   AND ticket IS NOT NULL AND match_state IN ('pending', 'unmatched')
+                 ORDER BY stored_at DESC"
+        ))?;
+        let rows = stmt.query_map(params![server_url, account_key], confirmation_from_row)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
+    }
+
+    pub fn list_unmatched_account_confirmations(
+        &self,
+        server_url: &str,
+        account_key: &str,
+    ) -> Result<Vec<AccountConfirmation>, DbError> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {CONFIRMATION_COLUMNS} FROM account_confirmations
+                 WHERE server_url = ?1 AND account_key = ?2
+                   AND match_state IN ('unmatched', 'shared')
+                 ORDER BY stored_at DESC"
+        ))?;
+        let rows = stmt.query_map(params![server_url, account_key], confirmation_from_row)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
+    }
+
+    pub fn account_confirmation_for_return(
+        &self,
+        server_url: &str,
+        account_key: &str,
+        return_key: &str,
+    ) -> Result<Option<AccountConfirmation>, DbError> {
+        self.conn
+            .query_row(
+                &format!(
+                    "SELECT {CONFIRMATION_COLUMNS} FROM account_confirmations
+                     WHERE server_url = ?1 AND account_key = ?2 AND matched_return_key = ?3
+                     ORDER BY stored_at DESC LIMIT 1"
+                ),
+                params![server_url, account_key, return_key],
+                confirmation_from_row,
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
+    pub fn mark_account_confirmation(
+        &self,
+        server_url: &str,
+        account_key: &str,
+        id: &str,
+        match_state: &str,
+        matched_return_key: Option<&str>,
+        receipt_id: Option<i64>,
+    ) -> Result<(), DbError> {
+        self.conn.execute(
+            "UPDATE account_confirmations
+             SET match_state = ?4, matched_return_key = ?5, receipt_id = ?6, updated_at = ?7
+             WHERE server_url = ?1 AND account_key = ?2 AND id = ?3",
+            params![
+                server_url,
+                account_key,
+                id,
+                match_state,
+                matched_return_key,
+                receipt_id,
+                chrono::Utc::now().to_rfc3339(),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// The exact raw bytes, when they have been opened and kept.
+    pub fn account_confirmation_raw(
+        &self,
+        server_url: &str,
+        account_key: &str,
+        id: &str,
+    ) -> Result<Option<Vec<u8>>, DbError> {
+        self.conn
+            .query_row(
+                "SELECT raw_mail FROM account_confirmations
+                 WHERE server_url = ?1 AND account_key = ?2 AND id = ?3",
+                params![server_url, account_key, id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map(|value: Option<Option<Vec<u8>>>| value.flatten())
+            .map_err(DbError::from)
+    }
+
+    /// Store the first fetched copy. A stored copy is never overwritten; the
+    /// answer is whether this write stored it.
+    pub fn store_account_confirmation_raw(
+        &self,
+        server_url: &str,
+        account_key: &str,
+        id: &str,
+        raw: &[u8],
+    ) -> Result<bool, DbError> {
+        let changes = self.conn.execute(
+            "UPDATE account_confirmations
+             SET raw_mail = ?4, raw_fetched_at = ?5, updated_at = ?5
+             WHERE server_url = ?1 AND account_key = ?2 AND id = ?3 AND raw_mail IS NULL",
+            params![
+                server_url,
+                account_key,
+                id,
+                raw,
+                chrono::Utc::now().to_rfc3339(),
+            ],
+        )?;
+        Ok(changes > 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str, stored_at: i64, ticket: Option<&str>) -> bir_submit::BirConfirmation {
+        bir_submit::BirConfirmation {
+            id: id.into(),
+            profile_id: "p1".into(),
+            tin: "12345678900000".into(),
+            file_name: Some("f.xml".into()),
+            form_type: Some("2551Qv2018".into()),
+            period: Some("2026Q1".into()),
+            bir_received_at: Some(stored_at - 60),
+            received_at: stored_at - 30,
+            stored_at,
+            size_bytes: 1200,
+            ticket: ticket.map(str::to_owned),
+            sent_through_share: false,
+        }
+    }
+
+    #[test]
+    fn confirmation_rows_keep_their_first_copy_and_raw_is_written_once() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        assert!(
+            db.insert_account_confirmation("server", "account", &item("c1", 100, Some("jti")))
+                .unwrap()
+        );
+        let mut changed = item("c1", 100, Some("jti"));
+        changed.form_type = Some("changed".into());
+        assert!(
+            !db.insert_account_confirmation("server", "account", &changed)
+                .unwrap()
+        );
+        let stored = db
+            .account_confirmation("server", "account", "c1")
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.form_type.as_deref(), Some("2551Qv2018"));
+        assert_eq!(stored.match_state, "pending");
+        assert!(
+            db.store_account_confirmation_raw("server", "account", "c1", b"first")
+                .unwrap()
+        );
+        assert!(
+            !db.store_account_confirmation_raw("server", "account", "c1", b"second")
+                .unwrap()
+        );
+        assert_eq!(
+            db.account_confirmation_raw("server", "account", "c1")
+                .unwrap()
+                .as_deref(),
+            Some(b"first".as_slice())
+        );
+    }
+
+    #[test]
+    fn feed_state_round_trips_and_match_lists_split_rows() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut state = AccountConfirmationFeedState::new("server", "account");
+        state.newest_stored_at = Some(100);
+        state.walk_in_progress = true;
+        state.walk_cursor = Some("opaque".into());
+        state.walk_floor_stored_at = Some(90);
+        state.walk_max_stored_at = Some(110);
+        state.retry_after_unix = Some(120);
+        db.save_account_confirmation_feed_state(&state).unwrap();
+        assert_eq!(
+            db.account_confirmation_feed_state("server", "account")
+                .unwrap(),
+            Some(state)
+        );
+
+        db.insert_account_confirmation("server", "account", &item("ticketed", 100, Some("jti")))
+            .unwrap();
+        db.insert_account_confirmation("server", "account", &item("plain", 99, None))
+            .unwrap();
+        let mut shared = item("shared", 98, None);
+        shared.sent_through_share = true;
+        db.insert_account_confirmation("server", "account", &shared)
+            .unwrap();
+        assert_eq!(
+            db.account_confirmations_for_match("server", "account")
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            db.list_unmatched_account_confirmations("server", "account")
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+}

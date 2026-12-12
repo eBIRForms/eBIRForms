@@ -154,6 +154,30 @@ export type ElectionCard =
   | { kind: "ask"; question: string; pick: string | null }
   | { kind: "blocked"; title: string; body: string; action: { id: "fp-election-retry" | "fp-election-follow"; label: string } | null };
 
+
+/** The header's immutable-return line, including the account-feed words when that is where the confirmation came from. */
+export function sentStatusLine(
+  submittedAt: string | null,
+  dryRun: boolean,
+  viaRelay: boolean,
+  confirmedAt: string | null,
+  accountConfirmation: ScreenFormOpened["account_confirmation"] | null,
+): string {
+  const sent: string[] = [];
+  if (submittedAt) sent.push(sentWords(submittedAt, dryRun, viaRelay));
+  if (confirmedAt) sent.push(`confirmed ${shortIsoDate(confirmedAt)}`);
+  let line = sent.length ? `${sent.join(", ").replace(/\.$/, "")}. Nothing here can be changed.` : "";
+  if (confirmedAt && accountConfirmation) {
+    const sentPrefix = submittedAt ? `${sentWords(submittedAt, false, viaRelay)}. ` : "";
+    line = `${sentPrefix}Confirmed by the BIR through your Buwiz account. Nothing here can be changed.`;
+  }
+  if (!confirmedAt && accountConfirmation?.match_state === "missing_time") {
+    const sentPrefix = submittedAt ? `${sentWords(submittedAt, dryRun, viaRelay)}. ` : "";
+    line = `${sentPrefix}The BIR's filing time could not be read from this confirmation.`;
+  }
+  return line;
+}
+
 /** Everything a row draws besides its boxes. Compared by JSON: an equal RowInfo notifies nobody. */
 export interface RowInfo {
   /** The message the row shows now ("" until touched or Check). */
@@ -346,6 +370,8 @@ interface St {
   submittedViaRelay: boolean;
   /** What the host says about the stored return's send (`send`), or null. */
   send: SendState | null;
+  /** The account-server confirmation matched to this return (the host's `account_confirmation`), or null. */
+  accountConfirmation: ScreenFormOpened["account_confirmation"] | null;
   confirmedAt: string | null;
   amends: ScreenFormStatus | null;
   filedOriginal: { id: number; status: string; filed_on: string | null } | null;
@@ -452,7 +478,7 @@ function freshState(target: FormTarget): St {
     blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {},
     typed: new Set(), typedEdits: {}, periodParts: new Map(), periodSet: false, periodValues: {}, periodHeld: null, periodIncomplete: false, periodAsked: null,
     periodAnswered: null, periodComplete: false, periodSeq: 0, periodToken: 0, periodInFlight: null, opens: null,
-    existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, send: null, confirmedAt: null, amends: null, filedOriginal: null,
+    existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, send: null, accountConfirmation: null, confirmedAt: null, amends: null, filedOriginal: null,
     filedOriginalView: null, profileUpdates: [], profileDiffers: [], profilePrerequisites: [], notes: [], saved: false, quiet: null, kept: {},
     autoStops: [], stopEdits: {}, stopKeys: new Set(), stoppable: new Set(), passed: new Set(), stepAt: null,
     stepFromTop: false, asks: [], askAt: new Map(), askPick: {}, askText: {}, askSavedAt: new Map(), factErrors: [],
@@ -1218,6 +1244,7 @@ export class FormSession {
     s.submittedDryRun = Boolean(r.submitted_dry_run);
     s.submittedViaRelay = Boolean(r.submitted_via_relay);
     s.send = r.send ?? null;
+    s.accountConfirmation = r.account_confirmation ?? null;
     s.confirmedAt = r.confirmed_at || null;
     s.amends = r.amends || null;
     s.filedOriginal = r.filed_original || null;
@@ -5040,15 +5067,16 @@ export class FormSession {
       });
       this.sAllOpen.set(this.schema.parts.every((_p, i) => s.openParts.has(i)));
     }
-    const sent: string[] = [];
-    if (s.submittedAt) sent.push(sentWords(s.submittedAt, isDryRun({ status: s.status, submitted_dry_run: s.submittedDryRun, send: s.send }), s.submittedViaRelay));
-    if (s.confirmedAt) sent.push(`confirmed ${shortIsoDate(s.confirmedAt)}`);
     // The host's words for the send, where it has them (send_state.rs): a refused Draft's notice, a Queued or sent return's line.
     const send = s.sample || s.filedOriginalView ? null : s.send;
-    // A sent return keeps the words it always had, with their date ("Sent to BIR <date>", "Test send: not filed. Nothing reached the BIR.": F21); the
-    // host's send words are for a return still in the queue.
     const sendLine = send && s.status === "Queued" && !s.editable ? sendWords(send, new Date()) : "";
-    const sentLine = sent.length ? `${sent.join(", ").replace(/\.$/, "")}. Nothing here can be changed.` : "";
+    const sentLine = sentStatusLine(
+      s.submittedAt,
+      isDryRun({ status: s.status, submitted_dry_run: s.submittedDryRun, send: s.send }),
+      s.submittedViaRelay,
+      s.confirmedAt,
+      s.accountConfirmation,
+    );
     this.sHeader.set({
       loading: s.loading,
       error: s.error,

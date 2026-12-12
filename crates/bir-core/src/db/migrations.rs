@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 29;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 30;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -425,6 +425,9 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         "SELECT 1; -- v28 marker: receipt authentication evidence",
         // v29: bounded re-read state for unverified receipt mail (Rust-side).
         "SELECT 1; -- v29 marker: bounded receipt mail rereads",
+        // v30: account-server confirmation feed state, cached items, raw mail
+        // and receipt provenance (Rust-side).
+        "SELECT 1; -- v30 marker: account confirmations feed",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -514,6 +517,10 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
 
             if version == 29 {
                 migrate_v29_receipt_mail_rechecks(conn)?;
+            }
+
+            if version == 30 {
+                migrate_v30_account_confirmations(conn)?;
             }
         } else {
             break;
@@ -666,6 +673,70 @@ fn migrate_v28_receipt_authentication(conn: &Connection) -> Result<(), DbError> 
 
 fn migrate_v29_receipt_mail_rechecks(conn: &Connection) -> Result<(), DbError> {
     ensure_receipt_mail_recheck_columns(conn)
+}
+
+/// v30: the account-server confirmations cache is self-contained. The receipt
+/// provenance column is added before `account_confirmations`, whose presence is
+/// the shape mark, so a partial older copy reruns the whole healing step.
+fn migrate_v30_account_confirmations(conn: &Connection) -> Result<(), DbError> {
+    if table_exists(conn, "submission_receipts")?
+        && !column_exists(conn, "submission_receipts", "receipt_source")?
+    {
+        conn.execute_batch(
+            "ALTER TABLE submission_receipts
+             ADD COLUMN receipt_source TEXT NOT NULL DEFAULT 'bir_email';",
+        )?;
+    }
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS account_confirmation_feed_state (
+            server_url TEXT NOT NULL,
+            account_key TEXT NOT NULL,
+            newest_stored_at INTEGER,
+            last_completed_at TEXT,
+            walk_in_progress INTEGER NOT NULL DEFAULT 0,
+            walk_cursor TEXT,
+            walk_floor_stored_at INTEGER,
+            walk_max_stored_at INTEGER,
+            retry_after_unix INTEGER,
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (server_url, account_key)
+        );
+        ",
+    )?;
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS account_confirmations (
+            server_url TEXT NOT NULL,
+            account_key TEXT NOT NULL,
+            id TEXT NOT NULL,
+            profile_id TEXT NOT NULL,
+            tin TEXT NOT NULL,
+            file_name TEXT,
+            form_type TEXT,
+            period TEXT,
+            bir_received_at INTEGER,
+            received_at INTEGER NOT NULL,
+            stored_at INTEGER NOT NULL,
+            size_bytes INTEGER NOT NULL,
+            ticket TEXT,
+            sent_through_share INTEGER NOT NULL DEFAULT 0,
+            match_state TEXT NOT NULL DEFAULT 'pending',
+            matched_return_key TEXT,
+            receipt_id INTEGER,
+            raw_mail BLOB,
+            raw_fetched_at TEXT,
+            first_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (server_url, account_key, id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_account_confirmations_ticket
+            ON account_confirmations(server_url, account_key, ticket);
+        CREATE INDEX IF NOT EXISTS idx_account_confirmations_match
+            ON account_confirmations(server_url, account_key, match_state, stored_at);
+        ",
+    )?;
+    Ok(())
 }
 
 fn ensure_receipt_mail_recheck_columns(conn: &Connection) -> Result<(), DbError> {
@@ -878,6 +949,7 @@ fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
+    (30, "account_confirmations", None),
     (29, "receipt_mail_messages", Some("recheck_count")),
     (28, "submission_receipts", Some("auth_trusted_header")),
     (27, "schema_feature_gates", None),
@@ -2473,6 +2545,46 @@ mod tests {
             assert!(columns.contains(column), "missing {column}");
         }
         migrate_v29_receipt_mail_rechecks(&conn).unwrap();
+    }
+
+    #[test]
+    fn v30_adds_the_account_confirmation_schema_once() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        for table in ["account_confirmation_feed_state", "account_confirmations"] {
+            let exists: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert!(exists, "missing {table}");
+        }
+        let receipt_columns: std::collections::BTreeSet<String> = conn
+            .prepare("PRAGMA table_info(submission_receipts)")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(1))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(receipt_columns.contains("receipt_source"));
+        conn.execute(
+            "INSERT INTO submission_receipts
+             (filename, tin, form_type, period, received_date, received_time, raw_text)
+             VALUES ('legacy.xml', '00012345300000', '1601C', '102026', '2026-11-13', '15:13:00', 'legacy receipt')",
+            [],
+        )
+        .unwrap();
+        let source: String = conn
+            .query_row(
+                "SELECT receipt_source FROM submission_receipts WHERE filename = 'legacy.xml'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(source, "bir_email");
+        migrate_v30_account_confirmations(&conn).unwrap();
     }
 
     /// A copy of a current database that lost its `user_version` (what
@@ -4870,7 +4982,7 @@ mod tests {
     /// older build would ignore, so the database itself must be newer than every pre-hold build.
     #[test]
     fn test_v27_marks_the_restore_hold_schema_boundary() {
-        assert_eq!(CURRENT_MIGRATION_VERSION, 29);
+        assert_eq!(CURRENT_MIGRATION_VERSION, 30);
         let conn = test_conn();
         migrate_database(&conn).unwrap();
         conn.execute_batch("PRAGMA user_version = 25;").unwrap();
@@ -4878,7 +4990,7 @@ mod tests {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 29);
+        assert_eq!(version, 30);
         let introduced: i64 = conn
             .query_row(
                 "SELECT introduced_version FROM schema_feature_gates WHERE feature = 'restore_held_sends'",
