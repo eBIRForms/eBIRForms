@@ -43,6 +43,7 @@ import datetime as dt
 from contextlib import contextmanager
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -1414,6 +1415,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         problems.append('suite "runner_mock_relay_failure" is none, reject or unavailable')
     if "linux_window" in suite and suite.get("linux_window") != "wide":
         problems.append('suite "linux_window" may only be "wide"')
+    if suite.get("linux_window") == "wide":
+        app_default_window_size()
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -3119,10 +3122,20 @@ def wait_for(agent, proc, timeout_s, log, what, probe=None):
 
 
 def app_default_window_size():
-    """The app window's configured default desktop size, from nsh/nsh.json."""
-    config = json.loads((ROOT / "nsh" / "nsh.json").read_text(encoding="utf-8"))
-    size = config["window"]["defaultSize"]
-    return int(size["width"]), int(size["height"])
+    """The app window's configured default desktop size, validated from nsh/nsh.json."""
+    path = ROOT / "nsh" / "nsh.json"
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+        size = config.get("window", {}).get("defaultSize", {})
+        width, height = size.get("width"), size.get("height")
+    except (OSError, json.JSONDecodeError, AttributeError) as error:
+        raise SuiteError(f"{path}: window.defaultSize must be an object with numeric width and height ({error})") from None
+    def valid(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) \
+            and math.isfinite(value) and value > 0 and int(value) == value
+    if not valid(width) or not valid(height):
+        raise SuiteError(f"{path}: window.defaultSize must have positive integer width and height")
+    return int(width), int(height)
 
 
 def linux_window_size(suite):
@@ -3137,23 +3150,26 @@ def maybe_size_linux_window(args, suite, log, report):
     if args.target != "linux" or args.no_launch:
         return False
     width, height = linux_window_size(suite)
-    return narrow_linux_window(log, width=width, height=height, report=report)
+    layout = "wide" if suite.get("linux_window") == "wide" else "narrow"
+    return size_linux_window(log, width=width, height=height, layout=layout, report=report)
 
 
-def narrow_linux_window(log, width=LINUX_NARROW_WINDOW[0], height=LINUX_NARROW_WINDOW[1], report=None):
+def size_linux_window(log, width=LINUX_NARROW_WINDOW[0], height=LINUX_NARROW_WINDOW[1], layout="narrow", report=None):
     """Sizes the Linux window to `width` x `height` with xdotool, as a user dragging its edge would.
 
     The app's `window.restoreBounds` keeps the size of its last run in the shared per-app storage
     (~/.local/share/<app id>/storage.json), which no scratch profile resets, so a window once sized one way stays
     that way on every later run. Each Linux run sizes the window itself before the first step that depends on
-    layout: narrow by default, or the size its suite chooses. xdotool speaks X11 only: on Wayland, or without a
-    DISPLAY, or without xdotool, the window keeps whatever size restoreBounds stored and the report says the sizing
-    did not happen. The window is matched by the app id's window class (`--classname dev.goldcoders.bir`),
-    visible windows only, never by a bare title a browser tab or helper window can carry."""
+    layout: narrow by default, or the app's wide default for a suite with `linux_window: "wide"`. xdotool speaks
+    X11 only: on Wayland, or without a DISPLAY, or without xdotool, the window keeps whatever size restoreBounds
+    stored and the report says the sizing did not happen. The window is matched by the app id's window class
+    (`--classname dev.goldcoders.bir`), visible windows only, never by a bare title a browser tab or helper window
+    can carry."""
     def note(text):
         log.line("window", f"{width}x{height}", text, (time.monotonic() - t0) * 1000)
         if report is not None:
             report["window_size"] = f"{width}x{height}"
+            report["window_layout"] = layout
             report["window_sized"] = text if text != "resized" else True
     t0 = time.monotonic()
     if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland":
@@ -3181,7 +3197,7 @@ def narrow_linux_window(log, width=LINUX_NARROW_WINDOW[0], height=LINUX_NARROW_W
             break
         time.sleep(0.5)
     if not ids:
-        note("no window found to resize: the requested layout is not certain")
+        note(f"no window found to resize: the {layout} layout is not certain")
         return False
     verify_deadline = time.monotonic() + 10
     while time.monotonic() < verify_deadline:
@@ -3199,7 +3215,7 @@ def narrow_linux_window(log, width=LINUX_NARROW_WINDOW[0], height=LINUX_NARROW_W
                 note("resized")
                 return True
         time.sleep(0.5)
-    note("the window would not take the size: the requested layout is not certain")
+    note(f"the window would not take the size: the {layout} layout is not certain")
     return False
 
 
@@ -3244,7 +3260,7 @@ def window_summary_note(header):
     """The console-summary form of the report's Linux window sizing fields."""
     sized = header.get("window_sized")
     size = header.get("window_size")
-    if not size:
+    if header.get("window_layout") != "wide":
         return "" if sized in (None, True) else f". Window sizing: {sized}"
     detail = "" if sized in (None, True) else f" sizing: {sized}"
     return f". Window {size}{detail}"
