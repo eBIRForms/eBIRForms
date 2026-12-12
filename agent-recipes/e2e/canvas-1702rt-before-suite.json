@@ -22,7 +22,12 @@
    "name": "fill-1702rt",
    "file": "canvas-1702rt-fill.json",
    "required": true,
-   "needs_cli": "0.4.1"
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "macos": [
+     "set-osd"
+    ]
+   }
   },
   {
    "name": "sheet-1702rt",
