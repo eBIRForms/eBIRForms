@@ -1,0 +1,204 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:95fc1fa5a1f66715",
+ "session_reused": true,
+ "elapsed_ms": 23899,
+ "screenshots": [
+  {
+   "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/011-s11.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/020-s18.png",
+   "ok": true
+  }
+ ],
+ "recipe": "verify-fill-phone.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 745
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 662
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 5787
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 3496
+  },
+  {
+   "id": "s7a",
+   "ok": true,
+   "elapsed_ms": 10
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2212
+  },
+  {
+   "id": "s8e",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 690
+  },
+  {
+   "id": "s8f",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1089
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "elapsed_ms": 12
+  },
+  {
+   "id": "s9b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 804
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1317,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/011-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1002
+  },
+  {
+   "id": "s13a",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s13b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 696
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1639
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1631
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1350,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/03-verify-fill/slice-2-shots/020-s18.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "s19x",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 649
+  },
+  {
+   "id": "s19y",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "verify-scroll",
+   "ok": true,
+   "elapsed_ms": 5,
+   "result": {
+    "found": true,
+    "node": "verify-tin",
+    "revision": null,
+    "steps": 0
+   }
+  },
+  {
+   "id": "verify-visible",
+   "ok": true,
+   "elapsed_ms": 4
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:e75ff1d1259a9a63",
+  "fnv1a64:95fc1fa5a1f66715"
+ ],
+ "split": true,
+ "ok": true
+}
