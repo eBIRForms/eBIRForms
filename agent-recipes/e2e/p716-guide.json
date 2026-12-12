@@ -239,11 +239,59 @@
    ]
   },
   {
+   "id": "schedule-page",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 900,
+   "needs": [
+    "shot-tin-preview"
+   ]
+  },
+  {
+   "id": "press-schedule-row",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 265,
+    "y": 214
+   },
+   "needs": [
+    "schedule-page"
+   ]
+  },
+  {
+   "id": "schedule-lit",
+   "op": "wait_until",
+   "target": "fp-row-drpATC1-0-highlight",
+   "timeout_ms": 4000,
+   "needs": [
+    "press-schedule-row"
+   ]
+  },
+  {
+   "id": "schedule-row-there",
+   "op": "wait_until",
+   "target": "fp-row-drpATC1-0",
+   "timeout_ms": 3000,
+   "needs": [
+    "schedule-lit"
+   ]
+  },
+  {
+   "id": "shot-schedule-form",
+   "op": "screenshot",
+   "path": "guide-click-schedule-form.png",
+   "target": "form-page",
+   "needs": [
+    "schedule-row-there"
+   ]
+  },
+  {
    "id": "guide-off",
    "op": "click",
    "target": "print-form-guide",
    "needs": [
-    "shot-tin-preview"
+    "shot-schedule-form"
    ]
   },
   {
