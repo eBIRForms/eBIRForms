@@ -5675,7 +5675,7 @@ class NarrowLinuxWindowTests(unittest.TestCase):
         self.patch_common(self.env(), which=False)
         report = {}
         with mock.patch.object(E2E.subprocess, "run", side_effect=AssertionError("must not run")):
-            self.assertFalse(E2E.narrow_linux_window(self.log(), SimpleNamespace(pid=1), report=report))
+            self.assertFalse(E2E.narrow_linux_window(self.log(), report=report))
         self.assertIn("xdotool", report["window_sized"])
 
     def test_wayland_skips_without_calling_xdotool(self):
@@ -5767,7 +5767,7 @@ class NarrowLinuxWindowTests(unittest.TestCase):
 
     def test_the_call_site_is_guarded_to_linux_launches(self):
         text = (ROOT / "scripts" / "e2e" / "runner.py").read_text(encoding="utf-8")
-        guard = 'if args.target == "linux" and not args.no_launch:\n            narrow_linux_window(log, proc, report=header)'
+        guard = 'if args.target == "linux" and not args.no_launch:\n            narrow_linux_window(log, report=header)'
         self.assertIn(guard, text)
 
 

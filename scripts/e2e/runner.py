@@ -3115,7 +3115,7 @@ def wait_for(agent, proc, timeout_s, log, what, probe=None):
     return None
 
 
-def narrow_linux_window(log, proc=None, width=420, height=844, report=None):
+def narrow_linux_window(log, width=420, height=844, report=None):
     """Sizes the Linux window to `width` x `height` with xdotool, as a user dragging its edge would.
 
     The app's `window.restoreBounds` keeps the size of its last run in the shared per-app storage
@@ -3124,8 +3124,8 @@ def narrow_linux_window(log, proc=None, width=420, height=844, report=None):
     displays the recipes were written on produced), so each run sizes the window itself before the first
     step that depends on layout. xdotool speaks X11 only: on Wayland, or without a DISPLAY, or without
     xdotool, the window keeps whatever size restoreBounds stored and the report says the sizing did not
-    happen. `proc` is the app's launch process: the window is matched by its pid, never by title, so a
-    browser tab or helper window named alike is never resized instead."""
+    happen. The window is matched by the app id's window class (`--classname dev.goldcoders.bir`),
+    visible windows only, never by a bare title a browser tab or helper window can carry."""
     def note(text):
         log.line("window", f"{width}x{height}", text, (time.monotonic() - t0) * 1000)
         if report is not None:
@@ -3142,8 +3142,8 @@ def narrow_linux_window(log, proc=None, width=420, height=844, report=None):
         note("skipped: xdotool is not installed; the window keeps its restored size")
         return False
     env = {**os.environ, "DISPLAY": display}
-    # The window is matched by its class (the app's id) together with its title, never by title alone: a browser
-    # tab or helper window titled "eBIRForms" must never be the one resized. A pid match would be closer still,
+    # The window is matched by the app id's window class, never by title: a browser tab or helper window
+    # titled "eBIRForms" must never be the one resized. A pid match would be closer still,
     # but a Linux run launches through the nsh2404 container, where the X window carries the namespace pid
     # (_NET_WM_PID 129 while the host process is in the hundred thousands), so --pid can never match there.
     search = ["xdotool", "search", "--onlyvisible", "--classname", "dev.goldcoders.bir"]
@@ -3683,7 +3683,7 @@ def run(args):
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
         if args.target == "linux" and not args.no_launch:
-            narrow_linux_window(log, proc, report=header)
+            narrow_linux_window(log, report=header)
         if args.accounts in ("mock", "test"):
             if args.target == "android":
                 wait_for_android_device_marker(env, mock_device_dir, proc, out / "app.log", log, timeout_s=10)
