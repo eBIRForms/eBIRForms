@@ -1,0 +1,72 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:1a06f6cd867a7070",
+ "session_reused": true,
+ "elapsed_ms": 5903,
+ "recipe": "sign-up-phone.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 40
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 793
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 35
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 652
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 31
+  },
+  {
+   "id": "s5z",
+   "ok": true,
+   "elapsed_ms": 44
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1745
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1635
+  },
+  {
+   "id": "s7a",
+   "ok": true,
+   "elapsed_ms": 41
+  },
+  {
+   "id": "s8",
+   "ok": false,
+   "error": "occluded_by: software keyboard (a press on `node 864` at (205.90475, 741.5238) lands on a key; hide the keyboard or scroll the target above it first)",
+   "error_code": "host_error",
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 885
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:6bfc820ff1eb9dae",
+  "fnv1a64:1a06f6cd867a7070"
+ ],
+ "split": true,
+ "ok": false
+}

@@ -1,0 +1,113 @@
+{
+ "suite": "accounts-927-second",
+ "target": "android",
+ "started": "20261212-223710",
+ "out": "$HOME/BuwizNsh/evidence/e2e/android-20261212-223710",
+ "cli_version": "0.5.0",
+ "app_commit": "bd2e5a36",
+ "platform": "mobile",
+ "os": "android",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.rotate",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "system.background",
+  "system.foreground",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261212-223710-45704f79",
+ "database_path": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261212-223710-45704f79/rooms/582d5cccb20af03c30952079ea84ce16/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 11611,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/android-20261212-223710/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 3598,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/android-20261212-223710/02-setup-start/recording.mp4",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261212-223710/02-setup-start/final.png"
+  },
+  {
+   "name": "sign-up",
+   "status": "fail",
+   "ms": 8047,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/android-20261212-223710/03-sign-up/recording.mp4",
+   "step": "s8",
+   "error": "occluded_by: software keyboard (a press on `node 864` at (205.90475, 741.5238) lands on a key; hide the keyboard or scroll the target above it first)",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot": "$HOME/BuwizNsh/evidence/e2e/android-20261212-223710/03-sign-up/failure.png",
+   "tree": "$HOME/BuwizNsh/evidence/e2e/android-20261212-223710/03-sign-up/failure-tree.json"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "account-b-sign-in",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "setup-start-b",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "sign-up-b",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "sign-out-b",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "account-a-return",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "account-a-data",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  }
+ ]
+}
