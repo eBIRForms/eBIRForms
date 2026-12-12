@@ -46,11 +46,38 @@
    ]
   },
   {
+   "id": "open-part1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "quarter-pick"
+   ]
+  },
+  {
+   "id": "linebus-wait",
+   "op": "wait_until",
+   "target": "fp-frm0605:txtLineBus",
+   "timeout_ms": 10000,
+   "needs": [
+    "open-part1"
+   ]
+  },
+  {
+   "id": "linebus-type",
+   "op": "type",
+   "target": "fp-frm0605:txtLineBus",
+   "text": "RETAIL TRADE AND GENERAL MERCHANDISE SERVICES",
+   "key_delay_ms": 25,
+   "needs": [
+    "linebus-wait"
+   ]
+  },
+  {
    "id": "open-part2",
    "op": "click",
    "target": "fp-nav-2",
    "needs": [
-    "quarter-pick"
+    "linebus-type"
    ]
   },
   {
