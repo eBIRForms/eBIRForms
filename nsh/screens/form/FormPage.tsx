@@ -210,13 +210,18 @@ export function FormPage(props: FormPageProps) {
     const revealPart = untracked(() => s.reveal()?.part ?? -1);
     const now = new Set(untracked(near).split(",").filter(Boolean).map(Number));
     const within = (pi: number, above: number, below: number) => {
+      if (tops.cards[pi] === undefined) return false;
       const top = base + tops.cards[pi];
       return top <= scrollY + below * viewH && top + (tops.heights[pi] ?? 0) >= scrollY - above * viewH;
     };
-    const shown = tops.cards
-      .map((_top, pi) => (pi === keep || pi === revealPart || (now.has(pi) ? within(pi, 3, 4) : within(pi, 1, 2)) ? pi : -1))
-      .filter((pi) => pi >= 0)
-      .join(",");
+    const count = Math.max(tops.cards.length, s.schema?.parts.length ?? 0, keep + 1, revealPart + 1);
+    const shownList: number[] = [];
+    for (let pi = 0; pi < count; pi++) {
+      if (pi === keep || pi === revealPart || (now.has(pi) ? within(pi, 3, 4) : within(pi, 1, 2))) {
+        shownList.push(pi);
+      }
+    }
+    const shown = shownList.join(",");
     if (shown !== untracked(near)) near.set(shown);
   };
   const isNear = (pi: number) => near().split(",").includes(String(pi));
@@ -234,63 +239,79 @@ export function FormPage(props: FormPageProps) {
     if (r) untracked(() => void reveal(r.row, r.part, r.seq, r.focusKey, r.scheduleRow, r.fromPreview));
   });
   async function reveal(row: string | null, part: number, seq: number, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
-    updateNear();
-    const state = createRevealState(Date.now(), scrollY);
-    let at: number | null = null;
-    let scrolls = 0;
-    while (true) {
-      await new Promise((done) => setTimeout(done, REVEAL_TICK_MS));
-      if (s.reveal()?.seq !== seq) return;
-      if (!scrollRef) {
-        if (Date.now() - state.startedAtMs >= REVEAL_BUDGET_MS) return;
-        continue;
+    s.markRevealActive(seq);
+    try {
+      updateNear();
+      const state = createRevealState(Date.now(), scrollY);
+      let at: number | null = null;
+      let scrolls = 0;
+      while (true) {
+        await new Promise((done) => setTimeout(done, REVEAL_TICK_MS));
+        if (s.reveal()?.seq !== seq) return;
+        if (!scrollRef) {
+          if (Date.now() - state.startedAtMs >= REVEAL_BUDGET_MS) return;
+          continue;
+        }
+        const ref = row ? rowRefs.get(row) : cards.get(part);
+        const list = row ? lists.get(part) : undefined;
+        let partTop = tops.cards[part] !== undefined ? tops.column + tops.parts + tops.cards[part] : undefined;
+        if (partTop === undefined && !ref) {
+          const cardRef = cards.get(part);
+          if (cardRef) {
+            const [cm, area] = await Promise.all([cardRef.measure(), scrollRef.measure()]);
+            if (s.reveal()?.seq !== seq) return;
+            if (cm && area) partTop = Math.max(0, scrollY + cm.pagePosition.y - area.pagePosition.y);
+          }
+        }
+        const step = stepReveal(state, {
+          nowMs: Date.now(),
+          scrollY,
+          hasRow: Boolean(row),
+          hasRef: Boolean(ref),
+          hasList: Boolean(list),
+          listIndex: row && list ? list.indexOf(row) : -1,
+          partTop,
+          viewHeight: viewH,
+        });
+        if (step.kind === "stop") return;
+        if (step.kind === "list_scroll") {
+          list!.ref.scrollToIndex({ index: step.index, viewOffset: 72, animated: false });
+          continue;
+        }
+        if (step.kind === "outer_scroll") {
+          scrollRef.scrollTo({ y: step.y, animated: false });
+          continue;
+        }
+        if (step.kind === "wait" || !ref) continue;
+        const [m, area] = await Promise.all([ref.measure(), scrollRef.measure()]);
+        if (s.reveal()?.seq !== seq) return;
+        if (!m || !area) continue;
+        const to = () => Math.max(0, scrollY + m.pagePosition.y - area.pagePosition.y - (row ? 72 : 0));
+        if (row) {
+          scrollRef.scrollTo({ y: to(), animated: true });
+          // A preview click's highlight starts its full 5 seconds here, once the row is in view
+          // (the session's own pulse covers a headless session with no page to scroll). The field
+          // key rides along: a click that named one control of a multi-field row pulses just it.
+          if (fromPreview) s.pulsePreviewHighlight(row, scheduleRow, focusKey);
+          // A preview click names the exact control (Item 17's specify box rather than the row's first,
+          // a radio group); anything else focuses the row as a step does.
+          if (!(focusKey && s.focusFieldOnly(focusKey))) s.focusRow(row);
+          return;
+        }
+        // A part: the parts that were open fold as this one opens and its own rows are still being laid out, so the card
+        // keeps moving after the first measure (seen in the iOS Simulator: the page stopped below the fold, or in the middle
+        // of the card). Scroll only once it rests, and again while it rests away from the top.
+        if (at === null || Math.abs(m.pagePosition.y - at) > 0.5) {
+          at = m.pagePosition.y;
+          continue;
+        }
+        if (Math.abs(m.pagePosition.y - area.pagePosition.y) < 1 || scrolls === 3) return;
+        scrollRef.scrollTo({ y: to(), animated: scrolls === 0 });
+        scrolls += 1;
+        at = null;
       }
-      const ref = row ? rowRefs.get(row) : cards.get(part);
-      const list = row ? lists.get(part) : undefined;
-      const step = stepReveal(state, {
-        nowMs: Date.now(),
-        scrollY,
-        hasRow: Boolean(row),
-        hasRef: Boolean(ref),
-        hasList: Boolean(list),
-        listIndex: row && list ? list.indexOf(row) : -1,
-        partTop: tops.cards[part] !== undefined ? tops.column + tops.parts + tops.cards[part] : undefined,
-      });
-      if (step.kind === "stop") return;
-      if (step.kind === "list_scroll") {
-        list!.ref.scrollToIndex({ index: step.index, viewOffset: 72, animated: false });
-        continue;
-      }
-      if (step.kind === "outer_scroll") {
-        scrollRef.scrollTo({ y: step.y, animated: false });
-        continue;
-      }
-      if (step.kind === "wait" || !ref) continue;
-      const [m, area] = await Promise.all([ref.measure(), scrollRef.measure()]);
-      if (!m || !area) continue;
-      const to = () => Math.max(0, scrollY + m.pagePosition.y - area.pagePosition.y - (row ? 72 : 0));
-      if (row) {
-        scrollRef.scrollTo({ y: to(), animated: true });
-        // A preview click's highlight starts its full 5 seconds here, once the row is in view
-        // (the session's own pulse covers a headless session with no page to scroll). The field
-        // key rides along: a click that named one control of a multi-field row pulses just it.
-        if (fromPreview) s.pulsePreviewHighlight(row, scheduleRow, focusKey);
-        // A preview click names the exact control (Item 17's specify box rather than the row's first,
-        // a radio group); anything else focuses the row as a step does.
-        if (!(focusKey && s.focusFieldOnly(focusKey))) s.focusRow(row);
-        return;
-      }
-      // A part: the parts that were open fold as this one opens and its own rows are still being laid out, so the card
-      // keeps moving after the first measure (seen in the iOS Simulator: the page stopped below the fold, or in the middle
-      // of the card). Scroll only once it rests, and again while it rests away from the top.
-      if (at === null || Math.abs(m.pagePosition.y - at) > 0.5) {
-        at = m.pagePosition.y;
-        continue;
-      }
-      if (Math.abs(m.pagePosition.y - area.pagePosition.y) < 1 || scrolls === 3) return;
-      scrollRef.scrollTo({ y: to(), animated: scrolls === 0 });
-      scrolls += 1;
-      at = null;
+    } finally {
+      s.markRevealDone(seq);
     }
   }
 

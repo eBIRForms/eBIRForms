@@ -20,6 +20,7 @@ import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
 import { hasNativePreview, Print, printFlush } from "../print/native";
 import { registerFormBridge, storedPreviewKey, type PreviewTarget } from "../print/focusBridge";
+import { shouldAcceptReveal } from "./revealPlan";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -626,6 +627,7 @@ export class FormSession {
   private sScheduleHighlight = signal<{ rowId: string; row: number; seq: number } | null>(null);
   private sAttention = signal(0);
   private revealSeq = 0;
+  private revealRunningSeq: number | null = null;
   private boxes = new Map<string, BoxState>();
 
   constructor(target: FormTarget, hooks: SessionHooks = {}) {
@@ -3724,7 +3726,18 @@ export class FormSession {
     this.revealTarget(pi, row);
   }
 
+  markRevealActive(seq: number) {
+    this.revealRunningSeq = seq;
+  }
+
+  markRevealDone(seq: number) {
+    if (this.revealRunningSeq === seq) this.revealRunningSeq = null;
+  }
+
   private revealTarget(pi: number, row: string | null, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
+    const cur = untracked(() => this.sReveal());
+    const active = cur && this.revealRunningSeq === cur.seq ? cur : null;
+    if (!shouldAcceptReveal(active, { fromPreview })) return;
     const s = this.st;
     s.openParts.add(pi);
     if (row && this.tuckedItems(pi).includes(Number(row.split(":")[1]))) s.profileOpen.add(pi);
