@@ -353,6 +353,29 @@ impl Session {
         }
     }
 
+    /// Test support for the cross-device proof recipes: wipe every local
+    /// taxpayer record, its year facts, the details memory and outbox, and
+    /// the sync and deletion markers, so the sign-in that follows reads the
+    /// account exactly as a fresh device would. Only in a test environment,
+    /// and never anything outside the open room.
+    fn device_fresh(&mut self) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err("device.fresh is a test-environment fixture only".to_string());
+        }
+        let db = self.lock_db()?;
+        let conn = db.connection();
+        for table in ["details_outbox", "details_sync", "year_facts", "profiles"] {
+            conn.execute(&format!("DELETE FROM {table}"), [])
+                .map_err(|error| error.to_string())?;
+        }
+        conn.execute(
+            "DELETE FROM settings WHERE key = 'access_mode' OR key LIKE 'deleted_taxpayer_branch:%' OR key LIKE 'account_sync_%' OR key LIKE 'account_profile_sync%'",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(DispatchResult::json(json!({"status": "ok"})))
+    }
+
     fn profile_save(&mut self, args: &Value) -> Result<DispatchResult, String> {
         let (full, root) = tin_parts(
             args.get("tin")
@@ -1904,6 +1927,7 @@ const INVOKES: &[Invoke] = &[
     invoke("profile.list", |session, _| session.profile_list()),
     invoke("profile.set", |session, args| session.profile_set(args)),
     invoke("profile.save", |session, args| session.profile_save(args)),
+    invoke("device.fresh", |session, _| session.device_fresh()),
     invoke("profile.forms_set", |session, args| {
         session.profile_forms_set(args)
     }),

@@ -1,0 +1,72 @@
+{
+ "v": 1,
+ "name": "a8-values-arrived",
+ "steps": [
+  {
+   "id": "saved",
+   "op": "assert",
+   "target": "tp-account-sync-saved",
+   "visible": true
+  },
+  {
+   "id": "never-waiting",
+   "op": "assert",
+   "target": "tp-account-sync-waiting",
+   "exists": false
+  },
+  {
+   "id": "to-address",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-read-registered_address",
+   "dy": 500
+  },
+  {
+   "id": "address",
+   "op": "wait_until",
+   "target": "tp-read-registered_address",
+   "name": "1 Rizal St, Quezon City",
+   "timeout_ms": 8000
+  },
+  {
+   "id": "zip",
+   "op": "wait_until",
+   "target": "tp-read-zip_code",
+   "name": "1100",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "phone",
+   "op": "wait_until",
+   "target": "tp-read-phone",
+   "name": "09171234567",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "email",
+   "op": "wait_until",
+   "target": "tp-read-email",
+   "name": "juan@example.com",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "narrow",
+   "op": "viewport",
+   "width": 420,
+   "height": 700
+  },
+  {
+   "id": "values-shot",
+   "op": "assert",
+   "target": "tp-read-registered_address",
+   "visible": true,
+   "screenshot": true
+  },
+  {
+   "id": "wide-again",
+   "op": "viewport",
+   "width": 1150,
+   "height": 750
+  }
+ ]
+}
