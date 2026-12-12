@@ -1230,10 +1230,11 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     }
 }
 
-/// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands (one
-/// form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the documents that
-/// come with sheets, and `sheet_document_for` is the one gate: the form, then the document.
-const CANVAS_FORMS: &[&str] = &["2551Q"];
+// The forms the preview window's canvases draw: assembled at build time by `nsh/build.rs` from
+// `nsh/canvas-forms/` in sorted order (one file per form, no shared edited line). The window draws
+// on canvases exactly the documents that come with sheets, and `sheet_document_for` is the one
+// gate: the form, then the document.
+include!(concat!(env!("OUT_DIR"), "/canvas_forms.rs"));
 
 /// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
 /// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
@@ -4492,13 +4493,34 @@ mod tests {
             .map(|field| field.text.as_str())
             .collect();
         assert_eq!(values, ["Juana Santos"]);
-        // No other form is: a document without sheets, so its window keeps the web view's page or
-        // the pictures. The same HTML shows that it is the form that decides.
-        for form in ["1701Q", "1601C", "2550Q", "2551M", ""] {
-            let kept = sheet_document_for(form, &html);
+        // Forms with no marker in nsh/canvas-forms/ are not drawn: their document has no sheets,
+        // so the window keeps the web view's page or the pictures. Deriving the cases from the
+        // frozen-sheet inventory means a form branch adds only its marker, never an entry here.
+        let schema_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../forms/forms-schema.json");
+        let raw = std::fs::read_to_string(&schema_path).unwrap();
+        let entries: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
+        let mut undrawn: Vec<String> = entries
+            .iter()
+            .filter_map(|entry| entry.get("c").and_then(|code| code.as_str()))
+            .filter(|code| bir_app_api::print_slug_for(code).is_some())
+            .filter(|code| !CANVAS_FORMS.contains(code))
+            .map(str::to_owned)
+            .collect();
+        undrawn.sort();
+        undrawn.dedup();
+        assert!(
+            !undrawn.is_empty(),
+            "the test needs one frozen-sheet form with no marker in nsh/canvas-forms"
+        );
+        for form in undrawn {
+            let kept = sheet_document_for(&form, &html);
             assert_eq!(kept.form, form);
             assert!(kept.sheets.is_empty(), "{form:?} is not drawn on canvases");
         }
+        let kept = sheet_document_for("", &html);
+        assert_eq!(kept.form, "");
+        assert!(kept.sheets.is_empty(), "an empty form code is not drawn on canvases");
     }
 
     #[test]
@@ -4970,5 +4992,124 @@ mod tests {
                 "the warning carries the folder name, not its home-bearing path: {warning}"
             );
         }
+    }
+
+    #[test]
+    fn canvas_forms_matches_directory_and_is_valid_sorted() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("canvas-forms");
+        let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+        on_disk.sort();
+        let compiled: Vec<String> = CANVAS_FORMS.iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(
+            compiled, on_disk,
+            "generated CANVAS_FORMS must match nsh/canvas-forms/ exactly"
+        );
+        for pair in CANVAS_FORMS.windows(2) {
+            assert!(
+                pair[0] < pair[1],
+                "CANVAS_FORMS must be strictly sorted with no duplicates: {:?} >= {:?}",
+                pair[0],
+                pair[1]
+            );
+        }
+        for &form in CANVAS_FORMS {
+            assert!(
+                bir_app_api::print_slug_for(form).is_some(),
+                "unknown form code in nsh/canvas-forms/: {form}"
+            );
+        }
+    }
+
+    #[test]
+    fn canvas_forms_every_entry_has_a_frozen_sheet_and_is_subset_of_frozen_forms() {
+        let schema_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../forms/forms-schema.json");
+        let raw = std::fs::read_to_string(&schema_path).unwrap();
+        let entries: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
+        let mut frozen_forms: Vec<String> = entries
+            .iter()
+            .filter_map(|v| v.get("c").and_then(|c| c.as_str()))
+            .filter(|code| bir_app_api::print_slug_for(code).is_some())
+            .map(str::to_owned)
+            .collect();
+        frozen_forms.sort();
+        frozen_forms.dedup();
+        assert!(
+            !frozen_forms.is_empty(),
+            "forms/forms-schema.json must list forms with frozen sheets"
+        );
+        for &form in CANVAS_FORMS {
+            let slug = bir_app_api::print_slug_for(form)
+                .unwrap_or_else(|| panic!("{form} has no frozen print slug"));
+            assert!(
+                !bir_print::frozen_html::cell_writer_map(slug).is_empty(),
+                "{form} ({slug}) has an empty frozen writer map"
+            );
+            assert!(
+                frozen_forms.binary_search(&form.to_owned()).is_ok(),
+                "{form} is not in the frozen-sheet form set"
+            );
+        }
+        // TODO: in the final clean-up PR that deletes the HTML preview path, flip this subset
+        // check to `assert_eq!(CANVAS_FORMS.len(), frozen_forms.len())`.
+    }
+
+    /// Sorted, validated form codes of every `nsh/canvas-form-tests/<form>.rs` file.
+    fn canvas_form_test_codes() -> Vec<String> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("canvas-form-tests");
+        let mut stems = Vec::new();
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let entry = entry.unwrap();
+            let file = entry.file_name().into_string().unwrap();
+            if file.starts_with('.') {
+                continue;
+            }
+            assert!(entry.path().is_file(), "{} must be a regular file", entry.path().display());
+            let stem = file
+                .strip_suffix(".rs")
+                .unwrap_or_else(|| panic!("canvas form test {file} is not <form>.rs"));
+            stems.push(stem.to_owned());
+        }
+        validate_canvas_form_names(stems).unwrap()
+    }
+
+    #[test]
+    fn canvas_form_tests_match_markers() {
+        let tests = canvas_form_test_codes();
+        let markers: Vec<String> = CANVAS_FORMS.iter().map(|form| (*form).to_owned()).collect();
+        let missing: Vec<String> = markers
+            .iter()
+            .filter(|form| !tests.contains(form))
+            .cloned()
+            .collect();
+        let extra: Vec<String> = tests
+            .iter()
+            .filter(|form| !markers.contains(form))
+            .cloned()
+            .collect();
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "canvas form tests must match markers; missing test files for {missing:?}; test files without markers {extra:?}"
+        );
+    }
+
+    include!("../canvas_forms_validate.rs");
+
+    #[test]
+    fn canvas_form_name_validation_rejects_case_collisions_and_lowercase() {
+        assert_eq!(
+            validate_canvas_form_names([".DS_Store", "2551Q", "0619F"]).unwrap(),
+            vec!["0619F", "2551Q"]
+        );
+        let collision = validate_canvas_form_names(["2551Q", "2551q"]).unwrap_err();
+        assert!(collision.contains("collision"), "unexpected err: {collision}");
+        let lowercase = validate_canvas_form_names(["2551q"]).unwrap_err();
+        assert!(lowercase.contains("uppercase"), "unexpected err: {lowercase}");
+        let symbol = validate_canvas_form_names(["2551-Q"]).unwrap_err();
+        assert!(symbol.contains("uppercase"), "unexpected err: {symbol}");
     }
 }
