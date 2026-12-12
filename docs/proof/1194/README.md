@@ -71,3 +71,7 @@ Every digit, negative sign, separator, decimal dot, and comb tick matches HTML a
 
 - [Animated GIF](https://raw.githubusercontent.com/eBIRForms/eBIRForms/604fb8ecfc43b79555dc7f1aa74a1463c4cca35d/canvas-1600pt-tour.gif)
 - [MP4 video](https://raw.githubusercontent.com/eBIRForms/eBIRForms/604fb8ecfc43b79555dc7f1aa74a1463c4cca35d/canvas-1600pt-tour.mp4)
+
+## Multi-line field check (#1202)
+
+Merged `origin/feat/canvas-field-lines` (#1202) and re-ran `canvas-1600pt-suite` on Linux (4/4 pass). BIR Form 1600-PT has no editable splittable plain-text box ≥ 15.55 pt.
