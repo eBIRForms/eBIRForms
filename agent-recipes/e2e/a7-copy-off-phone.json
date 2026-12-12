@@ -44,7 +44,10 @@
    "id": "off-button",
    "op": "assert",
    "target": "tp-copy-my-tins",
-   "visible": true
+   "visible": true,
+   "needs": [
+    "off-words"
+   ]
   },
   {
    "id": "open-my-tins",

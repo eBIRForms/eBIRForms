@@ -59,7 +59,10 @@
   {
    "id": "test-home",
    "op": "click",
-   "target": "tab-home"
+   "target": "tab-home",
+   "needs": [
+    "shared-no-copy"
+   ]
   },
   {
    "id": "test-tile-visible",
