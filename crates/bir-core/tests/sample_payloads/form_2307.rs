@@ -27,13 +27,17 @@ pub(crate) fn sample_2307() -> Form2307Draft {
         name: "JUANA SANTOS".into(),
         title_or_designation: "PRESIDENT".into(),
         tin: "111222333".into(),
-        ..Form2307Signatory::default()
+        tax_agent_accreditation_number: "TA-PAYOR-001".into(),
+        tax_agent_date_of_issue: "01/15/2025".into(),
+        tax_agent_date_of_expiry: "01/15/2028".into(),
     };
     draft.payee_signatory = Form2307Signatory {
         name: "PEDRO CRUZ".into(),
         title_or_designation: "CFO".into(),
         tin: "444555666".into(),
-        ..Form2307Signatory::default()
+        tax_agent_accreditation_number: "TA-PAYEE-002".into(),
+        tax_agent_date_of_issue: "02/20/2025".into(),
+        tax_agent_date_of_expiry: "02/20/2028".into(),
     };
     draft.recompute();
     draft
@@ -55,6 +59,41 @@ fn form_2307_agent_seed_is_a_valid_certificate() {
     assert!(draft.validate().is_empty());
     assert_eq!(draft.expanded_rows.len(), 10);
     assert_eq!(draft.business_rows.len(), 10);
+}
+
+#[test]
+fn form_2307_sample_writes_signatory_accreditation_fields() {
+    let map = sample_2307().to_print_field_map();
+    assert_eq!(
+        map.get("frm2307:txtPayorSignatoryTaxAgentNo")
+            .map(String::as_str),
+        Some("TA-PAYOR-001")
+    );
+    assert_eq!(
+        map.get("frm2307:txtPayorSignatoryDateIssue")
+            .map(String::as_str),
+        Some("01/15/2025")
+    );
+    assert_eq!(
+        map.get("frm2307:txtPayorSignatoryDateExpiry")
+            .map(String::as_str),
+        Some("01/15/2028")
+    );
+    assert_eq!(
+        map.get("frm2307:txtPayeeSignatoryTaxAgentNo")
+            .map(String::as_str),
+        Some("TA-PAYEE-002")
+    );
+    assert_eq!(
+        map.get("frm2307:txtPayeeSignatoryDateIssue")
+            .map(String::as_str),
+        Some("02/20/2025")
+    );
+    assert_eq!(
+        map.get("frm2307:txtPayeeSignatoryDateExpiry")
+            .map(String::as_str),
+        Some("02/20/2028")
+    );
 }
 
 /// Every sample draft above, for the agent-form probe (`agent_forms`).

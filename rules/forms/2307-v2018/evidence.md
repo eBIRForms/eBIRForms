@@ -8,7 +8,7 @@ print sheet's cell layout.
 
 ## Printed slot counts step 2 needs
 
-- Both TINs (payee item 2, payor item 6): three groups of 3 slots, then a branch-code group of **4 slots**.
+- Both TINs (payee item 2, payor item 6): three groups of 3 slots, then a branch-code group of **5 slots** (lattice cells `p1c15` and `p1c27`).
 - ZIP codes (items 4A, 8A): 4 slots each.
 - Period From/To (item 1): MM/DD/YYYY digit groups.
 - Part III rows: **10 printed rows per section**, fixed; no continuation rows on the form.

@@ -579,15 +579,15 @@ impl Form2307Draft {
             );
             put!(&format!("frm2307:txt{party}SignatoryTIN"), signatory.tin);
             put!(
-                &format!("frm2307:txt{party}TaxAgentNo"),
+                &format!("frm2307:txt{party}SignatoryTaxAgentNo"),
                 signatory.tax_agent_accreditation_number
             );
             put!(
-                &format!("frm2307:txt{party}DateIssue"),
+                &format!("frm2307:txt{party}SignatoryDateIssue"),
                 signatory.tax_agent_date_of_issue
             );
             put!(
-                &format!("frm2307:txt{party}DateExpiry"),
+                &format!("frm2307:txt{party}SignatoryDateExpiry"),
                 signatory.tax_agent_date_of_expiry
             );
         }
@@ -1004,6 +1004,107 @@ mod tests {
         assert_eq!(
             map.get("derived:payor_expiry_yyyy").map(String::as_str),
             Some("2028")
+        );
+    }
+
+    #[test]
+    fn print_map_writes_signatory_tax_agent_and_accreditation_dates() {
+        let mut draft = Form2307Draft::new_blank();
+        draft.payor_signatory.tax_agent_accreditation_number = "TA-PAYOR-001".to_string();
+        draft.payor_signatory.tax_agent_date_of_issue = "01/15/2025".to_string();
+        draft.payor_signatory.tax_agent_date_of_expiry = "01/15/2028".to_string();
+        draft.payee_signatory.tax_agent_accreditation_number = "TA-PAYEE-002".to_string();
+        draft.payee_signatory.tax_agent_date_of_issue = "02/20/2025".to_string();
+        draft.payee_signatory.tax_agent_date_of_expiry = "02/20/2028".to_string();
+
+        let map = draft.to_print_field_map();
+        assert_eq!(
+            map.get("frm2307:txtPayorSignatoryTaxAgentNo")
+                .map(String::as_str),
+            Some("TA-PAYOR-001")
+        );
+        assert_eq!(
+            map.get("frm2307:txtPayorSignatoryDateIssue")
+                .map(String::as_str),
+            Some("01/15/2025")
+        );
+        assert_eq!(
+            map.get("frm2307:txtPayorSignatoryDateExpiry")
+                .map(String::as_str),
+            Some("01/15/2028")
+        );
+        assert_eq!(
+            map.get("frm2307:txtPayeeSignatoryTaxAgentNo")
+                .map(String::as_str),
+            Some("TA-PAYEE-002")
+        );
+        assert_eq!(
+            map.get("frm2307:txtPayeeSignatoryDateIssue")
+                .map(String::as_str),
+            Some("02/20/2025")
+        );
+        assert_eq!(
+            map.get("frm2307:txtPayeeSignatoryDateExpiry")
+                .map(String::as_str),
+            Some("02/20/2028")
+        );
+    }
+
+    #[test]
+    fn print_map_keys_all_exist_in_fields_json() {
+        let mut draft = Form2307Draft::new_from_profile(&test_profile(), 2026, 1);
+        draft.set_period_to_quarter_of(chrono::NaiveDate::from_ymd_opt(2026, 2, 10).unwrap());
+        draft.payee_tin1 = "222".to_string();
+        draft.payee_tin2 = "333".to_string();
+        draft.payee_tin3 = "444".to_string();
+        draft.payee_tin_branch = "00001".to_string();
+        draft.payee_name = "PAYEE INC".to_string();
+        draft.payee_registered_address = "PAYEE ADDRESS".to_string();
+        draft.payee_zip_code = "1000".to_string();
+        draft.payee_foreign_address = "FOREIGN ADDRESS".to_string();
+        for row in draft
+            .expanded_rows
+            .iter_mut()
+            .chain(draft.business_rows.iter_mut())
+        {
+            row.description = "DESC".to_string();
+            row.atc = "WC010".to_string();
+            row.month1 = Some(10.0);
+            row.month2 = Some(20.0);
+            row.month3 = Some(30.0);
+            row.tax_withheld = Some(6.0);
+        }
+        for signatory in [&mut draft.payor_signatory, &mut draft.payee_signatory] {
+            signatory.name = "SIGNER".to_string();
+            signatory.title_or_designation = "OFFICER".to_string();
+            signatory.tin = "111-222-333".to_string();
+            signatory.tax_agent_accreditation_number = "TA-001".to_string();
+            signatory.tax_agent_date_of_issue = "01/01/2025".to_string();
+            signatory.tax_agent_date_of_expiry = "01/01/2028".to_string();
+        }
+        draft.recompute();
+
+        let fields_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../rules/forms/2307-v2018/fields.json");
+        let raw = std::fs::read_to_string(&fields_path)
+            .unwrap_or_else(|err| panic!("failed to read {}: {err}", fields_path.display()));
+        let doc: serde_json::Value =
+            serde_json::from_str(&raw).expect("2307 fields.json must parse");
+        let known_keys: std::collections::BTreeSet<String> = doc["fields"]
+            .as_array()
+            .expect("fields must be an array")
+            .iter()
+            .filter_map(|entry| entry["field_key"].as_str().map(str::to_string))
+            .collect();
+
+        let emitted = draft.to_print_field_map();
+        let stray: Vec<&String> = emitted
+            .keys()
+            .filter(|key| !key.starts_with("derived:") && !known_keys.contains(*key))
+            .collect();
+        assert!(
+            stray.is_empty(),
+            "2307 writer emitted keys missing from rules/forms/2307-v2018/fields.json: {stray:?}"
         );
     }
 }

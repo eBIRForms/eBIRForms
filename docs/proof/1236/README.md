@@ -34,3 +34,32 @@ rerun's evidence is the report, receipts and screenshots above.
 No queue or submit control exists on the page: the certificate is never filed, and the page tree
 carries no filing element. Print is hidden too until the certificate's frozen sheet lands; with no
 sheet the button could only error. The app's own tests assert all three absences.
+
+## Linux
+
+run date (Manila): 2026-12-12
+
+Suite: `form-2307` (`agent-recipes/e2e/form-2307.json`), run through `just e2e linux form-2307`
+with `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BIR_AUTH_BYPASS=1`, fresh scratch
+database, `app_commit: 63e950c3`.
+
+- Recipes (3 pass): `form-2307-open` (186 ms), `form-2307-fill` (28927 ms), `form-2307-reopen` (8240 ms).
+- `linux/report.md`, `linux/report.json` — the runner's report of the recorded run.
+- `linux/01-form-2307-open/receipt.json` … `linux/03-form-2307-reopen/receipt.json` — gpui-agent receipts.
+- Screenshots: payee group (`linux/02-form-2307-fill/007-payee-name.png`), expanded row drawer
+  (`linux/02-form-2307-fill/013-exp-drawer.png`), business row done (`linux/02-form-2307-fill/028-bus-done.png`),
+  and signatory reopen assertions (`linux/03-form-2307-reopen/040-sig-5.png`).
+
+run date (Manila): 2026-12-12
+
+## Windows
+
+run date (Manila): 2026-12-12
+
+driver: gpui-agent-cli 0.5.0
+
+App c34cba05 (the head fetched for this run). `just e2e windows form-2307` on Windows Server 2022 with the pinned kit: **3/3 pass** — form-2307-open 189 ms, form-2307-fill 30679 ms, form-2307-reopen 10596 ms. Every value group types once, the autosaved draft reopens from Filings, and the reopen step reads each value back in its displayed format (1,000.00 totals, 111-222-333 payor TIN).
+
+Evidence: `windows/report.md` + `windows/report.json` + per-recipe receipts and screenshots under `windows/01-form-2307-open`, `windows/02-form-2307-fill`, `windows/03-form-2307-reopen` (machine paths scrubbed to `%USERPROFILE%`).
+
+run date (Manila): 2026-12-12
