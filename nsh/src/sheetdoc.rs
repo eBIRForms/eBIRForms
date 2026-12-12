@@ -81,19 +81,27 @@ pub struct CellBox {
     pub h: f64,
 }
 
-/// One `<rect>` or `<image>` of the `.rl` svg layer.
+/// One `<rect>`, `<path>`, or `<image>` of the `.rl` svg layer.
 #[derive(Debug)]
 pub struct Rule {
-    /// `true` for `<image>` (draw `href`), `false` for `<rect>` (fill `fill`).
+    /// `true` for `<image>` (draw `href`), `false` for `<rect>` or `<path>`.
     pub image: bool,
     pub x: f64,
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    /// The rect's `fill` CSS color (`#000000` in the frozen sheets).
+    /// The element's `fill` CSS color (`#000000` in the frozen sheets).
     pub fill: String,
     /// The image's `href` (`data:image/png;base64,...` after inlining).
     pub href: String,
+    /// The `<path>` element's `d` attribute, empty for `<rect>`/`<image>`.
+    pub path: String,
+    /// The element's `stroke` CSS color, empty when absent.
+    pub stroke: String,
+    /// The element's `stroke-width` in points, `0.0` when absent.
+    pub stroke_width: f64,
+    /// The element's `fill-rule` (`"evenodd"` or empty).
+    pub fill_rule: String,
     /// The svg element's `transform="matrix(...)"`, identity when absent.
     pub matrix: [f64; 6],
 }
@@ -137,6 +145,13 @@ pub struct Text {
     pub transform: [f64; 6],
     /// CSS `letter-spacing` in points, 0.0 when none.
     pub letter_spacing: f64,
+    /// CSS `word-spacing` in points, 0.0 when none.
+    pub word_spacing: f64,
+    /// CSS `line-height` in points (resolved against `size` when unitless).
+    pub line_height: f64,
+    /// Whether CSS `white-space` wraps by box width (`normal`, `pre-wrap`,
+    /// `pre-line`, `break-spaces`); false for `pre` / `nowrap`.
+    pub wrap: bool,
 }
 
 // ------------------------------------------------------------------------------------------------ small parsers
@@ -148,6 +163,39 @@ fn pt(value: &str) -> f64 {
         .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E'))
         .unwrap_or(value.len());
     value[..end].parse().unwrap_or(0.0)
+}
+
+/// Resolve a CSS `line-height` declaration against `size` (pt).
+/// Unitless numbers (e.g. `1.04`) multiply `size`; `pt`/`px`/`em`/`%` convert
+/// to points; `"normal"` or non-positive values return `0.0`.
+fn parse_line_height(value: &str, size: f64) -> f64 {
+    let v = value.trim();
+    if v.is_empty() || v.eq_ignore_ascii_case("normal") {
+        return 0.0;
+    }
+    let n = pt(v);
+    if n <= 0.0 {
+        return 0.0;
+    }
+    if v.ends_with("pt") {
+        n
+    } else if v.ends_with("px") {
+        n * 0.75
+    } else if v.ends_with("em") {
+        n * size
+    } else if v.ends_with('%') {
+        n * size / 100.0
+    } else {
+        n * size
+    }
+}
+
+/// Whether a CSS `white-space` value wraps lines by box width.
+fn white_space_wraps(value: Option<&str>) -> bool {
+    matches!(
+        value.map(str::trim),
+        Some("normal" | "pre-wrap" | "pre-line" | "break-spaces")
+    )
 }
 
 /// `a="1" b='2' c=3` -> [("a","1"),("b","2"),("c","3")], entities decoded.
@@ -803,6 +851,7 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
                 stack.push(Frame::blank(Kind::Svg, current_sheet(&stack), current_page(&stack)));
             }
             "rect" => emit_rule(&mut doc, &stack, false, &list),
+            "path" => emit_rule(&mut doc, &stack, false, &list),
             "image" => emit_rule(&mut doc, &stack, true, &list),
             "div" => open_div(&mut doc, &mut stack, &list, sheet_w, sheet_h, pad_top, &fit),
             "span" => open_span(&mut stack, &list),
@@ -937,6 +986,10 @@ fn solid_rect(x: f64, y: f64, w: f64, h: f64, fill: String) -> Rule {
         h,
         fill,
         href: String::new(),
+        path: String::new(),
+        fill_rule: String::new(),
+        stroke: String::new(),
+        stroke_width: 0.0,
         matrix: IDENTITY,
     }
 }
@@ -1107,10 +1160,16 @@ fn open_span(stack: &mut Vec<Frame>, list: &[(String, String)]) {
     }
 }
 
-/// A `<rect>`/`<image>` of the `.rl` svg becomes a [`Rule`] on the open page.
+/// A `<rect>`/`<path>`/`<image>` of the `.rl` svg becomes a [`Rule`] on the open `.page` of the
+/// open `.sheet`. Outside any page it is not drawn on page 1 and reports the document unread so
+/// the preview keeps the HTML path.
 fn emit_rule(doc: &mut SheetDoc, stack: &[Frame], image: bool, list: &[(String, String)]) {
-    let (sheet, page) = (current_sheet(stack), current_page(stack));
-    let Some(form) = page_mut(doc, sheet, page) else { return };
+    let sheet = stack.iter().rev().find(|f| f.kind == Kind::Sheet).map(|f| f.sheet);
+    let page = stack.iter().rev().find(|f| f.kind == Kind::Page).map(|f| f.page);
+    let Some(form) = sheet.zip(page).and_then(|(s, p)| page_mut(doc, s, p)) else {
+        leave_unread(doc, "rule outside page");
+        return;
+    };
     let num = |name: &str| attr(list, name).map(pt).unwrap_or(0.0);
     let matrix = attr(list, "transform")
         .filter(|t| t.to_ascii_lowercase().starts_with("matrix("))
@@ -1124,6 +1183,10 @@ fn emit_rule(doc: &mut SheetDoc, stack: &[Frame], image: bool, list: &[(String, 
         h: num("height"),
         fill: attr(list, "fill").unwrap_or("").to_owned(),
         href: attr(list, "href").or_else(|| attr(list, "xlink:href")).unwrap_or("").to_owned(),
+        path: attr(list, "d").unwrap_or("").to_owned(),
+        stroke: attr(list, "stroke").unwrap_or("").to_owned(),
+        stroke_width: num("stroke-width"),
+        fill_rule: attr(list, "fill-rule").unwrap_or("").to_owned(),
         matrix,
     });
 }
@@ -1241,6 +1304,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     let x = ax + style.get("left").map(|v| pt(v)).unwrap_or(0.0);
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
     let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let word_spacing = style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let Some(form) = painting_page(doc, &frame, stack) else { return unplaced(doc, stack, &text) };
     form.texts.push(Text {
         id: frame.id,
@@ -1259,6 +1323,9 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         origin,
         transform,
         letter_spacing,
+        word_spacing,
+        line_height,
+        wrap: false,
     });
 }
 
@@ -1290,19 +1357,17 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     } else {
         frame.style.get("inset").map(|v| parse_box(v)).unwrap_or([0.0; 4])
     };
-    bx += inset[3];
-    by += inset[0];
-    if let Some(top) = frame.style.get("top").map(|v| pt(v)) {
-        by += top;
-    }
-    if let Some(left) = frame.style.get("left").map(|v| pt(v)) {
-        bx += left;
-    }
+    let top = frame.style.get("top").map(|v| pt(v)).unwrap_or(inset[0]);
+    let right = frame.style.get("right").map(|v| pt(v)).unwrap_or(inset[1]);
+    let bottom = frame.style.get("bottom").map(|v| pt(v)).unwrap_or(inset[2]);
+    let left = frame.style.get("left").map(|v| pt(v)).unwrap_or(inset[3]);
+    bx += left;
+    by += top;
     if !has_explicit_w {
-        bw = (bw - inset[3] - inset[1]).max(0.0);
+        bw = (bw - left - right).max(0.0);
     }
     if !has_explicit_h {
-        bh = (bh - inset[0] - inset[2]).max(0.0);
+        bh = (bh - top - bottom).max(0.0);
     }
     // Padding shrinks the content box the flex layout centres in.
     let pad = |name: &str| frame.style.get(name).map(|v| pt(v)).unwrap_or(0.0);
@@ -1376,6 +1441,21 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .map(|v| pt(v))
         .or_else(|| fh.map(|f| f.2))
         .unwrap_or(0.0);
+    let word_spacing = frame.style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let line_height = frame
+        .style
+        .get("line-height")
+        .map(|v| parse_line_height(v, size))
+        .filter(|v| *v > 0.0)
+        .or_else(|| fh.map(|f| f.1).filter(|v| *v > 0.0))
+        .unwrap_or(size * 1.2);
+    let wrap = white_space_wraps(
+        frame
+            .style
+            .get("white-space")
+            .or_else(|| css.field_base.get("white-space"))
+            .map(String::as_str),
+    );
     // `align-items:center` puts the text's line box centre on the content
     // box's centre.
     let mid_y = cy + ch / 2.0;
@@ -1404,6 +1484,9 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         origin,
         transform,
         letter_spacing,
+        word_spacing,
+        line_height,
+        wrap,
     });
 }
 
@@ -1737,6 +1820,64 @@ mod tests {
     }
 
     #[test]
+    fn parses_1604c_fields_and_writer_keys() {
+        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "full_name": "JUANA SANTOS",
+            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
+            "rdo_code": "039",
+            "line_of_business": "RETAIL",
+            "registered_address": "QUEZON CITY",
+            "zip_code": "1100",
+            "phone": "8123456",
+            "email": "juana@example.com",
+            "default_form_type": "1604C",
+            "taxpayer_type": "Individual"
+        }))
+        .expect("valid profile");
+        let mut draft = bir_core::forms::form_1604c::Form1604cDraft::new_from_profile(&profile, 2026);
+        draft.is_amended = true;
+        draft.number_of_attached_sheets = 12;
+        draft.top_withholding_agent = true;
+        draft.refunds_released = true;
+
+        let map = draft.to_print_field_map();
+        let html = bir_print::frozen_html::filled_document("1604c-2018", &map)
+            .expect("filled 1604C document");
+        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+            "1604c-2018",
+            &html,
+            true,
+        ));
+        let writers = bir_print::frozen_html::cell_writer_map("1604c-2018");
+        assert!(!writers.is_empty(), "1604C writer-cells.json must map");
+        let doc = parse_with_writers(&html, &writers);
+        assert_eq!(doc.unread, None, "every word of a plain 1604C is a caption or a field");
+        assert_eq!(doc.sheets.len(), 1, "1604C is a one-page form");
+        assert!(!doc.sheets[0].flow, "1604C sheet must not be a flow sheet");
+
+        let page1 = &doc.sheets[0].pages[0];
+        let joined: String = page1
+            .fields
+            .iter()
+            .map(|f| f.text.as_str())
+            .collect::<Vec<_>>()
+            .join("");
+        for expected in ["JUANA", "SANTOS", "QUEZON", "CITY", "039", "1100", "12"] {
+            assert!(
+                joined.contains(expected),
+                "expected {expected:?} among 1604C parsed fields: {joined}"
+            );
+        }
+        assert!(
+            !page1.cells.is_empty(),
+            "1604C page 1 must emit cells with writer keys"
+        );
+        for c in &page1.cells {
+            assert!(c.w > 0.0 && c.h > 0.0, "cell {} has no area", c.id);
+        }
+    }
+
+    #[test]
     fn parses_2551q_fields() {
         let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
             "full_name": "JUANA SANTOS",
@@ -1907,11 +2048,92 @@ mod tests {
     }
 
     #[test]
+    fn parses_svg_path_rules_in_rl_layer() {
+        let html = r##"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
+.page{width:612pt;height:936pt}
+.sheet>.page{transform:scale(0.8471);transform-origin:top left}
+</style></head><body>
+<div class="sheet"><div class="page">
+<svg class="rl" viewBox="0 0 612 936">
+  <path d="M29.28 140.64L34.32 138L29.28 135.6Z" fill="#000000" fill-rule="evenodd"/>
+  <path d="M567.12 307.92C567.12 307.92 565.2 307.92 563.28 307.92Z" fill="#000000" stroke="#000000" stroke-width="0.72"/>
+</svg>
+</div></div></body></html>"##;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let page = &doc.sheets[0].pages[0];
+        assert_eq!(page.rules.len(), 2);
+        assert!(!page.rules[0].image);
+        assert_eq!(page.rules[0].path, "M29.28 140.64L34.32 138L29.28 135.6Z");
+        assert_eq!(page.rules[0].fill, "#000000");
+        assert_eq!(page.rules[0].fill_rule, "evenodd");
+        assert_eq!(page.rules[0].stroke, "");
+        assert_eq!(page.rules[0].stroke_width, 0.0);
+
+        assert_eq!(page.rules[1].stroke, "#000000");
+        assert!((page.rules[1].stroke_width - 0.72).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_rule_outside_any_page_is_reported_unread() {
+        let html = r##"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
+.page{width:612pt;height:936pt}
+.sheet>.page{transform:scale(0.8471);transform-origin:top left}
+</style></head><body>
+<div class="sheet"><div class="page"></div></div>
+<svg class="rl" viewBox="0 0 612 936">
+  <rect x="10" y="20" width="30" height="40" fill="#000000"/>
+  <path d="M0 0L10 10Z" fill="#000000"/>
+</svg>
+</body></html>"##;
+        let doc = parse(html);
+        assert!(doc.unread.is_some(), "a rule outside any page must mark the document unread");
+        assert!(
+            doc.sheets[0].pages[0].rules.is_empty(),
+            "a rule outside any page must not be drawn on page 1"
+        );
+    }
+
+    #[test]
+    fn absolute_left_right_split_spans_do_not_overlap() {
+        let html = r##"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
+.page{width:612pt;height:936pt}
+.sheet>.page{transform:scale(0.8471);transform-origin:top left}
+.c{position:absolute}
+.fi{position:absolute;inset:0;font-family:Arimo,sans-serif;font-size:8pt;color:#000000}
+</style></head><body>
+<div class="sheet"><div class="page">
+  <div class="c" id="p1c10" style="left:250pt;top:300pt;width:134pt;height:14pt">
+    <span class="fi fs" style="position:absolute;top:0.75pt;bottom:0.75pt;left:1pt;right:26pt;text-align:right;padding-right:1pt">12,345,678</span>
+    <span class="fi fs" style="position:absolute;top:0.75pt;bottom:0.75pt;left:108pt;right:1pt;text-align:left;padding-left:1pt">90</span>
+  </div>
+</div></div></body></html>"##;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let fields = &doc.sheets[0].pages[0].fields;
+        assert_eq!(fields.len(), 2);
+        let peso = &fields[0];
+        let cents = &fields[1];
+        assert_eq!(peso.text, "12,345,678");
+        assert_eq!(cents.text, "90");
+        assert_eq!(peso.align, 2);
+        assert_eq!(cents.align, 0);
+        // Cell is 250..384 (width 134). Peso: left=1, right=26, padding-right=1 -> 251..357 (w=106).
+        // Cents: left=108, right=1, padding-left=1 -> 359..383 (w=24).
+        assert!((peso.x - 251.0).abs() < 0.01, "peso.x={}", peso.x);
+        assert!((peso.w - 106.0).abs() < 0.01, "peso.w={}", peso.w);
+        assert!((cents.x - 359.0).abs() < 0.01, "cents.x={}", cents.x);
+        assert!((cents.w - 24.0).abs() < 0.01, "cents.w={}", cents.w);
+        assert!(peso.x + peso.w < cents.x, "peso and cents boxes must not overlap");
+        assert!((peso.h - 12.5).abs() < 0.01, "peso.h={} (14 - 0.75 - 0.75)", peso.h);
+    }
     fn parses_cell_background_inset_border_and_slot_comb_tick() {
         let html = r#"<!doctype html><html><head><style id="preview-paper">
 .sheet{width:595.28pt;height:840.89pt;padding-top:10pt}
 .sheet>.page{transform:scale(1);margin:0}
-</style></head><body>
 <div class="sheet" data-preview-label="Page 1 of 1">
   <div class="page" style="width:612pt;height:936pt">
     <div id="p1c23" class="c f" data-cell-kind="field" style="left:30pt;top:246pt;width:33.9pt;height:18.96pt;background:#fff;box-shadow:inset 0 0 0 0.72pt #000">
@@ -1920,11 +2142,8 @@ mod tests {
       </div>
     </div>
     <div id="p1c24" class="c" data-cell-kind="shaded" style="left:63.9pt;top:246pt;width:12.57pt;height:18.96pt;background:#c0c0c0;box-shadow:inset 0 0 0 0.72pt #000"></div>
-  </div>
 </div>
 </body></html>"#;
-        let doc = parse(html);
-        assert_eq!(doc.unread, None);
         let rules = &doc.sheets[0].pages[0].rules;
         // p1c23: 1 white fill + 4 border edges + 1 slot comb tick = 6 rules
         // p1c24: 1 gray fill + 4 border edges = 5 rules -> total 11 rules
@@ -1942,6 +2161,37 @@ mod tests {
         // Shaded spacer fill
         assert_eq!(rules[6].fill, "#c0c0c0");
         assert!((rules[6].x - 63.9).abs() < 0.01);
-    }
-
+}
+    fn parses_word_spacing_on_caption_and_field_runs() {
+        let html = r#"<!doctype html><style>
+            .sheet { width: 612pt; height: 936pt }
+            .fi { font-family: "eBIRForms Arimo", Arimo, sans-serif; font-weight: 400 }
+        </style>
+        <div class="sheet" data-sheet="1">
+          <div class="page page-1" style="width:612pt;height:936pt">
+            <div class="t" id="p1t38" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;letter-spacing:0.0575pt;word-spacing:7.7298pt;transform:translate(395.11pt,0.83pt) scaleX(0.820047);transform-origin:0 11pt">0 0</div>
+            <div class="t" id="p1t39" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;transform:translate(424.51pt,0.83pt);transform-origin:0 11pt">0</div>
+          </div>
+        </div>"#;
+        let texts = &doc.sheets[0].pages[0].texts;
+        assert_eq!(texts.len(), 2);
+        assert!((texts[0].word_spacing - 7.7298).abs() < 1e-4, "got {}", texts[0].word_spacing);
+        assert!((texts[0].letter_spacing - 0.0575).abs() < 1e-4, "got {}", texts[0].letter_spacing);
+        assert_eq!(texts[1].word_spacing, 0.0);
+}
+    fn parses_field_line_height_and_wrap() {
+        let html = r#"<!doctype html><html><head><style>
+.fi{font-family:"eBIRForms Arimo",Arial,sans-serif;font-size:9pt;color:#000}
+.fh14{font-size:10pt;line-height:11pt}
+</style></head><body><div class="sheet" style="width:595.28pt;height:841.89pt"><div class="page" style="width:612pt;height:936pt">
+<div id="p1c17" class="c f" style="left:420.96pt;top:188.64pt;width:167.04pt;height:19.44pt"><span class="fi fh14 fs" id="p1c17-i" style="inset:0.24pt;font-size:9pt;line-height:1.04">SPECIAL ECONOMIC ZONE&#10;ENTERPRISE</span></div>
+<div id="p1c18" class="c f" style="left:10pt;top:10pt;width:100pt;height:20pt"><span class="fi fh14 fs" id="p1c18-i" style="inset:0pt;white-space:pre-wrap">WRAPPED VALUE</span></div>
+</div></div></body></html>"#;
+        assert_eq!(fields[0].text, "SPECIAL ECONOMIC ZONE\nENTERPRISE");
+        assert!((fields[0].line_height - 9.0 * 1.04).abs() < 1e-4, "got {}", fields[0].line_height);
+        assert!(!fields[0].wrap);
+        assert_eq!(fields[1].text, "WRAPPED VALUE");
+        assert!((fields[1].line_height - 11.0).abs() < 1e-4, "got {}", fields[1].line_height);
+        assert!(fields[1].wrap);
+}
 }
