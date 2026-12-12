@@ -1,0 +1,55 @@
+{
+  "slug": "2307-2018",
+  "code": "2307",
+  "revision": "2018",
+  "variant": "",
+  "in_corpus": false,
+  "source_file": "2307 Jan 2018 ENCS v3.pdf",
+  "sha256": "eca9476c5f6346939b973e693d35d635f6dd82519b87092c717c21965b0b90f9",
+  "stage_failed": null,
+  "error": null,
+  "images_extracted": 2,
+  "pages": 2,
+  "paper": "612.0x936.0",
+  "uniform_paper": true,
+  "page_papers": [
+    "612.0x936.0",
+    "612.0x936.0"
+  ],
+  "fonts": [
+    "Arial",
+    "Arial Narrow",
+    "Times New Roman"
+  ],
+  "rules": 305,
+  "text_runs": 456,
+  "images": 2,
+  "cells": 418,
+  "comb_cells": 28,
+  "growables": [],
+  "sources": [
+    {
+      "role": "form",
+      "file": "2307 Jan 2018 ENCS v3.pdf",
+      "sha256": "eca9476c5f6346939b973e693d35d635f6dd82519b87092c717c21965b0b90f9"
+    }
+  ],
+  "guide": {
+    "origins": [
+      "inline-region"
+    ],
+    "moved_from_form": [
+      {
+        "page": 2,
+        "cut_y_pt": 0.0,
+        "detector": "unfillable-page",
+        "marker": "SCHEDULES OF ALPHANUMERIC TAX CODES",
+        "whole_page": true
+      }
+    ],
+    "standalone_pdfs": [],
+    "note": "Page 2 of the source PDF is the ATC reference schedule and nothing else; guides.py classifies the whole page as reference material, so index.html is the one-page certificate and guide.html carries the schedule. The certificate is handed to the payee and never filed with the BIR, so 2307 is not part of the official package inventory and lands outside the 43-form corpus."
+  },
+  "generator": "tools/formgen batch.py (rule-backend=svg)",
+  "note": "Generated once from the pinned source PDF, then maintained by hand."
+}
