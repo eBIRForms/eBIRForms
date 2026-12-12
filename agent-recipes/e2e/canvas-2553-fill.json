@@ -1,0 +1,401 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2553-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "amended-yes",
+   "op": "click",
+   "target": "fp-frm2553:optAmended_1",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "sheets",
+   "op": "type",
+   "target": "fp-frm2553:txtSheets",
+   "text": "12",
+   "key_delay_ms": 80,
+   "needs": [
+    "amended-yes"
+   ]
+  },
+  {
+   "id": "sheets-ok",
+   "op": "assert",
+   "target": "fp-frm2553:txtSheets",
+   "value": "12",
+   "needs": [
+    "sheets"
+   ]
+  },
+  {
+   "id": "open-sec-1",
+   "op": "press",
+   "target": "fp-pill-open",
+   "needs": [
+    "sheets-ok"
+   ]
+  },
+  {
+   "id": "sec-1-shown",
+   "op": "wait_until",
+   "target": "fp-section-1",
+   "timeout_ms": 5000,
+   "needs": [
+    "open-sec-1"
+   ]
+  },
+  {
+   "id": "go-part1",
+   "op": "press",
+   "target": "fp-section-1",
+   "needs": [
+    "sec-1-shown"
+   ]
+  },
+  {
+   "id": "part1-ready",
+   "op": "wait_until",
+   "target": "fp-frm2553:txtDescription",
+   "timeout_ms": 5000,
+   "needs": [
+    "go-part1"
+   ]
+  },
+  {
+   "id": "lob",
+   "op": "type",
+   "target": "fp-frm2553:txtDescription",
+   "text": "SPECIAL ECONOMIC ZONE ENTERPRISE",
+   "key_delay_ms": 30,
+   "needs": [
+    "part1-ready"
+   ]
+  },
+  {
+   "id": "lob-ok",
+   "op": "assert",
+   "target": "fp-frm2553:txtDescription",
+   "value": "SPECIAL ECONOMIC ZONE ENTERPRISE",
+   "needs": [
+    "lob"
+   ]
+  },
+  {
+   "id": "lob-blur",
+   "op": "click",
+   "target": "fp-frm2553:txtTelNum",
+   "needs": [
+    "lob-ok"
+   ]
+  },
+  {
+   "id": "lob-ask-shown",
+   "op": "wait_until",
+   "target": "profile-ask-only",
+   "timeout_ms": 5000,
+   "needs": [
+    "lob-blur"
+   ]
+  },
+  {
+   "id": "lob-ask-only",
+   "op": "click",
+   "target": "profile-ask-only",
+   "needs": [
+    "lob-ask-shown"
+   ]
+  },
+  {
+   "id": "lob-ask-gone",
+   "op": "wait_until",
+   "target": "profile-ask-only",
+   "exists": false,
+   "timeout_ms": 5000,
+   "needs": [
+    "lob-ask-only"
+   ]
+  },
+  {
+   "id": "tel",
+   "op": "type",
+   "target": "fp-frm2553:txtTelNum",
+   "text": "8123456",
+   "key_delay_ms": 60,
+   "needs": [
+    "lob-ask-gone"
+   ]
+  },
+  {
+   "id": "tel-ok",
+   "op": "assert",
+   "target": "fp-frm2553:txtTelNum",
+   "value": "8123456",
+   "needs": [
+    "tel"
+   ]
+  },
+  {
+   "id": "treaty-yes",
+   "op": "click",
+   "target": "fp-frm2553:optTreaty_1",
+   "needs": [
+    "tel-ok"
+   ]
+  },
+  {
+   "id": "treaty-list-shown",
+   "op": "wait_until",
+   "target": "fp-frm2553:lstTaxTreaty-trigger",
+   "timeout_ms": 5000,
+   "needs": [
+    "treaty-yes"
+   ]
+  },
+  {
+   "id": "scroll-treaty-list",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 160,
+   "needs": [
+    "treaty-list-shown"
+   ]
+  },
+  {
+   "id": "treaty-open",
+   "op": "click",
+   "target": "fp-frm2553:lstTaxTreaty-trigger",
+   "needs": [
+    "scroll-treaty-list"
+   ]
+  },
+  {
+   "id": "treaty-opt-shown",
+   "op": "wait_until",
+   "target": "fp-frm2553:lstTaxTreaty-opt-1",
+   "timeout_ms": 5000,
+   "needs": [
+    "treaty-open"
+   ]
+  },
+  {
+   "id": "treaty-pick",
+   "op": "click",
+   "target": "fp-frm2553:lstTaxTreaty-opt-1",
+   "needs": [
+    "treaty-opt-shown"
+   ]
+  },
+  {
+   "id": "open-sec-2",
+   "op": "press",
+   "target": "fp-pill-open",
+   "needs": [
+    "treaty-pick"
+   ]
+  },
+  {
+   "id": "sec-2-shown",
+   "op": "wait_until",
+   "target": "fp-section-2",
+   "timeout_ms": 5000,
+   "needs": [
+    "open-sec-2"
+   ]
+  },
+  {
+   "id": "go-part2",
+   "op": "press",
+   "target": "fp-section-2",
+   "needs": [
+    "sec-2-shown"
+   ]
+  },
+  {
+   "id": "part2-ready",
+   "op": "wait_until",
+   "target": "fp-table-frm2553:txt14A-add",
+   "timeout_ms": 5000,
+   "needs": [
+    "go-part2"
+   ]
+  },
+  {
+   "id": "row14-add",
+   "op": "click",
+   "target": "fp-table-frm2553:txt14A-add",
+   "needs": [
+    "part2-ready"
+   ]
+  },
+  {
+   "id": "row14-drawer",
+   "op": "wait_until",
+   "target": "fp-frm2553:txt14C",
+   "timeout_ms": 5000,
+   "needs": [
+    "row14-add"
+   ]
+  },
+  {
+   "id": "row14c",
+   "op": "type",
+   "target": "fp-frm2553:txt14C",
+   "text": "12345678.90",
+   "key_delay_ms": 50,
+   "needs": [
+    "row14-drawer"
+   ]
+  },
+  {
+   "id": "row14-done",
+   "op": "click",
+   "target": "fp-table-frm2553:txt14A-done",
+   "needs": [
+    "row14c"
+   ]
+  },
+  {
+   "id": "row14-saved",
+   "op": "wait_until",
+   "target": "fp-row-frm2553:txt14A-0",
+   "timeout_ms": 5000,
+   "needs": [
+    "row14-done"
+   ]
+  },
+  {
+   "id": "row18-add",
+   "op": "click",
+   "target": "fp-table-frm2553:txt18A-add",
+   "needs": [
+    "row14-saved"
+   ]
+  },
+  {
+   "id": "row18-drawer",
+   "op": "wait_until",
+   "target": "fp-frm2553:txt18C",
+   "timeout_ms": 5000,
+   "needs": [
+    "row18-add"
+   ]
+  },
+  {
+   "id": "row18b-open",
+   "op": "click",
+   "target": "fp-frm2553:txt18B-trigger",
+   "needs": [
+    "row18-drawer"
+   ]
+  },
+  {
+   "id": "row18b-opt-shown",
+   "op": "wait_until",
+   "target": "fp-frm2553:txt18B-opt-catalog:1",
+   "timeout_ms": 5000,
+   "needs": [
+    "row18b-open"
+   ]
+  },
+  {
+   "id": "row18b-pick",
+   "op": "click",
+   "target": "fp-frm2553:txt18B-opt-catalog:1",
+   "needs": [
+    "row18b-opt-shown"
+   ]
+  },
+  {
+   "id": "row18c",
+   "op": "type",
+   "target": "fp-frm2553:txt18C",
+   "text": "100000.00",
+   "key_delay_ms": 50,
+   "needs": [
+    "row18b-pick"
+   ]
+  },
+  {
+   "id": "row18d",
+   "op": "type",
+   "target": "fp-frm2553:txt18D",
+   "text": "5",
+   "key_delay_ms": 60,
+   "needs": [
+    "row18c"
+   ]
+  },
+  {
+   "id": "row18-done",
+   "op": "click",
+   "target": "fp-table-frm2553:txt18A-done",
+   "needs": [
+    "row18d"
+   ]
+  },
+  {
+   "id": "row18-saved",
+   "op": "wait_until",
+   "target": "fp-row-frm2553:txt18A-0",
+   "timeout_ms": 5000,
+   "needs": [
+    "row18-done"
+   ]
+  },
+  {
+   "id": "scroll-credits",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 220,
+   "needs": [
+    "row18-saved"
+   ]
+  },
+  {
+   "id": "item20a",
+   "op": "type",
+   "target": "fp-frm2553:txt20A",
+   "text": "50000.00",
+   "key_delay_ms": 50,
+   "needs": [
+    "scroll-credits"
+   ]
+  },
+  {
+   "id": "item20b",
+   "op": "type",
+   "target": "fp-frm2553:txt20B",
+   "text": "25000.00",
+   "key_delay_ms": 50,
+   "needs": [
+    "item20a"
+   ]
+  },
+  {
+   "id": "item20b-blur",
+   "op": "click",
+   "target": "fp-frm2553:txt20A",
+   "needs": [
+    "item20b"
+   ]
+  },
+  {
+   "id": "item20b-ok",
+   "op": "assert",
+   "target": "fp-frm2553:txt20B",
+   "value": "25,000.00",
+   "needs": [
+    "item20b-blur"
+   ]
+  }
+ ]
+}
