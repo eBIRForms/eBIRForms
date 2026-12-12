@@ -48,6 +48,36 @@ function drawRule(cx: CanvasRenderingContext2D, rule: SheetRule) {
   cx.restore();
 }
 
+/**
+ * Positions each non-empty word of a caption run with CSS `word-spacing`.
+ * Returns `null` when `|wordSpacing| < 0.5pt` (sub-pixel PDF rounding noise,
+ * where splitting into separate `fillText` calls would only add integer
+ * `measureText` rounding jitter). When splitting is needed, each word's
+ * baseline offset is measured from the full prefix `text.slice(0, wordStart)`
+ * rather than summing per-word and per-space widths, so rounding never
+ * accumulates across words.
+ */
+export function layoutWordSpacedRuns(
+  text: string,
+  wordSpacing: number,
+  letterSpacing: number,
+  measureWidth: (s: string) => number,
+): Array<{ word: string; xOffset: number }> | null {
+  if (!wordSpacing || Math.abs(wordSpacing) < 0.5 || !text.includes(" ")) return null;
+  const words = text.split(" ");
+  const out: Array<{ word: string; xOffset: number }> = [];
+  let charOffset = 0;
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    if (word.length > 0) {
+      const prefixWidth = charOffset > 0 ? measureWidth(text.slice(0, charOffset)) + charOffset * letterSpacing : 0;
+      out.push({ word, xOffset: prefixWidth + i * wordSpacing });
+    }
+    charOffset += word.length + 1;
+  }
+  return out;
+}
+
 function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
   cx.save();
   // CSS transform-origin is relative to the run's box top-left: move there, apply, come back.
@@ -83,17 +113,40 @@ function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
     // Caption run: left-aligned at (t.x, baseline). The CSS transform-origin Y is the exact baseline offset.
     cx.textAlign = "left";
     cx.textBaseline = "alphabetic";
-    if (t.letterSpacing && t.letterSpacing !== 0 && t.text.length > 1) {
-      const naturalWidth = cx.measureText(t.text).width;
-      if (naturalWidth > 0) {
-        const targetWidth = Math.max(0, naturalWidth + (t.text.length - 1) * t.letterSpacing);
-        const lsScale = targetWidth / naturalWidth;
-        cx.translate(t.x, 0);
-        cx.scale(lsScale, 1.0);
-        cx.translate(-t.x, 0);
+    const baseY = t.y + t.origin[1];
+    const ls = t.letterSpacing || 0;
+    const runs = layoutWordSpacedRuns(t.text, t.wordSpacing || 0, ls, (s) => cx.measureText(s).width);
+    if (runs !== null) {
+      for (const run of runs) {
+        const x = t.x + run.xOffset;
+        if (ls !== 0 && run.word.length > 1) {
+          const nw = cx.measureText(run.word).width;
+          if (nw > 0) {
+            const tw = Math.max(0, nw + (run.word.length - 1) * ls);
+            cx.save();
+            cx.translate(x, 0);
+            cx.scale(tw / nw, 1.0);
+            cx.translate(-x, 0);
+            cx.fillText(run.word, x, baseY);
+            cx.restore();
+            continue;
+          }
+        }
+        cx.fillText(run.word, x, baseY);
       }
+    } else {
+      if (t.letterSpacing && t.letterSpacing !== 0 && t.text.length > 1) {
+        const naturalWidth = cx.measureText(t.text).width;
+        if (naturalWidth > 0) {
+          const targetWidth = Math.max(0, naturalWidth + (t.text.length - 1) * t.letterSpacing);
+          const lsScale = targetWidth / naturalWidth;
+          cx.translate(t.x, 0);
+          cx.scale(lsScale, 1.0);
+          cx.translate(-t.x, 0);
+        }
+      }
+      cx.fillText(t.text, t.x, baseY);
     }
-    cx.fillText(t.text, t.x, t.y + t.origin[1]);
   }
   cx.restore();
 }

@@ -145,6 +145,8 @@ pub struct Text {
     pub transform: [f64; 6],
     /// CSS `letter-spacing` in points, 0.0 when none.
     pub letter_spacing: f64,
+    /// CSS `word-spacing` in points, 0.0 when none.
+    pub word_spacing: f64,
 }
 
 // ------------------------------------------------------------------------------------------------ small parsers
@@ -1264,6 +1266,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     let x = ax + style.get("left").map(|v| pt(v)).unwrap_or(0.0);
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
     let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let word_spacing = style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let Some(form) = painting_page(doc, &frame, stack) else { return unplaced(doc, stack, &text) };
     form.texts.push(Text {
         id: frame.id,
@@ -1282,6 +1285,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         origin,
         transform,
         letter_spacing,
+        word_spacing,
     });
 }
 
@@ -1397,6 +1401,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .map(|v| pt(v))
         .or_else(|| fh.map(|f| f.2))
         .unwrap_or(0.0);
+    let word_spacing = frame.style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
     // `align-items:center` puts the text's line box centre on the content
     // box's centre.
     let mid_y = cy + ch / 2.0;
@@ -1425,6 +1430,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         origin,
         transform,
         letter_spacing,
+        word_spacing,
     });
 }
 
@@ -2047,6 +2053,27 @@ mod tests {
         // Shaded spacer fill
         assert_eq!(rules[6].fill, "#c0c0c0");
         assert!((rules[6].x - 63.9).abs() < 0.01);
+    }
+
+    #[test]
+    fn parses_word_spacing_on_caption_and_field_runs() {
+        let html = r#"<!doctype html><style>
+            .sheet { width: 612pt; height: 936pt }
+            .fi { font-family: "eBIRForms Arimo", Arimo, sans-serif; font-weight: 400 }
+        </style>
+        <div class="sheet" data-sheet="1">
+          <div class="page page-1" style="width:612pt;height:936pt">
+            <div class="t" id="p1t38" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;letter-spacing:0.0575pt;word-spacing:7.7298pt;transform:translate(395.11pt,0.83pt) scaleX(0.820047);transform-origin:0 11pt">0 0</div>
+            <div class="t" id="p1t39" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;transform:translate(424.51pt,0.83pt);transform-origin:0 11pt">0</div>
+          </div>
+        </div>"#;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let texts = &doc.sheets[0].pages[0].texts;
+        assert_eq!(texts.len(), 2);
+        assert!((texts[0].word_spacing - 7.7298).abs() < 1e-4, "got {}", texts[0].word_spacing);
+        assert!((texts[0].letter_spacing - 0.0575).abs() < 1e-4, "got {}", texts[0].letter_spacing);
+        assert_eq!(texts[1].word_spacing, 0.0);
     }
 
 }

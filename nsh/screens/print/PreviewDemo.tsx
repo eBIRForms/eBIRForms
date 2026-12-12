@@ -59,6 +59,7 @@ const SHEET_DOC: SheetDocument = {
               origin: [0, 6],
               transform: [1, 0, 0, 1, 0, 0],
               letterSpacing: 0,
+              wordSpacing: 0,
             },
           ],
           fields: [
@@ -79,6 +80,7 @@ const SHEET_DOC: SheetDocument = {
               origin: [100, 6],
               transform: [1, 0, 0, 1, 0, 0],
               letterSpacing: 0,
+              wordSpacing: 0,
             },
           ],
         },
