@@ -8,6 +8,10 @@ driver: gpui-agent-cli 0.5.0
 - Proof captures commit: `e9107de311c033b192439c5227476c6225b675a4`
 - Proof media commit (`proof-media/1188`): `b4c2de1045c9d71e07d7c84bca06cff175bcd4a1`
 
+## Splittable-box check (`#1202`)
+
+Merges `#1202` (`origin/feat/canvas-field-lines`). BIR Form 2000 has **no** editable splittable plain-text box ≥ 15.55pt: `p1c78` (`txtTaxAgentNo`, `126.5 × 23.6pt`), `p1c80` (`txtDateIssue`), and `p1c82` (`txtDateExpiry`) are `kind: "hidden"` in `forms/schema-overrides.json`, and `p2c15`/`p2c23`/`p2c31` are Schedule 1 Tax Rate numeric/percent fields. Existing `canvas-2000-fill.json`, `canvas-2000-fill-macos.json`, and `canvas-2000-fill-windows.json` stay untouched and in sync.
+
 ## Before (HTML) vs. After (NSH Canvas)
 
 ### Fit width
