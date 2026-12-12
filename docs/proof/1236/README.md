@@ -41,9 +41,9 @@ run date (Manila): 2026-12-12
 
 Suite: `form-2307` (`agent-recipes/e2e/form-2307.json`), run through `just e2e linux form-2307`
 with `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BIR_AUTH_BYPASS=1`, fresh scratch
-database, `app_commit: 2ce7eb24`.
+database, `app_commit: 63e950c3`.
 
-- Recipes (3 pass): `form-2307-open` (189 ms), `form-2307-fill` (28502 ms), `form-2307-reopen` (8228 ms).
+- Recipes (3 pass): `form-2307-open` (186 ms), `form-2307-fill` (28927 ms), `form-2307-reopen` (8240 ms).
 - `linux/report.md`, `linux/report.json` — the runner's report of the recorded run.
 - `linux/01-form-2307-open/receipt.json` … `linux/03-form-2307-reopen/receipt.json` — gpui-agent receipts.
 - Screenshots: payee group (`linux/02-form-2307-fill/007-payee-name.png`), expanded row drawer
