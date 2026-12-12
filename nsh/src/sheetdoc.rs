@@ -2037,6 +2037,7 @@ mod tests {
         assert!(cell(p1, "p1c20").w > 0.0 && cell(p1, "p1c20").h > 0.0);
     }
 
+    #[test]
     fn parses_svg_path_rules_in_rl_layer() {
         let html = r##"<!doctype html><html><head><style>
 .sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
