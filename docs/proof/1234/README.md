@@ -26,3 +26,4 @@ driver: gpui-agent-cli 0.5.0
 - `crop-p2-lastpage.png` — Page 2 Schedule I equal-scale 400% crop (WebView HTML before vs Native NSH Canvas after).
 - `guide-p1-sheets.png` — Form guide active on Page 1 (`p1c8` -> `fp-highlight-0:3`).
 - `guide-p2-other-credits.png` — Form guide active on Page 2 (`p2c152` -> `fp-fieldhighlight-frm1701q:txt61Desc`).
+- `guide-p2-item36a.png` — Form guide active on Page 2 peso-join amount cell (`p2c14` -> `fp-fieldhighlight-frm1701q:txt36A`).
