@@ -1545,7 +1545,7 @@ async fn drain_details_outbox(
             };
             match drain_step_read(&room, &suppress_names) {
                 Ok(Some(step)) => step,
-                other => {
+                _ => {
                     return;
                 }
             }
@@ -1653,7 +1653,6 @@ async fn drain_details_outbox(
 
 /// Kick the drain after a save queued a write. Best-effort beside the save
 /// itself: a failure here never fails the edit, and the next sync retries.
-
 fn kick_details_drain() {
     let Ok((snap, room)) = account_room_snapshot() else {
         return;
@@ -1750,14 +1749,14 @@ fn profile_details_merge_apply(arguments: &HostArguments) -> HostResult {
             .and_then(|memory| memory.notice);
         let dropped = notice
             .as_ref()
-            .and_then(|notice| notice.get(&field).cloned())
+            .and_then(|notice| notice.get(field).cloned())
             .and_then(|entry| entry.get("dropped").cloned())
             .filter(|dropped| !dropped.is_null());
         let Some(dropped) = dropped else {
             return Err(HostError::new("There is no merged value to put back."));
         };
         let text = dropped.as_str().unwrap_or_default().to_owned();
-        if !bir_core::account_details_sync::apply_dropped_value(db.connection(), tin, &field, &text)
+        if !bir_core::account_details_sync::apply_dropped_value(db.connection(), tin, field, &text)
             .map_err(|error| HostError::new(error.to_string()))?
         {
             return Err(HostError::new("The merged value could not be put back."));
