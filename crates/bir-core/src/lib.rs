@@ -65,6 +65,7 @@ pub mod integration;
 pub mod ipc;
 pub mod job_display;
 pub mod test_env;
+pub mod test_fixtures;
 // Its master-key half (`resolve_master_key`, `KeyMode`, add-only writes) is
 // used only by the SQLCipher build; Google Calendar uses the rest in both.
 pub mod email_sign_in;

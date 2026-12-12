@@ -1,0 +1,101 @@
+{
+ "v": 1,
+ "name": "e2e-account-confirmations-stage",
+ "app": "bir-shell",
+ "params": [
+  "account_a",
+  "tin",
+  "tin_root",
+  "year",
+  "name"
+ ],
+ "steps": [
+  {
+   "id": "stage-sent",
+   "op": "invoke",
+   "name": "test.stage_sent_return",
+   "args": {
+    "ticket": "a6-proof-ticket",
+    "tin": "$tin",
+    "year": "$year",
+    "quarter": "2"
+   }
+  },
+  {
+   "id": "insert-matched",
+   "op": "invoke",
+   "name": "test.insert_account_confirmation",
+   "args": {
+    "account_email": "$account_a",
+    "tin": "$tin",
+    "registered_name": "$name",
+    "id": "018c2f7e-1000-7000-8000-000000000001",
+    "file_name": "$tin-2551Qv2018-12${year}Q2#$tin_root@buwiz.com#.xml",
+    "form_type": "2551Qv2018",
+    "period": "12${year}Q2",
+    "ticket": "a6-proof-ticket",
+    "raw_text": "From: BIR <ebirforms-noreply@bir.gov.ph>\r\nTo: $tin_root@buwiz.com\r\nSubject: BIR confirmation for 2551Q\r\nDate: Fri, 18 Dec 2026 10:30:00 +0800\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThis confirms receipt of the test 2551Q return.\r\n"
+   },
+   "needs": [
+    "stage-sent"
+   ]
+  },
+  {
+   "id": "insert-unmatched",
+   "op": "invoke",
+   "name": "test.insert_account_confirmation",
+   "args": {
+    "account_email": "$account_a",
+    "tin": "$tin",
+    "registered_name": "$name",
+    "id": "018c2f7e-1000-7000-8000-000000000002",
+    "file_name": "$tin-1601Cv2018-08$year#$tin_root@buwiz.com#.xml",
+    "form_type": "1601Cv2018",
+    "period": "08$year",
+    "raw_text": "From: BIR <ebirforms-noreply@bir.gov.ph>\r\nTo: $tin_root@buwiz.com\r\nSubject: BIR confirmation without a matching ticket\r\nDate: Fri, 18 Dec 2026 10:31:00 +0800\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThis test confirmation has no ticket.\r\n"
+   },
+   "needs": [
+    "insert-matched"
+   ]
+  },
+  {
+   "id": "insert-shared",
+   "op": "invoke",
+   "name": "test.insert_account_confirmation",
+   "args": {
+    "account_email": "$account_a",
+    "tin": "$tin",
+    "registered_name": "$name",
+    "id": "018c2f7e-1000-7000-8000-000000000003",
+    "file_name": "$tin-1702v2018-12$year#$tin_root@buwiz.com#.xml",
+    "form_type": "1702v2018",
+    "period": "12$year",
+    "ticket": "shared-proof-ticket",
+    "ticket_account_email": "sharer@example.com",
+    "raw_text": "From: BIR <ebirforms-noreply@bir.gov.ph>\r\nTo: $tin_root@buwiz.com\r\nSubject: BIR confirmation sent through a share\r\nDate: Fri, 18 Dec 2026 10:32:00 +0800\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThis test confirmation came through a shared TIN.\r\n"
+   },
+   "needs": [
+    "insert-unmatched"
+   ]
+  },
+  {
+   "id": "sync",
+   "op": "invoke",
+   "name": "test.sync_account_confirmations",
+   "needs": [
+    "insert-shared"
+   ]
+  },
+  {
+   "id": "to-filings",
+   "op": "invoke",
+   "name": "nav.go",
+   "args": {
+    "page": "filings"
+   },
+   "needs": [
+    "sync"
+   ]
+  }
+ ]
+}

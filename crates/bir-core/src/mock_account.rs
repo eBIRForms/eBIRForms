@@ -10,6 +10,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use chrono::Datelike;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -42,6 +43,13 @@ const PROFILE_READS_WINDOW: Duration = Duration::from_secs(600);
 /// `POST /api/tax-profiles` tries one sign-in may make in [`PROFILE_ADDS_WINDOW`], whatever comes of them.
 pub const PROFILE_ADDS_PER_SIGN_IN: usize = 10;
 const PROFILE_ADDS_WINDOW: Duration = Duration::from_secs(3600);
+/// Feed, item and raw confirmation reads one sign-in may make in 10 minutes.
+pub const CONFIRMATION_READS_PER_SIGN_IN: usize = 120;
+const CONFIRMATION_READS_WINDOW: Duration = Duration::from_secs(600);
+/// The largest raw confirmation mail the protocol serves.
+pub const RAW_CONFIRMATION_LIMIT: usize = 131_072;
+/// One feed page.
+pub const CONFIRMATION_PAGE: usize = 50;
 /// The unverified TINs an account may hold before `too_many_unverified`.
 pub const MAX_UNVERIFIED: usize = 20;
 /// The longest registered or trade name, in bytes after trimming.
@@ -103,6 +111,11 @@ pub struct MockOptions {
     pub tax_profile_reads: usize,
     /// `POST /api/tax-profiles` tries per sign-in in an hour ([`PROFILE_ADDS_PER_SIGN_IN`]).
     pub tax_profile_adds: usize,
+    /// `/api/bir-confirmations` feed, item and raw reads per sign-in in 10 minutes.
+    pub confirmation_reads: usize,
+    /// Whether the mock's TIN_MAIL launch gate lets confirmations be listed. `false`: the feed is an
+    /// empty page and every item and raw read is 404, exactly as a held-back server answers.
+    pub tin_mail: bool,
     /// The account site the rows' `action` links point at; `None`: this mock's own address.
     pub account_origin: Option<String>,
     /// `(email, TIN, registered name)` rows to seed as approved when the server starts. The two automatic
@@ -136,6 +149,8 @@ impl Default for MockOptions {
             busy_verify: false,
             tax_profile_reads: PROFILE_READS_PER_SIGN_IN,
             tax_profile_adds: PROFILE_ADDS_PER_SIGN_IN,
+            confirmation_reads: CONFIRMATION_READS_PER_SIGN_IN,
+            tin_mail: true,
             account_origin: None,
             seed_tins: Vec::new(),
         }
@@ -216,6 +231,31 @@ struct Claim {
     /// A paper or name changed since staff sent the row back for a fix.
     #[serde(default)]
     fix_changed: bool,
+}
+
+/// One stored BIR confirmation. The mock keeps the account and claim key because a live server joins
+/// the feed to the TIN row at read time: pausing or removing that row hides the confirmation without
+/// deleting its bytes.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct BirConfirmation {
+    id: String,
+    /// The account whose TIN row the confirmation belongs to.
+    account: String,
+    profile_id: String,
+    root: String,
+    branch: String,
+    file_name: Option<String>,
+    form_type: Option<String>,
+    period: Option<String>,
+    bir_received_at: Option<i64>,
+    received_at: i64,
+    /// Microseconds since the epoch: the cursor's exact ordering key.
+    stored_at_micros: i64,
+    ticket: Option<String>,
+    /// The account email the ticket was issued to, when it has one. Another account's ticket is
+    /// never shown; its presence is `sent_through_share`.
+    ticket_account_email: Option<String>,
+    raw: Vec<u8>,
 }
 
 /// The latest phone hand-off of one claim. The loopback mock keeps the token
@@ -304,6 +344,10 @@ struct State {
     ticket_posts: usize,
     /// `POST /api/v2/submissions` calls, answered or refused. The practice proof expects zero.
     submission_posts: usize,
+    /// BIR confirmations the lab inserted, newest ordering decided at read time.
+    confirmations: Vec<BirConfirmation>,
+    /// Feed, item and raw reads per sign-in (grant session), for the protocol's shared limit.
+    confirmation_reads: HashMap<String, Vec<Instant>>,
 }
 
 /// The slice of the state a restart keeps, as `state.json` in
@@ -320,6 +364,8 @@ struct Snapshot {
     registered: Vec<RegisteredSnap>,
     registered_sessions: Vec<String>,
     claims: Vec<Claim>,
+    #[serde(default)]
+    confirmations: Vec<BirConfirmation>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -406,6 +452,7 @@ fn snapshot(state: &State) -> Snapshot {
             .collect(),
         registered_sessions: state.registered_sessions.iter().cloned().collect(),
         claims: state.claims.clone(),
+        confirmations: state.confirmations.clone(),
     }
 }
 
@@ -460,6 +507,7 @@ fn restore(state: &mut State, snap: Snapshot) {
         .collect();
     state.registered_sessions = snap.registered_sessions.into_iter().collect();
     state.claims = snap.claims;
+    state.confirmations = snap.confirmations;
 }
 
 fn state_file(dir: &std::path::Path) -> std::path::PathBuf {
@@ -591,7 +639,7 @@ impl MockAccount {
                             }
                             Err(error) => oauth(400, "invalid_request", &error),
                         };
-                        stream.write_all(response.wire().as_bytes()).await?;
+                        stream.write_all(&response.wire()).await?;
                         stream.shutdown().await
                     };
                     let _ = tokio::time::timeout(Duration::from_secs(20), work).await;
@@ -829,10 +877,12 @@ struct Response {
     status: u16,
     kind: &'static str,
     body: String,
+    /// Exact bytes when the answer is not text (the raw confirmation mail). `body` is empty then.
+    body_bytes: Option<Vec<u8>>,
     headers: Vec<(&'static str, String)>,
 }
 impl Response {
-    fn wire(&self) -> String {
+    fn wire(&self) -> Vec<u8> {
         let reason = match self.status {
             200 => "OK",
             303 => "See Other",
@@ -850,13 +900,16 @@ impl Response {
             .iter()
             .map(|(k, v)| format!("{k}: {v}\r\n"))
             .collect();
-        format!(
-            "HTTP/1.1 {} {reason}\r\ncontent-type: {}\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n{extra}\r\n{}",
+        let body = self.body_bytes.as_deref().unwrap_or(self.body.as_bytes());
+        let head = format!(
+            "HTTP/1.1 {} {reason}\r\ncontent-type: {}\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n{extra}\r\n",
             self.status,
             self.kind,
-            self.body.len(),
-            self.body
-        )
+            body.len(),
+        );
+        let mut wire = head.into_bytes();
+        wire.extend_from_slice(body);
+        wire
     }
 }
 fn json_response(status: u16, body: Value) -> Response {
@@ -864,9 +917,20 @@ fn json_response(status: u16, body: Value) -> Response {
         status,
         kind: "application/json",
         body: body.to_string(),
+        body_bytes: None,
         headers: vec![],
     }
 }
+fn bytes_response(status: u16, kind: &'static str, bytes: Vec<u8>) -> Response {
+    Response {
+        status,
+        kind,
+        body: String::new(),
+        body_bytes: Some(bytes),
+        headers: vec![],
+    }
+}
+
 fn oauth(status: u16, error: &str, description: &str) -> Response {
     json_response(
         status,
@@ -880,6 +944,7 @@ fn html(body: String) -> Response {
         body: format!(
             "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><title>Buwiz mock account</title><style>body{{font:18px system-ui;max-width:520px;margin:60px auto;padding:24px;background:#f5f7fa;color:#182433}}main{{padding:28px;background:white;border-radius:16px}}input,button{{font:inherit;padding:12px;margin:8px 0;max-width:100%;box-sizing:border-box}}button{{cursor:pointer}}label,input{{display:block}}small{{color:#596579}}</style></head><body><main><small>BUWIZ · LOCAL DEVELOPMENT ONLY</small>{body}</main></body></html>"
         ),
+        body_bytes: None,
         headers: vec![],
     }
 }
@@ -918,6 +983,7 @@ fn redirect(next: &str) -> Response {
         status: 303,
         kind: "text/plain",
         body: "Continue".into(),
+        body_bytes: None,
         headers: vec![("location", next.to_owned())],
     }
 }
@@ -1016,6 +1082,16 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
             .and_then(|rest| rest.strip_suffix("/details"))
     {
         return tax_profile_details_get(r, state, id);
+    }
+    if r.method == "GET"
+        && let Some(rest) = path.strip_prefix("/api/bir-confirmations/")
+    {
+        if let Some(id) = rest.strip_suffix("/raw") {
+            return bir_confirmation_raw(r, state, id);
+        }
+        if !rest.contains('/') {
+            return bir_confirmation(r, state, rest);
+        }
     }
     match (r.method.as_str(), path) {
         ("POST", "/auth/device/start") => {
@@ -1253,6 +1329,7 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
             status: 200,
             kind: "application/jose",
             body: MOCK_TRUST_JWS.into(),
+            body_bytes: None,
             headers: vec![],
         },
         ("GET", "/.well-known/buwiz-hpke.json") => json_response(
@@ -1272,6 +1349,8 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
         ("POST", "/api/pin-reset/start") => pin_reset_start(r, state, &value),
         ("POST", "/api/pin-reset/verify") => pin_reset_verify(r, state, &value),
         ("POST", "/api/devices") => register_device(r, state, &value),
+        ("GET", "/api/bir-confirmations") => bir_confirmations(r, state, &query),
+        ("POST", "/lab/bir-confirmations") => lab_insert_confirmation(r, state, &value),
         ("GET", "/api/tax-profiles") => tax_profiles(r, state, &query),
         ("POST", "/api/tax-profiles") => add_tax_profile(r, state),
         ("GET", "/api/invites") => my_invites(r, state),
@@ -1977,6 +2056,346 @@ fn per_sign_in(
     None
 }
 
+fn account_email<'a>(state: &'a State, account: &str) -> Option<&'a str> {
+    state
+        .users
+        .values()
+        .find(|user| user.id == account)
+        .map(|user| user.email.as_str())
+}
+
+fn is_banned(state: &State, email: &str) -> bool {
+    state
+        .options
+        .banned
+        .iter()
+        .any(|banned| banned.eq_ignore_ascii_case(email))
+}
+
+/// The bearer account of a confirmation read, after the same token check as the other API rows.
+/// Only the BIR app's scope reads the feed; a banned account is closed even when a token remains.
+fn confirmation_account<'a>(
+    r: &Request,
+    state: &'a State,
+) -> Result<(String, String, String), Response> {
+    let (session, account, scope) = api_bearer(r, state)?;
+    if scope != SCOPE_APP {
+        return Err(api_error(
+            403,
+            "insufficient_scope",
+            "This token may not read BIR confirmations.",
+        ));
+    }
+    let Some(email) = account_email(state, &account) else {
+        return Err(api_error(401, "invalid_token", "sign in again"));
+    };
+    if is_banned(state, email) {
+        return Err(api_error(403, "account_banned", "This account is closed."));
+    }
+    Ok((session, account, email.to_owned()))
+}
+
+/// Whether TIN_MAIL lets this account read this row now. Ending the TIN row hides the
+/// confirmation without deleting it; an approved row's confirmations stay listed while it is
+/// paused. Practice accounts and test TINs never carry confirmations.
+fn confirmation_visible(state: &State, row: &BirConfirmation, account: &str, email: &str) -> bool {
+    state.options.tin_mail
+        && row.account == account
+        && !is_practice(state, email)
+        && !TEST_ROOTS.contains(&row.root.as_str())
+        && state.claims.iter().any(|claim| {
+            claim.id == row.profile_id
+                && claim.account == account
+                && claim.root == row.root
+                && claim.branch == row.branch
+                && matches!(claim.state, TinState::Approved | TinState::Paused)
+        })
+}
+
+fn confirmation_json(row: &BirConfirmation, email: &str) -> Value {
+    let shared = row.ticket.is_some()
+        && row
+            .ticket_account_email
+            .as_deref()
+            .is_some_and(|ticket_email| !ticket_email.eq_ignore_ascii_case(email));
+    json!({
+        "id": row.id,
+        "profile_id": row.profile_id,
+        "tin": dashed_tin(&row.root, &row.branch),
+        "file_name": row.file_name,
+        "form_type": row.form_type,
+        "period": row.period,
+        "bir_received_at": row.bir_received_at,
+        "received_at": row.received_at,
+        "stored_at": confirmation_stored_at(row),
+        "size_bytes": row.raw.len(),
+        "ticket": if shared { None } else { row.ticket.clone() },
+        "sent_through_share": shared,
+    })
+}
+
+fn confirmation_stored_at(row: &BirConfirmation) -> i64 {
+    row.stored_at_micros.div_euclid(1_000_000)
+}
+
+fn confirmation_cursor(row: &BirConfirmation) -> String {
+    data_encoding::BASE64.encode(format!("{}:{}", confirmation_stored_at(row), row.id).as_bytes())
+}
+
+/// The server cursor: standard base64 of `<stored_at unix seconds>:<UUID>`. The app must treat
+/// it as opaque; the mock validates it exactly enough to prove malformed and impossible times are 400.
+fn parse_confirmation_cursor(text: &str) -> Option<(i64, String)> {
+    let decoded = data_encoding::BASE64.decode(text.as_bytes()).ok()?;
+    let text = std::str::from_utf8(&decoded).ok()?;
+    let (seconds, id) = text.split_once(':')?;
+    let seconds = seconds.parse::<i64>().ok()?;
+    let id = Uuid::parse_str(id).ok()?.to_string();
+    let time = chrono::DateTime::from_timestamp(seconds, 0)?;
+    // The server's clock type spans the years -9999 through 9999; a number outside every
+    // representable range is a malformed cursor even when this platform's wider type parses it.
+    if !(-9999..=9999).contains(&time.year()) {
+        return None;
+    }
+    Some((seconds, id))
+}
+
+fn confirmation_not_found() -> Response {
+    api_error(404, "not_found", "This confirmation was not found.")
+}
+
+fn confirmation_bad_cursor() -> Response {
+    api_error(
+        400,
+        "bad_request",
+        "This page marker is not one Buwiz gave.",
+    )
+}
+
+fn visible_confirmations<'a>(
+    state: &'a State,
+    account: &str,
+    email: &str,
+) -> Vec<&'a BirConfirmation> {
+    let mut rows: Vec<&BirConfirmation> = state
+        .confirmations
+        .iter()
+        .filter(|row| confirmation_visible(state, row, account, email))
+        .collect();
+    rows.sort_by(|a, b| {
+        (confirmation_stored_at(b), b.id.as_str()).cmp(&(confirmation_stored_at(a), a.id.as_str()))
+    });
+    rows
+}
+
+fn confirmation_read_limit(
+    r: &Request,
+    state: &mut State,
+) -> Result<(String, String, String), Response> {
+    let (session, account, email) = confirmation_account(r, state)?;
+    let limit = state.options.confirmation_reads;
+    if let Some(refused) = per_sign_in(
+        &mut state.confirmation_reads,
+        &session,
+        limit,
+        CONFIRMATION_READS_WINDOW,
+    ) {
+        return Err(refused);
+    }
+    Ok((session, account, email.to_owned()))
+}
+
+/// `GET /api/bir-confirmations`: 50 a page, newest `(stored_at, id)` first. A cursor names the last
+/// row of the page before it; only the tuple strictly before it continues the descending walk.
+fn bir_confirmations(r: &Request, state: &mut State, query: &HashMap<String, String>) -> Response {
+    let (_, account, email) = match confirmation_read_limit(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    let cursor = match query.get("cursor") {
+        Some(cursor) => match parse_confirmation_cursor(cursor) {
+            Some(cursor) => Some(cursor),
+            None => return confirmation_bad_cursor(),
+        },
+        None => None,
+    };
+    let mut rows = visible_confirmations(state, &account, &email);
+    if let Some((seconds, id)) = cursor {
+        rows.retain(|row| {
+            confirmation_stored_at(row) < seconds
+                || (confirmation_stored_at(row) == seconds && row.id.as_str() < id.as_str())
+        });
+    }
+    let more = rows.len() > CONFIRMATION_PAGE;
+    rows.truncate(CONFIRMATION_PAGE);
+    let next_cursor = if more {
+        rows.last().map(|row| confirmation_cursor(row))
+    } else {
+        None
+    };
+    let confirmations: Vec<Value> = rows
+        .into_iter()
+        .map(|row| confirmation_json(row, &email))
+        .collect();
+    json_response(
+        200,
+        json!({"confirmations": confirmations, "next_cursor": next_cursor}),
+    )
+}
+
+fn confirmation_row<'a>(
+    state: &'a State,
+    account: &str,
+    email: &str,
+    id: &str,
+) -> Option<&'a BirConfirmation> {
+    let id = Uuid::parse_str(id).ok()?.to_string();
+    state
+        .confirmations
+        .iter()
+        .find(|row| row.id == id && confirmation_visible(state, row, account, email))
+}
+
+/// `GET /api/bir-confirmations/{id}`: a malformed id, another account's row and a row TIN_MAIL
+/// does not show are the same 404.
+fn bir_confirmation(r: &Request, state: &mut State, id: &str) -> Response {
+    let (_, account, email) = match confirmation_read_limit(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    let Some(row) = confirmation_row(state, &account, &email, id) else {
+        return confirmation_not_found();
+    };
+    json_response(200, json!({"confirmation": confirmation_json(row, &email)}))
+}
+
+/// `GET /api/bir-confirmations/{id}/raw`: exact stored bytes, at most the protocol cap.
+fn bir_confirmation_raw(r: &Request, state: &mut State, id: &str) -> Response {
+    let (_, account, email) = match confirmation_read_limit(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    let Some(row) = confirmation_row(state, &account, &email, id) else {
+        return confirmation_not_found();
+    };
+    bytes_response(200, "message/rfc822", row.raw.clone())
+}
+
+fn json_i64(value: &Value, key: &str) -> Option<i64> {
+    value.get(key).and_then(Value::as_i64)
+}
+
+fn json_text(value: &Value, key: &str) -> Option<String> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+fn lab_error(message: &str) -> Response {
+    api_error(400, "bad_request", message)
+}
+
+/// `POST /lab/bir-confirmations`, loopback only and never part of the account protocol: put one
+/// already-received mail into the mock. This is how an e2e proof reaches the real feed read without
+/// implementing a relay that can send mail into Buwiz.
+fn lab_insert_confirmation(r: &Request, state: &mut State, value: &Value) -> Response {
+    if !r.peer.is_loopback() {
+        return api_error(404, "not_found", "no such endpoint");
+    }
+    let Some(email) = json_text(value, "account_email") else {
+        return lab_error("account_email is required");
+    };
+    let Some(user) = state
+        .users
+        .values()
+        .find(|user| user.email.eq_ignore_ascii_case(&email))
+        .cloned()
+    else {
+        return lab_error("the account has not signed in to this mock");
+    };
+    let Some(tin) = json_text(value, "tin") else {
+        return lab_error("tin is required");
+    };
+    let Some((root, branch)) = parse_combined_tin(&tin) else {
+        return lab_error("tin is malformed");
+    };
+    let claim_id = match state
+        .claims
+        .iter()
+        .find(|claim| claim.account == user.id && claim.root == root && claim.branch == branch)
+    {
+        Some(claim) => claim.id.clone(),
+        // The lab fixture stages the server state a real confirmation presupposes: an approved
+        // account TIN row. This loopback-only test state is never a protocol mutation endpoint.
+        None => {
+            let name =
+                json_text(value, "registered_name").unwrap_or_else(|| "FIXTURE TAXPAYER".into());
+            upsert_claim(
+                state,
+                &user.email,
+                &format!("{root}{branch}"),
+                &name,
+                TinState::Approved,
+            )
+        }
+    };
+    let Some(raw_base64) = json_text(value, "raw_base64") else {
+        return lab_error("raw_base64 is required");
+    };
+    let Some(raw) = decode_b64(&raw_base64) else {
+        return lab_error("raw_base64 is not standard base64");
+    };
+    if raw.len() > RAW_CONFIRMATION_LIMIT {
+        return lab_error("the raw confirmation is over the protocol cap");
+    }
+    let id = match json_text(value, "id") {
+        Some(id) => match Uuid::parse_str(&id) {
+            Ok(id) => id.to_string(),
+            Err(_) => return lab_error("id is not a UUID"),
+        },
+        None => Uuid::new_v4().to_string(),
+    };
+    if state.confirmations.iter().any(|row| row.id == id) {
+        return api_error(
+            409,
+            "conflict",
+            "a confirmation with this id already exists",
+        );
+    }
+    let now = unix_now();
+    let now_micros = now.saturating_mul(1_000_000);
+    let stored_at_micros = json_i64(value, "stored_at_micros")
+        .or_else(|| json_i64(value, "stored_at").map(|seconds| seconds.saturating_mul(1_000_000)))
+        .unwrap_or(now_micros);
+    let ticket = json_text(value, "ticket");
+    let row = BirConfirmation {
+        id,
+        account: user.id,
+        profile_id: claim_id,
+        root,
+        branch,
+        file_name: json_text(value, "file_name"),
+        form_type: json_text(value, "form_type"),
+        period: json_text(value, "period"),
+        bir_received_at: json_i64(value, "bir_received_at"),
+        received_at: json_i64(value, "received_at")
+            .unwrap_or_else(|| stored_at_micros.div_euclid(1_000_000)),
+        stored_at_micros,
+        ticket_account_email: ticket.as_ref().map(|_| {
+            json_text(value, "ticket_account_email").unwrap_or_else(|| user.email.clone())
+        }),
+        ticket,
+        raw,
+    };
+    state.confirmations.push(row.clone());
+    json_response(
+        201,
+        json!({"confirmation": confirmation_json(&row, &user.email)}),
+    )
+}
+
 /// The account site the rows link to: the option's, else this mock's own address.
 fn account_origin(r: &Request, state: &State) -> String {
     state.options.account_origin.clone().unwrap_or_else(|| {
@@ -2063,6 +2482,11 @@ fn listed_row(
     });
     if full {
         row["tin"] = json!(dashed_tin(&claim.root, &claim.branch));
+        if matches!(claim.state, TinState::Approved | TinState::Paused)
+            && !TEST_ROOTS.contains(&claim.root.as_str())
+        {
+            row["confirmation_email"] = json!(format!("{}@buwiz.com", claim.root));
+        }
     }
     if TEST_ROOTS.contains(&claim.root.as_str()) {
         row["test_only"] = json!(true);
@@ -2616,6 +3040,7 @@ fn delete_profile(r: &Request, state: &mut State, id: &str) -> Response {
         status: 204,
         kind: "application/json",
         body: String::new(),
+        body_bytes: None,
         headers: vec![],
     }
 }
@@ -3538,6 +3963,7 @@ mod tests {
                 json!({"retry_after": 42}),
             )
             .wire();
+            let raw = String::from_utf8(raw).unwrap();
             assert!(raw.contains("retry-after: 42\r\n"), "{raw}");
         })
         .await
@@ -5078,6 +5504,286 @@ mod tests {
                 .find(|(_, tin, _, _)| tin == "000-123-455-00000")
                 .expect("the created row");
             assert_eq!(row.2, "ORIGINAL NAME");
+        }
+
+        async fn insert_confirmation(url: &str, body: Value) -> Value {
+            let response = reqwest::Client::new()
+                .post(format!("{url}/lab/bir-confirmations"))
+                .json(&body)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 201);
+            response.json().await.unwrap()
+        }
+
+        /// The final feed contract: 50 a page in `(stored_at, id)` order, an opaque cursor, exact
+        /// bad-request cursors, the Buwiz address on the TIN row, and no-store answers.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn the_confirmation_feed_pages_newest_first_and_checks_the_cursor() {
+            let server = server(MockOptions::default()).await;
+            let token = server.app_token(EMAIL);
+            server.add_tin(EMAIL, "123456788", TinState::Approved);
+            let raw_mail =
+                data_encoding::BASE64.encode(b"Subject: BIR confirmation\r\n\r\nreceived");
+            for index in 0..51 {
+                insert_confirmation(
+                    &server.url(),
+                    json!({
+                        "account_email": EMAIL,
+                        "tin": "12345678800000",
+                        "raw_base64": raw_mail,
+                        "stored_at": 1_767_000_000_i64 + index,
+                        "received_at": 1_767_000_000_i64,
+                        "form_type": "2551Q",
+                        "period": "2026Q1"
+                    }),
+                )
+                .await;
+            }
+            let client = reqwest::Client::new();
+            let first = client
+                .get(format!("{}/api/bir-confirmations", server.url()))
+                .bearer_auth(&token)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(first.status(), 200);
+            assert_eq!(first.headers()["cache-control"], "no-store");
+            let first: Value = first.json().await.unwrap();
+            let rows = first["confirmations"].as_array().unwrap();
+            assert_eq!(rows.len(), CONFIRMATION_PAGE);
+            assert_eq!(rows[0]["stored_at"], 1_767_000_050_i64);
+            let times: Vec<i64> = rows
+                .iter()
+                .map(|row| row["stored_at"].as_i64().unwrap())
+                .collect();
+            assert!(times.windows(2).all(|pair| pair[0] > pair[1]), "{times:?}");
+            assert!(first["next_cursor"].as_str().is_some(), "{first}");
+            let second = client
+                .get(format!(
+                    "{}/api/bir-confirmations?cursor={}",
+                    server.url(),
+                    urlencoding::encode(first["next_cursor"].as_str().unwrap())
+                ))
+                .bearer_auth(&token)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(second.status(), 200);
+            let second: Value = second.json().await.unwrap();
+            assert_eq!(second["confirmations"].as_array().unwrap().len(), 1);
+            assert!(second["next_cursor"].is_null(), "{second}");
+
+            for cursor in [
+                "not-a-cursor".to_owned(),
+                data_encoding::BASE64
+                    .encode(b"9223372036854775807:018c2f7e-0000-7000-8000-000000000000"),
+                // 10000-01-01: numeric, but outside the server's clock range.
+                data_encoding::BASE64.encode(b"253402300800:018c2f7e-0000-7000-8000-000000000000"),
+            ] {
+                let (status, _, answer) = raw(
+                    reqwest::Method::GET,
+                    &format!(
+                        "{}/api/bir-confirmations?cursor={}",
+                        server.url(),
+                        urlencoding::encode(&cursor)
+                    ),
+                    &token,
+                    None,
+                )
+                .await;
+                assert_eq!(status, 400, "{answer}");
+                assert_eq!(answer["error"]["code"], "bad_request");
+            }
+
+            let (_, _, tins) = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/tax-profiles?include=all,details", server.url()),
+                &token,
+                None,
+            )
+            .await;
+            let row = tins["profiles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["tin"] == "123-456-788-00000")
+                .unwrap();
+            assert_eq!(row["confirmation_email"], "123456788@buwiz.com", "{row}");
+        }
+
+        /// Item and raw reads expose the ticket only to the account it was issued to, return exact
+        /// raw bytes, stay listed while the TIN row is paused, disappear when TIN_MAIL holds the
+        /// account back, and share the 120-read limit.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn confirmation_item_raw_visibility_and_rate_limit_follow_the_contract() {
+            let server = server(MockOptions::default()).await;
+            let token = server.app_token(EMAIL);
+            let other_token = server.app_token("other@example.test");
+            server.add_tin(EMAIL, "123456788", TinState::Approved);
+            let exact_raw = [
+                b"Subject: BIR confirmation\r\n\r\n".as_slice(),
+                &[0xff, 0, 1],
+            ]
+            .concat();
+            let inserted = insert_confirmation(
+                &server.url(),
+                json!({
+                    "account_email": EMAIL,
+                    "tin": "12345678800000",
+                    "raw_base64": data_encoding::BASE64.encode(&exact_raw),
+                    "ticket": "ticket-jti",
+                    "ticket_account_email": "sharer@example.test",
+                    "bir_received_at": 1_767_000_000_i64,
+                }),
+            )
+            .await;
+            let id = inserted["confirmation"]["id"].as_str().unwrap().to_owned();
+            assert_eq!(inserted["confirmation"]["ticket"], Value::Null);
+            assert_eq!(inserted["confirmation"]["sent_through_share"], true);
+
+            let (status, _, item) = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/bir-confirmations/{id}", server.url()),
+                &token,
+                None,
+            )
+            .await;
+            assert_eq!(status, 200, "{item}");
+            assert_eq!(item["confirmation"]["sent_through_share"], true);
+            let client = reqwest::Client::new();
+            let raw_answer = client
+                .get(format!("{}/api/bir-confirmations/{id}/raw", server.url()))
+                .bearer_auth(&token)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(raw_answer.status(), 200);
+            assert_eq!(raw_answer.headers()["content-type"], "message/rfc822");
+            assert_eq!(raw_answer.headers()["cache-control"], "no-store");
+            assert_eq!(
+                raw_answer.bytes().await.unwrap().as_ref(),
+                exact_raw.as_slice()
+            );
+
+            for path in [
+                format!("/api/bir-confirmations/{id}"),
+                format!("/api/bir-confirmations/{id}/raw"),
+            ] {
+                let (status, _, _) = raw(
+                    reqwest::Method::GET,
+                    &format!("{}{path}", server.url()),
+                    &other_token,
+                    None,
+                )
+                .await;
+                assert_eq!(status, 404);
+            }
+
+            server
+                .state
+                .lock()
+                .unwrap()
+                .claims
+                .iter_mut()
+                .find(|claim| claim.root == "123456788" && claim.branch == "00000")
+                .unwrap()
+                .state = TinState::Paused;
+            let (status, _, feed) = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/bir-confirmations", server.url()),
+                &token,
+                None,
+            )
+            .await;
+            assert_eq!(status, 200);
+            assert_eq!(feed["confirmations"].as_array().unwrap().len(), 1);
+            let (status, _, _) = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/bir-confirmations/{id}", server.url()),
+                &token,
+                None,
+            )
+            .await;
+            assert_eq!(status, 200);
+            let (_, _, tins) = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/tax-profiles?include=all,details", server.url()),
+                &token,
+                None,
+            )
+            .await;
+            let row = tins["profiles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["tin"] == "123-456-788-00000")
+                .unwrap();
+            assert_eq!(row["confirmation_email"], "123456788@buwiz.com", "{row}");
+
+            let held = mock(MockOptions {
+                tin_mail: false,
+                ..MockOptions::default()
+            })
+            .await;
+            let held_token = held.app_token(EMAIL);
+            held.add_tin(EMAIL, "123456788", TinState::Approved);
+            let inserted = insert_confirmation(
+                &held.url(),
+                json!({
+                    "account_email": EMAIL,
+                    "tin": "12345678800000",
+                    "raw_base64": data_encoding::BASE64.encode(b"Subject: held"),
+                }),
+            )
+            .await;
+            let held_id = inserted["confirmation"]["id"].as_str().unwrap();
+            let (status, _, feed) = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/bir-confirmations", held.url()),
+                &held_token,
+                None,
+            )
+            .await;
+            assert_eq!(status, 200);
+            assert_eq!(feed["confirmations"].as_array().unwrap().len(), 0);
+            for suffix in ["", "/raw"] {
+                let (status, _, _) = raw(
+                    reqwest::Method::GET,
+                    &format!("{}/api/bir-confirmations/{held_id}{suffix}", held.url()),
+                    &held_token,
+                    None,
+                )
+                .await;
+                assert_eq!(status, 404);
+            }
+
+            let limited = mock(MockOptions {
+                confirmation_reads: 1,
+                ..MockOptions::default()
+            })
+            .await;
+            let limited_token = limited.app_token(EMAIL);
+            limited.add_tin(EMAIL, "123456788", TinState::Approved);
+            let (status, _, _) = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/bir-confirmations", limited.url()),
+                &limited_token,
+                None,
+            )
+            .await;
+            assert_eq!(status, 200);
+            let (status, retry_after, answer) = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/bir-confirmations", limited.url()),
+                &limited_token,
+                None,
+            )
+            .await;
+            assert_eq!(status, 429, "{answer}");
+            assert_eq!(answer["error"]["code"], "rate_limited");
+            assert!(retry_after.unwrap().parse::<u64>().unwrap() <= 600);
         }
 
         /// Past 10 adds a sign-in is refused `429 rate_limited` with `Retry-After`, whatever came of the tries.

@@ -747,6 +747,142 @@
       "verified": true,
       "required": [],
       "args": {}
+    },
+    {
+      "name": "test.stage_sent_return",
+      "kind": "invoke",
+      "description": "Test-environment feed fixture: queue the named valid 2551Q and finish it as a non-dry-run relay send whose filename carries the return TIN root at buwiz.com. Uses the worker claim and compare-and-swap database path, performs no network send, and is refused outside the test environment.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": false,
+      "verified": true,
+      "required": [
+        "ticket",
+        "tin",
+        "year",
+        "quarter"
+      ],
+      "args": {
+        "ticket": {
+          "type": "string",
+          "required": true
+        },
+        "tin": {
+          "type": "string",
+          "required": true
+        },
+        "year": {
+          "type": "string",
+          "required": true
+        },
+        "quarter": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "keywords": [
+        "test",
+        "sent",
+        "relay",
+        "confirmation"
+      ]
+    },
+    {
+      "name": "test.insert_account_confirmation",
+      "kind": "invoke",
+      "description": "Test-environment mock fixture: insert one already-received BIR confirmation through the loopback mock account server lab endpoint. The real feed read, matching, confirmation and raw open run after it. Refused outside the test environment and for a non-loopback server.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": false,
+      "verified": true,
+      "required": [
+        "account_email",
+        "tin"
+      ],
+      "args": {
+        "account_email": {
+          "type": "string",
+          "required": true
+        },
+        "tin": {
+          "type": "string",
+          "required": true
+        },
+        "raw_text": {
+          "type": "string",
+          "required": false
+        },
+        "id": {
+          "type": "string",
+          "required": false
+        },
+        "file_name": {
+          "type": "string",
+          "required": false
+        },
+        "form_type": {
+          "type": "string",
+          "required": false
+        },
+        "period": {
+          "type": "string",
+          "required": false
+        },
+        "ticket": {
+          "type": "string",
+          "required": false
+        },
+        "ticket_account_email": {
+          "type": "string",
+          "required": false
+        },
+        "bir_received_at": {
+          "type": "number",
+          "required": false
+        },
+        "received_at": {
+          "type": "number",
+          "required": false
+        },
+        "stored_at": {
+          "type": "number",
+          "required": false
+        },
+        "stored_at_micros": {
+          "type": "number",
+          "required": false
+        },
+        "registered_name": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "keywords": [
+        "test",
+        "mock",
+        "confirmation",
+        "feed"
+      ]
+    },
+    {
+      "name": "test.sync_account_confirmations",
+      "kind": "invoke",
+      "description": "Test-environment trigger for the production manual account-confirmation sync: the real feed read, exact-ticket match and confirmation writes without waiting for the scheduler backoff. Refused outside the test environment.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {},
+      "keywords": [
+        "test",
+        "confirmation",
+        "feed",
+        "sync"
+      ]
     }
   ]
 }
