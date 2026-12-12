@@ -32,7 +32,6 @@
     {
       "name": "sheet-1706",
       "file": "canvas-1706-sheet.json",
-      "macos": "canvas-1706-sheet-macos-web.json",
       "required": true
     }
   ]

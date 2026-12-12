@@ -2,27 +2,29 @@ driver: gpui-agent-cli 0.5.0
 
 run date (Manila): 2026-12-12
 
-# #1206 — macOS 100% page pairs proof
+# #1206 — macOS print-preview pairs
 
-- BEFORE: `91a317349fd00dead106a394676b11a7fd299ad9` (the web sheet at the branch's base, recipes copied in untracked and removed after)
+- BEFORE: `91a317349fd00dead106a394676b11a7fd299ad9` (the web sheet at the branch's base)
 - AFTER: `14d00c323aa9e1a926e9646b6101e1ca740360c6` (feat/canvas-1706)
 
-## Suite results (just e2e macos)
+## Suite results (just e2e macos, after lane at the AFTER commit)
 
 - `canvas-1706-suite`: 4/4 pass
 - `p718-suite`: 2/2 pass
 
-## 100% page pairs
+## Pairs in this folder
 
-- `pair-100-p1.png`
-- `pair-100-p2.png`
-- `pair-1706-100-p1.png`
-- `pair-1706-fit.png`
-- `pair-fit.png`
+- `pair-fit.png` — fit-to-window, web sheet left, canvas right
+- `pair-100-p1.png` — page 1 at 100%, web sheet left, canvas right
 
-Web view left, canvas right, same scale, one pair per region the Linux folder pairs. The before lane's web
-sheet is not a semantic scroller on macOS (a targeted scroll step is refused with "not scrollable"), so the
-macOS before variant moves it with the same scroll op the Linux/Windows recipes use, delivered at the sheet's
-center point — gpui-agent only, no OS input. Every page of the sheet appears in a 100% pair.
+`pair-1706-fit.png` and `pair-1706-100-p1.png` are the earlier single-region pairs kept for reference.
+
+## Why there is no page-2 pair on macOS
+
+The macOS web sheet is a WKWebView whose node carries no scroll flag, so the pinned driver's targeted
+scroll is refused, and the only remaining movement the driver offers is fixed-coordinate input, which the
+conductor ruled out. The macOS before-suite variant and its suite key were removed with the page-2 shots
+taken through it. Every page appears in a 100% pair on Linux (top level) and Windows; the macOS after-lane
+pictures for every page (`after-fit.png`, `after-100-p1.png`, `after-100-p2.png`) are in this folder.
 
 run date (Manila): 2026-12-12
