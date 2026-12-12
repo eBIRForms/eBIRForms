@@ -49,27 +49,25 @@ fn generate_canvas_forms(manifest_dir: &Path) {
     let dir = manifest_dir.join("canvas-forms");
     println!("cargo:rerun-if-changed=canvas_forms_validate.rs");
     println!("cargo:rerun-if-changed=canvas-forms");
-    let entries =
-        std::fs::read_dir(&dir).unwrap_or_else(|err| panic!("reading {}: {err}", dir.display()));
+    let entries = std::fs::read_dir(&dir).expect("reading nsh/canvas-forms");
     let mut raw_names = Vec::new();
     for entry in entries {
-        let entry = entry.unwrap_or_else(|err| panic!("reading entry in {}: {err}", dir.display()));
-        let name = entry
+        let entry = entry.expect("reading an entry in nsh/canvas-forms");
+        let file = entry
             .file_name()
             .into_string()
             .unwrap_or_else(|raw| panic!("non-UTF-8 entry in {}: {:?}", dir.display(), raw));
-        if name.starts_with('.') {
+        if file.starts_with('.') {
             continue;
         }
         let path = entry.path();
         if !path.is_file() {
             panic!("{} must be a regular file", path.display());
         }
-        println!("cargo:rerun-if-changed=canvas-forms/{name}");
-        raw_names.push(name);
+        println!("cargo:rerun-if-changed=canvas-forms/{file}");
+        raw_names.push(file);
     }
-    let forms = validate_canvas_form_names(&raw_names)
-        .unwrap_or_else(|err| panic!("invalid {}: {err}", dir.display()));
+    let forms = validate_canvas_form_names(&raw_names).expect("invalid nsh/canvas-forms");
     let out_dir = std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR");
     let out_path = Path::new(&out_dir).join("canvas_forms.rs");
     let mut body = String::from(
@@ -80,6 +78,5 @@ fn generate_canvas_forms(manifest_dir: &Path) {
         body.push_str(&format!("    {form:?},\n"));
     }
     body.push_str("];\n");
-    std::fs::write(&out_path, body)
-        .unwrap_or_else(|err| panic!("writing {}: {err}", out_path.display()));
+    std::fs::write(&out_path, body).expect("writing the generated canvas form list");
 }
