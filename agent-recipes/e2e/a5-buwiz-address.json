@@ -13,7 +13,8 @@
   "mock-tin-mail"
  ],
  "params": {
-  "year": "2026"
+  "year": "2026",
+  "name": "AlphaServices"
  },
  "recipes": [
   {
