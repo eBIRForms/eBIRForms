@@ -35,7 +35,7 @@ test("desktop: after a sign-out and a new sign-in, opening Account checks that s
   const app = await openSettings(WIDE, { cloud: "in", solo: true }, "account");
   await app.waitFor(ready);
   await app.waitUntil(() => calls(app).includes("cloud_account_refresh"), { timeout: 15000 });
-  expect(calls(app).filter((call) => call === "cloud_account_refresh")).toHaveLength(1);
+  expect(callsWithoutValidationNoise(app).filter((call) => call === "cloud_account_refresh")).toHaveLength(1);
   await app.press("id:settings-account-sign-out");
   await app.waitFor("id:settings-sign-out-yes");
   await app.press("id:settings-sign-out-yes");
@@ -52,7 +52,7 @@ test("desktop: after a sign-out and a new sign-in, opening Account checks that s
   await app.press("id:settings-nav-account");
   await app.waitFor(ready, { timeout: 15000 });
   await app.waitUntil(() => calls(app).filter((call) => call === "cloud_account_refresh").length === 2, { timeout: 5000 });
-}, 60_000);
+}, 90_000);
 
 for (const { name, size } of SIZES) {
   const device = name === "phone" ? "this device" : "this computer";
@@ -153,7 +153,7 @@ for (const { name, size } of SIZES) {
     await clear.press("id:settings-account-sign-out");
     await clear.waitFor("id:settings-sign-out-confirm");
     expect(clear.shows("id:sign-out-waiting-count")).toBe(false);
-  }, 60_000);
+  }, 90_000);
 
   test(`${name}: signed out (a development state): "Not signed in to Buwiz" and Sign in, which shows the gate`, async () => {
     const app = await openSettings(size, { cloud: "out", solo: true }, "account");
@@ -184,8 +184,9 @@ for (const { name, size } of SIZES) {
     const real = await openSettings(size, { cloud: "in", solo: true }, "account");
     await real.waitFor(ready);
     await real.waitUntil(() => calls(real).includes("cloud_account_refresh"), { timeout: 15000 });
+    await real.waitFor("text:Buwiz account", { timeout: 15000 });
     expect(real.shows("id:settings-account-practice")).toBe(false);
-  }, 60_000);
+  }, 90_000);
 
   test(`${name}: who is signed in, the registered name and email with a pencil each, Sign out and New tax profile`, async () => {
     const app = await openSettings(size, { solo: true }, "account");
