@@ -2,7 +2,7 @@
  "v": 1,
  "description": "Receipt authenticity visible proof on Linux: a dry-run 2551Q send first shows the ordinary test-send state, then a test-only unverified receipt is stored through the data plane and Filings shows Receipt not verified with the plain reason. Uses only mock or bypassed test accounts, invented data, dry-run mode and a scratch database.",
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "E2E SMOKE TAXPAYER",
   "address": "1 TEST ST",
   "zip": "1000",
@@ -12,7 +12,7 @@
   "prior": "500.25",
   "amount": "1234.56",
   "amount_shown": "1,234.56",
-  "tin_root": "111111114",
+  "tin_root": "123456788",
   "year": "2026",
   "bstart": "01/01/2020"
  },

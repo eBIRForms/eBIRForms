@@ -2,7 +2,7 @@
  "v": 1,
  "description": "iPhone #988 switcher-privacy setup for the RDO picker state. The recipe drives the app only as far as the visible precondition: an invented new-taxpayer form underneath an open RDO sheet. The app-switcher photograph itself is taken with the Simulator menu and simctl because the pinned iOS host does not expose system.background/system.foreground (hexuria/nsh-gpui-agent#52).",
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "E2E SMOKE TAXPAYER",
   "address": "1 TEST ST",
   "zip": "1000",
@@ -12,7 +12,7 @@
   "prior": "500.25",
   "amount": "1234.56",
   "amount_shown": "1,234.56",
-  "tin_root": "111111114",
+  "tin_root": "123456788",
   "year": "2026",
   "bstart": "01/01/2020"
  },

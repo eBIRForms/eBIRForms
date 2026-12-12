@@ -2029,6 +2029,53 @@ const INVOKES: &[Invoke] = &[
         }));
         Ok(DispatchResult::json(json!({"queued": true})))
     }),
+    invoke("sharing.test_state", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("sharing.test_state exists only in the test environment".into());
+        }
+        let tin = args
+            .get("tin")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("sharing.test_state requires args.tin")?;
+        let state = args
+            .get("state")
+            .and_then(Value::as_str)
+            .filter(|text| {
+                matches!(
+                    *text,
+                    "none" | "asked" | "declined" | "view" | "full" | "held" | "ended" | "limited"
+                )
+            })
+            .ok_or("sharing.test_state requires args.state")?;
+        session.commands.push(json!({
+            "op": "sharing_state",
+            "tin": tin,
+            "state": state,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
+    invoke("sharing.test_ask", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("sharing.test_ask exists only in the test environment".into());
+        }
+        let tin = args
+            .get("tin")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("sharing.test_ask requires args.tin")?;
+        let email = args
+            .get("email")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("sharing.test_ask requires args.email")?;
+        session.commands.push(json!({
+            "op": "sharing_ask",
+            "tin": tin,
+            "email": email,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
     invoke("test.pause_submission", |_, _| {
         if !bir_core::db::test_environment() {
             return Err("test.pause_submission exists only in the test environment".into());
@@ -2904,6 +2951,8 @@ mod tests {
             "verification.test_state",
             &["profile_id", "state", "message"],
         ),
+        ("sharing.test_state", &["tin", "state"]),
+        ("sharing.test_ask", &["tin", "email"]),
         ("test.pause_submission", &[]),
         ("test.restore_hold", &["hold", "claimed", "started"]),
         (

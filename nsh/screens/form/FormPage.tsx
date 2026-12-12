@@ -22,6 +22,7 @@
 import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
+import { isoDate } from "../../lib/dates";
 import type { SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
 import {
@@ -111,6 +112,63 @@ function sameSend(a: SendState | null, b: SendState | null): boolean {
 
 function sendKey(send: SendState | null | undefined): string {
   return send ? [send.stage, send.line, send.code, send.next_try_at, send.can_resolve].join("\u001f") : "none";
+}
+
+function tinBlockedCopy(row: { state: string; share: string; share_note: string | null; ask_again_at: number | null }): { title: string; text: string | null; shared: boolean } {
+  if (row.share === "view") {
+    return {
+      title: "You can't file for this TIN",
+      text: row.share_note ?? "You can view this TIN, but the owner did not allow filing for it.",
+      shared: true,
+    };
+  }
+  if (row.share === "held") {
+    return {
+      title: "You can't file for this TIN right now",
+      text: row.share_note ?? "Sending for this TIN is not available right now. Try again later.",
+      shared: true,
+    };
+  }
+  if (row.share === "ended") {
+    return {
+      title: "You can't file for this TIN",
+      text: row.share_note ?? "Sharing of this TIN with your account has ended.",
+      shared: true,
+    };
+  }
+  if (row.share === "can_ask") {
+    return {
+      title: "Verified by another account",
+      text: "Another Buwiz account verified this TIN. You can still prepare and print. To send returns, ask its owner.",
+      shared: false,
+    };
+  }
+  if (row.share === "asked") {
+    return {
+      title: "Asked to file",
+      text: "Waiting for the owner's answer.",
+      shared: false,
+    };
+  }
+  if (row.share === "declined") {
+    return {
+      title: "The owner declined",
+      text: row.ask_again_at ? `You can ask again on ${isoDate(new Date(row.ask_again_at * 1000))}.` : "You can ask again later.",
+      shared: false,
+    };
+  }
+  if (row.state === "activated") {
+    return {
+      title: "You can't file for this TIN right now",
+      text: null,
+      shared: false,
+    };
+  }
+  return {
+    title: row.state === "pending" ? "This TIN is waiting to be verified" : row.state === "fix" ? "This TIN needs a step on your account" : "This TIN is not activated",
+    text: null,
+    shared: false,
+  };
 }
 
 export function FormPage(props: FormPageProps) {
@@ -1037,14 +1095,14 @@ function Dialogs(props: { s: FormSession }) {
         <If when={blocked()}>
           {(row) => (
             <View class="gap-3 p-5">
-              <Text variant="title">{row().state === "pending" ? "This TIN is waiting to be verified" : row().state === "fix" ? "This TIN needs a step on your account" : "This TIN is not activated"}</Text>
-              <If when={row().message}>
-                <Text testID="tin-blocked-message" variant="control">{row().message}</Text>
+              <Text testID="tin-blocked-title" variant="title">{tinBlockedCopy(row()).title}</Text>
+              <If when={tinBlockedCopy(row()).text ?? row().message}>
+                <Text testID="tin-blocked-message" variant="control">{tinBlockedCopy(row()).text ?? row().message}</Text>
               </If>
               <If when={row().test_only}>
                 <Text variant="meta" tone="fg2">A test TIN sends nothing to the BIR.</Text>
               </If>
-              <If when={row().state === "fix" && row().action_url}>
+              <If when={!tinBlockedCopy(row()).shared && row().state === "fix" && row().action_url}>
                 <AppButton
                   testID="tin-blocked-action"
                   variant="primary"
@@ -1066,14 +1124,14 @@ function Dialogs(props: { s: FormSession }) {
         <If when={blocked()}>
           {(row) => (
             <View class="gap-3">
-              <Text variant="title">{row().state === "pending" ? "This TIN is waiting to be verified" : row().state === "fix" ? "This TIN needs a step on your account" : "This TIN is not activated"}</Text>
-              <If when={row().message}>
-                <Text testID="tin-blocked-message" variant="control">{row().message}</Text>
+              <Text testID="tin-blocked-title" variant="title">{tinBlockedCopy(row()).title}</Text>
+              <If when={tinBlockedCopy(row()).text ?? row().message}>
+                <Text testID="tin-blocked-message" variant="control">{tinBlockedCopy(row()).text ?? row().message}</Text>
               </If>
               <If when={row().test_only}>
                 <Text variant="meta" tone="fg2">A test TIN sends nothing to the BIR.</Text>
               </If>
-              <If when={row().state === "fix" && row().action_url}>
+              <If when={!tinBlockedCopy(row()).shared && row().state === "fix" && row().action_url}>
                 <AppButton
                   testID="tin-blocked-action"
                   variant="primary"
