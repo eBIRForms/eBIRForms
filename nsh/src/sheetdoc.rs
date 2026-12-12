@@ -1865,6 +1865,7 @@ mod tests {
         assert!(fields[1].wrap);
     }
 
+    #[test]
     fn parses_svg_path_rules_in_rl_layer() {
         let html = r##"<!doctype html><html><head><style>
 .sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
@@ -1877,6 +1878,8 @@ mod tests {
   <path d="M567.12 307.92C567.12 307.92 565.2 307.92 563.28 307.92Z" fill="#000000" stroke="#000000" stroke-width="0.72"/>
 </svg>
 </div></div></body></html>"##;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
         let page = &doc.sheets[0].pages[0];
         assert_eq!(page.rules.len(), 2);
         assert!(!page.rules[0].image);
@@ -1885,25 +1888,51 @@ mod tests {
         assert_eq!(page.rules[0].fill_rule, "evenodd");
         assert_eq!(page.rules[0].stroke, "");
         assert_eq!(page.rules[0].stroke_width, 0.0);
+
         assert_eq!(page.rules[1].stroke, "#000000");
         assert!((page.rules[1].stroke_width - 0.72).abs() < 1e-6);
+    }
+
+    #[test]
     fn a_rule_outside_any_page_is_reported_unread() {
+        let html = r##"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
+.page{width:612pt;height:936pt}
+.sheet>.page{transform:scale(0.8471);transform-origin:top left}
+</style></head><body>
 <div class="sheet"><div class="page"></div></div>
+<svg class="rl" viewBox="0 0 612 936">
   <rect x="10" y="20" width="30" height="40" fill="#000000"/>
   <path d="M0 0L10 10Z" fill="#000000"/>
+</svg>
 </body></html>"##;
+        let doc = parse(html);
         assert!(doc.unread.is_some(), "a rule outside any page must mark the document unread");
         assert!(
             doc.sheets[0].pages[0].rules.is_empty(),
             "a rule outside any page must not be drawn on page 1"
         );
+    }
+
+    #[test]
     fn absolute_left_right_split_spans_do_not_overlap() {
+        let html = r##"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
+.page{width:612pt;height:936pt}
+.sheet>.page{transform:scale(0.8471);transform-origin:top left}
 .c{position:absolute}
 .fi{position:absolute;inset:0;font-family:Arimo,sans-serif;font-size:8pt;color:#000000}
+</style></head><body>
+<div class="sheet"><div class="page">
   <div class="c" id="p1c10" style="left:250pt;top:300pt;width:134pt;height:14pt">
     <span class="fi fs" style="position:absolute;top:0.75pt;bottom:0.75pt;left:1pt;right:26pt;text-align:right;padding-right:1pt">12,345,678</span>
     <span class="fi fs" style="position:absolute;top:0.75pt;bottom:0.75pt;left:108pt;right:1pt;text-align:left;padding-left:1pt">90</span>
   </div>
+</div></div></body></html>"##;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let fields = &doc.sheets[0].pages[0].fields;
+        assert_eq!(fields.len(), 2);
         let peso = &fields[0];
         let cents = &fields[1];
         assert_eq!(peso.text, "12,345,678");
@@ -1918,7 +1947,28 @@ mod tests {
         assert!((cents.w - 24.0).abs() < 0.01, "cents.w={}", cents.w);
         assert!(peso.x + peso.w < cents.x, "peso and cents boxes must not overlap");
         assert!((peso.h - 12.5).abs() < 0.01, "peso.h={} (14 - 0.75 - 0.75)", peso.h);
-}
-}
-}
+    }
+
+    #[test]
+    fn parses_2200m_whole_with_filled_values() {
+        let mut fields = std::collections::BTreeMap::new();
+        fields.insert("frm2200M:txtSheets".to_owned(), "4".to_owned());
+        fields.insert("frm2200M:txtSched1_PlaceOfRemoval1".to_owned(), "NORTHERN LUZON MINERAL ZONE".to_owned());
+        fields.insert("frm2200M:txtSched1_VOMRITaxableA1".to_owned(), "2345678.90".to_owned());
+        fields.insert("frm2200M:txtSched1_VOMRIExemptB1".to_owned(), "1111111.01".to_owned());
+        let raw = bir_print::frozen_html::filled_document("2200m-2018", &fields)
+            .expect("filled 2200m-2018 document");
+        let html = bir_app_api::static_html::staticize(
+            &bir_app_api::print_sheet::prepare_html_for("2200m-2018", &raw, true),
+        );
+        let writers = bir_print::frozen_html::cell_writer_map("2200m-2018");
+        let doc = parse_with_writers(&html, &writers);
+        assert_eq!(doc.unread, None, "2200M must have no unread words");
+        assert_eq!(doc.sheets.len(), 2, "2200M has two printed pages");
+        assert!(doc.sheets.iter().all(|s| !s.flow), "2200M must have no flow sheets");
+        let place = doc.sheets[1].pages[0].fields.iter().find(|t| t.text.contains("NORTHERN"))
+            .expect("Place of Removal text on page 2");
+        assert!(place.text.contains('\n'), "expected two-line wrap in p2c23, got {:?}", place.text);
+        assert!(place.line_height > 0.0, "expected positive line_height on wrapped field");
+    }
 }

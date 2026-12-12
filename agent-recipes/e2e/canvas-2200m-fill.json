@@ -1,0 +1,194 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2200m-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "sheets",
+   "op": "type",
+   "target": "fp-frm2200M:txtPg1I3NoSheets",
+   "text": "4",
+   "key_delay_ms": 40,
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "go-part3",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "sheets"
+   ]
+  },
+  {
+   "id": "part3-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200M:txtPg1P3I17ABalCarriedOver",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part3"
+   ]
+  },
+  {
+   "id": "bal-over",
+   "op": "type",
+   "target": "fp-frm2200M:txtPg1P3I17ABalCarriedOver",
+   "text": "1234567.89",
+   "key_delay_ms": 25,
+   "needs": [
+    "part3-ready"
+   ]
+  },
+  {
+   "id": "cred-tax",
+   "op": "type",
+   "target": "fp-frm2200M:txtPg1P3I17BCredExciseTax",
+   "text": "234567.89",
+   "key_delay_ms": 25,
+   "needs": [
+    "bal-over"
+   ]
+  },
+  {
+   "id": "pmnt-today",
+   "op": "type",
+   "target": "fp-frm2200M:txtPg1P3I23ATaxPmntDposit",
+   "text": "345678.90",
+   "key_delay_ms": 25,
+   "needs": [
+    "cred-tax"
+   ]
+  },
+  {
+   "id": "go-sched1",
+   "op": "click",
+   "target": "fp-nav-5",
+   "needs": [
+    "pmnt-today"
+   ]
+  },
+  {
+   "id": "add-row1",
+   "op": "click",
+   "target": "fp-table-frm2200M:txtSched1_PlaceOfRemoval1-add",
+   "needs": [
+    "go-sched1"
+   ]
+  },
+  {
+   "id": "row1-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200M:txtSched1_PlaceOfRemoval1",
+   "timeout_ms": 10000,
+   "needs": [
+    "add-row1"
+   ]
+  },
+  {
+   "id": "place1",
+   "op": "type",
+   "target": "fp-frm2200M:txtSched1_PlaceOfRemoval1",
+   "text": "NORTHERN LUZON MINERAL ZONE",
+   "key_delay_ms": 20,
+   "needs": [
+    "row1-ready"
+   ]
+  },
+  {
+   "id": "taxable1",
+   "op": "type",
+   "target": "fp-frm2200M:txtSched1_VOMRITaxableA1",
+   "text": "23456.78",
+   "key_delay_ms": 25,
+   "needs": [
+    "place1"
+   ]
+  },
+  {
+   "id": "exempt1",
+   "op": "type",
+   "target": "fp-frm2200M:txtSched1_VOMRIExemptB1",
+   "text": "11111.01",
+   "key_delay_ms": 25,
+   "needs": [
+    "taxable1"
+   ]
+  },
+  {
+   "id": "done-row1",
+   "op": "click",
+   "target": "fp-table-frm2200M:txtSched1_PlaceOfRemoval1-done",
+   "needs": [
+    "exempt1"
+   ]
+  },
+  {
+   "id": "row1-closed",
+   "op": "wait",
+   "timeout_ms": 400,
+   "needs": [
+    "done-row1"
+   ]
+  },
+  {
+   "id": "add-row2",
+   "op": "click",
+   "target": "fp-table-frm2200M:txtSched1_PlaceOfRemoval1-add",
+   "needs": [
+    "row1-closed"
+   ]
+  },
+  {
+   "id": "row2-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200M:txtSched1_PlaceOfRemoval2",
+   "timeout_ms": 10000,
+   "needs": [
+    "add-row2"
+   ]
+  },
+  {
+   "id": "place2",
+   "op": "type",
+   "target": "fp-frm2200M:txtSched1_PlaceOfRemoval2",
+   "text": "CEBU QUARRY",
+   "key_delay_ms": 20,
+   "needs": [
+    "row2-ready"
+   ]
+  },
+  {
+   "id": "taxable2",
+   "op": "type",
+   "target": "fp-frm2200M:txtSched1_VOMRITaxableA2",
+   "text": "12345.67",
+   "key_delay_ms": 25,
+   "needs": [
+    "place2"
+   ]
+  },
+  {
+   "id": "done-row2",
+   "op": "click",
+   "target": "fp-table-frm2200M:txtSched1_PlaceOfRemoval1-done",
+   "needs": [
+    "taxable2"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 500,
+   "needs": [
+    "done-row2"
+   ]
+  }
+ ]
+}
