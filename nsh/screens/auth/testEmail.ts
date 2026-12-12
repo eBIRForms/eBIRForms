@@ -72,6 +72,9 @@ export function fakeEmail(
   /** The approved sign-in status for one typed address (fixtures with more than one account). */
   accountForEmail: (email: string) => CloudAccountStatus = () => signedIn,
 ): void {
+  // Every fake starts held whatever the context: a previous fixture's release must not leak into this one.
+  startReleased = false;
+  releaseStart = null;
   const life = p.expiresIn ?? 300;
   let address = "";
   let wrong = 0;
