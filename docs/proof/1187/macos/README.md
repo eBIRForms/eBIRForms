@@ -2,24 +2,27 @@ driver: gpui-agent-cli 0.5.0
 
 # #1187 — BIR Form 0605 print preview on the native canvas — macOS proof
 
-- **System**: macOS (Apple Silicon), `nsh 0.8.1+hexuria.1` at `719b986`, gpui-agent-cli 0.5.0
-- **BEFORE commit**: `2f2e92e6521bd78163478048d2d03804d5253be9` (HTML web-view preview)
-- **AFTER commit**: `75dd202ffc613fa31703074a759d6e748c053b4b` (`feat/canvas-0605`, native Canvas preview, merges the field-lines change of #1202)
+run date (Manila): 2026-12-12
+
+- **BEFORE commit**: `91a317349fd00dead106a394676b11a7fd299ad9` (HTML web-view preview)
+- **AFTER commit**: `5adeef22869652d8ca6e2fe1565f37750d9337ea` (native Canvas preview)
+- **macOS web-sheet movement**: the WKWebView's semantic `print-sheet` node is not marked scrollable, so the macOS BEFORE variant delivers the same scroll deltas as a point scroll over the sheet; no app control is scrolled for filling.
 
 ## Suite results (just e2e macos)
 
 | suite | app commit | result |
 |---|---|---|
-| `canvas-0605-before-suite` | `2f2e92e6` | 3/3 pass (setup, fill, sheet) |
-| `canvas-0605-suite` | `75dd202f` | 4/4 pass (setup, fill, sheet, guide) |
-| `p718-suite` | `75dd202f` | 2/2 pass |
-| `p716-suite` | `75dd202f` | 5/5 pass |
+| `canvas-0605-before-suite` | `91a31734` | 3/3 pass (setup-0605/fill-0605/sheet-0605) |
+| `canvas-0605-suite` | `5adeef22` | 4/4 pass (setup-0605/fill-0605/sheet-0605/guide-0605) |
+| `p718-suite` | `5adeef22` | 2/2 pass (setup-2551q/proof) |
 
-## macOS notes
+## 100% pairs
 
-- **Re-proof at the field-lines head**: all after pictures, pairs and crops refreshed. `crops/split-item12-lob-side.png` is the Item 12 Line of Business proof, web view beside canvas at the same scale and width: "RETAIL TRADE AND GENERAL" / "MERCHANDISE SERVICES" sits in two lines as in the web view.
-- Item 12 is on page 1 within the 100% viewport, so the web side is a straight before-shot crop.
-- No `may_scroll` entries or fill variants were needed on macOS for this form.
+- `pair-fit.png`
+- `pair-100-p1-top.png`
+- `pair-100-p1-bottom.png`
+
+run date (Manila): 2026-12-12
 
 ## What the pictures show
 

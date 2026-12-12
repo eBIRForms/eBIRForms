@@ -1,10 +1,10 @@
 {
  "suite": "canvas-0605-before-suite",
  "target": "macos",
- "started": "20261211-170618",
- "out": "~/BuwizNsh/evidence/e2e/macos-20261211-170618",
+ "started": "20261212-013234",
+ "out": "<run>/base-0605-before",
  "cli_version": "0.5.0",
- "app_commit": "2f2e92e6",
+ "app_commit": "91a31734",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -30,24 +30,21 @@
   {
    "name": "setup-0605",
    "status": "pass",
-   "ms": 188,
+   "ms": 207,
    "note": null,
    "file": "agent-recipes/e2e/p716-other-setup.json"
   },
   {
    "name": "fill-0605",
    "status": "pass",
-   "ms": 44053,
+   "ms": 39550,
    "note": null,
-   "file": "agent-recipes/e2e/canvas-0605-fill.json",
-   "scrolled": {
-    "sheets-type": 1
-   }
+   "file": "agent-recipes/e2e/canvas-0605-fill.json"
   },
   {
    "name": "sheet-0605",
    "status": "pass",
-   "ms": 4185,
+   "ms": 6336,
    "note": null,
    "file": "agent-recipes/e2e/canvas-0605-sheet-macos-web.json"
   }

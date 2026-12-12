@@ -84,6 +84,33 @@
    "needs": [
     "settle-100-top"
    ]
+  },
+  {
+   "id": "scroll-bottom",
+   "op": "scroll",
+   "x": 470,
+   "y": 500,
+   "dy": 550,
+   "needs": [
+    "shot-100-top"
+   ]
+  },
+  {
+   "id": "settle-100-bottom",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "scroll-bottom"
+   ]
+  },
+  {
+   "id": "shot-100-bottom",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-100-bottom"
+   ]
   }
  ]
 }
