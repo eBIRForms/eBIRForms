@@ -1,4 +1,4 @@
-# Google Play Data safety answers for 1.0.0
+# Google Play Data safety answers
 
 > **When to apply these answers.** Only with the first store build that contains the TIN verification feature, and only once the live policy at `https://ebirforms.buwiz.com/privacy` describes the verification photos and papers. That happens with the server deploy that carries the new policy. This sheet depends on #1222: its `PRIVACY_POLICY.md` section 1 citations point at the repo copy that #1222 updates, and #1222 merges with or after that deploy. Until both are true, keep the answers of the build that is live.
 
