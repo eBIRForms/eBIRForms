@@ -1232,7 +1232,7 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
 /// port lands (one form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly
 /// the documents that come with sheets, and `sheet_document_for` is the one gate: the form, then
 /// the document.
-const CANVAS_FORMS: &[&str] = &["1604C", "2551Q"];
+const CANVAS_FORMS: &[&str] = &["2550M", "2551Q"];
 
 /// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
 /// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
@@ -4480,7 +4480,7 @@ mod tests {
     fn only_a_form_the_canvases_draw_is_parsed_for_them() {
         let html = sheet_doc_in_cells(&["Juana Santos"]);
         // Ported forms are drawn on canvases: their documents name the form and have the sheets, the value on its page.
-        for form in ["1604C", "2551Q"] {
+        for form in ["2550M", "2551Q"] {
             let drawn = sheet_document_for(form, &html);
             assert_eq!(drawn.form, form);
             assert!(!drawn.sheets.is_empty(), "{form:?} must be drawn on canvases");

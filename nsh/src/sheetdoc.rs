@@ -2130,10 +2130,12 @@ mod tests {
         assert!(peso.x + peso.w < cents.x, "peso and cents boxes must not overlap");
         assert!((peso.h - 12.5).abs() < 0.01, "peso.h={} (14 - 0.75 - 0.75)", peso.h);
     }
+    #[test]
     fn parses_cell_background_inset_border_and_slot_comb_tick() {
         let html = r#"<!doctype html><html><head><style id="preview-paper">
 .sheet{width:595.28pt;height:840.89pt;padding-top:10pt}
 .sheet>.page{transform:scale(1);margin:0}
+</style></head><body>
 <div class="sheet" data-preview-label="Page 1 of 1">
   <div class="page" style="width:612pt;height:936pt">
     <div id="p1c23" class="c f" data-cell-kind="field" style="left:30pt;top:246pt;width:33.9pt;height:18.96pt;background:#fff;box-shadow:inset 0 0 0 0.72pt #000">
@@ -2142,8 +2144,10 @@ mod tests {
       </div>
     </div>
     <div id="p1c24" class="c" data-cell-kind="shaded" style="left:63.9pt;top:246pt;width:12.57pt;height:18.96pt;background:#c0c0c0;box-shadow:inset 0 0 0 0.72pt #000"></div>
+  </div>
 </div>
 </body></html>"#;
+        let doc = parse(html);
         let rules = &doc.sheets[0].pages[0].rules;
         // p1c23: 1 white fill + 4 border edges + 1 slot comb tick = 6 rules
         // p1c24: 1 gray fill + 4 border edges = 5 rules -> total 11 rules
@@ -2162,6 +2166,7 @@ mod tests {
         assert_eq!(rules[6].fill, "#c0c0c0");
         assert!((rules[6].x - 63.9).abs() < 0.01);
 }
+    #[test]
     fn parses_word_spacing_on_caption_and_field_runs() {
         let html = r#"<!doctype html><style>
             .sheet { width: 612pt; height: 936pt }
@@ -2173,12 +2178,14 @@ mod tests {
             <div class="t" id="p1t39" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;transform:translate(424.51pt,0.83pt);transform-origin:0 11pt">0</div>
           </div>
         </div>"#;
+        let doc = parse(html);
         let texts = &doc.sheets[0].pages[0].texts;
         assert_eq!(texts.len(), 2);
         assert!((texts[0].word_spacing - 7.7298).abs() < 1e-4, "got {}", texts[0].word_spacing);
         assert!((texts[0].letter_spacing - 0.0575).abs() < 1e-4, "got {}", texts[0].letter_spacing);
         assert_eq!(texts[1].word_spacing, 0.0);
 }
+    #[test]
     fn parses_field_line_height_and_wrap() {
         let html = r#"<!doctype html><html><head><style>
 .fi{font-family:"eBIRForms Arimo",Arial,sans-serif;font-size:9pt;color:#000}
@@ -2187,6 +2194,8 @@ mod tests {
 <div id="p1c17" class="c f" style="left:420.96pt;top:188.64pt;width:167.04pt;height:19.44pt"><span class="fi fh14 fs" id="p1c17-i" style="inset:0.24pt;font-size:9pt;line-height:1.04">SPECIAL ECONOMIC ZONE&#10;ENTERPRISE</span></div>
 <div id="p1c18" class="c f" style="left:10pt;top:10pt;width:100pt;height:20pt"><span class="fi fh14 fs" id="p1c18-i" style="inset:0pt;white-space:pre-wrap">WRAPPED VALUE</span></div>
 </div></div></body></html>"#;
+        let doc = parse(html);
+        let fields = &doc.sheets[0].pages[0].fields;
         assert_eq!(fields[0].text, "SPECIAL ECONOMIC ZONE\nENTERPRISE");
         assert!((fields[0].line_height - 9.0 * 1.04).abs() < 1e-4, "got {}", fields[0].line_height);
         assert!(!fields[0].wrap);
@@ -2194,4 +2203,22 @@ mod tests {
         assert!((fields[1].line_height - 11.0).abs() < 1e-4, "got {}", fields[1].line_height);
         assert!(fields[1].wrap);
 }
+
+    #[test]
+    fn parses_2550m_whole_with_filled_values() {
+        let mut fields = std::collections::BTreeMap::new();
+        fields.insert("frm2550m:txtSheets".to_owned(), "4".to_owned());
+        fields.insert("frm2550m:txtTax12A".to_owned(), "1234567.89".to_owned());
+        fields.insert("frm2550m:txtTax14".to_owned(), "234567.89".to_owned());
+        let raw = bir_print::frozen_html::filled_document("2550m-2007", &fields)
+            .expect("filled 2550m-2007 document");
+        let html = bir_app_api::static_html::staticize(
+            &bir_app_api::print_sheet::prepare_html_for("2550m-2007", &raw, true),
+        );
+        let writers = bir_print::frozen_html::cell_writer_map("2550m-2007");
+        let doc = parse_with_writers(&html, &writers);
+        assert_eq!(doc.unread, None, "2550M must have no unread words");
+        assert_eq!(doc.sheets.len(), 2, "2550M has two printed pages");
+        assert!(doc.sheets.iter().all(|s| !s.flow), "2550M must have no flow sheets");
+    }
 }
