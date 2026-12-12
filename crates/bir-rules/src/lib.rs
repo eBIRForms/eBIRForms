@@ -18,6 +18,9 @@
 
 mod context;
 mod evaluation;
+// Generated test candidates intentionally import the whole serialization vocabulary whether or
+// not one candidate uses every name.
+#[cfg_attr(test, allow(unused_imports))]
 pub mod generated;
 mod identity;
 mod issue;

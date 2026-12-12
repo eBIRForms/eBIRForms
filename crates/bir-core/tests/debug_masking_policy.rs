@@ -121,6 +121,8 @@ fn taxpayer_pii_types_never_derive_debug() {
         ("crates/bir-core/src/forms/kept_text.rs", "Draft"),
     ];
 
+    let tuple_sensitive_pattern =
+        Regex::new(r"(?i)token|secret|credential|tin|name|email|address|phone").unwrap();
     let mut offenders = Vec::new();
     for path in files {
         let source = std::fs::read_to_string(&path).unwrap();
@@ -133,10 +135,7 @@ fn taxpayer_pii_types_never_derive_debug() {
             {
                 continue;
             }
-            let tuple_sensitive = is_tuple
-                && Regex::new(r"(?i)token|secret|credential|tin|name|email|address|phone")
-                    .unwrap()
-                    .is_match(&name);
+            let tuple_sensitive = is_tuple && tuple_sensitive_pattern.is_match(&name);
             if sensitive.is_match(&body)
                 || taxpayer_name_only.contains(&name.as_str())
                 || tuple_sensitive

@@ -3999,7 +3999,7 @@ fn form_1701_schedule_boxes_match_the_official_table_in_every_state() {
             ));
         }
         if !expect_open
-            && open == false
+            && !open
             && let Some(reason) = reason
         {
             assert!(

@@ -830,11 +830,13 @@ pub(crate) async fn settle(pending: &str) -> Settlement {
         return Settlement::Keep;
     }
     #[cfg(test)]
-    AFTER_SETTLE_DISK_CHECK
+    if let Some(hook) = AFTER_SETTLE_DISK_CHECK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .take()
-        .map(|hook| hook());
+    {
+        hook()
+    }
     let Ok(submitter) = submitter() else {
         return Settlement::NotYet;
     };
@@ -925,6 +927,9 @@ fn send_failure(error: SendError) -> TransportError {
 
 #[cfg(test)]
 mod tests {
+    // The epoch turn is a process-wide test serialization guard: it is held across awaits on purpose.
+    #![allow(clippy::await_holding_lock)]
+
     use super::*;
     use crate::forms::queueable::NoReceipt;
     use bir_submit::Blame;

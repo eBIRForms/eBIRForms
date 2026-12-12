@@ -243,10 +243,10 @@ mod tests {
                     for item in items {
                         if let Some(fields) = item["fields"].as_array() {
                             for field in fields {
-                                if field["c"].as_i64() == Some(1) {
-                                    if let Some(k) = field["k"].as_str() {
-                                        computed.insert(k.to_string());
-                                    }
+                                if field["c"].as_i64() == Some(1)
+                                    && let Some(k) = field["k"].as_str()
+                                {
+                                    computed.insert(k.to_string());
                                 }
                             }
                         }
@@ -301,10 +301,10 @@ mod tests {
             if v == "false" && def.boxes.iter().any(|b| b.key == *k && b.kind == "radio") {
                 continue;
             }
-            if let Some(binding) = def.bindings.get(k) {
-                if binding.lock.is_some() {
-                    continue;
-                }
+            if let Some(binding) = def.bindings.get(k)
+                && binding.lock.is_some()
+            {
+                continue;
             }
             edits.push((k.clone(), Value::String(v.clone())));
         }

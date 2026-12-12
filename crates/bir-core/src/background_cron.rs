@@ -1,4 +1,5 @@
 #[cfg(test)]
+#[allow(clippy::type_complexity)]
 static EMAIL_JOB_CONTEXTS: std::sync::LazyLock<
     std::sync::Mutex<Vec<Option<(crate::account_session::OwnerKey, u64)>>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
@@ -2883,11 +2884,13 @@ async fn process_submission_queue(
         spawn_job(cleanup, async move {
             let job = async move {
                 #[cfg(test)]
-                BEFORE_JOB_SESSION_CHECK
+                if let Some(hook) = BEFORE_JOB_SESSION_CHECK
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .take()
-                    .map(|hook| hook());
+                {
+                    hook()
+                }
                 let owner_now = crate::account_session::stored_owner();
                 if owner_now != owner_at_spawn || crate::session_epoch::current() != epoch_at_spawn
                 {
@@ -4139,6 +4142,9 @@ fn job_session_refusals() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    // The epoch and queue turns are process-wide test serialization guards: they are held across awaits on purpose.
+    #![allow(clippy::await_holding_lock)]
+
     /// #527, the behaviour proof: a job registered under one account never fires after the
     /// machine's sign-in transition — neither the shell-command kind nor the email-poll
     /// kind — and the positive control proves the same wiring fires the job when no switch
@@ -4266,6 +4272,7 @@ mod tests {
                 )
             });
             let lock_indent = indent(lines[lock_at]);
+            #[allow(clippy::needless_range_loop)]
             for between in (lock_at + 1)..index {
                 let text = lines[between].trim_end();
                 if indent(text) < lock_indent

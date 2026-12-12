@@ -2042,6 +2042,8 @@ mod tests {
             }
             found = found || unsafe_sensitive_field_label(&body, kind, &redacted);
             if !found {
+                let member_root_pattern = Regex::new(r"([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*$")
+                    .expect("static member root regex");
                 for (at, ident) in identifier_occurrences(&body) {
                     let before_two = at >= 2 && &body[at - 2..at] == "::";
                     let after_two = body[at + ident.len()..].starts_with("::");
@@ -2049,8 +2051,7 @@ mod tests {
                         continue;
                     }
                     if kind == ScanKind::Name && matches!(ident, "name" | "surname") {
-                        let member_root = Regex::new(r"([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*$")
-                            .expect("static member root regex")
+                        let member_root = member_root_pattern
                             .captures(&body[..at])
                             .map(|found| found[1].to_ascii_lowercase());
                         if member_root.is_some_and(|root| {

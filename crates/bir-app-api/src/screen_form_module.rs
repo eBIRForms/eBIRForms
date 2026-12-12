@@ -18868,7 +18868,7 @@ mod tests {
             }
         }
         let recompute_gated: std::collections::BTreeSet<&str> = AgentFormKind::from_code(code)
-            .map(|kind| bir_core::forms::agent::gated_rows::keys(kind))
+            .map(bir_core::forms::agent::gated_rows::keys)
             .unwrap_or_default()
             .into_iter()
             .collect();

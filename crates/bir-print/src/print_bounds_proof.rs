@@ -523,7 +523,9 @@ fn hex_tokens(line: &str) -> Vec<Vec<u8>> {
 
 fn utf16_hex(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|chunk| u16::from_be_bytes([chunk[0], chunk[1]]))
         .collect();
     String::from_utf16_lossy(&units)
@@ -603,7 +605,7 @@ fn parse_to_unicode_cmap(content: &[u8]) -> BTreeMap<u32, String> {
 
 fn decode_cid_text(bytes: &[u8], map: &BTreeMap<u32, String>) -> String {
     let one_byte = map.keys().all(|code| *code <= 0xff)
-        && !(bytes.len() % 2 == 0
+        && !(bytes.len().is_multiple_of(2)
             && !bytes.is_empty()
             && bytes.iter().step_by(2).all(|byte| *byte == 0));
     if one_byte {
@@ -618,7 +620,7 @@ fn decode_cid_text(bytes: &[u8], map: &BTreeMap<u32, String>) -> String {
             .collect();
     }
     let mut out = String::new();
-    for chunk in bytes.chunks_exact(2) {
+    for chunk in bytes.as_chunks::<2>().0 {
         let code = u32::from(u16::from_be_bytes([chunk[0], chunk[1]]));
         if let Some(text) = map.get(&code) {
             out.push_str(text);
@@ -632,7 +634,9 @@ fn decode_cid_text(bytes: &[u8], map: &BTreeMap<u32, String>) -> String {
 fn string_codes(bytes: &[u8], two_byte: bool) -> Vec<u32> {
     if two_byte {
         bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u32::from(u16::from_be_bytes([pair[0], pair[1]])))
             .collect()
     } else {
@@ -643,7 +647,9 @@ fn string_codes(bytes: &[u8], two_byte: bool) -> Vec<u32> {
 fn utf16_lossy_hex(bytes: &[u8], two_byte: bool) -> String {
     if two_byte {
         let codes: Vec<u16> = bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
             .collect();
         String::from_utf16_lossy(&codes)
@@ -700,7 +706,7 @@ impl TextState {
     }
 }
 
-fn operand_string<'a>(object: &'a Object) -> Option<&'a [u8]> {
+fn operand_string(object: &Object) -> Option<&[u8]> {
     object.as_str().ok()
 }
 

@@ -1036,7 +1036,9 @@ mod tests {
             evidence::OFFICIAL_PACKAGE_MANIFEST_SHA256
         );
         let manifest_units = manifest
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
             .collect::<Vec<_>>();
         let manifest_text = String::from_utf16(&manifest_units).unwrap();

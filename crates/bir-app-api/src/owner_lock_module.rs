@@ -2025,6 +2025,7 @@ mod tests {
             })
         }
 
+        #[allow(clippy::type_complexity)]
         fn held(
             self: std::sync::Arc<Self>,
         ) -> (
@@ -2045,14 +2046,13 @@ mod tests {
         }
 
         fn parked(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
-            let fake = std::sync::Arc::new(Self {
+            std::sync::Arc::new(Self {
                 check: self.check.clone(),
                 proof: self.proof,
                 held: None,
                 entered: None,
                 park: true,
-            });
-            fake
+            })
         }
     }
 
@@ -2217,7 +2217,7 @@ mod tests {
             &HostArguments::new(vec![HostValue::Bool(true)]),
             FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified),
         )
-        .and_then(|future| futures::executor::block_on(future))
+        .and_then(futures::executor::block_on)
         .unwrap_err();
         assert_eq!(set.message(), "Unlock with your PIN first.");
     }
@@ -2853,11 +2853,13 @@ mod tests {
     }
 
     fn write_first_pin_claim(room: &Room, unlocked_by: bir_core::legacy_claim::UnlockedBy) {
-        let mut record = bir_core::legacy_claim::Record::default();
-        record.room = Some(room.id.as_str().to_owned());
-        record.os_login_used = unlocked_by == bir_core::legacy_claim::UnlockedBy::ComputerLogin;
-        record.unlocked_by = Some(unlocked_by);
-        record.step = bir_core::legacy_claim::Step::Fixed;
+        let record = bir_core::legacy_claim::Record {
+            room: Some(room.id.as_str().to_owned()),
+            os_login_used: unlocked_by == bir_core::legacy_claim::UnlockedBy::ComputerLogin,
+            unlocked_by: Some(unlocked_by),
+            step: bir_core::legacy_claim::Step::Fixed,
+            ..Default::default()
+        };
         let raw = serde_json::to_string(&record).unwrap();
         let conn = rusqlite::Connection::open(Layout::at(room._folder.path()).device_db()).unwrap();
         conn.execute(
@@ -4080,8 +4082,8 @@ mod tests {
         assert_eq!(state()["first_pin_proof_required"], true);
         let module = crate::bir_module::module();
         for name in module.function_names() {
-            let answer = crate::client_scope::before(&name, &HostArguments::new(vec![]));
-            if !crate::client_scope::first_pin_allows(&name) {
+            let answer = crate::client_scope::before(name, &HostArguments::new(vec![]));
+            if !crate::client_scope::first_pin_allows(name) {
                 assert!(
                     answer.is_err(),
                     "{name} acted outside the first-PIN allow-list"
@@ -4277,9 +4279,9 @@ mod tests {
         let answer = crate::bir_module::module()
             .call(
                 "verify_admin_totp",
-                &HostArguments::new(vec![HostValue::Str(
-                    first_pin_current_code(FIRST_PIN_TOTP_SECRET).into(),
-                )]),
+                &HostArguments::new(vec![HostValue::Str(first_pin_current_code(
+                    FIRST_PIN_TOTP_SECRET,
+                ))]),
             )
             .unwrap();
         assert_eq!(answer, HostValue::Bool(false));
@@ -4363,7 +4365,7 @@ mod tests {
             vec![
                 HostValue::Str("000123453".into()),
                 HostValue::Str(secret.into()),
-                HostValue::Str(first_pin_current_code(secret).into()),
+                HostValue::Str(first_pin_current_code(secret)),
             ],
         );
     }
@@ -4380,7 +4382,7 @@ mod tests {
             vec![
                 HostValue::Str("00012345300000".into()),
                 HostValue::Str(secret.into()),
-                HostValue::Str(first_pin_current_code(secret).into()),
+                HostValue::Str(first_pin_current_code(secret)),
             ],
         );
     }
@@ -4429,7 +4431,7 @@ mod tests {
                 vec![
                     HostValue::Str("000123453".into()),
                     HostValue::Str(secret.into()),
-                    HostValue::Str(code.clone().into()),
+                    HostValue::Str(code.clone()),
                 ],
             ),
             (
@@ -4437,7 +4439,7 @@ mod tests {
                 vec![
                     HostValue::Str("00012345300000".into()),
                     HostValue::Str(secret.into()),
-                    HostValue::Str(code.clone().into()),
+                    HostValue::Str(code.clone()),
                 ],
             ),
         ] {
@@ -4617,7 +4619,7 @@ mod tests {
             "set_admin_totp",
             &HostArguments::new(vec![
                 HostValue::Str(FIRST_PIN_TOTP_SECRET.into()),
-                HostValue::Str(first_pin_current_code(FIRST_PIN_TOTP_SECRET).into()),
+                HostValue::Str(first_pin_current_code(FIRST_PIN_TOTP_SECRET)),
             ]),
         );
         assert_eq!(

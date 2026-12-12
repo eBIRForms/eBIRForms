@@ -234,7 +234,9 @@ export function VerificationStatusCard(): JSX.Element {
     <If when={shown()}>
       <Card testID="tp-verification-status" class="mt-4 gap-3 py-4">
         <View class="gap-1">
-          <Text variant="emph" tone="danger">{rejected() ? "Rejected" : "Needs a fix"}</Text>
+          <Text testID="tp-verification-status-heading" variant="emph" tone="danger">
+            {rejected() ? "Rejected" : "Needs a fix"}
+          </Text>
           <If when={reasons().length > 0}>
             <View class="gap-2" style={{ maxWidth: 300 }}>
               <Each of={reasons()} key={(reason) => `${reason.code}-${reason.message}`}>

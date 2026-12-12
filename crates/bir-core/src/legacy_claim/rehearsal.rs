@@ -199,9 +199,7 @@ fn undo(install: &Install, shape: &str) -> Result<String, String> {
             )
             .map_err(|error| error.to_string())?;
         if started == 1 && unsafe_queued == 0 && held == 2 {
-            return Ok(format!(
-                "restored by this build's Import: two untouched queued sends held as Drafts; the one started send stayed Queued exactly as stored (raw SHA-256 intentionally changed)"
-            ));
+            return Ok("restored by this build's Import: two untouched queued sends held as Drafts; the one started send stayed Queued exactly as stored (raw SHA-256 intentionally changed)".to_string());
         }
         return Err(format!(
             "restored queued rows wrong: started {started}, unsafe queued {unsafe_queued}, held {held}"
@@ -510,7 +508,7 @@ fn report(results: &[ShapeResult], extra_lines: &[String]) -> String {
 /// Shape 15: copy the database file produced by the released macOS v0.2.0 app into the install.
 fn released_v020_fixture(install: &Install) {
     let source = repo_root().join("docs/proof/524/v0.2.0-release-produced.db");
-    std::fs::copy(&source, install.legacy()).unwrap_or_else(|error| {
+    std::fs::copy(&source, install.legacy()).unwrap_or_else(|_error| {
         panic!(
             "copy the released-v0.2.0 fixture {}: the fixture copy failed",
             source.display()

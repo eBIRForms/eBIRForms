@@ -117,7 +117,12 @@ fn profile_json(
 }
 
 fn normalized_stored_code(tin: &str) -> Option<String> {
-    tin.get(9..).and_then(|raw| normalize_branch_code(raw).ok())
+    match tin.get(9..) {
+        // A legacy 9-digit profile key is the root itself: its head office.
+        Some("") => Some("00000".to_owned()),
+        Some(raw) => normalize_branch_code(raw).ok(),
+        None => None,
+    }
 }
 
 struct ServerTypeDecision {
@@ -539,6 +544,43 @@ mod tests {
         assert_eq!(
             db.get_profile("12345678900002").unwrap().unwrap().full_name,
             "Second Branch Name"
+        );
+    }
+
+    #[test]
+    fn a_legacy_root_profile_is_the_head_office_for_server_facts() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+                params!["123456789", r#"{"full_name":"Legacy Name"}"#],
+            )
+            .unwrap();
+
+        let report =
+            sync_account_profiles(&db, &[row("123456789", "00000", "Server Name")]).unwrap();
+        assert_eq!(report.branches_created, 0);
+        assert_eq!(report.branches_renamed, 1);
+        let stored: String = db
+            .conn
+            .query_row(
+                "SELECT json_extract(data_json, '$.full_name') FROM profiles WHERE tin = '123456789'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, "Server Name");
+        let suffixed: i64 = db
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM profiles WHERE tin = '12345678900000'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            suffixed, 0,
+            "the legacy head row is renamed in place, not duplicated under a suffix"
         );
     }
 

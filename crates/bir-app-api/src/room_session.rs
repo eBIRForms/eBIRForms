@@ -1145,6 +1145,7 @@ mod tests {
         crate::session::join_claim_threads();
     }
 
+    #[allow(dead_code)]
     fn delete_claim_record(scratch: &OfferScratch) {
         rusqlite::Connection::open(scratch.layout.device_db())
             .unwrap()

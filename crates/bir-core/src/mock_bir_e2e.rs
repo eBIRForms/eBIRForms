@@ -10,6 +10,9 @@
 //! - any PUT error after the claim keeps the claim: "outcome is unknown and
 //!   support-assisted manual reconciliation is required", never retried.
 
+// The session-epoch turn is a process-wide test serialization guard: tests hold it across awaits on purpose.
+#![allow(clippy::await_holding_lock)]
+
 use crate::background_cron::{get_active_jobs, run_queue_tick};
 use crate::db::{Database, ReceiptConfirmationOutcome};
 use crate::forms::FilingStatus;

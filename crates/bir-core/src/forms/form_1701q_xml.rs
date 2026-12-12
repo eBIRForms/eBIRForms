@@ -2072,7 +2072,9 @@ mod tests {
             super::super::form_1701q::OFFICIAL_PACKAGE_MANIFEST_SHA256
         );
         let manifest_units = manifest_bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
             .collect::<Vec<_>>();
         let manifest = String::from_utf16(&manifest_units).expect("manifest is raw UTF-16LE");

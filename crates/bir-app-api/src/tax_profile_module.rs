@@ -1956,6 +1956,7 @@ thread_local! {
 }
 
 #[cfg(test)]
+#[allow(clippy::type_complexity)]
 static AFTER_ACCOUNT_WORK: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
@@ -1975,6 +1976,7 @@ thread_local! {
 }
 
 #[cfg(test)]
+#[allow(clippy::type_complexity)]
 static BEFORE_SYNC_WRITE: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
@@ -2002,7 +2004,9 @@ fn account_room_snapshot() -> Result<
     }
     #[cfg(test)]
     ROOM_SNAPSHOT_TEST_HOOK.with(|slot| {
-        slot.borrow_mut().take().map(|hook| hook());
+        if let Some(hook) = slot.borrow_mut().take() {
+            hook()
+        }
     });
     crate::bir_module::open_database_slot_for(&snap).map(|handle| (snap, handle))
 }
@@ -2050,11 +2054,13 @@ fn on_account_thread<T: Send + 'static>(
             runtime.block_on(work)
         };
         #[cfg(test)]
-        AFTER_ACCOUNT_WORK
+        if let Some(hook) = AFTER_ACCOUNT_WORK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&epoch)
-            .map(|hook| hook());
+        {
+            hook()
+        }
         let session_changed = !ignore_session_epoch && crate::session::snapshot().epoch != epoch;
         if session_changed {
             return Err(HostError::new("The signed-in account changed; try again."));
@@ -2150,6 +2156,9 @@ fn tin_status_list(
 }
 
 const ACCOUNT_PROFILE_SYNC_ERROR: &str = "Your Buwiz profiles could not be saved on this device.";
+/// The room's memory of a sync answer that ended in [`ACCOUNT_PROFILE_SYNC_ERROR`]. A cached
+/// account read retries while this is set; an answer without it never calls a failed pull successful.
+const ACCOUNT_PROFILE_SYNC_FAILED_SETTING: &str = "account_profile_sync_failed";
 
 /// `account_tins(max_age)`. Needs the filing data open, as every verb that
 /// reads tax profiles does ([`with_reader`]: signed in to Buwiz); the room
@@ -2176,38 +2185,67 @@ fn account_tins(
             let list = read.map_err(|error| HostError::new(error.to_string()))?;
             let mut sync_changed = false;
             let mut sync_error: Option<String> = None;
-            if !list.stale && !list.from_cache {
+            if !list.stale {
                 match bir_core::lock_timing::lock(&sync_room) {
                     Ok(room) => {
-                        #[cfg(test)]
-                        let before_sync_write = BEFORE_SYNC_WRITE
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner())
-                            .remove(&epoch);
-                        #[cfg(test)]
-                        if let Some(hook) = before_sync_write {
-                            hook();
-                        }
-                        // The outer answer guard is before the room lock; the epoch must be
-                        // read again now that the lock is held, immediately before any write.
-                        if !ignore_session_epoch && crate::session::snapshot().epoch != epoch {
-                            return Err(HostError::new(
-                                "The signed-in account changed; try again.",
-                            ));
-                        }
-                        match bir_core::account_profile_sync::sync_account_profiles(
-                            &room, &list.rows,
-                        ) {
-                            Ok(report) => {
-                                sync_changed = report.branches_created
-                                    + report.branches_renamed
-                                    + report.branches_type_confirmed
-                                    > 0;
-                            }
+                        let mut last_sync_failed = match room
+                            .get_setting(ACCOUNT_PROFILE_SYNC_FAILED_SETTING)
+                        {
+                            Ok(value) => value.is_some(),
                             Err(error) => {
-                                tracing::warn!(error = %error, "Account tax-profile sync failed; the local room stays usable");
-                                sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
+                                tracing::warn!(error = %error, "Account tax-profile sync state could not be read; retrying the sync");
+                                true
                             }
+                        };
+                        if !list.from_cache || last_sync_failed {
+                            #[cfg(test)]
+                            let before_sync_write = BEFORE_SYNC_WRITE
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                .remove(&epoch);
+                            #[cfg(test)]
+                            if let Some(hook) = before_sync_write {
+                                hook();
+                            }
+                            // The outer answer guard is before the room lock; the epoch must be
+                            // read again now that the lock is held, immediately before any write.
+                            if !ignore_session_epoch && crate::session::snapshot().epoch != epoch {
+                                return Err(HostError::new(
+                                    "The signed-in account changed; try again.",
+                                ));
+                            }
+                            match bir_core::account_profile_sync::sync_account_profiles(
+                                &room, &list.rows,
+                            ) {
+                                Ok(report) => {
+                                    sync_changed = report.branches_created
+                                        + report.branches_renamed
+                                        + report.branches_type_confirmed
+                                        > 0;
+                                    if last_sync_failed {
+                                        match room
+                                            .delete_setting(ACCOUNT_PROFILE_SYNC_FAILED_SETTING)
+                                        {
+                                            Ok(()) => last_sync_failed = false,
+                                            Err(error) => {
+                                                tracing::warn!(error = %error, "Account tax-profile sync state could not be cleared");
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(error) => {
+                                    tracing::warn!(error = %error, "Account tax-profile sync failed; the local room stays usable");
+                                    if let Err(error) =
+                                        room.set_setting(ACCOUNT_PROFILE_SYNC_FAILED_SETTING, "1")
+                                    {
+                                        tracing::warn!(error = %error, "Account tax-profile sync state could not be written");
+                                    }
+                                    last_sync_failed = true;
+                                }
+                            }
+                        }
+                        if last_sync_failed {
+                            sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
                         }
                     }
                     Err(_) => {
@@ -3350,7 +3388,7 @@ mod tests {
             ],
         )
         .unwrap_err();
-        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
+        with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         let exists =
             with_database(|db| Ok(db.get_taxpayer("000123453").map_err(host_error)?.is_some()))
@@ -3370,7 +3408,7 @@ mod tests {
             ],
         )
         .unwrap_err();
-        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
+        with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         let branches = with_database(|db| {
             Ok(db
@@ -5478,6 +5516,59 @@ mod tests {
                     .any(|row| row["tin_root"] == "000222333"),
                 "the account row itself still answers: {list}"
             );
+        });
+    }
+
+    /// A cached account answer retries a failed sync instead of dropping its error. While the
+    /// local failure remains the error is still answered; once the room can take the sync, the
+    /// same cached answer applies it and clears the error.
+    #[test]
+    fn account_tins_retries_a_failed_sync_on_a_cached_read() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute(
+                        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+                        rusqlite::params![
+                            "00022233300001",
+                            rusqlite::types::Value::Blob(vec![255]),
+                        ],
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+
+            let first = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(first["sync_error"], ACCOUNT_PROFILE_SYNC_ERROR);
+            let still_broken = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert_eq!(still_broken["sync_error"], ACCOUNT_PROFILE_SYNC_ERROR);
+            assert_eq!(still_broken["sync_changed"], false);
+
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute("DELETE FROM profiles WHERE tin = '00022233300001'", [])
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+            let repaired = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert!(repaired["sync_error"].is_null(), "{repaired}");
+            assert_eq!(repaired["sync_changed"], true);
+            with_database(|db| {
+                assert!(db.get_profile("00022233300000").unwrap().is_some());
+                assert!(db.get_profile("00022233300001").unwrap().is_none());
+                Ok(())
+            })
+            .unwrap();
         });
     }
 

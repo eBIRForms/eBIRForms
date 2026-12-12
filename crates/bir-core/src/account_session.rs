@@ -697,11 +697,13 @@ impl bir_submit::TokenSource for AccountTokens {
         let for_owner = context.owner.clone();
         let context_epoch = context.epoch;
         #[cfg(test)]
-        BEFORE_ACCOUNT_BLOCKING_WORK
+        if let Some(hook) = BEFORE_ACCOUNT_BLOCKING_WORK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .take()
-            .map(|hook| hook());
+        {
+            hook()
+        }
         Box::pin(async move {
             let answer = tokio::task::spawn_blocking(move || {
                 #[cfg(test)]
@@ -890,11 +892,13 @@ fn access_token_in(
             {
                 BEFORE_ACCOUNT_LOAD_EPOCH_RECHECK
                     .with(|hook| hook.borrow_mut().take().map(|hook| hook()));
-                BEFORE_ACCOUNT_LOAD_EPOCH_RECHECK_GLOBAL
+                if let Some(hook) = BEFORE_ACCOUNT_LOAD_EPOCH_RECHECK_GLOBAL
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .take()
-                    .map(|hook| hook());
+                {
+                    hook()
+                }
             }
             // AL4: the epoch is re-read under the account lock, after the first cheap check.
             // A same-owner re-sign-in in that gap must not hand the new epoch's token to the old send.
@@ -1155,6 +1159,9 @@ fn access_token_in(
 
 #[cfg(test)]
 mod tests {
+    // The epoch turn is a process-wide test serialization guard: it is held across awaits on purpose.
+    #![allow(clippy::await_holding_lock)]
+
     use super::*;
     use crate::cloud_account::{HttpRequest, HttpResponse};
     use std::collections::HashSet;

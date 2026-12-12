@@ -1777,7 +1777,7 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
   store.bump();
   applyScope();
   if (next.kind === "taxpayer") {
-    const t = firstOwnerTaxpayer(store.taxpayers());
+    const t = store.taxpayers().find((taxpayer) => taxpayer.tin_root === next.root);
     batch(() => {
       selRoot.set(next.root);
       if (!same || !t || !t.branches.some((b) => b.code === selCode())) selCode.set(t?.branches[0]?.code ?? null);

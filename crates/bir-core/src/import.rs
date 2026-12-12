@@ -4161,12 +4161,9 @@ mod tests {
     }
 
     /// The raw rows of one form/year, every quarter and key, oldest id first.
-    fn rows_of(
-        db: &Database,
-        tin: &str,
-        form_code: &str,
-        year: i64,
-    ) -> Vec<(i64, Option<i64>, Option<String>, String, String)> {
+    type DraftRow = (i64, Option<i64>, Option<String>, String, String);
+
+    fn rows_of(db: &Database, tin: &str, form_code: &str, year: i64) -> Vec<DraftRow> {
         let mut stmt = db
             .conn
             .prepare(

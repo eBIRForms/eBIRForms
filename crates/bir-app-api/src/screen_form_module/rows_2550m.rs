@@ -553,6 +553,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::type_complexity)]
     fn notices_warn_on_each_item_18_pair_and_clear_on_nonzero_tax() {
         let kind = AgentFormKind::Queueable(QueueableKind::Form2550M);
         let cases: &[(&str, &str, fn(&mut Form2550MDraft, f64, f64))] = &[
