@@ -281,6 +281,8 @@ const isAdmin = () => session().kind === "admin" || (session().kind === "open" &
 // never does, not even the first one: the create routes themselves refuse a client session.
 // Never while the app is locked, so no surface can leak it there.
 const canAddTaxpayer = () => !appLocked() && session().kind !== "taxpayer";
+/** A taxpayer client session — the access class the owner-only host verbs refuse. */
+const isClientSession = () => session().kind === "taxpayer";
 
 /** The owner-lock host state, or null when even it cannot be read. Reading nothing is never "open". */
 function readOwnerLockState() {
@@ -2232,6 +2234,7 @@ export const app = {
   isHelpdesk,
   adminHasCode,
   canAddTaxpayer,
+  isClientSession,
   authState,
   updateStatus: readOnly(updateStatus),
   // Actions.
