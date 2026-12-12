@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "name": "verify-data-paper-tin",
+ "app": "bir-shell",
+ "params": [
+  "paper_png"
+ ],
+ "steps": [
+  {
+   "id": "paper-tin",
+   "op": "invoke",
+   "name": "verification.test_paper",
+   "args": {
+    "kind": "tin_id",
+    "filename": "tin.png",
+    "content_type": "image/png",
+    "data_base64": "$paper_png"
+   }
+  }
+ ]
+}
