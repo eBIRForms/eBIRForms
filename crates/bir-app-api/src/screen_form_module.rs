@@ -4721,10 +4721,7 @@ const NUMBERED_FORMS: [&str; 8] = [
 /// form's sheet means removing its row here, which turns the guards back on
 /// for it.
 #[cfg(test)]
-pub(crate) const PRINT_SHEET_REVIEWED_ABSENT: &[(&str, &str)] = &[(
-    "2307",
-    "the certificate's frozen print sheet is step 2 of the job that added the form",
-)];
+pub(crate) const PRINT_SHEET_REVIEWED_ABSENT: &[(&str, &str)] = &[];
 
 /// The forms whose period is never a match key, with the reviewed reason.
 /// The ONLY entries allowed out of the transaction-date classification.
@@ -9356,22 +9353,27 @@ mod tests {
         assert_eq!(filed["never_filed"], false);
     }
 
-    /// The certificate has no print sheet until its own step lands; the
-    /// page's print verb answers a clean refusal, never a panic — and the
-    /// page draws no Print button for it at all (FormPageNeverFiled.test.tsx).
+    /// The certificate's frozen print sheet landed with its own step: the
+    /// page's print verb prints it, and the page draws its Print button
+    /// like every other form (FormPageNeverFiled.test.tsx).
     #[test]
-    fn print_refuses_2307_cleanly_until_its_sheet_lands() {
+    fn print_2307_prints_its_sheet() {
         if crate::test_isolation::isolate() {
             return;
         }
         setup();
         let certificate = open("2307", 1);
-        let error = call(
+        let printed = call(
             "screen_form_print",
             vec!["2307".into(), json(certificate["draft"].clone())],
         )
-        .expect_err("2307 has no print sheet yet");
-        assert_eq!(error.message(), "Form 2307 has no print sheet");
+        .expect("2307 prints its sheet");
+        assert!(
+            printed["path"]
+                .as_str()
+                .expect("a print path")
+                .ends_with("-preview.html")
+        );
     }
 
     fn call(name: &str, values: Vec<HostValue>) -> Result<Value, HostError> {

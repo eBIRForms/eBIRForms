@@ -9,7 +9,7 @@ warmForms();
 
 const DESKTOP = { width: 1440, height: 900, platform: "macos" as const };
 
-test("desktop: the 2307 page tree has no queue, submit or print element", async () => {
+test("desktop: the 2307 page tree has no queue or submit element but prints", async () => {
   const app = await open("./FormPageAny.tsx", {
     ...DESKTOP,
     host: { params: { formCode: "2307", year: 0, period: 0, mode: "sample" } },
@@ -18,9 +18,9 @@ test("desktop: the 2307 page tree has no queue, submit or print element", async 
   expect(app.count("id:fp-queue")).toBe(0);
   expect(app.count("id:fp-cancel-queue")).toBe(0);
   expect(app.texts().filter((t) => /submit/i.test(t))).toEqual([]);
-  // Print hides until the certificate's frozen sheet lands (its own step):
-  // with no sheet the button could only error.
-  expect(app.count("id:fp-print")).toBe(0);
+  // The certificate's frozen sheet landed with its own step: Print shows
+  // for it like for every filed form.
+  expect(app.count("id:fp-print")).toBe(1);
 });
 
 test("desktop: a filed form keeps its Queue and Print buttons", async () => {
