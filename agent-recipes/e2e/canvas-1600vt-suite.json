@@ -22,7 +22,12 @@
    "name": "fill-1600vt",
    "file": "canvas-1600vt-fill.json",
    "required": true,
-   "needs_cli": "0.4.1"
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "windows": [
+     "set-sheets"
+    ]
+   }
   },
   {
    "name": "sheet-1600vt",
