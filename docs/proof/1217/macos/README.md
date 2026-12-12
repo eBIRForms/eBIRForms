@@ -1,23 +1,28 @@
 driver: gpui-agent-cli 0.5.0
 
-# 1701A print preview on the native canvas — macOS proof (#1217)
+run date (Manila): 2026-12-12
 
-System: macOS (aarch64), gpui-agent-cli 0.5.0, window 1200x800, demo taxpayer only.
+# #1217 — macOS print preview: page 1 paired, every page pictured
 
-- BEFORE: `91a317349fd00dead106a394676b11a7fd299ad9` (the moved feat/nsh-print-preview base; the branch contains it; recipe files copied in untracked and removed after)
-- AFTER: `bf3e1c33f265472ae13d43ca5644a36347d62093` (feat/canvas-1701a)
+- BEFORE: `91a317349fd00dead106a394676b11a7fd299ad9` (the web sheet at the branch's base, recipes copied in untracked and removed after)
+- AFTER: `b7a644d61d3ae6239f9b9294e6567a768a822e5d` (feat/canvas-1701a)
 
-## Suite results
+## Suite results (just e2e macos)
 
-| suite | commit | result |
-|---|---|---|
-| canvas-1701a-before-suite | before | 3 pass |
-| canvas-1701a-suite | after | 4 pass |
-| p718-suite | after | 2 pass |
-| p716-suite | after | 5 pass |
+- `canvas-1701a-suite`: 4/4 pass (after lane)
+- `p718-suite`: 2/2 pass (after lane)
+- `canvas-1701a-before-suite`: 3/3 pass (before lane, no scroll steps)
 
-No recipe additions. The before-suite's sheet entry carries the committed `macos` variant, which stops after the 100% top picture: the HTML-preview web view is not scrollable through the driver on macOS, so there are no before bottom or page-2 pictures here; the canvas bottom and page-2 pictures are unpaired.
+## Pairs in this folder
 
-## What the pictures show
+- `pair-100-p1-top.png`
+- `pair-fit.png`
 
-pair-1701a-fit.png and pair-1701a-100-top.png put the web view left, canvas right, same scale. The crops/ pairs are 400% with the web view above and the canvas below, except the named side-by-side crop. crops/item41-longest.png puts the longest capped text box beside the canvas at 400%: `COMMERCIAL WAREHOUSE MANAGEMENT MACHINERY SHOWROOM` is one line in both and is not cut. Because that box is on page 2 and the macOS HTML preview is not scrollable through the driver, the web side of that crop uses the branch's committed upstream Linux 100% web-view capture, at the same scale and width. Every digit, tick, separator, decimal point and amount matches; the differences are the paper's uniform vertical offset of about 7-8 px and anti-aliasing. No field value is cut at its box in either rendering.
+Web sheet left, canvas right, same scale. Page 1 is paired; every page of the sheet is pictured by the
+after-lane shots in this folder. The before lane ran the branch's own macOS sheet recipe, which ends at
+page 1: no scroll step, no key step, no coordinate input anywhere in the run — checked in every receipt.
+Lower regions are not paired on macOS because the web sheet's WKWebView accepts neither the pinned driver's
+targeted scroll (the node is not scrollable) nor its targeted key input (the node cannot receive native
+focus), and fixed-coordinate input is not allowed.
+
+run date (Manila): 2026-12-12
