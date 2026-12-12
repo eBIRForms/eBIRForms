@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "description": "BIR Form 2550Q print-preview baseline on the HTML path (before moving 2550Q to the native canvas).",
+  "params": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2550Q"
+  },
+  "recipes": [
+    {
+      "name": "setup-2550q",
+      "file": "p716-other-setup.json",
+      "plane": "data",
+      "required": true
+    },
+    {
+      "name": "fill-2550q",
+      "file": "canvas-2550q-fill.json",
+      "required": true,
+      "macos": "canvas-2550q-fill-macos.json",
+      "needs_cli": "0.4.1",
+      "windows": "canvas-2550q-fill-windows.json",
+      "may_scroll": {
+        "windows": [
+          "set-dom",
+          "blur-dom"
+        ]
+      }
+    },
+    {
+      "name": "sheet-2550q",
+      "file": "canvas-2550q-sheet.json",
+      "required": true,
+      "macos": "canvas-2550q-sheet-macos-web.json"
+    }
+  ]
+}

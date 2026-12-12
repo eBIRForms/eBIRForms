@@ -1,0 +1,110 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2550q-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "wait-amend",
+   "op": "wait_until",
+   "target": "fp-frm2550qv2024:amendedReturnNo5",
+   "timeout_ms": 6000,
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-amend",
+   "op": "click",
+   "target": "fp-frm2550qv2024:amendedReturnNo5",
+   "needs": [
+    "wait-amend"
+   ]
+  },
+  {
+   "id": "nav-p4",
+   "op": "click",
+   "target": "fp-nav-4",
+   "needs": [
+    "set-amend"
+   ]
+  },
+  {
+   "id": "wait-sales",
+   "op": "wait_until",
+   "target": "fp-frm2550qv2024:vatableSales",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p4"
+   ]
+  },
+  {
+   "id": "set-sales",
+   "op": "type",
+   "target": "fp-frm2550qv2024:vatableSales",
+   "text": "2500000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-sales"
+   ]
+  },
+  {
+   "id": "blur-sales",
+   "op": "key",
+   "target": "fp-frm2550qv2024:vatableSales",
+   "key": "Tab",
+   "needs": [
+    "set-sales"
+   ]
+  },
+  {
+   "id": "wait-dom",
+   "op": "wait_until",
+   "target": "fp-frm2550qv2024:domesticPurchase",
+   "timeout_ms": 6000,
+   "needs": [
+    "blur-sales"
+   ]
+  },
+  {
+   "id": "set-dom",
+   "op": "type",
+   "target": "fp-frm2550qv2024:domesticPurchase",
+   "text": "1000000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-dom"
+   ]
+  },
+  {
+   "id": "blur-dom",
+   "op": "key",
+   "target": "fp-frm2550qv2024:domesticPurchase",
+   "key": "Tab",
+   "needs": [
+    "set-dom"
+   ]
+  },
+  {
+   "id": "nav-p0",
+   "op": "click",
+   "target": "fp-nav-0",
+   "needs": [
+    "blur-dom"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "nav-p0"
+   ]
+  }
+ ]
+}
