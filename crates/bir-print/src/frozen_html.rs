@@ -1176,6 +1176,7 @@ fn fit_two_lines(
     max_size: f64,
     min_size: f64,
 ) -> Option<(String, String, f64)> {
+    let min_size = floor_size(min_size);
     let mut best: Option<(String, String, f64, usize)> = None;
     let mut consider = |l1: &str, l2: &str| {
         if l1.is_empty() || l2.is_empty() {
@@ -14447,6 +14448,57 @@ no bundle
         assert!(!fit.two_lines, "{:?}", fit.text);
         assert!(fit.truncated, "{:?}", fit.text);
         assert!(!fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    #[test]
+    fn two_line_box_splits_long_value_at_class_type_size() {
+        let loaded = super::bundle("1600wp-2010").expect("1600wp bundle");
+        let sheet = super::SheetType::of_sheet("1600wp-2010", loaded.css);
+        let classes = "fi fh19";
+        let size = sheet.size_for(classes).expect("fh19 size");
+        assert!((size - 8.064).abs() < 1e-6, "got {size}");
+        let letter = sheet.letter_for(classes);
+        let tag =
+            r#"<input type="text" class="fi fh19" style="inset:0.75pt 0.75pt 0.75pt 0.75pt">"#;
+        let name = "METROPOLITAN MANILA RACE TRACK OPERATORS AND CONSOLIDATED GAMING ENTERTAINMENT CORPORATION OF THE PHILIPPINES INCORPORATED";
+        let (l1, l2, sz) = super::fit_two_lines(&sheet, letter, 538.58, name, size, size)
+            .expect("long name splits onto two lines at class type size");
+        assert!(!l1.is_empty() && !l2.is_empty());
+        assert!((sz - 8.06).abs() < 1e-6, "got {sz}");
+
+        let fit = super::fit_plain_text(&sheet, 541.08, 17.4, tag, name, true, false)
+            .expect("long name wraps in Item 8 box");
+        assert!(fit.two_lines, "{:?}", fit.text);
+        assert!(!fit.truncated, "{:?}", fit.text);
+        assert!(
+            (fit.font_size_pt - 8.06).abs() < 1e-6,
+            "got {}",
+            fit.font_size_pt
+        );
+        assert!(fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(!fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    #[test]
+    fn two_line_box_overflows_when_value_exceeds_two_lines_at_class_type_size() {
+        let loaded = super::bundle("1600wp-2010").expect("1600wp bundle");
+        let sheet = super::SheetType::of_sheet("1600wp-2010", loaded.css);
+        let classes = "fi fh19";
+        let size = sheet.size_for(classes).expect("fh19 size");
+        let letter = sheet.letter_for(classes);
+        let tag =
+            r#"<input type="text" class="fi fh19" style="inset:0.75pt 0.75pt 0.75pt 0.75pt">"#;
+        let overlong = "METROPOLITAN MANILA RACE TRACK OPERATORS AND CONSOLIDATED GAMING ENTERTAINMENT CORPORATION OF THE PHILIPPINES INCORPORATED OPERATING AT UNIT 1408 TOWER TWO ORTIGAS CENTER BARANGAY SAN ANTONIO PASIG CITY METRO MANILA PHILIPPINES NATIONAL CAPITAL REGION";
+        assert!(
+            super::fit_two_lines(&sheet, letter, 538.58, overlong, size, size).is_none(),
+            "overlong value does not fit in two lines"
+        );
+
+        let fit = super::fit_plain_text(&sheet, 541.08, 17.4, tag, overlong, true, false)
+            .expect("overlong value overflows Item 8 box");
+        assert!(fit.two_lines, "{:?}", fit.text);
+        assert!(fit.truncated, "{:?}", fit.text);
         assert!(fit.text.ends_with("..."), "{:?}", fit.text);
     }
 
