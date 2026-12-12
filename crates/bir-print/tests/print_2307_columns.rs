@@ -247,3 +247,160 @@ fn all_keys_filled_together_print_their_own_values() {
         failures.join("\n  - ")
     );
 }
+
+fn not_joined_writer_keys() -> Vec<String> {
+    let text = std::fs::read_to_string(frozen_root().join("2307-2018/writer-cells.json")).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    json["not_joined"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|entry| {
+            let mut keys: Vec<String> = entry
+                .get("writer_keys")
+                .and_then(|keys| keys.as_array())
+                .map(|keys| {
+                    keys.iter()
+                        .map(|key| key.as_str().unwrap().to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(key) = entry.get("writer_key").and_then(|key| key.as_str()) {
+                keys.push(key.to_string());
+            }
+            keys
+        })
+        .collect()
+}
+
+fn profile() -> bir_core::profile::TaxpayerProfile {
+    serde_json::from_value(serde_json::json!({
+        "id": null,
+        "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00001" },
+        "rdo_code": "044",
+        "full_name": "SANTOS, JUANA",
+        "registered_address": "123 RIZAL AVE, MAKATI CITY",
+        "zip_code": "1200",
+        "phone": "09171234567",
+        "email": "juana.santos@example.test",
+        "line_of_business": "SERVICES",
+        "default_form_type": "2307"
+    }))
+    .unwrap()
+}
+
+fn full_draft() -> bir_core::forms::form_2307::Form2307Draft {
+    use bir_core::forms::form_2307::Form2307Draft;
+    let mut draft = Form2307Draft::new_from_profile(&profile(), 2026, 1);
+    draft.payee_tin1 = "222".to_string();
+    draft.payee_tin2 = "333".to_string();
+    draft.payee_tin3 = "444".to_string();
+    draft.payee_tin_branch = "1".to_string();
+    draft.payee_name = "PAYEE INC".to_string();
+    draft.payee_registered_address = "PAYEE ADDRESS".to_string();
+    draft.payee_zip_code = "1000".to_string();
+    for row in draft
+        .expanded_rows
+        .iter_mut()
+        .chain(draft.business_rows.iter_mut())
+    {
+        row.description = "DESC".to_string();
+        row.atc = "WC010".to_string();
+        row.month1 = Some(10.0);
+        row.month2 = Some(20.0);
+        row.month3 = Some(30.0);
+        row.tax_withheld = Some(6.0);
+    }
+    for signatory in [&mut draft.payor_signatory, &mut draft.payee_signatory] {
+        signatory.name = "SIGNER".to_string();
+        signatory.title_or_designation = "OFFICER".to_string();
+        signatory.tin = "111222333000".to_string();
+        signatory.tax_agent_accreditation_number = "TA-001".to_string();
+        signatory.tax_agent_date_of_issue = "01/02/2025".to_string();
+        signatory.tax_agent_date_of_expiry = "03/04/2028".to_string();
+    }
+    draft.recompute();
+    draft
+}
+
+#[test]
+fn a_full_drafts_derived_keys_are_exactly_the_joined_and_not_joined_ones() {
+    let map = full_draft().to_print_field_map();
+    let emitted: std::collections::BTreeSet<String> = map
+        .keys()
+        .filter(|key| key.starts_with("derived:"))
+        .cloned()
+        .collect();
+    let mut expected: std::collections::BTreeSet<String> = writer_cells_joins()
+        .iter()
+        .map(|(key, _)| key.clone())
+        .filter(|key| key.starts_with("derived:"))
+        .collect();
+    expected.extend(
+        not_joined_writer_keys()
+            .into_iter()
+            .filter(|key| key.starts_with("derived:")),
+    );
+    assert_eq!(
+        emitted,
+        expected,
+        "the draft's derived keys disagree with writer-cells.json: \
+         emitted-not-joined {:?}, joined-not-emitted {:?}",
+        emitted.difference(&expected).collect::<Vec<_>>(),
+        expected.difference(&emitted).collect::<Vec<_>>(),
+    );
+}
+
+#[test]
+fn an_untyped_certificate_prints_nothing_in_the_date_combs_or_payee_branch() {
+    let draft = bir_core::forms::form_2307::Form2307Draft::new_from_profile(&profile(), 2026, 1);
+    let doc = filled_document("2307-2018", &draft.to_print_field_map()).unwrap();
+    for (key, ids) in writer_cells_joins() {
+        let is_date_comb = key.starts_with("derived:payor_i")
+            || key.starts_with("derived:payor_e")
+            || key.starts_with("derived:payee_i")
+            || key.starts_with("derived:payee_e");
+        if !is_date_comb && key != "frm2307:txtPayeeBranchCode" {
+            continue;
+        }
+        for id in ids {
+            let (printed, _) = printed_cell(&doc, &id);
+            assert!(
+                printed.is_empty(),
+                "{key} -> {id} printed {printed:?} on an untyped certificate"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_full_certificate_prints_its_tax_agent_dates_digit_by_digit() {
+    let doc = filled_document("2307-2018", &full_draft().to_print_field_map()).unwrap();
+    let expected: Vec<(&str, &str)> = vec![
+        ("derived:payor_issue_mm", "01"),
+        ("derived:payor_issue_dd", "02"),
+        ("derived:payor_issue_yyyy", "2025"),
+        ("derived:payor_expiry_mm", "03"),
+        ("derived:payor_expiry_dd", "04"),
+        ("derived:payor_expiry_yyyy", "2028"),
+        ("derived:payee_issue_mm", "01"),
+        ("derived:payee_issue_dd", "02"),
+        ("derived:payee_issue_yyyy", "2025"),
+        ("derived:payee_expiry_mm", "03"),
+        ("derived:payee_expiry_dd", "04"),
+        ("derived:payee_expiry_yyyy", "2028"),
+    ];
+    let joins = writer_cells_joins();
+    for (key, value) in expected {
+        let (_, ids) = joins.iter().find(|(k, _)| k == key).unwrap();
+        let (printed, _) = printed_cell(&doc, &ids[0]);
+        assert_eq!(printed, value, "{key}");
+    }
+    // And the real payee branch pads only its typed digit.
+    let (_, ids) = joins
+        .iter()
+        .find(|(k, _)| k == "frm2307:txtPayeeBranchCode")
+        .unwrap();
+    let (printed, _) = printed_cell(&doc, &ids[0]);
+    assert_eq!(printed, "00001", "payee branch");
+}

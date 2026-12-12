@@ -473,10 +473,15 @@ impl Form2307Draft {
         put!("frm2307:txtPayeeTIN1", self.payee_tin1.clone());
         put!("frm2307:txtPayeeTIN2", self.payee_tin2.clone());
         put!("frm2307:txtPayeeTIN3", self.payee_tin3.clone());
-        put!(
-            "frm2307:txtPayeeBranchCode",
-            format!("{:0>5}", self.payee_tin_branch.trim())
-        );
+        let payee_tin_filled = [&self.payee_tin1, &self.payee_tin2, &self.payee_tin3]
+            .iter()
+            .all(|part| part.chars().any(|ch| ch.is_ascii_digit()));
+        if payee_tin_filled {
+            put!(
+                "frm2307:txtPayeeBranchCode",
+                format!("{:0>5}", self.payee_tin_branch.trim())
+            );
+        }
         put!("frm2307:txtPayeeName", self.payee_name.clone());
         put!(
             "frm2307:txtPayeeAddress",
@@ -500,10 +505,12 @@ impl Form2307Draft {
         // the comb's five slots as `split_tin` writes it: 3 digits of a
         // 12-digit TIN, up to 5 of a 14-digit one, `00000` for a 9-digit
         // head-office TIN.
-        put!(
-            "frm2307:txtPayorBranchCode",
-            format!("{:0>5}", digits.get(9..).unwrap_or(""))
-        );
+        if digits.len() >= 9 {
+            put!(
+                "frm2307:txtPayorBranchCode",
+                format!("{:0>5}", digits.get(9..).unwrap_or(""))
+            );
+        }
         // The continuation pages' header reads the filer's own TIN from the
         // shared derived key, as every form's print map offers it: the full
         // digit string, branch included.
@@ -623,9 +630,10 @@ impl Form2307Draft {
     }
 }
 
-/// `(MM, DD, YYYY)` of a typed tax-agent date: digit runs in order, the
-/// year padded or trimmed to its four slots. Anything unparsable prints
-/// as much of itself as reads as digits, never a guess.
+/// `(MM, DD, YYYY)` of a typed tax-agent date: the digit runs in order,
+/// or an 8-digit run read as MMDDYYYY. Each part is zero-padded to its
+/// comb's width only when it has digits, so an empty or unreadable date
+/// yields three empty parts and nothing prints in its combs.
 fn split_date_parts(stored: &str) -> (String, String, String) {
     let mut runs: Vec<String> = Vec::new();
     let mut current = String::new();
@@ -646,11 +654,14 @@ fn split_date_parts(stored: &str) -> (String, String, String) {
         ),
         _ => (String::new(), String::new(), String::new()),
     };
-    (
-        format!("{:0>2}", mm),
-        format!("{:0>2}", dd),
-        format!("{:0>4}", yyyy),
-    )
+    let pad = |part: String, width: usize| {
+        if part.is_empty() {
+            part
+        } else {
+            format!("{:0>width$}", part, width = width)
+        }
+    };
+    (pad(mm, 2), pad(dd, 2), pad(yyyy, 4))
 }
 
 /// Money as the sheet prints it: the official grouped text (1,234.56),
@@ -934,6 +945,10 @@ mod tests {
     #[test]
     fn print_map_zero_pads_the_branch_comb_to_5_slots_for_every_tin_length() {
         let mut draft = Form2307Draft::new_blank();
+        // Nothing typed: neither branch box prints anything.
+        let blank = draft.to_print_field_map();
+        assert!(!blank.contains_key("frm2307:txtPayorBranchCode"));
+        assert!(!blank.contains_key("frm2307:txtPayeeBranchCode"));
         // 9 digits, a head-office TIN with no branch: five zeroes.
         draft.tin = "123456789".to_string();
         assert_eq!(
@@ -961,7 +976,16 @@ mod tests {
                 .map(String::as_str),
             Some("00042")
         );
-        // The payee's branch pads the same way.
+        // The payee's branch pads the same way, once its TIN's three parts
+        // carry digits: before that nothing prints in the box at all.
+        assert!(
+            !draft
+                .to_print_field_map()
+                .contains_key("frm2307:txtPayeeBranchCode")
+        );
+        draft.payee_tin1 = "111".to_string();
+        draft.payee_tin2 = "222".to_string();
+        draft.payee_tin3 = "333".to_string();
         draft.payee_tin_branch = "7".to_string();
         assert_eq!(
             draft
@@ -1050,6 +1074,32 @@ mod tests {
         );
     }
 
+    /// The exact derived keys the print map may shape: the two signature
+    /// lines, the four tax-agent date combs in MM/DD/YYYY parts and the
+    /// continuation header's TIN. Anything else is a writer mistake the
+    /// keys test must catch, so this list is exhaustive on purpose.
+    fn derived_keys() -> std::collections::BTreeSet<&'static str> {
+        [
+            "derived:tin",
+            "derived:payor_signature_line",
+            "derived:payee_signature_line",
+            "derived:payor_issue_mm",
+            "derived:payor_issue_dd",
+            "derived:payor_issue_yyyy",
+            "derived:payor_expiry_mm",
+            "derived:payor_expiry_dd",
+            "derived:payor_expiry_yyyy",
+            "derived:payee_issue_mm",
+            "derived:payee_issue_dd",
+            "derived:payee_issue_yyyy",
+            "derived:payee_expiry_mm",
+            "derived:payee_expiry_dd",
+            "derived:payee_expiry_yyyy",
+        ]
+        .into_iter()
+        .collect()
+    }
+
     #[test]
     fn print_map_keys_all_exist_in_fields_json() {
         let mut draft = Form2307Draft::new_from_profile(&test_profile(), 2026, 1);
@@ -1100,7 +1150,13 @@ mod tests {
         let emitted = draft.to_print_field_map();
         let stray: Vec<&String> = emitted
             .keys()
-            .filter(|key| !key.starts_with("derived:") && !known_keys.contains(*key))
+            .filter(|key| {
+                if key.starts_with("derived:") {
+                    !derived_keys().contains(key.as_str())
+                } else {
+                    !known_keys.contains(*key)
+                }
+            })
             .collect();
         assert!(
             stray.is_empty(),
