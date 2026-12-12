@@ -73,4 +73,8 @@ Every digit sits in its group with none under a separator. Items 1, 3, 6, 10, 12
 
 ## Multi-line field check (#1202)
 
-Merged `origin/feat/canvas-field-lines` (#1202) and re-ran `canvas-1600wp-suite` on Linux (4/4 pass) with the original values. The long-value two-line crop for Items 8/9 is pending PR #1205.
+Merged `origin/feat/canvas-field-lines` (#1202) and `origin/feat/nsh-print-preview` (`91a317349`). With long values in Item 8 (`frm1600WP:txtTaxpayerName`, `p1c21`, `17.4 pt`) and Item 9 (`frm1600WP:txtAddress`, `p1c25`, `17.41 pt`), each value splits onto two lines at the box's own type size on both HTML and Canvas:
+
+- **Item 8 (`crop-split-item8.png`)**: `JUANA SANTOS GENERAL MERCHANDISE TRADING AND INTEGRATED LOGISTICS SERVICES CORPORATION PHILIPPINES` / `INCORPORATED METRO MANILA BRANCH` — HTML and Canvas wrap identically onto two lines with zero clipping.
+- **Item 9 (`crop-split-item9.png`)**: `UNIT 1408 FOURTEENTH FLOOR EAST TOWER EXCHANGE BUILDING COMMONWEALTH AVENUE DILIMAN` / `QUEZON CITY METRO MANILA PHILIPPINES` — HTML and Canvas wrap identically onto two lines with zero clipping.
+- Re-verified on Linux: `canvas-1600wp-before-suite` 3/3 pass, `canvas-1600wp-suite` 4/4 pass, `p718-suite` 2/2 pass, `p716-other-suite` 2/2 pass.
