@@ -4,9 +4,7 @@ import {
   MAX_LIST_ASKS,
   REVEAL_BUDGET_MS,
   REVEAL_TICK_MS,
-  shouldAcceptReveal,
   stepReveal,
-  type RevealIdentity,
   type RevealStepAction,
 } from "./revealPlan";
 
@@ -282,47 +280,6 @@ test("reaching the 2s time cap stops cleanly; a row mounting right at the cap st
   expect(mountedAtCap.outerScrolls).toEqual([]);
   expect(mountedAtCap.rowScrolled).toBe(true);
   expect(mountedAtCap.highlighted).toBe(true);
-});
-
-test("a focus/non-preview reveal arriving 1 tick after a preview reveal does not cancel it; a newer preview press still wins", () => {
-  let active: RevealIdentity | null = { seq: 1, fromPreview: true };
-  let currentSeq = 1;
-  const state = createRevealState(0, 0);
-  let hasRef = false;
-  let highlighted = false;
-
-  for (let tick = 1; tick <= 6; tick++) {
-    // 1 tick after the preview reveal starts, a non-preview (focus/step) reveal arrives.
-    if (tick === 2) {
-      if (shouldAcceptReveal(active, { fromPreview: false })) {
-        currentSeq += 1;
-        active = { seq: currentSeq, fromPreview: false };
-      }
-    }
-    if (tick === 4) hasRef = true;
-    // Preview reveal checks that it was not superseded before stepping.
-    expect(active?.seq).toBe(1);
-    const step = stepReveal(state, {
-      nowMs: tick * REVEAL_TICK_MS,
-      scrollY: 0,
-      hasRow: true,
-      hasRef,
-      hasList: false,
-      listIndex: -1,
-      partTop: 1800,
-    });
-    if (step.kind === "measure") {
-      highlighted = true;
-      break;
-    }
-  }
-  expect(highlighted).toBe(true);
-
-  // While a preview reveal is running, a newer preview press still supersedes it.
-  expect(shouldAcceptReveal({ seq: 1, fromPreview: true }, { fromPreview: true })).toBe(true);
-  // Once no reveal is running (or a non-preview reveal is running), a non-preview reveal is accepted.
-  expect(shouldAcceptReveal(null, { fromPreview: false })).toBe(true);
-  expect(shouldAcceptReveal({ seq: 2, fromPreview: false }, { fromPreview: false })).toBe(true);
 });
 
 test("unknown partTop (no card layout or ref yet): steps outer scroll one viewport per grace period until layout reports and row ends in view", () => {

@@ -12,24 +12,6 @@ export const MAX_LIST_ASKS = 2;
 /** Default viewport height (pt) used to step outer scroll when a far card's top is unknown. */
 export const DEFAULT_VIEW_HEIGHT = 600;
 
-export interface RevealIdentity {
-  seq: number;
-  fromPreview?: boolean;
-}
-
-/**
- * Decide whether an incoming reveal may replace the currently running reveal.
- * A preview-initiated reveal is never cancelled by a later non-preview reveal while running;
- * a newer preview reveal always wins.
- */
-export function shouldAcceptReveal(
-  active: RevealIdentity | null,
-  incoming: { fromPreview?: boolean },
-): boolean {
-  if (active && active.fromPreview && !incoming.fromPreview) return false;
-  return true;
-}
-
 export type RevealLastAction = "none" | "list_scroll" | "outer_scroll";
 
 export interface RevealState {
