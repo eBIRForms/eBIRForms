@@ -1,0 +1,55 @@
+{
+ "v": 1,
+ "name": "e2e-p716-info",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1000,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "info",
+   "op": "click",
+   "target": "print-info",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "info-shown",
+   "op": "wait_until",
+   "target": "print-info-summary",
+   "timeout_ms": 5000,
+   "needs": [
+    "info"
+   ]
+  },
+  {
+   "id": "shot-info",
+   "op": "screenshot",
+   "path": "toolbar-info.png",
+   "target": "print-window",
+   "needs": [
+    "info-shown"
+   ]
+  }
+ ]
+}
