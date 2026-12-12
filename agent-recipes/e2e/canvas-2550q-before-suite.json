@@ -22,6 +22,7 @@
    "name": "fill-2550q",
    "file": "canvas-2550q-fill.json",
    "required": true,
+   "macos": "canvas-2550q-fill-macos.json",
    "needs_cli": "0.4.1"
   },
   {
