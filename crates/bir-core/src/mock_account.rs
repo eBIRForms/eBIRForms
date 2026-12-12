@@ -111,6 +111,8 @@ pub struct MockOptions {
     /// Who the TIN's Buwiz address shows for (`TIN_MAIL`); judged for the
     /// reading account each time a list is answered.
     pub tin_mail: TinMail,
+    /// The copy state eligible own rows carry (`copy`).
+    pub copy: ConfirmationCopy,
     /// Addresses whose accounts hold a staff role (`tin_mail: staff` shows
     /// the address to them only).
     pub staff: Vec<String>,
@@ -148,6 +150,7 @@ impl Default for MockOptions {
             account_origin: None,
             seed_tins: Vec::new(),
             tin_mail: TinMail::Off,
+            copy: ConfirmationCopy::Off,
             staff: Vec::new(),
             seed_shares: Vec::new(),
         }
@@ -186,6 +189,16 @@ pub enum TinMail {
     Off,
     Staff,
     On,
+}
+
+/// The mock's copy setting for rows eligible to carry it. The real account
+/// keeps one state per TIN; the loopback proof needs only one state at a time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConfirmationCopy {
+    #[default]
+    Off,
+    On,
+    Waiting,
 }
 
 /// A live TIN share (Ask to file answered, or staff-seeded) one account holds
@@ -1341,26 +1354,50 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
         ("POST", "/api/pin-reset/start") => pin_reset_start(r, state, &value),
         ("POST", "/api/pin-reset/verify") => pin_reset_verify(r, state, &value),
         ("POST", "/api/devices") => register_device(r, state, &value),
-        // Mock-only test support (loopback): flip `TIN_MAIL` mid-run. Production
-        // reads its setting where it is used; the mock needs a runner's hand.
+        // Mock-only test support (loopback): flip `TIN_MAIL` and the copy seed
+        // mid-run. Production reads its settings where they are used; the mock
+        // needs a runner's hand.
         ("POST", "/mock-settings") => {
-            let raw = value
-                .get("tin_mail")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let parsed = match raw {
-                "off" => Some(TinMail::Off),
-                "staff" => Some(TinMail::Staff),
-                "on" => Some(TinMail::On),
-                _ => None,
-            };
-            match parsed {
-                Some(tin_mail) => {
-                    state.options.tin_mail = tin_mail;
-                    println!("[mock-account] TIN_MAIL now {raw}");
-                    json_response(200, json!({"tin_mail": raw}))
-                }
-                None => api_error(400, "invalid_request", "tin_mail is off, staff or on"),
+            let mut answer = json!({});
+            let mut changed = false;
+            if let Some(raw) = value.get("tin_mail").and_then(Value::as_str) {
+                let parsed = match raw {
+                    "off" => Some(TinMail::Off),
+                    "staff" => Some(TinMail::Staff),
+                    "on" => Some(TinMail::On),
+                    _ => None,
+                };
+                let Some(tin_mail) = parsed else {
+                    return api_error(400, "invalid_request", "tin_mail is off, staff or on");
+                };
+                state.options.tin_mail = tin_mail;
+                println!("[mock-account] TIN_MAIL now {raw}");
+                answer["tin_mail"] = json!(raw);
+                changed = true;
+            }
+            if let Some(raw) = value.get("copy").and_then(Value::as_str) {
+                let parsed = match raw {
+                    "off" => Some(ConfirmationCopy::Off),
+                    "on" => Some(ConfirmationCopy::On),
+                    "waiting" => Some(ConfirmationCopy::Waiting),
+                    _ => None,
+                };
+                let Some(copy) = parsed else {
+                    return api_error(400, "invalid_request", "copy is off, on or waiting");
+                };
+                state.options.copy = copy;
+                println!("[mock-account] copy now {raw}");
+                answer["copy"] = json!(raw);
+                changed = true;
+            }
+            if changed {
+                json_response(200, answer)
+            } else {
+                api_error(
+                    400,
+                    "invalid_request",
+                    "tin_mail is off, staff or on; copy is off, on or waiting",
+                )
             }
         }
         ("GET", "/api/tax-profiles") => tax_profiles(r, state, &query),
@@ -2268,6 +2305,21 @@ fn confirmation_email(
     Some(json!(format!("{root}@buwiz.com")))
 }
 
+/// The copy state the mock puts on an eligible own row. Only masked hints are
+/// ever answered; the waiting row's time is one day after the answer.
+fn copy_value(state: &State) -> Value {
+    match state.options.copy {
+        ConfirmationCopy::Off => json!({"state": "off"}),
+        ConfirmationCopy::On => json!({"state": "on", "hint": "r***@example.com"}),
+        ConfirmationCopy::Waiting => json!({
+            "state": "waiting",
+            "hint": "n***@example.com",
+            "effective_at": unix_now() + 86400,
+            "current_hint": "r***@example.com"
+        }),
+    }
+}
+
 /// `GET /api/tax-profiles`. `include=all` (also `all,pending`, as shipped apps ask): every live claim with `next`,
 /// those that send first, then paused ones, then the rest, oldest first, with `"include":"all"`. `include=pending`:
 /// the ones that send, then the open ones, each with `status`. No include: the ones that send. Every mode counts
@@ -2333,6 +2385,7 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
                         confirmation_email(state, &reader_email, &claim.root, approved)
                     {
                         row["confirmation_email"] = address;
+                        row["copy"] = copy_value(state);
                     }
                 }
                 row
@@ -4897,6 +4950,79 @@ mod tests {
         }
 
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn copy_follows_the_own_approved_row_rule_and_changes_mid_run() {
+            let server = server(MockOptions {
+                tin_mail: TinMail::On,
+                copy: ConfirmationCopy::On,
+                ..MockOptions::default()
+            })
+            .await;
+            server.add_tin(EMAIL, "000-222-333-00000", TinState::Paused);
+            let token = server.app_token(EMAIL);
+            let client = client(&server.url(), &token);
+            let list = client.account_tins(0).await.unwrap();
+            let own = list.find(&key("00022233300000")).unwrap();
+            assert_eq!(
+                own.copy,
+                Some(bir_submit::TinCopy::On {
+                    hint: "r***@example.com".into()
+                })
+            );
+            assert_eq!(
+                list.find(&key("00000000000000")).unwrap().copy,
+                None,
+                "a test TIN never carries copy"
+            );
+
+            let (status, _, _) = raw(
+                reqwest::Method::POST,
+                &format!("{}/mock-settings", server.url()),
+                "",
+                Some(json!({"copy": "waiting"})),
+            )
+            .await;
+            assert_eq!(status, 200);
+            let list = client.account_tins(0).await.unwrap();
+            let own = list.find(&key("00022233300000")).unwrap();
+            let Some(bir_submit::TinCopy::Waiting {
+                hint,
+                effective_at,
+                current_hint,
+            }) = &own.copy
+            else {
+                panic!("waiting copy missing: {:?}", own.copy);
+            };
+            assert_eq!(hint, "n***@example.com");
+            assert_eq!(current_hint.as_deref(), Some("r***@example.com"));
+            assert!(*effective_at > unix_now());
+
+            let (status, _, _) = raw(
+                reqwest::Method::POST,
+                &format!("{}/mock-settings", server.url()),
+                "",
+                Some(json!({"copy": "off"})),
+            )
+            .await;
+            assert_eq!(status, 200);
+            let list = client.account_tins(0).await.unwrap();
+            assert_eq!(
+                list.find(&key("00022233300000")).unwrap().copy,
+                Some(bir_submit::TinCopy::Off)
+            );
+
+            let (status, _, _) = raw(
+                reqwest::Method::POST,
+                &format!("{}/mock-settings", server.url()),
+                "",
+                Some(json!({"tin_mail": "off"})),
+            )
+            .await;
+            assert_eq!(status, 200);
+            let list = client.account_tins(0).await.unwrap();
+            assert_eq!(list.find(&key("00022233300000")).unwrap().copy, None);
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn confirmation_email_is_absent_while_tin_mail_is_off_and_staff_only_for_staff() {
             let server = server(MockOptions {
                 staff: vec!["boss@example.test".into()],
@@ -4992,8 +5118,13 @@ mod tests {
             );
             assert!(file_row.shared.is_some());
             assert!(file_row.can_send);
+            assert_eq!(
+                file_row.copy, None,
+                "a shared row never carries the owner's copy"
+            );
             let view_row = list.find(&key("00044455500000")).unwrap();
             assert_eq!(view_row.confirmation_email, None);
+            assert_eq!(view_row.copy, None);
             assert!(!view_row.can_send);
         }
         /// A start-up seed lands as an approved row with its own registered

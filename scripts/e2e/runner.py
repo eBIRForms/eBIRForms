@@ -168,7 +168,8 @@ RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION = "await-mock-relay-submission"
 RUNNER_STEP_ASSERT_PIN_RESET_MAILS = "assert-mock-pin-reset-mails"
 RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT = "assert-mock-relay-count"
 RUNNER_STEP_MOCK_TIN_MAIL = "mock-tin-mail"
-RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, RUNNER_STEP_MOCK_TIN_MAIL}
+RUNNER_STEP_MOCK_COPY = "mock-copy"
+RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, RUNNER_STEP_MOCK_TIN_MAIL, RUNNER_STEP_MOCK_COPY}
 MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
@@ -1372,7 +1373,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             problems.append('suite "plant" may name only "legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture", "locked-recovery-fixture" or "released-v020-lock"')
     runner_allowances = suite.get("runner_steps", [])
     if not isinstance(runner_allowances, list) or any(item not in RUNNER_STEPS for item in runner_allowances):
-        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count, mock-tin-mail)')
+        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count, mock-tin-mail, mock-copy)')
         runner_allowances = []
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
@@ -1392,6 +1393,9 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     tin_mail = suite.get("mock_tin_mail")
     if tin_mail is not None and tin_mail not in ("off", "staff", "on"):
         problems.append('suite "mock_tin_mail" is off, staff or on')
+    copy_state = suite.get("mock_copy")
+    if copy_state is not None and copy_state not in ("off", "on", "waiting"):
+        problems.append('suite "mock_copy" is off, on or waiting')
     shares = suite.get("mock_seed_shares")
     if shares is not None and (not isinstance(shares, list) or any(
             not isinstance(row, list) or len(row) != 5 or row[3] not in ("file", "view") for row in shares)):
@@ -2446,6 +2450,27 @@ def mock_tin_mail_now(entry, context, log):
     return None
 
 
+def mock_copy_now(entry, context, log):
+    """Flip the mock account server's copy setting through its loopback-only test seam."""
+    setting = entry.get("setting")
+    if setting not in ("off", "on", "waiting"):
+        return f"mock-copy needs a setting of off, on or waiting, not {setting!r}"
+    request = urllib.request.Request(
+        f"{MOCK_ACCOUNT_URL}/mock-settings", data=json.dumps({"copy": setting}).encode("utf-8"), method="POST",
+        headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            status = response.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+    except (OSError, urllib.error.URLError) as error:
+        return f"the mock account settings route did not answer: {error}"
+    if status != 200:
+        return f"the mock account settings route answered HTTP {status}"
+    log.line("runner", RUNNER_STEP_MOCK_COPY, f"mock copy now {setting}", 0)
+    return None
+
+
 def run_runner_entry(entry, context, log):
     """Run one runner-owned suite step."""
     started = time.monotonic()
@@ -2460,6 +2485,8 @@ def run_runner_entry(entry, context, log):
         error = assert_mock_relay_count_now(entry, context, log)
     elif entry.get("runner") == RUNNER_STEP_MOCK_TIN_MAIL:
         error = mock_tin_mail_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_MOCK_COPY:
+        error = mock_copy_now(entry, context, log)
     else:
         error = f"unknown runner step {entry.get('runner')!r}"
     result["status"] = "fail" if error else "pass"
@@ -2855,7 +2882,7 @@ def mock_count_problems(path, expected):
 
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, tin_mail=None, seed_shares=None):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, tin_mail=None, copy_state=None, seed_shares=None):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -2877,6 +2904,8 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         command += ["--seed-tin", email, tin, name]
     if tin_mail:
         command += ["--tin-mail", tin_mail]
+    if copy_state:
+        command += ["--copy", copy_state]
     for owner, root, branch, role, grantee in seed_shares or []:
         command += ["--share", owner, root, branch, role, grantee]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
@@ -3588,6 +3617,7 @@ def run(args):
                                            practice=MOCK_REVIEW_ACCOUNT if mock_relay else None,
                                            seed_tins=suite.get("mock_seed_tins"),
                                            tin_mail=suite.get("mock_tin_mail"),
+                                           copy_state=suite.get("mock_copy"),
                                            seed_shares=suite.get("mock_seed_shares"))
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)

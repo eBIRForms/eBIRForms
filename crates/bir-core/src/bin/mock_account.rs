@@ -20,6 +20,7 @@ const USAGE: &str = "mock_account: local development accounts (no passwords, no 
   --practice EMAIL     that address's account is the app-store review practice account (repeatable)
   --seed-tin EMAIL TIN NAME  start with this invented TIN approved on EMAIL's account (repeatable)
   --tin-mail off|staff|on    who the TIN's Buwiz address shows for (default off)
+  --copy off|on|waiting      the copy state eligible rows carry (default off)
   --staff EMAIL              that address's account holds a staff role (repeatable)
   --share EMAIL ROOT BRANCH ROLE EMAIL  a live TIN share (owner root branch file|view grantee)
   --html               the email sign-in answers a challenge page (HTML), as a rule in front of a server can
@@ -99,6 +100,15 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
                     "staff" => bir_core::mock_account::TinMail::Staff,
                     "on" => bir_core::mock_account::TinMail::On,
                     other => return Err(format!("--tin-mail: unknown setting {other}")),
+                };
+            }
+            "--copy" => {
+                let raw = args.next().ok_or("--copy needs off, on or waiting")?;
+                options.copy = match raw.as_str() {
+                    "off" => bir_core::mock_account::ConfirmationCopy::Off,
+                    "on" => bir_core::mock_account::ConfirmationCopy::On,
+                    "waiting" => bir_core::mock_account::ConfirmationCopy::Waiting,
+                    other => return Err(format!("--copy: unknown setting {other}")),
                 };
             }
             "--staff" => options
