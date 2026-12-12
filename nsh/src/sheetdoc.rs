@@ -1996,12 +1996,14 @@ mod tests {
 </style></head><body><div class="sheet" style="width:595.28pt;height:841.89pt"><div class="page" style="width:612pt;height:936pt">
 <svg class="rl" viewBox="0 0 612 936"><g><rect x="10" y="20" width="100" height="1.5" fill="#000000"/><rect x="10" y="40" width="50" height="2" fill="#cccccc"/><image x="20" y="5" width="30" height="30" href="data:image/png;base64,AA=="/></g></svg>
 <div id="p1c1" class="c f" style="left:10pt;top:60pt;width:80pt;height:12pt"><span class="fi fh14 fs" id="p1c1-i" style="inset:0pt">AFTER</span></div>
+<div id="p1c2" class="c f" style="left:10pt;top:80pt;width:80pt;height:12pt"><svg viewBox="0 0 80 12"><rect x="0" y="10" width="80" height="1" fill="#000000"/></svg><span class="fi fh14 fs" id="p1c2-i" style="inset:0pt">SAME CELL</span></div>
 </div></div></body></html>"##;
         let explicit_close = r##"<!doctype html><html><head><style>
 .fi{font-family:"eBIRForms Arimo",Arial,sans-serif;font-size:9pt;color:#000}
 </style></head><body><div class="sheet" style="width:595.28pt;height:841.89pt"><div class="page" style="width:612pt;height:936pt">
 <svg class="rl" viewBox="0 0 612 936"><g><rect x="10" y="20" width="100" height="1.5" fill="#000000"></rect><rect x="10" y="40" width="50" height="2" fill="#cccccc"></rect><image x="20" y="5" width="30" height="30" href="data:image/png;base64,AA=="></image></g></svg>
 <div id="p1c1" class="c f" style="left:10pt;top:60pt;width:80pt;height:12pt"><span class="fi fh14 fs" id="p1c1-i" style="inset:0pt">AFTER</span></div>
+<div id="p1c2" class="c f" style="left:10pt;top:80pt;width:80pt;height:12pt"><svg viewBox="0 0 80 12"><rect x="0" y="10" width="80" height="1" fill="#000000"></rect></svg><span class="fi fh14 fs" id="p1c2-i" style="inset:0pt">SAME CELL</span></div>
 </div></div></body></html>"##;
         let a = parse(self_closing);
         let b = parse(explicit_close);
@@ -2009,17 +2011,32 @@ mod tests {
         assert_eq!(b.unread, None);
         assert_eq!(a.sheets.len(), 1);
         assert_eq!(b.sheets.len(), 1);
+        assert_eq!(b.sheets[0].pages.len(), 1);
         let pa = &a.sheets[0].pages[0];
         let pb = &b.sheets[0].pages[0];
-        assert_eq!(pa.rules.len(), 3);
-        assert_eq!(pb.rules.len(), 3);
+        assert_eq!(pa.rules.len(), 4);
+        assert_eq!(pb.rules.len(), 4);
         for (ra, rb) in pa.rules.iter().zip(pb.rules.iter()) {
             assert_eq!(ra.image, rb.image);
             assert_eq!((ra.x, ra.y, ra.w, ra.h), (rb.x, rb.y, rb.w, rb.h));
             assert_eq!(ra.fill, rb.fill);
         }
-        assert_eq!(pb.fields.len(), 1);
+        assert_eq!(pa.fields.len(), 2);
+        assert_eq!(pb.fields.len(), 2);
         assert_eq!(pb.fields[0].id, "p1c1-i");
         assert_eq!(pb.fields[0].text, "AFTER");
+        assert_eq!(pb.fields[1].id, "p1c2-i");
+        assert_eq!(pb.fields[1].text, "SAME CELL");
+        assert_eq!(
+            (pb.fields[1].x, pb.fields[1].y, pb.fields[1].w, pb.fields[1].h),
+            (10.0, 80.0, 80.0, 12.0),
+            "field after <rect></rect> inside the same cell must inherit that cell's box on page 0"
+        );
+        assert_eq!(pb.cells.len(), 2);
+        assert_eq!(pb.cells[1].id, "p1c2");
+        assert_eq!(
+            (pb.cells[1].x, pb.cells[1].y, pb.cells[1].w, pb.cells[1].h),
+            (pa.cells[1].x, pa.cells[1].y, pa.cells[1].w, pa.cells[1].h)
+        );
     }
 }
