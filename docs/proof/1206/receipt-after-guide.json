@@ -1,0 +1,113 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-1706-guide",
+  "fingerprint": "fnv1a64:ecaf578808b010ae",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 23
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 376
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1245
+    },
+    {
+      "id": "settle-top",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-date",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2297
+    },
+    {
+      "id": "lit-date",
+      "ok": true,
+      "elapsed_ms": 103,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-012101/04-guide-1706/007-lit-date.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-sheets",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5113
+    },
+    {
+      "id": "lit-sheets",
+      "ok": true,
+      "elapsed_ms": 101,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-012101/04-guide-1706/009-lit-sheets.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-p2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4089
+    },
+    {
+      "id": "settle-p2",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-loc",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2279
+    },
+    {
+      "id": "lit-loc",
+      "ok": true,
+      "elapsed_ms": 104,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-012101/04-guide-1706/013-lit-loc.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3279
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-012101/04-guide-1706/007-lit-date.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-012101/04-guide-1706/009-lit-sheets.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-012101/04-guide-1706/013-lit-loc.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 19023
+}
