@@ -106,10 +106,29 @@
   {
    "id": "wait-s1-tax1",
    "op": "wait_until",
-   "target": "fp-frm1604f:txtSched1TaxWheld1",
+   "target": "fp-frm1604f:txtSched1TRA1",
    "timeout_ms": 6000,
    "needs": [
     "add-s1-1"
+   ]
+  },
+  {
+   "id": "set-s1-tra1",
+   "op": "type",
+   "target": "fp-frm1604f:txtSched1TRA1",
+   "text": "EROR 2026-0012345678 QUEZON CITY",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-s1-tax1"
+   ]
+  },
+  {
+   "id": "blur-s1-tra1",
+   "op": "key",
+   "target": "fp-frm1604f:txtSched1TRA1",
+   "key": "Tab",
+   "needs": [
+    "set-s1-tra1"
    ]
   },
   {
@@ -119,7 +138,7 @@
    "text": "123456.78",
    "key_delay_ms": 25,
    "needs": [
-    "wait-s1-tax1"
+    "blur-s1-tra1"
    ]
   },
   {
