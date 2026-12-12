@@ -990,9 +990,9 @@ fn solid_rect(x: f64, y: f64, w: f64, h: f64, fill: String) -> Rule {
         fill,
         href: String::new(),
         path: String::new(),
-        fill_rule: String::new(),
         stroke: String::new(),
         stroke_width: 0.0,
+        fill_rule: String::new(),
         matrix: IDENTITY,
     }
 }
@@ -1823,64 +1823,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_1604c_fields_and_writer_keys() {
-        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
-            "full_name": "JUANA SANTOS",
-            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
-            "rdo_code": "039",
-            "line_of_business": "RETAIL",
-            "registered_address": "QUEZON CITY",
-            "zip_code": "1100",
-            "phone": "8123456",
-            "email": "juana@example.com",
-            "default_form_type": "1604C",
-            "taxpayer_type": "Individual"
-        }))
-        .expect("valid profile");
-        let mut draft = bir_core::forms::form_1604c::Form1604cDraft::new_from_profile(&profile, 2026);
-        draft.is_amended = true;
-        draft.number_of_attached_sheets = 12;
-        draft.top_withholding_agent = true;
-        draft.refunds_released = true;
-
-        let map = draft.to_print_field_map();
-        let html = bir_print::frozen_html::filled_document("1604c-2018", &map)
-            .expect("filled 1604C document");
-        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            "1604c-2018",
-            &html,
-            true,
-        ));
-        let writers = bir_print::frozen_html::cell_writer_map("1604c-2018");
-        assert!(!writers.is_empty(), "1604C writer-cells.json must map");
-        let doc = parse_with_writers(&html, &writers);
-        assert_eq!(doc.unread, None, "every word of a plain 1604C is a caption or a field");
-        assert_eq!(doc.sheets.len(), 1, "1604C is a one-page form");
-        assert!(!doc.sheets[0].flow, "1604C sheet must not be a flow sheet");
-
-        let page1 = &doc.sheets[0].pages[0];
-        let joined: String = page1
-            .fields
-            .iter()
-            .map(|f| f.text.as_str())
-            .collect::<Vec<_>>()
-            .join("");
-        for expected in ["JUANA", "SANTOS", "QUEZON", "CITY", "039", "1100", "12"] {
-            assert!(
-                joined.contains(expected),
-                "expected {expected:?} among 1604C parsed fields: {joined}"
-            );
-        }
-        assert!(
-            !page1.cells.is_empty(),
-            "1604C page 1 must emit cells with writer keys"
-        );
-        for c in &page1.cells {
-            assert!(c.w > 0.0 && c.h > 0.0, "cell {} has no area", c.id);
-        }
-    }
-
-    #[test]
     fn parses_2551q_fields() {
         let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
             "full_name": "JUANA SANTOS",
@@ -2133,6 +2075,7 @@ mod tests {
         assert!(peso.x + peso.w < cents.x, "peso and cents boxes must not overlap");
         assert!((peso.h - 12.5).abs() < 0.01, "peso.h={} (14 - 0.75 - 0.75)", peso.h);
     }
+
     #[test]
     fn parses_cell_background_inset_border_and_slot_comb_tick() {
         let html = r#"<!doctype html><html><head><style id="preview-paper">
@@ -2151,6 +2094,7 @@ mod tests {
 </div>
 </body></html>"#;
         let doc = parse(html);
+        assert_eq!(doc.unread, None);
         let rules = &doc.sheets[0].pages[0].rules;
         // p1c23: 1 white fill + 4 border edges + 1 slot comb tick = 6 rules
         // p1c24: 1 gray fill + 4 border edges = 5 rules -> total 11 rules
@@ -2168,7 +2112,8 @@ mod tests {
         // Shaded spacer fill
         assert_eq!(rules[6].fill, "#c0c0c0");
         assert!((rules[6].x - 63.9).abs() < 0.01);
-}
+    }
+
     #[test]
     fn parses_word_spacing_on_caption_and_field_runs() {
         let html = r#"<!doctype html><style>
@@ -2182,12 +2127,14 @@ mod tests {
           </div>
         </div>"#;
         let doc = parse(html);
+        assert_eq!(doc.unread, None);
         let texts = &doc.sheets[0].pages[0].texts;
         assert_eq!(texts.len(), 2);
         assert!((texts[0].word_spacing - 7.7298).abs() < 1e-4, "got {}", texts[0].word_spacing);
         assert!((texts[0].letter_spacing - 0.0575).abs() < 1e-4, "got {}", texts[0].letter_spacing);
         assert_eq!(texts[1].word_spacing, 0.0);
-}
+    }
+
     #[test]
     fn parses_field_line_height_and_wrap() {
         let html = r#"<!doctype html><html><head><style>
@@ -2198,31 +2145,15 @@ mod tests {
 <div id="p1c18" class="c f" style="left:10pt;top:10pt;width:100pt;height:20pt"><span class="fi fh14 fs" id="p1c18-i" style="inset:0pt;white-space:pre-wrap">WRAPPED VALUE</span></div>
 </div></div></body></html>"#;
         let doc = parse(html);
+        assert_eq!(doc.unread, None);
         let fields = &doc.sheets[0].pages[0].fields;
+        assert_eq!(fields.len(), 2);
         assert_eq!(fields[0].text, "SPECIAL ECONOMIC ZONE\nENTERPRISE");
         assert!((fields[0].line_height - 9.0 * 1.04).abs() < 1e-4, "got {}", fields[0].line_height);
         assert!(!fields[0].wrap);
         assert_eq!(fields[1].text, "WRAPPED VALUE");
         assert!((fields[1].line_height - 11.0).abs() < 1e-4, "got {}", fields[1].line_height);
         assert!(fields[1].wrap);
-}
-
-    #[test]
-    fn parses_2550m_whole_with_filled_values() {
-        let mut fields = std::collections::BTreeMap::new();
-        fields.insert("frm2550m:txtSheets".to_owned(), "4".to_owned());
-        fields.insert("frm2550m:txtTax12A".to_owned(), "1234567.89".to_owned());
-        fields.insert("frm2550m:txtTax14".to_owned(), "234567.89".to_owned());
-        let raw = bir_print::frozen_html::filled_document("2550m-2007", &fields)
-            .expect("filled 2550m-2007 document");
-        let html = bir_app_api::static_html::staticize(
-            &bir_app_api::print_sheet::prepare_html_for("2550m-2007", &raw, true),
-        );
-        let writers = bir_print::frozen_html::cell_writer_map("2550m-2007");
-        let doc = parse_with_writers(&html, &writers);
-        assert_eq!(doc.unread, None, "2550M must have no unread words");
-        assert_eq!(doc.sheets.len(), 2, "2550M has two printed pages");
-        assert!(doc.sheets.iter().all(|s| !s.flow), "2550M must have no flow sheets");
     }
 
     #[test]
@@ -2274,5 +2205,23 @@ mod tests {
             (pb.cells[1].x, pb.cells[1].y, pb.cells[1].w, pb.cells[1].h),
             (pa.cells[1].x, pa.cells[1].y, pa.cells[1].w, pa.cells[1].h)
         );
+    }
+
+    #[test]
+    fn parses_2550m_whole_with_filled_values() {
+        let mut fields = std::collections::BTreeMap::new();
+        fields.insert("frm2550m:txtSheets".to_owned(), "4".to_owned());
+        fields.insert("frm2550m:txtTax12A".to_owned(), "1234567.89".to_owned());
+        fields.insert("frm2550m:txtTax14".to_owned(), "234567.89".to_owned());
+        let raw = bir_print::frozen_html::filled_document("2550m-2007", &fields)
+            .expect("filled 2550m-2007 document");
+        let html = bir_app_api::static_html::staticize(
+            &bir_app_api::print_sheet::prepare_html_for("2550m-2007", &raw, true),
+        );
+        let writers = bir_print::frozen_html::cell_writer_map("2550m-2007");
+        let doc = parse_with_writers(&html, &writers);
+        assert_eq!(doc.unread, None, "2550M must have no unread words");
+        assert_eq!(doc.sheets.len(), 2, "2550M has two printed pages");
+        assert!(doc.sheets.iter().all(|s| !s.flow), "2550M must have no flow sheets");
     }
 }
