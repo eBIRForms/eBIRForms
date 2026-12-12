@@ -1,0 +1,27 @@
+2026-12-12T20:14:48.835Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --approve-added-tins	started	0ms
+2026-12-12T20:14:49.846Z	mock-account	127.0.0.1:3008	listening	1010ms
+2026-12-12T20:14:49.847Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261212-121448-f48cd2d9/bir_data.db	started	0ms
+2026-12-12T20:19:30.288Z	wait	window plane	ready	280434ms
+2026-12-12T20:19:30.293Z	device-marker	/Users/devin/BuwizNsh/agents/e2e-ios-20261212-121448-f48cd2d9/.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-12T20:19:44.636Z	recipe	sign-in-mock-fresh	pass	13965ms
+2026-12-12T20:19:44.677Z	app.info	info	answered	39ms
+2026-12-12T20:19:46.420Z	recipe	setup-start	pass	1727ms
+2026-12-12T20:19:48.915Z	resolve	$tin_field	new-tp-tin	22ms
+2026-12-12T20:20:15.727Z	recipe	sign-up	pass	29306ms
+2026-12-12T20:20:29.642Z	recipe	tax-year	pass	13915ms
+2026-12-12T20:20:30.770Z	recipe	profile-facts	pass	1128ms
+2026-12-12T20:20:32.963Z	recipe	activate-own-tin	pass	2193ms
+2026-12-12T20:20:36.475Z	recipe	navigate	pass	3511ms
+2026-12-12T20:20:40.249Z	recipe	open-2551q	pass	3774ms
+2026-12-12T20:20:59.460Z	recipe	money-boxes	pass	19211ms
+2026-12-12T20:21:13.259Z	recipe	sheet-press	pass	13799ms
+2026-12-12T20:21:22.794Z	resolve	$table	fp-table-drpATC1	32ms
+2026-12-12T20:21:28.240Z	recipe	delete-row	pass	14981ms
+2026-12-12T20:21:58.379Z	recipe	queue-send	pass	30138ms
+2026-12-12T20:22:33.056Z	recipe	queue	pass	34676ms
+2026-12-12T20:22:42.441Z	recipe	birth-date	pass	9385ms
+2026-12-12T20:22:47.863Z	recipe	sign-out	pass	5421ms
+2026-12-12T20:22:48.338Z	stop	app	stopped	474ms
+2026-12-12T20:22:48.811Z	close	ios	the app stopped on the device	472ms
+2026-12-12T20:22:48.823Z	stop	mock-account	stopped	11ms
+2026-12-12T20:22:48.828Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261212-121448-f48cd2d9	mock device store and scratch database removed	0ms
