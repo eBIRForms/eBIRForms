@@ -4,7 +4,9 @@ import {
   MAX_LIST_ASKS,
   REVEAL_BUDGET_MS,
   REVEAL_TICK_MS,
+  shouldAcceptReveal,
   stepReveal,
+  type RevealIdentity,
   type RevealStepAction,
 } from "./revealPlan";
 
@@ -27,23 +29,24 @@ function driveReveal(opts: {
   hasList: boolean;
   listIndex: number;
   partTop: number | undefined;
+  viewHeight?: number;
   initialScrollY?: number;
   tickMs?: number;
   /** Optional per-tick environment hook (e.g. user scrolling, fling deceleration, delayed mount). */
   onTick?: (
     tick: number,
     nowMs: number,
-    env: { scrollY: number; hasRef: boolean; hasList: boolean },
+    env: { scrollY: number; hasRef: boolean; hasList: boolean; partTop: number | undefined },
   ) => void;
   onListScroll?: (
     callNum: number,
-    env: { scrollY: number; partInView: boolean; hasList: boolean },
+    env: { scrollY: number; partInView: boolean; hasList: boolean; partTop: number | undefined },
   ) => { scrollDelayTicks?: number; newScrollY?: number; mountAfterTicks?: number | null };
   onOuterScroll?: (
     callNum: number,
     y: number,
-    env: { scrollY: number },
-  ) => { scrollDelayTicks?: number; newScrollY?: number; partInView?: boolean; hasRef?: boolean; hasList?: boolean };
+    env: { scrollY: number; partTop: number | undefined },
+  ) => { scrollDelayTicks?: number; newScrollY?: number; partInView?: boolean; hasRef?: boolean; hasList?: boolean; partTop?: number };
 }): DriverResult {
   const tickMs = opts.tickMs ?? REVEAL_TICK_MS;
   const env = {
@@ -51,6 +54,7 @@ function driveReveal(opts: {
     hasRef: opts.initialHasRef,
     hasList: opts.hasList,
     partInView: opts.initialHasRef,
+    partTop: opts.partTop,
   };
   let nowMs = 0;
   const state = createRevealState(nowMs, env.scrollY);
@@ -87,7 +91,8 @@ function driveReveal(opts: {
       hasRef: env.hasRef,
       hasList: env.hasList,
       listIndex: env.hasList ? opts.listIndex : -1,
-      partTop: opts.partTop,
+      partTop: env.partTop,
+      viewHeight: opts.viewHeight,
     });
     actions.push(step);
     if (step.kind === "stop") break;
@@ -116,6 +121,7 @@ function driveReveal(opts: {
         if (res.partInView !== undefined) env.partInView = res.partInView;
         if (res.hasRef !== undefined) env.hasRef = res.hasRef;
         if (res.hasList !== undefined) env.hasList = res.hasList;
+        if (res.partTop !== undefined) env.partTop = res.partTop;
         if (res.newScrollY !== undefined) {
           if ((res.scrollDelayTicks ?? 0) > 0) {
             pendingScroll = { inTicks: res.scrollDelayTicks!, y: res.newScrollY };
@@ -276,4 +282,80 @@ test("reaching the 2s time cap stops cleanly; a row mounting right at the cap st
   expect(mountedAtCap.outerScrolls).toEqual([]);
   expect(mountedAtCap.rowScrolled).toBe(true);
   expect(mountedAtCap.highlighted).toBe(true);
+});
+
+test("a focus/non-preview reveal arriving 1 tick after a preview reveal does not cancel it; a newer preview press still wins", () => {
+  let active: RevealIdentity | null = { seq: 1, fromPreview: true };
+  let currentSeq = 1;
+  const state = createRevealState(0, 0);
+  let hasRef = false;
+  let highlighted = false;
+
+  for (let tick = 1; tick <= 6; tick++) {
+    // 1 tick after the preview reveal starts, a non-preview (focus/step) reveal arrives.
+    if (tick === 2) {
+      if (shouldAcceptReveal(active, { fromPreview: false })) {
+        currentSeq += 1;
+        active = { seq: currentSeq, fromPreview: false };
+      }
+    }
+    if (tick === 4) hasRef = true;
+    // Preview reveal checks that it was not superseded before stepping.
+    expect(active?.seq).toBe(1);
+    const step = stepReveal(state, {
+      nowMs: tick * REVEAL_TICK_MS,
+      scrollY: 0,
+      hasRow: true,
+      hasRef,
+      hasList: false,
+      listIndex: -1,
+      partTop: 1800,
+    });
+    if (step.kind === "measure") {
+      highlighted = true;
+      break;
+    }
+  }
+  expect(highlighted).toBe(true);
+
+  // While a preview reveal is running, a newer preview press still supersedes it.
+  expect(shouldAcceptReveal({ seq: 1, fromPreview: true }, { fromPreview: true })).toBe(true);
+  // Once no reveal is running (or a non-preview reveal is running), a non-preview reveal is accepted.
+  expect(shouldAcceptReveal(null, { fromPreview: false })).toBe(true);
+  expect(shouldAcceptReveal({ seq: 2, fromPreview: false }, { fromPreview: false })).toBe(true);
+});
+
+test("unknown partTop (no card layout or ref yet): steps outer scroll one viewport per grace period until layout reports and row ends in view", () => {
+  const res = driveReveal({
+    initialHasRef: false,
+    hasList: false,
+    listIndex: -1,
+    partTop: undefined,
+    viewHeight: 600,
+    initialScrollY: 0,
+    onOuterScroll: (_call, y) => {
+      // Scrolling down two viewports brings the far card into layout; it reports partTop = 1500
+      // and mounts its row once scrolled to 1500.
+      if (y >= 1500) return { newScrollY: y, partTop: 1500, hasRef: true };
+      if (y >= 1200) return { newScrollY: y, partTop: 1500 };
+      return { newScrollY: y };
+    },
+  });
+  expect(res.outerScrolls).toEqual([600, 1200, 1500]);
+  expect(res.rowScrolled).toBe(true);
+  expect(res.highlighted).toBe(true);
+
+  // When scrolling reaches the end without the card ever reporting layout, stepping stops cleanly.
+  const atEnd = driveReveal({
+    initialHasRef: false,
+    hasList: false,
+    listIndex: -1,
+    partTop: undefined,
+    viewHeight: 600,
+    initialScrollY: 0,
+    onOuterScroll: (_call, y) => ({ newScrollY: Math.min(y, 1200) }),
+  });
+  expect(atEnd.outerScrolls).toEqual([600, 1200, 1800]);
+  expect(atEnd.elapsedMs).toBe(REVEAL_BUDGET_MS);
+  expect(atEnd.highlighted).toBe(false);
 });

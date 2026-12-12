@@ -9,6 +9,26 @@ export const LIST_STALLED_REASK_TICKS = 4;
 export const CARD_GRACE_TICKS = 2;
 /** Maximum list scrollToIndex calls per reveal (initial ask + at most one retry after fallback/stall). */
 export const MAX_LIST_ASKS = 2;
+/** Default viewport height (pt) used to step outer scroll when a far card's top is unknown. */
+export const DEFAULT_VIEW_HEIGHT = 600;
+
+export interface RevealIdentity {
+  seq: number;
+  fromPreview?: boolean;
+}
+
+/**
+ * Decide whether an incoming reveal may replace the currently running reveal.
+ * A preview-initiated reveal is never cancelled by a later non-preview reveal while running;
+ * a newer preview reveal always wins.
+ */
+export function shouldAcceptReveal(
+  active: RevealIdentity | null,
+  incoming: { fromPreview?: boolean },
+): boolean {
+  if (active && active.fromPreview && !incoming.fromPreview) return false;
+  return true;
+}
 
 export type RevealLastAction = "none" | "list_scroll" | "outer_scroll";
 
@@ -19,6 +39,9 @@ export interface RevealState {
   actionScrollY: number;
   listMovedPage: boolean;
   outerScrollCount: number;
+  unknownStepCount: number;
+  unknownStepping: boolean;
+  reachedEnd: boolean;
   listAskCount: number;
   lastAction: RevealLastAction;
   ticksSinceAction: number;
@@ -34,6 +57,7 @@ export interface RevealObservation {
   hasList: boolean;
   listIndex: number;
   partTop: number | undefined;
+  viewHeight?: number;
 }
 
 export type RevealStepAction =
@@ -51,12 +75,39 @@ export function createRevealState(startedAtMs: number, scrollY: number): RevealS
     actionScrollY: scrollY,
     listMovedPage: false,
     outerScrollCount: 0,
+    unknownStepCount: 0,
+    unknownStepping: false,
+    reachedEnd: false,
     listAskCount: 0,
     lastAction: "none",
     ticksSinceAction: 0,
     stillTicks: 0,
     awaitingOuterMove: false,
   };
+}
+
+function stepDownWhenPartTopUnknown(
+  state: RevealState,
+  obs: RevealObservation,
+  movedFromAction: boolean,
+): RevealStepAction {
+  if (state.reachedEnd) return { kind: "wait" };
+  if (state.unknownStepping) {
+    if (state.ticksSinceAction < LIST_NOOP_GRACE_TICKS) return { kind: "wait" };
+    if (!movedFromAction) {
+      state.reachedEnd = true;
+      state.unknownStepping = false;
+      return { kind: "wait" };
+    }
+  }
+  const stride = Math.max(1, obs.viewHeight && obs.viewHeight > 0 ? obs.viewHeight : DEFAULT_VIEW_HEIGHT);
+  state.unknownStepCount += 1;
+  state.unknownStepping = true;
+  state.lastAction = "outer_scroll";
+  state.actionScrollY = obs.scrollY;
+  state.ticksSinceAction = 0;
+  state.awaitingOuterMove = true;
+  return { kind: "outer_scroll", y: obs.scrollY + stride };
 }
 
 /**
@@ -86,12 +137,19 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
   // Never fight an actively moving scroll (user scroll, fling, or async outer_scroll settling).
   if (movingNow) return { kind: "wait" };
 
-  // Card-only reveal (row === null): wait grace and scroll at most once, never fighting user movement.
+  // Card-only reveal (row === null): wait grace and scroll at most once when partTop is known,
+  // or step down one viewport per grace period while partTop is unknown.
   if (!obs.hasRow) {
+    if (obs.partTop === undefined) {
+      if (state.unknownStepCount === 0 && (movedFromAction || state.ticks < CARD_GRACE_TICKS)) {
+        return { kind: "wait" };
+      }
+      return stepDownWhenPartTopUnknown(state, obs, movedFromAction);
+    }
+    state.unknownStepping = false;
     if (
       state.outerScrollCount === 0 &&
-      !movedFromAction &&
-      obs.partTop !== undefined &&
+      (!movedFromAction || state.unknownStepCount > 0) &&
       state.ticks >= CARD_GRACE_TICKS
     ) {
       state.outerScrollCount += 1;
@@ -118,6 +176,20 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
     }
 
     if (state.lastAction === "outer_scroll") {
+      if (state.unknownStepping && obs.partTop === undefined) {
+        return stepDownWhenPartTopUnknown(state, obs, movedFromAction);
+      }
+      if (state.unknownStepping && obs.partTop !== undefined) {
+        state.unknownStepping = false;
+        if (state.outerScrollCount === 0) {
+          state.outerScrollCount += 1;
+          state.lastAction = "outer_scroll";
+          state.actionScrollY = obs.scrollY;
+          state.ticksSinceAction = 0;
+          state.awaitingOuterMove = true;
+          return { kind: "outer_scroll", y: obs.partTop };
+        }
+      }
       // Wait for an async outer_scroll position update before recording the next askScrollY,
       // unless grace has elapsed (e.g. outer scroll was already at partTop).
       if (state.awaitingOuterMove && state.ticksSinceAction < LIST_NOOP_GRACE_TICKS) {
@@ -149,11 +221,15 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
       return { kind: "wait" };
     }
 
-    // List ask has not moved the page yet: wait grace, then fall back to outer_scroll once.
+    // List ask has not moved the page yet: wait grace, then fall back to outer_scroll once
+    // (or step down one viewport per grace period while partTop is unknown).
     if (state.ticksSinceAction < LIST_NOOP_GRACE_TICKS) {
       return { kind: "wait" };
     }
-    if (obs.partTop !== undefined && state.outerScrollCount === 0) {
+    if (obs.partTop === undefined) {
+      return stepDownWhenPartTopUnknown(state, obs, movedFromAction);
+    }
+    if (state.outerScrollCount === 0) {
       state.outerScrollCount += 1;
       state.lastAction = "outer_scroll";
       state.actionScrollY = obs.scrollY;
@@ -164,8 +240,14 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
     return { kind: "wait" };
   }
 
-  // Row reveal without a list yet: outer-scroll at most once, and never fight user movement.
-  if (state.outerScrollCount === 0 && !movedFromAction && obs.partTop !== undefined) {
+  // Row reveal without a list yet: if partTop is unknown, step down one viewport per grace period
+  // until layout reports it or the end is reached; once known, outer-scroll at most once.
+  if (obs.partTop === undefined) {
+    if (state.unknownStepCount === 0 && movedFromAction) return { kind: "wait" };
+    return stepDownWhenPartTopUnknown(state, obs, movedFromAction);
+  }
+  state.unknownStepping = false;
+  if (state.outerScrollCount === 0 && (!movedFromAction || state.unknownStepCount > 0)) {
     state.outerScrollCount += 1;
     state.lastAction = "outer_scroll";
     state.actionScrollY = obs.scrollY;
