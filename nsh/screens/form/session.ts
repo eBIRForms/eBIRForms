@@ -167,7 +167,7 @@ export function sentStatusLine(
   if (submittedAt) sent.push(sentWords(submittedAt, dryRun, viaRelay));
   if (confirmedAt) sent.push(`confirmed ${shortIsoDate(confirmedAt)}`);
   let line = sent.length ? `${sent.join(", ").replace(/\.$/, "")}. Nothing here can be changed.` : "";
-  if (confirmedAt && accountConfirmation) {
+  if (confirmedAt && accountConfirmation?.match_state === "matched") {
     const sentPrefix = submittedAt ? `${sentWords(submittedAt, false, viaRelay)}. ` : "";
     line = `${sentPrefix}Confirmed by the BIR through your Buwiz account. Nothing here can be changed.`;
   }

@@ -36,6 +36,12 @@ test("the immutable header names a confirmation from the Buwiz account and warns
     "The BIR's filing time could not be read from this confirmation.",
   );
   expect(sentStatusLine(sentAt, false, false, confirmedAt, null)).toContain("confirmed Oct");
+  const missingTimeLink = sentStatusLine(sentAt, false, false, confirmedAt, {
+    ...confirmation,
+    match_state: "missing_time",
+  });
+  expect(missingTimeLink).toContain("confirmed Oct");
+  expect(missingTimeLink).not.toContain("through your Buwiz account");
 });
 
 test("a 2551Q opens: its schema, the profile's locked boxes, a fresh Draft not saved yet", async () => {
