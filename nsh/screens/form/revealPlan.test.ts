@@ -533,11 +533,22 @@ test("MAX_OUTER_REAIMS allows exactly one initial and three re-aim outer scrolls
 
 test("MAX_REVEAL_REARMS lets two late mounts re-arm and a third does nothing", () => {
   const stopped: StoppedReveal = { seq: 7, part: 3, row: "3:0", stoppedAtMs: 10_000, rearms: 0 };
-  expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_100, matchPart: 3 })).toBe(true);
+  expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_100, matchPart: 3, matchRow: "3:0" })).toBe(true);
   stopped.rearms = 1;
   expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_200, matchRow: "3:0" })).toBe(true);
   stopped.rearms = MAX_REVEAL_REARMS;
   expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_300, matchPart: 3, matchRow: "3:0" })).toBe(false);
+});
+
+test("a list mount for another row in the same part does not re-arm a row reveal", () => {
+  const stopped: StoppedReveal = { seq: 7, part: 3, row: "3:0", stoppedAtMs: 10_000, rearms: 0 };
+  // The part's list mounts without carrying the pending row: part match alone must not re-arm.
+  expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_100, matchPart: 3 })).toBe(false);
+  // The list mounts carrying the pending row (or the row itself mounts) -> re-arms.
+  expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_100, matchPart: 3, matchRow: "3:0" })).toBe(true);
+  // A part reveal (no row) still re-arms on the part's list mount alone.
+  const partStopped: StoppedReveal = { seq: 7, part: 3, row: null, stoppedAtMs: 10_000, rearms: 0 };
+  expect(canRearmStoppedReveal(partStopped, { currentSeq: 7, nowMs: 10_100, matchPart: 3 })).toBe(true);
 });
 
 test("bounded re-arm: late mount 5 s after stop -> no jump; a cleared pending re-arm is not re-armed", () => {
@@ -552,7 +563,7 @@ test("bounded re-arm: late mount 5 s after stop -> no jump; a cleared pending re
 
   // Within the 3 s re-arm window while seq is still current -> allowed.
   expect(
-    canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_000 + REVEAL_REARM_WINDOW_MS, matchPart: 3 }),
+    canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_000 + REVEAL_REARM_WINDOW_MS, matchPart: 3, matchRow: "3:0" }),
   ).toBe(true);
 
   // Late mount 5 s after stop (> REVEAL_REARM_WINDOW_MS) -> no jump.
