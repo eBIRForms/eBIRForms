@@ -29,6 +29,7 @@ pub enum AccountConfirmationSyncOutcome {
     Synced {
         pages: usize,
         items: usize,
+        skipped: usize,
         matches: ConfirmationMatchReport,
     },
 }
@@ -262,6 +263,7 @@ pub(crate) async fn sync_account_confirmations_with(
     let previous_completed_at = state.last_completed_at.clone();
     let mut pages = 0usize;
     let mut items = 0usize;
+    let mut skipped = 0usize;
     let mut completed = false;
     let mut rate_limit: Option<Option<i64>> = None;
     let mut failure: Option<String> = None;
@@ -275,6 +277,7 @@ pub(crate) async fn sync_account_confirmations_with(
                 }
                 pages += 1;
                 items += page.confirmations.len();
+                skipped += page.skipped;
                 for item in &page.confirmations {
                     walk_max = Some(
                         walk_max.map_or(item.stored_at, |known: i64| known.max(item.stored_at)),
@@ -384,6 +387,7 @@ pub(crate) async fn sync_account_confirmations_with(
         AccountConfirmationSyncOutcome::Synced {
             pages,
             items,
+            skipped,
             matches,
         }
     } else {
@@ -452,6 +456,7 @@ mod tests {
                         Ok(bir_submit::BirConfirmationPage {
                             confirmations: Vec::new(),
                             next_cursor: None,
+                            skipped: 0,
                         })
                     })
             })
@@ -482,6 +487,7 @@ mod tests {
         bir_submit::BirConfirmationPage {
             confirmations: items,
             next_cursor: next_cursor.map(str::to_owned),
+            skipped: 0,
         }
     }
 
@@ -557,6 +563,18 @@ mod tests {
                 .expect("item")
                 .is_some()
         );
+    }
+
+    #[tokio::test]
+    async fn skipped_feed_items_are_counted_in_the_sync_report() {
+        let mut answer = page(vec![item("one", 100)], None);
+        answer.skipped = 2;
+        let reader = FakeFeed::new(true, vec![Ok(answer)]);
+        let outcome = sync(&reader, db_handle(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::Synced { items, skipped, .. } = outcome else {
+            panic!("the walk should sync: {outcome:?}");
+        };
+        assert_eq!((items, skipped), (1, 2));
     }
 
     #[tokio::test]

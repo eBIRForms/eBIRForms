@@ -40,6 +40,8 @@ pub struct BirConfirmation {
 pub struct BirConfirmationPage {
     pub confirmations: Vec<BirConfirmation>,
     pub next_cursor: Option<String>,
+    /// Items of this page whose shape could not be read. Their content is never logged.
+    pub skipped: usize,
 }
 
 impl Submitter {
@@ -100,13 +102,21 @@ fn unreadable(reason: &str) -> ClientError {
 }
 
 fn parse_page(body: &Value) -> Result<BirConfirmationPage, ClientError> {
-    let confirmations = body
+    let rows = body
         .get("confirmations")
         .and_then(Value::as_array)
-        .ok_or_else(|| unreadable("the answer has no confirmations list"))?
-        .iter()
-        .map(parse_item)
-        .collect::<Result<Vec<_>, _>>()?;
+        .ok_or_else(|| unreadable("the answer has no confirmations list"))?;
+    let mut confirmations = Vec::with_capacity(rows.len());
+    let mut skipped = 0usize;
+    for row in rows {
+        match parse_item(row) {
+            Ok(item) => confirmations.push(item),
+            Err(_) => {
+                skipped += 1;
+                tracing::warn!("skipping one unreadable confirmation feed item");
+            }
+        }
+    }
     let next_cursor = match body.get("next_cursor") {
         None | Some(Value::Null) => None,
         Some(value) => Some(
@@ -120,6 +130,7 @@ fn parse_page(body: &Value) -> Result<BirConfirmationPage, ClientError> {
     Ok(BirConfirmationPage {
         confirmations,
         next_cursor,
+        skipped,
     })
 }
 
@@ -210,6 +221,19 @@ mod tests {
         assert_eq!(page.confirmations[0].ticket, None);
         assert_eq!(page.confirmations[1].ticket.as_deref(), Some("jti-1"));
         assert_eq!(page.next_cursor.as_deref(), Some("MTAwOmMx=="));
+    }
+
+    #[test]
+    fn one_malformed_feed_item_is_skipped_and_the_cursor_still_reads() {
+        let page = parse_page(&json!({
+            "confirmations": [item("c1", 100), {"id": "broken"}],
+            "next_cursor": "after-broken"
+        }))
+        .unwrap();
+        assert_eq!(page.confirmations.len(), 1);
+        assert_eq!(page.confirmations[0].id, "c1");
+        assert_eq!(page.skipped, 1);
+        assert_eq!(page.next_cursor.as_deref(), Some("after-broken"));
     }
 
     #[tokio::test]

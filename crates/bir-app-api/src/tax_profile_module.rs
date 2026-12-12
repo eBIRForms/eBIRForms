@@ -1913,10 +1913,12 @@ fn feed_check_value(
         Outcome::Synced {
             pages,
             items,
+            skipped,
             matches,
         } => object
             .field("pages", HostValue::Number(*pages as f64))
             .field("items", HostValue::Number(*items as f64))
+            .field("skipped", HostValue::Number(*skipped as f64))
             .field("confirmed", HostValue::Number(matches.confirmed as f64))
             .field(
                 "missing_time",

@@ -4069,11 +4069,12 @@ pub(crate) async fn process_generic_jobs_until(
                             crate::confirmation_sync::AccountConfirmationSyncOutcome::Synced {
                                 pages,
                                 items,
+                                skipped,
                                 matches,
                             } => (
                                 true,
                                 format!(
-                                    "Account confirmation feed read {items} items in {pages} pages; {} returns confirmed.",
+                                    "Account confirmation feed read {items} items in {pages} pages, skipped {skipped}; {} returns confirmed.",
                                     matches.confirmed
                                 ),
                             ),
