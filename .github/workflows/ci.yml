@@ -36,7 +36,7 @@ on:
   workflow_dispatch:
     inputs:
       systems:
-        description: "Systems: all, or a comma list of linux, windows, macos"
+        description: "Systems: all, or a comma list of linux, windows, macos (default linux,windows; main always runs all)"
         type: string
         default: "linux,windows"
       suites:
@@ -626,11 +626,14 @@ jobs:
       with:
         toolchain: 1.99.0
 
+    # Compile-only proof: it restores the complete dependency cache but never saves it,
+    # or this subset could beat nsh.yml's lead shard to the shared key.
     - name: Install huacnlee/cargo
       uses: ./buwiz-forms/.github/actions/cargo
       with:
         cache: buwiz-nsh-app
         lockfiles: buwiz-forms/nsh/Cargo.lock
+        save: "false"
 
     # `--no-run` is the compile proof: the app's crate and its test targets build with `agent`, which links the
     # Linux plug crate at the pin in Cargo.lock. Running the data-plane tests stays in the complete NSH suite.
