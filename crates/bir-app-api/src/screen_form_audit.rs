@@ -549,7 +549,7 @@ fn audit_all_screen_forms() {
         .iter()
         .map(|row| row["c"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(codes.len(), 43);
+    assert_eq!(codes.len(), 44);
 
     let mut forms_out = Vec::new();
     let mut totals = Totals::default();
@@ -1776,9 +1776,9 @@ fn census_markdown(census: &Value) -> String {
 }
 
 #[test]
-fn effective_census_classifies_every_control_of_all_43_forms() {
+fn effective_census_classifies_every_control_of_all_44_forms() {
     let census = effective_census();
-    assert_eq!(census["forms_audited"], 43);
+    assert_eq!(census["forms_audited"], 44);
     let mut total = 0;
     for form in census["forms"].as_array().unwrap() {
         let code = form["code"].as_str().unwrap();
@@ -3354,10 +3354,18 @@ fn every_shell_form_print_map_has_a_sheet_or_reviewed_reason() {
     seed_fictional_profile();
     let index = call("screen_forms_index", vec![]).expect("form index");
     let codes = index.as_array().expect("form index array");
-    assert_eq!(codes.len(), 43);
+    assert_eq!(codes.len(), 44);
 
     for row in codes {
         let code = row["c"].as_str().expect("form code");
+        // A form with no sheet to join is only ever one the reviewed table
+        // names, with its reason; anything else missing a sheet fails here.
+        if crate::screen_form_module::PRINT_SHEET_REVIEWED_ABSENT
+            .iter()
+            .any(|(reviewed, _)| *reviewed == code)
+        {
+            continue;
+        }
         let kind = AgentFormKind::from_code(code).expect("agent form");
         let opened =
             open(code, page_period_for(code)).unwrap_or_else(|error| panic!("{code}: {error}"));

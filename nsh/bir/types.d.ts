@@ -757,6 +757,8 @@ export interface ScreenFormOpened {
     period: number;
     status: ScreenFormStatus;
     editable: boolean;
+    /** A certificate never filed with the BIR (2307): the page draws no queue or submit control. */
+    never_filed?: boolean;
     /** Missing profile context, decided by the form's own rules; advisory, not new Queue blocks. */
     profile_prerequisites?: ScreenFormProfilePrerequisite[];
     /** The period column the draft is stored under: pass it to queue and print. */

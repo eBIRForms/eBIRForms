@@ -1,0 +1,267 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-form-2307-fill",
+  "fingerprint": "fnv1a64:138e9ca9825d3d3e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "wait-form",
+      "ok": true,
+      "elapsed_ms": 358
+    },
+    {
+      "id": "open-part-payee",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 589,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/002-open-part-payee.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "tin1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 659
+    },
+    {
+      "id": "tin2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 690
+    },
+    {
+      "id": "tin3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 834
+    },
+    {
+      "id": "branch",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 748
+    },
+    {
+      "id": "payee-name",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 854,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/007-payee-name.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "payee-address",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1295
+    },
+    {
+      "id": "payee-zip",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 705
+    },
+    {
+      "id": "payee-foreign",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 693
+    },
+    {
+      "id": "open-part-expanded",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1129
+    },
+    {
+      "id": "exp-add",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 796
+    },
+    {
+      "id": "exp-drawer",
+      "ok": true,
+      "elapsed_ms": 146,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/013-exp-drawer.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "exp-desc",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 648
+    },
+    {
+      "id": "exp-atc",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 738
+    },
+    {
+      "id": "exp-m1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 745
+    },
+    {
+      "id": "exp-m2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 742
+    },
+    {
+      "id": "exp-m3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 649
+    },
+    {
+      "id": "exp-tax",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2918
+    },
+    {
+      "id": "exp-done",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 747,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/020-exp-done.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-part-business",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 922
+    },
+    {
+      "id": "bus-add",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1223
+    },
+    {
+      "id": "bus-drawer",
+      "ok": true,
+      "elapsed_ms": 75
+    },
+    {
+      "id": "bus-desc",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 683
+    },
+    {
+      "id": "bus-atc",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 687
+    },
+    {
+      "id": "bus-m1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 684
+    },
+    {
+      "id": "bus-tax",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 7163
+    },
+    {
+      "id": "bus-done",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 754,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/028-bus-done.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-part-signatures",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1398
+    },
+    {
+      "id": "payor-sig-name",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 765
+    },
+    {
+      "id": "payor-sig-title",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 735
+    },
+    {
+      "id": "payor-sig-tin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 711
+    },
+    {
+      "id": "payee-sig-name",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1310
+    },
+    {
+      "id": "payee-sig-title",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 803
+    },
+    {
+      "id": "payee-sig-tin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 801,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/035-payee-sig-tin.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/002-open-part-payee.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/007-payee-name.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/013-exp-drawer.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/020-exp-done.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/028-bus-done.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/02-form-2307-fill/035-payee-sig-tin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 35414
+}

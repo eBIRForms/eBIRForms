@@ -1,0 +1,269 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:9bf29fb8cffa0b63",
+ "session_reused": true,
+ "elapsed_ms": 10504,
+ "screenshots": [
+  {
+   "path": "%USERPROFILE%\\evidence\\2307-form-2307\\03-form-2307-reopen\\slice-2-shots\\009-payee-4.png",
+   "ok": true
+  },
+  {
+   "path": "%USERPROFILE%\\evidence\\2307-form-2307\\03-form-2307-reopen\\slice-2-shots\\022-exp-5.png",
+   "ok": true
+  },
+  {
+   "path": "%USERPROFILE%\\evidence\\2307-form-2307\\03-form-2307-reopen\\slice-2-shots\\040-sig-5.png",
+   "ok": true
+  }
+ ],
+ "recipe": "form-2307-reopen.json",
+ "steps": [
+  {
+   "id": "frame",
+   "ok": true,
+   "elapsed_ms": 59
+  },
+  {
+   "id": "filings",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 523
+  },
+  {
+   "id": "search",
+   "ok": true,
+   "elapsed_ms": 28
+  },
+  {
+   "id": "row",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 446
+  },
+  {
+   "id": "form",
+   "ok": true,
+   "elapsed_ms": 46
+  },
+  {
+   "id": "open-payee",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 583
+  },
+  {
+   "id": "wait-tin",
+   "ok": true,
+   "elapsed_ms": 59
+  },
+  {
+   "id": "payee-0",
+   "ok": true,
+   "elapsed_ms": 57
+  },
+  {
+   "id": "payee-1",
+   "ok": true,
+   "elapsed_ms": 47
+  },
+  {
+   "id": "payee-2",
+   "ok": true,
+   "elapsed_ms": 73
+  },
+  {
+   "id": "payee-3",
+   "ok": true,
+   "elapsed_ms": 56
+  },
+  {
+   "id": "payee-4",
+   "ok": true,
+   "elapsed_ms": 155,
+   "screenshot": {
+    "path": "%USERPROFILE%\\evidence\\2307-form-2307\\03-form-2307-reopen\\slice-2-shots\\009-payee-4.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "payee-5",
+   "ok": true,
+   "elapsed_ms": 61
+  },
+  {
+   "id": "payee-6",
+   "ok": true,
+   "elapsed_ms": 58
+  },
+  {
+   "id": "payee-7",
+   "ok": true,
+   "elapsed_ms": 56
+  },
+  {
+   "id": "open-exp",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1140
+  },
+  {
+   "id": "wait-exp-row",
+   "ok": true,
+   "elapsed_ms": 99
+  },
+  {
+   "id": "exp-row",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1167,
+   "result": {
+    "scrolled": 1
+   }
+  },
+  {
+   "id": "exp-drawer",
+   "ok": true,
+   "elapsed_ms": 80
+  },
+  {
+   "id": "exp-0",
+   "ok": true,
+   "elapsed_ms": 76
+  },
+  {
+   "id": "exp-1",
+   "ok": true,
+   "elapsed_ms": 67
+  },
+  {
+   "id": "exp-2",
+   "ok": true,
+   "elapsed_ms": 67
+  },
+  {
+   "id": "exp-3",
+   "ok": true,
+   "elapsed_ms": 64
+  },
+  {
+   "id": "exp-4",
+   "ok": true,
+   "elapsed_ms": 64
+  },
+  {
+   "id": "exp-5",
+   "ok": true,
+   "elapsed_ms": 229,
+   "screenshot": {
+    "path": "%USERPROFILE%\\evidence\\2307-form-2307\\03-form-2307-reopen\\slice-2-shots\\022-exp-5.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "exp-done",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 507
+  },
+  {
+   "id": "open-bus",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 841
+  },
+  {
+   "id": "wait-bus-row",
+   "ok": true,
+   "elapsed_ms": 110
+  },
+  {
+   "id": "bus-row",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1198
+  },
+  {
+   "id": "bus-drawer",
+   "ok": true,
+   "elapsed_ms": 71
+  },
+  {
+   "id": "bus-0",
+   "ok": true,
+   "elapsed_ms": 61
+  },
+  {
+   "id": "bus-1",
+   "ok": true,
+   "elapsed_ms": 82
+  },
+  {
+   "id": "bus-2",
+   "ok": true,
+   "elapsed_ms": 68
+  },
+  {
+   "id": "bus-3",
+   "ok": true,
+   "elapsed_ms": 80
+  },
+  {
+   "id": "bus-done",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 665
+  },
+  {
+   "id": "open-sig",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 893
+  },
+  {
+   "id": "wait-sig",
+   "ok": true,
+   "elapsed_ms": 64
+  },
+  {
+   "id": "sig-0",
+   "ok": true,
+   "elapsed_ms": 59
+  },
+  {
+   "id": "sig-1",
+   "ok": true,
+   "elapsed_ms": 56
+  },
+  {
+   "id": "sig-2",
+   "ok": true,
+   "elapsed_ms": 58
+  },
+  {
+   "id": "sig-3",
+   "ok": true,
+   "elapsed_ms": 55
+  },
+  {
+   "id": "sig-4",
+   "ok": true,
+   "elapsed_ms": 80
+  },
+  {
+   "id": "sig-5",
+   "ok": true,
+   "elapsed_ms": 175,
+   "screenshot": {
+    "path": "%USERPROFILE%\\evidence\\2307-form-2307\\03-form-2307-reopen\\slice-2-shots\\040-sig-5.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:0e99724f99c05c00",
+  "fnv1a64:9bf29fb8cffa0b63"
+ ],
+ "split": true,
+ "ok": true
+}

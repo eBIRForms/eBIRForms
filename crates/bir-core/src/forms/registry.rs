@@ -213,6 +213,20 @@ pub const FORM_REGISTRY: &[FormDefinition] = &[
         is_deprecated: false,
     },
     FormDefinition {
+        code: "2307",
+        title: "Certificate of Creditable Tax Withheld at Source",
+        category: "Withholding Tax",
+        frequency: FilingFrequency::OpenEnded,
+        taxpayer_types: &[
+            TaxpayerType::Individual,
+            TaxpayerType::Corporation,
+            TaxpayerType::Partnership,
+        ],
+        requires_vat: None,
+        requires_employees: false,
+        is_deprecated: false,
+    },
+    FormDefinition {
         code: "1601FQ",
         title: "Quarterly Remittance Return of Final Income Taxes Withheld",
         category: "Withholding Tax",
@@ -958,7 +972,7 @@ mod tests {
 
     #[test]
     fn registry_keeps_the_five_official_variants_as_distinct_forms() {
-        assert_eq!(FORM_REGISTRY.len(), 55);
+        assert_eq!(FORM_REGISTRY.len(), 56);
 
         for code in ["1600PT", "1600VT", "1602Q", "1603Q", "2000OT"] {
             assert_eq!(

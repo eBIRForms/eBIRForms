@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "form": {
+    "code": "2307",
+    "form_id": "2307v2018",
+    "revision": "2018",
+    "official_source": "https://bir-cdn.bir.gov.ph/local/pdf/2307%20Jan%202018%20ENCS%20v3.pdf",
+    "official_source_file": "external:2307 Jan 2018 ENCS v3.pdf",
+    "official_source_sha256": "eca9476c5f6346939b973e693d35d635f6dd82519b87092c717c21965b0b90f9",
+    "official_source_size_bytes": 335459,
+    "companion_spreadsheet": "https://bir-cdn.bir.gov.ph/local/pdf/2307%20Jan%202018%20ENCS%20v3.xlsx",
+    "page_count": 2,
+    "page_width_pt": 612.0,
+    "page_height_pt": 936.0,
+    "notes": "Certificate of Creditable Tax Withheld at Source, January 2018 (ENCS), RMC 74-2019 Annex B. Not part of the official eBIRForms package inventory: the certificate is handed to the payee and is never filed with the BIR, so there is no XML, queue, or submission evidence to record. Page 2 is the ATC reference schedule. Row counts of Part III (10 rows per section) are read from the printed layout of the PDF and its Excel twin."
+  },
+  "generator": "manual entry from the controller-supplied official PDF"
+}

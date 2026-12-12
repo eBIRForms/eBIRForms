@@ -174,8 +174,9 @@ mod tests {
     /// returns, the TIN application, and the annual alphalist of
     /// compensation and final withholding (1604CF, which the old filter did
     /// not map).
-    const TELLS_NOTHING: [&str; 11] = [
-        "1604CF", "1706", "1707", "1707A", "1800", "1801", "1905", "2000", "2000OT", "2552", "2553",
+    const TELLS_NOTHING: [&str; 12] = [
+        "1604CF", "1706", "1707", "1707A", "1800", "1801", "1905", "2000", "2000OT", "2307",
+        "2552", "2553",
     ];
 
     #[test]

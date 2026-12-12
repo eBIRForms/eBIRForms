@@ -1,0 +1,266 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:9bf29fb8cffa0b63",
+ "session_reused": true,
+ "elapsed_ms": 8182,
+ "screenshots": [
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-093847/03-form-2307-reopen/slice-2-shots/009-payee-4.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-093847/03-form-2307-reopen/slice-2-shots/022-exp-5.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-093847/03-form-2307-reopen/slice-2-shots/040-sig-5.png",
+   "ok": true
+  }
+ ],
+ "recipe": "form-2307-reopen.json",
+ "steps": [
+  {
+   "id": "frame",
+   "ok": true,
+   "elapsed_ms": 23
+  },
+  {
+   "id": "filings",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 427
+  },
+  {
+   "id": "search",
+   "ok": true,
+   "elapsed_ms": 11
+  },
+  {
+   "id": "row",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 437
+  },
+  {
+   "id": "form",
+   "ok": true,
+   "elapsed_ms": 17
+  },
+  {
+   "id": "open-payee",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 417
+  },
+  {
+   "id": "wait-tin",
+   "ok": true,
+   "elapsed_ms": 22
+  },
+  {
+   "id": "payee-0",
+   "ok": true,
+   "elapsed_ms": 23
+  },
+  {
+   "id": "payee-1",
+   "ok": true,
+   "elapsed_ms": 21
+  },
+  {
+   "id": "payee-2",
+   "ok": true,
+   "elapsed_ms": 20
+  },
+  {
+   "id": "payee-3",
+   "ok": true,
+   "elapsed_ms": 20
+  },
+  {
+   "id": "payee-4",
+   "ok": true,
+   "elapsed_ms": 362,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-093847/03-form-2307-reopen/slice-2-shots/009-payee-4.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "payee-5",
+   "ok": true,
+   "elapsed_ms": 35
+  },
+  {
+   "id": "payee-6",
+   "ok": true,
+   "elapsed_ms": 18
+  },
+  {
+   "id": "payee-7",
+   "ok": true,
+   "elapsed_ms": 18
+  },
+  {
+   "id": "open-exp",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 860
+  },
+  {
+   "id": "wait-exp-row",
+   "ok": true,
+   "elapsed_ms": 22
+  },
+  {
+   "id": "exp-row",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1104
+  },
+  {
+   "id": "exp-drawer",
+   "ok": true,
+   "elapsed_ms": 24
+  },
+  {
+   "id": "exp-0",
+   "ok": true,
+   "elapsed_ms": 25
+  },
+  {
+   "id": "exp-1",
+   "ok": true,
+   "elapsed_ms": 25
+  },
+  {
+   "id": "exp-2",
+   "ok": true,
+   "elapsed_ms": 25
+  },
+  {
+   "id": "exp-3",
+   "ok": true,
+   "elapsed_ms": 25
+  },
+  {
+   "id": "exp-4",
+   "ok": true,
+   "elapsed_ms": 29
+  },
+  {
+   "id": "exp-5",
+   "ok": true,
+   "elapsed_ms": 110,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-093847/03-form-2307-reopen/slice-2-shots/022-exp-5.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "exp-done",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 598
+  },
+  {
+   "id": "open-bus",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 847
+  },
+  {
+   "id": "wait-bus-row",
+   "ok": true,
+   "elapsed_ms": 31
+  },
+  {
+   "id": "bus-row",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 675
+  },
+  {
+   "id": "bus-drawer",
+   "ok": true,
+   "elapsed_ms": 32
+  },
+  {
+   "id": "bus-0",
+   "ok": true,
+   "elapsed_ms": 32
+  },
+  {
+   "id": "bus-1",
+   "ok": true,
+   "elapsed_ms": 29
+  },
+  {
+   "id": "bus-2",
+   "ok": true,
+   "elapsed_ms": 30
+  },
+  {
+   "id": "bus-3",
+   "ok": true,
+   "elapsed_ms": 37
+  },
+  {
+   "id": "bus-done",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 598
+  },
+  {
+   "id": "open-sig",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 859
+  },
+  {
+   "id": "wait-sig",
+   "ok": true,
+   "elapsed_ms": 28
+  },
+  {
+   "id": "sig-0",
+   "ok": true,
+   "elapsed_ms": 27
+  },
+  {
+   "id": "sig-1",
+   "ok": true,
+   "elapsed_ms": 24
+  },
+  {
+   "id": "sig-2",
+   "ok": true,
+   "elapsed_ms": 26
+  },
+  {
+   "id": "sig-3",
+   "ok": true,
+   "elapsed_ms": 26
+  },
+  {
+   "id": "sig-4",
+   "ok": true,
+   "elapsed_ms": 25
+  },
+  {
+   "id": "sig-5",
+   "ok": true,
+   "elapsed_ms": 117,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-093847/03-form-2307-reopen/slice-2-shots/040-sig-5.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:0e99724f99c05c00",
+  "fnv1a64:9bf29fb8cffa0b63"
+ ],
+ "split": true,
+ "ok": true
+}

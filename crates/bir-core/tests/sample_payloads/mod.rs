@@ -41,6 +41,7 @@ pub(crate) mod form_2200m;
 pub(crate) mod form_2200p;
 pub(crate) mod form_2200s;
 pub(crate) mod form_2200t;
+pub(crate) mod form_2307;
 pub(crate) mod form_2550m;
 pub(crate) mod form_2550q;
 pub(crate) mod form_2551q;
@@ -92,6 +93,7 @@ pub(crate) fn agent_seeds() -> Vec<(&'static str, Vec<serde_json::Value>)> {
         ("2200p", form_2200p::agent_seeds()),
         ("2200s", form_2200s::agent_seeds()),
         ("2200t", form_2200t::agent_seeds()),
+        ("2307", form_2307::agent_seeds()),
         ("2550m", form_2550m::agent_seeds()),
         ("2550q", form_2550q::agent_seeds()),
         ("2551q", form_2551q::agent_seeds()),

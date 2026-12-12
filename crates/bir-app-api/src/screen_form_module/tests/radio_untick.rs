@@ -63,6 +63,10 @@ pub(super) const NO_INVENTORY: &[(&str, &str)] = &[
         "1701Q",
         "the rules corpus has no runtime-control inventory for 1701q-v2018",
     ),
+    (
+        "2307",
+        "2307 is not part of the official eBIRForms package, so no runtime-control inventory exists anywhere",
+    ),
 ];
 
 /// Boxes that answer an official name group they are not drawn in:
