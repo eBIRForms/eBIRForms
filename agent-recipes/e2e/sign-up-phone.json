@@ -55,17 +55,18 @@
   },
   {
    "id": "s5z",
-   "op": "wait",
-   "timeout_ms": 700,
-   "needs": [
-    "s5"
-   ]
+   "op": "wait_until",
+   "target": "$tin_field",
+   "timeout_ms": 5000
   },
   {
    "id": "s6",
    "op": "set_value",
    "target": "$tin_field",
-   "value": "$tin"
+   "value": "$tin",
+   "needs": [
+    "s5z"
+   ]
   },
   {
    "id": "s7",
@@ -257,20 +258,12 @@
    ]
   },
   {
-   "id": "keyboard-settle",
-   "op": "wait",
-   "timeout_ms": 700,
-   "needs": [
-    "keyboard-enter"
-   ]
-  },
-  {
    "id": "s19x",
    "op": "scroll",
    "target": "auth-scroll",
    "dy": 300,
    "needs": [
-    "keyboard-settle"
+    "keyboard-enter"
    ]
   },
   {
