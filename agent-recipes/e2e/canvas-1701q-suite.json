@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "Canvas print-preview proof for BIR Form 1701Q.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1701Q"
+ },
+ "recipes": [
+  {
+   "name": "setup-1701q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1701q",
+   "file": "canvas-1701q-fill.json",
+   "needs_cli": "0.4.1",
+   "required": true
+  },
+  {
+   "name": "sheet-1701q",
+   "file": "canvas-1701q-sheet.json",
+   "required": true
+  },
+  {
+   "name": "guide-1701q",
+   "file": "canvas-1701q-guide.json",
+   "required": true
+  }
+ ]
+}
