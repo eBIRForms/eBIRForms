@@ -3560,7 +3560,8 @@ fn apply_replacements(html: &str, replacements: Vec<(usize, usize, String)>) -> 
 
 /// Map every frozen HTML cell id (`p1c7`, `p2c15`, …) in `slug`'s
 /// `writer-cells.json` to its writer key (`joins`, both peso and cent
-/// cells of `money_joins`, and `xbox_joins`).
+/// cells of `money_joins`, `peso_joins`, all date cells of `date_joins`,
+/// and `xbox_joins`).
 pub fn cell_writer_map(slug: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     let Some(json) = writer_cells_json(slug) else {
@@ -3569,23 +3570,38 @@ pub fn cell_writer_map(slug: &str) -> BTreeMap<String, String> {
     let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json) else {
         return map;
     };
-    for entry in parsed["joins"].as_array().into_iter().flatten() {
-        if let (Some(id), Some(key)) = (entry["html_id"].as_str(), entry["writer_key"].as_str()) {
-            map.insert(id.to_string(), key.to_string());
+    for group in ["joins", "peso_joins", "xbox_joins"] {
+        for entry in parsed[group].as_array().into_iter().flatten() {
+            if let (Some(id), Some(key)) =
+                (entry["html_id"].as_str(), entry["writer_key"].as_str())
+            {
+                map.insert(id.to_string(), key.to_string());
+            }
         }
     }
     for entry in parsed["money_joins"].as_array().into_iter().flatten() {
         if let Some(key) = entry["writer_key"].as_str() {
-            for cell in ["peso_html_id", "cent_html_id"] {
+            for cell in ["peso_html_id", "cent_html_id", "decimal_html_id"] {
                 if let Some(id) = entry[cell].as_str() {
                     map.insert(id.to_string(), key.to_string());
                 }
             }
+            for cells in ["peso_html_ids", "cent_html_ids", "decimal_html_ids"] {
+                for id in entry[cells].as_array().into_iter().flatten() {
+                    if let Some(id) = id.as_str() {
+                        map.insert(id.to_string(), key.to_string());
+                    }
+                }
+            }
         }
     }
-    for entry in parsed["xbox_joins"].as_array().into_iter().flatten() {
-        if let (Some(id), Some(key)) = (entry["html_id"].as_str(), entry["writer_key"].as_str()) {
-            map.insert(id.to_string(), key.to_string());
+    for entry in parsed["date_joins"].as_array().into_iter().flatten() {
+        if let Some(key) = entry["writer_key"].as_str() {
+            for cell in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
+                if let Some(id) = entry[cell].as_str() {
+                    map.insert(id.to_string(), key.to_string());
+                }
+            }
         }
     }
     map
@@ -9192,6 +9208,205 @@ mod tests {
         );
         // A slug without a writer-cells.json maps nothing.
         assert!(cell_writer_map("no-such-form").is_empty());
+    }
+
+    #[test]
+    fn cell_writer_map_covers_every_mapping_group_on_every_frozen_sheet() {
+        // Keys in writer-cells.json that are by design not cell-to-field mappings.
+        const NON_MAPPING_KEYS: &[(&str, &str)] = &[
+            ("form_id", "metadata naming the form schema id"),
+            ("html_slug", "metadata naming the frozen sheet directory"),
+            ("rule", "documentation describing the file's mapping rule"),
+            ("not_joined", "writer keys intentionally without a printed cell"),
+            ("not_joined_cells", "printed cells intentionally not mapped to a writer key"),
+        ];
+
+        // Explicit 1701Q peso_joins and 1606/1706 money_joins *_html_ids spot checks.
+        let q1701 = cell_writer_map("1701q-2018");
+        assert_eq!(q1701.get("p2c14").map(String::as_str), Some("frm1701q:txt36A"));
+        assert_eq!(q1701.get("p1c108").map(String::as_str), Some("frm1701q:txt26A"));
+        let f1606 = cell_writer_map("1606-2018");
+        assert_eq!(f1606.get("p2c131").map(String::as_str), Some("frm1606:txtTax"));
+        assert_eq!(f1606.get("p2c133").map(String::as_str), Some("frm1606:txtTax"));
+        let f1706 = cell_writer_map("1706-2018");
+        assert_eq!(f1706.get("p2c152").map(String::as_str), Some("frm1706:txtTax"));
+        assert_eq!(f1706.get("p2c154").map(String::as_str), Some("frm1706:txtTax"));
+
+        // Collect real form-page field keys per frozen sheet slug:
+        // - `parts[].items[].f[].k` from forms/forms-schema.json,
+        // - `parts[].items[].keys[][]` on schedule-table items (`rows` present, indexed by
+        //   FormSession.keyIndex at nsh/screens/form/session.ts:3778-3793), and
+        // - `add:*` `fields[].k` from forms/schema-overrides.json.
+        // The printed page is not needed because FormSession.keyIndex (session.ts:3768-3775)
+        // and focusPreviewTarget (session.ts:3862-3872) resolve and scroll across all parts/pages.
+        let forms_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../forms");
+        let base_schema: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(forms_dir.join("forms-schema.json"))
+                .expect("read forms-schema.json"),
+        )
+        .expect("parse forms-schema.json");
+        let overrides: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(forms_dir.join("schema-overrides.json"))
+                .expect("read schema-overrides.json"),
+        )
+        .expect("parse schema-overrides.json");
+        let mut keys_by_slug: std::collections::HashMap<String, std::collections::HashSet<String>> =
+            std::collections::HashMap::new();
+        for form in base_schema.as_array().expect("forms-schema array") {
+            let Some(slug) = form.get("s").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let code = form.get("c").and_then(|v| v.as_str());
+            let mut ks = std::collections::HashSet::new();
+            for part in form["parts"].as_array().into_iter().flatten() {
+                for item in part["items"].as_array().into_iter().flatten() {
+                    for fld in item["f"].as_array().into_iter().flatten() {
+                        if let Some(k) = fld["k"].as_str() {
+                            ks.insert(k.to_string());
+                        }
+                    }
+                    if item.get("rows").is_some() {
+                        for row in item["keys"].as_array().into_iter().flatten() {
+                            for cell in row.as_array().into_iter().flatten() {
+                                if let Some(k) = cell.as_str() {
+                                    ks.insert(k.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(ov_obj) = code.and_then(|c| overrides.get(c)).and_then(|v| v.as_object()) {
+                for (k, v) in ov_obj {
+                    if k.starts_with("add:") {
+                        for fld in v["fields"].as_array().into_iter().flatten() {
+                            if let Some(fk) = fld["k"].as_str() {
+                                ks.insert(fk.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            keys_by_slug.insert(slug.to_string(), ks);
+        }
+
+        // Pre-existing legacy `joins` / `xbox_joins` writer keys that are not in the extracted
+        // form-page schema (e.g. 1700-2018 v2013 writer keys vs v2018 schema, dynamic modal
+        // schedule rows on 1801/2200S/2550M, page-2 header copies translated in session.ts:3764,
+        // and hidden secondary address/contact boxes). Bounded here so no new unmapped key can
+        // enter any group.
+        let is_known_legacy_non_schema = |slug: &str, group: &str, key: &str| -> bool {
+            if group != "joins" && group != "xbox_joins" {
+                return false;
+            }
+            match slug {
+                "1700-2018" => key.starts_with("frm1700:"),
+                "1801-2018" => key.starts_with("frm1801v2018:sched"),
+                "2200s-2018" => key.starts_with("frm2200S:txtsched1"),
+                "2550m-2007" => true,
+                "1701q-2018" => key == "frm1701q:txtAddress2",
+                "1702q-2018" => key == "frm1702q:txtTelNum",
+                "1800-2018" => key == "frm1800v2018:txtRegAddress2" || key == "frm1800v2018:txtResAddress2",
+                "2000-dst-2018" => key == "frm2000:txtAddress2",
+                "2000-ot-2018" => key == "frm2000OT:txtAddress2",
+                "2551q-2018" => key == "txtEmail" || key == "frm2551Qv2018:txtPg2TaxpayerName",
+                _ => false,
+            }
+        };
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../html-frozen");
+        let mut sheet_count = 0usize;
+        let mut checked_cells = 0usize;
+
+        for entry in std::fs::read_dir(&root).expect("read html-frozen dir") {
+            let dir = entry.expect("dir entry").path();
+            let path = dir.join("writer-cells.json");
+            if !path.is_file() {
+                continue;
+            }
+            let slug = dir.file_name().and_then(|s| s.to_str()).expect("slug");
+            let map = cell_writer_map(slug);
+            let form_keys = keys_by_slug.get(slug);
+            let parsed: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(&path).expect("read writer-cells.json"),
+            )
+            .expect("parse writer-cells.json");
+            let obj = parsed.as_object().expect("writer-cells.json root object");
+            sheet_count += 1;
+
+            for (group, value) in obj {
+                if NON_MAPPING_KEYS.iter().any(|(k, _)| *k == group.as_str()) {
+                    continue;
+                }
+                let arr = value.as_array().unwrap_or_else(|| {
+                    panic!("{slug}: unexpected non-array group `{group}` in writer-cells.json")
+                });
+                for item in arr {
+                    let row = item.as_object().unwrap_or_else(|| {
+                        panic!("{slug}: `{group}` entry is not an object")
+                    });
+                    let expected_key = row
+                        .get("writer_key")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_else(|| {
+                            panic!("{slug}: `{group}` entry missing writer_key: {item}")
+                        });
+                    let mut saw_cell = false;
+                    let mut check_cell = |cell_id: &str| {
+                        saw_cell = true;
+                        checked_cells += 1;
+                        assert_eq!(
+                            map.get(cell_id).map(String::as_str),
+                            Some(expected_key),
+                            "{slug}: `{group}` cell `{cell_id}` should map to `{expected_key}`"
+                        );
+                        // Check EVERY mapping group against the form's real field keys.
+                        // Exception: `derived:*` keys are not schema fields. In SheetCanvas
+                        // (SheetCanvas.tsx:287-294 -> focusBridge.ts:81-83 ->
+                        // session.ts:3747-3771), known derived keys (`derived:tin_digits`,
+                        // `derived:address_line1`, `derived:line:address_line2`,
+                        // `derived:line:tax_relief_specify`, `derived:sched1_atcN`,
+                        // `derived:sched1_rateN`) translate to their source field and jump
+                        // to it; all other `derived:*` keys return `null` so hover/press
+                        // does nothing.
+                        if expected_key.starts_with("derived:")
+                            || is_known_legacy_non_schema(slug, group, expected_key)
+                        {
+                            return;
+                        }
+                        let ks = form_keys.unwrap_or_else(|| {
+                            panic!("{slug}: missing form schema entry for `{group}`")
+                        });
+                        assert!(
+                            ks.contains(expected_key),
+                            "{slug}: `{group}` cell `{cell_id}` maps to `{expected_key}` which is not a field on that form's page"
+                        );
+                    };
+                    for (field, fv) in row {
+                        if field == "html_id" || field.ends_with("_html_id") {
+                            if let Some(cell_id) = fv.as_str() {
+                                check_cell(cell_id);
+                            }
+                        } else if field.ends_with("_html_ids") {
+                            if let Some(ids) = fv.as_array() {
+                                for id_val in ids {
+                                    let cell_id = id_val.as_str().unwrap_or_else(|| {
+                                        panic!("{slug}: `{group}.{field}` entry is not a string: {id_val}")
+                                    });
+                                    check_cell(cell_id);
+                                }
+                            }
+                        }
+                    }
+                    assert!(
+                        saw_cell,
+                        "{slug}: `{group}` entry had no html_id / *_html_id field: {item}"
+                    );
+                }
+            }
+        }
+        assert!(sheet_count >= 43, "expected all frozen sheets, got {sheet_count}");
+        assert!(checked_cells > 0, "expected to check mapped cells");
     }
 
     /// Writes the (section, column) amount groups of every sheet as a

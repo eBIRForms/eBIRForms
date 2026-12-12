@@ -236,21 +236,57 @@ export function FormPage(props: FormPageProps) {
     s.setCurrent(at);
     updateNear();
   };
+  const MAX_REVEAL_REARMS = 2;
+  let stoppedReveal: {
+    row: string | null;
+    part: number;
+    seq: number;
+    focusKey?: string;
+    scheduleRow?: number;
+    fromPreview?: boolean;
+    rearms: number;
+  } | null = null;
+  const maybeRearmReveal = (matchPart?: number, matchRow?: string) => {
+    const pending = stoppedReveal;
+    if (!pending) return;
+    if (untracked(() => s.reveal()?.seq) !== pending.seq) {
+      stoppedReveal = null;
+      return;
+    }
+    if (pending.rearms >= MAX_REVEAL_REARMS) {
+      stoppedReveal = null;
+      return;
+    }
+    const matchesRow = matchRow !== undefined && pending.row === matchRow;
+    const matchesPart = matchPart !== undefined && pending.part === matchPart;
+    if (!matchesRow && !matchesPart) return;
+    stoppedReveal = null;
+    void reveal(pending.row, pending.part, pending.seq, pending.focusKey, pending.scheduleRow, pending.fromPreview, pending.rearms + 1);
+  };
   effect(() => {
     const r = s.reveal();
-    if (r) untracked(() => void reveal(r.row, r.part, r.seq, r.focusKey, r.scheduleRow, r.fromPreview));
+    stoppedReveal = null;
+    if (r) untracked(() => void reveal(r.row, r.part, r.seq, r.focusKey, r.scheduleRow, r.fromPreview, 0));
   });
-  async function reveal(row: string | null, part: number, seq: number, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
+  async function reveal(
+    row: string | null,
+    part: number,
+    seq: number,
+    focusKey?: string,
+    scheduleRow?: number,
+    fromPreview?: boolean,
+    rearms = 0,
+  ) {
     updateNear();
     const state = createRevealState(Date.now(), scrollY);
     const diagSteps: string[] = [];
     const flushDiag = (reason: string) => {
       if (!diagEnabled) return;
-      const left = Math.max(0, REVEAL_BUDGET_MS - (Date.now() - state.startedAtMs));
+      const left = Math.max(0, REVEAL_BUDGET_MS - (Date.now() - state.phaseStartedAtMs));
       const pOpen = untracked(() => s.part(part)().open) ? 1 : 0;
       const pNear = untracked(near);
       revealDiag.set(
-        `seq=${seq} part=${part} row=${row ?? "null"} open=${pOpen} near=[${pNear}] exit=${reason} left=${left}ms ticks=${state.ticks} outer=${state.outerScrollCount} unk=${state.unknownStepCount} listAsks=${state.listAskCount} | ${diagSteps.slice(-24).join("; ")}`,
+        `seq=${seq} part=${part} row=${row ?? "null"} open=${pOpen} near=[${pNear}] rearms=${rearms} exit=${reason} left=${left}ms ticks=${state.ticks} outer=${state.outerScrollCount} reaims=${state.outerReaimCount} unk=${state.unknownStepCount} listAsks=${state.listAskCount} | ${diagSteps.slice(-24).join("; ")}`,
       );
     };
     flushDiag("running");
@@ -300,7 +336,7 @@ export function FormPage(props: FormPageProps) {
         viewHeight: viewH,
       });
       if (diagEnabled) {
-        const left = Math.max(0, REVEAL_BUDGET_MS - (nowMs - state.startedAtMs));
+        const left = Math.max(0, REVEAL_BUDGET_MS - (nowMs - state.phaseStartedAtMs));
         const arg = step.kind === "outer_scroll" ? `(${Math.round(step.y)})` : step.kind === "list_scroll" ? `(${step.index})` : "";
         diagSteps.push(
           `#${state.ticks}:${step.kind}${arg} ref=${ref ? 1 : 0} list=${list ? 1 : 0} idx=${listIndex} top=${partTop !== undefined ? Math.round(partTop) : "u"}(${topSrc}) y=${Math.round(scrollY)} left=${left}`,
@@ -308,7 +344,10 @@ export function FormPage(props: FormPageProps) {
         flushDiag("running");
       }
       if (step.kind === "stop") {
-        flushDiag(`budget_stop(ref=${ref ? 1 : 0},list=${list ? 1 : 0},idx=${listIndex},top=${partTop !== undefined ? Math.round(partTop) : "u"},end=${state.reachedEnd ? 1 : 0})`);
+        flushDiag(`stop(${step.reason ?? "budget"},ref=${ref ? 1 : 0},list=${list ? 1 : 0},idx=${listIndex},top=${partTop !== undefined ? Math.round(partTop) : "u"},end=${state.reachedEnd ? 1 : 0})`);
+        if (step.reason !== "user_scroll" && rearms < MAX_REVEAL_REARMS && s.reveal()?.seq === seq) {
+          stoppedReveal = { row, part, seq, focusKey, scheduleRow, fromPreview, rearms };
+        }
         return;
       }
       if (step.kind === "list_scroll") {
@@ -404,9 +443,19 @@ export function FormPage(props: FormPageProps) {
                     s={s}
                     pi={pi}
                     narrow={narrow}
-                    onRef={(id, ref) => rowRefs.set(id, ref)}
+                    onRef={(id, ref) => {
+                      rowRefs.set(id, ref);
+                      maybeRearmReveal(pi, id);
+                    }}
                     onUnref={(id, ref) => rowRefs.get(id) === ref && rowRefs.delete(id)}
-                    onList={(list) => (list ? lists.set(pi, list) : lists.delete(pi))}
+                    onList={(list) => {
+                      if (list) {
+                        lists.set(pi, list);
+                        maybeRearmReveal(pi);
+                      } else {
+                        lists.delete(pi);
+                      }
+                    }}
                     onCard={(ref) => cards.set(pi, ref)}
                     near={() => isNear(pi)}
                     onTop={(y, h) => {

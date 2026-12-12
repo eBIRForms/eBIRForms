@@ -2,6 +2,7 @@ import { expect, test } from "nsh/test";
 import {
   createRevealState,
   MAX_LIST_ASKS,
+  MAX_OUTER_REAIMS,
   REVEAL_BUDGET_MS,
   REVEAL_TICK_MS,
   stepReveal,
@@ -260,7 +261,7 @@ test("reaching the 2s time cap stops cleanly; a row mounting right at the cap st
     onOuterScroll: (_call, y) => ({ partInView: true, newScrollY: y }),
   });
   expect(timedOut.elapsedMs).toBe(REVEAL_BUDGET_MS);
-  expect(timedOut.actions[timedOut.actions.length - 1]).toEqual({ kind: "stop" });
+  expect(timedOut.actions[timedOut.actions.length - 1]).toEqual({ kind: "stop", reason: "budget" });
   expect(timedOut.outerScrolls.length).toBeLessThanOrEqual(1);
   expect(timedOut.listScrolls.length).toBeLessThanOrEqual(MAX_LIST_ASKS);
   expect(timedOut.highlighted).toBe(false);
@@ -315,4 +316,137 @@ test("unknown partTop (no card layout or ref yet): steps outer scroll one viewpo
   expect(atEnd.outerScrolls).toEqual([600, 1200, 1800]);
   expect(atEnd.elapsedMs).toBe(REVEAL_BUDGET_MS);
   expect(atEnd.highlighted).toBe(false);
+});
+
+test("part mounted, rows not yet: fresh row-phase budget after stepping and late list mount brings row into view", () => {
+  // Stepping consumes 1700 ms before partTop resolves and the part's List mounts; the row itself
+  // mounts 600 ms later (at 2300 ms total, past the initial 2000 ms) — fresh row-phase budget covers it.
+  const res = driveReveal({
+    initialHasRef: false,
+    hasList: false,
+    listIndex: 0,
+    partTop: undefined,
+    viewHeight: 600,
+    initialScrollY: 0,
+    onTick: (_tick, nowMs, env) => {
+      if (nowMs === 1700) {
+        env.partTop = 1800;
+        env.hasList = true;
+      }
+      if (nowMs === 2300) {
+        env.hasRef = true;
+      }
+    },
+    onOuterScroll: (_call, y) => ({ newScrollY: Math.min(y, 1800) }),
+    onListScroll: () => ({ mountAfterTicks: null }),
+  });
+  expect(res.elapsedMs).toBe(2300);
+  expect(res.outerScrolls.length).toBeGreaterThanOrEqual(1);
+  expect(res.rowScrolled).toBe(true);
+  expect(res.highlighted).toBe(true);
+});
+
+test("stale partTop after layout expansion: re-aims outer_scroll within MAX_OUTER_REAIMS and reaches row", () => {
+  // First outer_scroll lands at stale partTop = 1200; Part 3 expands and shifts partTop to 2400 ->
+  // re-aim scrolls to 2400 and row mounts.
+  const res = driveReveal({
+    initialHasRef: false,
+    hasList: false,
+    listIndex: 0,
+    partTop: 1200,
+    initialScrollY: 0,
+    onOuterScroll: (call, y) => {
+      if (call === 1) return { newScrollY: y, partTop: 2400 };
+      return { newScrollY: y, partTop: 2400, hasRef: true };
+    },
+  });
+  expect(res.outerScrolls).toEqual([1200, 2400]);
+  expect(res.outerScrolls.length - 1).toBeLessThanOrEqual(MAX_OUTER_REAIMS);
+  expect(res.rowScrolled).toBe(true);
+  expect(res.highlighted).toBe(true);
+});
+
+test("list no-op twice then layout shifts: re-aims outer_scroll and grants a fresh list ask to reach the row", () => {
+  const res = driveReveal({
+    initialHasRef: false,
+    hasList: true,
+    listIndex: 2,
+    partTop: 1500,
+    initialScrollY: 0,
+    onListScroll: (call, env) => {
+      // First two list asks are no-ops before layout settles; after partTop shifts to 2600 and re-aims,
+      // the third ask succeeds and mounts the row.
+      if (call <= 2) return { mountAfterTicks: null };
+      if ((env.partTop ?? 0) >= 2600) return { newScrollY: 2700, mountAfterTicks: 1 };
+      return { mountAfterTicks: null };
+    },
+    onOuterScroll: (call, y) => {
+      if (call === 1) return { newScrollY: y, partTop: 1500 };
+      return { newScrollY: y, partTop: 2600 };
+    },
+    onTick: (_tick, nowMs, env) => {
+      if (nowMs === 450) env.partTop = 2600;
+    },
+  });
+  expect(res.outerScrolls).toEqual([1500, 2600]);
+  expect(res.listScrolls.length).toBe(3);
+  expect(res.rowScrolled).toBe(true);
+  expect(res.highlighted).toBe(true);
+});
+
+test("user scroll during the wait after reveal settles stops cleanly with user_scroll", () => {
+  const res = driveReveal({
+    initialHasRef: false,
+    hasList: false,
+    listIndex: 0,
+    partTop: 1800,
+    initialScrollY: 0,
+    onOuterScroll: (_call, y) => ({ newScrollY: y }),
+    onTick: (tick, _nowMs, env) => {
+      // After outer_scroll settles for >= 2 ticks, user scrolls back up.
+      if (tick === 6) env.scrollY = 400;
+    },
+  });
+  expect(res.outerScrolls).toEqual([1800]);
+  expect(res.actions[res.actions.length - 1]).toEqual({ kind: "stop", reason: "user_scroll" });
+  expect(res.highlighted).toBe(false);
+});
+
+test("newer reveal seq cancels an older reveal cleanly and late ref/list re-arms only while seq is current", () => {
+  // Simulate FormPage.tsx's seq check + re-arm on late ref/list registration.
+  let currentSeq = 1;
+  const runWithSeq = (seq: number, startMs: number, env: { hasRef: boolean; hasList: boolean; partTop: number }) => {
+    const state = createRevealState(startMs, 0);
+    for (let t = 1; t <= 50; t++) {
+      const nowMs = startMs + t * REVEAL_TICK_MS;
+      if (currentSeq !== seq) return { outcome: "superseded" as const, nowMs };
+      const step = stepReveal(state, {
+        nowMs,
+        scrollY: 0,
+        hasRow: true,
+        hasRef: env.hasRef,
+        hasList: env.hasList,
+        listIndex: env.hasList ? 0 : -1,
+        partTop: env.partTop,
+      });
+      if (step.kind === "measure") return { outcome: "highlighted" as const, nowMs };
+      if (step.kind === "stop") return { outcome: step.reason ?? "budget", nowMs };
+    }
+    return { outcome: "budget" as const, nowMs: startMs + REVEAL_BUDGET_MS };
+  };
+
+  // 1) Budget expires while rows have not mounted yet -> stops with "budget", then ref mounts while seq=1 is
+  // still current -> re-arms and immediately highlights (no press ends with nothing done).
+  const env = { hasRef: false, hasList: false, partTop: 1500 };
+  const first = runWithSeq(1, 0, env);
+  expect(first.outcome).toBe("budget");
+  env.hasList = true;
+  env.hasRef = true;
+  const rearmed = runWithSeq(1, first.nowMs, env);
+  expect(rearmed.outcome).toBe("highlighted");
+
+  // 2) If a newer reveal (seq=2) superseded seq=1, seq=1 stops cleanly as superseded and never highlights.
+  currentSeq = 2;
+  const superseded = runWithSeq(1, 0, { hasRef: false, hasList: false, partTop: 1500 });
+  expect(superseded.outcome).toBe("superseded");
 });
