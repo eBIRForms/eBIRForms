@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "description": "BIR Form 1604F print-preview baseline on the HTML path (before moving 1604F to the native canvas).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1604F"
+ },
+ "recipes": [
+  {
+   "name": "setup-1604f",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1604f",
+   "file": "canvas-1604f-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1"
+  },
+  {
+   "name": "sheet-1604f",
+   "file": "canvas-1604f-sheet.json",
+   "required": true,
+   "macos": "canvas-1604f-sheet-macos-web.json"
+  }
+ ]
+}

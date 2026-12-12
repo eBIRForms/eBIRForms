@@ -1,0 +1,180 @@
+{
+ "v": 1,
+ "ok": true,
+ "recipe": "e2e-p716-guide",
+ "fingerprint": "fnv1a64:d1356d2e0cb0cdb2",
+ "session_reused": true,
+ "steps": [
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 56
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 449
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "part2-shut",
+   "ok": true,
+   "elapsed_ms": 60
+  },
+  {
+   "id": "press-off",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 392
+  },
+  {
+   "id": "after-off",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "still-shut",
+   "ok": true,
+   "elapsed_ms": 56
+  },
+  {
+   "id": "no-box-off",
+   "ok": true,
+   "elapsed_ms": 53
+  },
+  {
+   "id": "shot-off",
+   "ok": true,
+   "elapsed_ms": 294,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\03-form-guide\\shot-off-explicit.png"
+   }
+  },
+  {
+   "id": "guide-on",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 391
+  },
+  {
+   "id": "after-on",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "shot-on",
+   "ok": true,
+   "elapsed_ms": 281,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\03-form-guide\\shot-on-explicit.png"
+   }
+  },
+  {
+   "id": "press-item17",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2291
+  },
+  {
+   "id": "lit",
+   "ok": true,
+   "elapsed_ms": 84
+  },
+  {
+   "id": "shot-form",
+   "ok": true,
+   "elapsed_ms": 2079,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\03-form-guide\\shot-form-explicit.png"
+   }
+  },
+  {
+   "id": "shot-preview",
+   "ok": true,
+   "elapsed_ms": 1323,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\03-form-guide\\shot-preview-explicit.png"
+   }
+  },
+  {
+   "id": "field-there",
+   "ok": true,
+   "elapsed_ms": 82
+  },
+  {
+   "id": "fade",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "unlit",
+   "ok": true,
+   "elapsed_ms": 68
+  },
+  {
+   "id": "front",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 433
+  },
+  {
+   "id": "front-wait",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "press-tin",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2307
+  },
+  {
+   "id": "after-tin",
+   "ok": true,
+   "elapsed_ms": 3
+  },
+  {
+   "id": "tin-lit",
+   "ok": true,
+   "elapsed_ms": 117
+  },
+  {
+   "id": "shot-tin-form",
+   "ok": true,
+   "elapsed_ms": 2058,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\03-form-guide\\shot-tin-form-explicit.png"
+   }
+  },
+  {
+   "id": "shot-tin-preview",
+   "ok": true,
+   "elapsed_ms": 1277,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\03-form-guide\\shot-tin-preview-explicit.png"
+   }
+  },
+  {
+   "id": "guide-off",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 417
+  },
+  {
+   "id": "after-guide-off",
+   "ok": true,
+   "elapsed_ms": 3
+  },
+  {
+   "id": "no-box-after",
+   "ok": true,
+   "elapsed_ms": 91
+  }
+ ],
+ "elapsed_ms": 14689
+}

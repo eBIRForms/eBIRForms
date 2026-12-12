@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-1701ms-suite",
+ "target": "windows",
+ "started": "20261212-142343",
+ "out": "%USERPROFILE%\\canvasproof-job\\ev\\1701ms-canvas-1701ms",
+ "cli_version": "0.5.0",
+ "app_commit": "f447f647",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1701ms",
+   "status": "pass",
+   "ms": 194,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-1701ms",
+   "status": "pass",
+   "ms": 17805,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1701ms-fill.json"
+  },
+  {
+   "name": "sheet-1701ms",
+   "status": "pass",
+   "ms": 6182,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1701ms-sheet.json"
+  },
+  {
+   "name": "guide-1701ms",
+   "status": "pass",
+   "ms": 22242,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1701ms-guide.json"
+  }
+ ]
+}

@@ -1,0 +1,303 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2000ot-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "amended-yes",
+   "op": "click",
+   "target": "fp-frm2000OT:AmendedRtn_1",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "atc-102",
+   "op": "click",
+   "target": "fp-frm2000OT:ATC_1",
+   "needs": [
+    "amended-yes"
+   ]
+  },
+  {
+   "id": "sheets",
+   "op": "type",
+   "target": "fp-frm2000OT:txtSheets",
+   "text": "4",
+   "key_delay_ms": 20,
+   "needs": [
+    "atc-102"
+   ]
+  },
+  {
+   "id": "check-sheets",
+   "op": "assert",
+   "target": "fp-frm2000OT:txtSheets",
+   "value": "4",
+   "needs": [
+    "sheets"
+   ]
+  },
+  {
+   "id": "go-part1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "check-sheets"
+   ]
+  },
+  {
+   "id": "part1-ready",
+   "op": "wait_until",
+   "target": "fp-frm2000OT:txtTelNum",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part1"
+   ]
+  },
+  {
+   "id": "tel",
+   "op": "type",
+   "target": "fp-frm2000OT:txtTelNum",
+   "text": "09171234567",
+   "key_delay_ms": 15,
+   "needs": [
+    "part1-ready"
+   ]
+  },
+  {
+   "id": "email",
+   "op": "type",
+   "target": "fp-txtEmail",
+   "text": "juana.santos@example.com",
+   "key_delay_ms": 15,
+   "needs": [
+    "tel"
+   ]
+  },
+  {
+   "id": "party-buyer",
+   "op": "click",
+   "target": "fp-frm2000OT:optParty_2",
+   "needs": [
+    "email"
+   ]
+  },
+  {
+   "id": "other-name",
+   "op": "type",
+   "target": "fp-frm2000OT:txtOtherName",
+   "text": "NORTHERN LUZON INDUSTRIAL PROPERTIES AND HOLDINGS CORPORATION",
+   "key_delay_ms": 10,
+   "needs": [
+    "party-buyer"
+   ]
+  },
+  {
+   "id": "other-tin",
+   "op": "type",
+   "target": "fp-frm2000OT:txtOtherTIN",
+   "text": "12345678900000",
+   "key_delay_ms": 15,
+   "needs": [
+    "other-name"
+   ]
+  },
+  {
+   "id": "nature-real",
+   "op": "click",
+   "target": "fp-frm2000OT:rbTransNature_2",
+   "needs": [
+    "other-tin"
+   ]
+  },
+  {
+   "id": "real-loc",
+   "op": "type",
+   "target": "fp-frm2000OT:txtRealLocation",
+   "text": "BARANGAY SAN ANTONIO, MAKATI CITY",
+   "key_delay_ms": 15,
+   "needs": [
+    "nature-real"
+   ]
+  },
+  {
+   "id": "go-part3",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "real-loc"
+   ]
+  },
+  {
+   "id": "part3-ready",
+   "op": "wait_until",
+   "target": "fp-frm2000OT:Sched2:txtGrossSellingPrice",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part3"
+   ]
+  },
+  {
+   "id": "gsp",
+   "op": "type",
+   "target": "fp-frm2000OT:Sched2:txtGrossSellingPrice",
+   "text": "2345678.90",
+   "key_delay_ms": 15,
+   "needs": [
+    "part3-ready"
+   ]
+  },
+  {
+   "id": "sched1a-add",
+   "op": "click",
+   "target": "fp-table-frm2000OT:sched1A:txtOCTNo0-add",
+   "needs": [
+    "gsp"
+   ]
+  },
+  {
+   "id": "sched1a-ready",
+   "op": "wait_until",
+   "target": "fp-frm2000OT:sched1A:txtOCTNo0",
+   "timeout_ms": 10000,
+   "needs": [
+    "sched1a-add"
+   ]
+  },
+  {
+   "id": "oct0",
+   "op": "type",
+   "target": "fp-frm2000OT:sched1A:txtOCTNo0",
+   "text": "TCT-123456",
+   "key_delay_ms": 15,
+   "needs": [
+    "sched1a-ready"
+   ]
+  },
+  {
+   "id": "td0",
+   "op": "type",
+   "target": "fp-frm2000OT:sched1A:txtTaxDecNo0",
+   "text": "TD-2026-0001",
+   "key_delay_ms": 15,
+   "needs": [
+    "oct0"
+   ]
+  },
+  {
+   "id": "loc0",
+   "op": "type",
+   "target": "fp-frm2000OT:sched1A:txtLoc0",
+   "text": "MAKATI CITY",
+   "key_delay_ms": 15,
+   "needs": [
+    "td0"
+   ]
+  },
+  {
+   "id": "fmv1",
+   "op": "type",
+   "target": "fp-frm2000OT:sched1A:txtFMVCol10",
+   "text": "1234567.89",
+   "key_delay_ms": 15,
+   "needs": [
+    "loc0"
+   ]
+  },
+  {
+   "id": "fmv2",
+   "op": "type",
+   "target": "fp-frm2000OT:sched1A:txtFMVCol20",
+   "text": "456789.12",
+   "key_delay_ms": 15,
+   "needs": [
+    "fmv1"
+   ]
+  },
+  {
+   "id": "sched1a-done",
+   "op": "click",
+   "target": "fp-table-frm2000OT:sched1A:txtOCTNo0-done",
+   "needs": [
+    "fmv2"
+   ]
+  },
+  {
+   "id": "sched1a-closed",
+   "op": "wait",
+   "timeout_ms": 350,
+   "needs": [
+    "sched1a-done"
+   ]
+  },
+  {
+   "id": "sched1b-add",
+   "op": "click",
+   "target": "fp-table-frm2000OT:sched1B:txtNameOfCorpStock0-add",
+   "needs": [
+    "sched1a-closed"
+   ]
+  },
+  {
+   "id": "sched1b-ready",
+   "op": "wait_until",
+   "target": "fp-frm2000OT:sched1B:txtNameOfCorpStock0",
+   "timeout_ms": 10000,
+   "needs": [
+    "sched1b-add"
+   ]
+  },
+  {
+   "id": "sched1b-name",
+   "op": "type",
+   "target": "fp-frm2000OT:sched1B:txtNameOfCorpStock0",
+   "text": "NORTHERN LUZON INDUSTRIAL HOLDINGS CORPORATION",
+   "key_delay_ms": 15,
+   "needs": [
+    "sched1b-ready"
+   ]
+  },
+  {
+   "id": "sched1b-done",
+   "op": "click",
+   "target": "fp-table-frm2000OT:sched1B:txtNameOfCorpStock0-done",
+   "needs": [
+    "sched1b-name"
+   ]
+  },
+  {
+   "id": "go-part2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "sched1b-done"
+   ]
+  },
+  {
+   "id": "part2-ready",
+   "op": "wait_until",
+   "target": "fp-frm2000OT:txtTax18",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part2"
+   ]
+  },
+  {
+   "id": "tax18",
+   "op": "type",
+   "target": "fp-frm2000OT:txtTax18",
+   "text": "12345.67",
+   "key_delay_ms": 15,
+   "needs": [
+    "part2-ready"
+   ]
+  }
+ ]
+}

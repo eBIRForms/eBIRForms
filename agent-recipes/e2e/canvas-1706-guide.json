@@ -1,0 +1,137 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1706-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -1150,
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "settle-top",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "press-date",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 205,
+    "y": 156
+   },
+   "needs": [
+    "settle-top"
+   ]
+  },
+  {
+   "id": "lit-date",
+   "op": "wait_until",
+   "target": "fp-highlight-0:0",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-date"
+   ]
+  },
+  {
+   "id": "press-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 708,
+    "y": 156
+   },
+   "needs": [
+    "lit-date"
+   ]
+  },
+  {
+   "id": "lit-sheets",
+   "op": "wait_until",
+   "target": "fp-highlight-0:3",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-sheets"
+   ]
+  },
+  {
+   "id": "scroll-p2",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 1150,
+   "needs": [
+    "lit-sheets"
+   ]
+  },
+  {
+   "id": "settle-p2",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "scroll-p2"
+   ]
+  },
+  {
+   "id": "press-loc",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 460,
+    "y": 212
+   },
+   "needs": [
+    "settle-p2"
+   ]
+  },
+  {
+   "id": "lit-loc",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm1706:txtLocation",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-loc"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "lit-loc"
+   ]
+  }
+ ]
+}

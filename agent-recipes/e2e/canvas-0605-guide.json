@@ -1,0 +1,203 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-0605-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -900
+  },
+  {
+   "id": "fit-first",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "fit-first"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-quarter",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 262,
+    "y": 194
+   },
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "lit-quarter",
+   "op": "wait_until",
+   "target": "fp-highlight-0:2",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-quarter"
+   ]
+  },
+  {
+   "id": "shot-quarter-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-quarter"
+   ]
+  },
+  {
+   "id": "press-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 600,
+    "y": 200
+   },
+   "needs": [
+    "shot-quarter-print"
+   ]
+  },
+  {
+   "id": "lit-sheets",
+   "op": "wait_until",
+   "target": "fp-highlight-0:4",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-sheets"
+   ]
+  },
+  {
+   "id": "shot-sheets-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-sheets"
+   ]
+  },
+  {
+   "id": "press-name",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 357,
+    "y": 343
+   },
+   "needs": [
+    "shot-sheets-print"
+   ]
+  },
+  {
+   "id": "lit-name",
+   "op": "wait_until",
+   "target": "fp-highlight-1:4",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-name"
+   ]
+  },
+  {
+   "id": "shot-name-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-name"
+   ]
+  },
+  {
+   "id": "press-tax19",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 612,
+    "y": 557
+   },
+   "needs": [
+    "shot-name-print"
+   ]
+  },
+  {
+   "id": "lit-tax19",
+   "op": "wait_until",
+   "target": "fp-highlight-2:0",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-tax19"
+   ]
+  },
+  {
+   "id": "shot-tax19-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-tax19"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "shot-tax19-print"
+   ]
+  },
+  {
+   "id": "after-guide-off",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-off"
+   ]
+  },
+  {
+   "id": "hover-gone",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "after-guide-off"
+   ]
+  }
+ ]
+}

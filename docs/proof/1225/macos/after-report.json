@@ -1,0 +1,62 @@
+{
+ "suite": "canvas-1702rt-suite",
+ "target": "macos",
+ "started": "20261211-202143",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-202143",
+ "cli_version": "0.5.0",
+ "app_commit": "80f20400",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1702rt",
+   "status": "pass",
+   "ms": 217,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-1702rt",
+   "status": "pass",
+   "ms": 23287,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1702rt-fill.json",
+   "scrolled": {
+    "set-osd": 1
+   }
+  },
+  {
+   "name": "sheet-1702rt",
+   "status": "pass",
+   "ms": 11758,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1702rt-sheet.json"
+  },
+  {
+   "name": "guide-1702rt",
+   "status": "pass",
+   "ms": 24438,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1702rt-guide.json"
+  }
+ ]
+}
