@@ -28,7 +28,9 @@ bir-print = { path = "../bir-print", default-features = false }
 
 anyhow = "1"
 chrono = "0.4"
+data-encoding = "2.11.0"
 futures = "0.3"
+qrcodegen = "1.8.0"
 # One rev for bir-mcp and the NSH app: they speak one protocol and one discovery format.
 gpui-agent = { workspace = true, optional = true }
 clap = { version = "4", features = ["derive"], optional = true }

@@ -728,10 +728,10 @@ pub fn single_room_database() -> Option<PathBuf> {
 #[cfg(any(test, feature = "test-support"))]
 static ROOM_PATH_TEST_TURN: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
-/// One turn for every test touching the process-wide open-room path: the tests run in parallel in
-/// one process, and the path is process-wide in production now — never per-thread — so a test that
-/// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
-/// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
+// One turn for every test touching the process-wide open-room path: the tests run in parallel in
+// one process, and the path is process-wide in production now — never per-thread — so a test that
+// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
+// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {
     static ROOM_PATH_TEST_WRITE_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
