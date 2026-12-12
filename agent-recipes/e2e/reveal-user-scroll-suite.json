@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "description": "A person who wheels away during a far-part print-preview reveal keeps the form scroll position they chose; the reveal does not pull the pressed part back within 15 seconds.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "p718-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "wheel-away-keeps-place",
+   "file": "reveal-user-scroll.json",
+   "required": true
+  }
+ ]
+}
