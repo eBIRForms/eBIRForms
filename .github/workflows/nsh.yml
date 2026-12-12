@@ -197,7 +197,9 @@ jobs:
           components: clippy, rustfmt
 
       - name: Install just
-        run: cargo install just --version 1.45.0 --locked
+        run: |
+          . buwiz-forms/scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
       # huacnlee/cargo, as NSH's own CI and the owner's Mac use it: the NSH checkout's action installs the release it
       # pins in place of rustup's cargo and restores the dependency builds (main saves them, pull requests restore).
@@ -390,7 +392,9 @@ jobs:
           components: clippy, rustfmt
 
       - name: Install just
-        run: cargo install just --version 1.45.0 --locked
+        run: |
+          . buwiz-forms/scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
       - name: Install huacnlee/cargo
         uses: ./buwiz-forms/.github/actions/cargo
@@ -527,9 +531,8 @@ jobs:
         if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms
         run: |
-          version="$(sed -n 's/^GPUI_AGENT_CLI_VERSION=//p' scripts/impeccable.pin)"
-          cargo install --locked gpui-agent-cli --version "$version"
-          export PATH="$HOME/.cargo/bin:$PATH"
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool gpui-agent-cli "$(prebuilt_pin GPUI_AGENT_CLI_VERSION)"
           # env -u BIR_AUTH_BYPASS: the job env sets the bypass for the test suites, but the mock-account
           # runner rightly refuses it ("the app would open without the account gate"); the runner pins the
           # other three safety variables itself (REMOVABLE/PINNED_LAUNCH_VARS in scripts/e2e/runner.py).
@@ -865,7 +868,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install just
-        run: cargo install just --version 1.45.0 --locked
+        run: |
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
       - name: Install Linux dependencies
         run: |

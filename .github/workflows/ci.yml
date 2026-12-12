@@ -145,7 +145,18 @@ jobs:
         save-if: ${{ github.ref == 'refs/heads/main' && matrix.tests }}
 
     - name: Install just
-      run: cargo install just --version 1.45.0 --locked
+      if: runner.os != 'Windows'
+      run: |
+        . scripts/lib/prebuilt.sh
+        install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
+
+    - name: Install just
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        . (Join-Path $PWD 'scripts/lib/Prebuilt.ps1')
+        $version = Read-PrebuiltPin 'JUST_VERSION'
+        if (-not (Install-PinnedPrebuiltTool 'just' $version)) { exit 1 }
 
     # After rustc and just are installed, never before: the Windows launcher tests (test_nsh_run_agent_windows) run
     # the justfile's recipes for real and are skipped unless pwsh, just and rustc are on the path. While this step
@@ -486,7 +497,9 @@ jobs:
         components: clippy, rustfmt
 
     - name: Install just
-      run: cargo install just --version 1.45.0 --locked
+      run: |
+        . buwiz-forms/scripts/lib/prebuilt.sh
+        install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
     # huacnlee/cargo and the dependency builds nsh.yml's Linux job saves on
     # main. Not on main itself: the action saves whenever it runs on main, and
@@ -750,7 +763,11 @@ jobs:
         toolchain: 1.99.0
 
     - name: Install just
-      run: cargo install just --version 1.45.0 --locked
+      shell: pwsh
+      run: |
+        . (Join-Path $PWD 'scripts/lib/Prebuilt.ps1')
+        $version = Read-PrebuiltPin 'JUST_VERSION'
+        if (-not (Install-PinnedPrebuiltTool 'just' $version)) { exit 1 }
 
     - name: Test Python scripts
       run: python scripts/sharded_unittest.py ${{ matrix.shard }} 2 -v
