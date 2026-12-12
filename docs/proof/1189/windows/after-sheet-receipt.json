@@ -8,41 +8,41 @@
     {
       "id": "print-btn",
       "ok": true,
-      "elapsed_ms": 113
+      "elapsed_ms": 100
     },
     {
       "id": "open-print",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 850
+      "elapsed_ms": 838
     },
     {
       "id": "window",
       "ok": true,
-      "elapsed_ms": 733
+      "elapsed_ms": 712
     },
     {
       "id": "sheet",
       "ok": true,
-      "elapsed_ms": 101
+      "elapsed_ms": 100
     },
     {
       "id": "zoom-fit",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 408
+      "elapsed_ms": 426
     },
     {
       "id": "settle-fit",
       "ok": true,
-      "elapsed_ms": 4
+      "elapsed_ms": 3
     },
     {
       "id": "shot-fit",
       "ok": true,
-      "elapsed_ms": 309,
+      "elapsed_ms": 322,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\a1600wp-evidence\\03-sheet-1600wp\\007-shot-fit.png",
+        "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\007-shot-fit.png",
         "ok": true
       }
     },
@@ -50,7 +50,7 @@
       "id": "zoom-100",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 558
+      "elapsed_ms": 609
     },
     {
       "id": "settle-100-top",
@@ -60,9 +60,9 @@
     {
       "id": "shot-100-top",
       "ok": true,
-      "elapsed_ms": 297,
+      "elapsed_ms": 303,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\a1600wp-evidence\\03-sheet-1600wp\\010-shot-100-top.png",
+        "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\010-shot-100-top.png",
         "ok": true
       }
     },
@@ -70,7 +70,7 @@
       "id": "scroll-bottom",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1071
+      "elapsed_ms": 1069
     },
     {
       "id": "settle-100-bottom",
@@ -80,26 +80,26 @@
     {
       "id": "shot-100-bottom",
       "ok": true,
-      "elapsed_ms": 303,
+      "elapsed_ms": 286,
       "screenshot": {
-        "path": "<home>\\proof-logs\\zip1151\\a1600wp-evidence\\03-sheet-1600wp\\013-shot-100-bottom.png",
+        "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\013-shot-100-bottom.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "<home>\\proof-logs\\zip1151\\a1600wp-evidence\\03-sheet-1600wp\\007-shot-fit.png",
+      "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\007-shot-fit.png",
       "ok": true
     },
     {
-      "path": "<home>\\proof-logs\\zip1151\\a1600wp-evidence\\03-sheet-1600wp\\010-shot-100-top.png",
+      "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\010-shot-100-top.png",
       "ok": true
     },
     {
-      "path": "<home>\\proof-logs\\zip1151\\a1600wp-evidence\\03-sheet-1600wp\\013-shot-100-bottom.png",
+      "path": "<home>\\proof-logs\\zip1151\\wp1600-evidence\\03-sheet-1600wp\\013-shot-100-bottom.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 4760
+  "elapsed_ms": 4781
 }
