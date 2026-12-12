@@ -422,7 +422,9 @@ function Header(props: { s: FormSession; narrow: Accessor<boolean> }) {
       </View>
       <View class="items-end gap-1.5" classList={{ "w-full items-start": props.narrow() }}>
         <View class="flex-row flex-wrap items-center gap-2">
-          <AppButton testID="fp-print" size="sm" icon="printer" label="Print preview" disabled={h().loading} onPress={() => s.print()} />
+          <If when={!h().neverFiled}>
+            <AppButton testID="fp-print" size="sm" icon="printer" label="Print preview" disabled={h().loading} onPress={() => s.print()} />
+          </If>
           <If when={h().filedOriginal}>
             <AppButton testID="fp-filed-original" size="sm" icon="history" label="View the filed original" onPress={() => s.openFiledOriginal()} />
           </If>

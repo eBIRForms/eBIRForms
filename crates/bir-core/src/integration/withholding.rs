@@ -22,18 +22,24 @@ impl WithholdingEngine {
     /// and the amount lands in that date's month column of the quarter, as
     /// the printed form's Part III lays it out. The invoice carries no
     /// addresses, so the address boxes stay blank for the page to fill.
+    /// `slot` is the certificate's entry number of its year (the form is
+    /// open-ended, several certificates share a year): the caller picks the
+    /// next free one, so two invoices for one payee never overwrite each
+    /// other. The tax withheld is stored rounded to centavos, so the printed
+    /// rows sum exactly to the printed total.
     pub fn process_accrual_withholding(
         invoice: &Invoice,
         payor_tin: &str,
         payor_name: &str,
         config: &WithholdingConfig,
+        slot: u8,
     ) -> Option<Form2307Draft> {
         // If there's no sales amount, no withholding is needed
         if invoice.sales_amount <= 0.0 {
             return None;
         }
 
-        let tax_withheld = invoice.sales_amount * config.withholding_rate;
+        let tax_withheld = (invoice.sales_amount * config.withholding_rate * 100.0).round() / 100.0;
 
         let payee_tin = Tin::parse_digits(&invoice.party_tin);
         let mut draft = Form2307Draft {
@@ -42,7 +48,7 @@ impl WithholdingEngine {
                 .map(|tin| tin.full())
                 .unwrap_or_else(|| payor_tin.to_string()),
             taxable_year: invoice.issue_date.year() as u16,
-            slot: 1,
+            slot,
             payee_tin1: payee_tin
                 .as_ref()
                 .map(|tin| tin.segment1.clone())
@@ -121,6 +127,7 @@ mod tests {
             "123-456-789-000",
             "My Company",
             &test_config(),
+            1,
         )
         .unwrap();
 
@@ -161,6 +168,7 @@ mod tests {
                 "123-456-789-000",
                 "My Company",
                 &test_config(),
+                1,
             )
             .unwrap();
             let row = &form2307.expanded_rows[0];
@@ -184,6 +192,7 @@ mod tests {
             "123-456-789-000",
             "My Company",
             &test_config(),
+            1,
         )
         .unwrap();
         assert_eq!(
@@ -207,8 +216,100 @@ mod tests {
                 "123-456-789-000",
                 "My Company",
                 &test_config(),
+                1,
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn two_invoices_keep_their_own_slots_and_both_survive_a_save() {
+        let first = WithholdingEngine::process_accrual_withholding(
+            &test_invoice(),
+            "123-456-789-000",
+            "My Company",
+            &test_config(),
+            1,
+        )
+        .unwrap();
+        let mut second_invoice = test_invoice();
+        second_invoice.invoice_no = "EXP-002".to_string();
+        let second = WithholdingEngine::process_accrual_withholding(
+            &second_invoice,
+            "123-456-789-000",
+            "My Company",
+            &test_config(),
+            2,
+        )
+        .unwrap();
+        assert_eq!(first.slot, 1);
+        assert_eq!(second.slot, 2);
+        // The open-ended entry number is the storage key: different slots
+        // save as different rows of the same year, so neither overwrites
+        // the other.
+        let db = crate::db::Database::open_in_memory_for_tests().expect("scratch db");
+        let tin = first.tin.clone();
+        db.save_form_draft(
+            &tin,
+            "2307",
+            first.taxable_year,
+            Some(first.slot),
+            &crate::forms::FilingStatus::Draft,
+            &first,
+        )
+        .expect("first saves");
+        db.save_form_draft(
+            &tin,
+            "2307",
+            second.taxable_year,
+            Some(second.slot),
+            &crate::forms::FilingStatus::Draft,
+            &second,
+        )
+        .expect("second saves beside it");
+        let back1: Option<Form2307Draft> = db
+            .get_form_draft(&tin, "2307", first.taxable_year, Some(1))
+            .expect("reads");
+        let back2: Option<Form2307Draft> = db
+            .get_form_draft(&tin, "2307", second.taxable_year, Some(2))
+            .expect("reads");
+        assert_eq!(
+            back1.and_then(|draft| draft.expanded_rows[0].tax_withheld),
+            Some(5_000.0)
+        );
+        assert!(back2.is_some(), "the second invoice's certificate survives");
+    }
+
+    #[test]
+    fn tax_withheld_is_rounded_to_centavos() {
+        let mut invoice = test_invoice();
+        invoice.sales_amount = 33_333.33;
+        let form2307 = WithholdingEngine::process_accrual_withholding(
+            &invoice,
+            "123-456-789-000",
+            "My Company",
+            &test_config(),
+            1,
+        )
+        .unwrap();
+        // 33,333.33 x 10% = 3,333.333; stored to the centavo.
+        assert_eq!(form2307.expanded_rows[0].tax_withheld, Some(3_333.33));
+    }
+
+    #[test]
+    fn the_engine_draft_carries_its_lifecycle_timestamps() {
+        let form2307 = WithholdingEngine::process_accrual_withholding(
+            &test_invoice(),
+            "123-456-789-000",
+            "My Company",
+            &test_config(),
+            1,
+        )
+        .unwrap();
+        assert!(
+            !form2307.lifecycle.created_at.is_empty(),
+            "SubmissionLifecycle::default stamps created_at at construction"
+        );
+        assert!(!form2307.lifecycle.updated_at.is_empty());
     }
 }

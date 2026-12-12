@@ -493,9 +493,13 @@ impl Form2307Draft {
         put!("frm2307:txtPayorTIN1", at(0, 3));
         put!("frm2307:txtPayorTIN2", at(3, 3));
         put!("frm2307:txtPayorTIN3", at(6, 3));
+        // The branch is every digit after the ninth, as `Tin::parse_digits`
+        // reads it (3 digits of a 12-digit TIN, up to 5 of a 14-digit one):
+        // a fixed 5-digit slice would come out empty for the 12-digit TIN
+        // the engine writes.
         put!(
             "frm2307:txtPayorBranchCode",
-            at(9, 5).trim_end().to_string()
+            digits.get(9..).unwrap_or("").to_string()
         );
         put!("frm2307:txtPayorName", self.payor_name.clone());
         put!(
@@ -829,6 +833,34 @@ mod tests {
         assert_eq!(
             map.get("frm2307:txtExpTotalTax").map(String::as_str),
             Some("1.00")
+        );
+    }
+
+    #[test]
+    fn print_map_reads_the_branch_of_a_12_digit_payor_tin() {
+        let mut draft = Form2307Draft::new_blank();
+        // The engine's TIN shape: 9 digits plus the 3-digit branch.
+        draft.tin = "123456789001".to_string();
+        let map = draft.to_print_field_map();
+        assert_eq!(
+            map.get("frm2307:txtPayorTIN1").map(String::as_str),
+            Some("123")
+        );
+        assert_eq!(
+            map.get("frm2307:txtPayorTIN3").map(String::as_str),
+            Some("789")
+        );
+        assert_eq!(
+            map.get("frm2307:txtPayorBranchCode").map(String::as_str),
+            Some("001"),
+            "a 12-digit TIN's branch must print, not slice out of range"
+        );
+        // And the 14-digit profile shape keeps its 5-digit branch.
+        draft.tin = "12345678900042".to_string();
+        let map = draft.to_print_field_map();
+        assert_eq!(
+            map.get("frm2307:txtPayorBranchCode").map(String::as_str),
+            Some("00042")
         );
     }
 }

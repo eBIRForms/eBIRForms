@@ -3358,10 +3358,12 @@ fn every_shell_form_print_map_has_a_sheet_or_reviewed_reason() {
 
     for row in codes {
         let code = row["c"].as_str().expect("form code");
-        // 2307's frozen print sheet is the next step of the job that added
-        // the form; until it lands there is no sheet to join, and the
-        // certificate is never filed.
-        if code == "2307" {
+        // A form with no sheet to join is only ever one the reviewed table
+        // names, with its reason; anything else missing a sheet fails here.
+        if crate::screen_form_module::PRINT_SHEET_REVIEWED_ABSENT
+            .iter()
+            .any(|(reviewed, _)| *reviewed == code)
+        {
             continue;
         }
         let kind = AgentFormKind::from_code(code).expect("agent form");
