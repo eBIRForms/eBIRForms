@@ -3,7 +3,7 @@
 // form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
 import { expect, test } from "nsh/test";
-import { canvasFamily, computeHit } from "./SheetCanvas";
+import { canvasFamily, computeHit, layoutWordSpacedRuns } from "./SheetCanvas";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetPaper } from "./native";
 
@@ -164,4 +164,19 @@ test("a canvas is given the sheet's own faces, and on Windows the installed face
   expect(canvasFamily("Tinos", "windows")).toBe("Times New Roman");
   // Any other family is named as it is.
   expect(canvasFamily("Consolas", "windows")).toBe("Consolas");
+});
+
+test("layoutWordSpacedRuns skips sub-pixel PDF word-spacing noise and avoids ceil drift when splitting", () => {
+  const ceilMeasure = (s: string) => Math.ceil(s.length * 4.3);
+  // Sub-pixel word-spacing (e.g. 0.0177pt on " Total Tax Credits/Payments ", 0.1005pt on long lines) stays a single run.
+  expect(layoutWordSpacedRuns(" Total Tax Credits/Payments ", 0.0177, 0, ceilMeasure)).toBe(null);
+  expect(layoutWordSpacedRuns(" Seller's Name ", 0.0167, 0, ceilMeasure)).toBe(null);
+  expect(layoutWordSpacedRuns("a b c d e f g h i j k l", 0.1005, 0, ceilMeasure)).toBe(null);
+  // Real word-spacing (e.g. 7.7298pt on "0 0") splits with prefix measurement so ceil rounding never accumulates.
+  const runs = layoutWordSpacedRuns("0 0", 7.7298, 0.0575, (s) => s.length * 4);
+  expect(runs).not.toBe(null);
+  expect(runs!.length).toBe(2);
+  expect(runs![0]).toEqual({ word: "0", xOffset: 0 });
+  expect(runs![1].word).toBe("0");
+  expect(Math.abs(runs![1].xOffset - (8 + 2 * 0.0575 + 7.7298))).toBeLessThan(1e-6);
 });
