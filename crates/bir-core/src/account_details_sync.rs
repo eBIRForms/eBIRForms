@@ -448,11 +448,15 @@ pub fn merge_rows_for_root(
         if !exists {
             continue;
         }
-        let mut server = row
-            .details
-            .as_ref()
-            .map(values_from_json)
-            .unwrap_or_default();
+        // A row with no details object was not read: the contract always
+        // answers an object (empty, version 0, when nothing is saved), so a
+        // missing one is no answer. The merge must not measure against an
+        // empty server object it invented — it would wipe every value the
+        // device holds. Memory and the profile stay untouched for the row.
+        let Some(details) = row.details.as_ref() else {
+            continue;
+        };
+        let mut server = values_from_json(details);
         server.taxpayer_type = server_type.clone();
         server.birth_date = server_birth.clone();
         let version = row.details_version.unwrap_or(0);
@@ -991,6 +995,45 @@ mod tests {
         assert_eq!(queued.len(), 1, "repeated edits collapse into one write");
         assert_eq!(queued[0].1.zip_code.as_deref(), Some("1600"));
         assert_eq!(queued[0].1.phone.as_deref(), Some("09171112222"));
+    }
+
+    /// A list row without a details object was not read: the merge leaves
+    /// memory and the profile exactly as they were, instead of measuring
+    /// against an empty object it invented.
+    #[test]
+    fn a_row_without_details_changes_nothing() {
+        let db = open();
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        crate::db::taxpayers::write_profile_keys_pub(
+            db.connection(),
+            "12345678900000",
+            &[("zip_code", serde_json::Value::from("1111"))],
+        )
+        .unwrap();
+        // The next list carries the row without its details object.
+        let mut bare = row_with_details("123456789", "00000", "Juan Dela Cruz", json!({}), 7);
+        bare.details = None;
+        bare.details_version = None;
+        bare.details_updated_at = None;
+        crate::account_profile_sync::sync_account_profiles(&db, &[bare]).unwrap();
+        let facts = profile_facts(&db, "12345678900000");
+        assert_eq!(
+            facts["zip_code"].as_str(),
+            Some("1111"),
+            "the typed value is untouched"
+        );
+        let memory = memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .expect("the memory of the first read stays");
+        assert_eq!(memory.version, 7, "no merge ran, the memory is unmoved");
+        assert_eq!(memory.base.zip_code.as_deref(), Some("1100"));
     }
 
     /// A TIN the account does not list queues nothing.
