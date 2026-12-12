@@ -3115,6 +3115,69 @@ def wait_for(agent, proc, timeout_s, log, what, probe=None):
     return None
 
 
+def narrow_linux_window(log, width=420, height=844, report=None):
+    """Sizes the Linux window to `width` x `height` with xdotool, as a user dragging its edge would.
+
+    The app's `window.restoreBounds` keeps the size of its last run in the shared per-app storage
+    (~/.local/share/<app id>/storage.json), which no scratch profile resets, so a window once wide stays
+    wide on every later run. The Linux recipes read the narrow layout (the 420 px wide window the small
+    displays the recipes were written on produced), so each run sizes the window itself before the first
+    step that depends on layout. xdotool speaks X11 only: on Wayland, or without a DISPLAY, or without
+    xdotool, the window keeps whatever size restoreBounds stored and the report says the sizing did not
+    happen. The window is matched by the app id's window class (`--classname dev.goldcoders.bir`),
+    visible windows only, never by a bare title a browser tab or helper window can carry."""
+    def note(text):
+        log.line("window", f"{width}x{height}", text, (time.monotonic() - t0) * 1000)
+        if report is not None:
+            report["window_sized"] = text if text != "resized" else True
+    t0 = time.monotonic()
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland":
+        note("skipped: Wayland has no xdotool sizing; the window keeps its restored size")
+        return False
+    display = os.environ.get("DISPLAY")
+    if not display:
+        note("skipped: DISPLAY is not set")
+        return False
+    if shutil.which("xdotool") is None:
+        note("skipped: xdotool is not installed; the window keeps its restored size")
+        return False
+    env = {**os.environ, "DISPLAY": display}
+    # The window is matched by the app id's window class, never by title: a browser tab or helper window
+    # titled "eBIRForms" must never be the one resized. A pid match would be closer still,
+    # but a Linux run launches through the nsh2404 container, where the X window carries the namespace pid
+    # (_NET_WM_PID 129 while the host process is in the hundred thousands), so --pid can never match there.
+    search = ["xdotool", "search", "--onlyvisible", "--classname", "dev.goldcoders.bir"]
+    deadline = t0 + 5
+    ids = []
+    while time.monotonic() < deadline:
+        found = subprocess.run(search, capture_output=True, text=True, env=env)
+        ids = [line for line in found.stdout.split() if line.strip()]
+        if ids:
+            break
+        time.sleep(0.5)
+    if not ids:
+        note("no window found to resize: the narrow layout is not certain")
+        return False
+    verify_deadline = time.monotonic() + 10
+    while time.monotonic() < verify_deadline:
+        for window_id in ids:
+            sized = subprocess.run(["xdotool", "windowsize", window_id, str(width), str(height)],
+                                   capture_output=True, text=True, env=env)
+            if sized.returncode != 0:
+                continue
+            geometry = subprocess.run(["xdotool", "getwindowgeometry", window_id], capture_output=True,
+                                      text=True, env=env)
+            match = re.search(r"Geometry:\s*(\d+)x(\d+)", geometry.stdout)
+            # The X frame reads wider than the client size the window was asked for (the GTK client-side
+            # shadow pads the width: 420 asked, 448 read): accept the target size plus the frame padding.
+            if match and width <= int(match.group(1)) <= width + 48 and height <= int(match.group(2)) <= height + 48:
+                note("resized")
+                return True
+        time.sleep(0.5)
+    note("the window would not take the size: the narrow layout is not certain")
+    return False
+
+
 # --- Reports ------------------------------------------------------------------------------------------------------
 
 def redact_evidence_value(value, log):
@@ -3619,6 +3682,8 @@ def run(args):
         hello = wait_for(window, proc, args.launch_timeout if proc else 30, log, "window plane")
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
+        if args.target == "linux" and not args.no_launch:
+            narrow_linux_window(log, report=header)
         if args.accounts in ("mock", "test"):
             if args.target == "android":
                 wait_for_android_device_marker(env, mock_device_dir, proc, out / "app.log", log, timeout_s=10)
@@ -3875,7 +3940,9 @@ def run(args):
                                                   f"{evidence_secret_leak}", file=sys.stderr)
     if evidence_secret_leak:
         raise SuiteError(f"--accounts test evidence file contains the verification code: {evidence_secret_leak}")
-    print(f"e2e {header['suite']} on {args.target}: {summary(results)}. Report: {out / 'report.md'}")
+    sized = header.get("window_sized")
+    sizing_note = "" if sized in (None, True) else f". Window sizing: {sized}"
+    print(f"e2e {header['suite']} on {args.target}: {summary(results)}{sizing_note}. Report: {out / 'report.md'}")
     return 0 if all(r["status"] in SUCCESS_STATUSES for r in results) else 1
 
 
