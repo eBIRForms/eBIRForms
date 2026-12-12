@@ -1,0 +1,101 @@
+{
+ "suite": "account-confirmations",
+ "target": "ios",
+ "started": "20261212-125156",
+ "out": "$HOME/jobs/a6-1252/evidence/ios-48c63caa-clean",
+ "cli_version": "0.5.0",
+ "app_commit": "48c63caa",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261212-125156-fdccd44b",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261212-125156-fdccd44b/rooms/39810f13e33c0c496b9c3c9cb756c9e3/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 10988,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "$HOME/jobs/a6-1252/evidence/ios-48c63caa-clean/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1761,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "$HOME/jobs/a6-1252/evidence/ios-48c63caa-clean/02-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 25898,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "$HOME/jobs/a6-1252/evidence/ios-48c63caa-clean/03-sign-up/recording.mp4"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 15308,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants",
+   "video": "$HOME/jobs/a6-1252/evidence/ios-48c63caa-clean/04-tax-year/recording.mp4"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 1114,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants",
+   "video": "$HOME/jobs/a6-1252/evidence/ios-48c63caa-clean/05-profile-facts/recording.mp4"
+  },
+  {
+   "name": "fill-valid-2551q",
+   "status": "pass",
+   "ms": 25957,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-phone.json",
+   "video": "$HOME/jobs/a6-1252/evidence/ios-48c63caa-clean/06-fill-valid-2551q/recording.mp4"
+  },
+  {
+   "name": "feed-stage-sync",
+   "status": "pass",
+   "ms": 1308,
+   "note": null,
+   "file": "agent-recipes/e2e/account-confirmations-stage.json",
+   "video": "$HOME/jobs/a6-1252/evidence/ios-48c63caa-clean/07-feed-stage-sync/recording.mp4"
+  },
+  {
+   "name": "feed-match-raw-proof",
+   "status": "pass",
+   "ms": 11386,
+   "note": null,
+   "file": "agent-recipes/e2e/account-confirmations-proof-phone.json",
+   "video": "$HOME/jobs/a6-1252/evidence/ios-48c63caa-clean/08-feed-match-raw-proof/recording.mp4"
+  }
+ ]
+}
