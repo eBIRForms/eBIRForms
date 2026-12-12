@@ -9219,6 +9219,69 @@ mod tests {
         assert_eq!(q1701.get("p2c14").map(String::as_str), Some("frm1701q:txt36A"));
         assert_eq!(q1701.get("p1c108").map(String::as_str), Some("frm1701q:txt26A"));
 
+        // Collect every form-page field key per frozen sheet slug from forms-schema.json +
+        // schema-overrides.json so we can verify newly mapped cells resolve to real form fields.
+        fn collect_schema_keys(val: &serde_json::Value, out: &mut std::collections::HashSet<String>) {
+            match val {
+                serde_json::Value::Object(map) => {
+                    if let Some(k) = map.get("k").and_then(|v| v.as_str()) {
+                        out.insert(k.to_string());
+                    }
+                    if let Some(arr) = map.get("keys").and_then(|v| v.as_array()) {
+                        for row in arr {
+                            match row {
+                                serde_json::Value::Array(cells) => {
+                                    for c in cells {
+                                        if let Some(s) = c.as_str() {
+                                            out.insert(s.to_string());
+                                        }
+                                    }
+                                }
+                                serde_json::Value::String(s) => {
+                                    out.insert(s.clone());
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    for v in map.values() {
+                        collect_schema_keys(v, out);
+                    }
+                }
+                serde_json::Value::Array(arr) => {
+                    for v in arr {
+                        collect_schema_keys(v, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let forms_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../forms");
+        let base_schema: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(forms_dir.join("forms-schema.json"))
+                .expect("read forms-schema.json"),
+        )
+        .expect("parse forms-schema.json");
+        let overrides: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(forms_dir.join("schema-overrides.json"))
+                .expect("read schema-overrides.json"),
+        )
+        .expect("parse schema-overrides.json");
+        let mut keys_by_slug: std::collections::HashMap<String, std::collections::HashSet<String>> =
+            std::collections::HashMap::new();
+        for form in base_schema.as_array().expect("forms-schema array") {
+            let Some(slug) = form.get("s").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let code = form.get("c").and_then(|v| v.as_str());
+            let mut ks = std::collections::HashSet::new();
+            collect_schema_keys(form, &mut ks);
+            if let Some(ov) = code.and_then(|c| overrides.get(c)) {
+                collect_schema_keys(ov, &mut ks);
+            }
+            keys_by_slug.insert(slug.to_string(), ks);
+        }
+
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../html-frozen");
         let mut sheet_count = 0usize;
         let mut checked_cells = 0usize;
@@ -9231,6 +9294,7 @@ mod tests {
             }
             let slug = dir.file_name().and_then(|s| s.to_str()).expect("slug");
             let map = cell_writer_map(slug);
+            let form_keys = keys_by_slug.get(slug);
             let parsed: serde_json::Value = serde_json::from_str(
                 &std::fs::read_to_string(&path).expect("read writer-cells.json"),
             )
@@ -9266,6 +9330,21 @@ mod tests {
                                     Some(expected_key),
                                     "{slug}: `{group}` cell `{cell_id}` should map to `{expected_key}`"
                                 );
+                                // Every cell newly mapped by peso_joins, date_joins, or
+                                // money_joins.decimal_html_id must resolve to a real field key on
+                                // that form's page schema.
+                                if group == "peso_joins"
+                                    || group == "date_joins"
+                                    || (group == "money_joins" && field == "decimal_html_id")
+                                {
+                                    let ks = form_keys.unwrap_or_else(|| {
+                                        panic!("{slug}: missing form schema entry for `{group}`")
+                                    });
+                                    assert!(
+                                        ks.contains(expected_key),
+                                        "{slug}: `{group}` cell `{cell_id}` maps to `{expected_key}` which is not a field on that form's page"
+                                    );
+                                }
                             }
                         }
                     }
