@@ -3001,7 +3001,7 @@ fn phone_handoff_endpoint(r: &Request, state: &mut State, path: &str) -> Respons
     let digest = sha2::Sha256::digest(&r.body);
     let document = ClaimDocument {
         kind: kind.to_owned(),
-        filename: kind.to_owned(),
+        filename: format!("{kind}"),
         content_type: content_type.to_owned(),
         size_bytes: r.body.len() as u64,
         sha256: hex::encode(digest),

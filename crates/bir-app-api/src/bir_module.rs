@@ -462,7 +462,6 @@ pub(crate) fn ensure_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
 }
 
 #[cfg(test)]
-#[allow(clippy::type_complexity)]
 static ROOM_SOURCE_AFTER_SNAPSHOT: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
@@ -485,13 +484,11 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
     std::sync::Arc::new(|| {
         let snap = crate::session::snapshot();
         #[cfg(test)]
-        if let Some(hook) = ROOM_SOURCE_AFTER_SNAPSHOT
+        ROOM_SOURCE_AFTER_SNAPSHOT
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&snap.epoch)
-        {
-            hook()
-        }
+            .map(|hook| hook());
         if !matches!(
             snap.phase_kind,
             crate::session::PhaseKind::Open | crate::session::PhaseKind::Legacy
@@ -1252,9 +1249,9 @@ pub(crate) fn clear_thread_database_slot_for_tests() {
     drop(take_database_slot());
 }
 
-// Tests install a fresh ephemeral database in this thread's slot, so each
-// test (one thread each) runs against its own scratch data and never opens
-// the live database through `BIR_DATABASE_PATH`.
+/// Tests install a fresh ephemeral database in this thread's slot, so each
+/// test (one thread each) runs against its own scratch data and never opens
+/// the live database through `BIR_DATABASE_PATH`.
 #[cfg(test)]
 thread_local! {
     static EPHEMERAL_TEST_TURNS: std::cell::RefCell<
@@ -7800,8 +7797,7 @@ mod tests {
         add_second_taxpayer();
         client_sign_in();
         let host = module();
-        {
-            let verb = "list_taxpayers";
+        for verb in ["list_taxpayers"] {
             let answer = to_json(&host.call(verb, &args(vec![])).unwrap());
             let rows = answer.as_array().unwrap();
             assert_eq!(rows.len(), 1, "{verb}: {answer}");
@@ -7926,7 +7922,8 @@ mod tests {
     }
 
     fn truthy(result: HostResult) -> bool {
-        result.unwrap() == HostValue::Bool(true)
+        let answer = result.unwrap() == HostValue::Bool(true);
+        answer
     }
 
     fn state() -> serde_json::Value {
@@ -8585,20 +8582,12 @@ mod tests {
             s(ROOT),
             s("9999")
         ]))));
-        with_database(|db| {
-            let _: () = assert!(!crate::client_session::client_session_active(db));
-            Ok(())
-        })
-        .unwrap();
+        with_database(|db| Ok(assert!(!crate::client_session::client_session_active(db)))).unwrap();
         assert!(truthy(open_taxpayer_with_admin_pin(&args(vec![
             s(ROOT),
             s("1234")
         ]))));
-        with_database(|db| {
-            let _: () = assert!(crate::client_session::client_session_active(db));
-            Ok(())
-        })
-        .unwrap();
+        with_database(|db| Ok(assert!(crate::client_session::client_session_active(db)))).unwrap();
     }
 
     #[test]
@@ -8609,7 +8598,7 @@ mod tests {
         setup();
         with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = save_profile(&args(vec![json(new_profile_payload())])).unwrap_err();
-        with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         let profile_exists = with_database(|db| {
             Ok(db
@@ -8827,7 +8816,10 @@ mod tests {
                 save_profile(&args(vec![page])).unwrap();
             }
         };
-        let taxpayer_pin = |pin: &str| truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s(pin)])));
+        let taxpayer_pin = |pin: &str| {
+            let matched = truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s(pin)])));
+            matched
+        };
         let admin_pin = |pin: &str| truthy(verify_admin_pin(&args(vec![s(pin)])));
 
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
@@ -9745,7 +9737,7 @@ mod tests {
         with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "111222333"))
             .unwrap();
         let error = import_archive_from(&archive).unwrap_err();
-        with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         assert!(!archive_imported(), "a refused import added the profile");
     }
@@ -9768,7 +9760,7 @@ mod tests {
         .unwrap();
         with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let answer = import_archive_from(&archive).unwrap();
-        with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(to_json(&answer)["kind"], "profile");
     }
 
@@ -9787,7 +9779,7 @@ mod tests {
         .unwrap();
         with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = import_archive_from(&archive).unwrap_err();
-        with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(
             error.message(),
             crate::client_session::RESTORE_DATABASE_REFUSED
@@ -13693,7 +13685,7 @@ mod tests {
                         updated_at,
                     ),
                 )
-                .map_err(db_error)?;
+                .map_err(|error| db_error(error))?;
             Ok(())
         })
         .unwrap();
@@ -13708,14 +13700,14 @@ mod tests {
                     "SELECT id, status, data_json FROM form_drafts
                      WHERE tin = ?1 AND form_code = ?2 AND taxable_year = ?3 ORDER BY id",
                 )
-                .map_err(db_error)?;
+                .map_err(|error| db_error(error))?;
             let rows = statement
                 .query_map((ARCHIVE_TIN, form_code, taxable_year), |row| {
                     Ok((row.get(0)?, row.get(1)?, row.get(2)?))
                 })
-                .map_err(db_error)?
+                .map_err(|error| db_error(error))?
                 .collect::<Result<Vec<_>, _>>()
-                .map_err(db_error)?;
+                .map_err(|error| db_error(error))?;
             Ok(rows)
         })
         .unwrap()
@@ -13850,7 +13842,7 @@ mod tests {
                      VALUES (?1, 2025, '{\"line_of_business\":\"NEW\"}', '2026-06-01 00:00:00')",
                     (ARCHIVE_TIN,),
                 )
-                .map_err(db_error)?;
+                .map_err(|error| db_error(error))?;
             Ok(())
         })
         .unwrap();
@@ -13897,7 +13889,7 @@ mod tests {
                     (ARCHIVE_TIN,),
                     |row| row.get(0),
                 )
-                .map_err(db_error)?;
+                .map_err(|error| db_error(error))?;
             assert!(
                 facts.contains("NEW"),
                 "an older file overwrote the year facts: {facts}"
@@ -13971,7 +13963,7 @@ mod tests {
                              '2026-06-01 00:00:00')",
                     (ARCHIVE_TIN,),
                 )
-                .map_err(db_error)?;
+                .map_err(|error| db_error(error))?;
             Ok(())
         })
         .unwrap();
@@ -14117,7 +14109,7 @@ mod tests {
                             format!("{{\"period\":\"{period_key}\",\"amount\":{amount}}}"),
                         ),
                     )
-                    .map_err(db_error)?;
+                    .map_err(|error| db_error(error))?;
             }
             Ok(())
         })
@@ -14130,14 +14122,14 @@ mod tests {
                     "SELECT period_key, data_json FROM form_drafts
                      WHERE tin = ?1 AND form_code = '0605' AND taxable_year = 2025 ORDER BY period_key",
                 )
-                .map_err(db_error)?;
+                .map_err(|error| db_error(error))?;
             let rows = statement
                 .query_map((ARCHIVE_TIN,), |row| {
                     Ok((row.get::<_, Option<String>>(0)?, row.get::<_, String>(1)?))
                 })
-                .map_err(db_error)?
+                .map_err(|error| db_error(error))?
                 .collect::<Result<Vec<_>, _>>()
-                .map_err(db_error)?;
+                .map_err(|error| db_error(error))?;
             Ok(rows)
         })
         .unwrap();
@@ -14159,7 +14151,7 @@ mod tests {
                     (ARCHIVE_TIN,),
                     |row| row.get(0),
                 )
-                .map_err(db_error)?;
+                .map_err(|error| db_error(error))?;
             Ok(count)
         })
         .unwrap();
@@ -14188,7 +14180,7 @@ mod tests {
                             format!("{{\"period\":\"{period_key}\"}}"),
                         ),
                     )
-                    .map_err(db_error)?;
+                    .map_err(|error| db_error(error))?;
             }
             Ok(())
         })

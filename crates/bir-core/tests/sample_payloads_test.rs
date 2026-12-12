@@ -221,19 +221,19 @@ fn js_unescape_official(s: &str) -> String {
     while i < bytes.len() {
         if bytes[i] == b'%' {
             if i + 5 < bytes.len() && bytes[i + 1] == b'u' {
-                if let Ok(code) = u32::from_str_radix(&s[i + 2..i + 6], 16)
-                    && let Some(ch) = char::from_u32(code)
-                {
-                    out.push(ch);
-                    i += 6;
+                if let Ok(code) = u32::from_str_radix(&s[i + 2..i + 6], 16) {
+                    if let Some(ch) = char::from_u32(code) {
+                        out.push(ch);
+                        i += 6;
+                        continue;
+                    }
+                }
+            } else if i + 2 < bytes.len() {
+                if let Ok(byte) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                    out.push(byte as char);
+                    i += 3;
                     continue;
                 }
-            } else if i + 2 < bytes.len()
-                && let Ok(byte) = u8::from_str_radix(&s[i + 1..i + 3], 16)
-            {
-                out.push(byte as char);
-                i += 3;
-                continue;
             }
         }
         out.push(bytes[i] as char);
@@ -304,10 +304,10 @@ fn joined_keys_for_slug(slug: &str) -> std::collections::BTreeSet<String> {
     for section in ["joins", "money_joins", "date_joins"] {
         if let Some(arr) = json.get(section).and_then(|v| v.as_array()) {
             for item in arr {
-                if let Some(k) = item.get("writer_key").and_then(|v| v.as_str())
-                    && !k.starts_with("derived:")
-                {
-                    keys.insert(k.to_string());
+                if let Some(k) = item.get("writer_key").and_then(|v| v.as_str()) {
+                    if !k.starts_with("derived:") {
+                        keys.insert(k.to_string());
+                    }
                 }
             }
         }

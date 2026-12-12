@@ -2899,15 +2899,21 @@ mod tests {
             // N1: STICKY, not resettable — B's save precedes the first Hello, so ANY Ok at
             // all fails, whether a later Err follows it or not. Either refusal order is the
             // ruling working: the clear error, or the close's own disconnect.
-            match client.expect_ok(Op::Hello) {
-                Ok(_) => panic!("a batch under B is never answered Ok"),
-                Err(error) => assert!(
-                    error.to_string().contains("the signed-in account changed")
-                        || error.to_string().contains("no reply")
-                        || error.to_string().contains("connect")
-                        || error.to_string().contains("closed"),
-                    "the clear error or the close's own disconnect, got: {error}"
-                ),
+            for _ in 0..20 {
+                match client.expect_ok(Op::Hello) {
+                    Ok(_) => panic!("a batch under B is never answered Ok"),
+                    Err(error) => {
+                        assert!(
+                            error.to_string().contains("the signed-in account changed")
+                                || error.to_string().contains("no reply")
+                                || error.to_string().contains("connect")
+                                || error.to_string().contains("closed"),
+                            "the clear error or the close's own disconnect, got: {error}"
+                        );
+                        break;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
             }
             wait_for_serve_exit(&outcome);
             assert!(
@@ -2949,15 +2955,21 @@ mod tests {
             let _ = std::fs::remove_file(&account_path);
             bir_core::account_session::cache_owner(None);
             // N1: sticky here too — nobody on disk precedes the first Hello, so ANY Ok fails.
-            match client2.expect_ok(Op::Hello) {
-                Ok(_) => panic!("a batch with nobody on disk is never answered Ok"),
-                Err(error) => assert!(
-                    error.to_string().contains("the signed-in account changed")
-                        || error.to_string().contains("no reply")
-                        || error.to_string().contains("connect")
-                        || error.to_string().contains("closed"),
-                    "the clear error or the close's own disconnect, got: {error}"
-                ),
+            for _ in 0..20 {
+                match client2.expect_ok(Op::Hello) {
+                    Ok(_) => panic!("a batch with nobody on disk is never answered Ok"),
+                    Err(error) => {
+                        assert!(
+                            error.to_string().contains("the signed-in account changed")
+                                || error.to_string().contains("no reply")
+                                || error.to_string().contains("connect")
+                                || error.to_string().contains("closed"),
+                            "the clear error or the close's own disconnect, got: {error}"
+                        );
+                        break;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
             }
             wait_for_serve_exit(&outcome2);
             drop(

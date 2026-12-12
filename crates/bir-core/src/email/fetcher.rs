@@ -1826,17 +1826,15 @@ mod tests {
 
     /// A loopback server that refuses every app password except one fixture password. It never records the
     /// password; only whether each login was accepted, so the real fetch path proves its credential order.
-    type LoginMatrixServer = (
-        u16,
-        std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
-        std::sync::Arc<std::sync::Mutex<Vec<String>>>,
-    );
-
     fn local_imap_login_matrix_server(
         identity: native_tls::Identity,
         accepted_password: String,
         refuse_with_no: bool,
-    ) -> LoginMatrixServer {
+    ) -> (
+        u16,
+        std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
+        std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    ) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let outcomes = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -1971,7 +1969,7 @@ mod tests {
             format!("From: BIR <{bir}>\r\nFrom: x@evil.example\r\n\r\n"),
             format!("From: Group:{bir};\r\n\r\n"),
             format!("From: BIR <{bir}>, x@evil.example\r\n\r\n"),
-            "From: BIR <anything@sub.bir.gov.ph>\r\n\r\n".to_string(),
+            format!("From: BIR <anything@sub.bir.gov.ph>\r\n\r\n"),
             format!("From: \"{bir}\" <x@evil.example>\r\n\r\n"),
             format!("From: x@evil.example\r\nSender: BIR <{bir}>\r\n\r\n"),
             format!("From: x@evil.example\r\nReply-To: BIR <{bir}>\r\n\r\n"),

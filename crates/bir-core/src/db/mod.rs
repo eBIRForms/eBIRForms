@@ -739,9 +739,7 @@ thread_local! {
 
 /// The write side of the test turn. Its drop releases the thread's write-depth marker.
 #[cfg(any(test, feature = "test-support"))]
-pub struct RoomPathTestTurn {
-    _guard: std::sync::RwLockWriteGuard<'static, ()>,
-}
+pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
 
 #[cfg(any(test, feature = "test-support"))]
 impl Drop for RoomPathTestTurn {
@@ -761,7 +759,7 @@ pub fn room_path_test_turn() -> RoomPathTestTurn {
         .write()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.set(depth.get() + 1));
-    RoomPathTestTurn { _guard: guard }
+    RoomPathTestTurn(guard)
 }
 
 /// A victim test's read turn: process-global account and room writers wait while an

@@ -61,8 +61,8 @@ fn the_real_home_stays_empty_through_start_and_sign_in() {
     let (output, json) = run_probe(&envs);
     assert!(output.status.success(), "probe: {json}");
     assert_eq!(json["device_dir"].as_str().unwrap(), device_path);
-    assert!(!json["single_room"].as_bool().unwrap());
-    assert!(json["sign_in"].as_bool().unwrap());
+    assert_eq!(json["single_room"].as_bool().unwrap(), false);
+    assert_eq!(json["sign_in"].as_bool().unwrap(), true);
     assert!(
         std::fs::read_dir(real_home.path())
             .unwrap()
@@ -84,10 +84,10 @@ fn the_real_home_stays_empty_through_start_and_sign_in() {
             .collect(),
         "exactly the contract's keys"
     );
-    assert!(content["rooms"].as_bool().unwrap());
-    assert!(!content["single_room"].as_bool().unwrap());
+    assert_eq!(content["rooms"].as_bool().unwrap(), true);
+    assert_eq!(content["single_room"].as_bool().unwrap(), false);
     assert_eq!(content["seam"].as_u64().unwrap(), 1);
-    assert!(content["pid"].as_u64().unwrap() > 0);
+    assert_eq!(content["pid"].as_u64().unwrap() > 0, true);
     assert!(
         !content["device_dir"].as_str().unwrap().contains("\\?\\"),
         "no verbatim prefix"
@@ -131,7 +131,7 @@ fn the_seam_wins_over_the_named_database() {
     let envs = probe_envs(&real_home, &extra);
     let (output, json) = run_probe(&envs);
     assert!(output.status.success());
-    assert!(!json["single_room"].as_bool().unwrap());
+    assert_eq!(json["single_room"].as_bool().unwrap(), false);
     assert!(
         !named.path().join("bir_data.db").exists(),
         "nothing is created at BIR_DATABASE_PATH's path"
@@ -152,8 +152,8 @@ fn without_the_seam_the_named_database_stays_single_room() {
     let envs = probe_envs(&real_home, &extra);
     let (output, json) = run_probe_mode(&envs, &["eval"]);
     assert!(output.status.success());
-    assert!(json["single_room"].as_bool().unwrap());
-    assert!(!json["marker_exists"].as_bool().unwrap());
+    assert_eq!(json["single_room"].as_bool().unwrap(), true);
+    assert_eq!(json["marker_exists"].as_bool().unwrap(), false);
 }
 
 // Outside the test environment the seam is ignored: no override, no marker. (The release

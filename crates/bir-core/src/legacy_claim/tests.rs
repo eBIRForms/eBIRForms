@@ -225,7 +225,7 @@ fn the_move_holds_send_evidence_and_demotes_only_plain_queued_rows() {
     ];
     {
         let db = install.open_legacy();
-        for (index, (_name, data)) in cases.iter().enumerate() {
+        for (index, (name, data)) in cases.iter().enumerate() {
             db.conn.execute(
                 "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
                  VALUES ('12345678800000', '2551Q', 2025, ?1, ?2, 'Queued', ?3, '2025-01-01T00:00:00Z')",
@@ -3963,9 +3963,9 @@ fn a_transient_room_check_does_not_open_the_room() {
         "a transient answer must not open the room"
     );
     let refused = std::panic::catch_unwind(|| open_room_guarded(&install.layout, &room));
-    // A panic is a refusal too: either way the room did not open.
-    if let Ok(result) = refused {
-        assert!(result.is_err(), "the room opened after a transient answer");
+    match refused {
+        Ok(result) => assert!(result.is_err(), "the room opened after a transient answer"),
+        Err(_) => {} // a panic is a refusal too, either way the room did not open
     }
     // The error gone, the claim finishes — and now the room opens.
     let finished = claim.start(&a);
@@ -4014,12 +4014,12 @@ fn the_apps_real_open_path_is_refused_before_start() {
     crate::db::set_open_room_database(Some(install.room_file(&room)));
     let before = std::panic::catch_unwind(crate::db::open_live_database);
     crate::db::set_open_room_database(None);
-    // The debug_assert firing is a refusal too: either way the room did not open.
-    if let Ok(result) = before {
-        assert!(
+    match before {
+        Ok(result) => assert!(
             result.is_err(),
             "the room opened through the app's real path before start() ran"
-        );
+        ),
+        Err(_) => {} // the debug_assert fired: refused either way
     }
     claim_unlocked(&install, &a);
     crate::db::set_open_room_database(Some(install.room_file(&room)));

@@ -300,7 +300,7 @@ mod tests {
         std::fs::write(&legacy, b"not sqlite").unwrap();
         let raw_error = bir_core::db::DbError::NotPlainSqlite(legacy.clone()).to_string();
         assert!(
-            raw_error.contains(legacy.to_string_lossy().as_ref()),
+            raw_error.contains(&legacy.to_string_lossy().as_ref()),
             "positive control: the raw database error has no path"
         );
         let error = match open_path(&legacy, None) {
@@ -308,21 +308,21 @@ mod tests {
             Err(error) => error,
         };
         assert!(
-            !error.contains(legacy.to_string_lossy().as_ref()),
+            !error.contains(&legacy.to_string_lossy().as_ref()),
             "{error}"
         );
 
         let live = folder.path().join("live.db");
         let raw_error = bir_core::db::DbError::LiveDatabaseInUse(live.clone()).to_string();
         assert!(
-            raw_error.contains(live.to_string_lossy().as_ref()),
+            raw_error.contains(&live.to_string_lossy().as_ref()),
             "positive control: the raw owner-lock error has a path"
         );
         let error = owner_lock_error(
             &live,
             bir_core::db::DbError::LiveDatabaseInUse(live.clone()),
         );
-        assert!(!error.contains(live.to_string_lossy().as_ref()), "{error}");
+        assert!(!error.contains(&live.to_string_lossy().as_ref()), "{error}");
     }
 
     #[cfg(not(feature = "sqlcipher"))]

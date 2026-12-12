@@ -13009,7 +13009,7 @@ no bundle
                 let mut lo = first + 1;
                 let mut hi = 240usize;
                 while lo < hi {
-                    let mid = (lo + hi).div_ceil(2);
+                    let mid = (lo + hi + 1) / 2;
                     if measure(mid).is_some() {
                         lo = mid;
                     } else {
@@ -13132,7 +13132,7 @@ no bundle
                 let mut lo = slots + 6;
                 let mut hi = 240usize;
                 while lo < hi {
-                    let mid = (lo + hi).div_ceil(2);
+                    let mid = (lo + hi + 1) / 2;
                     if measure(mid).is_some() {
                         lo = mid;
                     } else {

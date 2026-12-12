@@ -1956,7 +1956,6 @@ thread_local! {
 }
 
 #[cfg(test)]
-#[allow(clippy::type_complexity)]
 static AFTER_ACCOUNT_WORK: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
@@ -1976,7 +1975,6 @@ thread_local! {
 }
 
 #[cfg(test)]
-#[allow(clippy::type_complexity)]
 static BEFORE_SYNC_WRITE: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
@@ -2004,9 +2002,7 @@ fn account_room_snapshot() -> Result<
     }
     #[cfg(test)]
     ROOM_SNAPSHOT_TEST_HOOK.with(|slot| {
-        if let Some(hook) = slot.borrow_mut().take() {
-            hook()
-        }
+        slot.borrow_mut().take().map(|hook| hook());
     });
     crate::bir_module::open_database_slot_for(&snap).map(|handle| (snap, handle))
 }
@@ -2054,13 +2050,11 @@ fn on_account_thread<T: Send + 'static>(
             runtime.block_on(work)
         };
         #[cfg(test)]
-        if let Some(hook) = AFTER_ACCOUNT_WORK
+        AFTER_ACCOUNT_WORK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&epoch)
-        {
-            hook()
-        }
+            .map(|hook| hook());
         let session_changed = !ignore_session_epoch && crate::session::snapshot().epoch != epoch;
         if session_changed {
             return Err(HostError::new("The signed-in account changed; try again."));
@@ -3388,7 +3382,7 @@ mod tests {
             ],
         )
         .unwrap_err();
-        with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         let exists =
             with_database(|db| Ok(db.get_taxpayer("000123453").map_err(host_error)?.is_some()))
@@ -3408,7 +3402,7 @@ mod tests {
             ],
         )
         .unwrap_err();
-        with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         let branches = with_database(|db| {
             Ok(db

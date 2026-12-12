@@ -1,6 +1,3 @@
-// Masking fixtures fill one sensitive field of an otherwise-default row at a time.
-#![allow(clippy::field_reassign_with_default)]
-
 use bir_core::forms::{FilingPeriod, FilingStatus};
 use bir_core::profile::TaxpayerProfile;
 use std::fmt::Debug;

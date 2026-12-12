@@ -206,7 +206,7 @@ mod tests {
         let second = read();
         let later = second.boot.expect("read again");
         assert_eq!(later.id, boot.id, "the same boot");
-        assert!(later.secs > boot.secs, "{later:?} after {boot:?}");
+        assert!(later.secs >= boot.secs + 1, "{later:?} after {boot:?}");
         println!(
             "boot id on {}: {} ({} s since boot)",
             std::env::consts::OS,

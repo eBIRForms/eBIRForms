@@ -1248,7 +1248,7 @@ mod tests {
         assert!(wal_len > 0 && !wal_modified.is_empty());
         assert_eq!(meta.len() as usize, FIXTURE_DB.len());
         assert_eq!(bytes, FIXTURE_DB);
-        assert_eq!(wal.as_deref(), Some(FIXTURE_WAL));
+        assert_eq!(wal.as_deref(), Some(&FIXTURE_WAL[..]));
     }
 
     #[test]

@@ -1265,9 +1265,9 @@ mod tests {
         assert_eq!(artifacts.len(), 3);
         assert!(artifacts.iter().all(|artifact| {
             artifact["official"]["state"] == "documented_only"
-                && artifact
-                    .get("nodes")
-                    .is_none_or(|nodes| nodes.as_array().is_some_and(|nodes| nodes.is_empty()))
+                && artifact.get("nodes").map_or(true, |nodes| {
+                    nodes.as_array().is_some_and(|nodes| nodes.is_empty())
+                })
         }));
     }
 

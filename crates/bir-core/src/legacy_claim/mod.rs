@@ -2764,15 +2764,13 @@ pub(crate) enum Cut {
 /// room file already linked. Keyed by the device dir: the test binary's threads run in one
 /// process, so a process-wide pause must fire only for the arming test's own install.
 #[cfg(any(test, feature = "test-support"))]
-type LinkFinishPause = (
-    std::path::PathBuf,
-    std::sync::Arc<std::sync::Barrier>,
-    std::sync::Arc<std::sync::Barrier>,
-);
-
-#[cfg(any(test, feature = "test-support"))]
-pub static LINK_FINISH_PAUSE_FOR_TEST: std::sync::Mutex<Option<LinkFinishPause>> =
-    std::sync::Mutex::new(None);
+pub static LINK_FINISH_PAUSE_FOR_TEST: std::sync::Mutex<
+    Option<(
+        std::path::PathBuf,
+        std::sync::Arc<std::sync::Barrier>,
+        std::sync::Arc<std::sync::Barrier>,
+    )>,
+> = std::sync::Mutex::new(None);
 
 /// Reset the park even when the test fails — a parked hook left armed hangs every later claim.
 #[cfg(any(test, feature = "test-support"))]

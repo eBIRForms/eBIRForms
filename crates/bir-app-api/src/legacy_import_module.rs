@@ -525,7 +525,8 @@ mod tests {
         })
         .unwrap();
         let error = import(&summary["scan"]).unwrap_err();
-        crate::bir_module::with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
+        crate::bir_module::with_database(|db| crate::client_session::clear_taxpayer_sign_in(db))
+            .unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         let exists = crate::bir_module::with_database(|db| {
             Ok(db
@@ -558,7 +559,8 @@ mod tests {
         })
         .unwrap();
         let answer = import(&summary["scan"]).unwrap();
-        crate::bir_module::with_database(crate::client_session::clear_taxpayer_sign_in).unwrap();
+        crate::bir_module::with_database(|db| crate::client_session::clear_taxpayer_sign_in(db))
+            .unwrap();
         assert_eq!(to_json(&answer)["taxpayers_created"], 0_i64);
     }
 

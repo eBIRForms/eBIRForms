@@ -3750,7 +3750,7 @@ mod tests {
 
     #[test]
     fn queue_transition_runs_the_generic_lifecycle_gate() {
-        const { assert!(QUEUE_SUBMISSION_SUPPORTED) };
+        assert!(QUEUE_SUBMISSION_SUPPORTED);
         let mut draft = Form2550QDraft::new_from_profile(&profile(), 2026, 1);
         draft.tin = "not-a-tin".to_string();
         let result = draft.transition_to_queued();

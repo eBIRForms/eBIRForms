@@ -2,7 +2,7 @@ use crate::sample_payloads::penalty_items::{self, Deadline, day};
 use crate::{dummy_profile, samples_dir};
 use bir_core::crypto::{BIR_IAF_PASSPHRASE, compress_and_encrypt};
 use bir_core::forms::form_1702rt::{
-    Form1702RTDeductionMethod, Form1702RTDraft, Form1702RTNamedAmount,
+    Form1702RTDate, Form1702RTDeductionMethod, Form1702RTDraft, Form1702RTNamedAmount,
     Form1702RTSpecialDeductionRow, WholePeso,
 };
 use bir_core::forms::queueable::QueueableForm as _;

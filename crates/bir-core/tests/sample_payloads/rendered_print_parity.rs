@@ -1516,7 +1516,6 @@ fn form_1701q_item_42_prints_the_uploads_centavos() {
 /// payee TINs printed `987654...` and `111222...`; 2200-P's Others ATCs
 /// `9...`, 2200-AN's Schedule 1B Others ATC `X...`).
 #[test]
-#[allow(clippy::type_complexity)]
 fn tins_and_atcs_print_whole_on_the_page() {
     let cases: [(&str, &str, &[(&str, &str)]); 4] = [
         (

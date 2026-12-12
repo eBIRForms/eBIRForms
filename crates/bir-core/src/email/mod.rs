@@ -49,9 +49,6 @@ pub(crate) fn masked_external_result<T>(
 ) -> Result<T, anyhow::Error> {
     result.map_err(masked_external_error)
 }
-/// F4: cancel every OAuth loopback listener waiting now — called when the room a consent was
-/// started in closes, so the grant cannot complete into the next sign-in.
-pub use oauth_server::cancel_listeners as cancel_oauth_listeners;
 
 #[cfg(test)]
 mod tests {
@@ -87,3 +84,6 @@ mod tests {
         assert!(text.contains("pa•••@example.com"), "{text}");
     }
 }
+/// F4: cancel every OAuth loopback listener waiting now — called when the room a consent was
+/// started in closes, so the grant cannot complete into the next sign-in.
+pub use oauth_server::cancel_listeners as cancel_oauth_listeners;

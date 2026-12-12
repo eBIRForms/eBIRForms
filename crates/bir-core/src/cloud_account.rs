@@ -1444,7 +1444,6 @@ fn lock_account_file() -> Option<std::fs::File> {
 /// would park any unrelated compare-and-save and deadlock the binary — the hook fires only
 /// for the file the arming test owns.
 #[cfg(test)]
-#[allow(clippy::type_complexity)]
 pub(crate) static CHECK_SAVE_PAUSE_FOR_TEST: std::sync::Mutex<
     Option<(
         std::path::PathBuf,
@@ -1487,7 +1486,6 @@ pub(crate) fn locked_compare_and_save(
 /// target path: the test binary runs every test in parallel threads of one process, so a
 /// process-wide pause would park an unrelated test's write on a barrier nobody releases.
 #[cfg(test)]
-#[allow(clippy::type_complexity)]
 pub(crate) static RENAME_PAUSE_FOR_TEST: std::sync::Mutex<
     Option<(
         std::path::PathBuf,

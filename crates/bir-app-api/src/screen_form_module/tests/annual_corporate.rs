@@ -1716,8 +1716,12 @@ fn pr8_form_1702rt_items_hold_their_printed_boxes() {
 fn pr8_form_1702rt_dates_are_typed_dates() {
     setup();
     let opened = open("1702RT", 0);
-    {
-        let (stem, path) = ("txtPg1Pt1I10", "/incorporation_date");
+    for (stem, path) in [
+        ("txtPg1Pt1I10", "/incorporation_date"),
+        // The Part III payment date boxes are absent here: the official
+        // markup disables every payment input (BIR-Form1702RTv2018C.hta
+        // lines 1027-1073), so they are not fillable at all (issue #851).
+    ] {
         let key = rt(stem);
         assert_eq!(placed("1702RT", &key).t, "date", "{stem}");
         assert!(opened["locks"].get(&key).is_none(), "{stem} is open");
