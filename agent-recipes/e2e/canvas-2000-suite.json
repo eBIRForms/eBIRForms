@@ -1,0 +1,40 @@
+{
+ "v": 1,
+ "description": "After-port verification for BIR Form 2000 on the native NSH Canvas print preview.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "2000"
+ },
+ "recipes": [
+  {
+   "name": "setup-2000",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-2000",
+   "file": "canvas-2000-fill.json",
+   "needs_cli": "0.4.1",
+   "required": true,
+   "macos": "canvas-2000-fill-macos.json",
+   "windows": "canvas-2000-fill-windows.json"
+  },
+  {
+   "name": "sheet-2000",
+   "file": "canvas-2000-sheet.json",
+   "required": true
+  },
+  {
+   "name": "guide-2000",
+   "file": "canvas-2000-guide.json",
+   "required": true
+  }
+ ]
+}

@@ -1,0 +1,102 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-1707-guide",
+  "fingerprint": "fnv1a64:acf01cb4a76dd96d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 19
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 375
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-p2-stock",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2285
+    },
+    {
+      "id": "lit-p2-stock",
+      "ok": true,
+      "elapsed_ms": 107,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-233928/04-guide-1707/005-lit-p2-stock.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4119
+    },
+    {
+      "id": "settle-top",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-sheets",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2311
+    },
+    {
+      "id": "lit-sheets",
+      "ok": true,
+      "elapsed_ms": 140,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-233928/04-guide-1707/009-lit-sheets.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-taxbase",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5108
+    },
+    {
+      "id": "lit-taxbase",
+      "ok": true,
+      "elapsed_ms": 141,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-233928/04-guide-1707/011-lit-taxbase.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3305
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-233928/04-guide-1707/005-lit-p2-stock.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-233928/04-guide-1707/009-lit-sheets.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-233928/04-guide-1707/011-lit-taxbase.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 17918
+}

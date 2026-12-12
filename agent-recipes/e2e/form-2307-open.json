@@ -1,0 +1,49 @@
+{
+ "v": 1,
+ "name": "e2e-form-2307-open",
+ "app": "bir-shell",
+ "params": [
+  "tin",
+  "name",
+  "address",
+  "zip",
+  "rdo",
+  "year"
+ ],
+ "steps": [
+  {
+   "id": "info",
+   "op": "invoke",
+   "name": "app.info"
+  },
+  {
+   "id": "profile",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "name": "$name",
+    "rdo_code": "$rdo",
+    "registered_address": "$address",
+    "zip_code": "$zip"
+   },
+   "needs": [
+    "info"
+   ]
+  },
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "2307",
+    "year": "$year",
+    "period": 1,
+    "tin": "$tin"
+   },
+   "needs": [
+    "profile"
+   ]
+  }
+ ]
+}

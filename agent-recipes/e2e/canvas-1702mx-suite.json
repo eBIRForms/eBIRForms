@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "BIR Form 1702MX print-preview proof on the native canvas (sheet + form guide).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 12,
+  "code": "1702MX"
+ },
+ "recipes": [
+  {
+   "name": "setup-1702mx",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1702mx",
+   "file": "canvas-1702mx-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1"
+  },
+  {
+   "name": "sheet-1702mx",
+   "file": "canvas-1702mx-sheet.json",
+   "required": true
+  },
+  {
+   "name": "guide-1702mx",
+   "file": "canvas-1702mx-guide.json",
+   "required": true
+  }
+ ]
+}

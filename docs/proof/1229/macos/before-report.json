@@ -1,0 +1,52 @@
+{
+ "suite": "canvas-1702mx-before-suite",
+ "target": "macos",
+ "started": "20261211-205223",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-205223",
+ "cli_version": "0.5.0",
+ "app_commit": "91a31734",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1702mx",
+   "status": "pass",
+   "ms": 453,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-1702mx",
+   "status": "pass",
+   "ms": 18580,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1702mx-fill.json"
+  },
+  {
+   "name": "sheet-1702mx",
+   "status": "pass",
+   "ms": 4535,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1702mx-sheet-macos-web.json"
+  }
+ ]
+}

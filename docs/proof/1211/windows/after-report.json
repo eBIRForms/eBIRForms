@@ -1,0 +1,64 @@
+{
+ "suite": "canvas-1700-suite",
+ "target": "windows",
+ "started": "20261212-173914",
+ "out": "%USERPROFILE%\\evidence\\1700-canvas-1700",
+ "cli_version": "0.5.0",
+ "app_commit": "5553b455",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1700",
+   "status": "pass",
+   "ms": 198,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-1700",
+   "status": "pass",
+   "ms": 76109,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1700-fill-windows.json",
+   "scrolled": {
+    "set-amended": 1,
+    "set-ftc-no": 1,
+    "set-att": 1
+   }
+  },
+  {
+   "name": "sheet-1700",
+   "status": "pass",
+   "ms": 6796,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1700-sheet.json"
+  },
+  {
+   "name": "guide-1700",
+   "status": "pass",
+   "ms": 22194,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1700-guide.json"
+  }
+ ]
+}
