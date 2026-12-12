@@ -2025,6 +2025,7 @@ mod tests {
         assert!(page2_text.contains("AYALA LAND"), "page 2 missing schedule 1 stock name: {page2_text}");
     }
 
+    #[test]
     fn parses_svg_path_rules_in_rl_layer() {
         let html = r##"<!doctype html><html><head><style>
 .sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
