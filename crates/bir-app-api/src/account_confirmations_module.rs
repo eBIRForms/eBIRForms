@@ -139,6 +139,7 @@ pub(crate) fn confirmation_json_for_draft_id(
 }
 
 fn list_account_confirmations(_arguments: &HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     with_reader(|db| {
         let Some(scope) = current_scope()? else {
             return serialize(&Vec::<Value>::new());
@@ -321,6 +322,7 @@ fn fetch_confirmation_work(id: String, scope: AccountScope) -> HostResult {
 fn fetch_account_confirmation(
     arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    crate::account_gate::ensure_unlocked()?;
     let id = arguments.string(0)?.to_owned();
     let Some(scope) = current_scope()? else {
         return Err(HostError::new(
@@ -334,6 +336,7 @@ fn fetch_account_confirmation(
 
 /// Open the stored raw mail on the engine thread, where the preview host lives.
 fn open_account_confirmation(arguments: &HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let id = arguments.string(0)?.to_owned();
     let Some(scope) = current_scope()? else {
         return Err(HostError::new(
