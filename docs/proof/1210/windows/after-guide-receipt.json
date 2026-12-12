@@ -1,0 +1,64 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-2552-guide",
+  "fingerprint": "fnv1a64:190b796bd56405fa",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 78
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 786
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2516
+    },
+    {
+      "id": "settle-top",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-sheets",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2325
+    },
+    {
+      "id": "lit-sheets",
+      "ok": true,
+      "elapsed_ms": 345,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a2552-evidence\\04-guide-2552\\007-lit-sheets.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3091
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a2552-evidence\\04-guide-2552\\007-lit-sheets.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 9148
+}
