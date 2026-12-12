@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-select-profile",
+  "fingerprint": "fnv1a64:331add8f7ec7b51f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "select",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 36,
+      "result": {
+        "candidates": [
+          {
+            "archived": false,
+            "branch": "00000",
+            "last4": "0000",
+            "name": "AlphaServices",
+            "rdo": "040",
+            "selected": false,
+            "tin": "12345678800000"
+          }
+        ],
+        "selected": {
+          "tin": "12345678800000"
+        },
+        "status": "ok"
+      }
+    }
+  ],
+  "elapsed_ms": 36
+}

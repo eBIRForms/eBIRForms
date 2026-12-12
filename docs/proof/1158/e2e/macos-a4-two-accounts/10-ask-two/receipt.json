@@ -1,0 +1,100 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-ask-start",
+  "fingerprint": "fnv1a64:4b1aecfe0c768291",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 432
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 115,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/002-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 622
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 119,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/004-s4.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 46
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 111,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/006-s6.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 359
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 123,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/008-s8.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 125,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/009-s9.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/002-s2.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/004-s4.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/006-s6.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/008-s8.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/10-ask-two/009-s9.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2055
+}

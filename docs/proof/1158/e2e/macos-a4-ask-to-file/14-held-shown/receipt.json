@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-share-state-window",
+  "fingerprint": "fnv1a64:9cd311101cc8d159",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 528,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/14-held-shown/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 130,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/14-held-shown/002-s2.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/14-held-shown/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/14-held-shown/002-s2.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 659
+}

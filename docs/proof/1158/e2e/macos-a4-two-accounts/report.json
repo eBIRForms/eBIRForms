@@ -1,0 +1,216 @@
+{
+ "suite": "a4-two-accounts",
+ "target": "macos",
+ "started": "20261212-091359",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359",
+ "cli_version": "0.6.0",
+ "app_commit": "4b32bdd2",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261212-091359-f86608ee",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261212-091359-f86608ee/rooms/6058eb30693bb542cfaacafdc77b9ce6/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-a",
+   "status": "pass",
+   "ms": 4892,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-a",
+   "status": "pass",
+   "ms": 580,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "taxpayer-one",
+   "status": "pass",
+   "ms": 8028,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "tax-year-one",
+   "status": "pass",
+   "ms": 5965,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "facts-one",
+   "status": "pass",
+   "ms": 80,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "ask-one",
+   "status": "pass",
+   "ms": 1967,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-ask-start.wants"
+  },
+  {
+   "name": "seed-two",
+   "status": "pass",
+   "ms": 110,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-seed-second-profile.json"
+  },
+  {
+   "name": "tax-year-two",
+   "status": "pass",
+   "ms": 5363,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "facts-two",
+   "status": "pass",
+   "ms": 92,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "ask-two",
+   "status": "pass",
+   "ms": 2073,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-ask-start.wants"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "pass",
+   "ms": 2839,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "sign-in-b",
+   "status": "pass",
+   "ms": 4503,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-sign-in-new-b.wants"
+  },
+  {
+   "name": "setup-b",
+   "status": "pass",
+   "ms": 650,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-finish-seeded-setup.wants"
+  },
+  {
+   "name": "allow-view-one",
+   "status": "pass",
+   "ms": 953,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-two-allow-view.wants"
+  },
+  {
+   "name": "sign-out-b",
+   "status": "pass",
+   "ms": 2756,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "return-a",
+   "status": "pass",
+   "ms": 3643,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-sign-in-return-a3.wants"
+  },
+  {
+   "name": "select-one",
+   "status": "pass",
+   "ms": 86,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-select-profile.json"
+  },
+  {
+   "name": "view-blocks",
+   "status": "pass",
+   "ms": 4251,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-queue-view-desktop.json"
+  },
+  {
+   "name": "sign-out-a-again",
+   "status": "pass",
+   "ms": 2711,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "return-b",
+   "status": "pass",
+   "ms": 3957,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-sign-in-return-b4.wants"
+  },
+  {
+   "name": "allow-file-two",
+   "status": "pass",
+   "ms": 1529,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-two-allow-full.wants"
+  },
+  {
+   "name": "sign-out-b-again",
+   "status": "pass",
+   "ms": 2855,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "return-a-again",
+   "status": "pass",
+   "ms": 3795,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-sign-in-return-a5.wants"
+  },
+  {
+   "name": "select-two",
+   "status": "pass",
+   "ms": 54,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-select-profile.json"
+  },
+  {
+   "name": "open-second-return",
+   "status": "pass",
+   "ms": 2675,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-open-2551q.json"
+  },
+  {
+   "name": "full-goes",
+   "status": "pass",
+   "ms": 15405,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-fill-queue-full-desktop.json"
+  }
+ ]
+}

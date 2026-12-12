@@ -1,0 +1,83 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a1-account-profiles",
+  "fingerprint": "fnv1a64:a6c8ffd8ae5ef2c4",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 95,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091120/02-seeded-profiles/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 494
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 32
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 33,
+      "result": {
+        "found": true,
+        "node": "home-tp-000222333",
+        "revision": null,
+        "steps": 0
+      }
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 31
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 111,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091120/02-seeded-profiles/006-s6.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 34
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 110,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091120/02-seeded-profiles/008-s8.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091120/02-seeded-profiles/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091120/02-seeded-profiles/006-s6.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091120/02-seeded-profiles/008-s8.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 943
+}

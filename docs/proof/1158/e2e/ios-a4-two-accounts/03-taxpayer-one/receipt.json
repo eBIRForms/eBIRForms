@@ -1,0 +1,226 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:0daab37e45e2ab84",
+ "session_reused": true,
+ "elapsed_ms": 19833,
+ "screenshots": [
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/03-taxpayer-one/slice-2-shots/011-s11.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/03-taxpayer-one/slice-2-shots/020-s18.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/03-taxpayer-one/slice-2-shots/025-s20.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/03-taxpayer-one/slice-2-shots/026-s21.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up-phone.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 16
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 734
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 641
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 4
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 5252
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 695
+  },
+  {
+   "id": "s7a",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 708
+  },
+  {
+   "id": "s8e",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 668
+  },
+  {
+   "id": "s8f",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 805
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "elapsed_ms": 16
+  },
+  {
+   "id": "s9b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 843
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "elapsed_ms": 14
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 872,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/03-taxpayer-one/slice-2-shots/011-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 793
+  },
+  {
+   "id": "s13a",
+   "ok": true,
+   "elapsed_ms": 17
+  },
+  {
+   "id": "s13b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 730
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "elapsed_ms": 13
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1714
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1709
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 875,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/03-taxpayer-one/slice-2-shots/020-s18.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s19w",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 159
+  },
+  {
+   "id": "s19x",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 695
+  },
+  {
+   "id": "s19y",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1653,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/03-taxpayer-one/slice-2-shots/025-s20.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 129,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/03-taxpayer-one/slice-2-shots/026-s21.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "elapsed_ms": 10
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:6bfc820ff1eb9dae",
+  "fnv1a64:0daab37e45e2ab84"
+ ],
+ "split": true,
+ "ok": true
+}

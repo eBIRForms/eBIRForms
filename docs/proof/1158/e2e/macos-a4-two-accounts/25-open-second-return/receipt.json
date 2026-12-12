@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-open-2551q",
+  "fingerprint": "fnv1a64:f01209ec46fed852",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 758
+    },
+    {
+      "id": "s0b",
+      "ok": true,
+      "elapsed_ms": 55
+    },
+    {
+      "id": "s0c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 360
+    },
+    {
+      "id": "s0d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 375
+    },
+    {
+      "id": "s0e",
+      "ok": true,
+      "elapsed_ms": 67
+    },
+    {
+      "id": "s0f",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 364
+    },
+    {
+      "id": "s0g",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 630
+    },
+    {
+      "id": "s0h",
+      "ok": true,
+      "elapsed_ms": 47
+    }
+  ],
+  "elapsed_ms": 2660
+}

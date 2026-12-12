@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-return-profile-phone",
+  "fingerprint": "fnv1a64:229a3f3234ea91a8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 494
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 969
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 447
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 9
+    }
+  ],
+  "elapsed_ms": 1942
+}

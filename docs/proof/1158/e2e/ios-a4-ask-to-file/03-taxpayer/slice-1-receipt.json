@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-sign-up-phone",
+  "fingerprint": "fnv1a64:6bfc820ff1eb9dae",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 727
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 425
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 346
+    }
+  ],
+  "elapsed_ms": 1511
+}

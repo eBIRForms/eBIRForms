@@ -1,0 +1,108 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-queue-view-desktop",
+  "fingerprint": "fnv1a64:05c98c727f1b1a80",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 941
+    },
+    {
+      "id": "s0b",
+      "ok": true,
+      "elapsed_ms": 43
+    },
+    {
+      "id": "s0c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 339
+    },
+    {
+      "id": "s0d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 353
+    },
+    {
+      "id": "s0e",
+      "ok": true,
+      "elapsed_ms": 50
+    },
+    {
+      "id": "s0f",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 357
+    },
+    {
+      "id": "s0g",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 599
+    },
+    {
+      "id": "s0h",
+      "ok": true,
+      "elapsed_ms": 47
+    },
+    {
+      "id": "press",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 760,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/11-view-blocks/009-press.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "title",
+      "ok": true,
+      "elapsed_ms": 160,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/11-view-blocks/010-title.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "text",
+      "ok": true,
+      "elapsed_ms": 134,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/11-view-blocks/011-text.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "close",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 566
+    },
+    {
+      "id": "closed",
+      "ok": true,
+      "elapsed_ms": 43
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/11-view-blocks/009-press.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/11-view-blocks/010-title.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542/11-view-blocks/011-text.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4397
+}
