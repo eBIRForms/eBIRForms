@@ -34,3 +34,20 @@ rerun's evidence is the report, receipts and screenshots above.
 No queue or submit control exists on the page: the certificate is never filed, and the page tree
 carries no filing element. Print is hidden too until the certificate's frozen sheet lands; with no
 sheet the button could only error. The app's own tests assert all three absences.
+
+## Linux
+
+run date (Manila): 2026-12-12
+
+Suite: `form-2307` (`agent-recipes/e2e/form-2307.json`), run through `just e2e linux form-2307`
+with `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BIR_AUTH_BYPASS=1`, fresh scratch
+database, `app_commit: 2ce7eb24`.
+
+- Recipes (3 pass): `form-2307-open` (189 ms), `form-2307-fill` (28502 ms), `form-2307-reopen` (8228 ms).
+- `linux/report.md`, `linux/report.json` — the runner's report of the recorded run.
+- `linux/01-form-2307-open/receipt.json` … `linux/03-form-2307-reopen/receipt.json` — gpui-agent receipts.
+- Screenshots: payee group (`linux/02-form-2307-fill/007-payee-name.png`), expanded row drawer
+  (`linux/02-form-2307-fill/013-exp-drawer.png`), business row done (`linux/02-form-2307-fill/028-bus-done.png`),
+  and signatory reopen assertions (`linux/03-form-2307-reopen/040-sig-5.png`).
+
+run date (Manila): 2026-12-12
