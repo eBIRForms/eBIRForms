@@ -97,14 +97,23 @@ function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: strin
       out.push(rest);
       break;
     }
-    let lastSpace = -1;
+    // Binary-search the largest prefix length that fits in maxWidth, then step back to the last space.
+    let lo = 1;
+    let hi = rest.length - 1;
     let lastFit = 1;
-    for (let i = 1; i <= rest.length; i++) {
-      const sub = rest.slice(0, i);
-      if (measureWidth(sub) <= maxWidth) {
-        lastFit = i;
-        if (rest[i - 1] === " " || rest[i - 1] === "\t") lastSpace = i - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      if (measureWidth(rest.slice(0, mid)) <= maxWidth) {
+        lastFit = mid;
+        lo = mid + 1;
       } else {
+        hi = mid - 1;
+      }
+    }
+    let lastSpace = -1;
+    for (let i = lastFit - 1; i >= 0; i--) {
+      if (rest[i] === " " || rest[i] === "\t") {
+        lastSpace = i;
         break;
       }
     }
