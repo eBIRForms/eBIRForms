@@ -1,0 +1,39 @@
+{
+ "v": 1,
+ "description": "BIR Form 1702RT print-preview baseline on the HTML path (before moving 1702RT to the native canvas).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 12,
+  "code": "1702RT"
+ },
+ "recipes": [
+  {
+   "name": "setup-1702rt",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1702rt",
+   "file": "canvas-1702rt-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "macos": [
+     "set-osd"
+    ]
+   }
+  },
+  {
+   "name": "sheet-1702rt",
+   "file": "canvas-1702rt-sheet.json",
+   "required": true,
+   "macos": "canvas-1702rt-sheet-macos-web.json"
+  }
+ ]
+}
