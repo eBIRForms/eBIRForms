@@ -15,8 +15,38 @@ export const MAX_LIST_ASKS = 2;
 export const MAX_OUTER_REAIMS = 3;
 /** Minimum partTop shift (pt) required to justify an outer_scroll re-aim. */
 export const OUTER_REAIM_EPSILON = 4;
+/** Maximum times a budget-stopped reveal may re-arm on late list/row mount. */
+export const MAX_REVEAL_REARMS = 2;
+/** Maximum wall-clock window after a budget stop during which a late list/row mount may re-arm the reveal. */
+export const REVEAL_REARM_WINDOW_MS = 3000;
 /** Default viewport height (pt) used to step outer scroll when a far card's top is unknown. */
 export const DEFAULT_VIEW_HEIGHT = 600;
+
+export interface StoppedReveal {
+  seq: number;
+  part: number;
+  row: string | null;
+  stoppedAtMs: number;
+  rearms: number;
+}
+
+export function canRearmStoppedReveal(
+  pending: StoppedReveal | null,
+  opts: {
+    currentSeq: number | undefined;
+    nowMs: number;
+    matchPart?: number;
+    matchRow?: string;
+  },
+): boolean {
+  if (!pending) return false;
+  if (opts.currentSeq !== pending.seq) return false;
+  if (pending.rearms >= MAX_REVEAL_REARMS) return false;
+  if (opts.nowMs - pending.stoppedAtMs > REVEAL_REARM_WINDOW_MS) return false;
+  const matchesRow = opts.matchRow !== undefined && pending.row === opts.matchRow;
+  const matchesPart = opts.matchPart !== undefined && pending.part === opts.matchPart;
+  return matchesRow || matchesPart;
+}
 
 export type RevealLastAction = "none" | "list_scroll" | "outer_scroll";
 
@@ -174,21 +204,9 @@ export function stepReveal(state: RevealState, obs: RevealObservation): RevealSt
   state.ticks += 1;
   const movingNow = Math.abs(obs.scrollY - state.lastScrollY) > 0.5;
   const movedFromAction = Math.abs(obs.scrollY - state.actionScrollY) > 0.5;
-  const prevStillTicks = state.stillTicks;
   state.stillTicks = movingNow ? 0 : state.stillTicks + 1;
   state.lastScrollY = obs.scrollY;
   if (state.lastAction !== "none") state.ticksSinceAction += 1;
-
-  // If our programmatic scroll already settled and the viewport then moves again, the user scrolled away.
-  if (
-    movingNow &&
-    state.lastAction !== "none" &&
-    !state.awaitingOuterMove &&
-    prevStillTicks >= LIST_NOOP_GRACE_TICKS
-  ) {
-    state.stoppedByUser = true;
-    return { kind: "stop", reason: "user_scroll" };
-  }
 
   if (state.lastAction === "list_scroll" && movedFromAction) {
     state.listMovedPage = true;

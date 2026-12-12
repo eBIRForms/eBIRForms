@@ -22,7 +22,16 @@
 import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, keyboardFrame, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { markAccountSiteOpened } from "../taxpayer/tins";
-import { createRevealState, REVEAL_BUDGET_MS, REVEAL_TICK_MS, stepReveal } from "./revealPlan";
+import {
+  canRearmStoppedReveal,
+  createRevealState,
+  MAX_REVEAL_REARMS,
+  REVEAL_BUDGET_MS,
+  REVEAL_REARM_WINDOW_MS,
+  REVEAL_TICK_MS,
+  stepReveal,
+  type StoppedReveal,
+} from "./revealPlan";
 import { doorStatus, type SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
 import {
@@ -236,30 +245,26 @@ export function FormPage(props: FormPageProps) {
     s.setCurrent(at);
     updateNear();
   };
-  const MAX_REVEAL_REARMS = 2;
-  let stoppedReveal: {
-    row: string | null;
-    part: number;
-    seq: number;
+  let userScrollSeq = 0;
+  let stoppedReveal: (StoppedReveal & {
     focusKey?: string;
     scheduleRow?: number;
     fromPreview?: boolean;
-    rearms: number;
-  } | null = null;
+  }) | null = null;
   const maybeRearmReveal = (matchPart?: number, matchRow?: string) => {
     const pending = stoppedReveal;
     if (!pending) return;
-    if (untracked(() => s.reveal()?.seq) !== pending.seq) {
+    const currentSeq = untracked(() => s.reveal()?.seq);
+    const nowMs = Date.now();
+    if (
+      currentSeq !== pending.seq ||
+      pending.rearms >= MAX_REVEAL_REARMS ||
+      nowMs - pending.stoppedAtMs > REVEAL_REARM_WINDOW_MS
+    ) {
       stoppedReveal = null;
       return;
     }
-    if (pending.rearms >= MAX_REVEAL_REARMS) {
-      stoppedReveal = null;
-      return;
-    }
-    const matchesRow = matchRow !== undefined && pending.row === matchRow;
-    const matchesPart = matchPart !== undefined && pending.part === matchPart;
-    if (!matchesRow && !matchesPart) return;
+    if (!canRearmStoppedReveal(pending, { currentSeq, nowMs, matchPart, matchRow })) return;
     stoppedReveal = null;
     void reveal(pending.row, pending.part, pending.seq, pending.focusKey, pending.scheduleRow, pending.fromPreview, pending.rearms + 1);
   };
@@ -278,6 +283,7 @@ export function FormPage(props: FormPageProps) {
     rearms = 0,
   ) {
     updateNear();
+    const startUserScrollSeq = userScrollSeq;
     const state = createRevealState(Date.now(), scrollY);
     const diagSteps: string[] = [];
     const flushDiag = (reason: string) => {
@@ -334,6 +340,7 @@ export function FormPage(props: FormPageProps) {
         listIndex,
         partTop,
         viewHeight: viewH,
+        userScrolled: userScrollSeq !== startUserScrollSeq,
       });
       if (diagEnabled) {
         const left = Math.max(0, REVEAL_BUDGET_MS - (nowMs - state.phaseStartedAtMs));
@@ -346,7 +353,7 @@ export function FormPage(props: FormPageProps) {
       if (step.kind === "stop") {
         flushDiag(`stop(${step.reason ?? "budget"},ref=${ref ? 1 : 0},list=${list ? 1 : 0},idx=${listIndex},top=${partTop !== undefined ? Math.round(partTop) : "u"},end=${state.reachedEnd ? 1 : 0})`);
         if (step.reason !== "user_scroll" && rearms < MAX_REVEAL_REARMS && s.reveal()?.seq === seq) {
-          stoppedReveal = { row, part, seq, focusKey, scheduleRow, fromPreview, rearms };
+          stoppedReveal = { row, part, seq, focusKey, scheduleRow, fromPreview, rearms, stoppedAtMs: nowMs };
         }
         return;
       }
@@ -427,6 +434,10 @@ export function FormPage(props: FormPageProps) {
           style={{ marginBottom: narrow() ? NARROW_PILL_HEIGHT + 32 : 0 }}
           contentClass={wide() ? "pt-7 pr-7.5 pb-28 pl-5.5" : narrow() ? "px-4 pt-5 pb-32" : "px-8 pt-7 pb-28"}
           onScroll={(e) => followScroll(e.offset.y)}
+          onScrollDragStart={() => {
+            userScrollSeq += 1;
+            stoppedReveal = null;
+          }}
           onLayout={(e) => {
             viewH = e.bounds.size.height;
             updateNear();
