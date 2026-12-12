@@ -1,0 +1,154 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-1604e-guide",
+  "fingerprint": "fnv1a64:f1485b0ecca26a2e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2204
+    },
+    {
+      "id": "fit-first",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 667
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 457
+    },
+    {
+      "id": "settle-100",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 403
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-amended",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2316
+    },
+    {
+      "id": "lit-amended",
+      "ok": true,
+      "elapsed_ms": 140
+    },
+    {
+      "id": "shot-guide-amended",
+      "ok": true,
+      "elapsed_ms": 369,
+      "result": {
+        "path": "%USERPROFILE%\\AppData\\Local\\Temp\\gpui-agent-screenshots\\guide-amended.png"
+      },
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a1604e-evidence\\04-guide-1604e\\009-shot-guide-amended.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-sheets",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4755
+    },
+    {
+      "id": "lit-sheets",
+      "ok": true,
+      "elapsed_ms": 142
+    },
+    {
+      "id": "shot-guide-sheets",
+      "ok": true,
+      "elapsed_ms": 351,
+      "result": {
+        "path": "%USERPROFILE%\\AppData\\Local\\Temp\\gpui-agent-screenshots\\guide-sheets.png"
+      },
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a1604e-evidence\\04-guide-1604e\\012-shot-guide-sheets.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-name",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4790
+    },
+    {
+      "id": "lit-name",
+      "ok": true,
+      "elapsed_ms": 210
+    },
+    {
+      "id": "shot-guide-name",
+      "ok": true,
+      "elapsed_ms": 422,
+      "result": {
+        "path": "%USERPROFILE%\\AppData\\Local\\Temp\\gpui-agent-screenshots\\guide-name.png"
+      },
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a1604e-evidence\\04-guide-1604e\\015-shot-guide-name.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-remitted",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4639
+    },
+    {
+      "id": "lit-remitted",
+      "ok": true,
+      "elapsed_ms": 218
+    },
+    {
+      "id": "shot-guide-remitted",
+      "ok": true,
+      "elapsed_ms": 369,
+      "result": {
+        "path": "%USERPROFILE%\\AppData\\Local\\Temp\\gpui-agent-screenshots\\guide-remitted.png"
+      },
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a1604e-evidence\\04-guide-1604e\\018-shot-guide-remitted.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a1604e-evidence\\04-guide-1604e\\009-shot-guide-amended.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a1604e-evidence\\04-guide-1604e\\012-shot-guide-sheets.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a1604e-evidence\\04-guide-1604e\\015-shot-guide-name.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a1604e-evidence\\04-guide-1604e\\018-shot-guide-remitted.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 22466
+}
