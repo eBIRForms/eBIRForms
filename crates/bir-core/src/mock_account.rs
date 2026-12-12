@@ -3426,6 +3426,49 @@ fn phone_handoff_endpoint(r: &Request, state: &mut State, path: &str) -> Respons
     json_response(200, json!({"received":kind}))
 }
 
+/// `POST /api/tax-profiles/{id}/test-details` — a test-only seam with no
+/// place in the protocol: the fields given replace those details fields on
+/// the account exactly as another device's write would leave them, the
+/// version moves up one, and no validation, rate limit or bearer rule runs
+/// beyond owning the row. Recipes use it to make the account move under a
+/// device, the thing only a second device could otherwise do.
+fn test_details_write(r: &Request, state: &mut State, id: &str) -> Response {
+    // No bearer: the runner seeds another device's details before any sign-in
+    // exists. The loopback mock is test-only end to end. The path id is the
+    // row id or the TIN in any dashed shape: a recipe knows the TIN it seeded,
+    // never the row id the account gave it.
+    let wanted: String = id.chars().filter(|c| c.is_ascii_digit()).collect();
+    let Some(index) = state.claims.iter().position(|claim| {
+        let digits = format!("{}{}", claim.root, claim.branch);
+        claim.id == id || (!wanted.is_empty() && (digits == wanted || claim.root == wanted))
+    }) else {
+        return api_error(404, "not_found", "No such tax profile.");
+    };
+    let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+    let Some(fields) = body.get("fields").and_then(Value::as_object).cloned() else {
+        return api_error(400, "bad_request", "Send a JSON object with fields.");
+    };
+    let row_id = state.claims[index].id.clone();
+    let mut stored = state.details.get(&row_id).cloned().unwrap_or_default();
+    for (key, value) in fields {
+        if !DETAILS_FIELDS.contains(&key.as_str()) {
+            return api_error(400, "unknown_field", "The details store keeps only the explicit list of fields.");
+        }
+        if value.is_null() {
+            stored.fields.remove(&key);
+        } else {
+            stored.fields.insert(key, value);
+        }
+    }
+    stored.version += 1;
+    stored.updated_at = Some(unix_now());
+    state.details.insert(row_id, stored.clone());
+    json_response(
+        200,
+        json!({"version": stored.version, "updated_at": stored.updated_at}),
+    )
+}
+
 fn test_profile_state(r: &Request, state: &mut State, id: &str) -> Response {
     let (_, _, index) = match own_profile(r, state, id) {
         Ok(found) => found,
@@ -3476,6 +3519,7 @@ fn tax_profile_endpoint(
         ("POST", [id, "handoff"]) => create_handoff(r, state, id),
         ("GET", [id, "handoff"]) => get_handoff(r, state, id),
         ("POST", [id, "test-state"]) => test_profile_state(r, state, id),
+        ("POST", [id, "test-details"]) => test_details_write(r, state, id),
         _ => oauth(404, "not_found", "no such endpoint"),
     }
 }

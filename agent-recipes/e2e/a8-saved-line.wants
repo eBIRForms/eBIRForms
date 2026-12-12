@@ -1,0 +1,4 @@
+# A8: the drain wrote the typed details to the account; the profile reads saved, not waiting.
+wait_until tp-account-sync-saved --timeout-ms 20000
+assert tp-account-sync-saved --visible --screenshot
+assert tp-account-sync-waiting --absent

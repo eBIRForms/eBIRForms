@@ -1,0 +1,18 @@
+# A8 change propagates: the address section typed on this device — registered address, ZIP 1100 by its picker, phone
+# and email — then saved. The sign-up toast is waited out as profile-pick-press does.
+click tp-sec-address-edit
+wait_until tp-address-registered_address --timeout-ms 5000
+wait_until toast --absent --timeout-ms 8000
+click tp-address-registered_address
+type tp-address-registered_address 1 Rizal St, Quezon City
+click tp-address-zip_code-trigger
+wait_until tp-address-zip_code-search --timeout-ms 5000
+type tp-address-zip_code-search 1100
+wait_until tp-address-zip_code-opt-1100 --timeout-ms 5000
+click tp-address-zip_code-opt-1100
+click tp-address-phone
+type tp-address-phone 09171234567
+click tp-address-email
+type tp-address-email juan@example.com --screenshot
+click tp-address-save
+wait_until tp-address-save --absent --timeout-ms 5000

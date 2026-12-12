@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "description": "#1247 A8 change propagates: the account holds the seeded TIN with empty details. The device types the registered address, ZIP, phone and email into the address section and saves; the drain writes them to the account and the profile's line turns to \"Saved to your Buwiz account.\" Mock accounts only.",
+ "mock_seed_tins": [
+  ["account-a@example.com", "000-222-333-00000", "AlphaServices"]
+ ],
+ "recipes": [
+  { "name": "sign-in-mock", "file": "a1-sign-in-mock.wants", "sign_in": true, "required": true, "accounts": "mock" },
+  { "name": "setup-finish", "file": "a8-setup-finish.wants", "required": true },
+  { "name": "open-profile", "file": "a8-open-profile.wants", "required": true },
+  { "name": "edit-address", "file": "a8-edit-address.wants", "required": true },
+  { "name": "saved-line", "file": "a8-saved-line.wants", "required": true }
+ ]
+}

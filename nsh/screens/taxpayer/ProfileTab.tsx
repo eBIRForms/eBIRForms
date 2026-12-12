@@ -150,7 +150,7 @@ function AccountSyncLine() {
           </Text>
         </If>
         <If when={state() && state()!.on_account && !entries().length}>
-          <Text testID="tp-account-sync-state" variant="meta" tone="fg2">
+          <Text testID={state()!.pending_write ? "tp-account-sync-waiting" : "tp-account-sync-saved"} variant="meta" tone="fg2">
             {state()!.pending_write ? "Waiting to save to your Buwiz account." : "Saved to your Buwiz account."}
           </Text>
         </If>
@@ -207,9 +207,9 @@ function ActivityRead(props: { s: PageState }) {
       <FieldGrid>
         <ReadCell label="Branch code" value={b()?.code} />
         <ReadCell label="Branch name" value={b()?.name} />
-        <ReadCell label="RDO" value={b()?.facts.rdo_code} inherited={inherits("rdo_code")} />
+        <ReadCell label="RDO" value={b()?.facts.rdo_code} inherited={inherits("rdo_code")} testID="tp-read-rdo_code" />
         <If when={view()}>
-          <ReadCell full label="Line of business" value={view()?.facts.line_of_business} flag={flag("line_of_business")} />
+          <ReadCell full label="Line of business" value={view()?.facts.line_of_business} flag={flag("line_of_business")} testID="tp-read-line_of_business" />
           <ReadCell
             label={startLabel()}
             value={view()?.facts.business_start_date ? shownDate(view()?.facts.business_start_date) : null}
@@ -229,7 +229,7 @@ function AddressRead() {
   return (
     <FieldGrid>
       <Each of={ADDRESS_FIELDS} key={(f) => f[0]}>
-        {(f) => <ReadCell full={f()[2]} label={f()[1]} value={b()?.facts[f()[0]]} inherited={inherits(f()[0])} />}
+        {(f) => <ReadCell full={f()[2]} label={f()[1]} value={b()?.facts[f()[0]]} inherited={inherits(f()[0])} testID={`tp-read-${f()[0]}`} />}
       </Each>
     </FieldGrid>
   );

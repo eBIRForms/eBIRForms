@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "description": "#1247 A8 both changed: the account's ZIP is 1100 as this device last read it. The account then moves to 1600 (the test-only seam, standing in for another device) while this device types 1111. The drain's PUT meets the version conflict, the merge keeps the account's 1600 and the line quotes the device's 1111; one tap puts 1111 back and the profile reads saved. Mock accounts only.",
+ "runner_steps": ["set-mock-details"],
+ "mock_seed_tins": [
+  ["account-a@example.com", "000-222-333-00000", "AlphaServices"]
+ ],
+ "mock_seed_details": [
+  ["000-222-333-00000", {
+   "registered_address": "1 Rizal St, Quezon City",
+   "zip_code": "1100",
+   "rdo_code": "039"
+  }]
+ ],
+ "recipes": [
+  { "name": "sign-in-mock", "file": "a1-sign-in-mock.wants", "sign_in": true, "required": true, "accounts": "mock" },
+  { "name": "setup-finish", "file": "a8-setup-finish.wants", "required": true },
+  { "name": "open-profile", "file": "a8-open-profile.wants", "required": true },
+  { "name": "account-moves", "runner": "set-mock-details", "tin": "000-222-333-00000", "fields": { "zip_code": "1600" }, "required": true },
+  { "name": "edit-zip", "file": "a8-edit-zip.wants", "required": true },
+  { "name": "merge-seen", "file": "a8-merge-seen.wants", "required": true }
+ ]
+}

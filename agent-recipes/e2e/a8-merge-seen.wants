@@ -1,0 +1,8 @@
+# A8 both changed: the merge line quotes the account's 1600 against the device's 1111; one tap puts the device's
+# value back, the drain writes it and the profile reads saved again.
+wait_until tp-account-merge-zip_code --timeout-ms 20000
+assert tp-account-merge-zip_code --visible --screenshot
+click tp-account-merge-use-mine-zip_code
+wait_until tp-account-sync-saved --timeout-ms 20000
+assert tp-account-sync-saved --visible --screenshot
+assert tp-account-merge-zip_code --absent
