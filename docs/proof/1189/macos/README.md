@@ -1,22 +1,28 @@
 driver: gpui-agent-cli 0.5.0
 
-# 1600WP print preview on the native canvas — macOS proof (#1189)
+# #1189 — BIR Form 1600WP print preview on the native canvas — macOS proof
 
-System: macOS (aarch64), gpui-agent-cli 0.5.0, window 1200x800, demo taxpayer only.
+run date (Manila): 2026-12-12
 
-- BEFORE: `91a317349` (the moved feat/nsh-print-preview base; the branch contains it; recipe files copied in untracked and removed after)
-- AFTER: `c09746ab0ea285c258055d958f618e6007550b39` (feat/canvas-1600wp)
+- **BEFORE commit**: `91a317349fd00dead106a394676b11a7fd299ad9` (HTML web-view preview)
+- **AFTER commit**: `ac8091ae5fe3e130b753a13f13199d60acc2322a` (native Canvas preview)
+- **macOS web-sheet movement**: the WKWebView's semantic `print-sheet` node is not marked scrollable, so the macOS BEFORE variant delivers the same scroll deltas as a point scroll over the sheet; no app control is scrolled for filling.
 
-## Suite results
+## Suite results (just e2e macos)
 
-| suite | commit | result |
+| suite | app commit | result |
 |---|---|---|
-| canvas-1600wp-before-suite | before | 3 pass |
-| canvas-1600wp-suite | after | 4 pass |
-| p718-suite | after | 2 pass |
-| p716-suite | after | 5 pass |
+| `canvas-1600wp-before-suite` | `91a31734` | 3/3 pass (setup-1600wp/fill-1600wp/sheet-1600wp) |
+| `canvas-1600wp-suite` | `ac8091ae` | 4/4 pass (setup-1600wp/fill-1600wp/sheet-1600wp/guide-1600wp) |
+| `p718-suite` | `ac8091ae` | 2/2 pass (setup-2551q/proof) |
 
-No recipe additions. The before-suite's sheet entry carries the committed `macos` variant, which stops after the 100% top picture: the HTML-preview web view is not scrollable through the driver on macOS, so there is no before bottom picture here; the canvas bottom picture is unpaired.
+## 100% pairs
+
+- `pair-fit.png`
+- `pair-100-p1-top.png`
+- `pair-100-p1-bottom.png`
+
+run date (Manila): 2026-12-12
 
 ## What the pictures show
 
