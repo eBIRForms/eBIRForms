@@ -6,6 +6,7 @@
 //   pending    seconds left of a request kept from before a relaunch (the gate opens on the code page). Without it, the request a
 //              start made is kept as the host keeps it (cloud_account_email_pending answers it, with what is left of its time)
 //   resend     "early": Resend is refused as too early (the server's wait, 60 s); "ended": the request has ended
+//   hold       true: the start answer waits on releaseEmailStart() (a test watching the busy label releases it)
 //   slow       true: Continue, the check, Resend and Send a new code take 4 seconds (the spinner, "Checking…", a double press)
 //   blocked    "html": the check and Resend meet a challenge page; "throttled": the outer limit's HTML 429
 // welcome_first_time answers as the host does: true the first time the signed-in account asks, false after and while no code
@@ -21,6 +22,7 @@ export interface EmailParams {
   resendIn?: number;
   pending?: number;
   resend?: "early" | "ended";
+  hold?: boolean;
   slow?: boolean;
   blocked?: "html" | "throttled";
 }
@@ -50,6 +52,16 @@ const REFUSED: Record<string, string> = {
 };
 
 /** Puts the fake email calls on `host` (the bir module); `called` hears each call's name. */
+let releaseStart: (() => void) | null = null;
+let startReleased = false;
+
+/** Lets a held email-start answer go (EmailParams.hold): the fixture's release control calls it. A release before the answer is armed still counts. */
+export function releaseEmailStart(): void {
+  startReleased = true;
+  releaseStart?.();
+  releaseStart = null;
+}
+
 export function fakeEmail(
   host: Record<string, unknown>,
   p: EmailParams,
@@ -60,6 +72,9 @@ export function fakeEmail(
   /** The approved sign-in status for one typed address (fixtures with more than one account). */
   accountForEmail: (email: string) => CloudAccountStatus = () => signedIn,
 ): void {
+  // Every fake starts held whatever the context: a previous fixture's release must not leak into this one.
+  startReleased = false;
+  releaseStart = null;
   const life = p.expiresIn ?? 300;
   let address = "";
   let wrong = 0;
@@ -89,8 +104,12 @@ export function fakeEmail(
   });
   host.cloud_account_email_start = async (email: string) => {
     called("cloud_account_email_start");
+    // hold: the answer waits until the test has seen the busy label and released it. Armed first, so a release
+    // pressed the instant the busy label shows never slips past it; a release before the arming still counts.
+    const held = p.hold && !startReleased ? new Promise<void>((resolve) => { releaseStart = resolve; }) : null;
     // A moment, so the button's spinner can be seen.
     await new Promise((resolve) => setTimeout(resolve, p.slow ? 4000 : 300));
+    if (held) await held;
     const kind = p.email ?? "code";
     // A refusal keeps the request before it (the host replaces it only with one the server accepted).
     if (kind !== "code") return step("refused", { email, message: REFUSED[kind], expires_in: 0, resend_in: 0 });
