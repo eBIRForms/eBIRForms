@@ -13,6 +13,13 @@
  },
  "recipes": [
   {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
    "name": "setup-2307",
    "file": "p716-other-setup.json",
    "plane": "data",

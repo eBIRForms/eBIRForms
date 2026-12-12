@@ -13,6 +13,13 @@
  },
  "recipes": [
   {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
    "name": "setup-2307",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -34,13 +41,13 @@
    }
   },
   {
-   "name": "sheet-2307",
-   "file": "canvas-2307-sheet.json",
+   "name": "guide-2307",
+   "file": "canvas-2307-guide.json",
    "required": true
   },
   {
-   "name": "guide-2307",
-   "file": "canvas-2307-guide.json",
+   "name": "sheet-2307",
+   "file": "canvas-2307-sheet.json",
    "required": true
   }
  ]
