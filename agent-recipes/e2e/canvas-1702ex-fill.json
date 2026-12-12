@@ -1,0 +1,219 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1702ex-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "wait-amend",
+   "op": "wait_until",
+   "target": "fp-frm1702EX:rdoPg1I3AmendedYes",
+   "timeout_ms": 6000,
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-amend",
+   "op": "click",
+   "target": "fp-frm1702EX:rdoPg1I3AmendedYes",
+   "needs": [
+    "wait-amend"
+   ]
+  },
+  {
+   "id": "nav-p1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "set-amend"
+   ]
+  },
+  {
+   "id": "wait-osd",
+   "op": "wait_until",
+   "target": "fp-frm1702EX:rdoPg1Pt1I13MethodOfDeducOptional",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p1"
+   ]
+  },
+  {
+   "id": "set-osd",
+   "op": "click",
+   "target": "fp-frm1702EX:rdoPg1Pt1I13MethodOfDeducOptional",
+   "needs": [
+    "wait-osd"
+   ]
+  },
+  {
+   "id": "nav-p4",
+   "op": "click",
+   "target": "fp-nav-4",
+   "needs": [
+    "set-osd"
+   ]
+  },
+  {
+   "id": "wait-28",
+   "op": "wait_until",
+   "target": "fp-frm1702EX:txtPg2Pt4I28SalesReceiptsRevFees",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p4"
+   ]
+  },
+  {
+   "id": "set-28",
+   "op": "type",
+   "target": "fp-frm1702EX:txtPg2Pt4I28SalesReceiptsRevFees",
+   "text": "5000000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-28"
+   ]
+  },
+  {
+   "id": "blur-28",
+   "op": "key",
+   "target": "fp-frm1702EX:txtPg2Pt4I28SalesReceiptsRevFees",
+   "key": "Tab",
+   "needs": [
+    "set-28"
+   ]
+  },
+  {
+   "id": "set-29",
+   "op": "type",
+   "target": "fp-frm1702EX:txtPg2Pt4I29SalesRetAllowanceDisc",
+   "text": "250000",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-28"
+   ]
+  },
+  {
+   "id": "blur-29",
+   "op": "key",
+   "target": "fp-frm1702EX:txtPg2Pt4I29SalesRetAllowanceDisc",
+   "key": "Tab",
+   "needs": [
+    "set-29"
+   ]
+  },
+  {
+   "id": "set-31",
+   "op": "type",
+   "target": "fp-frm1702EX:txtPg2Pt4I31CostOfSalesServ",
+   "text": "1500000",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-29"
+   ]
+  },
+  {
+   "id": "blur-31",
+   "op": "key",
+   "target": "fp-frm1702EX:txtPg2Pt4I31CostOfSalesServ",
+   "key": "Tab",
+   "needs": [
+    "set-31"
+   ]
+  },
+  {
+   "id": "set-33",
+   "op": "type",
+   "target": "fp-frm1702EX:txtPg2Pt4I33AddOther",
+   "text": "150000",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-31"
+   ]
+  },
+  {
+   "id": "blur-33",
+   "op": "key",
+   "target": "fp-frm1702EX:txtPg2Pt4I33AddOther",
+   "key": "Tab",
+   "needs": [
+    "set-33"
+   ]
+  },
+  {
+   "id": "set-42",
+   "op": "type",
+   "target": "fp-frm1702EX:txtPg2Pt4I42PriorYearExcessCr",
+   "text": "125000",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-33"
+   ]
+  },
+  {
+   "id": "blur-42",
+   "op": "key",
+   "target": "fp-frm1702EX:txtPg2Pt4I42PriorYearExcessCr",
+   "key": "Tab",
+   "needs": [
+    "set-42"
+   ]
+  },
+  {
+   "id": "nav-p2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "blur-42"
+   ]
+  },
+  {
+   "id": "wait-21",
+   "op": "wait_until",
+   "target": "fp-frm1702EX:txtPg1Pt2I21PenaltyCompromise",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p2"
+   ]
+  },
+  {
+   "id": "set-21",
+   "op": "type",
+   "target": "fp-frm1702EX:txtPg1Pt2I21PenaltyCompromise",
+   "text": "15000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-21"
+   ]
+  },
+  {
+   "id": "blur-21",
+   "op": "key",
+   "target": "fp-frm1702EX:txtPg1Pt2I21PenaltyCompromise",
+   "key": "Tab",
+   "needs": [
+    "set-21"
+   ]
+  },
+  {
+   "id": "nav-p0",
+   "op": "click",
+   "target": "fp-nav-0",
+   "needs": [
+    "blur-21"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "nav-p0"
+   ]
+  }
+ ]
+}
