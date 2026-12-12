@@ -410,6 +410,10 @@ fn resolve_branch(row: &BranchRow, head: Option<&BranchRow>) -> ResolvedBranch {
             .map(str::trim)
             .filter(|address| !address.is_empty())
             .map(str::to_owned),
+        copy: row
+            .data
+            .get("copy")
+            .and_then(bir_submit::TinCopy::parse_wire),
     }
 }
 

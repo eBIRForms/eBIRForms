@@ -45,7 +45,7 @@ pub use client::{
 };
 pub use sharing::{AccountInvite, AccountInvites};
 pub use tins::{
-    AccountTin, AccountTins, AddTinError, Next, TinKind, TinStatus, TinsError, TinsRead,
+    AccountTin, AccountTins, AddTinError, Next, TinCopy, TinKind, TinStatus, TinsError, TinsRead,
 };
 pub use verification::{
     AccountTaxProfile, PaperError, TaxProfileDocument, TaxProfileHandoff, TaxProfilePaper,

@@ -60,6 +60,8 @@ struct ProfileSeed {
     facts: BranchFacts,
     /// The row's Buwiz address exactly as the account gives it, or none.
     confirmation_email: Option<String>,
+    /// The row's confirmation-copy state exactly as the account gives it, or none.
+    copy: Option<bir_submit::TinCopy>,
 }
 
 fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
@@ -75,6 +77,7 @@ fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
         line_of_business: details.line_of_business,
         facts: details.facts,
         confirmation_email: row.confirmation_email.clone(),
+        copy: row.copy.clone(),
     })
 }
 
@@ -111,6 +114,7 @@ fn profile_json(
         "phone": seed.facts.phone,
         "email": seed.facts.email,
         "confirmation_email": seed.confirmation_email,
+        "copy": seed.copy,
         "default_form_type": "",
         "taxpayer_type": taxpayer_type,
         "birth_date": seed.birth_date,
@@ -245,6 +249,7 @@ fn write_server_owned_facts(
     registered_name: &str,
     branch_names: &BTreeMap<String, String>,
     branch_emails: &BTreeMap<String, Option<String>>,
+    branch_copies: &BTreeMap<String, Option<bir_submit::TinCopy>>,
     type_decision: &ServerTypeDecision,
 ) -> Result<(usize, usize, usize), DbError> {
     let rows: Vec<(String, String)> = conn
@@ -296,9 +301,9 @@ fn write_server_owned_facts(
                 changed = true;
             }
         }
-        // The row's Buwiz address, set or cleared on this successful read
-        // exactly as the account gives it; rows of branches the list does not
-        // carry keep what they have.
+        // The row's Buwiz address and confirmation-copy state, set or cleared
+        // on this successful read exactly as the account gives them; rows of
+        // branches the list does not carry keep what they have.
         if let Some(branch_code) = branch_code.as_deref()
             && let Some(email) = branch_emails.get(branch_code)
         {
@@ -313,6 +318,22 @@ fn write_server_owned_facts(
                     }
                     None => object.remove("confirmation_email"),
                 };
+                changed = true;
+            }
+        }
+        if let Some(branch_code) = branch_code.as_deref()
+            && let Some(copy) = branch_copies.get(branch_code)
+        {
+            let desired = copy.as_ref().map(bir_submit::TinCopy::wire_json);
+            if object.get("copy") != desired.as_ref() {
+                match desired {
+                    Some(copy) => {
+                        object.insert("copy".into(), copy);
+                    }
+                    None => {
+                        object.remove("copy");
+                    }
+                }
                 changed = true;
             }
         }
@@ -461,12 +482,17 @@ pub fn sync_account_profiles(
             .values()
             .map(|row| (row.key.branch().to_owned(), row.confirmation_email.clone()))
             .collect();
+        let branch_copies: BTreeMap<String, Option<bir_submit::TinCopy>> = branches
+            .values()
+            .map(|row| (row.key.branch().to_owned(), row.copy.clone()))
+            .collect();
         let (renamed, _, type_confirmed) = write_server_owned_facts(
             &tx,
             &root,
             &registered_name,
             &branch_names,
             &branch_emails,
+            &branch_copies,
             &type_decision,
         )?;
         report.branches_renamed += renamed;
@@ -501,6 +527,7 @@ mod tests {
             details_version: None,
             details_updated_at: None,
             confirmation_email: None,
+            copy: None,
         }
     }
 
@@ -570,6 +597,47 @@ mod tests {
         assert_eq!(
             kept.confirmation_email.as_deref(),
             Some("223456789@buwiz.com")
+        );
+    }
+
+    #[test]
+    fn the_rows_copy_state_is_written_changed_and_cleared_with_the_read() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut first = row("123456789", "00000", "Juan Dela Cruz");
+        first.copy = Some(bir_submit::TinCopy::On {
+            hint: "r***@example.com".to_owned(),
+        });
+        sync_account_profiles(&db, &[first]).unwrap();
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(
+            profile.copy,
+            Some(bir_submit::TinCopy::On {
+                hint: "r***@example.com".to_owned()
+            })
+        );
+        let branch = db.get_branch("12345678900000").unwrap().unwrap();
+        assert_eq!(branch.copy, profile.copy);
+
+        let mut waiting = row("123456789", "00000", "Juan Dela Cruz");
+        waiting.copy = Some(bir_submit::TinCopy::Waiting {
+            hint: "n***@example.com".to_owned(),
+            effective_at: 1796947200,
+            current_hint: Some("r***@example.com".to_owned()),
+        });
+        sync_account_profiles(&db, &[waiting]).unwrap();
+        assert_eq!(
+            db.get_profile("12345678900000").unwrap().unwrap().copy,
+            Some(bir_submit::TinCopy::Waiting {
+                hint: "n***@example.com".to_owned(),
+                effective_at: 1796947200,
+                current_hint: Some("r***@example.com".to_owned())
+            })
+        );
+
+        sync_account_profiles(&db, &[row("123456789", "00000", "Juan Dela Cruz")]).unwrap();
+        assert_eq!(
+            db.get_profile("12345678900000").unwrap().unwrap().copy,
+            None
         );
     }
 

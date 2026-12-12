@@ -469,6 +469,14 @@ impl ResolvedTaxProfileForPeriod {
     }
 }
 
+fn deserialize_copy<'de, D>(deserializer: D) -> Result<Option<bir_submit::TinCopy>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.and_then(|value| bir_submit::TinCopy::parse_wire(&value)))
+}
+
 /// Taxpayer profile stored in encrypted SQLite.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct TaxpayerProfile {
@@ -487,6 +495,10 @@ pub struct TaxpayerProfile {
     /// profile's own email; `None` while the account carries none for the row.
     #[serde(default)]
     pub confirmation_email: Option<String>,
+    /// The account row's copy state for the BIR confirmations, masked hints
+    /// only. Written only by the account sync; `None` where the row omits it.
+    #[serde(default, deserialize_with = "deserialize_copy")]
+    pub copy: Option<bir_submit::TinCopy>,
     pub default_form_type: String,
     #[serde(default)]
     pub taxpayer_type: TaxpayerType,

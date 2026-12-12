@@ -332,6 +332,9 @@ pub struct ResolvedBranch {
     /// The TIN's Buwiz address the account gives for this profile's row,
     /// written by the account sync only; read-only on this device.
     pub confirmation_email: Option<String>,
+    /// The account row's confirmation-copy state, masked hints only; absent
+    /// where the account row omits it.
+    pub copy: Option<bir_submit::TinCopy>,
 }
 impl_pii_format!(ResolvedBranch, tin, tin_root, name, facts);
 
