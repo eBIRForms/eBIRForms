@@ -37,7 +37,9 @@
   "payor_sig_tin": "111222333",
   "payee_sig_name": "PEDRO CRUZ",
   "payee_sig_title": "CFO",
-  "payee_sig_tin": "444555666"
+  "payee_sig_tin": "444555666",
+  "payor_sig_tin_shown": "111-222-333",
+  "payee_sig_tin_shown": "444-555-666"
  },
  "recipes": [
   {
@@ -49,11 +51,45 @@
   {
    "name": "form-2307-fill",
    "file": "form-2307-fill.json",
-   "required": true
+   "required": true,
+   "may_scroll": [
+    "open-part-payee",
+    "tin1",
+    "tin2",
+    "tin3",
+    "branch",
+    "payee-name",
+    "payee-address",
+    "payee-zip",
+    "payee-foreign",
+    "open-part-expanded",
+    "exp-add",
+    "exp-desc",
+    "exp-atc",
+    "exp-m1",
+    "exp-m2",
+    "exp-m3",
+    "exp-tax",
+    "exp-done",
+    "open-part-business",
+    "bus-add",
+    "bus-desc",
+    "bus-atc",
+    "bus-m1",
+    "bus-tax",
+    "bus-done",
+    "open-part-signatures",
+    "payor-sig-name",
+    "payor-sig-title",
+    "payor-sig-tin",
+    "payee-sig-name",
+    "payee-sig-title",
+    "payee-sig-tin"
+   ]
   },
   {
    "name": "form-2307-reopen",
-   "file": "form-2307-reopen.wants",
+   "file": "form-2307-reopen.json",
    "required": true,
    "resolve": {
     "ret_row": {
@@ -63,7 +99,43 @@
      ],
      "before_first_use": true
     }
-   }
+   },
+   "may_scroll": [
+    "filings",
+    "row",
+    "open-payee",
+    "payee-0",
+    "payee-1",
+    "payee-2",
+    "payee-3",
+    "payee-4",
+    "payee-5",
+    "payee-6",
+    "payee-7",
+    "open-exp",
+    "exp-row",
+    "exp-0",
+    "exp-1",
+    "exp-2",
+    "exp-3",
+    "exp-4",
+    "exp-5",
+    "exp-done",
+    "open-bus",
+    "bus-row",
+    "bus-0",
+    "bus-1",
+    "bus-2",
+    "bus-3",
+    "bus-done",
+    "open-sig",
+    "sig-0",
+    "sig-1",
+    "sig-2",
+    "sig-3",
+    "sig-4",
+    "sig-5"
+   ]
   }
  ]
 }

@@ -38,7 +38,7 @@
   {
    "id": "open-part-payee",
    "op": "click",
-   "target": "fp-part-2-toggle",
+   "target": "fp-part-1-toggle",
    "screenshot": true
   },
   {
@@ -93,7 +93,19 @@
   {
    "id": "open-part-expanded",
    "op": "click",
-   "target": "fp-part-4-toggle"
+   "target": "fp-part-3-toggle"
+  },
+  {
+   "id": "exp-add",
+   "op": "click",
+   "target": "fp-table-frm2307:txtExpDesc1-add"
+  },
+  {
+   "id": "exp-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm2307:txtExpDesc1-drawer",
+   "timeout_ms": 5000,
+   "screenshot": true
   },
   {
    "id": "exp-desc",
@@ -105,8 +117,7 @@
    "id": "exp-atc",
    "op": "type",
    "target": "fp-frm2307:txtExpATC1",
-   "text": "$exp_atc",
-   "screenshot": true
+   "text": "$exp_atc"
   },
   {
    "id": "exp-m1",
@@ -133,9 +144,26 @@
    "text": "$exp_tax"
   },
   {
+   "id": "exp-done",
+   "op": "click",
+   "target": "fp-table-frm2307:txtExpDesc1-done",
+   "screenshot": true
+  },
+  {
    "id": "open-part-business",
    "op": "click",
-   "target": "fp-part-5-toggle"
+   "target": "fp-part-4-toggle"
+  },
+  {
+   "id": "bus-add",
+   "op": "click",
+   "target": "fp-table-frm2307:txtBusDesc1-add"
+  },
+  {
+   "id": "bus-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm2307:txtBusDesc1-drawer",
+   "timeout_ms": 5000
   },
   {
    "id": "bus-desc",
@@ -159,13 +187,18 @@
    "id": "bus-tax",
    "op": "type",
    "target": "fp-frm2307:txtBusTax1",
-   "text": "$bus_tax",
+   "text": "$bus_tax"
+  },
+  {
+   "id": "bus-done",
+   "op": "click",
+   "target": "fp-table-frm2307:txtBusDesc1-done",
    "screenshot": true
   },
   {
    "id": "open-part-signatures",
    "op": "click",
-   "target": "fp-part-6-toggle"
+   "target": "fp-part-5-toggle"
   },
   {
    "id": "payor-sig-name",
