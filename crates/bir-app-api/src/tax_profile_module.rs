@@ -54,6 +54,8 @@ export interface Taxpayer {
     tin_display: string;
     name: string;
     taxpayer_type: "Individual" | "Corporation" | "Partnership" | "Cooperative" | "Estate" | "Trust";
+    /** False for an account-synced profile whose type the server did not say. The stored `taxpayer_type` is then a placeholder until the person chooses one; forms and Activate stay closed. */
+    taxpayer_type_confirmed: boolean;
     birth_date: string | null;
     needs_grouping_review: boolean;
     /** Every branch is archived (set_taxpayer_archived). Archived taxpayers stay listed. */
@@ -308,7 +310,7 @@ export interface TinStatusRow {
     /** 5 digits. */
     branch: string;
     state: TinState;
-    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused` or a newer word); null for a local not_activated row. */
+    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused`, `rejected` or a newer word); null for a local not_activated row. */
     server_status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
@@ -328,6 +330,10 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
+    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    sync_changed: boolean;
+    /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
+    sync_error: string | null;
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;
@@ -658,6 +664,7 @@ fn taxpayer_record(entry: &TaxpayerWithBranches) -> HostValue {
             "taxpayer_type",
             field_string(serde_json::to_value(&taxpayer.taxpayer_type).ok()),
         )
+        .field("taxpayer_type_confirmed", taxpayer.taxpayer_type_confirmed)
         .field(
             "birth_date",
             taxpayer
@@ -1967,6 +1974,11 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+#[cfg(test)]
+static BEFORE_SYNC_WRITE: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
 /// The account verb's one session snapshot and the room that snapshot opened. A test's
 /// thread-local ephemeral slot wins; otherwise this reads the snapshot's own Arc, never a room
 /// re-opened after the snapshot.
@@ -1995,6 +2007,17 @@ fn account_room_snapshot() -> Result<
     crate::bir_module::open_database_slot_for(&snap).map(|handle| (snap, handle))
 }
 
+fn ignore_session_epoch_for_fixed_token_test() -> bool {
+    #[cfg(test)]
+    {
+        IGNORE_SESSION_EPOCH_FOR_FIXED_TOKEN_TEST.with(|flag| flag.get())
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
+}
+
 /// Run the client's `work` on a thread and a runtime of its own, as the
 /// account verbs do, and answer it to the page. `snap` is the verb start's one snapshot: its
 /// owner and epoch scope the real AccountTokens, and an answer landing after a session change is
@@ -2006,8 +2029,7 @@ fn on_account_thread<T: Send + 'static>(
     answer: impl FnOnce(T) -> HostResult + Send + 'static,
 ) -> Result<std::pin::Pin<Box<dyn std::future::Future<Output = HostResult> + Send>>, HostError> {
     let epoch = snap.epoch;
-    #[cfg(test)]
-    let ignore_session_epoch = IGNORE_SESSION_EPOCH_FOR_FIXED_TOKEN_TEST.with(|flag| flag.get());
+    let ignore_session_epoch = ignore_session_epoch_for_fixed_token_test();
     let context = snap.owner.map(|owner| {
         bir_core::account_session::SendContext::new(
             bir_core::account_session::OwnerKey {
@@ -2033,10 +2055,7 @@ fn on_account_thread<T: Send + 'static>(
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&epoch)
             .map(|hook| hook());
-        #[cfg(test)]
         let session_changed = !ignore_session_epoch && crate::session::snapshot().epoch != epoch;
-        #[cfg(not(test))]
-        let session_changed = crate::session::snapshot().epoch != epoch;
         if session_changed {
             return Err(HostError::new("The signed-in account changed; try again."));
         }
@@ -2084,7 +2103,12 @@ fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
 /// The account's rows, one per TIN and branch, then, when the list is
 /// complete, a `not_activated` row for each of `local` the list lacks (a
 /// TIN missing from an incomplete list may be on the account).
-fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
+fn tin_status_list(
+    list: &AccountTins,
+    local: &[(String, String)],
+    sync_changed: bool,
+    sync_error: Option<&str>,
+) -> Value {
     let mut seen = BTreeSet::new();
     let mut rows = Vec::new();
     for row in &list.rows {
@@ -2120,8 +2144,15 @@ fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
         "complete": list.complete,
         "stale": list.stale,
         "fetched_at": list.fetched_at,
+        "sync_changed": sync_changed,
+        "sync_error": sync_error,
     })
 }
+
+const ACCOUNT_PROFILE_SYNC_ERROR: &str = "Your Buwiz profiles could not be saved on this device.";
+/// The room's memory of a sync answer that ended in [`ACCOUNT_PROFILE_SYNC_ERROR`]. A cached
+/// account read retries while this is set; an answer without it never calls a failed pull successful.
+const ACCOUNT_PROFILE_SYNC_FAILED_SETTING: &str = "account_profile_sync_failed";
 
 /// `account_tins(max_age)`. Needs the filing data open, as every verb that
 /// reads tax profiles does ([`with_reader`]: signed in to Buwiz); the room
@@ -2137,13 +2168,92 @@ fn account_tins(
         local_branches(&room)?
     };
     let submitter = account_submitter()?;
+    let sync_room = room.clone();
+    let epoch = snap.epoch;
+    let ignore_session_epoch = ignore_session_epoch_for_fixed_token_test();
     on_account_thread(
         "buwiz-account-tins",
         snap,
         async move { submitter.account_tins(max_age).await },
         move |read| {
             let list = read.map_err(|error| HostError::new(error.to_string()))?;
-            Ok(crate::bir_module::json(tin_status_list(&list, &local)))
+            let mut sync_changed = false;
+            let mut sync_error: Option<String> = None;
+            if !list.stale {
+                match bir_core::lock_timing::lock(&sync_room) {
+                    Ok(room) => {
+                        let mut last_sync_failed = match room
+                            .get_setting(ACCOUNT_PROFILE_SYNC_FAILED_SETTING)
+                        {
+                            Ok(value) => value.is_some(),
+                            Err(error) => {
+                                tracing::warn!(error = %error, "Account tax-profile sync state could not be read; retrying the sync");
+                                true
+                            }
+                        };
+                        if !list.from_cache || last_sync_failed {
+                            #[cfg(test)]
+                            let before_sync_write = BEFORE_SYNC_WRITE
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                .remove(&epoch);
+                            #[cfg(test)]
+                            if let Some(hook) = before_sync_write {
+                                hook();
+                            }
+                            // The outer answer guard is before the room lock; the epoch must be
+                            // read again now that the lock is held, immediately before any write.
+                            if !ignore_session_epoch && crate::session::snapshot().epoch != epoch {
+                                return Err(HostError::new(
+                                    "The signed-in account changed; try again.",
+                                ));
+                            }
+                            match bir_core::account_profile_sync::sync_account_profiles(
+                                &room, &list.rows,
+                            ) {
+                                Ok(report) => {
+                                    sync_changed = report.branches_created
+                                        + report.branches_renamed
+                                        + report.branches_type_confirmed
+                                        > 0;
+                                    if last_sync_failed {
+                                        match room
+                                            .delete_setting(ACCOUNT_PROFILE_SYNC_FAILED_SETTING)
+                                        {
+                                            Ok(()) => last_sync_failed = false,
+                                            Err(error) => {
+                                                tracing::warn!(error = %error, "Account tax-profile sync state could not be cleared");
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(error) => {
+                                    tracing::warn!(error = %error, "Account tax-profile sync failed; the local room stays usable");
+                                    if let Err(error) =
+                                        room.set_setting(ACCOUNT_PROFILE_SYNC_FAILED_SETTING, "1")
+                                    {
+                                        tracing::warn!(error = %error, "Account tax-profile sync state could not be written");
+                                    }
+                                    last_sync_failed = true;
+                                }
+                            }
+                        }
+                        if last_sync_failed {
+                            sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
+                        }
+                    }
+                    Err(_) => {
+                        tracing::warn!("Account tax-profile sync skipped: database lock poisoned");
+                        sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
+                    }
+                }
+            }
+            Ok(crate::bir_module::json(tin_status_list(
+                &list,
+                &local,
+                sync_changed,
+                sync_error.as_deref(),
+            )))
         },
     )
 }
@@ -2175,6 +2285,11 @@ fn activate_tin(
             })
             .ok_or_else(|| HostError::new("This tax profile is not on this device."))?
             .taxpayer;
+        if !taxpayer.taxpayer_type_confirmed {
+            return Err(HostError::new(
+                "Choose this profile's taxpayer type before activating the TIN.",
+            ));
+        }
         let kind = if taxpayer.taxpayer_type == TaxpayerType::Individual {
             TinKind::Individual
         } else {
@@ -2206,16 +2321,7 @@ fn activate_tin(
 // ---------- optional verification at profile creation (A2/A3) ----------
 
 fn tin_status_name(status: &TinStatus) -> String {
-    match status {
-        TinStatus::Approved => "approved".into(),
-        TinStatus::Unverified => "unverified".into(),
-        TinStatus::Pending => "pending".into(),
-        TinStatus::NeedsFix => "needs_fix".into(),
-        TinStatus::Paused => "paused".into(),
-        TinStatus::TestOnly => "test_only".into(),
-        TinStatus::Other(other) => other.clone(),
-        _ => "unknown".into(),
-    }
+    status.as_str().to_owned()
 }
 
 fn verification_profile_json(profile: &AccountTaxProfile) -> Value {
@@ -5296,7 +5402,231 @@ mod tests {
             );
             assert!(rows[5]["message"].is_null());
             assert_eq!(mock.tax_profile_posts(), 0, "a read never adds");
+
+            // A fresh non-stale list creates the missing local profiles inside this
+            // snapshot's room. They are absent from this answer's local rows (the
+            // snapshot was read before the network call), and a second pull is
+            // idempotent.
+            assert_eq!(list["sync_changed"], true);
+            with_database(|db| {
+                for tin in ["00012346000000", "00000000000000", "11111111400000"] {
+                    assert!(
+                        db.get_profile(tin).unwrap().is_some(),
+                        "the account row did not become a local profile: {tin}"
+                    );
+                }
+                let juana = db.get_profile("00012345300000").unwrap().unwrap();
+                assert_eq!(juana.full_name, "SYNTHETIC TAXPAYER");
+                Ok(())
+            })
+            .unwrap();
+            let second = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(second["sync_changed"], false);
         });
+    }
+
+    /// The list memory answers a chip's cached read; only the server read that
+    /// made the list applies account-profile sync. Otherwise every chip's read
+    /// would rewrite server-owned facts over a local edit made since the pull.
+    #[test]
+    fn account_tins_answered_from_cache_does_not_sync_again() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            let first = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert_eq!(first["sync_changed"], true);
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute(
+                        "UPDATE profiles SET data_json = json_set(data_json, '$.full_name', 'Typed Locally')
+                         WHERE tin = '00022233300000'",
+                        [],
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                assert_eq!(
+                    db.get_profile("00022233300000").unwrap().unwrap().full_name,
+                    "Typed Locally"
+                );
+                Ok(())
+            })
+            .unwrap();
+
+            let second = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert_eq!(second["sync_changed"], false);
+            with_database(|db| {
+                assert_eq!(
+                    db.get_profile("00022233300000").unwrap().unwrap().full_name,
+                    "Typed Locally",
+                    "a cached account answer must not write the room again"
+                );
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// A local sync failure does not turn the account read into a failure,
+    /// but the answer carries it so a manual Refresh cannot call the pull a
+    /// success.
+    #[test]
+    fn account_tins_reports_a_sync_failure_in_the_answer() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute(
+                        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+                        rusqlite::params![
+                            "00022233300001",
+                            rusqlite::types::Value::Blob(vec![255]),
+                        ],
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], false);
+            assert_eq!(list["sync_error"], ACCOUNT_PROFILE_SYNC_ERROR);
+            assert!(
+                list["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["tin_root"] == "000222333"),
+                "the account row itself still answers: {list}"
+            );
+        });
+    }
+
+    /// A cached account answer retries a failed sync instead of dropping its error. While the
+    /// local failure remains the error is still answered; once the room can take the sync, the
+    /// same cached answer applies it and clears the error.
+    #[test]
+    fn account_tins_retries_a_failed_sync_on_a_cached_read() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute(
+                        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+                        rusqlite::params![
+                            "00022233300001",
+                            rusqlite::types::Value::Blob(vec![255]),
+                        ],
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+
+            let first = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(first["sync_error"], ACCOUNT_PROFILE_SYNC_ERROR);
+            let still_broken = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert_eq!(still_broken["sync_error"], ACCOUNT_PROFILE_SYNC_ERROR);
+            assert_eq!(still_broken["sync_changed"], false);
+
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute("DELETE FROM profiles WHERE tin = '00022233300001'", [])
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+            let repaired = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert!(repaired["sync_error"].is_null(), "{repaired}");
+            assert_eq!(repaired["sync_changed"], true);
+            with_database(|db| {
+                assert!(db.get_profile("00022233300000").unwrap().is_some());
+                assert!(db.get_profile("00022233300001").unwrap().is_none());
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// The epoch is checked again after the room lock is held, immediately
+    /// before sync writes: a session change in that gap leaves the room
+    /// untouched. This uses the real AccountTokens wiring, not the fixed-token
+    /// tests' epoch exemption.
+    #[test]
+    fn account_tins_rechecks_the_epoch_under_the_room_lock_before_sync_writes() {
+        use bir_core::mock_account::{MockAccount, MockOptions, TinState};
+        let _turn = crate::session::test_turn();
+        setup();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let mock = runtime
+            .block_on(MockAccount::start_with(
+                "127.0.0.1:0".parse().unwrap(),
+                MockOptions::default(),
+            ))
+            .unwrap();
+        let email = "filer@example.test";
+        mock.add_tin(email, "000-222-333-00000", TinState::Approved);
+        let access = mock.app_token(email);
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: mock.url(),
+            access_token: access,
+            refresh_token: "refresh-not-needed-while-access-is-valid".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-filer".into(),
+            email: Some(email.into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::session::begin_open(owner, 1, crate::session::OpenWhy::SignIn);
+        let submitter = Submitter::new(
+            bir_core::bir_submit::SubmitConfig::new(&mock.url()).unwrap(),
+            Box::new(bir_core::bir_submit::secrets::MemoryStore::default()),
+            std::sync::Arc::new(bir_core::account_session::AccountTokens),
+        );
+        TEST_ACCOUNT_SUBMITTER
+            .with(|slot| *slot.borrow_mut() = Some(std::sync::Arc::new(submitter)));
+        BEFORE_SYNC_WRITE.lock().unwrap().insert(
+            crate::session::snapshot().epoch,
+            Box::new(|| {
+                crate::session::reset_for_tests();
+            }),
+        );
+        let answer = call_verb("account_tins", vec![json!(0)]);
+        TEST_ACCOUNT_SUBMITTER.with(|slot| slot.borrow_mut().take());
+        crate::session::reset_for_tests();
+        bir_core::account_session::clear_stored();
+        assert_eq!(
+            answer,
+            Err("The signed-in account changed; try again.".to_owned())
+        );
+        with_database(|db| {
+            assert!(db.get_profile("00022233300000").unwrap().is_none());
+            Ok(())
+        })
+        .unwrap();
     }
 
     /// A list that is not complete says nothing about a TIN missing from it:
@@ -5309,7 +5639,7 @@ mod tests {
         ]});
         let list = AccountTins::parse(&body, 7);
         let local = [("123456788".to_owned(), "00001".to_owned())];
-        let shown = tin_status_list(&list, &local);
+        let shown = tin_status_list(&list, &local, false, None);
         assert_eq!(shown["complete"], false);
         let rows = shown["rows"].as_array().unwrap();
         assert_eq!(rows.len(), 1);
@@ -5319,7 +5649,7 @@ mod tests {
             &json!({"include":"all","profiles":body["profiles"].clone()}),
             7,
         );
-        let rows = tin_status_list(&complete, &local)["rows"].clone();
+        let rows = tin_status_list(&complete, &local, false, None)["rows"].clone();
         assert_eq!(rows[1]["state"], "not_activated");
         assert_eq!(rows[1]["fetched_at"], 7);
     }
@@ -5466,6 +5796,30 @@ mod tests {
             assert!(call_verb("activate_tin", vec![json!("123456788")]).is_err());
             assert_eq!(mock.tax_profile_posts(), 3);
         });
+    }
+
+    /// An account-synced profile whose type the server did not say cannot
+    /// activate: the placeholder type is not a fact the app may post.
+    #[test]
+    fn activate_tin_stays_closed_until_the_type_is_chosen() {
+        let _turn = crate::session::test_turn();
+        setup();
+        add_branch("00001");
+        let handle = database_handle().unwrap();
+        let db = bir_core::lock_timing::lock(&handle).unwrap();
+        db.conn_for_tests()
+            .execute(
+                "UPDATE taxpayers
+                 SET data_json = json_set(data_json, '$.taxpayer_type_confirmed', json('false'))
+                 WHERE tin_root = ?1",
+                [ROOT],
+            )
+            .unwrap();
+        drop(db);
+        assert_eq!(
+            call_verb("activate_tin", vec![json!("12345678800001")]),
+            Err("Choose this profile's taxpayer type before activating the TIN.".into())
+        );
     }
 
     /// The one road to `POST /api/tax-profiles`, outside tests, in the
