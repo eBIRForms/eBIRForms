@@ -329,6 +329,9 @@ pub struct ResolvedBranch {
     pub name: String,
     pub is_head_office: bool,
     pub facts: BTreeMap<BranchField, ResolvedField>,
+    /// The TIN's Buwiz address the account gives for this profile's row,
+    /// written by the account sync only; read-only on this device.
+    pub confirmation_email: Option<String>,
 }
 impl_pii_format!(ResolvedBranch, tin, tin_root, name, facts);
 

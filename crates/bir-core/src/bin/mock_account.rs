@@ -19,6 +19,9 @@ const USAGE: &str = "mock_account: local development accounts (no passwords, no 
   --ban EMAIL          that address's account is banned (repeatable)
   --practice EMAIL     that address's account is the app-store review practice account (repeatable)
   --seed-tin EMAIL TIN NAME  start with this invented TIN approved on EMAIL's account (repeatable)
+  --tin-mail off|staff|on    who the TIN's Buwiz address shows for (default off)
+  --staff EMAIL              that address's account holds a staff role (repeatable)
+  --share EMAIL ROOT BRANCH ROLE EMAIL  a live TIN share (owner root branch file|view grantee)
   --html               the email sign-in answers a challenge page (HTML), as a rule in front of a server can
   --html-429           the email sign-in answers the outer rate limit's HTML 429
   --busy-verify        the code check answers 503 busy (the server's waiting places are full)
@@ -88,6 +91,38 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
             }
             "--network-verifies" => {
                 options.verify_per_network = count(args.next(), "--network-verifies")?
+            }
+            "--tin-mail" => {
+                let raw = args.next().ok_or("--tin-mail needs off, staff or on")?;
+                options.tin_mail = match raw.as_str() {
+                    "off" => bir_core::mock_account::TinMail::Off,
+                    "staff" => bir_core::mock_account::TinMail::Staff,
+                    "on" => bir_core::mock_account::TinMail::On,
+                    other => return Err(format!("--tin-mail: unknown setting {other}")),
+                };
+            }
+            "--staff" => options
+                .staff
+                .push(args.next().ok_or("--staff needs an email")?),
+            "--share" => {
+                let owner = args
+                    .next()
+                    .ok_or("--share needs owner root branch role grantee")?;
+                let root = args
+                    .next()
+                    .ok_or("--share needs owner root branch role grantee")?;
+                let branch = args
+                    .next()
+                    .ok_or("--share needs owner root branch role grantee")?;
+                let role = args
+                    .next()
+                    .ok_or("--share needs owner root branch role grantee")?;
+                let grantee = args
+                    .next()
+                    .ok_or("--share needs owner root branch role grantee")?;
+                options
+                    .seed_shares
+                    .push((owner, root, branch, role, grantee));
             }
             "--state" => {
                 let dir = args.next().ok_or("--state needs a directory")?;

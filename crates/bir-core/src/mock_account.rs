@@ -108,6 +108,15 @@ pub struct MockOptions {
     /// `(email, TIN, registered name)` rows to seed as approved when the server starts. The two automatic
     /// test roots still exist; this is for a proof that needs real-looking invented profiles.
     pub seed_tins: Vec<(String, String, String)>,
+    /// Who the TIN's Buwiz address shows for (`TIN_MAIL`); judged for the
+    /// reading account each time a list is answered.
+    pub tin_mail: TinMail,
+    /// Addresses whose accounts hold a staff role (`tin_mail: staff` shows
+    /// the address to them only).
+    pub staff: Vec<String>,
+    /// `(owner email, TIN root, branch, role, grantee email)` shares live when
+    /// the server starts: a file grant and a view grant are the tests' fixtures.
+    pub seed_shares: Vec<(String, String, String, String, String)>,
     /// Where the account, grant and device state is kept across restarts
     /// (`state.json` inside). `None`: everything disappears on exit, the default.
     /// Test builds on loopback only; the binary refuses anything else.
@@ -138,6 +147,9 @@ impl Default for MockOptions {
             tax_profile_adds: PROFILE_ADDS_PER_SIGN_IN,
             account_origin: None,
             seed_tins: Vec::new(),
+            tin_mail: TinMail::Off,
+            staff: Vec::new(),
+            seed_shares: Vec::new(),
         }
     }
 }
@@ -164,6 +176,28 @@ pub enum TinState {
 struct User {
     id: String,
     email: String,
+}
+
+/// Who the TIN's Buwiz address shows for (`TIN_MAIL`): nobody, accounts with
+/// a staff role, or everyone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TinMail {
+    #[default]
+    Off,
+    Staff,
+    On,
+}
+
+/// A live TIN share (Ask to file answered, or staff-seeded) one account holds
+/// on another account's row: `file` or `view`.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Share {
+    owner_email: String,
+    root: String,
+    branch: String,
+    role: String,
+    grantee_email: String,
+    since: i64,
 }
 struct Device {
     install: Option<String>,
@@ -283,6 +317,8 @@ struct State {
     registered_sessions: std::collections::HashSet<String>,
     /// Every account's live TIN claims, oldest first.
     claims: Vec<Claim>,
+    /// Live TIN shares (`file`/`view`) a grantee holds on another account's row.
+    shares: Vec<Share>,
     /// Synthetic sharing-invite rows a test puts on an account, by account id.
     invite_rows: HashMap<String, Vec<Value>>,
     /// `GET` and `POST /api/tax-profiles` calls per sign-in (grant session), for their limits.
@@ -320,6 +356,8 @@ struct Snapshot {
     registered: Vec<RegisteredSnap>,
     registered_sessions: Vec<String>,
     claims: Vec<Claim>,
+    #[serde(default)]
+    shares: Vec<Share>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -406,6 +444,7 @@ fn snapshot(state: &State) -> Snapshot {
             .collect(),
         registered_sessions: state.registered_sessions.iter().cloned().collect(),
         claims: state.claims.clone(),
+        shares: state.shares.clone(),
     }
 }
 
@@ -460,6 +499,7 @@ fn restore(state: &mut State, snap: Snapshot) {
         .collect();
     state.registered_sessions = snap.registered_sessions.into_iter().collect();
     state.claims = snap.claims;
+    state.shares = snap.shares;
 }
 
 fn state_file(dir: &std::path::Path) -> std::path::PathBuf {
@@ -560,6 +600,17 @@ impl MockAccount {
         let seeded = initial.options.seed_tins.clone();
         for (email, tin, name) in seeded {
             upsert_claim(&mut initial, &email, &tin, &name, TinState::Approved);
+        }
+        let shares = initial.options.seed_shares.clone();
+        for (owner, root, branch, role, grantee) in shares {
+            initial.shares.push(Share {
+                owner_email: owner,
+                root: root.chars().filter(char::is_ascii_digit).collect(),
+                branch,
+                role,
+                grantee_email: grantee,
+                since: 1_700_000_000,
+            });
         }
         if let Some(dir) = &state_dir {
             save_state(dir, &initial);
@@ -688,6 +739,24 @@ impl MockAccount {
             .profile_read_failures = count;
     }
     /// Put one raw sharing-invite row on `email`'s account, including a malformed one a parser test needs.
+    /// Put a live TIN share on the mock: `role` is `file` or `view`, owner and
+    /// grantee by email, the TIN by root and branch. A test fixture for what
+    /// Ask to file answers with; the mock does not run the ask itself.
+    pub fn add_share(&self, owner: &str, root: &str, branch: &str, role: &str, grantee: &str) {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .shares
+            .push(Share {
+                owner_email: owner.to_owned(),
+                root: root.chars().filter(char::is_ascii_digit).collect(),
+                branch: branch.to_owned(),
+                role: role.to_owned(),
+                grantee_email: grantee.to_owned(),
+                since: 1_700_000_000,
+            });
+    }
+
     pub fn add_invite_row(&self, email: &str, row: Value) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let account = user(&mut state, &email.to_ascii_lowercase()).id;
@@ -1272,6 +1341,28 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
         ("POST", "/api/pin-reset/start") => pin_reset_start(r, state, &value),
         ("POST", "/api/pin-reset/verify") => pin_reset_verify(r, state, &value),
         ("POST", "/api/devices") => register_device(r, state, &value),
+        // Mock-only test support (loopback): flip `TIN_MAIL` mid-run. Production
+        // reads its setting where it is used; the mock needs a runner's hand.
+        ("POST", "/mock-settings") => {
+            let raw = value
+                .get("tin_mail")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let parsed = match raw {
+                "off" => Some(TinMail::Off),
+                "staff" => Some(TinMail::Staff),
+                "on" => Some(TinMail::On),
+                _ => None,
+            };
+            match parsed {
+                Some(tin_mail) => {
+                    state.options.tin_mail = tin_mail;
+                    println!("[mock-account] TIN_MAIL now {raw}");
+                    json_response(200, json!({"tin_mail": raw}))
+                }
+                None => api_error(400, "invalid_request", "tin_mail is off, staff or on"),
+            }
+        }
         ("GET", "/api/tax-profiles") => tax_profiles(r, state, &query),
         ("POST", "/api/tax-profiles") => add_tax_profile(r, state),
         ("GET", "/api/invites") => my_invites(r, state),
@@ -2138,6 +2229,45 @@ fn tax_profile_details_get(r: &Request, state: &State, id: &str) -> Response {
     )
 }
 
+/// The reading account's email from its user id.
+fn email_of(state: &State, account: &str) -> Option<String> {
+    state
+        .users
+        .values()
+        .find(|user| user.id == account)
+        .map(|user| user.email.clone())
+}
+
+/// Whether `TIN_MAIL` lets this reading account see any Buwiz address.
+fn tin_mail_sees(state: &State, reader_email: &str) -> bool {
+    match state.options.tin_mail {
+        TinMail::Off => false,
+        TinMail::On => true,
+        TinMail::Staff => state
+            .options
+            .staff
+            .iter()
+            .any(|staff| staff.eq_ignore_ascii_case(reader_email)),
+    }
+}
+
+/// The row's `confirmation_email`, by the rule the protocol finalises:
+/// `<root>@buwiz.com` when the row reads approved on its own review (paused
+/// or not), or through a live file grant while the owner's row is approved
+/// and not paused; never on a test TIN; `TIN_MAIL` is judged for the reading
+/// account. Every other row carries none.
+fn confirmation_email(
+    state: &State,
+    reader_email: &str,
+    root: &str,
+    approved: bool,
+) -> Option<Value> {
+    if !approved || TEST_ROOTS.contains(&root) || !tin_mail_sees(state, reader_email) {
+        return None;
+    }
+    Some(json!(format!("{root}@buwiz.com")))
+}
+
 /// `GET /api/tax-profiles`. `include=all` (also `all,pending`, as shipped apps ask): every live claim with `next`,
 /// those that send first, then paused ones, then the rest, oldest first, with `"include":"all"`. `include=pending`:
 /// the ones that send, then the open ones, each with `status`. No include: the ones that send. Every mode counts
@@ -2184,7 +2314,8 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
         let with_details = include.contains(&"details");
         let mut listed = mine;
         listed.sort_by_key(group);
-        let profiles: Vec<Value> = listed
+        let reader_email = email_of(state, &account).unwrap_or_default();
+        let mut profiles: Vec<Value> = listed
             .into_iter()
             .map(|claim| {
                 let owned_elsewhere = !matches!(claim.state, TinState::Approved | TinState::Paused)
@@ -2194,9 +2325,81 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
                             && other.branch == claim.branch
                             && matches!(other.state, TinState::Approved | TinState::Paused)
                     });
-                listed_row(claim, full, &origin, owned_elsewhere, with_details)
+                let mut row = listed_row(claim, full, &origin, owned_elsewhere, with_details);
+                if full {
+                    // Approved on its own review, paused or not.
+                    let approved = matches!(claim.state, TinState::Approved | TinState::Paused);
+                    if let Some(address) =
+                        confirmation_email(state, &reader_email, &claim.root, approved)
+                    {
+                        row["confirmation_email"] = address;
+                    }
+                }
+                row
             })
             .collect();
+        if full {
+            // Rows of other accounts this account holds a live share on. A
+            // file share on an owner's approved, unpaused row reads approved
+            // and carries the owner's Buwiz address; a view share never does.
+            let own: Vec<(String, String)> = state
+                .claims
+                .iter()
+                .filter(|claim| claim.account == account)
+                .map(|claim| (claim.root.clone(), claim.branch.clone()))
+                .collect();
+            for share in state.shares.clone() {
+                if !share.grantee_email.eq_ignore_ascii_case(&reader_email) {
+                    continue;
+                }
+                let owner_account = state
+                    .users
+                    .get(&share.owner_email.to_ascii_lowercase())
+                    .map(|user| user.id.clone());
+                let Some(owner_account) = owner_account else {
+                    continue;
+                };
+                if owner_account == account {
+                    continue;
+                }
+                let Some(claim) = state.claims.iter().find(|claim| {
+                    claim.account == owner_account
+                        && claim.root == share.root
+                        && claim.branch == share.branch
+                }) else {
+                    continue;
+                };
+                if own.contains(&(share.root.clone(), share.branch.clone())) {
+                    continue;
+                }
+                let owner_approved = matches!(claim.state, TinState::Approved);
+                let owner_approved_or_paused =
+                    matches!(claim.state, TinState::Approved | TinState::Paused);
+                let mut row = listed_row(claim, full, &origin, false, with_details);
+                row["shared"] = json!({"role": share.role, "since": share.since});
+                row["access_request"] = Value::Null;
+                let file_send = share.role == "file" && owner_approved;
+                row["can_send"] = json!(file_send);
+                if !owner_approved_or_paused {
+                    row["status"] = json!(match claim.state {
+                        TinState::Pending => "pending",
+                        TinState::Unverified => "unverified",
+                        TinState::NeedsFix { .. } => "needs_fix",
+                        _ => "paused",
+                    });
+                    row["next"] = json!("wait");
+                }
+                if let Some(address) = confirmation_email(
+                    state,
+                    &reader_email,
+                    &share.root,
+                    share.role == "file" && owner_approved,
+                ) {
+                    row["confirmation_email"] = address;
+                }
+                profiles.push(row);
+            }
+        }
         return json_response(200, json!({"include": "all", "profiles": profiles}));
     }
     let older = |claim: &Claim, status: Option<&str>| {
@@ -4667,6 +4870,132 @@ mod tests {
             }
         }
 
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn confirmation_email_follows_the_tin_mail_rule() {
+            let server = server(MockOptions {
+                tin_mail: TinMail::On,
+                seed_tins: vec![(
+                    EMAIL.into(),
+                    "000-222-333-00000".into(),
+                    "Alpha Services".into(),
+                )],
+                ..MockOptions::default()
+            })
+            .await;
+            let list = client(&server.url(), &server.app_token(EMAIL))
+                .account_tins(0)
+                .await
+                .unwrap();
+            let row = list.find(&key("00022233300000")).unwrap();
+            assert_eq!(
+                row.confirmation_email.as_deref(),
+                Some("000222333@buwiz.com")
+            );
+            // A test TIN never carries one.
+            let test_row = list.find(&key("00000000000000")).unwrap();
+            assert_eq!(test_row.confirmation_email, None);
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn confirmation_email_is_absent_while_tin_mail_is_off_and_staff_only_for_staff() {
+            let server = server(MockOptions {
+                staff: vec!["boss@example.test".into()],
+                seed_tins: vec![
+                    (
+                        EMAIL.into(),
+                        "000-222-333-00000".into(),
+                        "Alpha Services".into(),
+                    ),
+                    (
+                        "boss@example.test".into(),
+                        "000-222-333-00000".into(),
+                        "Alpha Services".into(),
+                    ),
+                ],
+                ..MockOptions::default()
+            })
+            .await;
+            // off: nobody sees it.
+            let list = client(&server.url(), &server.app_token(EMAIL))
+                .account_tins(0)
+                .await
+                .unwrap();
+            assert_eq!(
+                list.find(&key("00022233300000"))
+                    .unwrap()
+                    .confirmation_email,
+                None
+            );
+            // staff: the staff account sees it, the plain one does not.
+            let (status, _, _) = raw(
+                reqwest::Method::POST,
+                &format!("{}/mock-settings", server.url()),
+                "",
+                Some(json!({"tin_mail": "staff"})),
+            )
+            .await;
+            assert_eq!(status, 200);
+            let boss = client(&server.url(), &server.app_token("boss@example.test"))
+                .account_tins(0)
+                .await
+                .unwrap();
+            assert_eq!(
+                boss.find(&key("00022233300000"))
+                    .unwrap()
+                    .confirmation_email
+                    .as_deref(),
+                Some("000222333@buwiz.com")
+            );
+            let plain = client(&server.url(), &server.app_token(EMAIL))
+                .account_tins(0)
+                .await
+                .unwrap();
+            assert_eq!(
+                plain
+                    .find(&key("00022233300000"))
+                    .unwrap()
+                    .confirmation_email,
+                None
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn shares_carry_the_owners_address_only_on_a_live_file_grant_of_an_approved_row() {
+            let owner = "owner@example.test";
+            let server = server(MockOptions {
+                tin_mail: TinMail::On,
+                seed_tins: vec![
+                    (
+                        owner.into(),
+                        "000-222-333-00000".into(),
+                        "Alpha Services".into(),
+                    ),
+                    (
+                        owner.into(),
+                        "000-444-555-00000".into(),
+                        "Bravo Consulting".into(),
+                    ),
+                ],
+                ..MockOptions::default()
+            })
+            .await;
+            server.add_share(owner, "000222333", "00000", "file", EMAIL);
+            server.add_share(owner, "000444555", "00000", "view", EMAIL);
+            let list = client(&server.url(), &server.app_token(EMAIL))
+                .account_tins(0)
+                .await
+                .unwrap();
+            let file_row = list.find(&key("00022233300000")).unwrap();
+            assert_eq!(
+                file_row.confirmation_email.as_deref(),
+                Some("000222333@buwiz.com")
+            );
+            assert!(file_row.shared.is_some());
+            assert!(file_row.can_send);
+            let view_row = list.find(&key("00044455500000")).unwrap();
+            assert_eq!(view_row.confirmation_email, None);
+            assert!(!view_row.can_send);
+        }
         /// A start-up seed lands as an approved row with its own registered
         /// name, beside the two automatic test roots.
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -569,7 +569,7 @@ impl Form2000Draft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             other_party: Form2000OtherParty::Unanswered,
             other_party_name: String::new(),

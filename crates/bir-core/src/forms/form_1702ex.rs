@@ -575,7 +575,7 @@ impl Form1702ExDraft {
                 .map(|d| d.format("%m/%d/%Y").to_string())
                 .unwrap_or_default(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             deduction: Form1702ExDeduction::Unanswered,
             legal_basis: String::new(),
             promotion_agency: String::new(),

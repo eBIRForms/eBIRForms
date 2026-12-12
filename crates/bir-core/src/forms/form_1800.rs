@@ -257,7 +257,7 @@ impl Form1800Draft {
             residence_address: profile.registered_address.clone(),
             residence_zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             donees: Vec::new(),
             tax_relief: None,

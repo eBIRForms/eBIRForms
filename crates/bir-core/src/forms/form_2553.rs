@@ -276,7 +276,7 @@ impl Form2553Draft {
             contact_number: profile.phone.clone(),
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_treaty: Form2553TaxTreaty::No,
             schedule: Vec::new(),
             total_tax_due: 0.0,

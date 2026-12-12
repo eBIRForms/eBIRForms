@@ -557,7 +557,7 @@ impl Form2550MDraft {
             contact_number: profile.phone.clone(),
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_relief: Form2550MTaxRelief::No,
             sales_schedule: Vec::new(),
             vatable_sales_private: 0.0,

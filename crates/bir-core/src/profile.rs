@@ -481,6 +481,12 @@ pub struct TaxpayerProfile {
     pub zip_code: String,
     pub phone: String,
     pub email: String,
+    /// The TIN's Buwiz address the account has given for this profile's row
+    /// (`<root>@buwiz.com`): the BIR's confirmations arrive there. Written only
+    /// by the account sync, never edited on this device, never part of the
+    /// profile's own email; `None` while the account carries none for the row.
+    #[serde(default)]
+    pub confirmation_email: Option<String>,
     pub default_form_type: String,
     #[serde(default)]
     pub taxpayer_type: TaxpayerType,
@@ -664,6 +670,17 @@ impl std::fmt::Debug for TaxpayerProfile {
 }
 
 impl TaxpayerProfile {
+    /// The confirmation email a return carries: the TIN's Buwiz address while
+    /// the account gives one for this profile's row, else the profile's own
+    /// email. The one decision every form writer shares.
+    pub fn confirmation_email(&self) -> &str {
+        self.confirmation_email
+            .as_deref()
+            .map(str::trim)
+            .filter(|address| !address.is_empty())
+            .unwrap_or(self.email.trim())
+    }
+
     pub fn forms_set_for_year(&self, year: u16) -> Option<&crate::forms::PerYearFormsSet> {
         self.per_year_forms.get(&year)
     }

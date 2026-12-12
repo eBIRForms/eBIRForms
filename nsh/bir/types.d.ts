@@ -339,6 +339,8 @@ export interface Branch {
     code: string;
     name: string;
     is_head_office: boolean;
+    /** The TIN's Buwiz address the account gives for this branch's row: the BIR's confirmations arrive there. Read-only; null while the account carries none. */
+    confirmation_email: string | null;
     facts: BranchFacts;
     inherited: BranchFieldName[];
 }

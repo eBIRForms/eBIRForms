@@ -403,6 +403,13 @@ fn resolve_branch(row: &BranchRow, head: Option<&BranchRow>) -> ResolvedBranch {
             &row.settings.inherited,
             head_facts.as_ref(),
         ),
+        confirmation_email: row
+            .data
+            .get("confirmation_email")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|address| !address.is_empty())
+            .map(str::to_owned),
     }
 }
 

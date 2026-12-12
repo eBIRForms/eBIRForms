@@ -517,7 +517,7 @@ impl Form1606Draft {
             total_penalties: 0.0,
             total_amount_due: 0.0,
             overremittance: Form1606Overremittance::None,
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             lifecycle: SubmissionLifecycle::default(),
         };
         draft.recompute();

@@ -563,7 +563,7 @@ impl Form2551QDraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             schedule_1: vec![Schedule1Row::default_pt010()],
             total_tax_due: 0.0,
             creditable_tax_withheld: 0.0,
@@ -788,7 +788,7 @@ impl Form2551QDraft {
                 && (self.zip_code == profile.zip_code || self.edited_on_return("/zip_code"))
                 && (self.contact_number == profile.phone
                     || self.edited_on_return("/contact_number"))
-                && (self.email == profile.email || self.edited_on_return("/email"));
+                && (self.email == profile.confirmation_email() || self.edited_on_return("/email"));
             self.profile_snapshot_stale = !snapshot_matches;
             self.profile_snapshot_stale_reason = (!snapshot_matches).then(|| {
                 "The taxpayer profile changed after this return was reviewed. Revert or amend the return to review refreshed profile values before filing."
@@ -813,7 +813,7 @@ impl Form2551QDraft {
             ("/registered_address", &profile.registered_address),
             ("/zip_code", &profile.zip_code),
             ("/contact_number", &profile.phone),
-            ("/email", &profile.email),
+            ("/email", &profile.confirmation_email().to_owned()),
         ] {
             if self.edited_on_return(path) {
                 continue;
@@ -2660,6 +2660,7 @@ mod tests {
 
     fn test_profile() -> TaxpayerProfile {
         TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Test Taxpayer".into(),
             tin: Tin {

@@ -317,7 +317,7 @@ impl Form0619FDraft {
             registered_address_2: String::new(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             item_13_interest_final_tax_withheld: 0.0,
             item_14_other_final_tax_withheld: 0.0,
             item_15_total: 0.0,

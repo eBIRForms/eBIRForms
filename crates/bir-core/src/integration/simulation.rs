@@ -103,6 +103,7 @@ mod tests {
 
     fn mock_profile(is_vat: bool) -> TaxpayerProfile {
         TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Mock".into(),
             tin: Tin {

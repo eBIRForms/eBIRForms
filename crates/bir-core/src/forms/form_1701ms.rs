@@ -1142,7 +1142,7 @@ impl Form1701MsDraft {
             filing: Form1701MsFiling::Unanswered,
             rdo_code: profile.rdo_code.clone(),
             taxpayer_name: profile.full_name.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             contact_number: profile.phone.clone(),
             spouse_info: Form1701MsSpouseInfo::default(),
             taxpayer: Form1701MsColumn::default(),

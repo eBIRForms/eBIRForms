@@ -237,7 +237,7 @@ impl Form1603QDraft {
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
             category: None,
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_relief: None,
             monetary_value: [0.0; 2],
             grossed_up_value: [0.0; 2],

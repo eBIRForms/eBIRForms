@@ -229,7 +229,7 @@ impl Form1604fDraft {
             agent_category: Form1604fAgentCategory::Unspecified,
             top_withholding_agent: false,
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             tax_relief: false,
             tax_relief_details: String::new(),
