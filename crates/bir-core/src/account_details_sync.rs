@@ -320,6 +320,10 @@ pub fn merge_one_row_with_type_base(
     }
     if write_needed {
         outbox_upsert(conn, tin, &outcome.values, version)?;
+    } else {
+        // Nothing needs to go up: a row still queued for this TIN is stale —
+        // what it carried either just converged or can never be written.
+        crate::account_details::outbox_drop(conn, tin)?;
     }
     Ok(write_needed)
 }
