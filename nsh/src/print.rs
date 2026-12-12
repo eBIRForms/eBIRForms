@@ -1233,7 +1233,7 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
 /// The forms the preview window's canvases draw: BIR Form 2551Q, until another form's port lands (one
 /// form at a time: docs/nsh-html-forms.md). The window draws on canvases exactly the documents that
 /// come with sheets, and `sheet_document_for` is the one gate: the form, then the document.
-const CANVAS_FORMS: &[&str] = &["2551Q"];
+const CANVAS_FORMS: &[&str] = &["2551Q", "2200A"];
 
 /// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
 /// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
