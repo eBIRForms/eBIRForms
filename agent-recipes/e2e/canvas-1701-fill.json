@@ -1,0 +1,216 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1701-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "wait-amend",
+   "op": "wait_until",
+   "target": "fp-frm1701:rdoPg1I2AmendedYes",
+   "timeout_ms": 6000,
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-amend",
+   "op": "click",
+   "target": "fp-frm1701:rdoPg1I2AmendedYes",
+   "needs": [
+    "wait-amend"
+   ]
+  },
+  {
+   "id": "nav-p1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "set-amend"
+   ]
+  },
+  {
+   "id": "wait-p1",
+   "op": "wait_until",
+   "target": "fp-frm1701:rdoPg1I6TaxpayerTypeS",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p1"
+   ]
+  },
+  {
+   "id": "scroll-p1",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 900,
+   "needs": [
+    "wait-p1"
+   ]
+  },
+  {
+   "id": "set-grad",
+   "op": "click",
+   "target": "fp-frm1701:rdoPg1I21TaxRateG",
+   "needs": [
+    "scroll-p1"
+   ]
+  },
+  {
+   "id": "set-itemized",
+   "op": "click",
+   "target": "fp-frm1701:rdoPg1I21AMethodDeductionI",
+   "needs": [
+    "set-grad"
+   ]
+  },
+  {
+   "id": "nav-p7",
+   "op": "click",
+   "target": "fp-nav-7",
+   "needs": [
+    "set-itemized"
+   ]
+  },
+  {
+   "id": "wait-sales",
+   "op": "wait_until",
+   "target": "fp-frm1701:txtPg2IShed3_8A",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p7"
+   ]
+  },
+  {
+   "id": "set-sales",
+   "op": "type",
+   "target": "fp-frm1701:txtPg2IShed3_8A",
+   "text": "2500000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-sales"
+   ]
+  },
+  {
+   "id": "blur-sales",
+   "op": "key",
+   "target": "fp-frm1701:txtPg2IShed3_8A",
+   "key": "Tab",
+   "needs": [
+    "set-sales"
+   ]
+  },
+  {
+   "id": "set-cost",
+   "op": "type",
+   "target": "fp-frm1701:txtPg2IShed3_11A",
+   "text": "1000000",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-sales"
+   ]
+  },
+  {
+   "id": "blur-cost",
+   "op": "key",
+   "target": "fp-frm1701:txtPg2IShed3_11A",
+   "key": "Tab",
+   "needs": [
+    "set-cost"
+   ]
+  },
+  {
+   "id": "nav-p9",
+   "op": "click",
+   "target": "fp-nav-9",
+   "needs": [
+    "blur-cost"
+   ]
+  },
+  {
+   "id": "wait-s4-top",
+   "op": "wait_until",
+   "target": "fp-frm1701:txtPg3IShed4_1A",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p9"
+   ]
+  },
+  {
+   "id": "scroll-p9",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 2200,
+   "needs": [
+    "wait-s4-top"
+   ]
+  },
+  {
+   "id": "wait-17d",
+   "op": "wait_until",
+   "target": "fp-frm1701:txtPg3IShed4_17dDesc",
+   "timeout_ms": 6000,
+   "needs": [
+    "scroll-p9"
+   ]
+  },
+  {
+   "id": "set-17d-desc",
+   "op": "type",
+   "target": "fp-frm1701:txtPg3IShed4_17dDesc",
+   "text": "WAREHOUSE MAINTENANCE SERVICES",
+   "key_delay_ms": 15,
+   "needs": [
+    "wait-17d"
+   ]
+  },
+  {
+   "id": "blur-17d-desc",
+   "op": "key",
+   "target": "fp-frm1701:txtPg3IShed4_17dDesc",
+   "key": "Tab",
+   "needs": [
+    "set-17d-desc"
+   ]
+  },
+  {
+   "id": "set-17d-amt",
+   "op": "type",
+   "target": "fp-frm1701:txtPg3IShed4_17dA",
+   "text": "150000",
+   "key_delay_ms": 25,
+   "needs": [
+    "blur-17d-desc"
+   ]
+  },
+  {
+   "id": "blur-17d-amt",
+   "op": "key",
+   "target": "fp-frm1701:txtPg3IShed4_17dA",
+   "key": "Tab",
+   "needs": [
+    "set-17d-amt"
+   ]
+  },
+  {
+   "id": "nav-p0",
+   "op": "click",
+   "target": "fp-nav-0",
+   "needs": [
+    "blur-17d-amt"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "nav-p0"
+   ]
+  }
+ ]
+}

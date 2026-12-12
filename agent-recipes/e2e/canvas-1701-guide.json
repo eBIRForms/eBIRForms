@@ -1,0 +1,203 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1701-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -4500
+  },
+  {
+   "id": "fit-first",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "fit-first"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-amend",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 397,
+    "y": 141
+   },
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "lit-amend",
+   "op": "wait_until",
+   "target": "fp-highlight-0:1",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-amend"
+   ]
+  },
+  {
+   "id": "shot-guide-amend",
+   "op": "screenshot",
+   "path": "guide-amend.png",
+   "screenshot": true,
+   "needs": [
+    "lit-amend"
+   ]
+  },
+  {
+   "id": "press-short",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 682,
+    "y": 141
+   },
+   "needs": [
+    "shot-guide-amend"
+   ]
+  },
+  {
+   "id": "lit-short",
+   "op": "wait_until",
+   "target": "fp-highlight-0:2",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-short"
+   ]
+  },
+  {
+   "id": "shot-guide-short",
+   "op": "screenshot",
+   "path": "guide-short.png",
+   "screenshot": true,
+   "needs": [
+    "lit-short"
+   ]
+  },
+  {
+   "id": "press-type",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 178,
+    "y": 200
+   },
+   "needs": [
+    "shot-guide-short"
+   ]
+  },
+  {
+   "id": "lit-type",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm1701:rdoPg1I6TaxpayerTypeS",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-type"
+   ]
+  },
+  {
+   "id": "shot-guide-type",
+   "op": "screenshot",
+   "path": "guide-type.png",
+   "screenshot": true,
+   "needs": [
+    "lit-type"
+   ]
+  },
+  {
+   "id": "press-year",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 221,
+    "y": 143
+   },
+   "needs": [
+    "shot-guide-type"
+   ]
+  },
+  {
+   "id": "lit-year",
+   "op": "wait_until",
+   "target": "fp-highlight-0:0",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-year"
+   ]
+  },
+  {
+   "id": "shot-guide-year",
+   "op": "screenshot",
+   "path": "guide-year.png",
+   "screenshot": true,
+   "needs": [
+    "lit-year"
+   ]
+  },
+  {
+   "id": "press-p1-taxdue",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 502,
+    "y": 566
+   },
+   "needs": [
+    "shot-guide-year"
+   ]
+  },
+  {
+   "id": "lit-p1-taxdue",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm1701:txtPg1I22ATaxDue",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-p1-taxdue"
+   ]
+  },
+  {
+   "id": "shot-guide-taxdue",
+   "op": "screenshot",
+   "path": "guide-p1-taxdue.png",
+   "screenshot": true,
+   "needs": [
+    "lit-p1-taxdue"
+   ]
+  }
+ ]
+}
