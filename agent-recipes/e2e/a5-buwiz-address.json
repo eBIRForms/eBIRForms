@@ -33,6 +33,15 @@
    "name": "tax-year",
    "file": "tax-year.wants",
    "required": true,
+   "accounts": "mock",
+   "phone": "tax-year-narrow.wants",
+   "linux": "tax-year-narrow.wants"
+  },
+  {
+   "name": "profile-facts",
+   "file": "a5-profile-facts.wants",
+   "plane": "data",
+   "required": true,
    "accounts": "mock"
   },
   {

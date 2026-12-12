@@ -104,11 +104,11 @@
    "timeout_ms": 10000
   },
   {
-   "id": "email-snapshot-note",
+   "id": "email-own",
    "op": "assert",
    "target": "fp-txtEmail#occurrence-1",
    "screenshot": true,
-   "value": "000222333@buwiz.com"
+   "name": "Email: filer@example.test, from tax profile"
   },
   {
    "id": "q-check",
