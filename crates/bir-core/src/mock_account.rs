@@ -105,6 +105,9 @@ pub struct MockOptions {
     pub tax_profile_adds: usize,
     /// The account site the rows' `action` links point at; `None`: this mock's own address.
     pub account_origin: Option<String>,
+    /// `(email, TIN, registered name)` rows to seed as approved when the server starts. The two automatic
+    /// test roots still exist; this is for a proof that needs real-looking invented profiles.
+    pub seed_tins: Vec<(String, String, String)>,
     /// Where the account, grant and device state is kept across restarts
     /// (`state.json` inside). `None`: everything disappears on exit, the default.
     /// Test builds on loopback only; the binary refuses anything else.
@@ -134,6 +137,7 @@ impl Default for MockOptions {
             tax_profile_reads: PROFILE_READS_PER_SIGN_IN,
             tax_profile_adds: PROFILE_ADDS_PER_SIGN_IN,
             account_origin: None,
+            seed_tins: Vec::new(),
         }
     }
 }
@@ -483,6 +487,37 @@ fn load_state(dir: &std::path::Path) -> Option<Snapshot> {
     serde_json::from_slice(&bytes).ok()
 }
 
+/// Put one claim on an account, replacing the same root and branch. The
+/// server's add route and a start-up seed share exactly this write.
+fn upsert_claim(
+    state: &mut State,
+    email: &str,
+    tin: &str,
+    name: &str,
+    state_of_tin: TinState,
+) -> String {
+    let (root, branch) = parse_combined_tin(tin).expect("a TIN of 9, 12 or 14 digits");
+    let account = user(state, &email.to_ascii_lowercase()).id;
+    state.claims.retain(|claim| {
+        !(claim.account == account && claim.root == root && claim.branch == branch)
+    });
+    let id = token();
+    let active = matches!(state_of_tin, TinState::Approved | TinState::Paused);
+    state.claims.push(Claim {
+        id: id.clone(),
+        account,
+        kind: "personal".into(),
+        root,
+        branch,
+        registered_name: name.to_owned(),
+        state: state_of_tin,
+        activated_at: active.then(unix_now),
+        documents: Vec::new(),
+        fix_changed: false,
+    });
+    id
+}
+
 /// A running account server. Dropping it closes the listener.
 pub struct MockAccount {
     addr: SocketAddr,
@@ -521,6 +556,13 @@ impl MockAccount {
             } else {
                 std::fs::create_dir_all(dir).ok();
             }
+        }
+        let seeded = initial.options.seed_tins.clone();
+        for (email, tin, name) in seeded {
+            upsert_claim(&mut initial, &email, &tin, &name, TinState::Approved);
+        }
+        if let Some(dir) = &state_dir {
+            save_state(dir, &initial);
         }
         let state = Arc::new(Mutex::new(initial));
         let shared = state.clone();
@@ -635,27 +677,8 @@ impl MockAccount {
     /// Put `tin` (9, 12 or 14 digits, dashes allowed) on `email`'s account in `state`, as staff or the site would; a
     /// test TIN root too. Its claim id. Panics on a TIN of another shape: a test's mistake.
     pub fn add_tin(&self, email: &str, tin: &str, state_of_tin: TinState) -> String {
-        let (root, branch) = parse_combined_tin(tin).expect("a TIN of 9, 12 or 14 digits");
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let account = user(&mut state, &email.to_ascii_lowercase()).id;
-        state.claims.retain(|claim| {
-            !(claim.account == account && claim.root == root && claim.branch == branch)
-        });
-        let id = token();
-        let active = matches!(state_of_tin, TinState::Approved | TinState::Paused);
-        state.claims.push(Claim {
-            id: id.clone(),
-            account,
-            kind: "personal".into(),
-            root,
-            branch,
-            registered_name: "SYNTHETIC TAXPAYER".into(),
-            state: state_of_tin,
-            activated_at: active.then(unix_now),
-            documents: Vec::new(),
-            fix_changed: false,
-        });
-        id
+        upsert_claim(&mut state, email, tin, "SYNTHETIC TAXPAYER", state_of_tin)
     }
     /// Make the next `count` tax-profile list reads fail as a busy server.
     pub fn fail_tax_profile_reads(&self, count: usize) {
@@ -987,6 +1010,13 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
         })
         .and_then(|s| state.sessions.get(s))
         .cloned();
+    if r.method == "GET"
+        && let Some(id) = path
+            .strip_prefix("/api/tax-profiles/")
+            .and_then(|rest| rest.strip_suffix("/details"))
+    {
+        return tax_profile_details_get(r, state, id);
+    }
     match (r.method.as_str(), path) {
         ("POST", "/auth/device/start") => {
             if get("client_id") != "buwiz-desktop" {
@@ -1962,7 +1992,13 @@ fn account_origin(r: &Request, state: &State) -> String {
 /// One claim as `include=all` lists it (the server's `listed_json`): `next` from the same standing as `status`, so
 /// `next == "fix"` exactly when the BIR app's row has an `action` and `next == "send"` exactly when `can_send`. Only
 /// the BIR app (`full`) sees the TIN, the filing permissions, the links and the note.
-fn listed_row(claim: &Claim, full: bool, origin: &str) -> Value {
+fn listed_row(
+    claim: &Claim,
+    full: bool,
+    origin: &str,
+    owned_elsewhere: bool,
+    with_details: bool,
+) -> Value {
     let (status, can_send, next, message) = match &claim.state {
         TinState::Approved => (
             "approved",
@@ -2044,7 +2080,62 @@ fn listed_row(claim: &Claim, full: bool, origin: &str) -> Value {
         row["reason_codes"] = json!(reasons.iter().map(|(code, _)| code).collect::<Vec<_>>());
         row["note"] = json!(note.as_deref().filter(|_| full));
     }
+    if full {
+        // D29: the mock has no grants or Ask-to-file writes yet, so a row
+        // without sharing reads as no ask and no live share. Ownership across
+        // the seeded accounts is real because sync proof depends on it.
+        row["owned_elsewhere"] = json!(owned_elsewhere);
+        row["access_request"] = Value::Null;
+        row["shared"] = Value::Null;
+        if with_details {
+            // D25: before the first details write the version is 0, the time is
+            // null, and details carries the row's names read-only.
+            row["details"] = json!({
+                "registered_name": claim.registered_name,
+                "trade_name": ""
+            });
+            row["details_version"] = json!(0);
+            row["details_updated_at"] = Value::Null;
+        }
+    }
     row
+}
+
+/// `GET /api/tax-profiles/{id}/details` before the first details write:
+/// version 0, no write time, and the row's names read-only (D25). `{id}` is
+/// the caller's own row, never a TIN; another account's id is the same 404 as
+/// one that does not exist (D2/D9). Details writes are S2's later surface;
+/// this mock's sync-facing read carrier already has the same shape.
+fn tax_profile_details_get(r: &Request, state: &State, id: &str) -> Response {
+    let (_, account, scope) = match api_bearer(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    if scope != SCOPE_APP {
+        return api_error(
+            403,
+            "insufficient_scope",
+            "The Buwiz app's sign-in is required.",
+        );
+    }
+    let Some(claim) = state
+        .claims
+        .iter()
+        .find(|claim| claim.account == account && claim.id == id)
+    else {
+        return api_error(404, "not_found", "No such tax profile.");
+    };
+    json_response(
+        200,
+        json!({
+            "version": 0,
+            "updated_at": Value::Null,
+            "details": {
+                "registered_name": claim.registered_name,
+                "trade_name": ""
+            }
+        }),
+    )
 }
 
 /// `GET /api/tax-profiles`. `include=all` (also `all,pending`, as shipped apps ask): every live claim with `next`,
@@ -2090,11 +2181,21 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
         _ => 2,
     };
     if include.contains(&"all") {
+        let with_details = include.contains(&"details");
         let mut listed = mine;
         listed.sort_by_key(group);
         let profiles: Vec<Value> = listed
             .into_iter()
-            .map(|claim| listed_row(claim, full, &origin))
+            .map(|claim| {
+                let owned_elsewhere = !matches!(claim.state, TinState::Approved | TinState::Paused)
+                    && state.claims.iter().any(|other| {
+                        other.account != claim.account
+                            && other.root == claim.root
+                            && other.branch == claim.branch
+                            && matches!(other.state, TinState::Approved | TinState::Paused)
+                    });
+                listed_row(claim, full, &origin, owned_elsewhere, with_details)
+            })
             .collect();
         return json_response(200, json!({"include": "all", "profiles": profiles}));
     }
@@ -2273,7 +2374,7 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
         fix_changed: false,
     };
     let origin = account_origin(r, state);
-    let profile = listed_row(&claim, true, &origin);
+    let profile = listed_row(&claim, true, &origin, false, false);
     state.claims.push(claim);
     json_response(201, json!({"profile": profile}))
 }
@@ -2384,7 +2485,7 @@ fn verification_json(claim: &Claim) -> Value {
 }
 
 fn profile_answer(r: &Request, state: &State, claim: &Claim) -> Value {
-    let mut row = listed_row(claim, true, &account_origin(r, state));
+    let mut row = listed_row(claim, true, &account_origin(r, state), false, false);
     row["verification"] = verification_json(claim);
     row
 }
@@ -4564,6 +4665,92 @@ mod tests {
                 let rows = body["profiles"].as_array().unwrap();
                 assert!(!rows.is_empty() && rows.iter().all(|row| row.get("next").is_none()));
             }
+        }
+
+        /// A start-up seed lands as an approved row with its own registered
+        /// name, beside the two automatic test roots.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn seed_tins_start_approved_with_their_names() {
+            let server = server(MockOptions {
+                seed_tins: vec![
+                    (
+                        EMAIL.into(),
+                        "000-222-333-00000".into(),
+                        "Alpha Services".into(),
+                    ),
+                    (
+                        EMAIL.into(),
+                        "000-444-555-00000".into(),
+                        "Bravo Consulting".into(),
+                    ),
+                ],
+                ..MockOptions::default()
+            })
+            .await;
+            let list = client(&server.url(), &server.app_token(EMAIL))
+                .account_tins(0)
+                .await
+                .unwrap();
+            for (tin, name) in [
+                ("00022233300000", "Alpha Services"),
+                ("00044455500000", "Bravo Consulting"),
+            ] {
+                let row = list.find(&key(tin)).unwrap();
+                assert_eq!(row.registered_name, name);
+                assert_eq!(row.status, bir_submit::TinStatus::Approved);
+            }
+        }
+
+        /// D29/D25's list carrier: `include=all,details` answers the sharing fields
+        /// and the details carrier, and ownership in another seeded account is true.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn include_all_details_carries_d29_and_the_details_fields() {
+            let server = server(MockOptions::default()).await;
+            server.add_tin(EMAIL, "000-123-453-00000", TinState::Unverified);
+            server.add_tin(
+                "owner-two@example.test",
+                "000-123-453-00000",
+                TinState::Approved,
+            );
+            let token = server.app_token(EMAIL);
+            let url = format!("{}/api/tax-profiles?include=all,details", server.url());
+            let (status, _, body) = raw(reqwest::Method::GET, &url, &token, None).await;
+            assert_eq!(status, 200);
+            let row = body["profiles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["tin"] == "000-123-453-00000")
+                .unwrap();
+            assert_eq!(row["owned_elsewhere"], true);
+            assert!(row["access_request"].is_null());
+            assert!(row["shared"].is_null());
+            assert_eq!(row["details"]["registered_name"], "SYNTHETIC TAXPAYER");
+            assert_eq!(row["details"]["trade_name"], "");
+            assert_eq!(row["details_version"], 0);
+            assert!(row["details_updated_at"].is_null());
+
+            let details_url = format!(
+                "{}/api/tax-profiles/{}/details",
+                server.url(),
+                row["id"].as_str().unwrap()
+            );
+            let (status, _, details) = raw(reqwest::Method::GET, &details_url, &token, None).await;
+            assert_eq!(status, 200, "{details}");
+            assert_eq!(details["version"], 0);
+            assert!(details["updated_at"].is_null());
+            assert_eq!(details["details"]["registered_name"], "SYNTHETIC TAXPAYER");
+            let other = server.app_token("owner-two@example.test");
+            let (status, _, refusal) = raw(reqwest::Method::GET, &details_url, &other, None).await;
+            assert_eq!(status, 404, "{refusal}");
+            assert_eq!(refusal["error"]["code"], "not_found");
+
+            let list = client(&server.url(), &token).account_tins(0).await.unwrap();
+            let row = list.find(&key("00012345300000")).unwrap();
+            assert!(row.owned_elsewhere);
+            assert!(row.access_request.is_none());
+            assert!(row.shared.is_none());
+            assert_eq!(row.details_version, Some(0));
         }
 
         /// Past the read limit the mock answers `429 rate_limited` with `Retry-After`; the client keeps its list and
