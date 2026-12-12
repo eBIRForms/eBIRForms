@@ -2,6 +2,13 @@ driver: gpui-agent-cli 0.5.0
 
 # BIR Form 2200C Native Canvas Proof (PR #1201)
 
+## Splittable-box check (`#1202`)
+
+Merges `#1202` (`origin/feat/canvas-field-lines`). BIR Form 2200-C has no editable splittable plain-text box ≥ 15.55pt:
+- Attorney's Roll No. / Tax Agent Accreditation No. (`frm2200C:txtPg1Pt4TaxAcredNo`, `p1c92`, `159.3 × 19.0pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (filed blank), so it never holds a multi-line value.
+- Date of Issue (`frm2200C:txtPg1Pt4DateOfIssue`, `p1c94`, `86.9 × 19.0pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (filed blank), so it never holds a multi-line value.
+- Date of Expiry (`frm2200C:txtPg1Pt4DateOfExpiry`, `p1c96`, `86.8 × 19.0pt`): `"kind": "hidden"` in `forms/schema-overrides.json` (filed blank), so it never holds a multi-line value.
+
 ## Summary
 
 - Form: BIR Form 2200C (`2200c-2018`, 2 printed pages)
