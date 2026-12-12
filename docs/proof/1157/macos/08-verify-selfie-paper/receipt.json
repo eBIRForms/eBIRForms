@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-data-paper-selfie",
+  "fingerprint": "fnv1a64:5487b7a22479c45a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "paper-selfie",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 40,
+      "result": {
+        "queued": true
+      }
+    }
+  ],
+  "elapsed_ms": 40
+}
