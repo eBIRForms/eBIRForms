@@ -570,15 +570,36 @@ mod tests {
         let report =
             validate_v1(&ValidateV1Options::new(landed_repo_root())).expect("audit v1 corpus");
 
+        // Hand-authored documents outside the official eBIRForms package that still
+        // validate against `rules/schema/` (each adds +1 to total JSON, legacy JSON,
+        // and schema-validated document counts without changing the 43-form official baseline).
+        const HAND_AUTHORED_RULES_DOCUMENTS: &[&str] = &["forms/2307-v2018/fields.json"];
+        let rules_root = landed_repo_root().join("rules");
+        for relative in HAND_AUTHORED_RULES_DOCUMENTS {
+            assert!(
+                rules_root.join(relative).is_file(),
+                "listed hand-authored rules document is missing: rules/{relative}"
+            );
+        }
+        let hand_authored = HAND_AUTHORED_RULES_DOCUMENTS.len();
+
         assert_eq!(report.forms_audited, 43, "forms");
-        assert_eq!(report.total_json_files, 659, "total JSON files");
-        assert_eq!(report.json_files, 520, "legacy JSON files");
+        assert_eq!(
+            report.total_json_files,
+            659 + hand_authored,
+            "total JSON files"
+        );
+        assert_eq!(report.json_files, 520 + hand_authored, "legacy JSON files");
         assert_eq!(report.v2_json_files, 139, "v2 JSON files");
         assert_eq!(report.fields, 9_592, "fields");
         assert_eq!(report.validations, 2_007, "validations");
         assert_eq!(report.calculations, 623, "calculations");
         assert_eq!(report.negative_fixtures, 1_354, "negative fixtures");
-        assert_eq!(report.schema_documents, 216, "schema documents");
+        assert_eq!(
+            report.schema_documents,
+            216 + hand_authored,
+            "schema documents"
+        );
         assert_eq!(report.structural_audit, "pass");
         assert_eq!(report.json_schema_validation, "pass");
         assert_eq!(report.form_results.len(), report.forms_audited);
