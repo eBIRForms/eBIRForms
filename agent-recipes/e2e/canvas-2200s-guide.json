@@ -1,0 +1,98 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2200s-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -1150,
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "settle-top",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "press-year",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 317,
+    "y": 152
+   },
+   "needs": [
+    "settle-top"
+   ]
+  },
+  {
+   "id": "lit-year",
+   "op": "wait_until",
+   "target": "fp-highlight-0:0",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-year"
+   ]
+  },
+  {
+   "id": "press-tin",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 288,
+    "y": 188
+   },
+   "needs": [
+    "lit-year"
+   ]
+  },
+  {
+   "id": "lit-tin",
+   "op": "wait_until",
+   "target": "fp-highlight-1:0",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-tin"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "lit-tin"
+   ]
+  }
+ ]
+}

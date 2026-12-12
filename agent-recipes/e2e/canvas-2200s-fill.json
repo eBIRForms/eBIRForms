@@ -1,0 +1,103 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2200s-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "go-part2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "part2-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200S:chkPymntManner_1",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part2"
+   ]
+  },
+  {
+   "id": "mop-actual",
+   "op": "click",
+   "target": "fp-frm2200S:chkPymntManner_1",
+   "needs": [
+    "part2-ready"
+   ]
+  },
+  {
+   "id": "go-sched1",
+   "op": "click",
+   "target": "fp-nav-5",
+   "needs": [
+    "mop-actual"
+   ]
+  },
+  {
+   "id": "s1-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200S:txtSalesValue0",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-sched1"
+   ]
+  },
+  {
+   "id": "s1-sales0",
+   "op": "type",
+   "target": "fp-frm2200S:txtSalesValue0",
+   "text": "2345678.90",
+   "key_delay_ms": 30,
+   "needs": [
+    "s1-ready"
+   ]
+  },
+  {
+   "id": "s1-vol0",
+   "op": "type",
+   "target": "fp-frm2200S:txtVolumeRemovals0",
+   "text": "12345.678",
+   "key_delay_ms": 30,
+   "needs": [
+    "s1-sales0"
+   ]
+  },
+  {
+   "id": "s1-sales2",
+   "op": "type",
+   "target": "fp-frm2200S:txtSalesValue2",
+   "text": "1111111.01",
+   "key_delay_ms": 30,
+   "needs": [
+    "s1-vol0"
+   ]
+  },
+  {
+   "id": "s1-vol2",
+   "op": "type",
+   "target": "fp-frm2200S:txtVolumeRemovals2",
+   "text": "10000.509",
+   "key_delay_ms": 30,
+   "needs": [
+    "s1-sales2"
+   ]
+  },
+  {
+   "id": "settle-fill",
+   "op": "wait",
+   "timeout_ms": 400,
+   "needs": [
+    "s1-vol2"
+   ]
+  }
+ ]
+}
