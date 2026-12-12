@@ -1,10 +1,10 @@
 {
  "suite": "canvas-1600wp-suite",
  "target": "macos",
- "started": "20261211-150457",
- "out": "~/BuwizNsh/evidence/e2e/macos-20261211-150457",
+ "started": "20261211-194330",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-194330",
  "cli_version": "0.5.0",
- "app_commit": "128562db",
+ "app_commit": "c09746ab",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -30,28 +30,28 @@
   {
    "name": "setup-1600wp",
    "status": "pass",
-   "ms": 202,
+   "ms": 187,
    "note": null,
    "file": "agent-recipes/e2e/p716-other-setup.json"
   },
   {
    "name": "fill-1600wp",
    "status": "pass",
-   "ms": 8405,
+   "ms": 8242,
    "note": null,
    "file": "agent-recipes/e2e/canvas-1600wp-fill.json"
   },
   {
    "name": "sheet-1600wp",
    "status": "pass",
-   "ms": 4038,
+   "ms": 3992,
    "note": null,
    "file": "agent-recipes/e2e/canvas-1600wp-sheet.json"
   },
   {
    "name": "guide-1600wp",
    "status": "pass",
-   "ms": 21219,
+   "ms": 21142,
    "note": null,
    "file": "agent-recipes/e2e/canvas-1600wp-guide.json"
   }
