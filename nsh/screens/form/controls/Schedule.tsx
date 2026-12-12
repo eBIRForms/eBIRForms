@@ -119,9 +119,12 @@ export function ScheduleControl(props: ScheduleInput) {
             {(r) => {
               /** The preview-click highlight: the row's border fades out over 5 seconds, restarting on a new click. */
               const rowOpacity = createAnimatedValue(0);
-              effect(() => {
+              const pulsed = () => {
                 const h = props.highlightedRow?.();
-                if (h && h.row === r() && h.seq > 0) {
+                return Boolean(h && h.row === r() && h.seq > 0);
+              };
+              effect(() => {
+                if (pulsed()) {
                   rowOpacity.set(1);
                   void rowOpacity.timing(0, { duration: 5000, easing: Easing.out(Easing.cubic) });
                 }
@@ -144,21 +147,23 @@ export function ScheduleControl(props: ScheduleInput) {
                     </View>
                     <Icon name="chevron-right" tone="fg3" />
                   </ListRow>
-                  <View
-                    testID={`${rowId(props.testID, r())}-highlight`}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      right: 0,
-                      bottom: 0,
-                      left: 0,
-                      borderWidth: 2,
-                      borderColor: token("accent-blue"),
-                      borderRadius: 8,
-                      opacity: rowOpacity,
-                      pointerEvents: "none",
-                    }}
-                  />
+                  <If when={pulsed()}>
+                    <View
+                      testID={`${rowId(props.testID, r())}-highlight`}
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                        left: 0,
+                        borderWidth: 2,
+                        borderColor: token("accent-blue"),
+                        borderRadius: 8,
+                        opacity: rowOpacity,
+                        pointerEvents: "none",
+                      }}
+                    />
+                  </If>
                 </View>
               );
             }}
