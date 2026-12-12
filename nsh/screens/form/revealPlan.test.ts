@@ -1,14 +1,15 @@
 import { expect, test } from "nsh/test";
 import {
-  LIST_NOOP_GRACE_TICKS,
-  nextRevealStep,
-  REVEAL_MAX_TRIES,
-  type RevealLastAction,
+  createRevealState,
+  MAX_LIST_ASKS,
+  REVEAL_BUDGET_MS,
+  REVEAL_TICK_MS,
+  stepReveal,
   type RevealStepAction,
 } from "./revealPlan";
 
-interface SimResult {
-  ticks: number;
+interface DriverResult {
+  elapsedMs: number;
   actions: RevealStepAction[];
   listScrolls: number[];
   outerScrolls: number[];
@@ -16,204 +17,263 @@ interface SimResult {
   highlighted: boolean;
 }
 
-function runSimulatedReveal(opts: {
+/**
+ * Thin harness that drives the exact createRevealState/stepReveal state machine
+ * used by FormPage.tsx, without duplicating any reveal state transitions.
+ */
+function driveReveal(opts: {
+  hasRow?: boolean;
   initialHasRef: boolean;
   hasList: boolean;
   listIndex: number;
   partTop: number | undefined;
   initialScrollY?: number;
-  /** Called when list_scroll runs; returns new outer scrollY and after how many ticks the row mounts (null = never). */
+  tickMs?: number;
+  /** Optional per-tick environment hook (e.g. user scrolling, fling deceleration, delayed mount). */
+  onTick?: (
+    tick: number,
+    nowMs: number,
+    env: { scrollY: number; hasRef: boolean; hasList: boolean },
+  ) => void;
   onListScroll?: (
     callNum: number,
-    partInView: boolean,
-    scrollY: number,
-  ) => { newScrollY: number; mountAfterTicks: number | null };
-  /** Called when outer_scroll runs. */
+    env: { scrollY: number; partInView: boolean; hasList: boolean },
+  ) => { scrollDelayTicks?: number; newScrollY?: number; mountAfterTicks?: number | null };
   onOuterScroll?: (
     callNum: number,
     y: number,
-  ) => { partInView: boolean; hasRef: boolean; hasList?: boolean; newScrollY: number };
-}): SimResult {
-  let hasRef = opts.initialHasRef;
-  let hasList = opts.hasList;
-  let partInView = opts.initialHasRef;
-  let scrollY = opts.initialScrollY ?? 0;
-  let askScrollY = scrollY;
-  let ticksSinceAsk = 0;
-  let pendingMountIn: number | null = null;
-  let lastAction: RevealLastAction = "none";
+    env: { scrollY: number },
+  ) => { scrollDelayTicks?: number; newScrollY?: number; partInView?: boolean; hasRef?: boolean; hasList?: boolean };
+}): DriverResult {
+  const tickMs = opts.tickMs ?? REVEAL_TICK_MS;
+  const env = {
+    scrollY: opts.initialScrollY ?? 0,
+    hasRef: opts.initialHasRef,
+    hasList: opts.hasList,
+    partInView: opts.initialHasRef,
+  };
+  let nowMs = 0;
+  const state = createRevealState(nowMs, env.scrollY);
   const actions: RevealStepAction[] = [];
   const listScrolls: number[] = [];
   const outerScrolls: number[] = [];
+  let pendingScroll: { inTicks: number; y: number } | null = null;
+  let pendingMountIn: number | null = null;
   let rowScrolled = false;
   let highlighted = false;
-  let ticks = 0;
 
-  for (let tries = 0; tries < REVEAL_MAX_TRIES; tries++) {
-    ticks += 1;
-    if (lastAction === "list_scroll") ticksSinceAsk += 1;
+  for (let tick = 1; tick <= 200; tick++) {
+    nowMs += tickMs;
+    if (pendingScroll) {
+      pendingScroll.inTicks -= 1;
+      if (pendingScroll.inTicks <= 0) {
+        env.scrollY = pendingScroll.y;
+        pendingScroll = null;
+      }
+    }
     if (pendingMountIn !== null) {
       pendingMountIn -= 1;
       if (pendingMountIn <= 0) {
-        hasRef = true;
+        env.hasRef = true;
         pendingMountIn = null;
       }
     }
-    const step = nextRevealStep({
-      hasRow: true,
-      hasRef,
-      hasList,
-      listIndex: hasList ? opts.listIndex : -1,
-      lastAction,
+    opts.onTick?.(tick, nowMs, env);
+
+    const step = stepReveal(state, {
+      nowMs,
+      scrollY: env.scrollY,
+      hasRow: opts.hasRow ?? true,
+      hasRef: env.hasRef,
+      hasList: env.hasList,
+      listIndex: env.hasList ? opts.listIndex : -1,
       partTop: opts.partTop,
-      movedSinceAsk: Math.abs(scrollY - askScrollY) > 0.5,
-      ticksSinceAsk,
     });
     actions.push(step);
-    if (step.kind === "list_scroll") {
-      askScrollY = scrollY;
-      ticksSinceAsk = 0;
-      listScrolls.push(step.index);
-      lastAction = "list_scroll";
-      const out = opts.onListScroll?.(listScrolls.length, partInView, scrollY);
-      if (out) {
-        scrollY = out.newScrollY;
-        pendingMountIn = out.mountAfterTicks;
-      }
-      continue;
-    }
-    if (step.kind === "outer_scroll") {
-      outerScrolls.push(step.y);
-      lastAction = "outer_scroll";
-      ticksSinceAsk = 0;
-      pendingMountIn = null;
-      const out = opts.onOuterScroll?.(outerScrolls.length, step.y);
-      if (out) {
-        partInView = out.partInView;
-        scrollY = out.newScrollY;
-        if (out.hasRef) hasRef = true;
-        if (out.hasList !== undefined) hasList = out.hasList;
-      }
-      continue;
-    }
+    if (step.kind === "stop") break;
     if (step.kind === "measure") {
       rowScrolled = true;
       highlighted = true;
       break;
     }
+    if (step.kind === "list_scroll") {
+      listScrolls.push(step.index);
+      const res = opts.onListScroll?.(listScrolls.length, env);
+      if (res) {
+        if (res.newScrollY !== undefined) {
+          if ((res.scrollDelayTicks ?? 0) > 0) {
+            pendingScroll = { inTicks: res.scrollDelayTicks!, y: res.newScrollY };
+          } else {
+            env.scrollY = res.newScrollY;
+          }
+        }
+        if (res.mountAfterTicks !== undefined) pendingMountIn = res.mountAfterTicks;
+      }
+    } else if (step.kind === "outer_scroll") {
+      outerScrolls.push(step.y);
+      const res = opts.onOuterScroll?.(outerScrolls.length, step.y, env);
+      if (res) {
+        if (res.partInView !== undefined) env.partInView = res.partInView;
+        if (res.hasRef !== undefined) env.hasRef = res.hasRef;
+        if (res.hasList !== undefined) env.hasList = res.hasList;
+        if (res.newScrollY !== undefined) {
+          if ((res.scrollDelayTicks ?? 0) > 0) {
+            pendingScroll = { inTicks: res.scrollDelayTicks!, y: res.newScrollY };
+          } else {
+            env.scrollY = res.newScrollY;
+          }
+        }
+      }
+    }
   }
-  return { ticks, actions, listScrolls, outerScrolls, rowScrolled, highlighted };
+  return { elapsedMs: nowMs, actions, listScrolls, outerScrolls, rowScrolled, highlighted };
 }
 
 test("target already in view: measures immediately with no outer scroll or list scroll", () => {
-  const res = runSimulatedReveal({
+  const res = driveReveal({
     initialHasRef: true,
     hasList: true,
     listIndex: 1,
     partTop: 1850,
   });
-  expect(res.ticks).toBe(1);
   expect(res.listScrolls).toEqual([]);
   expect(res.outerScrolls).toEqual([]);
   expect(res.rowScrolled).toBe(true);
   expect(res.highlighted).toBe(true);
 });
 
-test("list ask moves the page and row mounts on the 3rd tick after: zero outer scrolls issued", () => {
-  const res = runSimulatedReveal({
+test("slow mount after a moving list (400 ms / 8 ticks): never snaps back with outer_scroll", () => {
+  const res = driveReveal({
     initialHasRef: false,
     hasList: true,
-    listIndex: 45,
+    listIndex: 60,
     partTop: 1200,
     initialScrollY: 100,
-    onListScroll: () => ({ newScrollY: 3200, mountAfterTicks: 3 }),
+    onListScroll: () => ({ newScrollY: 4200, mountAfterTicks: 8 }),
   });
-  expect(res.listScrolls).toEqual([45]);
   expect(res.outerScrolls).toEqual([]);
-  expect(res.actions.map((a) => a.kind)).toEqual(["list_scroll", "wait", "wait", "measure"]);
+  expect(res.listScrolls.length).toBeLessThanOrEqual(MAX_LIST_ASKS);
   expect(res.rowScrolled).toBe(true);
   expect(res.highlighted).toBe(true);
 });
 
-test("folded part where first list ask is a no-op: waits grace, outer scrolls to part top, then brings row into view and highlights it", () => {
-  const res = runSimulatedReveal({
+test("folded part where first list ask is a no-op: waits grace, outer scrolls once, then brings row into view and highlights it", () => {
+  const res = driveReveal({
     initialHasRef: false,
     hasList: true,
     listIndex: 1,
     partTop: 2100,
     initialScrollY: 50,
-    onListScroll: (call, partInView, y) =>
-      partInView ? { newScrollY: 2150, mountAfterTicks: 1 } : { newScrollY: y, mountAfterTicks: null },
-    onOuterScroll: (_call, y) => ({ partInView: true, hasRef: false, newScrollY: y }),
+    onListScroll: (_call, env) =>
+      env.partInView ? { newScrollY: 2150, mountAfterTicks: 1 } : { mountAfterTicks: null },
+    onOuterScroll: (_call, y) => ({ partInView: true, newScrollY: y }),
   });
-  // Tick 0: list_scroll (no-op); Tick 1: wait (grace 1); Tick 2: outer_scroll (grace=2 elapsed);
-  // Tick 3: list_scroll (succeeds); Tick 4: measure.
-  expect(LIST_NOOP_GRACE_TICKS).toBe(2);
-  expect(res.actions.map((a) => a.kind)).toEqual(["list_scroll", "wait", "outer_scroll", "list_scroll", "measure"]);
   expect(res.outerScrolls).toEqual([2100]);
   expect(res.listScrolls).toEqual([1, 1]);
   expect(res.rowScrolled).toBe(true);
   expect(res.highlighted).toBe(true);
 });
 
-test("deep row index 60: first ask no-op, second ask after outer scroll moves page and row mounts 2 ticks later: exactly one outer scroll", () => {
-  const res = runSimulatedReveal({
+test("deep row index 60 with async outer-scroll event: waits for async scroll, re-asks list once, mounts 3 ticks later with exactly one outer scroll", () => {
+  const res = driveReveal({
     initialHasRef: false,
     hasList: true,
     listIndex: 60,
     partTop: 2100,
     initialScrollY: 50,
-    onListScroll: (_call, partInView, y) =>
-      partInView ? { newScrollY: 5400, mountAfterTicks: 2 } : { newScrollY: y, mountAfterTicks: null },
-    onOuterScroll: (_call, y) => ({ partInView: true, hasRef: false, newScrollY: y }),
+    onListScroll: (_call, env) =>
+      env.partInView
+        ? { scrollDelayTicks: 1, newScrollY: 5400, mountAfterTicks: 3 }
+        : { mountAfterTicks: null },
+    // Async scroll event arrives 1 tick after outer_scroll is issued.
+    onOuterScroll: (_call, y) => ({ partInView: true, scrollDelayTicks: 1, newScrollY: y }),
   });
-  expect(res.actions.map((a) => a.kind)).toEqual([
-    "list_scroll",
-    "wait",
-    "outer_scroll",
-    "list_scroll",
-    "wait",
-    "measure",
-  ]);
   expect(res.outerScrolls).toEqual([2100]);
   expect(res.listScrolls).toEqual([60, 60]);
   expect(res.rowScrolled).toBe(true);
   expect(res.highlighted).toBe(true);
 });
 
-test("folded part far below with no list yet: outer scroll brings part and list, then list scroll reaches deep row and highlights it", () => {
-  const res = runSimulatedReveal({
+test("user scroll during a no-list reveal is not fought with outer_scroll", () => {
+  const res = driveReveal({
     initialHasRef: false,
     hasList: false,
-    listIndex: 60,
+    listIndex: -1,
     partTop: 2400,
-    initialScrollY: 0,
-    onListScroll: (_call, partInView, y) =>
-      partInView ? { newScrollY: 5600, mountAfterTicks: 2 } : { newScrollY: y, mountAfterTicks: null },
-    onOuterScroll: (_call, y) => ({ partInView: true, hasRef: false, hasList: true, newScrollY: y }),
+    initialScrollY: 100,
+    onTick: (tick, _now, env) => {
+      if (tick <= 4) env.scrollY += 80;
+      if (tick === 6) env.hasRef = true;
+    },
   });
-  expect(res.actions.map((a) => a.kind)).toEqual(["outer_scroll", "list_scroll", "wait", "measure"]);
-  expect(res.outerScrolls).toEqual([2400]);
-  expect(res.listScrolls).toEqual([60]);
+  expect(res.outerScrolls).toEqual([]);
   expect(res.rowScrolled).toBe(true);
   expect(res.highlighted).toBe(true);
 });
 
-test("tick limit is respected and never issues two outer scrolls in a row without a list ask between when a list exists", () => {
-  const res = runSimulatedReveal({
+test("card-only reveal (row null): waits grace and scrolls at most once", () => {
+  const res = driveReveal({
+    hasRow: false,
+    initialHasRef: false,
+    hasList: false,
+    listIndex: -1,
+    partTop: 1800,
+    initialScrollY: 0,
+    onOuterScroll: (_call, y) => ({ newScrollY: y, hasRef: false }),
+  });
+  expect(res.outerScrolls).toEqual([1800]);
+  expect(res.elapsedMs).toBe(REVEAL_BUDGET_MS);
+});
+
+test("list already flinging: does not snap back while moving and highlights once row mounts", () => {
+  const res = driveReveal({
+    initialHasRef: false,
+    hasList: true,
+    listIndex: 30,
+    partTop: 1200,
+    initialScrollY: 200,
+    onTick: (tick, _now, env) => {
+      // Simulate an active fling for the first 5 ticks.
+      if (tick <= 5) env.scrollY += 150;
+      if (tick === 6) env.hasRef = true;
+    },
+    onListScroll: () => ({ mountAfterTicks: null }),
+  });
+  expect(res.listScrolls).toEqual([]);
+  expect(res.outerScrolls).toEqual([]);
+  expect(res.rowScrolled).toBe(true);
+  expect(res.highlighted).toBe(true);
+});
+
+test("reaching the 2s time cap stops cleanly; a row mounting right at the cap still highlights", () => {
+  const timedOut = driveReveal({
     initialHasRef: false,
     hasList: true,
     listIndex: 60,
     partTop: 2100,
     initialScrollY: 50,
-    onListScroll: (_call, _inView, y) => ({ newScrollY: y, mountAfterTicks: null }),
-    onOuterScroll: (_call, y) => ({ partInView: true, hasRef: false, newScrollY: y }),
+    onListScroll: () => ({ mountAfterTicks: null }),
+    onOuterScroll: (_call, y) => ({ partInView: true, newScrollY: y }),
   });
-  expect(res.ticks).toBe(REVEAL_MAX_TRIES);
-  expect(res.rowScrolled).toBe(false);
-  expect(res.highlighted).toBe(false);
-  const nonWait = res.actions.filter((a) => a.kind !== "wait");
-  for (let i = 1; i < nonWait.length; i++) {
-    expect(nonWait[i - 1].kind === "outer_scroll" && nonWait[i].kind === "outer_scroll").toBe(false);
-  }
+  expect(timedOut.elapsedMs).toBe(REVEAL_BUDGET_MS);
+  expect(timedOut.actions[timedOut.actions.length - 1]).toEqual({ kind: "stop" });
+  expect(timedOut.outerScrolls.length).toBeLessThanOrEqual(1);
+  expect(timedOut.listScrolls.length).toBeLessThanOrEqual(MAX_LIST_ASKS);
+  expect(timedOut.highlighted).toBe(false);
+
+  const mountedAtCap = driveReveal({
+    initialHasRef: false,
+    hasList: true,
+    listIndex: 60,
+    partTop: 2100,
+    initialScrollY: 50,
+    onTick: (_tick, nowMs, env) => {
+      if (nowMs >= REVEAL_BUDGET_MS) env.hasRef = true;
+    },
+    onListScroll: () => ({ newScrollY: 4000, mountAfterTicks: null }),
+  });
+  expect(mountedAtCap.elapsedMs).toBe(REVEAL_BUDGET_MS);
+  expect(mountedAtCap.outerScrolls).toEqual([]);
+  expect(mountedAtCap.rowScrolled).toBe(true);
+  expect(mountedAtCap.highlighted).toBe(true);
 });
