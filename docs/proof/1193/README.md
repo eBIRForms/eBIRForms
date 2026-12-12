@@ -2,6 +2,12 @@ driver: gpui-agent-cli 0.5.0
 
 # BIR Form 2000-OT Canvas Print-Preview Proof (PR #1193)
 
+## Splittable-box proof (`#1202`)
+
+Merges `#1202` (`origin/feat/canvas-field-lines`). Schedule 1.B row 1 Name of Corporate Stock (`p2c71`, `frm2000OT:sched1B:txtNameOfCorpStock0`, `198.2 × 19.2pt`) is filled with `"NORTHERN LUZON INDUSTRIAL HOLDINGS CORPORATION"`.
+
+![2000OT Schedule 1.B p2c71 HTML beside Canvas (400%)](https://raw.githubusercontent.com/eBIRForms/eBIRForms/8eabddc8cac694924bb079e5edb3b2b5f6f7110a/docs/proof/1193/crop-split-sched1b-stock.png)
+
 - **Form**: BIR Form 2000-OT (`2000-ot-2018`, 2 printed pages)
 - **Base commit**: `2f2e92e6521bd78163478048d2d03804d5253be9` (`feat/nsh-print-preview`)
 - **Port commit**: `059bd4606` (`feat/canvas-2000ot`)
